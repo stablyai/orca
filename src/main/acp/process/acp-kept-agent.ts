@@ -19,6 +19,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpKeptAgent, acpRelayKeep, restorableAcpSession } from './acp-kept-agent-state'
+import { splitCliStampNote, withCliStampNote } from '../launch/acp-launched-cli-freshness'
 import { splitAccountNote, withAccountNote } from '../session/start/acp-restart-account'
 
 export {
@@ -42,6 +43,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   freshOwed?: true
   /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
   keptAccountKey?: string
+  /** Executable stamp captured before spawning this relay, or restored from its launch note on reattach. */
+  cliStamp?: string | null
 }
 
 export function acpLaunchAppBound(
@@ -80,14 +83,18 @@ export function acpKeptLaunchStale(
 export function acpRelayLaunchIdentity(
   spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
   launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
-  launchAccountKey?: string
+  launchAccountKey?: string,
+  cliStamp?: string | null
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant),
-    note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
-      launchAccountKey
+    note: withCliStampNote(
+      withAccountNote(
+        acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+        launchAccountKey
+      ),
+      cliStamp
     )
   }
 }
@@ -105,6 +112,7 @@ export async function launchRelayedAcpAgent(
     abandoned: () => boolean
     assertRestart?: () => void
     launchAccountKey?: string
+    readCliStamp?: () => Promise<string | null>
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -145,7 +153,15 @@ export async function launchRelayedAcpAgent(
     Boolean(spec.dialect.childSessionStop),
     spec.dialect.messageRowId
   )
-  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
+  const onlyReattach = appBound || launch.kept === 'only'
+  const preSpawnCliStamp =
+    !onlyReattach && input.readCliStamp ? await input.readCliStamp().catch(() => null) : undefined
+  const { markers, note } = acpRelayLaunchIdentity(
+    spec,
+    launch,
+    input.launchAccountKey,
+    preSpawnCliStamp
+  )
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
@@ -154,7 +170,7 @@ export async function launchRelayedAcpAgent(
     assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
-    ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
+    ...(onlyReattach ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
@@ -197,15 +213,18 @@ export async function launchRelayedAcpAgent(
   if (relayed && input.abandoned()) {
     void relayed.managed.close().catch(() => undefined)
   }
-  const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
+  const withoutCli = splitCliStampNote(relayed?.child.attachResult?.launchNote)
+  const noted = splitAccountNote(withoutCli.note)
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
   const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
+  const cliStamp = relayed?.reattached ? withoutCli.cliStamp : preSpawnCliStamp
   return (
     relayed && {
       ...relayed,
       turns,
       ...(stale ? { freshOwed: true as const } : {}),
-      ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
+      ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {}),
+      ...(cliStamp !== undefined ? { cliStamp } : {})
     }
   )
 }

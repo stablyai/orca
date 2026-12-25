@@ -20,6 +20,11 @@ function createIdleSweepHarness(
     awaitsSchedule?: boolean
     confirmIdle?: () => Promise<AgentSessionIdleConfirmation> | undefined
     isCliBinaryOutdated?: () => Promise<boolean> | boolean
+    stopAgent?: (
+      session: StructuredAgentSessionHostSession,
+      evictedBy: string,
+      onlyIf?: () => boolean
+    ) => Promise<void>
   } = {}
 ) {
   const now = options.now ?? 100_000
@@ -27,7 +32,7 @@ function createIdleSweepHarness(
   let sequence = 1
   const physicalEpoch = 'epoch-1'
   let touched = 0
-  const stopped: { evictedBy: string; allowed: boolean }[] = []
+  const stopped: { evictedBy: string; allowed: boolean; hadOnlyIf?: boolean }[] = []
   let conversationClosed = false
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: idle sweep reads only child, operationalRevision, and these journal members.
@@ -105,6 +110,10 @@ function createIdleSweepHarness(
       replacedRuntime: () => undefined
     },
     stopAgent: async (_id, evictedBy, onlyIf) => {
+      if (options.stopAgent) {
+        await options.stopAgent(session, evictedBy, onlyIf)
+        return
+      }
       const allowed = !onlyIf || onlyIf()
       stopped.push({ evictedBy, allowed })
       if (allowed) {
@@ -287,5 +296,117 @@ describe('StructuredAgentSessionIdleSweep outdated CLI retirement', () => {
     expect(normalSweep.outdatedSpy).not.toHaveBeenCalled()
     expect(normalSweep.stopped).toEqual([{ evictedBy: 'idle-sweep', allowed: true }])
     expect(normalSweep.conversationClosed).toBe(true)
+  })
+
+  it('retries an unfinished cli-upgrade-sweep close under Never without losing the exit fence', async () => {
+    const calls: { evictedBy: string; hasOnlyIf: boolean }[] = []
+    let attempt = 0
+    const h = createIdleSweepHarness({
+      idleMs: () => null,
+      lastActivityAt: 0,
+      now: STRUCTURED_AGENT_SESSION_CLI_UPGRADE_SWEEP_GRACE_MS + 10_000,
+      isCliBinaryOutdated: () => true,
+      stopAgent: async (session, evictedBy, onlyIf) => {
+        calls.push({ evictedBy, hasOnlyIf: onlyIf !== undefined })
+        attempt += 1
+        // Mirror stopStructuredAgentSessionAgentUnderSerialize: onlyIf skips if child.close is already set.
+        if (onlyIf && session.child?.close) {
+          return
+        }
+        if (session.child && !session.child.close) {
+          session.child.close = {
+            cause: 'evict',
+            evictedBy: 'cli-upgrade-sweep',
+            resting: true,
+            reason: null,
+            recorded: Promise.resolve(null),
+            requestedAt: session.journal.cursor()
+          }
+        }
+        if (attempt < 3) {
+          throw new Error('provider child exit was not proven')
+        }
+        session.child = null
+      }
+    })
+
+    // Tick 1 initiates cli-upgrade-sweep close (with onlyIf) and fails to prove exit, leaving child.close set.
+    await h.sweep.tick()
+    expect(calls).toEqual([{ evictedBy: 'cli-upgrade-sweep', hasOnlyIf: true }])
+    expect(h.session.child?.close?.evictedBy).toBe('cli-upgrade-sweep')
+    expect(h.conversationClosed).toBe(false)
+
+    // Tick 2 retries without onlyIf and preserves child.close when exit is still unproven.
+    await h.sweep.tick()
+    expect(calls).toEqual([
+      { evictedBy: 'cli-upgrade-sweep', hasOnlyIf: true },
+      { evictedBy: 'cli-upgrade-sweep', hasOnlyIf: false }
+    ])
+    expect(h.session.child?.close?.evictedBy).toBe('cli-upgrade-sweep')
+
+    // Tick 3 retries without onlyIf, proves exit, clears child, and keeps conversation open under Never.
+    await h.sweep.tick()
+    expect(calls).toEqual([
+      { evictedBy: 'cli-upgrade-sweep', hasOnlyIf: true },
+      { evictedBy: 'cli-upgrade-sweep', hasOnlyIf: false },
+      { evictedBy: 'cli-upgrade-sweep', hasOnlyIf: false }
+    ])
+    expect(h.session.child).toBeNull()
+    expect(h.conversationClosed).toBe(false)
+    // ConfirmIdle only ran on Tick 1; retries of an already-closing child do not re-ask confirmIdle.
+    expect(h.confirmIdleSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not retry closes started by other causes or overlap active delivery', async () => {
+    const otherCause = createIdleSweepHarness({
+      idleMs: () => null,
+      lastActivityAt: 0,
+      now: STRUCTURED_AGENT_SESSION_CLI_UPGRADE_SWEEP_GRACE_MS + 10_000,
+      isCliBinaryOutdated: () => true
+    })
+    otherCause.session.child!.close = {
+      cause: 'user-stop',
+      reason: null,
+      recorded: Promise.resolve(null),
+      requestedAt: otherCause.session.journal.cursor()
+    }
+    await otherCause.sweep.tick()
+    expect(otherCause.stopped).toEqual([])
+    expect(otherCause.session.child).not.toBeNull()
+
+    const otherEviction = createIdleSweepHarness({
+      idleMs: () => null,
+      lastActivityAt: 0,
+      now: STRUCTURED_AGENT_SESSION_CLI_UPGRADE_SWEEP_GRACE_MS + 10_000,
+      isCliBinaryOutdated: () => true
+    })
+    otherEviction.session.child!.close = {
+      cause: 'evict',
+      evictedBy: 'outgrown-agent',
+      reason: null,
+      recorded: Promise.resolve(null),
+      requestedAt: otherEviction.session.journal.cursor()
+    }
+    await otherEviction.sweep.tick()
+    expect(otherEviction.stopped).toEqual([])
+    expect(otherEviction.session.child).not.toBeNull()
+
+    const delivering = createIdleSweepHarness({
+      idleMs: () => null,
+      lastActivityAt: 0,
+      now: STRUCTURED_AGENT_SESSION_CLI_UPGRADE_SWEEP_GRACE_MS + 10_000,
+      isCliBinaryOutdated: () => true,
+      deliveryActive: true
+    })
+    delivering.session.child!.close = {
+      cause: 'evict',
+      evictedBy: 'cli-upgrade-sweep',
+      reason: null,
+      recorded: Promise.resolve(null),
+      requestedAt: delivering.session.journal.cursor()
+    }
+    await delivering.sweep.tick()
+    expect(delivering.stopped).toEqual([])
+    expect(delivering.session.child).not.toBeNull()
   })
 })

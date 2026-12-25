@@ -30,6 +30,7 @@ export type AcpKeptSessionLike = Pick<
 > & {
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
   readonly relayId?: string
+  readonly cliStamp?: string
   readonly replayAcked?: boolean
   settleReplayForOutgrown?: () => Promise<boolean>
 }
@@ -68,6 +69,8 @@ export type AcpStructuredConnection = Pick<
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null
+  /** Executable stamp captured before spawning this process/server, or restored from a kept relay. */
+  readonly launchedCliStamp?: string | null
   /** Relay id for a relayed shared-server lease, so request/message identity survives restarts. */
   readonly relayId?: string
   readonly onAgentTurnEnded?: () => void

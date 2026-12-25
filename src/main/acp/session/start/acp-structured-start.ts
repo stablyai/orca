@@ -30,11 +30,40 @@ import type { AcpStructuredChildren } from '../children/acp-structured-child-lif
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import {
   captureAcpChildCliFreshness,
+  type AcpCliFreshnessSnapshot,
   type AcpCliFreshnessTracker,
   type AcpLaunchFreshnessInput
 } from '../../launch/acp-launched-cli-freshness'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
+
+function captureStartCliFreshness(
+  cliFreshness: AcpCliFreshnessTracker | undefined,
+  spawnedLaunch: AcpLaunchFreshnessInput | undefined,
+  connection: AcpStructuredConnection,
+  sessionId: string,
+  freshnessSnapshot: AcpCliFreshnessSnapshot | undefined,
+  launchedCliStamp: string | null | undefined
+) {
+  if (!spawnedLaunch) {
+    return Promise.resolve(undefined)
+  }
+  const initialStamp =
+    launchedCliStamp !== undefined
+      ? launchedCliStamp
+      : connection.launchedCliStamp !== undefined
+        ? connection.launchedCliStamp
+        : connection.kept?.cliStamp
+  return captureAcpChildCliFreshness(
+    cliFreshness,
+    spawnedLaunch,
+    sessionId,
+    Boolean(connection.kept),
+    connection.kept?.relayId ?? connection.relayId,
+    freshnessSnapshot,
+    initialStamp
+  )
+}
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -61,11 +90,16 @@ export async function startAcpStructuredSession(
     let savedManagedAccount = false
     let spawnedLaunch: AcpLaunchFreshnessInput | undefined
     const freshnessSnapshot = cliFreshness?.snapshot()
-    const { acquisition, session } = await acquireAcpStructuredSession({
+    const { acquisition, session, launchedCliStamp } = await acquireAcpStructuredSession({
       acquire: input,
       deps,
       generation,
       ...(sharedServers ? { sharedServers } : {}),
+      ...(cliFreshness
+        ? {
+            readCliStamp: (launch: AcpLaunchFreshnessInput) => cliFreshness.readLaunchStamp(launch)
+          }
+        : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow, keptAccountKey) => {
         spawnedLaunch = launch
@@ -137,16 +171,14 @@ export async function startAcpStructuredSession(
       interrupt: (id, reason) => children.interrupt(id, reason),
       recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
-    if (spawnedLaunch) {
-      session.launchedCli = await captureAcpChildCliFreshness(
-        cliFreshness,
-        spawnedLaunch,
-        sessionId,
-        Boolean(session.connection.kept),
-        session.connection.kept?.relayId ?? session.connection.relayId,
-        freshnessSnapshot
-      )
-    }
+    session.launchedCli = await captureStartCliFreshness(
+      cliFreshness,
+      spawnedLaunch,
+      session.connection,
+      sessionId,
+      freshnessSnapshot,
+      launchedCliStamp
+    )
     if (attempt.signal.aborted) {
       session.dispose()
       throw new Error('closed while starting')

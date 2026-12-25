@@ -5,7 +5,7 @@ import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/ag
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
 import { acpConnectionProtocolOptions } from '../../launch/acp-client-info'
-import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
+import { withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
   connectAcpWithSpawnAdmission,
@@ -28,6 +28,8 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import type { AcpLaunchFreshnessInput } from '../../launch/acp-launched-cli-freshness'
+import { openPooledAcpConnection } from './acp-structured-spawn-shared'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
   Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
@@ -57,6 +59,7 @@ export async function spawnAcpStructuredConnection(input: {
     keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
+  readCliStamp?: (launch: AcpLaunchFreshnessInput) => Promise<string | null>
 }): Promise<{
   connection: AcpStructuredConnection
   launch: AcpStructuredLaunch
@@ -64,6 +67,7 @@ export async function spawnAcpStructuredConnection(input: {
   sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
   releaseSpawnWindow: () => void
+  launchedCliStamp: string | null | undefined
 }> {
   const { deps, acquire, run, launch, sessionId, now, slot, whenLane } = input
   const assertRestart = restartSpawnGuard(acquire, launch)
@@ -110,9 +114,15 @@ export async function spawnAcpStructuredConnection(input: {
         ...acpProcessEnvironment(toolLaunch)
       }
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
+      const { readCliStamp, ...relayInput } = input
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(
-          { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
+          {
+            ...relayInput,
+            assertRestart,
+            launchAccountKey: sharedLaunchAccountKey(launch),
+            ...(readCliStamp ? { readCliStamp: () => readCliStamp(launch) } : {})
+          },
           kept,
           processLaunch
         )
@@ -173,9 +183,13 @@ export async function spawnAcpStructuredConnection(input: {
           }
         }
         let spawnedLaunch = launch
+        let directCliStamp: string | null | undefined
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
+            if (!input.sharedServers && !relayed && input.readCliStamp) {
+              directCliStamp = await input.readCliStamp(launch).catch(() => null)
+            }
             // The last wait before the spawn.
             let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn, {
               assertRestart
@@ -183,93 +197,34 @@ export async function spawnAcpStructuredConnection(input: {
             spawnedLaunch = spawning
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
-              let accountKey = sharedLaunchAccountKey(spawning)
-              const directLoginRevision = spawning.spec.launchAccount?.directLoginRevision
-              const authSignature = spawning.antigravityChatAuth
-                ? JSON.stringify(spawning.antigravityChatAuth)
-                : undefined
-              const sharedServerConfig =
-                typeof spec.sharedServer === 'object' ? spec.sharedServer : undefined
-              const stripArgs = sharedServerConfig?.stripArgs
-              let pendingRefresh: Promise<unknown> | null = null
-              const refreshTracker = {
-                set: (run: Promise<unknown> | null) => {
-                  pendingRefresh = run
-                },
-                get: () => pendingRefresh
-              }
-              try {
-                opened = await input.sharedServers.open({
-                  launch: { ...processLaunch, args: spawning.args, cwd },
-                  sessionId,
-                  credentialStoreKey: acpSpawnWindowKey(accountHome),
-                  prefixArgs: spawning.prefixArgs,
-                  stripArgs,
-                  resolveArgs: sharedServerConfig?.resolveArgs,
-                  isolatedCwd: sharedServerConfig?.isolatedCwd,
-                  options: connectionOptions,
-                  version: spawning.version,
-                  accountKey,
-                  refreshAccountKey: async () => {
-                    const run = currentAcpLaunchAccount(spawning, closedBeforeSpawn, {
-                      assertRestart,
-                      force: true
-                    }).then((next) => {
-                      spawning = next
-                      spawnedLaunch = next
-                      accountKey = sharedLaunchAccountKey(next)
-                      return accountKey
-                    })
-                    refreshTracker.set(run)
-                    try {
-                      return await run
-                    } finally {
-                      if (refreshTracker.get() === run) {
-                        refreshTracker.set(null)
-                      }
-                    }
-                  },
-                  authSignature,
-                  ...(directLoginRevision
-                    ? {
-                        loginRevision: () => (accountKey === '' ? directLoginRevision() : undefined)
-                      }
-                    : {}),
-                  sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
-                  privateTempDirectory: spec.privateTempDirectory,
-                  agent: spec.agent,
-                  dataDirectory: deps.dataDirectory,
-                  launchGate: spec.launchGate,
-                  clientInfo: connectionOptions.clientInfo,
-                  clientCapabilities: connectionOptions.clientCapabilities,
-                  signal: acquire.signal,
-                  closedBeforeSpawn,
-                  resolveCwd: spec.processCwd,
-                  logger: deps.logger,
-                  onServerSpawned: (server) =>
-                    spec.launchAccount?.spawned?.(server, {
-                      sessionId,
-                      ...(server.spec.accountKey === undefined
-                        ? {}
-                        : { key: server.spec.accountKey })
-                    })
-                })
-              } catch (error) {
-                // Keep the spawn window held until an aborted mid-open credential preparation settles.
-                await refreshTracker.get()?.catch(() => undefined)
-                await spawning.release?.().catch(() => undefined)
-                throw error
-              }
-              if (spawning.release) {
-                const releaseFiles = spawning.release
-                opened.onExit(() => void releaseFiles().catch(() => undefined))
-              }
+              opened = await openPooledAcpConnection({
+                sharedServers: input.sharedServers,
+                deps,
+                acquire,
+                sessionId,
+                accountHome,
+                processLaunch,
+                cwd,
+                spawning,
+                connectionOptions,
+                closedBeforeSpawn,
+                assertRestart,
+                readCliStamp,
+                onLaunchUpdated: (next) => {
+                  spawning = next
+                  spawnedLaunch = next
+                }
+              })
             } else {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
+              const directOptions =
+                !relayed && directCliStamp !== undefined
+                  ? { ...connectionOptions, launchedCliStamp: directCliStamp }
+                  : connectionOptions
               opened = shared.connecting(connect)(
                 { ...processLaunch, args: spawning.args, cwd },
-                connectionOptions
+                directOptions
               )
             }
             if (!spec.permissionModeConfig) {
@@ -290,13 +245,20 @@ export async function spawnAcpStructuredConnection(input: {
             return opened
           })
         )
+        const launchedCliStamp =
+          connection.launchedCliStamp !== undefined
+            ? connection.launchedCliStamp
+            : relayed
+              ? relayed.cliStamp
+              : directCliStamp
         return {
           connection,
           launch: spawnedLaunch,
           relayed,
           sharedTools,
           launchPermission,
-          releaseSpawnWindow: releaseWindow
+          releaseSpawnWindow: releaseWindow,
+          launchedCliStamp
         }
       } catch (error) {
         if (relayed && !relayed.reattached) {

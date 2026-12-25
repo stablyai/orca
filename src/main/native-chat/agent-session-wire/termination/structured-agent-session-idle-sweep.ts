@@ -8,9 +8,10 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import { readHostStructuredAgentSessionWork as readHostWork } from '../observations/structured-agent-session-read-work'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 import {
-  isIdleChildCliBinaryOutdated,
+  isRetryingCliUpgradeSweepClose,
   STRUCTURED_AGENT_SESSION_CLI_UPGRADE_SWEEP_GRACE_MS,
   structuredAgentSessionChildHasOpenWork,
+  sweepIdleChildBeforeWindow,
   type StructuredAgentSessionChildWorkReads,
   type StructuredAgentSessionIdleSweepDeps
 } from './structured-agent-session-cli-upgrade-sweep'
@@ -223,13 +224,15 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.sessions.touch(sessionId)
       return null
     }
+    const retryingCliUpgradeClose = isRetryingCliUpgradeSweepClose(session.child, releasing)
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
-        this.deps.deliveryActive(sessionId) ||
-        (await this.owesWork(sessionId, session)))
+      (this.deps.deliveryActive(sessionId) ||
+        (!retryingCliUpgradeClose &&
+          ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+            (await this.owesWork(sessionId, session)))))
     ) {
       this.deps.sessions.touch(sessionId)
       return null
@@ -239,27 +242,20 @@ export class StructuredAgentSessionIdleSweep {
     const idleForMs =
       this.deps.now() - (this.deps.sessions.lastActivityAt(sessionId) ?? this.deps.now())
     if (idleMs === null || idleForMs < idleMs) {
-      const outdated = await isIdleChildCliBinaryOutdated({
-        releasing,
+      return await sweepIdleChildBeforeWindow({
+        sessionId,
         child: session.child,
+        confirmed,
+        unchanged,
         idleForMs,
+        releasing,
+        retryingCliUpgradeClose,
         graceMs: this.deps.cliUpgradeSweepGraceMs,
         awaitsSchedule: this.deps.awaitsSchedule?.(sessionId, this.deps.now()) === true,
         check: this.deps.isCliBinaryOutdated,
-        sessionId
+        stillIdle: (guard) => this.stillIdle(sessionId, guard),
+        stopAgent: this.deps.stopAgent
       })
-      if (!outdated || !session.child) {
-        return null
-      }
-      if (session.child !== confirmed) {
-        return session.child
-      }
-      await this.deps.stopAgent(
-        sessionId,
-        'cli-upgrade-sweep',
-        unchanged ? () => this.stillIdle(sessionId, unchanged) : undefined
-      )
-      return null
     }
     if (session.child) {
       if (session.child.phase === 'starting') {

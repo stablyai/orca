@@ -82,6 +82,16 @@ export function structuredAgentSessionChildHasOpenWork(
   )
 }
 
+/** Retry an unfinished close that this upgrade sweep itself started, preserving the exit fence. */
+export function isRetryingCliUpgradeSweepClose(
+  child: RunningChild | null,
+  releasing: boolean
+): boolean {
+  return (
+    !releasing && child?.close?.cause === 'evict' && child.close.evictedBy === 'cli-upgrade-sweep'
+  )
+}
+
 /** Stat-only check for retiring an idle child whose CLI binary was replaced on disk. */
 export async function isIdleChildCliBinaryOutdated(input: {
   releasing: boolean
@@ -108,4 +118,48 @@ export async function isIdleChildCliBinaryOutdated(input: {
   } catch {
     return false
   }
+}
+
+/** Handles CLI upgrade sweep (or retrying its own unfinished close) before the normal idle window expires. */
+export async function sweepIdleChildBeforeWindow(input: {
+  sessionId: string
+  child: RunningChild | null
+  confirmed: RunningChild | null
+  unchanged: (() => boolean) | undefined
+  idleForMs: number
+  releasing: boolean
+  retryingCliUpgradeClose: boolean
+  graceMs: number | undefined
+  awaitsSchedule: boolean
+  check: ((sessionId: string) => Promise<boolean> | boolean) | undefined
+  stillIdle: (unchanged: () => boolean) => boolean
+  stopAgent: StructuredAgentSessionIdleSweepDeps['stopAgent']
+}): Promise<RunningChild | null> {
+  if (input.retryingCliUpgradeClose) {
+    // Omit `onlyIf`: the child is already closing under our exit fence and must finish exiting.
+    await input.stopAgent(input.sessionId, 'cli-upgrade-sweep')
+    return null
+  }
+  const outdated = await isIdleChildCliBinaryOutdated({
+    releasing: input.releasing,
+    child: input.child,
+    idleForMs: input.idleForMs,
+    graceMs: input.graceMs,
+    awaitsSchedule: input.awaitsSchedule,
+    check: input.check,
+    sessionId: input.sessionId
+  })
+  if (!outdated || !input.child) {
+    return null
+  }
+  if (input.child !== input.confirmed) {
+    return input.child
+  }
+  const { unchanged } = input
+  await input.stopAgent(
+    input.sessionId,
+    'cli-upgrade-sweep',
+    unchanged ? () => input.stillIdle(unchanged) : undefined
+  )
+  return null
 }

@@ -10,6 +10,7 @@ import {
   type PromptResponse
 } from '../generated/acp-protocol.generated'
 import { acpKeptAgent, restorableAcpSession, type AcpKeptAgent } from './acp-kept-agent-state'
+import { splitCliStampNote } from '../launch/acp-launched-cli-freshness'
 import type { AcpRelayedProcess } from './acp-kept-agent'
 import type { AcpRelayTurns } from './acp-relay-turns'
 import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
@@ -40,9 +41,16 @@ export class AcpKeptSession {
   private updatesTaken = false
   private owedFresh: boolean
   private onRelease?: () => void
+  /** Executable stamp persisted in the daemon launch note when this kept agent was originally spawned. */
+  readonly cliStamp: string | undefined
 
   constructor(
-    relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
+    relayed: {
+      child: RelayedProviderChild
+      turns: AcpRelayTurns
+      freshOwed?: boolean
+      cliStamp?: string | null
+    },
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
@@ -55,6 +63,10 @@ export class AcpKeptSession {
     const { child, turns } = relayed
     this.child = child
     this.owedFresh = relayed.freshOwed === true
+    this.cliStamp =
+      typeof relayed.cliStamp === 'string'
+        ? relayed.cliStamp
+        : splitCliStampNote(child.attachResult?.launchNote).cliStamp
     this.kept = acpKeptAgent(child, options?.sessionId)
     if (!initializedChildren.has(child)) {
       initializedChildren.add(child)

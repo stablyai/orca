@@ -25,6 +25,7 @@ export class AcpSharedServer
 {
   readonly leases = new Set<AcpSharedServerLease>()
   readonly relayPlacement: serverTypes.AcpSharedServerConfig['relayPlacement']
+  readonly launchedCliStamp: string | null | undefined
   private readonly router = new AcpSharedServerSessionRouter()
   private readonly exitListeners = new Set<() => void>()
   private readonly managed: serverTypes.AcpSharedServerProcess
@@ -50,6 +51,7 @@ export class AcpSharedServer
     private readonly config: serverTypes.AcpSharedServerConfig
   ) {
     this.relayPlacement = config.relayPlacement
+    this.launchedCliStamp = config.launchedCliStamp
     this.managed =
       config.managed ?? sharedProcess.startSharedServerProcess(spec.launch, config.spawnProcess)
     const { child } = this.managed

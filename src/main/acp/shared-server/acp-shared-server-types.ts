@@ -35,6 +35,7 @@ export type AcpSharedServerHost = {
   readonly exitStatus: ProviderProcessExit | null
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>
   readonly lostBeforeExit: Error | undefined
+  readonly launchedCliStamp?: string | null
   stderrTail(): string
   initialize(): Promise<InitializeResponse>
   authenticate(methodId: string): Promise<AuthenticateResponse>
@@ -113,6 +114,7 @@ export type AcpSharedServerConfig = {
   managed?: AcpSharedServerProcess
   relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
   cleanupTemp?: () => Promise<void>
+  launchedCliStamp?: string | null
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
 }
@@ -145,5 +147,6 @@ export type AcpSharedServerOpenInput = {
     env: Readonly<Record<string, string | undefined>>
   }) => Promise<string> | string
   logger?: StructuredAgentSessionLogger
+  readCliStamp?: () => Promise<string | null>
   onServerSpawned?: (server: AcpSharedServer) => void
 }

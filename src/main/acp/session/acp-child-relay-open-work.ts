@@ -12,7 +12,7 @@ export function ompHasUnknownBackgroundWork(
 ): boolean {
   const kept = session.connection.kept
   return (
-    session.spec.agent === 'omp' &&
+    session.spec?.agent === 'omp' &&
     ((session.lane?.translator.idleWork.size ?? 0) > 0 || kept?.openWorkUntracked === true)
   )
 }
@@ -221,7 +221,8 @@ export function acpCliUpgradeRestart(
       return false
     }
     session.connection.drainSharedServer?.()
-    if (await owesWork()) {
+    // OMP background work is invisible once its turn ends; match keptLaunchOutgrown and confirmIdle.
+    if (ompHasUnknownBackgroundWork(session) || (await owesWork())) {
       return false
     }
     const kept = session.connection.kept
@@ -231,6 +232,9 @@ export function acpCliUpgradeRestart(
         : (await kept.replaySettled(), isKeptReplaySettled(session))
       if (!settled) {
         return 'pending'
+      }
+      if (ompHasUnknownBackgroundWork(session)) {
+        return false
       }
     }
     tracker.noteRelayRetired(sessionId, session.launchedCli.relayId)

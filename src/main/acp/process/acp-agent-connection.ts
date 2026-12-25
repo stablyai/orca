@@ -43,6 +43,8 @@ const SIGN_IN_LINE_MAX_CHARS = 32_768
 export type AcpAgentConnectionOptions = Omit<AcpSessionRuntimeOptions, 'peer'> & {
   /** The agent the terminal daemon runs for this chat, launched or kept from before a restart. */
   relayed?: AcpRelayedProcess
+  /** Executable stamp captured before spawning this process (or restored from a kept relay). */
+  launchedCliStamp?: string | null
   peer?: Omit<AcpPeerOptions, 'closeOnInputEnd'>
   /** Process exit evidence, including expected closes and processless spawn failures. */
   onExit?: (error: Error, context: { expected: boolean; exit: ProviderProcessExit }) => void
@@ -75,6 +77,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   private readonly managed: ManagedProviderProcess
   /** The agent kept running under the terminal daemon from before this app started. */
   readonly kept: AcpKeptSession | null
+  /** Executable stamp captured before spawning this process, or restored from its kept relay. */
+  readonly launchedCliStamp: string | null | undefined
   private readonly relayTurns: AcpRelayedProcess['turns'] | undefined
   private readonly lifecycle: AcpConnectionLifecycle
   private readonly diagnoseLifecycle: (message: string) => void
@@ -171,6 +175,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     }
     this.managed = managed
     this.kept = keptAcpSession(options, this.peer.calls, this.handleNotification.bind(this))
+    this.launchedCliStamp =
+      options.relayed !== undefined ? options.relayed.cliStamp : options.launchedCliStamp
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose
@@ -331,13 +337,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     })
   }
 
-  pauseReading(): void {
-    this.managed.child.stdout.pause()
-  }
-
-  resumeReading(): void {
-    this.managed.child.stdout.resume()
-  }
+  pauseReading = (): void => void this.managed.child.stdout.pause()
+  resumeReading = (): void => void this.managed.child.stdout.resume()
 
   override close(error?: Error): Promise<boolean> {
     this.lifecycle.closing ||= this.managed.rootVerdict !== 'exited'

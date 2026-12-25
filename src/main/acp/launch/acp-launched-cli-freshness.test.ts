@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notifyAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -20,8 +22,12 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import { acpLaunchSpecFor } from './acp-launch-registry'
 import {
   AcpCliFreshnessTracker,
-  observeAcpLaunchedCliInitialize
+  observeAcpLaunchedCliInitialize,
+  splitCliStampNote,
+  withCliStampNote
 } from './acp-launched-cli-freshness'
+import { acpRelayLaunchIdentity } from '../process/acp-kept-agent'
+import { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 import {
   acpCliBinaryOutdatedForIdleSweep,
   acpCliUpgradeRestart
@@ -255,6 +261,263 @@ describe('AcpCliFreshnessTracker', () => {
     })
     expect(await tracker.isOutdated(stuckReopen)).toBe(false)
   })
+
+  it('persists spawn-time binary stamp in kept-relay launchNote and detects offline binary replacement without version probing', async () => {
+    const root = await makeTempDir('orca-acp-freshness-kept-offline-')
+    const binary = join(root, EXE_NAME)
+    await writeFile(binary, fakeBinary('agy-v1.0.0'), { mode: 0o755 })
+
+    let clock = 50_000
+    const tracker = new AcpCliFreshnessTracker('antigravity', { now: () => clock })
+    cleanups.push(async () => tracker.dispose())
+
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch = {
+      spec,
+      command: binary,
+      prefixArgs: [],
+      cwd: root,
+      env: {},
+      envToDelete: []
+    }
+    // Original Orca captures the stamp before spawning the daemon relay and persists it in launchNote.
+    const preSpawnStamp = await tracker.readLaunchStamp(launch)
+    expect(preSpawnStamp).toMatch(/^[0-9a-f]{16}$/)
+    const relayIdentity = acpRelayLaunchIdentity(
+      spec,
+      { fullAccess: false, toolsKey: 'none' },
+      'acct-a',
+      preSpawnStamp
+    )
+    expect(relayIdentity.note).toBe(`ask tools=none account="acct-a" cli=${preSpawnStamp}`)
+    expect(splitCliStampNote(relayIdentity.note)).toEqual({
+      note: 'ask tools=none account="acct-a"',
+      cliStamp: preSpawnStamp
+    })
+    // Account keys containing `cli=` or notes that would exceed the 128-char daemon cap stay safe.
+    const embedded = 'ask tools=none account="a cli=0123456789abcdef"'
+    expect(splitCliStampNote(embedded)).toEqual({ note: embedded, cliStamp: undefined })
+    const longBase = `full-access-env tools=0123456789abcdef account="${'a'.repeat(70)}"`
+    expect(withCliStampNote(longBase, preSpawnStamp)).toBe(longBase)
+
+    // Binary is replaced while Orca is disconnected; the kept relay still runs the old binary.
+    await rename(binary, `${binary}.1700000010.old`)
+    await writeFile(binary, fakeBinary('agy-v1.1.0-offline-upgrade'), { mode: 0o755 })
+    clock += 1_000
+
+    // Reattaching skips version probing (`version` omitted) and inherits the persisted launchNote stamp.
+    const restored = splitCliStampNote(relayIdentity.note).cliStamp
+    const reattached = await tracker.captureLaunched(launch, {
+      sessionId: 'chat-offline',
+      reattached: true,
+      relayId: 'relay-offline-1',
+      initialStamp: restored
+    })
+    expect(reattached.initialStamp).toBe(preSpawnStamp)
+    expect(await tracker.isOutdated(reattached)).toBe(true)
+
+    // If retiring that relay fails and reopen lands back on the exact same relay, it must not loop.
+    tracker.noteRelayRetired('chat-offline', 'relay-offline-1')
+    const stuckSame = await tracker.captureLaunched(launch, {
+      sessionId: 'chat-offline',
+      reattached: true,
+      relayId: 'relay-offline-1',
+      initialStamp: restored
+    })
+    expect(await tracker.isOutdated(stuckSame)).toBe(false)
+  })
+
+  it('inherits the pooled shared server spawn-time stamp even when binary changes before attach or on later join', async () => {
+    const root = await makeTempDir('orca-acp-freshness-pool-')
+    const home = join(root, 'home')
+    const installDir = join(home, '.gemini', 'bin')
+    const emptyPath = join(root, 'empty-path')
+    await Promise.all([
+      mkdir(installDir, { recursive: true }),
+      mkdir(emptyPath, { recursive: true })
+    ])
+    const binary = join(installDir, EXE_NAME)
+    await writeFile(binary, fakeBinary('agy-v1.0.0'), { mode: 0o755 })
+
+    let clock = 60_000
+    const tracker = new AcpCliFreshnessTracker('antigravity', { now: () => clock })
+    cleanups.push(async () => tracker.dispose())
+
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch = {
+      spec,
+      command: 'agy',
+      prefixArgs: [],
+      cwd: root,
+      env: { HOME: home, USERPROFILE: home, PATH: emptyPath },
+      envToDelete: []
+    }
+    const oldStamp = await tracker.readLaunchStamp(launch)
+    expect(oldStamp).not.toBeNull()
+
+    let spawnedServers = 0
+    const upgradedDuringSpawn = rename(binary, `${binary}.1700000020.old`)
+    // Reset so upgrade happens only inside spawnProcess below.
+    await upgradedDuringSpawn
+    await rename(`${binary}.1700000020.old`, binary)
+
+    const pool = new AcpSharedServerPool({
+      spawnProcess: () => {
+        spawnedServers += 1
+        // Simulate binary replacement landing right after the server spawns (before lease capture).
+        void rename(binary, `${binary}.1700000021.old`).then(() =>
+          writeFile(binary, fakeBinary('agy-v1.1.0-pooled-upgrade'), { mode: 0o755 })
+        )
+        const child = Object.assign(new EventEmitter(), {
+          pid: 9000 + spawnedServers,
+          stdout: new PassThrough(),
+          stdin: new PassThrough(),
+          stderr: new PassThrough()
+        })
+        let exited = false
+        const exitListeners = new Set<
+          (exit: {
+            code: number | null
+            signal: NodeJS.Signals | null
+            processless: boolean
+          }) => void
+        >()
+        return {
+          child,
+          get rootVerdict() {
+            return exited ? ('exited' as const) : ('live' as const)
+          },
+          spawnAbsence: null,
+          lastCloseResult: null,
+          exitStatus: null,
+          stderrTail: () => '',
+          onExit: (listener) => {
+            exitListeners.add(listener)
+          },
+          close: async () => {
+            exited = true
+            exitListeners.forEach((l) => l({ code: 0, signal: null, processless: false }))
+            return { root: 'exited' as const, tree: 'exited' as const }
+          }
+        }
+      }
+    })
+    cleanups.push(async () => {
+      await pool.closeAll()
+    })
+
+    const openLease = (sessionId: string) =>
+      pool.open({
+        launch: { command: 'agy', args: [], cwd: root, env: launch.env, envToDelete: [] },
+        sessionId,
+        prefixArgs: [],
+        options: {},
+        agent: 'antigravity',
+        dataDirectory: root,
+        readCliStamp: () => tracker.readLaunchStamp(launch)
+      })
+
+    const lease1 = await openLease('chat-pool-1')
+    expect(spawnedServers).toBe(1)
+    expect(lease1.launchedCliStamp).toBe(oldStamp)
+
+    // Wait for the simulated in-place replacement to finish on disk.
+    await vi.waitFor(async () => {
+      const current = await tracker.readLaunchStamp(launch)
+      expect(current).not.toBeNull()
+      expect(current).not.toBe(oldStamp)
+    })
+
+    // A second chat joining the existing pooled server (bare command -> unchanged generation key)
+    // must inherit the server's original spawn-time stamp, not the new disk binary.
+    const lease2 = await openLease('chat-pool-2')
+    expect(spawnedServers).toBe(1)
+    expect(lease2.launchedCliStamp).toBe(oldStamp)
+
+    const launched1 = await tracker.captureLaunched(launch, {
+      sessionId: 'chat-pool-1',
+      initialStamp: lease1.launchedCliStamp
+    })
+    const launched2 = await tracker.captureLaunched(launch, {
+      sessionId: 'chat-pool-2',
+      initialStamp: lease2.launchedCliStamp
+    })
+    expect(await tracker.isOutdated(launched1)).toBe(true)
+    expect(await tracker.isOutdated(launched2)).toBe(true)
+  })
+
+  it('defers CLI upgrade restart for OMP sessions with unknown or untracked background work', async () => {
+    const root = await makeTempDir('orca-acp-freshness-omp-')
+    const binary = join(root, EXE_NAME)
+    await writeFile(binary, fakeBinary('omp-v1.0.0'), { mode: 0o755 })
+
+    let clock = 70_000
+    const tracker = new AcpCliFreshnessTracker('omp', { now: () => clock })
+    cleanups.push(async () => tracker.dispose())
+
+    const spec = acpLaunchSpecFor('omp')!
+    const launched = await tracker.captureLaunched({
+      spec,
+      command: binary,
+      prefixArgs: [],
+      cwd: root,
+      env: {},
+      envToDelete: []
+    })
+
+    await rename(binary, `${binary}.1700000030.old`)
+    await writeFile(binary, fakeBinary('omp-v1.1.0-upgraded'), { mode: 0o755 })
+    clock += 1_000
+
+    const idleWork = new Set<string>()
+    let openWorkUntracked = true
+    let addIdleWorkOnReplay = false
+    const sessions = new Map<string, AcpStructuredChild>([
+      [
+        'omp-chat',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: freshness hooks inspect spec, ended, journalClosed, fence, launchedCli, lane.translator.idleWork, and connection.kept.
+        {
+          spec,
+          ended: false,
+          journalClosed: null,
+          fence: 5,
+          launchedCli: launched,
+          lane: { translator: { idleWork } },
+          connection: {
+            kept: {
+              get openWorkUntracked() {
+                return openWorkUntracked
+              },
+              get replayAcked() {
+                return true
+              },
+              settleReplayForOutgrown: async () => {
+                if (addIdleWorkOnReplay) {
+                  idleWork.add('bg-job-1')
+                }
+                return true
+              }
+            }
+          }
+        } as unknown as AcpStructuredChild
+      ]
+    ])
+
+    const checkRestart = acpCliUpgradeRestart(sessions, tracker)
+
+    // Untracked kept OMP attach holds retirement even when owesWork() is false.
+    expect(await checkRestart('omp-chat', 5, async () => false)).toBe(false)
+
+    // If replay surfaces unknown OMP idle work, re-check after replay settlement also holds retirement.
+    openWorkUntracked = false
+    addIdleWorkOnReplay = true
+    expect(await checkRestart('omp-chat', 5, async () => false)).toBe(false)
+
+    // Once tracked and no unknown background work remains, upgrade restart proceeds.
+    addIdleWorkOnReplay = false
+    idleWork.clear()
+    expect(await checkRestart('omp-chat', 5, async () => false)).toBe(true)
+  })
 })
 
 describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
@@ -411,6 +674,155 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
 
     // Agent #2 is now current and must not report outdated.
     clock += 1_000
+    expect(await adapter.isCliBinaryOutdatedForIdleSweep(HOST_TEST_SESSION)).toBe(false)
+  })
+
+  it('captures the binary stamp before spawn so an upgrade racing between spawn and post-acquire is still detected', async () => {
+    const root = await makeTempDir('orca-acp-adapter-race-')
+    const binary = join(root, EXE_NAME)
+    await writeFile(binary, fakeBinary('agy-v1.0.0'), { mode: 0o755 })
+
+    const clock = HOST_TEST_NOW
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'acct-a',
+      accounts: [{ id: 'acct-a', email: 'a@example.com' }]
+    })
+    cleanups.push(async () => {
+      AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    })
+    const outgrownReasons: string[] = []
+    const baseSpec = acpLaunchSpecFor('antigravity')!
+    const spec = {
+      ...baseSpec,
+      resumePreference: 'resume' as const,
+      account: {
+        ...baseSpec.account,
+        prepare: async () => ({ key: 'acct-a', target: 'acct-a' })
+      }
+    }
+    const agents: AcpScriptedAgent[] = []
+    let host: StructuredAgentSessionHost | undefined
+    let raceUpgrade: Promise<void> | null = null
+    const configOptions = [
+      {
+        id: 'mode',
+        category: 'mode',
+        name: 'Permission mode',
+        type: 'select' as const,
+        currentValue: 'default',
+        options: [{ value: 'default', name: 'Default' }]
+      },
+      {
+        id: 'model',
+        category: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [{ value: 'gemini-4-neon', name: 'gemini-4-neon' }]
+      }
+    ]
+    const launch = async (input?: {
+      identity?: { providerHandle?: { nativeId: string } | null }
+    }) => {
+      const id = input?.identity?.providerHandle?.nativeId
+      return {
+        spec,
+        command: binary,
+        prefixArgs: [],
+        args: [],
+        cwd: root,
+        env: {},
+        envToDelete: [],
+        fullAccess: false,
+        resume: id
+          ? { sessionId: id, key: id, mayBeUnsaved: async () => false, lossKeys: [] }
+          : null
+      }
+    }
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      resolveLaunch: launch,
+      readLaunch: () => launch(),
+      dataDirectory: root,
+      readProcessStartTime: async () => {
+        // Ensure the racing in-place replacement completes BEFORE startAcpStructuredSession finishes acquire.
+        await raceUpgrade
+        return 1
+      },
+      stopGraceMs: 1_000,
+      now: () => clock,
+      connect: (input, options) => {
+        const next = new AcpScriptedAgent()
+        const isFirst = agents.length === 0
+        if (isFirst) {
+          // Simulate binary replacement landing immediately after spawn(), before post-acquire capture.
+          raceUpgrade = rename(binary, `${binary}.1700000100.old`).then(() =>
+            writeFile(binary, fakeBinary('agy-v1.1.0-raced-upgrade-payload'), { mode: 0o755 })
+          )
+        }
+        next.on('initialize', (req) =>
+          next.reply(req, {
+            protocolVersion: 1,
+            agentInfo: { name: 'agy', version: isFirst ? '1.0.0' : '1.1.0' },
+            agentCapabilities: { sessionCapabilities: { resume: {} } }
+          })
+        )
+        next.on('session/new', (frame) =>
+          next.reply(frame, { sessionId: 'agy-race-1', configOptions })
+        )
+        next.on('session/resume', (frame) => next.reply(frame, { configOptions }))
+        next.on('session/set_config_option', (frame) => next.reply(frame, { configOptions }))
+        next.on('session/prompt', (frame) => next.reply(frame, { stopReason: 'end_turn' }))
+        agents.push(next)
+        return new FakeAcpChild(input, options, next)
+      },
+      onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+      onEvent: (event) => host?.handleAdapterEvent(event)
+    })
+    const registry = new StructuredAgentRegistry([
+      { definition: acpStructuredAgentDefinition(spec), adapter }
+    ])
+    const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
+    const rig = await createQueuedMessageTestRig({
+      attach: {
+        provider: 'antigravity',
+        agent: 'antigravity',
+        providerHandle: undefined,
+        accountHome: { variable: 'GEMINI_HOME', path: join(root, 'account') }
+      },
+      hostDeps: {
+        agents: registry,
+        adapter: router,
+        now: () => clock,
+        logger: {
+          warn: (_message, meta) => {
+            if (meta?.scope === 'outgrown-child' && typeof meta.reason === 'string') {
+              outgrownReasons.push(meta.reason)
+            }
+          },
+          error: vi.fn()
+        }
+      }
+    })
+    host = rig.host
+    cleanups.push(async () => {
+      await router.closeAll()
+      await rig.dispose()
+      agents.forEach((scripted) => scripted.close())
+    })
+
+    expect(await rig.send('first turn during race').result).toMatchObject({ ok: true })
+    await vi.waitFor(async () => {
+      // Pre-spawn stamp preserved the v1.0.0 baseline, so delivery immediately detects the raced
+      // v1.1.0 upgrade, retires agent #1 via cli-upgrade, and dispatches the turn on agent #2.
+      expect(agents).toHaveLength(2)
+      expect(agents[0]!.frames.some((frame) => frame.method === 'session/prompt')).toBe(false)
+      expect(agents[1]!.frames.some((frame) => frame.method === 'session/prompt')).toBe(true)
+      expect(adapter.holdsDispatch(HOST_TEST_SESSION)).toBe(false)
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(history.ok && !history.page.working).toBe(true)
+    })
+    expect(outgrownReasons).toEqual(['cli-upgrade'])
     expect(await adapter.isCliBinaryOutdatedForIdleSweep(HOST_TEST_SESSION)).toBe(false)
   })
 })
