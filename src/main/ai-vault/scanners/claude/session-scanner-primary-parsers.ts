@@ -6,6 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { isClaudePrintModeEntrypoint } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/agent-session/journal/harness-injected-user-turns'
 import { normalizePromptField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import type {
@@ -103,6 +104,7 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'lastPrompt',
   'isMeta',
   'requestId',
+  'entrypoint',
   'message',
   ...CLAUDE_SYNTHETIC_METADATA_FIELDS
 ])
@@ -163,6 +165,12 @@ export function consumeClaudeSessionRecord(
     }
   }
   updateLatestLocation(accumulator, record)
+  // Only print-mode runs are background; any other entrypoint, before or after, keeps it listed.
+  const entrypoint = accumulator.agent === 'claude' ? extractString(record.entrypoint) : null
+  if (entrypoint) {
+    accumulator.backgroundRun =
+      isClaudePrintModeEntrypoint(entrypoint) && accumulator.backgroundRun !== false
+  }
 
   if (record.type === 'custom-title') {
     accumulator.title = normalizeTitleText(extractString(record.customTitle) ?? '')

@@ -35,6 +35,10 @@ export function consumeCodexResponseMessage(
   return setTitle && Boolean(accumulator.title)
 }
 
+export function isCodexUserItem(item: Record<string, unknown> | null): boolean {
+  return item?.type === 'UserMessage' || item?.type === 'user_message'
+}
+
 export function consumeCodexCompletedMessage(
   accumulator: SessionAccumulator,
   payload: Record<string, unknown>,
@@ -45,7 +49,7 @@ export function consumeCodexCompletedMessage(
   if (!item) {
     return false
   }
-  const isUser = item.type === 'UserMessage' || item.type === 'user_message'
+  const isUser = isCodexUserItem(item)
   const isAssistant = item.type === 'AgentMessage' || item.type === 'agent_message'
   if (!isUser && !isAssistant) {
     return false

@@ -84,6 +84,7 @@ function MobileAgentSessionHistoryPanelContent({
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
+  const [hideBackgroundRuns, setHideBackgroundRuns] = useState(true)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -111,8 +112,15 @@ function MobileAgentSessionHistoryPanelContent({
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>
-      buildMobileAgentHistorySections(sessions, { query, agents, sort, scope, scopeFilterPaths }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths]
+      buildMobileAgentHistorySections(sessions, {
+        query,
+        agents,
+        sort,
+        scope,
+        scopeFilterPaths,
+        hideBackgroundRuns
+      }),
+    [sessions, query, agents, sort, scope, scopeFilterPaths, hideBackgroundRuns]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -252,6 +260,8 @@ function MobileAgentSessionHistoryPanelContent({
           scope={scope}
           agents={agents}
           sort={sort}
+          hideBackgroundRuns={hideBackgroundRuns}
+          onHideBackgroundRunsChange={setHideBackgroundRuns}
           onScopeChange={onSelectScope}
           onAgentsChange={setAgents}
           onSortChange={setSort}

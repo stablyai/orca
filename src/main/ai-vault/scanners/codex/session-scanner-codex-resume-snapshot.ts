@@ -5,7 +5,7 @@ import type { CodexSessionParseState } from './session-scanner-codex-parser'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
-const CODEX_SNAPSHOT_VERSION = 1
+const CODEX_SNAPSHOT_VERSION = 2
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
@@ -26,6 +26,7 @@ const NULLABLE_STRING_FIELDS = [
   'firstUserPrompt',
   'lastUserPrompt'
 ] as const
+const OPTIONAL_STRING_FIELDS = ['codexTurnId', 'codexOpeningTurnId'] as const
 const NUMBER_FIELDS = [
   'messageCount',
   'totalTokens',
@@ -123,6 +124,10 @@ function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot 
     typeof value.sessionId !== 'string' ||
     typeof value.modifiedAt !== 'string' ||
     typeof value.previewMessagesTruncated !== 'boolean' ||
+    (value.backgroundRun !== undefined && typeof value.backgroundRun !== 'boolean') ||
+    !OPTIONAL_STRING_FIELDS.every(
+      (field) => value[field] === undefined || typeof value[field] === 'string'
+    ) ||
     !NULLABLE_STRING_FIELDS.every((field) => isNullableString(value[field])) ||
     !NUMBER_FIELDS.every((field) => Number.isFinite(value[field])) ||
     !Array.isArray(value.previewMessages) ||
@@ -152,6 +157,15 @@ function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot 
     subagentTranscriptCount: 0,
     earliestTimestampMs: 0,
     latestTimestampMs: 0
+  }
+  if (typeof value.backgroundRun === 'boolean') {
+    snapshot.backgroundRun = value.backgroundRun
+  }
+  for (const field of OPTIONAL_STRING_FIELDS) {
+    const text = value[field]
+    if (typeof text === 'string') {
+      snapshot[field] = text
+    }
   }
   for (const field of NULLABLE_STRING_FIELDS) {
     snapshot[field] = readNullableString(value[field])

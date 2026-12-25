@@ -149,7 +149,12 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
   const previewMessagesTruncated =
     shownPreview.session.previewMessagesTruncated === true || shownPreview !== anchor || !oldestRoot
   const lastUserPrompt = prompted?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
+  // Pages split one thread, so prompts on two pages mean someone carried the run on.
+  const backgroundRun =
+    pages.every((page) => page.session.backgroundRun) &&
+    pages.filter((page) => page.session.lastUserPrompt).length < 2
   const {
+    backgroundRun: _anchorBackgroundRun,
     cwdAliases: _anchorAliases,
     previewMessagesTruncated: _anchorTruncated,
     lastUserPrompt: _anchorLastUserPrompt,
@@ -159,6 +164,7 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
     latest: latest.session,
     merged: {
       ...anchorRow,
+      ...(backgroundRun ? { backgroundRun } : {}),
       filePath: anchor.filePath,
       title: titled.title,
       ...(titled.titleKind ? { titleKind: titled.titleKind } : {}),

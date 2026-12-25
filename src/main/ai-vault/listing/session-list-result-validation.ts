@@ -86,6 +86,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
     lastUserPrompt: z.string().nullable().optional(),
     queuedMessageCount: z.number().default(0),
     subagentTranscriptCount: z.number().default(0),
+    backgroundRun: z.boolean().optional().catch(undefined),
     resumeCommand: z.string(),
     structuredSession: z
       .object({

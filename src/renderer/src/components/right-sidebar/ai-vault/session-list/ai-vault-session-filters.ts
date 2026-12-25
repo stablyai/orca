@@ -45,6 +45,7 @@ export function useAiVaultPanelSessions(
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    hideBackgroundRuns,
     alwaysHideEmptySessions = false,
     searchHits,
     titleFallback = null,
@@ -72,7 +73,8 @@ export function useAiVaultPanelSessions(
         activeProjectKey,
         sessionProjectById,
         projectLabelByKey,
-        hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions
+        hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions,
+        hideBackgroundRuns
       })
     if (mode !== 'search-hits') {
       return roomRows.fold(titleMatches(sessions))
@@ -107,6 +109,7 @@ export function useAiVaultPanelSessions(
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    hideBackgroundRuns,
     alwaysHideEmptySessions,
     hitEvidence,
     titleFallback,

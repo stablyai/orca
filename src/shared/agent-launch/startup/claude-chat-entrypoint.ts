@@ -3,6 +3,12 @@ import { overlayEnvironmentVariables } from '../../shell/launch/environment-over
 export const CLAUDE_ENTRYPOINT_ENV = 'CLAUDE_CODE_ENTRYPOINT'
 const ORCA_CLAUDE_CHAT_ENTRYPOINT = 'orca'
 const CLAUDE_VSCODE_ENTRYPOINT = 'claude-vscode'
+const CLAUDE_PRINT_MODE_ENTRYPOINT = 'sdk-cli'
+
+/** The default a `claude -p` run records when its caller claims no identity. */
+export function isClaudePrintModeEntrypoint(entrypoint: string): boolean {
+  return entrypoint === CLAUDE_PRINT_MODE_ENTRYPOINT
+}
 
 export function isOrcaClaudeChat(env: NodeJS.ProcessEnv): boolean {
   return env[CLAUDE_ENTRYPOINT_ENV] === ORCA_CLAUDE_CHAT_ENTRYPOINT

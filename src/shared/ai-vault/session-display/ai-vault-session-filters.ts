@@ -53,6 +53,7 @@ export type AiVaultSessionFilterState = {
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
   hideEmptySessions: boolean
+  hideBackgroundRuns?: boolean
 }
 
 export type AiVaultSessionGroup = {
@@ -95,6 +96,10 @@ export function filterAiVaultSessions(
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
+      return false
+    }
+    // A run opened as a chat is the user's own, whatever started it.
+    if (filters.hideBackgroundRuns && session.backgroundRun && !session.structuredSession) {
       return false
     }
     if (filters.scope === 'workspace' && !aiVaultSessionInScope(inWorkspace, session)) {

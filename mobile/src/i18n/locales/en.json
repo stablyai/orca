@@ -679,7 +679,9 @@
       "reset": "Reset",
       "done": "Done",
       "sortBy": "Sort by",
-      "scope": "Sessions from"
+      "scope": "Sessions from",
+      "show": "Show",
+      "hideBackgroundRuns": "Hide background runs"
     },
     "actions": {
       "resume": "Resume"

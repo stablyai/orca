@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   DEFAULT_AI_VAULT_GROUP,
+  DEFAULT_AI_VAULT_HIDE_BACKGROUND_RUNS,
   DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
   DEFAULT_AI_VAULT_SEARCH_SORT,
   DEFAULT_AI_VAULT_SORT
@@ -26,6 +27,7 @@ export type AiVaultViewOptions = {
   searchSort: AiVaultSearchSort
   group: AiVaultGroup
   hideEmptySessions: boolean
+  hideBackgroundRuns: boolean
   sessionLimit: AiVaultSessionLimit
 }
 
@@ -41,6 +43,7 @@ export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
     searchSort: DEFAULT_AI_VAULT_SEARCH_SORT,
     group: DEFAULT_AI_VAULT_GROUP,
     hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
+    hideBackgroundRuns: DEFAULT_AI_VAULT_HIDE_BACKGROUND_RUNS,
     sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT
   }
 }
@@ -83,6 +86,10 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
       typeof record.hideEmptySessions === 'boolean'
         ? record.hideEmptySessions
         : DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
+    hideBackgroundRuns:
+      typeof record.hideBackgroundRuns === 'boolean'
+        ? record.hideBackgroundRuns
+        : DEFAULT_AI_VAULT_HIDE_BACKGROUND_RUNS,
     sessionLimit: normalizeAiVaultSessionLimit(record.sessionLimit)
   }
 }

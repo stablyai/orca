@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS sessions(
   resume_command TEXT NOT NULL,
   -- Chained digest of the first N messages; only uncapped digests identify a whole transcript.
   content_hash TEXT,
-  content_hash_count INTEGER NOT NULL DEFAULT 0
+  content_hash_count INTEGER NOT NULL DEFAULT 0,
+  background_run INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_agent ON sessions(agent);
 CREATE INDEX IF NOT EXISTS sessions_updated_at ON sessions(updated_at);
@@ -202,7 +203,10 @@ const FILES_REPAIR_SQL =
       WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
     )
   )`
-  )
+  ) +
+  // Transcripts indexed before headless and scheduled runs were marked.
+  filesRepairSql('background_run_codex_files_version', 'codex') +
+  filesRepairSql('background_run_claude_files_version', 'claude')
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
@@ -231,30 +235,37 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      addSessionSearchPrefixHashColumn(db)
+      addMissingSessionSearchColumns(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
-export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
-    return
-  }
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
+const ADDED_COLUMNS = [
+  ['files', 'prefix_hash', 'TEXT'],
+  ['sessions', 'background_run', 'INTEGER NOT NULL DEFAULT 0']
+] as const
+
+/** Version 8 indexes predate these columns; check under the write lock only when missing. */
+export function addMissingSessionSearchColumns(db: SyncDatabase): void {
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    const tableInfo = db.prepare(`PRAGMA table_info(${table})`)
+    const hasColumn = (): boolean =>
+      tableInfo.all().some((entry) => asRecord(entry)?.name === column)
+    if (hasColumn()) {
+      continue
     }
-    db.exec('COMMIT')
-  } catch (error) {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK')
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!hasColumn()) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+      throw error
     }
-    throw error
   }
 }
 

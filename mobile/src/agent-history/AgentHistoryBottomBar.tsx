@@ -30,14 +30,17 @@ type FilterProps = {
   scope: AiVaultScope
   agents: readonly AiVaultAgent[]
   sort: AiVaultSort
+  hideBackgroundRuns: boolean
+  onHideBackgroundRunsChange: (hide: boolean) => void
   onScopeChange: (scope: AiVaultScope) => void
   onAgentsChange: (agents: readonly AiVaultAgent[]) => void
   onSortChange: (sort: AiVaultSort) => void
 }
 
 /** How many settings differ from the defaults; the bottom bar's filter button shows it. */
-function agentHistoryFilterCount({ scope, agents, sort }: FilterProps): number {
+function agentHistoryFilterCount({ scope, agents, sort, hideBackgroundRuns }: FilterProps): number {
   return (
+    (hideBackgroundRuns ? 0 : 1) +
     (scope === AGENT_HISTORY_DEFAULT_SCOPE ? 0 : 1) +
     (agentHistoryShowsEveryAgent(agents) ? 0 : 1) +
     (sort === AGENT_HISTORY_DEFAULT_SORT ? 0 : 1)
@@ -96,6 +99,7 @@ function AgentHistoryFilterSheet({
   ...filters
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const { sessions, scope, agents, sort, onScopeChange, onAgentsChange, onSortChange } = filters
+  const { hideBackgroundRuns, onHideBackgroundRunsChange } = filters
   const t = useMobileTranslation()
   // Only agents with history here: desktop's full list is two dozen rows, most of them empty.
   const listedAgents = useMemo(() => {
@@ -122,6 +126,7 @@ function AgentHistoryFilterSheet({
               onScopeChange(AGENT_HISTORY_DEFAULT_SCOPE)
               onAgentsChange(AI_VAULT_AGENTS)
               onSortChange(AGENT_HISTORY_DEFAULT_SORT)
+              onHideBackgroundRunsChange(true)
             },
             disabled: agentHistoryFilterCount(filters) === 0
           }}
@@ -149,6 +154,15 @@ function AgentHistoryFilterSheet({
             onPress={() => onSortChange(option.value)}
           />
         ))}
+      </ListGroup>
+      <SectionHeader title={t('agentHistory.filterSheet.show', 'Show')} />
+      <ListGroup>
+        <ListRow
+          title={t('agentHistory.filterSheet.hideBackgroundRuns', 'Hide background runs')}
+          selected={hideBackgroundRuns}
+          accessibilityRole="checkbox"
+          onPress={() => onHideBackgroundRunsChange(!hideBackgroundRuns)}
+        />
       </ListGroup>
       <SectionHeader title={t('agentHistory.viewControls.agents', 'Agents')} />
       <ListGroup>
