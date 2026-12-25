@@ -35,10 +35,8 @@ import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-p
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
-import {
-  pluginFrameEventPayload,
-  pluginFrameWorkspaceContext
-} from '../workers/host-api/plugin-workspace-projection'
+import { currentPluginWorkspaceStatuses } from '../workers/host-api/plugin-host-workspace-list'
+import { pluginFrameEventPayload } from '../workers/host-api/plugin-workspace-projection'
 
 type PushChannel = {
   pluginKey: string
@@ -51,7 +49,7 @@ export type PluginPanelBridgeDependencies = {
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
   runningWorker: (pluginKey: string) => PluginWorkerHandle | null
   log: (pluginKey: string) => (line: string) => void
-  /** For replaying the current workspace to a panel that subscribes to `workspace.changed`. */
+  /** For replaying the current state to a panel that subscribes to a workspace state event. */
   runtimeDelegate?: () => PluginRuntimeDelegate | null
   now?: () => number
 }
@@ -116,7 +114,7 @@ export class PluginPanelBridge {
     this.subscriptions.set(panelId, events)
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
-    if (event === 'workspace.changed') {
+    if (event === 'workspace.changed' || event === 'workspace.status.changed') {
       const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
       owed.add(event)
       this.replays.set(panelId, owed)
@@ -134,14 +132,19 @@ export class PluginPanelBridge {
     }
     this.replays.delete(panelId)
     for (const event of owed) {
-      const { context } = (await readPluginWorkspaceChange(delegate)).change
-      const payload = { context: pluginFrameWorkspaceContext(context) }
+      const payloads = await currentEventPayloads(event, delegate)
       if (
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        for (const raw of payloads) {
+          const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
+          if (projected.success) {
+            const payload = pluginFrameEventPayload(event, projected.data)
+            channel.deliver({ kind: 'event', event, payload })
+          }
+        }
       }
     }
   }
@@ -281,6 +284,26 @@ export class PluginPanelBridge {
     }
     return budget
   }
+}
+
+/** What `event` would report now: one payload per workspace for statuses, else the context. */
+async function currentEventPayloads(
+  event: PluginEventName,
+  delegate: PluginRuntimeDelegate
+): Promise<unknown[]> {
+  if (event !== 'workspace.status.changed') {
+    return [(await readPluginWorkspaceChange(delegate)).change]
+  }
+  const call = delegate.callRuntime
+  if (!call) {
+    return []
+  }
+  const statuses = await currentPluginWorkspaceStatuses(
+    call,
+    call,
+    delegate.getNotificationsMutedByWorktree
+  ).catch(() => null)
+  return [...(statuses?.byId ?? [])].map(([workspaceId, status]) => ({ workspaceId, status }))
 }
 
 function panelRefusalReason(reason: StructuredCloneRefusal | null): string | null {

@@ -19,6 +19,10 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
+import type { NotificationsMutedByWorktreeGetter } from '../workers/host-api/plugin-host-workspace-list'
+import { watchPluginWorkspaceStatus } from './plugin-workspace-status-watcher'
+
+export { watchPluginWorkspaceStatus }
 import {
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
@@ -82,10 +86,12 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  getNotificationsMutedByWorktree?: NotificationsMutedByWorktreeGetter
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(getNotificationsMutedByWorktree ? { getNotificationsMutedByWorktree } : {}),
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -117,6 +123,7 @@ export function bindPluginRuntime(
   service: PluginService,
   runtime: OrcaRuntimeService,
   hookServer: { getStatusSnapshot(): readonly PluginAgentStatusRow[] },
+  getNotificationsMutedByWorktree?: NotificationsMutedByWorktreeGetter,
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
@@ -129,7 +136,8 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    getNotificationsMutedByWorktree
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
@@ -285,5 +293,39 @@ export function watchPluginWorkspaceContext(input: {
     if (timer) {
       clearTimeout(timer)
     }
+  }
+}
+
+/** Wires both `workspace.changed` and `workspace.status.changed` watchers to main's store and runtime. */
+export function bindPluginWorkspaceWatchers(
+  delegate: PluginRuntimeDelegate,
+  events: PluginEvents,
+  store: {
+    onWorkspaceSessionWritten(listener: () => void): () => void
+    onStateWritten(listener: (domains: readonly string[] | undefined) => void): () => void
+  },
+  runtime: { onWorktreeLifecycle(listener: () => void): () => void },
+  agentHookServer: { subscribeEnrichedStatus(listener: () => void): () => void }
+): () => void {
+  const onSessionWritten = (listener: () => void) => store.onWorkspaceSessionWritten(listener)
+  const onStateWritten = (listener: (domains: readonly string[] | undefined) => void) =>
+    store.onStateWritten(listener)
+  const stopContext = watchPluginWorkspaceContext({
+    delegate,
+    events,
+    onSessionWritten,
+    onStateWritten
+  })
+  const stopStatus = watchPluginWorkspaceStatus({
+    delegate,
+    events,
+    onAgentStatus: (listener) => agentHookServer.subscribeEnrichedStatus(() => listener()),
+    onSessionWritten,
+    onStateWritten,
+    onWorktreeLifecycle: (listener) => runtime.onWorktreeLifecycle(() => listener())
+  })
+  return () => {
+    stopContext()
+    stopStatus()
   }
 }

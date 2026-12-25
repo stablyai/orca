@@ -16,11 +16,15 @@ export const PLUGIN_EVENT_NAMES = [
   'workspace.removed',
   'agent.status.changed',
   'workspace.changed',
+  'workspace.status.changed',
   'editor.typography.changed'
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
 export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
+
+/** Provisional: the next release after 1.4.316. */
+const PLUGIN_WORKSPACE_STATUS_EVENT_SINCE = '1.4.317'
 
 /** The release each event arrived in; engines.orca must cover every one a plugin subscribes to. */
 export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
@@ -28,6 +32,7 @@ export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
   'workspace.changed': PLUGIN_PANEL_BRIDGE_SINCE,
+  'workspace.status.changed': PLUGIN_WORKSPACE_STATUS_EVENT_SINCE,
   'editor.typography.changed': PLUGIN_EDITOR_TYPOGRAPHY_SINCE
 }
 
@@ -44,6 +49,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
   'workspace.removed': 'workspace:read',
   'agent.status.changed': 'agent:read',
   'workspace.changed': 'workspace:read',
+  'workspace.status.changed': 'workspace:read',
   'editor.typography.changed': null
 }
 

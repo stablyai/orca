@@ -13,8 +13,8 @@ import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import {
   bindPluginRuntime,
-  createPluginAgentStatusForwarder,
-  watchPluginWorkspaceContext
+  bindPluginWorkspaceWatchers,
+  createPluginAgentStatusForwarder
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
@@ -83,6 +83,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     pluginService,
     runtime,
     agentHookServer,
+    () => store.getUI()?.notificationsMutedByWorktree,
     undefined,
     undefined,
     registerRollback
@@ -109,12 +110,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     })
   )
   registerRollback(
-    watchPluginWorkspaceContext({
-      delegate: pluginDelegate,
-      events: pluginService,
-      onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-      onStateWritten: (listener) => store.onStateWritten(listener)
-    })
+    bindPluginWorkspaceWatchers(pluginDelegate, pluginService, store, runtime, agentHookServer)
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
