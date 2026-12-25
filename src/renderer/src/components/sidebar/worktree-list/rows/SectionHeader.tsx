@@ -252,15 +252,15 @@ export function renderWorktreeSectionHeaderRow(
             {isPinnedHeader ? null : (
               <>
                 <SectionHeaderActions
-                ctx={ctx}
-                row={row}
-                label={label}
-                projectGroupId={projectGroupId}
-                projectGroupHostId={projectGroupHostId}
-                folderBackedProjectGroup={folderBackedProjectGroup}
-                folderPathStatus={projectGroupPathStatus}
-              >
-                {collapseAffordance}
+                  ctx={ctx}
+                  row={row}
+                  label={label}
+                  projectGroupId={projectGroupId}
+                  projectGroupHostId={projectGroupHostId}
+                  folderBackedProjectGroup={folderBackedProjectGroup}
+                  folderPathStatus={projectGroupPathStatus}
+                >
+                  {collapseAffordance}
                 </SectionHeaderActions>
                 <OrphanRepoHeaderAction ctx={ctx} row={row} label={label} />
               </>
