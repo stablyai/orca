@@ -2,6 +2,7 @@ import {
   filenameContainsSeparatorVariant,
   filenamePrefixBonus,
   matchQuickOpenSeparatorAlternatives,
+  pathEndBonus,
   separatorAlignedPrefixBonus
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
@@ -226,7 +227,7 @@ function scoreQuickOpenTerms(
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file)
+      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
