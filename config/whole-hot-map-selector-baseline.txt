@@ -67,7 +67,6 @@
 1 src/renderer/src/components/bots/groups/use-bot-group-room-read.ts:wildcard
 3 src/renderer/src/components/bots/home-chat/use-bot-home-status.ts:wildcard
 3 src/renderer/src/components/bots/hosts/use-bot-host-label.ts:wildcard
-1 src/renderer/src/components/bots/hosts/use-bot-host-read.ts:wildcard
 1 src/renderer/src/components/bots/panel/use-bot-panel-memory.ts:wildcard
 2 src/renderer/src/components/bots/sidebar/use-bot-sidebar-older-chats.ts:wildcard
 1 src/renderer/src/components/bots/work/use-bot-worker-statuses.ts:wildcard
@@ -333,7 +332,6 @@
 1 src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialog.tsx:wildcard
 2 src/renderer/src/components/sidebar/workspace-card/metadata/use-worktree-meta-workspace.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/slots/worktree-card-slot-jump.tsx:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-title-status.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status.ts:wildcard
 2 src/renderer/src/components/sidebar/workspace-status/presentation/use-workspace-board-statuses.ts:wildcard
