@@ -36,6 +36,7 @@ import {
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import type { RuntimeLayoutStreamStatus } from '@/runtime/workspace-layout/frames/runtime-layout-client'
 import { useAppStore } from '@/store/index'
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 
@@ -47,6 +48,7 @@ const FOLDER = 'folder:notes'
 const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
   recoveredCopies: [] as string[],
+  refuse: (): void => {},
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
   ): { close: () => void; resync: () => void } => ({ close() {}, resync() {} })
@@ -55,8 +57,12 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
     _target: unknown,
     _params: unknown,
-    onFrame: (frame: WorkspaceLayoutChangeFrame) => void
-  ) => mocks.subscribe(onFrame)
+    onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
+    onStatus: (status: RuntimeLayoutStreamStatus) => void
+  ) => {
+    mocks.refuse = () => onStatus({ state: 'refused', code: 'unsupported' })
+    return mocks.subscribe(onFrame)
+  }
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
@@ -66,7 +72,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
     mocks.recoveredCopies.push(path)
-    const relativePath = 'a (recovered).txt'
+    const relativePath = `recovered-${mocks.recoveredCopies.length}.txt`
     return {
       filePath: `${path}/${relativePath}`,
       relativePath,
@@ -606,9 +612,8 @@ it('forgets the text of a second window that stayed open over Disconnect once it
 })
 
 /** At a start no tab of this window shows the texts yet, so they wait beside them. */
-async function startAgain(): Promise<void> {
-  const own = saved.openFilesByWorktree?.[AWAY] ?? []
-  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY] ?? []
+async function startAgain(connect = connectAgain): Promise<void> {
+  const waiting = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY]
   useAppStore.setState({
     openFiles: [],
     editorDrafts: {},
@@ -617,10 +622,10 @@ async function startAgain(): Promise<void> {
     activeWorktreeId: HERE,
     activeWorkspaceExecutionHostId: HOST,
     workspaceSessionReady: true,
-    strandedEditorDrafts: { [AWAY]: unsavedDraftFiles([...own, ...kept]) }
+    strandedEditorDrafts: { [AWAY]: unsavedDraftFiles(waiting ?? []) }
   })
   recoverStrandedEditorDrafts()
-  await connectAgain()
+  await connect()
 }
 
 it('opens a text set aside at a start once, in the tab the first frame brings', async () => {
@@ -639,4 +644,32 @@ it("recovers the text of a closed second window beside this one's own at a start
   await startAgain()
   await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(1))
   expect(shownTexts().tabs).toContainEqual([FILE, 'typed'])
+})
+
+it('waits for the tab of a workspace that the host lists only after its first frame', async () => {
+  discardShownTexts()
+  await vi.waitFor(() => expect(allKeptTexts()).toEqual([]))
+  await closeSecondWindowOverDisconnect()
+  const { worktreesByRepo } = useAppStore.getState()
+  await startAgain(async () => {
+    useAppStore.setState({ worktreesByRepo: { repo: [row(HERE)] } })
+    await connectAgain()
+    useAppStore.setState({ worktreesByRepo })
+  })
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
+  expect(mocks.recoveredCopies).toEqual([])
+})
+
+it('recovers a text when the host refuses to send its layouts', async () => {
+  await closeSecondWindowOverDisconnect()
+  await startAgain(async () => {
+    partitions.onPureClientActivated(ENV)
+    setHostStatus(false)
+    await settle()
+    expect(mocks.recoveredCopies).toEqual([])
+    mocks.refuse()
+  })
+  await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(2))
 })
