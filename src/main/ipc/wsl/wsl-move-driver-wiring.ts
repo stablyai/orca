@@ -14,7 +14,11 @@ import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
-import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import {
+  setWslMoveSavedTextKeeper,
+  runGatedWslMoveDesktopRewritePass
+} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -35,6 +39,7 @@ import {
   wslMoveTabTitle,
   wslMoveSleptSpoolRoot
 } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
+import { holdsUnsavedText } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -50,7 +55,7 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
+import { fullAppWindows, mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp } from './wsl-move-exit-proof-wiring'
@@ -66,7 +71,7 @@ import {
 } from './wsl-move-reloadable-window'
 import {
   setWslMoveReloadLanding,
-  setWslMoveReloadableWindow
+  setWslMoveReloadableWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
@@ -74,13 +79,23 @@ import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
 import { ptyPaneKey } from '../../pty/pane/key-state'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
+const unsavedEditsKeeper =
+  (store: Store, runtime: OrcaRuntimeService, userDataPath: string) =>
+  (cutover: WslMoveCutover): void =>
+    keepWslMoveUnsavedEdits(
+      store,
+      runtime.remoteServerLayouts.partitions.overlay,
+      userDataPath,
+      cutover
+    )
+
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
-  setWslMoveReloadableWindow(() => {
-    const contents = mainWindowWebContents()
-    return contents && wslMoveReloadableWindow(contents)
-  })
+  setWslMoveReloadableWindows(() =>
+    fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
+  )
   setWslMoveReloadLanding(() => leaveSettingsForWslMoveReload(store))
+  setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
     (senderId) => mainWindowWebContents()?.id === senderId,
@@ -186,6 +201,8 @@ export function createWslMoveDriverDeps(
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
     sleptSessionPanes: (workspaceIds, reported) =>
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
+    holdsUnsavedText: (file) =>
+      holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
         const window = mainWindow()
@@ -241,13 +258,7 @@ export function createWslMoveDriverDeps(
         mappedDrives
       ),
     shellHistory: (distro, worktrees) => buildWslMoveShellHistoryBlobs({ distro, worktrees }),
-    keepUnsavedEdits: (cutover) =>
-      keepWslMoveUnsavedEdits(
-        store,
-        runtime.remoteServerLayouts.partitions.overlay,
-        userDataPath,
-        cutover
-      ),
+    keepUnsavedEdits: unsavedEditsKeeper(store, runtime, userDataPath),
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
