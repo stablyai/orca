@@ -191,12 +191,16 @@ export function checkTidyUpDraft(
   const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
   let keptIndex = index
   if (change.added.length > maxAdded) {
-    // Past a night's limit, keep every filed topic's pointer and the first additions that fit,
-    // instead of refusing the whole draft.
-    const filedTopics = new Set(
-      [...topics].filter(([, lines]) => filing(lines).length > 0).map(([name]) => name)
-    )
-    keptIndex = trimExcessAdditions(before, index, filedTopics, maxAdded)
+    // Only trim when every removal was filed into a topic; trimming a draft that replaces, merges,
+    // or archives lines could drop the replacement or reworded pointer and lose memory.
+    if (archived.length > 0 || draft.replaced.length > 0) {
+      return { refused: TIDY_UP_FAILURES.tooManyAdded }
+    }
+    const trimmed = trimExcessAdditions(before, index, maxAdded)
+    if (trimmed === null) {
+      return { refused: TIDY_UP_FAILURES.tooManyAdded }
+    }
+    keptIndex = trimmed
     change.added = botMemoryChange(before, keptIndex).added
   }
   const kept = new Map(
