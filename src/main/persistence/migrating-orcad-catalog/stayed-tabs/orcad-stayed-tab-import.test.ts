@@ -1,0 +1,168 @@
+import { beforeEach, expect, it } from 'vitest'
+import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { Store } from '../../loading-store/store'
+
+const ID = 'app::/mnt/d/trees/one'
+const LEAF = '11111111-1111-4111-8111-111111111111'
+const row = { groupId: 'g1', worktreeId: ID, customLabel: null, color: null, createdAt: 0 }
+const file = (
+  name: string
+): NonNullable<WorkspaceSessionState['openFilesByWorktree']>[string][0] => ({
+  filePath: `/mnt/d/trees/one/${name}`,
+  relativePath: name,
+  worktreeId: ID,
+  language: 'plaintext'
+})
+const fileTab = (name: string, sortOrder: number) => ({
+  ...row,
+  id: file(name).filePath,
+  entityId: file(name).filePath,
+  contentType: 'editor' as const,
+  label: name,
+  sortOrder
+})
+const terminalTab = {
+  id: 'shell',
+  ptyId: null,
+  worktreeId: ID,
+  title: 'Terminal 1',
+  customTitle: null,
+  color: null,
+  sortOrder: 0,
+  createdAt: 0
+}
+const stayed: WorkspaceSessionState = {
+  ...getDefaultPersistedState('/home/dev').workspaceSession,
+  tabsByWorktree: { [ID]: [terminalTab] },
+  terminalLayoutsByTabId: {
+    shell: { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
+  },
+  openFilesByWorktree: { [ID]: [file('a.txt'), file('b.txt')] },
+  unifiedTabs: {
+    [ID]: [
+      { ...row, id: 'shell', entityId: 'shell', contentType: 'terminal', label: 'T', sortOrder: 0 },
+      fileTab('a.txt', 1),
+      fileTab('b.txt', 2)
+    ]
+  },
+  tabGroups: {
+    [ID]: [
+      {
+        id: 'g1',
+        worktreeId: ID,
+        activeTabId: 'shell',
+        tabOrder: ['shell', file('a.txt').filePath, file('b.txt').filePath]
+      }
+    ]
+  },
+  tabGroupLayouts: { [ID]: { type: 'leaf', groupId: 'g1' } },
+  activeGroupIdByWorktree: { [ID]: 'g1' },
+  activeWorktreeId: ID,
+  lastVisitedAtByWorktreeId: { [ID]: 9 }
+}
+const request = { migrationId: 'm1', worktreeId: ID, session: stayed }
+
+let host: Store
+
+function open(
+  session: Partial<WorkspaceSessionState> = {},
+  state: Partial<PersistedState> = {}
+): Store {
+  const defaults = getDefaultPersistedState('/home/dev')
+  return new Store({
+    serializedState: JSON.stringify({
+      ...defaults,
+      repos: [
+        { id: 'app', path: '/home/dev/app', displayName: 'app', badgeColor: '#000', addedAt: 0 }
+      ],
+      orcadMigrationEvictedReceipts: ['m1', 'm2'].map((migrationId) => ({
+        migrationId,
+        manifestSha256: 'a'.repeat(64),
+        importedAt: '2026-12-01T00:00:00.000Z'
+      })),
+      workspaceSession: { ...defaults.workspaceSession, ...session },
+      ...state
+    })
+  })
+}
+const tabIds = (): string[] =>
+  (host.getWorkspaceSession().unifiedTabs?.[ID] ?? []).map(({ id }) => id)
+
+beforeEach(() => {
+  // What is left of a workspace whose tabs were all closed.
+  host = open({
+    tabGroups: { [ID]: [{ id: 'emptied', worktreeId: ID, activeTabId: null, tabOrder: [] }] },
+    tabGroupLayouts: { [ID]: { type: 'leaf', groupId: 'emptied' } },
+    lastVisitedAtByWorktreeId: { [ID]: 5 }
+  })
+})
+
+it('takes the tabs once: closed ones never come back, unless the workspace itself was removed', () => {
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({ state: 'imported' })
+  const taken = host.getWorkspaceSession()
+  expect(tabIds()).toEqual(['shell', file('a.txt').filePath, file('b.txt').filePath])
+  expect(taken.terminalLayoutsByTabId.shell?.root).toEqual({ type: 'leaf', leafId: LEAF })
+  expect(taken.tabsByWorktree[ID]?.map(({ ptyId }) => ptyId)).toEqual([null])
+  expect(taken.tabGroups?.[ID]?.map(({ id }) => id)).toEqual(['g1'])
+  expect(taken).toMatchObject({ activeWorktreeId: null, lastVisitedAtByWorktreeId: { [ID]: 5 } })
+
+  // The user closes them all, and the host restarts.
+  host = open({}, { worktreeMeta: { ...host.getAllWorktreeMeta() } })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({
+    state: 'already-imported'
+  })
+  expect(tabIds()).toEqual([])
+
+  host.parts.metadata.removeWorktreeMeta(hostWorktreeTarget({ id: ID, hostId: 'local' }))
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({ state: 'imported' })
+})
+
+it('adds only missing files to a workspace with tabs of its own, after them', () => {
+  host = open({
+    openFilesByWorktree: { [ID]: [file('b.txt')] },
+    unifiedTabs: { [ID]: [{ ...fileTab('b.txt', 4), groupId: 'own', label: 'mine' }] },
+    tabGroups: {
+      [ID]: [
+        {
+          id: 'own',
+          worktreeId: ID,
+          activeTabId: file('b.txt').filePath,
+          tabOrder: [file('b.txt').filePath]
+        }
+      ]
+    },
+    tabGroupLayouts: { [ID]: { type: 'leaf', groupId: 'own' } }
+  })
+  host.parts.orcadStayedTabs.importStayedTabs(request)
+  const session = host.getWorkspaceSession()
+  expect(session.unifiedTabs?.[ID]).toMatchObject([
+    { id: file('b.txt').filePath, label: 'mine' },
+    { contentType: 'editor', groupId: 'own' }
+  ])
+  const added = tabIds()[1]
+  expect(session.tabGroups?.[ID]).toMatchObject([
+    {
+      id: 'own',
+      activeTabId: file('b.txt').filePath,
+      tabOrder: [file('b.txt').filePath, added]
+    }
+  ])
+  expect(session.openFilesByWorktree?.[ID]?.map(({ relativePath }) => relativePath)).toEqual([
+    'b.txt',
+    'a.txt'
+  ])
+  expect(session.tabsByWorktree[ID] ?? []).toEqual([])
+})
+
+it('refuses a move or a project this host does not hold', () => {
+  const refuse = (sent: Partial<typeof request>): void =>
+    expect(() => host.parts.orcadStayedTabs.importStayedTabs({ ...request, ...sent })).toThrow(
+      'orcad_migration_stayed_tabs_scope_invalid'
+    )
+  refuse({ migrationId: 'elsewhere' })
+  refuse({ worktreeId: 'gone::/mnt/d/trees/one' })
+  expect(host.getWorkspaceSession().unifiedTabs?.[ID]).toBeUndefined()
+})

@@ -126,4 +126,6 @@ export type WorktreeMeta = {
   botOwner?: WorkspaceBotOwner
   /** System-owned connector threads whose agents run here; never published on `Worktree`. */
   externalConversations?: ExternalConversationLink[]
+  /** The move whose tabs for this workspace arrived after it, so a repeat never reopens closed ones. */
+  stayedTabsFromMigration?: string
 }

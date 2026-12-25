@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../core'
@@ -31,6 +32,7 @@ const MIGRATION_METHOD_NAMES = [
   'orcad.migration.stageBlobChunk',
   'orcad.migration.abortCatalog',
   'orcad.migration.abortCatalogByReference',
+  'orcad.migration.importStayedTabs',
   'orcad.migration.catalogState'
 ] as const
 
@@ -113,5 +115,29 @@ describe('orcad migration RPC', () => {
       'a peer that drops a signed field'
     ).rejects.toThrow('orcad_migration_manifest_digest_mismatch')
     expect(stageCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes later tabs only for the workspace they are sent for', async () => {
+    const importStayedTabs = vi.fn(async () => ({ state: 'imported' }))
+    const method = migrationMethod('orcad.migration.importStayedTabs')
+    const send = (owner: string) =>
+      method.handler(
+        method.params?.parse({
+          migrationId: 'm1',
+          worktreeId: 'app::/mnt/d/one',
+          session: {
+            ...getDefaultWorkspaceSession(),
+            openFilesByWorktree: { [owner]: [] }
+          }
+        }),
+        context(vi.fn(), {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this method calls only the member stubbed here.
+          runtime: { orcadMigration: { importStayedTabs } } as unknown as OrcaRuntimeService
+        })
+      )
+    await expect(send('app::/home/dev/app')).rejects.toThrow('session_scope_invalid')
+    expect(importStayedTabs).not.toHaveBeenCalled()
+    await send('app::/mnt/d/one')
+    expect(importStayedTabs).toHaveBeenCalledTimes(1)
   })
 })
