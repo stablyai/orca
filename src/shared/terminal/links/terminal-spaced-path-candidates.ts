@@ -156,9 +156,11 @@ export function growSpacedPathStartRanges(
 }
 
 // Why: a quote opens only at a token start (not after a path separator) or after a Python string prefix (`b'`, `rb"`), so prose apostrophes (`don't`) and `other/'my dir/a.txt'` never do.
+const STRAIGHT_QUOTED_TEXT_REGEX =
+  /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
 // Curly quotes name their opening side, so only `’` needs a check: before a letter it is an apostrophe.
-const QUOTED_TEXT_REGEX =
-  /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')|\u201C([^\u201C\u201D\r\n]*)\u201D|\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p{N}])/gu
+const CURLY_QUOTED_TEXT_REGEX =
+  /\u201C([^\u201C\u201D\r\n]*)\u201D|\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p{N}])/gu
 
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
@@ -198,8 +200,12 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
     return ranges
   }
   ranges.push(...detectShellEscapedQuotedRanges(lineText))
-  for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
-    const text = match[1] ?? match[2] ?? match[3] ?? match[4]
+  // Separate passes, so prose in curly quotes (`“Can't open 'my dir/a.txt'”`) never hides a quoted path inside it.
+  for (const match of [
+    ...lineText.matchAll(STRAIGHT_QUOTED_TEXT_REGEX),
+    ...lineText.matchAll(CURLY_QUOTED_TEXT_REGEX)
+  ]) {
+    const text = match[1] ?? match[2]
     if (!isQuotedPathGuess(text)) {
       continue
     }
