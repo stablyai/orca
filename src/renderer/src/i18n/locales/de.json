@@ -30468,7 +30468,17 @@
     "pasteImageFile": "Füge das Bild als Datei ein, um es an GitHub anzuhängen.",
     "imageUploadFailed": "Bild konnte nicht angehängt werden: {{message}}",
     "imageUploadError": "GitHub konnte dieses Bild nicht hochladen.",
-    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen."
+    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen.",
+    "hiddenComment": {
+      "abuse": "Kommentar von {{author}} als missbräuchlich markiert",
+      "duplicate": "Kommentar von {{author}} als Duplikat markiert",
+      "lowQuality": "Kommentar von {{author}} als minderwertig markiert",
+      "offTopic": "Kommentar von {{author}} als themenfremd markiert",
+      "outdated": "Kommentar von {{author}} als veraltet markiert",
+      "resolved": "Kommentar von {{author}} als gelöst markiert",
+      "spam": "Kommentar von {{author}} als Spam markiert",
+      "hidden": "Ausgeblendeter Kommentar von {{author}}"
+    }
   },
   "automations": {
     "runFailures": {
