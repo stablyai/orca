@@ -3,6 +3,12 @@ import {
   normalizeBackgroundTaskState
 } from '../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  PI_GOAL_EVENT_FRAME_KIND,
+  PI_GOAL_EVENT_FRAME_PROVIDER,
+  piGoalEventSummaryText,
+  readPiGoalEventFrame
+} from '../../../../../shared/native-chat/transcript/notices/pi-goal-event'
 import type {
   NativeChatBlock,
   NativeChatSubagentState
@@ -10,7 +16,7 @@ import type {
 
 type WorkerTranscriptActivityBlock = Extract<
   NativeChatBlock,
-  { type: 'subagent-group' | 'subagent' | 'background-task' }
+  { type: 'text' | 'subagent-group' | 'subagent' | 'background-task' }
 >
 
 export type WorkerTranscriptActivityBlockBounders = {
@@ -21,11 +27,40 @@ export type WorkerTranscriptActivityBlockBounders = {
 }
 
 const MAX_WORKER_TRANSCRIPT_SUBAGENTS = 64
+const EMPTY_PROVIDER_FRAME_PAYLOAD = { head: '', byteLength: 0, digest: '', truncated: false }
 
 export function boundWorkerTranscriptActivityBlock(
   block: WorkerTranscriptActivityBlock,
   bounders: WorkerTranscriptActivityBlockBounders
 ): NativeChatBlock {
+  if (block.type === 'text') {
+    const { providerFrame, ...textBlock } = block
+    if (
+      providerFrame &&
+      providerFrame.provider === PI_GOAL_EVENT_FRAME_PROVIDER &&
+      providerFrame.kind === PI_GOAL_EVENT_FRAME_KIND
+    ) {
+      // Strip the pi-goal frame on worker reads and project its full objective through clipText.
+      const event = readPiGoalEventFrame(providerFrame)
+      const workerText = event
+        ? piGoalEventSummaryText(event, { objectiveSummary: event.objective ?? '' })
+        : block.text
+      return { ...textBlock, text: bounders.clipText(workerText) }
+    }
+    // Keep only bounded provider/kind metadata so wordless suppression stays intact without raw payloads.
+    const safeFrame = providerFrame
+      ? {
+          provider: bounders.clipMetadata(providerFrame.provider),
+          kind: bounders.clipMetadata(providerFrame.kind),
+          payload: EMPTY_PROVIDER_FRAME_PAYLOAD
+        }
+      : undefined
+    return {
+      ...textBlock,
+      ...(safeFrame ? { providerFrame: safeFrame } : {}),
+      text: bounders.clipText(block.text)
+    }
+  }
   if (block.type === 'subagent-group') {
     const agents = block.agents.slice(0, MAX_WORKER_TRANSCRIPT_SUBAGENTS)
     if (agents.length < block.agents.length) {

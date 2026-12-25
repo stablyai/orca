@@ -22,6 +22,7 @@ import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,
@@ -84,7 +85,7 @@ export async function stopStructuredWorker(
       sessionId = requireRunningStructuredWorker(identity).sessionId
     } catch (error) {
       // Return uncertainty so worker-stop can settle its already-stopping dispatch instead of stranding it.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {
@@ -283,7 +284,7 @@ export function readArchivedStructuredJournal(args: {
     start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }

@@ -3,7 +3,7 @@ import {
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
-import { forgetRetiredWaiter } from '../dispatch/claude-structured-dispatch-waiters'
+import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import {
   claudeHasReplayContent,
@@ -152,7 +152,7 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && session.replayContentFallbackBlocked) {
     return null
   }
-  const waiter = uuid ? session.dispatchWaiters.shift() : undefined
+  const waiter = uuid ? session.dispatchWaiters[0] : undefined
   if (waiter && uuid) {
     settleWaiter(session, waiter, uuid, onSettledLate)
     return isUserReplay
@@ -202,10 +202,7 @@ function settleWaiter(
   onSettledLate?: ClaudeLateDispatchSettlement,
   answeredInTurn?: AgentJournalAnsweredTurnIdentity
 ): void {
-  const index = session.dispatchWaiters.indexOf(waiter)
-  if (index !== -1) {
-    session.dispatchWaiters.splice(index, 1)
-  }
+  forgetWaiter(session, waiter)
   session.latestReadDispatchSequence = Math.max(
     session.latestReadDispatchSequence,
     waiter.dispatchSequence
@@ -265,6 +262,7 @@ export function withClaudeReplaySettlements(
     } finally {
       if (session) {
         session.unreportedSettlements = reported
+        session.noteHeldSendsMoved?.()
       }
     }
   }

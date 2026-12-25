@@ -99,11 +99,16 @@ export function selectJournalEligibleQueueCard(
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
-  mailJoinsTurn = true,
+  mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
   takesSendNow = false,
   queueBoundary?: 'drain' | 'hold'
-): JournalDomainQueuePick & { steer: boolean; command: boolean } {
+): JournalDomainQueuePick & {
+  steer: boolean
+  command: boolean
+  /** The chat's record, read in the same transaction as the card. */
+  chat?: ReturnType<typeof journalDomainInputRecord>
+} {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
   const steer = state.activeTurnId !== undefined
@@ -135,6 +140,7 @@ export function selectJournalEligibleQueueCard(
       state.context.inputHead
     ),
     steer,
+    chat: state.record,
     command: state.activeTurnId?.startsWith('compact:') === true
   }
 }

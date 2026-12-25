@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalConnectorClaim } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { conversationReplyFill } from './external-conversation-reply-fill'
@@ -21,7 +24,7 @@ import {
   submissionOf
 } from './connector-reply-matrix.test-fixture'
 
-// Phase 1 restart matrix, desktop side: a real journal file reopened on every "restart", the real
+// Restart matrix, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
 
 installReplyMatrix()
@@ -317,7 +320,7 @@ describe('a usage-limit pause', () => {
     })
   })
 
-  it('fails the request when the continue’s send went unconfirmed and it never claimed (U4)', async () => {
+  it('fails the request when the continue’s send went unconfirmed and it never claimed', async () => {
     const p = start({
       continuationsSettled: Promise.resolve(),
       usageLimitDisposition: async () => 'ambiguous'
@@ -335,7 +338,7 @@ describe('a usage-limit pause', () => {
     })
   })
 
-  it('cuts a restart continuation’s claim again when its own turn hits the limit (A12)', async () => {
+  it('cuts a restart continuation’s claim again when its own turn hits the limit', async () => {
     const p = start({
       continuationsSettled: Promise.resolve(),
       usageLimitDisposition: async () => 'pending'
@@ -610,5 +613,58 @@ describe('the reply names the turn that answered it', () => {
     const [event] = await owedEvents(p.journal)
     expect(event).toMatchObject({ deliveryIds: ['d1'], outcome: 'answered' })
     expect(event).not.toHaveProperty('turnId')
+  })
+})
+
+describe('a question a bot asked without waiting, before a tool', () => {
+  const question = 'Which color should I use?'
+
+  it('is answered once: not again after a restart, nor with the next turn', async () => {
+    const first = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(first.db, 'm1', asked('d1'))
+    const [said, turn] = first.turn('item:t1', 'm1', 'completed', 'NO_REPLY')
+    const row = (itemId: string, sequence: number, body: AgentJournalItemBody) => ({
+      ...said!,
+      itemId,
+      sequence,
+      body
+    })
+    const at = said!.sequence
+    const chat = [
+      first.message('m1'),
+      row('ask', at, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [
+          { type: 'text', text: question },
+          {
+            type: 'tool-call',
+            name: 'request_user_input_async',
+            callId: 'ask',
+            input: { questions: [{ title: question }] }
+          }
+        ]
+      }),
+      row('read', at + 1, { kind: 'tool-call', name: 'Read', input: {}, state: 'completed' }),
+      { ...said!, sequence: at + 2 },
+      { ...turn!, sequence: at + 3 }
+    ]
+    first.show(chat)
+    await first.recovery.boot()
+    await first.publish()
+    const d1 = { outcome: 'answered', prose: question, head: 'd1' }
+    expect(first.outcomes()).toEqual({ d1 })
+    first.db.close()
+
+    const next = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(next.db, 'm2', asked('d2'))
+    next.show([...chat, { ...next.message('m2'), sequence: at + 4 }])
+    next.show([...next.items(), ...next.turn('item:t2', 'm2', 'completed', 'Used blue.')])
+    await next.recovery.boot()
+    await next.publish()
+    expect(next.outcomes()).toEqual({
+      d1,
+      d2: { outcome: 'answered', prose: 'Used blue.', head: 'd2' }
+    })
   })
 })

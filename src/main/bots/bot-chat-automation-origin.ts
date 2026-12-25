@@ -2,7 +2,12 @@
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { BotChatOrigin } from '../../shared/bots/bot-chat-tree'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import type { BotChatInputs } from './bot-chat-tree-base'
+import type {
+  BotChatBaseBuild,
+  BotChatBaseChat,
+  BotChatBaseContext,
+  BotChatInputs
+} from './bot-chat-tree-base'
 import type { BotChatTreeIndex } from './bot-chat-tree-index'
 
 export type BotChatOriginOf = { origin: BotChatOrigin; label?: string; title?: string }
@@ -54,17 +59,39 @@ export function recordedAutomationChatNames(
 ): Map<string, string> {
   try {
     const build = index?.base(inputs.bot, inputs)
-    return new Map(
-      [...(build?.chats.values() ?? [])].flatMap((chat) =>
-        chat.origin === 'automation' && !chat.closed && !build?.originBySessionId.has(chat.chatId)
-          ? [chat.chatId, chat.liveSessionId ?? chat.chatId].map(
-              (sessionId) => [sessionId, chat.originLabel ?? chat.title] as const
-            )
-          : []
-      )
-    )
+    const names = new Map<string, string>()
+    for (const chat of build?.openRecordedChats.values() ?? []) {
+      const name = chat.originLabel ?? chat.title
+      names.set(chat.chatId, name)
+      if (chat.liveSessionId) {
+        names.set(chat.liveSessionId, name)
+      }
+    }
+    return names
   } catch (error) {
     console.error('[bots] failed to read automation chats for Activity:', error)
     return new Map()
   }
+}
+
+export function setBotBaseChat(
+  build: Pick<BotChatBaseBuild, 'chats' | 'openRecordedChats' | 'originBySessionId'>,
+  chat: BotChatBaseChat
+): void {
+  build.chats.set(chat.chatId, chat)
+  if (chat.origin === 'automation' && !chat.closed && !build.originBySessionId.has(chat.chatId)) {
+    build.openRecordedChats.set(chat.chatId, chat)
+  } else {
+    build.openRecordedChats.delete(chat.chatId)
+  }
+}
+
+export function changedChatOrigins(
+  ctx: BotChatBaseContext,
+  build: BotChatBaseBuild,
+  ids: ReadonlySet<string>
+) {
+  return ids.size > 1
+    ? recordedAutomationChatOrigins(ctx.db, build, [...ids].map(build.rootOf))
+    : undefined
 }

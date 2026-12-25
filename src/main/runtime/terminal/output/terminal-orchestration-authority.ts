@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import { OrcaRuntimeWithSerializeHeadlessTerminalBuffer } from './headless-buffer-snapshot'
+import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
 import {
@@ -24,7 +25,7 @@ import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-a
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
-export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
+export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -155,7 +156,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!pty?.connected) {
       return null
     }
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (!hostScope) {
       return null
     }
@@ -176,16 +177,16 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
    *  stopped is the host's proof to tell); undefined when the PTY exited. */
   protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
-    this.forgetAgyInvocation(ptyId)
+    this.antigravityPaneMoves.forget(ptyId)
     const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
-    const pty = this.retireHeldLaunch(ptyId)
+    const pty = this.daemonLaunchNotes.retireHeld(ptyId)
     const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
     const launch = pty && (pty.launchToken || pty.launchAgent || pty.launchCommandAgent)
     // A restored receipt whose launch already finished retires nothing; an agent typed since is
     // the launchless mark's to prove.
     if (!pty || (!launch && (!receipt || finishedBefore))) {
       this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
-      this.noticeLaunchlessCommandMark(ptyId, confirmedExit)
+      this.daemonLaunchNotes.noticeLaunchlessMark(ptyId, confirmedExit)
       return
     }
     const exited = confirmedExit === true && Boolean(launch || receipt)
@@ -210,7 +211,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!ptyId) {
       return null
     }
-    const tracked = this.terminalCwdByPtyId.get(ptyId)
+    const tracked = this.terminalCwds.cwdOf(ptyId)
     if (tracked) {
       return tracked
     }
@@ -224,7 +225,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   resolveTerminalFileUriHostname(handle: string): string | null {
     const ptyId = this.resolveLeafForHandle(handle)?.ptyId
-    return ptyId ? (this.terminalFileUriHostnameByPtyId.get(ptyId) ?? null) : null
+    return ptyId ? (this.terminalCwds.fileUriHostnameOf(ptyId) ?? null) : null
   }
 
   protected recordRecentPtyOutput(ptyId: string, data: string): void {
@@ -316,7 +317,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       if (!matchesProcessIncarnation(ptyId, pty.incarnationId, processIncarnation)) {
         continue
       }
-      const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+      const hostScope = orchestrationHostScopeOf(pty)
       if (!hostScope || JSON.stringify(hostScope) !== serializedHostScope) {
         // A colon-ambiguous foreign-host decoy must not hide a later genuine same-scope match.
         continue
