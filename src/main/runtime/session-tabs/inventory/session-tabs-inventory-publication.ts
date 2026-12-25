@@ -135,7 +135,7 @@ export abstract class RuntimeSessionTabsInventoryPublication extends OrcaRuntime
   }
 
   private knowsTerminalHostOutside(queriedHostIds: ReadonlySet<ExecutionHostId>): boolean {
-    const knownHostIds = this.listKnownExecutionHostIds(queriedHostIds)
+    const knownHostIds = this.terminalHostScope.knownHostIds(queriedHostIds)
     return [...knownHostIds].some((hostId) => {
       const parsed = parseExecutionHostId(hostId)
       return parsed?.kind !== 'runtime' && !queriedHostIds.has(hostId)

@@ -1,9 +1,10 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import { OrcaRuntimeWithSerializeHeadlessTerminalBuffer } from './headless-buffer-snapshot'
+import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
-import { takeBackUnreadQuestionAnswers } from '../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
+import { takeBackUnreadAnswers } from '../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import {
   isTerminalLeafId,
   makePaneKey,
@@ -25,7 +26,7 @@ import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-a
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
-export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
+export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -156,7 +157,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!pty?.connected) {
       return null
     }
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (!hostScope) {
       return null
     }
@@ -194,8 +195,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     // receipt-only pane's key comes from.
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
-    const db = this.getOrchestrationDbIfAvailable?.()
-    takeBackUnreadQuestionAnswers(db, pty, receipt, this.notifier)
+    takeBackUnreadAnswers(this.getOrchestrationDbIfAvailable?.(), pty, receipt, this.notifier)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
     pty.launchAgent = null
@@ -319,7 +319,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       if (!matchesProcessIncarnation(ptyId, pty.incarnationId, processIncarnation)) {
         continue
       }
-      const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+      const hostScope = orchestrationHostScopeOf(pty)
       if (!hostScope || JSON.stringify(hostScope) !== serializedHostScope) {
         // A colon-ambiguous foreign-host decoy must not hide a later genuine same-scope match.
         continue

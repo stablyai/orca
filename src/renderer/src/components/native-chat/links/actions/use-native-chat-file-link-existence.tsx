@@ -7,8 +7,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
@@ -16,7 +15,6 @@ import {
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileLinkExists } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-tree'
-import { useNativeChatFileLinkContext } from './use-native-chat-file-link-context'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import {
   createNativeChatFileLinkExistence,
@@ -87,16 +85,7 @@ export function useRecheckNativeChatFileLinksWhenTurnEnds(isWorking: boolean): v
 
 /** One per chat view: paths in its transcript are checked on the workspace's host, from the
  *  folder the chat runs in. */
-
 export function useNativeChatTabFileLinkExistence(
-  tabId: string,
-  isVisible = true
-): NativeChatFileLinkExistence | null {
-  return useNativeChatFileLinkExistenceFor(useNativeChatFileLinkContext(tabId), isVisible)
-}
-
-/** Paths in text that opens files through `context` are checked on its workspace's host. */
-export function useNativeChatFileLinkExistenceFor(
   context: NativeChatFileLinkContext | null,
   isVisible = true
 ): NativeChatFileLinkExistence | null {
@@ -106,8 +95,9 @@ export function useNativeChatFileLinkExistenceFor(
   const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
   const hostId = context?.hostId
-  const storedConnectionId = useAppStore((s) =>
-    worktreeId ? getConnectionIdFromState(s, worktreeId) : null
+  const storedConnectionId = useAppStoreFields(
+    ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
+    (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
   // A selected local host has no SSH connection, whichever host is active.
   const connectionId = hostId === LOCAL_EXECUTION_HOST_ID ? null : storedConnectionId

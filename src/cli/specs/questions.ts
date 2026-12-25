@@ -10,6 +10,7 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['question', 'add'],
     summary: 'Ask your owner something that can wait, and keep working',
+    rootHelp: { section: 'Agent Sessions' },
     usage:
       'orca question add --title <question> [--context <markdown> | --context-file <path>] [--option <label>[ | <detail>]]... [--recommended <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'title', 'context', 'context-file', 'option', 'recommended'],
@@ -26,6 +27,7 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['question', 'update'],
     summary: 'Change a question that is still waiting for an answer',
+    rootHelp: { section: 'Agent Sessions' },
     usage:
       'orca question update <id> [--title <question>] [--context <markdown> | --context-file <path>] [--option <label>[ | <detail>]]... [--recommended <n>] [--json]',
     allowedFlags: [
@@ -48,6 +50,10 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['question', 'remove'],
     summary: 'Remove a question once you recorded its answer, or no longer need it',
+    rootHelp: {
+      section: 'Agent Sessions',
+      summary: 'Remove a question once you recorded its answer'
+    },
     usage: 'orca question remove <id> [--note <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'note', 'note-file'],
     positionalArgs: ['id'],
@@ -59,6 +65,7 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['question', 'list'],
     summary: 'List your questions that are waiting or answered',
+    rootHelp: { section: 'Agent Sessions' },
     usage: 'orca question list [--all] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'all'],
     notes: [

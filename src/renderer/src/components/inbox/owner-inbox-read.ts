@@ -23,7 +23,7 @@ export type OwnerInboxRead<T> = {
 }
 
 export function createOwnerInboxRead<T>(options: {
-  method: string
+  method: 'inbox.owner.counts' | 'inbox.owner.list'
   params: () => unknown
   /** Told whenever what the read holds changes. */
   onChange: () => void

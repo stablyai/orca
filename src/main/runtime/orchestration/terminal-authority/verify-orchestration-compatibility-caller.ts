@@ -1,30 +1,59 @@
-import { OrcaRuntimeWithSerializeHeadlessTerminalBuffer } from '../../terminal/output/headless-buffer-snapshot'
 import type {
   OrchestrationCompatibilityEvidence,
   OrchestrationCompatibilityHostStamp
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type {
   OrchestrationCompatibilityCallerAuthority,
+  OrchestrationCompatibilitySshAttachmentAuthority,
   OrchestrationCompatibilitySshTerminal,
-  OrchestrationCompatibilityTerminalAuthority
+  OrchestrationCompatibilityTerminalAuthority,
+  RestoredOrchestrationAuthorityReceipt
 } from './orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
-import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimeConstructionBindings as HostBindings } from '../../construction/runtime-construction-dependencies'
+import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { confirmAskingAgent, type AskingAgentIdentity } from './asking-agent-confirmation'
 import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
-export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
-  abstract getOrchestrationDispatchAuthority(
-    handle: string
-  ): OrchestrationCompatibilityTerminalAuthority | null
-  abstract getTerminalHandleForPaneKey(
-    paneKey: string,
-    context?: TerminalIdentityReadContext
-  ): string | null
+type HostScope = OrchestrationCompatibilityTerminalAuthority['hostScope']
 
-  verifyOrchestrationCompatibilityCaller(
+export type OrchestrationCallerVerifierHost = {
+  getDispatchAuthority(handle: string): OrchestrationCompatibilityTerminalAuthority | null
+  attestHookAuthority: NonNullable<HostBindings['attestAgentHookCompatibilityAuthority']>
+  paneOf: PtyPaneOf
+  restoredAuthorityByPtyId: Map<string, RestoredOrchestrationAuthorityReceipt>
+  sshTerminals: ReadonlyMap<string, OrchestrationCompatibilitySshTerminal>
+  sshAttachments: ReadonlyMap<string, OrchestrationCompatibilitySshAttachmentAuthority>
+}
+
+/** The host a terminal's agent runs on; null for a WSL terminal of unknown distro. */
+export function orchestrationHostScopeOf(
+  pty: Pick<RuntimePtyWorktreeRecord, 'connectionId' | 'isWsl' | 'wslDistro'>
+): HostScope | null {
+  if (pty.connectionId) {
+    return { kind: 'ssh', targetId: pty.connectionId }
+  }
+  if (pty.isWsl || pty.wslDistro) {
+    return pty.wslDistro ? { kind: 'wsl', hostId: 'local', distro: pty.wslDistro } : null
+  }
+  return { kind: 'local', hostId: 'local' }
+}
+
+/** Proves which live terminal an orchestration caller is. */
+export class OrchestrationCallerVerifier {
+  private readonly launchProofReaders: TerminalLaunchProofReaders
+
+  constructor(private readonly host: OrchestrationCallerVerifierHost) {
+    this.launchProofReaders = {
+      restoredReceipt: (ptyId) => host.restoredAuthorityByPtyId.get(ptyId),
+      hostScopesEqual: (left, right) => this.hostScopesEqual(left, right),
+      attest: (claim) => host.attestHookAuthority(claim)
+    }
+  }
+
+  verify(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,
     options?: { currentRuntimeLaunchSufficient?: boolean }
   ): OrchestrationCompatibilityCallerAuthority | null {
@@ -44,7 +73,7 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
       return bridged.handle === terminalHandle &&
         bridged.paneKey === claimedPaneKey &&
         bridged.processIncarnation
-        ? this.freezeOrchestrationCompatibilityCallerAuthority(
+        ? this.freezeAuthority(
             { hostScope: { kind: 'ssh', targetId: sshHost.targetId } },
             bridged.processIncarnation,
             claimedPaneKey,
@@ -53,24 +82,24 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
           )
         : null
     }
-    const terminal = this.getOrchestrationDispatchAuthority(terminalHandle)
+    const terminal = this.host.getDispatchAuthority(terminalHandle)
     if (
       !terminal?.processIncarnation ||
       !terminal.paneKey ||
-      !this.orchestrationCompatibilityHostMatches(terminal.hostScope, host)
+      !this.hostMatches(terminal.hostScope, host)
     ) {
       return null
     }
     const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
     const provedPaneKey = proveTerminalLaunch(
-      this.terminalLaunchProofReaders(),
+      this.launchProofReaders,
       terminal,
       launchTokenHash,
       claimedPaneKey,
       options
     )
     return provedPaneKey
-      ? this.freezeOrchestrationCompatibilityCallerAuthority(
+      ? this.freezeAuthority(
           terminal,
           terminal.processIncarnation,
           provedPaneKey,
@@ -80,25 +109,17 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
       : null
   }
 
-  private terminalLaunchProofReaders(): TerminalLaunchProofReaders {
-    return {
-      restoredReceipt: (ptyId) => this.restoredOrchestrationAuthorityByPtyId.get(ptyId),
-      hostScopesEqual: (left, right) => this.orchestrationCompatibilityHostScopesEqual(left, right),
-      attest: (candidate) => this.attestAgentHookCompatibilityAuthorityFn?.(candidate) ?? null
-    }
-  }
-
-  /** The terminal of the agent that `identity` proved, if that agent still runs in `paneKey`; see
-   *  `confirmAskingAgent`. */
-  confirmOrchestrationCompatibilityAgent(
+  /** The terminal of the agent `identity` proved, if it still runs in `paneKey`; see `confirmAskingAgent`. */
+  confirmAgent(
     paneKey: string,
-    identity: AskingAgentIdentity
+    identity: AskingAgentIdentity,
+    handleForPane: (paneKey: string) => string | null
   ): string | null {
     return confirmAskingAgent(
       {
-        ...this.terminalLaunchProofReaders(),
-        handleForPane: (pane) => this.getTerminalHandleForPaneKey(pane),
-        terminalOf: (handle) => this.getOrchestrationDispatchAuthority(handle)
+        ...this.launchProofReaders,
+        handleForPane,
+        terminalOf: (handle) => this.host.getDispatchAuthority(handle)
       },
       paneKey,
       identity
@@ -108,14 +129,13 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
   private verifyBridgedSshTerminal(
     host: Extract<OrchestrationCompatibilityHostStamp, { kind: 'ssh' }>
   ): OrchestrationCompatibilitySshTerminal | undefined {
-    const terminal = this.orchestrationCompatibilitySshTerminals.get(host.attachmentId)
-    return terminal &&
-      this.orchestrationCompatibilityHostMatches({ kind: 'ssh', targetId: host.targetId }, host)
+    const terminal = this.host.sshTerminals.get(host.attachmentId)
+    return terminal && this.hostMatches({ kind: 'ssh', targetId: host.targetId }, host)
       ? terminal
       : undefined
   }
 
-  protected freezeOrchestrationCompatibilityCallerAuthority(
+  private freezeAuthority(
     terminal: Pick<OrchestrationCompatibilityTerminalAuthority, 'hostScope'>,
     processIncarnation: string,
     paneKey: string,
@@ -131,8 +151,8 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
     })
   }
 
-  protected orchestrationCompatibilityHostMatches(
-    hostScope: OrchestrationCompatibilityTerminalAuthority['hostScope'],
+  private hostMatches(
+    hostScope: HostScope,
     host: OrchestrationCompatibilityHostStamp | undefined
   ): boolean {
     if (hostScope.kind === 'local') {
@@ -146,17 +166,14 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
     if (host?.kind !== 'ssh' || host.targetId !== hostScope.targetId) {
       return false
     }
-    const authority = this.orchestrationCompatibilitySshAttachments.get(host.attachmentId)
+    const authority = this.host.sshAttachments.get(host.attachmentId)
     return (
       authority?.targetId === host.targetId &&
       authority.connectionIncarnation === host.connectionIncarnation
     )
   }
 
-  protected orchestrationCompatibilityHostScopesEqual(
-    left: OrchestrationCompatibilityTerminalAuthority['hostScope'],
-    right: OrchestrationCompatibilityTerminalAuthority['hostScope']
-  ): boolean {
+  private hostScopesEqual(left: HostScope, right: HostScope): boolean {
     if (left.kind !== right.kind) {
       return false
     }
@@ -169,30 +186,18 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
     return left.kind === 'ssh' && right.kind === 'ssh' && left.targetId === right.targetId
   }
 
-  protected getOrchestrationCompatibilityHostScope(
-    pty: RuntimePtyWorktreeRecord
-  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] | null {
-    if (pty.connectionId) {
-      return { kind: 'ssh', targetId: pty.connectionId }
-    }
-    if (pty.isWsl || pty.wslDistro) {
-      return pty.wslDistro ? { kind: 'wsl', hostId: 'local', distro: pty.wslDistro } : null
-    }
-    return { kind: 'local', hostId: 'local' }
-  }
-
-  protected rememberRestoredOrchestrationAuthority(
+  rememberRestored(
     pty: RuntimePtyWorktreeRecord,
     terminalHandle: string,
     incarnationId: string
   ): void {
-    const { paneKey } = this.paneOfPty(pty)
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const { paneKey } = this.host.paneOf(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (!paneKey || !parsePaneKey(paneKey) || !hostScope) {
-      this.restoredOrchestrationAuthorityByPtyId.delete(pty.ptyId)
+      this.host.restoredAuthorityByPtyId.delete(pty.ptyId)
       return
     }
-    this.restoredOrchestrationAuthorityByPtyId.set(
+    this.host.restoredAuthorityByPtyId.set(
       pty.ptyId,
       Object.freeze({
         ptyId: pty.ptyId,

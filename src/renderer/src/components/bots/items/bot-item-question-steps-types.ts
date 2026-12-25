@@ -32,6 +32,8 @@ export type BotItemQuestionSteps = {
    *  (or clearing it when `words` is null) in the same write. `empty`: none picked; `none`: no line is open;
    *  a limit: the comment would pass it, and nothing changed. */
   send: (override?: StepsOverride) => 'sent' | 'empty' | 'none' | BotItemHeldAnswersLimit
+  /** Sending to the host is unavailable (host offline or reconnecting); local picks stay enabled. */
+  sendDisabled?: boolean
   /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
   sending: boolean
 }
@@ -42,6 +44,8 @@ export type BotItemQuickReplyActions = {
   sendOther?: (words: string) => boolean
   /** Told on each edit of an Other… field; `starting`: the field was empty before it. */
   otherEdited?: (starting: boolean) => void
+  /** Sending to the host is unavailable (host offline or reconnecting). */
+  sendDisabled?: boolean
   edit: (text: string) => void
   /** A held answer back into the box, its files and skills too, to change and hold again; `plain`:
    *  answers held for an earlier ask, as a comment of its own answering no line. True once the box's

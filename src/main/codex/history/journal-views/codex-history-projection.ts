@@ -1,3 +1,4 @@
+import { isCapCut } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
@@ -74,6 +75,19 @@ export function preserveSavedHistoryPayload(
       translated = interruptedAgentJournalToolCall(translated)
     }
     if (translated.output === undefined && old.output !== undefined) {
+      if (
+        saved?.agentId &&
+        item.type === 'commandExecution' &&
+        translated.state !== 'running' &&
+        (old.state === 'running' ||
+          old.codexHelperPreview ||
+          (old.output.truncated && !isCapCut(old.output)))
+      ) {
+        translated.codexHelperPreview = true
+      }
+      if (old.codexHelperSnapshot) {
+        translated.codexHelperSnapshot = true
+      }
       translated.output = old.output
     }
   }
@@ -88,7 +102,8 @@ export function projectCodexHistoryItem(
   item: CodexThreadItem,
   saved: AgentJournalRenderItem | null = null,
   interrupted = false,
-  helperName?: CodexHelperName
+  helperName?: CodexHelperName,
+  turnId?: string
 ): AgentJournalItemBody | null {
   if (item.type === 'subAgentActivity') {
     return null
@@ -100,7 +115,16 @@ export function projectCodexHistoryItem(
   if (!body) {
     return null
   }
-  body = preserveSavedHistoryPayload(item, body, saved)
+  const prior = saved?.body
+  const reused =
+    (item.type === 'commandExecution' || item.type === 'mcpToolCall') &&
+    prior?.kind === 'tool-call' &&
+    turnId &&
+    prior.codexHelperTurnId &&
+    prior.codexHelperTurnId !== turnId
+  if (!reused) {
+    body = preserveSavedHistoryPayload(item, body, saved)
+  }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {
     body = interruptedAgentJournalToolCall(body)
     if (item.type === 'commandExecution') {

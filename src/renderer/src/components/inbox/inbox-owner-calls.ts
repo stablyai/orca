@@ -2,8 +2,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ownBotHost } from '@/lib/bot-hosts'
 import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 
-const call = <T>(method: string, params: unknown): Promise<T> =>
-  callRuntimeRpc<T>(ownBotHost().target, method, params)
+const call = <T>(
+  method: 'inbox.owner.answer' | 'inbox.owner.dismiss',
+  params: unknown
+): Promise<T> => callRuntimeRpc<T>(ownBotHost().target, method, params)
 
 /** `revision`: the wording of the question the owner read; the host refuses it once the agent changed it. */
 export const answerQuestion = (

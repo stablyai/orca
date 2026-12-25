@@ -20,11 +20,13 @@ import {
   clipTitle,
   readSideChatOpenQuestions,
   readSideChatRuns,
+  type SideChatNoticeWork,
   type SideChatOpenQuestion,
   sideChatBoundAutomations,
   sideChatOwesNoRunsOrAutomations,
   sideChatQuestionsLine,
   unbindFinishedRuns,
+  unreadNoticesCover,
   type SideChatRuns
 } from './bot-side-chat-active-runs'
 
@@ -230,18 +232,19 @@ export async function handOverBotChatToHome(
     const activeAutos = matched.filter((a) => a.enabled)
     const to = formatOrcaSessionAddress(target)
     const dedupeThread = `side-chat-handover:${to}:${chatId}`
-    const sentSql = `SELECT 1 FROM messages INDEXED BY idx_thread WHERE thread_id = ? AND to_handle = ? AND from_handle = ? AND read = 0 LIMIT 1`
+    const work: SideChatNoticeWork = {
+      runIds: [...runs.runIds].sort(),
+      dispatchIds: runs.workers.map((w) => w.id),
+      itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
+      automationIds: activeAutos.map((a) => a.id),
+      questionMessageIds: questions.map((q) => q.id)
+    }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
       db ??= rt.getOrchestrationDb()
     }
-    if (
-      db &&
-      (runs.runIds.length || items.length || activeAutos.length || questions.length) &&
-      !db.db.prepare(sentSql).get(dedupeThread, to, BOT_SIDE_CHAT_NOTICE_SENDER)
-    ) {
+    if (db && !unreadNoticesCover(db, { threadId: dedupeThread, to }, work)) {
       try {
-        const runIds = [...runs.runIds].sort()
         const title = clipTitle(chatTitle)
         const label = title ? `"${title}" (chat:${chatId})` : `chat:${chatId}`
         const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
@@ -254,7 +257,7 @@ export async function handOverBotChatToHome(
         const wLine = runs.workers.length
           ? `Active workers: ${runs.workers.map(fmtWorker).join(', ')}.`
           : runs.runIds.length
-            ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+            ? `Handed over ${runs.runIds.length} active ${runs.runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
             : ''
         const lead = isRep
           ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
@@ -273,11 +276,7 @@ export async function handOverBotChatToHome(
           sideChatHandover: chatId,
           botId: bot.id,
           reason,
-          runIds,
-          dispatchIds: runs.workers.map((w) => w.id),
-          itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
-          automationIds: activeAutos.map((a) => a.id),
-          questionMessageIds: questions.map((q) => q.id)
+          ...work
         })
         db.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,

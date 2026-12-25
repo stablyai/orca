@@ -12,14 +12,8 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import {
-  failedLeadTurnFence,
-  stopReportId,
-  workerTurnStopDispatchId,
-  type WorkerTurnStopDispatch,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
 import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
@@ -31,9 +25,10 @@ import {
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import {
-  hasRelayedWorkerReport,
+  readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
+import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
@@ -89,6 +84,7 @@ export class TerminalWorkerTurnStops {
         }
       },
       deliver: (stop, row) => void this.report(stop, row),
+      stopped: ({ paneKey }) => this.endStoppedTurn(paneKey),
       setTimer: deps.setTimer,
       // A lead waiting on its own children is not stopped; their all-clear is.
       allClearOnly: true
@@ -117,6 +113,18 @@ export class TerminalWorkerTurnStops {
     }
   }
 
+  /** A user's stop records no rest, so a turn still stored as working gets the next watermark here. */
+  private endStoppedTurn(paneKey: string): void {
+    const resolved = this.resolve(paneKey)
+    if (!resolved) {
+      return
+    }
+    const { db, target } = resolved
+    if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
+      observeWorker(db, target, { presence: 'working', newTurn: true }, this.deps)
+    }
+  }
+
   /** A pane restored at rest: its stop came while Orca was down, so no live edge announced it. A turn
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
   async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
@@ -124,35 +132,67 @@ export class TerminalWorkerTurnStops {
     if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
       return
     }
-    const news = row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null
-    const resolved = news ? this.resolve(paneKey) : null
-    if (!row || !resolved) {
+    if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {
+      await this.reportRest(paneKey, row, skipLimitSwitch)
+    }
+  }
+
+  async reportFailedContinuation(row: AgentStatusIpcPayload, previous: DispatchContextRow) {
+    await this.reportRest(row.paneKey, row, true, previous)
+  }
+
+  private async reportRest(
+    paneKey: string,
+    row: AgentStatusIpcPayload,
+    skipLimitSwitch: boolean,
+    previous?: DispatchContextRow
+  ) {
+    const resolved = this.resolve(paneKey)
+    if (!resolved) {
       return
     }
     const dispatchId = workerTurnStopDispatchId(resolved.target)
+    // A replacement's incarnation distinguishes its rest from the already reported limit.
+    const incarnation = this.incarnationOf(resolved.handle)
+    if (previous) {
+      const dispatch = resolved.target.kind === 'local' && resolved.target.dispatch
+      if (
+        !dispatch ||
+        dispatchId !== previous.id ||
+        dispatch.consumer_generation !== previous.consumer_generation + 1 ||
+        dispatch.process_incarnation !== incarnation ||
+        dispatch.capability_revoked_at ||
+        resolved.db.isWorkerStopRequested(dispatchId)
+      ) {
+        return
+      }
+    }
     await this.report(
       {
         paneKey,
         worktreeId: row.worktreeId ?? '',
         row,
         dispatchId,
-        incarnation: this.incarnationOf(resolved.handle),
+        incarnation,
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
       row,
-      skipLimitSwitch
+      previous ? 'rebound' : skipLimitSwitch ? 'rest' : 'live'
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
+  private async report(
+    stop: PreparedStop,
+    latest: AgentStatusIpcPayload,
+    source: 'live' | 'rest' | 'rebound' = 'live'
+  ) {
     const { incarnation } = stop
     if (!incarnation) {
       return
     }
-    const pendingSwitch = fromRest
-      ? null
-      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+    const pendingSwitch =
+      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
     if (
       switchOutcome?.outcome === 'superseded' ||
@@ -160,7 +200,7 @@ export class TerminalWorkerTurnStops {
     ) {
       return
     }
-    const moved = switchOutcome?.outcome === 'moved'
+    const moved = source === 'rebound' || switchOutcome?.outcome === 'moved'
     const stopped = this.stillStopped(stop, moved)
     if (!stopped) {
       return
@@ -180,6 +220,14 @@ export class TerminalWorkerTurnStops {
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
           })
         : null
+    if (
+      requestError &&
+      stopped.target.kind === 'local' &&
+      switchOutcome?.outcome === 'unmoved' &&
+      switchOutcome.mayContinue
+    ) {
+      requestError.usageLimit = { ...requestError.usageLimit, mayContinue: true }
+    }
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
@@ -196,11 +244,17 @@ export class TerminalWorkerTurnStops {
         : null
     // Both reads awaited: the worker may have resumed, reported, or been handed a new Dispatch since.
     const resolved = this.stillStopped(stop, moved)
-    if (!resolved || (!moved && this.incarnationOf(resolved.handle) !== incarnation)) {
+    if (
+      !resolved ||
+      (switchOutcome?.outcome !== 'moved' && this.incarnationOf(resolved.handle) !== incarnation)
+    ) {
       return
     }
     // A failed turn already reported while its children ran is the same failure once they settle.
-    const reportedFence = reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+    const reportedFence =
+      source === 'rebound'
+        ? null
+        : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
       resolved.target,
@@ -272,24 +326,4 @@ export class TerminalWorkerTurnStops {
   private resolve(paneKey: string) {
     return resolveTerminalWorkerDispatch(this.deps, paneKey)
   }
-}
-
-/** The fence of this errored turn's failed-lead report, when one already reached the coordinator. */
-function reportedFailedLeadFence(
-  db: OrchestrationDb,
-  target: WorkerTurnStopDispatch,
-  row: AgentStatusIpcPayload,
-  reason: WorkerRest['reason']
-): string | null {
-  if (reason !== 'errored' || !row.mainAgent) {
-    return null
-  }
-  const fence = failedLeadTurnFence(row.mainAgent.stateStartedAt)
-  const dispatchId = workerTurnStopDispatchId(target)
-  const id = stopReportId(dispatchId, fence)
-  const reported =
-    target.kind === 'local'
-      ? db.getMessageById(id) !== undefined
-      : hasRelayedWorkerReport(db, dispatchId, id)
-  return reported ? fence : null
 }

@@ -10,7 +10,7 @@ import {
 import { NativeChatFileLinkExistenceContext } from '../native-chat/links/actions/native-chat-file-link-existence'
 import { NativeChatLinkClickContext } from '../native-chat/links/actions/native-chat-link-click-context'
 import { useNativeChatFileLinkClick } from '../native-chat/links/actions/use-native-chat-file-link-click'
-import { useNativeChatFileLinkExistenceFor } from '../native-chat/links/actions/use-native-chat-file-link-existence'
+import { useNativeChatTabFileLinkExistence } from '../native-chat/links/actions/use-native-chat-file-link-existence'
 
 export function InboxFileLinks({
   workspaceId,
@@ -28,7 +28,7 @@ export function InboxFileLinks({
     [id]
   )
   const context = useAppStoreFields(FILE_LINK_CONTEXT_INPUT_KEYS, select)
-  const existence = useNativeChatFileLinkExistenceFor(context)
+  const existence = useNativeChatTabFileLinkExistence(context)
   // No popover to show here, so a click opens the file as the link-click settings allow.
   const onLinkClick = useNativeChatFileLinkClick(context)
   if (!context) {

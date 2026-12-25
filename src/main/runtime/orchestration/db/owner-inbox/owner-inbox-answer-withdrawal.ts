@@ -58,7 +58,7 @@ export function withdrawUnreadQuestionAnswers(
 
 /** Runs when a terminal launch ends, on its token, or on its restored receipt's process when Orca no longer
  *  holds the token; the notifier tells the owner's windows to read again. */
-export function takeBackUnreadQuestionAnswers(
+export function takeBackUnreadAnswers(
   db: OrchestrationDb | null | undefined,
   pty: { launchToken?: string | null },
   receipt: { processIncarnation: string } | undefined,

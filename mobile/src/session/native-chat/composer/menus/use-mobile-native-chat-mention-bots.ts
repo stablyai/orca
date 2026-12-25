@@ -1,29 +1,45 @@
 // `@` in a chat lists the chat's host's bots, as the desktop's does, and one level down a bot's chats.
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../src/shared/execution-host/execution-host'
 import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import {
+  createScopedBotLookup,
+  orderActiveHostMentionBots
+} from '../../../../../../src/shared/bots/bot-mention-targets'
 import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useListedHostBots } from '../../../../bots/host-bot-store'
-import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { botListSource, readHostBots } from '../../../../bots/host-bots-read'
+import { useListedHostBots } from '../../../../bots/core/host-bot-store'
+import { botChatsRead } from '../../../../bots/core/host-bots-operations'
+import { botClientId, botListSource, readHostBots } from '../../../../bots/core/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
+import { useMobileCrossHostMentions } from '../../../../bots/hosts/use-mobile-cross-host-mentions'
+import {
+  botPurposesQuery,
+  mobileMentionReadLimiter,
+  readHostBotPurposesRaw,
+  useBotPurposes
+} from '../../../../bots/create/use-bot-purposes'
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
+import { hostQueryOptions } from '../../../../query/host-query'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
-import { useBotPurposes } from '../../../../bots/use-bot-purposes'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = (hostKey: string, botId: string): string => `${hostKey}\0${botId}`
+export const mentionBotKey = botHostKey
 
 export type MentionBotTarget = {
   client: RpcClient | null
@@ -45,6 +61,10 @@ export type MentionBot = {
   own: boolean
   /** What it is for, from its SOUL.md; never for the chat's own bot. */
   purpose?: string
+  server?: string
+  client?: string
+  hostLabel?: string
+  hostOffline?: boolean
 }
 
 export type MentionBotChats =
@@ -60,6 +80,8 @@ export type MentionBots = {
   readChats: (botKey: string) => void
   /** `@` opened or closed: only an open menu requests the list and purposes. */
   opened: (open: boolean) => void
+  /** O(1) scoped lookup for mention pills by `(id, server?, client?)`. */
+  findPillBot?: (id: string, server?: string, client?: string) => MentionBot | undefined
 }
 
 const EMPTY_READS: ReadonlyMap<string, MentionBotChats> = new Map()
@@ -99,10 +121,13 @@ export function useMobileNativeChatMentionBots(
   const latest = useRef<Map<string, number> | null>(null)
   const requestSeq = useRef(0)
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const pairedHostId = target?.pairedHostId
+  const executionHost = target?.executionHost ?? LOCAL_EXECUTION_HOST_ID
   const purposes = useBotPurposes(
     client,
-    target?.pairedHostId,
+    pairedHostId,
     target?.executionHost,
     open && listsBots && !!listing?.length
   )
@@ -116,7 +141,7 @@ export function useMobileNativeChatMentionBots(
     setReads((cur) => (cur.size === 0 ? cur : EMPTY_READS))
   }, [client, hostKey, listsBots])
 
-  const bots = useMemo(() => {
+  const localBots = useMemo(() => {
     if (!listing || !hostKey) {
       return NO_BOTS
     }
@@ -138,21 +163,49 @@ export function useMobileNativeChatMentionBots(
       }
     })
     // The chat's own bot leads, for its other chats, only where chats can be picked.
-    const own = listed.filter((bot) => bot.own && chatPicks)
-    return [...own, ...listed.filter((bot) => !bot.own)]
+    return orderActiveHostMentionBots(listed, selfId, chatPicks)
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
-  // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
   const listed = listing !== undefined
   useEffect(() => {
-    if (open && listsBots && !listed && client && hostKey) {
-      let wanted = true
-      void readHostBots(client, hostKey, undefined, () => wanted)
-      return () => {
-        wanted = false
+    if (!open || !listsBots || listed || !client || !hostKey) {
+      return
+    }
+    let wanted = true
+    const run = async () => {
+      const r = await readHostBots(client, hostKey, undefined, () => wanted)
+      if (!wanted || !pairedHostId || r.kind !== 'bots' || !r.bots.length) {
+        return
+      }
+      const k = { exec: executionHost }
+      const pOpt = { clientId: botClientId(client) }
+      const o = hostQueryOptions(botPurposesQuery, client, pairedHostId, k, pOpt)
+      if (!queryClient.isFetching({ queryKey: o.queryKey, exact: true })) {
+        await queryClient
+          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client) })
+          .catch(() => {})
       }
     }
-  }, [open, listsBots, listed, client, hostKey])
+    void mobileMentionReadLimiter.run(run, { priority: true, wanted: () => wanted })
+    return () => void (wanted = false)
+  }, [open, listsBots, listed, client, hostKey, pairedHostId, executionHost, queryClient])
+  const remote = useMobileCrossHostMentions({
+    open: open && listsBots,
+    enabled: listsBots,
+    client,
+    hostKey,
+    pairedHostId: pairedHostId ?? null,
+    executionHost,
+    t
+  })
+  const bots = useMemo(
+    () => (remote.bots.length ? [...localBots, ...remote.bots] : localBots),
+    [localBots, remote.bots]
+  )
+  const findPillBot = useMemo(
+    () => createScopedBotLookup(new Map(localBots.map((bot) => [bot.id, bot])), remote.slices),
+    [localBots, remote.slices]
+  )
 
   const readChats = useCallback(
     (botKey: string) => {
@@ -201,10 +254,11 @@ export function useMobileNativeChatMentionBots(
             chatPicks,
             chats: (botKey: string) => reads.get(readKey(callerSessionId, botKey)),
             readChats,
-            opened: setOpen
+            opened: setOpen,
+            findPillBot
           }
         : undefined,
-    [listsBots, bots, chatPicks, reads, readChats, callerSessionId]
+    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, findPillBot]
   )
 }
 
