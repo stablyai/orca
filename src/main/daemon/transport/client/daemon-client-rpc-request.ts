@@ -10,7 +10,7 @@ import {
 } from '../../protocol/daemon-errors'
 
 import type { DaemonPendingRequests } from './daemon-client-pending-requests'
-import { isTiedToConnection } from './daemon-client-suspended-connection'
+import { isHarmlessWhileSuspended } from './daemon-client-suspended-connection'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
 type DaemonRpcRequestOptions = {
@@ -198,7 +198,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         )
       },
       cancelDeadline,
-      heldByConnection: isTiedToConnection(type, payload),
+      heldByConnection: !isHarmlessWhileSuspended(type, payload),
       ...(typeof createSessionId === 'string'
         ? {
             cancelCreate: () => {

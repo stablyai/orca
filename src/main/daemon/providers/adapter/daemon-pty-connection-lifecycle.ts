@@ -56,28 +56,41 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
 
   /** With live terminals the stream runs on, since the daemon may only be slow. */
   protected disconnectForRespawn(): void {
+    if (this.activeSessionIds.size > 0 && this.client.isSuspended()) {
+      return
+    }
     const stopEventRouting = (): void => {
       this.removeEventListener?.()
       this.removeEventListener = null
     }
-    if (this.activeSessionIds.size > 0 && this.client.suspend(stopEventRouting)) {
-      const stopWatching = this.client.onEvent(() => {
-        if (!this.client.isSuspended()) {
-          stopWatching()
-        } else if (this.activeSessionIds.size === 0) {
-          // A daemon left without terminals can only be replaced once no client holds a connection.
-          this.client.discardSuspended()
+    const spawns = [...this.pendingSpawnOperationsBySessionId]
+    // The daemon may still run an attach whose request timed out, and cannot take it back.
+    const hasAttach = spawns.some(([, operations]) => [...operations].some((op) => op.attaches))
+    let stopWatchingExits = (): void => {}
+    const suspended =
+      this.activeSessionIds.size > 0 &&
+      !hasAttach &&
+      this.client.suspend((resumed) => {
+        stopWatchingExits()
+        if (!resumed) {
+          stopEventRouting()
         }
       })
-      for (const sessionId of this.pendingSpawnOperationsBySessionId.keys()) {
-        // An attach the daemon still runs would stream what the retry's snapshot repeats.
-        this.interruptedSpawnSessionIds.add(sessionId)
-        this.client.notify('detach', { sessionId })
-      }
+    if (!suspended) {
+      stopEventRouting()
+      this.client.disconnect()
       return
     }
-    stopEventRouting()
-    this.client.disconnect()
+    stopWatchingExits = this.client.onEvent(() => {
+      if (this.activeSessionIds.size === 0) {
+        // A daemon left without terminals can only be replaced once no client holds a connection.
+        this.client.discardSuspended()
+      }
+    })
+    for (const [sessionId] of spawns) {
+      this.interruptedSpawnSessionIds.add(sessionId)
+      this.client.notify('detach', { sessionId })
+    }
   }
 
   protected isInterruptedSpawnEvent(event: { sessionId?: string }): boolean {

@@ -27,8 +27,9 @@ const NOTIFIES_WHILE_SUSPENDED = new Set([
   'setSessionBackground'
 ])
 
-/** Refusing these changes nothing in the daemon; any other refusal relies on a close to clean up after it. */
-const REFUSABLE_WHILE_SUSPENDED = new Set([
+/** Refused or abandoned, these leave nothing in the daemon that only a close would clean up. */
+const HARMLESS_WHILE_SUSPENDED = new Set([
+  'cancelCreateOrAttach',
   'getCwd',
   'getForegroundProcess',
   'getSize',
@@ -42,22 +43,17 @@ const REFUSABLE_WHILE_SUSPENDED = new Set([
   'takePendingOutput'
 ])
 
-const carriesSeedTransfer = (payload: unknown): boolean =>
-  payload !== null && typeof payload === 'object' && 'historySeedTransferId' in payload
-
-/** The daemon keeps what this request made until its connection closes. */
-export function isTiedToConnection(type: string, payload: unknown): boolean {
+/** A plain create can be canceled; an attach, a claim or a seed transfer cannot be taken back. */
+export function isHarmlessWhileSuspended(type: string, payload: unknown): boolean {
+  if (type !== 'createOrAttach') {
+    return HARMLESS_WHILE_SUSPENDED.has(type)
+  }
   return (
-    (type.startsWith('relay') && !REFUSABLE_WHILE_SUSPENDED.has(type)) ||
-    type.endsWith('HistorySeedTransfer') ||
-    carriesSeedTransfer(payload)
-  )
-}
-
-export function mayRefuseWhileSuspended(type: string, payload: unknown): boolean {
-  return (
-    REFUSABLE_WHILE_SUSPENDED.has(type) ||
-    (type === 'createOrAttach' && !carriesSeedTransfer(payload))
+    payload !== null &&
+    typeof payload === 'object' &&
+    !('attachOnly' in payload) &&
+    !('agentSessionEnsure' in payload) &&
+    !('historySeedTransferId' in payload)
   )
 }
 
@@ -67,7 +63,7 @@ export class SuspendedDaemonConnection {
 
   constructor(
     private readonly connection: OpenConnection,
-    private readonly onDiscarded: () => void
+    private readonly onSettled: (resumed: boolean) => void
   ) {
     for (const socket of this.sockets()) {
       socket.on('close', this.discard)
@@ -91,11 +87,12 @@ export class SuspendedDaemonConnection {
     this.connection.releaseListeners?.()
     this.sockets().forEach((socket) => socket.destroy())
     this.connection.startKey?.fill(0)
-    this.onDiscarded()
+    this.onSettled(false)
   }
 
   take(): OpenConnection {
     this.release()
+    this.onSettled(true)
     return this.connection
   }
 

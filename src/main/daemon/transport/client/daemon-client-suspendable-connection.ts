@@ -4,7 +4,7 @@ import type { DaemonControlCapabilities } from './daemon-client-hello-handshake'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import {
-  mayRefuseWhileSuspended,
+  isHarmlessWhileSuspended,
   SuspendedDaemonConnection
 } from './daemon-client-suspended-connection'
 
@@ -39,10 +39,7 @@ export abstract class SuspendableDaemonConnection {
    * `disconnect` for a daemon that may only be slow: requests fail alike, but the stream runs on, and a
    * reconnect that reaches the same daemon resumes the connection. False when nothing can be suspended.
    */
-  suspend(onDiscarded: () => void): boolean {
-    if (this.suspended) {
-      return true
-    }
+  suspend(onSettled: (resumed: boolean) => void): boolean {
     const { controlSocket, streamSocket, daemonIdentity: identity } = this
     const canSuspend = this.connected && controlSocket && streamSocket && identity
     // Bytes still queued here would reach the daemon after their request was reported as refused.
@@ -62,11 +59,13 @@ export abstract class SuspendableDaemonConnection {
         capabilities: this.controlCapabilities,
         releaseListeners: this.cleanupSocketListeners
       },
-      () => {
+      (resumed) => {
         this.suspended = null
-        this.pendingRequests.rejectAll('Disconnected')
-        this.connectionClosedListeners.eachIsolated((listener) => listener(true))
-        onDiscarded()
+        if (!resumed) {
+          this.pendingRequests.rejectAll('Disconnected')
+          this.connectionClosedListeners.eachIsolated((listener) => listener(true))
+        }
+        onSettled(resumed)
       }
     )
     this.controlSocket = this.streamSocket = null
@@ -79,7 +78,7 @@ export abstract class SuspendableDaemonConnection {
   discardSuspended = (): void => this.suspended?.discard()
 
   protected noteRefusal(type: string, payload: unknown): void {
-    if (!mayRefuseWhileSuspended(type, payload)) {
+    if (!isHarmlessWhileSuspended(type, payload)) {
       this.discardSuspended()
     }
   }
@@ -96,12 +95,11 @@ export abstract class SuspendableDaemonConnection {
       (socket, timeoutMs) => this.requestOn(socket, 'ping', undefined, timeoutMs)
     )
     this.assertConnectionAttemptCurrent(attemptGeneration)
-    if (!suspended || !isSame) {
+    if (!suspended?.isOpen || !isSame) {
       suspended?.discard()
       return false
     }
     const connection = suspended.take()
-    this.suspended = null
     this.controlSocket = connection.controlSocket
     this.streamSocket = connection.streamSocket
     this.cleanupSocketListeners = connection.releaseListeners

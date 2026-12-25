@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonRequest } from '../../protocol/daemon-rpc-contract'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
+import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { DaemonServer } from '../daemon-server'
 
@@ -60,10 +61,17 @@ it.each([
     answersCancel: false,
     answersCreate: false,
     expectedRespawns: 1
+  },
+  {
+    daemon: 'only sends terminal output and input arrives while it is checked',
+    answersCancel: false,
+    answersCreate: false,
+    typesDuringCheck: true,
+    expectedRespawns: 1
   }
 ])(
   'keeps the live terminal streaming and respawns $expectedRespawns times for an unanswered create when the daemon $daemon',
-  async ({ answersCancel, answersCreate, expectedRespawns }) => {
+  async ({ answersCancel, answersCreate, typesDuringCheck, expectedRespawns }) => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-stalled-create-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const socketPath = getDaemonSocketPath(dir)
@@ -88,6 +96,9 @@ it.each([
       respawn: async () => {
         respawns++
         stalls = false
+        if (typesDuringCheck) {
+          expect(() => adapter.write(LIVE_ID, 'x')).toThrow(PtyWriteUnavailableError)
+        }
         await new Promise((resolve) => setImmediate(resolve))
       }
     })
@@ -157,6 +168,10 @@ it.each([
     }
     // A create still waiting when the daemon was checked is retried too.
     await later
+    if (typesDuringCheck) {
+      // That input closed the connection, as on a dead daemon; the first output after it must still arrive.
+      await adapter.attach(LIVE_ID)
+    }
     received = 0
     outputs[0]('after-the-stall')
     await expect.poll(() => received).toBe(1)
