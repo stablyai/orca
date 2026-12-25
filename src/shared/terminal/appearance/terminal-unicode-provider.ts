@@ -37,7 +37,8 @@ const POST_UNICODE11_WIDE_EMOJI: readonly (readonly [number, number])[] = [
   [0x1faf0, 0x1faf8]
 ]
 const FIRST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI[0]![0]
-const LAST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI.at(-1)![1]
+// Not .at(-1): this runs at load in the mobile terminal, whose oldest WebView (Chrome 74) lacks it.
+const LAST_POST_UNICODE11_WIDE_EMOJI = Math.max(...POST_UNICODE11_WIDE_EMOJI.map(([, end]) => end))
 const POST_UNICODE11_WIDE_EMOJI_MASK = new Uint8Array(
   LAST_POST_UNICODE11_WIDE_EMOJI - FIRST_POST_UNICODE11_WIDE_EMOJI + 1
 )
