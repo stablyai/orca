@@ -10,8 +10,11 @@ import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
+const POWERSHELL_HOST = /(?:^|[\\/])(?:powershell|pwsh)\.exe$/
+
 /** Whether the line runs an `.exe`, or the agent's own name where no Orca function takes it.
- * Any other override can be a batch file, or an alias or script that reaches such a function and escapes twice. */
+ * Any other override can be a batch file, or an alias or script that reaches such a function and escapes twice.
+ * A PowerShell host counts as one of those, since it runs a script. */
 function runsAgentProgram(
   program: string,
   launchAgent: TuiAgent,
@@ -19,7 +22,7 @@ function runsAgentProgram(
 ): boolean {
   const name = program.toLowerCase()
   return (
-    name.endsWith('.exe') ||
+    (name.endsWith('.exe') && !POWERSHELL_HOST.test(name)) ||
     (name === TUI_AGENT_CONFIG[launchAgent].detectCmd && !escapingWrappers.includes(name))
   )
 }

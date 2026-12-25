@@ -88,6 +88,16 @@ describe('Windows PowerShell agent prompt quotes', () => {
       `& 'C:\\a b\\agy.cmd' --prompt-interactive 'say "hi"'`,
       'antigravity'
     ],
+    [
+      'a PowerShell host that runs a script',
+      `powershell.exe -File 'C:\\a b\\grok.ps1' '--' '"hello there"'`,
+      'grok'
+    ],
+    [
+      'a PowerShell host by path',
+      `& 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' -File grok.ps1 '--' 'say "hi"'`,
+      'grok'
+    ],
     ['a line PowerShell evaluates', `gemini $(Get-Date) --prompt-interactive 'say "hi"'`, 'gemini'],
     ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
     ['a hand-escaped argument without a prompt', `copilot --cfg '{\\"a\\":1}'`, 'copilot'],
