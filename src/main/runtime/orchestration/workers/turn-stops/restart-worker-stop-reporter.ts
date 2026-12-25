@@ -95,11 +95,11 @@ export class RestartWorkerStopReporter {
         reportDeps: this.host.reportDeps,
         reportRestingPane: (paneKey) => this.host.getTurnStops().reportRestingPane(paneKey),
         reportUnconfirmedStart: (dispatchId) => this.host.reportUnconfirmedStart(dispatchId),
-        armBackgroundWait: (dispatchId, mayReport) =>
+        armBackgroundWait: (dispatchId) =>
           this.host.getTurnStops().backgroundWaits.arm(
             db,
             dispatchId,
-            mayReport && host
+            host
               ? async (sessionId) => {
                   // An ended reattach may itself create an offer.
                   await goneCut

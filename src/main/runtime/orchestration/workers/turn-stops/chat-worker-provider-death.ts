@@ -7,7 +7,7 @@ import {
   settleWorkerRestUnreported
 } from '../../db/worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { RecordedBackgroundWait } from './chat-worker-background-fallback'
+import { recordedBackgroundWait } from './chat-worker-background-fallback'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker } from './worker-presence-report'
@@ -21,13 +21,13 @@ import {
 export async function reportLostBackgroundWait(
   db: OrchestrationDb,
   dispatchId: string,
-  wait: RecordedBackgroundWait,
   deps: WorkerTurnStopReportDeps & { readHookRow: (paneKey: string) => unknown },
   liveness?: ChatWorkerRunLiveness
 ): Promise<void> {
-  const sessionId = wait.paneKey && chatPaneKeySessionId(wait.paneKey)
+  const wait = recordedBackgroundWait(db, dispatchId)
+  const sessionId = wait?.paneKey && chatPaneKeySessionId(wait.paneKey)
   const generation = readWorkerPresence(db, dispatchId)?.generation
-  if (!wait.paneKey || !sessionId || !liveness || (await liveness(sessionId)) !== 'exited') {
+  if (!wait?.paneKey || !sessionId || !liveness || (await liveness(sessionId)) !== 'exited') {
     return
   }
   // A replay, another turn or a stop can supersede the wait while the host answers.
@@ -59,8 +59,7 @@ export async function reportLostBackgroundWait(
           from: worker.from,
           reason: 'exited',
           restartsOnMail: true,
-          lastOutput: undefined,
-          cause: 'its agent was gone after restart while waiting on a background task'
+          lastOutput: undefined
         }
       },
       deps

@@ -84,15 +84,16 @@ export class WorkerBackgroundWaits {
     }
   }
 
-  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
-  async arm(
+  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
+   *  A chat wait with no status row stays recorded; the returned check asks whether its agent died. */
+  arm(
     db: OrchestrationDb,
     dispatchId: string,
     liveness?: ChatWorkerRunLiveness
-  ): Promise<void> {
+  ): (() => Promise<void>) | undefined {
     const recorded = recordedBackgroundWait(db, dispatchId)
     if (!recorded) {
-      return
+      return undefined
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
@@ -107,13 +108,13 @@ export class WorkerBackgroundWaits {
           { since: recorded.since, commands: recorded.commands },
           dispatchId
         )
-        return
+        return undefined
       }
       if (recorded.chat && !row && recorded.paneKey) {
-        return reportLostBackgroundWait(db, dispatchId, recorded, this.deps, liveness)
+        return () => reportLostBackgroundWait(db, dispatchId, this.deps, liveness)
       }
       settleWorkerRestUnreported(db, dispatchId)
-      return
+      return undefined
     }
     if (recorded.paneKey) {
       this.waitingSince.set(recorded.paneKey, recorded.since)
@@ -121,6 +122,7 @@ export class WorkerBackgroundWaits {
         this.waitCommands.set(recorded.paneKey, recorded.commands)
       }
     }
+    return undefined
   }
 
   /** A terminal worker's lead turn failed while its children keep the pane working: no all-clear will

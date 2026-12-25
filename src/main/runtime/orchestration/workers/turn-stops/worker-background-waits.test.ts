@@ -641,13 +641,14 @@ describe('a worker waiting on its own background task', () => {
     it('reports a lost background wait once, only after the host confirms the agent is gone', async () => {
       const restarted = recordUnseededWait()
       const verdict = Promise.withResolvers<'exited'>()
-      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)
+      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)?.()
       expect(escalations()).toEqual([])
       verdict.resolve('exited')
       await armed
       expect(escalations()).toHaveLength(1)
+      expect(escalations()[0].body).toContain('exited (process ended)')
       expect(workerMail()).toEqual([])
-      await startOrca('another_restart').arm(db, chatDispatch, async () => 'exited')
+      await startOrca('another_restart').arm(db, chatDispatch, async () => 'exited')?.()
       expect(escalations()).toHaveLength(1)
     })
 
@@ -657,7 +658,7 @@ describe('a worker waiting on its own background task', () => {
       const restarted = startOrca('restart', (_, retry) => retries.push(retry))
       db.db.exec(`CREATE TEMP TRIGGER fail_report BEFORE INSERT ON messages
         BEGIN SELECT RAISE(ROLLBACK, 'transient report failure'); END`)
-      await restarted.arm(db, chatDispatch, async () => 'exited')
+      await restarted.arm(db, chatDispatch, async () => 'exited')?.()
       expect(escalations()).toEqual([])
       expect(readWorkerPresence(db, chatDispatch)?.presence).toBe('gone')
       expect(retries).toHaveLength(1)
@@ -772,7 +773,7 @@ describe('a worker waiting on its own background task', () => {
         subject: 'Watching CI',
         runId
       })
-      await restarted.arm(db, chatDispatch, async () => 'exited')
+      await restarted.arm(db, chatDispatch, async () => 'exited')?.()
       expect(escalations()).toEqual([])
       expect(readWorkerPresence(db, chatDispatch)?.report).toBeNull()
     })
@@ -780,7 +781,7 @@ describe('a worker waiting on its own background task', () => {
     it('does not report a wait superseded by a new turn while the host is answering', async () => {
       const restarted = recordUnseededWait()
       const verdict = Promise.withResolvers<'exited'>()
-      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)
+      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)?.()
       row = {
         ...chatRow('working', 'pi'),
         mainAgent: { state: 'working', stateStartedAt: TURN_END + 1 }
