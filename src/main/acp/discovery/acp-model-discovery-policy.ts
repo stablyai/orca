@@ -3,6 +3,7 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpAgentProgram } from '../launch/acp-instructions'
 
 export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
@@ -141,7 +142,7 @@ export type AcpSessionModelDiscovery = {
     folder: string,
     args: string[],
     env: Readonly<Record<string, string>>,
-    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+    options?: { antigravityChatAuth?: AntigravityChatAuthConfig; program?: AcpAgentProgram }
   ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
