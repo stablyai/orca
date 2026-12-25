@@ -1,4 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -11,12 +12,10 @@ import {
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { teardownRpcDeadline } from './worktree-teardown-deadline'
 import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
-import {
-  clearStoppedPtyState,
-  sweepProviderByPrefix,
-  sweepRegistryForWorktree
-} from './worktree-pty-surface-sweeps'
+import { clearStoppedPtyState } from './worktree-pty-surface-sweeps'
+import { startWorktreePtySweeps } from './start-worktree-pty-sweeps'
 import {
   closeStructuredSessionsForWorktree,
   createStructuredSweepProgress,
@@ -81,14 +80,22 @@ export async function killAllProcessesForWorktree(
   worktreeId: string,
   deps: WorktreeTeardownDeps
 ): Promise<WorktreeTeardownResult> {
+  const refusal = new AbortController()
+  try {
+    return await sweepWorktreeProcesses(worktreeId, deps, refusal.signal)
+  } catch (error) {
+    refusal.abort()
+    throw error
+  }
+}
+
+async function sweepWorktreeProcesses(
+  worktreeId: string,
+  deps: WorktreeTeardownDeps,
+  refused: AbortSignal
+): Promise<WorktreeTeardownResult> {
   const sweepBudgetMs = Math.max(1, deps.timeoutMs ?? WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
-  const sweepStartedAt = Date.now()
-  const deadline = sweepStartedAt + sweepBudgetMs
-  // Only the path that refuses on a failed list waits longer; Force Delete already proceeds past it.
-  const inventoryDeadline =
-    deps.requirePhysicalStop && !deps.allowUnverifiedStop
-      ? sweepStartedAt + Math.max(sweepBudgetMs, WORKTREE_INVENTORY_BUDGET_MS)
-      : deadline
+  const deadline = Date.now() + sweepBudgetMs
   const deadlineError = new Error(
     `${WORKTREE_TEARDOWN_TIMEOUT_PREFIX} ${worktreeId}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
   )
@@ -109,6 +116,8 @@ export async function killAllProcessesForWorktree(
     ptyId: string,
     stop: () => Promise<boolean>
   ): Promise<{ stopped: boolean; owner: boolean }> => {
+    // A refused removal keeps its workspace, so a sweep that outlives the refusal must not stop more of it.
+    const stopUnlessRefused = async (): Promise<boolean> => !refused.aborted && (await stop())
     const previous = stopAttempts.get(ptyId) ?? Promise.resolve(false)
     const current = previous
       .then(async (stopped) => {
@@ -116,9 +125,9 @@ export async function killAllProcessesForWorktree(
           return { stopped: true, owner: false }
         }
         if (deps.stopPty) {
-          return deps.stopPty(ptyId, stop)
+          return deps.stopPty(ptyId, stopUnlessRefused)
         }
-        const didStop = await stop()
+        const didStop = await stopUnlessRefused()
         return { stopped: didStop, owner: didStop }
       })
       .catch(() => ({ stopped: false, owner: false }))
@@ -129,74 +138,30 @@ export async function killAllProcessesForWorktree(
     return current
   }
 
-  // Missing headless/newly-removed graph entries mean zero runtime PTYs; neither sentinel should block removal.
-  const runtimeSweep = deps.runtime
-    ? settleBeforeDeadline(
-        sweeps.track(() =>
-          deps.runtime!.stopTerminalsForWorktree(worktreeId, {
-            list: 'every',
-            deadline,
-            stopPty,
-            ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
-            // A resolved local workspace must not match same-id terminals on other hosts.
-            ...(deps.resolvedRuntimeEnvironmentId
-              ? { resolvedRuntimeEnvironmentId: deps.resolvedRuntimeEnvironmentId }
-              : {
-                  resolvedConnectionId:
-                    deps.resolvedConnectionId ?? (deps.resolvedWorktreeId ? null : undefined)
-                })
-          })
-        ),
-        { stopped: 0 },
-        deadline,
-        deps.requirePhysicalStop ? deadlineError : undefined,
-        (error) =>
-          !(
-            error instanceof Error &&
-            (error.message === 'runtime_unavailable' || error.message === 'selector_not_found')
-          )
-      )
-    : Promise.resolve({ stopped: 0 })
-  const providerSweep =
-    deps.includeProviderInventory === false
-      ? Promise.resolve(0)
-      : settleBeforeDeadline(
-          sweeps.track(() =>
-            sweepProviderByPrefix(
-              worktreeId,
-              deps.localProvider,
-              deadline,
-              stopPty,
-              deps.onPtyStopped,
-              deps.requirePhysicalStop,
-              inventoryDeadline
-            )
-          ),
-          0,
+  const startPtySweeps = (sweepDeadline: number, inventory?: PtyProcessInfo[]) =>
+    startWorktreePtySweeps(worktreeId, deps, {
+      deadline: sweepDeadline,
+      deadlineError,
+      stopPty,
+      sweeps,
+      inventory
+    })
+  // Only the path that refuses on a failed list waits longer for it; every stop then shares one fresh deadline.
+  const inventoryDeadline = Date.now() + WORKTREE_INVENTORY_BUDGET_MS
+  const ptySweeps =
+    deps.requirePhysicalStop && !deps.allowUnverifiedStop && deps.includeProviderInventory !== false
+      ? settleBeforeDeadline(
+          () =>
+            deps.localProvider.listProcesses({
+              deadlineMs: teardownRpcDeadline(inventoryDeadline),
+              worktreeId
+            }),
+          [],
           inventoryDeadline,
-          deps.requirePhysicalStop ? deadlineError : undefined
-        )
-  const registrySweep =
-    deps.includeLocalRegistry === false
-      ? Promise.resolve(0)
-      : settleBeforeDeadline(
-          sweeps.track(() =>
-            sweepRegistryForWorktree(
-              worktreeId,
-              deps.localProvider,
-              deadline,
-              stopPty,
-              deps.onPtyStopped
-            )
-          ),
-          0,
-          deadline,
-          deps.requirePhysicalStop ? deadlineError : undefined
-        )
-  // Handle rejections now: sweeps can outlive this call and not every later branch observes all of them.
-  for (const sweep of [runtimeSweep, providerSweep, registrySweep]) {
-    void sweep.catch(() => undefined)
-  }
+          deadlineError
+        ).then((inventory) => startPtySweeps(Date.now() + sweepBudgetMs, inventory))
+      : Promise.resolve(startPtySweeps(deadline))
+  void ptySweeps.catch(() => undefined)
   const structured = await structuredSweep
   await notebookSweep
   const structuredStopped = structured.closed
@@ -206,7 +171,7 @@ export async function killAllProcessesForWorktree(
   if (deps.allowUnverifiedStop) {
     const forced = await settleSweepsForForcedRemoval(
       worktreeId,
-      { runtime: runtimeSweep, provider: providerSweep, registry: registrySweep },
+      await ptySweeps,
       sweeps,
       deadlineError
     )
@@ -221,10 +186,11 @@ export async function killAllProcessesForWorktree(
   } else {
     // Without a force waiver, fail fast: refusal leaves files untouched.
     try {
+      const { runtime, provider, registry } = await ptySweeps
       ;[runtimeResult, providerStopped, registryStopped] = await Promise.all([
-        runtimeSweep,
-        providerSweep,
-        registrySweep
+        runtime,
+        provider,
+        registry
       ])
     } catch (error) {
       // Best-effort callers may swallow teardown errors and forget metadata; retire chat tabs before rethrowing.

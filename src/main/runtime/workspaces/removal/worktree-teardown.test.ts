@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
+import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { WorktreeTerminalStops } from '../../terminal/stop/worktree-terminal-stop'
 import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
 import {
   killAllProcessesForWorktree,
   WORKTREE_PROCESS_SWEEP_TIMEOUT_MS,
-  type WorktreeTeardownDeps
+  type WorktreeTeardownDeps,
+  type WorktreeTeardownRuntime
 } from './worktree-teardown'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test either switches these sweeps off or supplies the calls they make.
@@ -79,43 +82,101 @@ describe('killAllProcessesForWorktree notebook kernels', () => {
 })
 
 describe('killAllProcessesForWorktree on a loaded host', () => {
-  const worktreeId = 'repo-1::/work/wt4'
-  const listReplyMs = WORKTREE_PROCESS_SWEEP_TIMEOUT_MS + 2_000
-
-  function removeFromSlowHost(ptyIds: string[], shutdownReply: Promise<void>) {
+  function removeFromSlowHost(
+    worktreePath: string,
+    ptyCount: number,
+    shutdownReply: Promise<void>
+  ) {
+    const worktreeId = `repo-1::${worktreePath}`
+    const ptyIds = Array.from({ length: ptyCount }, (_, index) => `${worktreeId}@@pty${index}`)
     const live = new Set(ptyIds)
     const listReply = Promise.withResolvers<void>()
+    const shutdown = vi.fn(async (id: string) => {
+      await shutdownReply
+      live.delete(id)
+    })
+    const terminalStops = new WorktreeTerminalStops(
+      {
+        getStore: () => null,
+        getPtys: () => new Map(),
+        getPtyController: () => ptyController,
+        boundLeaves: () => ptyIds.map((ptyId) => ({ worktreeId, ptyId }))
+      },
+      {
+        captureReadyGraphEpoch: () => 0,
+        assertStableReadyGraph: () => {},
+        resolveWorkspaceSelector: () => Promise.reject(new Error('selector_not_found'))
+      }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree stop calls only this controller member.
+    const ptyController = {
+      stopAndWait: async (id) => {
+        await shutdown(id)
+        return true
+      }
+    } as RuntimePtyController
     const removal = killAllProcessesForWorktree(worktreeId, {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions calls only this runtime member.
+      runtime: {
+        stopTerminalsForWorktree: (...args) => terminalStops.stop(...args)
+      } as WorktreeTeardownRuntime,
+      resolvedWorktreeId: worktreeId,
       localProvider: {
         ...localProvider,
         listProcesses: async () => {
           await listReply.promise
-          return [...live].map((id) => ({ id, cwd: '/work/wt4', title: 'zsh' }))
+          return [...live].map((id) => ({ id, cwd: worktreePath, title: 'zsh' }))
         },
-        shutdown: async (id) => {
-          await shutdownReply
-          live.delete(id)
-        }
+        shutdown
       },
       requirePhysicalStop: true,
       includeLocalRegistry: false
     })
-    return { live, listReply, removal }
+    return { live, listReply, shutdown, removal }
   }
 
-  it('stops a terminal listed after the sweep budget instead of refusing the removal', async () => {
+  it.each([8_000, 12_000])(
+    'removes a workspace whose terminals were listed after %i ms',
+    async (listReplyMs) => {
+      vi.useFakeTimers()
+      try {
+        const shutdownReply = Promise.withResolvers<void>()
+        const { live, listReply, removal } = removeFromSlowHost(
+          '/work/wt4',
+          4,
+          shutdownReply.promise
+        )
+        const settled = expect(removal).resolves.toBeDefined()
+        await vi.advanceTimersByTimeAsync(listReplyMs)
+        listReply.resolve()
+        await vi.advanceTimersByTimeAsync(3_000)
+        shutdownReply.resolve()
+        await settled
+        expect(live.size).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it('stops no terminal once the removal was refused before the list replied', async () => {
     vi.useFakeTimers()
+    const kernel = trackKernel('/work/wt5/notebooks')
     try {
-      const { live, listReply, removal } = removeFromSlowHost(
-        [`${worktreeId}@@late`],
+      const { live, listReply, shutdown, removal } = removeFromSlowHost(
+        '/work/wt5',
+        0,
         Promise.resolve()
       )
-      const settled = expect(removal).resolves.toMatchObject({ providerStopped: 1 })
-      await vi.advanceTimersByTimeAsync(listReplyMs)
+      const refused = expect(removal).rejects.toThrow('repo-1::/work/wt5')
+      await vi.advanceTimersByTimeAsync(WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
+      await refused
+      live.add('repo-1::/work/wt5@@opened-after-refusal')
       listReply.resolve()
-      await settled
-      expect(live.size).toBe(0)
+      await vi.runAllTimersAsync()
+      expect(shutdown).not.toHaveBeenCalled()
     } finally {
+      kernel.exit()
       vi.useRealTimers()
     }
   })
@@ -124,16 +185,20 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
     vi.useFakeTimers()
     try {
       // More terminals than stop at once, so the last one waits for the slow ones before it.
-      const ptyIds = Array.from({ length: 33 }, (_, index) => `${worktreeId}@@pty${index}`)
       const shutdownReply = Promise.withResolvers<void>()
-      const { live, listReply, removal } = removeFromSlowHost(ptyIds, shutdownReply.promise)
-      const settled = expect(removal).rejects.toThrow(`still live: ${worktreeId}@@pty32`)
-      await vi.advanceTimersByTimeAsync(listReplyMs)
+      const { live, listReply, removal } = removeFromSlowHost(
+        '/work/wt6',
+        33,
+        shutdownReply.promise
+      )
+      const settled = expect(removal).rejects.toThrow('still live: repo-1::/work/wt6@@pty32')
       listReply.resolve()
-      await vi.advanceTimersByTimeAsync(WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(0)
+      // A blocked event loop passes the deadline before its timer runs.
+      vi.setSystemTime(Date.now() + WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
       shutdownReply.resolve()
       await settled
-      expect([...live]).toEqual([`${worktreeId}@@pty32`])
+      expect([...live]).toEqual(['repo-1::/work/wt6@@pty32'])
     } finally {
       vi.useRealTimers()
     }

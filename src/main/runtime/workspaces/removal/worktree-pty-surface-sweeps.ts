@@ -1,6 +1,7 @@
 /** Sweep provider sessions and local registry independently of the teardown entrypoint to avoid a dependency cycle. */
 
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import { listRegisteredPtys } from '../../../memory/pty-registry'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
@@ -21,16 +22,14 @@ export async function sweepProviderByPrefix(
   ) => Promise<{ stopped: boolean; owner: boolean }>,
   onPtyStopped?: (ptyId: string) => void,
   failClosed = false,
-  inventoryDeadline = deadline
+  inventory?: PtyProcessInfo[]
 ): Promise<number> {
-  const listStartedAt = Date.now()
-  const listRpcDeadline = teardownRpcDeadline(inventoryDeadline)
-  const sessions = failClosed
-    ? await provider.listProcesses({ deadlineMs: listRpcDeadline, worktreeId })
-    : await provider.listProcesses({ deadlineMs: listRpcDeadline, worktreeId }).catch(() => [])
-  // The wait for a slow list is not taken from the stops; they still end by the inventory deadline.
-  const stopDeadline = Math.min(deadline + (Date.now() - listStartedAt), inventoryDeadline)
-  const rpcDeadline = teardownRpcDeadline(stopDeadline)
+  const rpcDeadline = teardownRpcDeadline(deadline)
+  const sessions =
+    inventory ??
+    (failClosed
+      ? await provider.listProcesses({ deadlineMs: rpcDeadline, worktreeId })
+      : await provider.listProcesses({ deadlineMs: rpcDeadline, worktreeId }).catch(() => []))
   const ownedSessions = sessions.filter(worktreePtyOwnership(worktreeId))
   // Concurrent starts coalesce shutdown process scans; the bound prevents unbounded fanout.
   const stopped = await mapWithConcurrency(
@@ -39,17 +38,17 @@ export async function sweepProviderByPrefix(
     async (session) => {
       // stopPty records a session reached too late as a failed stop, so removal refuses it.
       const stopResult = await stopPty(session.id, async () => {
-        if (Date.now() >= stopDeadline) {
+        if (Date.now() >= deadline) {
           return false
         }
         try {
           await provider.shutdown(session.id, { immediate: true, deadlineMs: rpcDeadline })
-          return Date.now() < stopDeadline
+          return Date.now() < deadline
         } catch {
           return false
         }
       })
-      if (stopResult.owner && Date.now() < stopDeadline) {
+      if (stopResult.owner && Date.now() < deadline) {
         clearStoppedPtyState(session.id, onPtyStopped)
         return 1
       }
