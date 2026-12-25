@@ -10,7 +10,7 @@ import type { RuntimeAutomationCommandSurface } from '../integrations/automation
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
-import type { ChatTabs } from '../session-tabs/chat/chat-tabs-contract'
+import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
 import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
 import type { SessionTabLists } from '../session-tabs/publication/session-tab-lists-contract'
 import type { SessionTabEdits } from '../session-tabs/session-tab-edits-contract'
@@ -75,9 +75,9 @@ export type RuntimeCommandsDeps = {
   queries: TerminalQueries
   tabEdits: SessionTabEdits
   chatHost: StructuredChatHost
-  chats: ChatTabs
 
-  workspaces: Late<RuntimeWorkspaces, 'beforeEditorSave' | 'remoteFetches' | 'showRepo'>
+  projects: Late<RuntimeProjects, 'repositories'>
+  workspaces: Late<RuntimeWorkspaces, 'beforeEditorSave' | 'remoteFetches'>
 }
 
 /** What the runtime service offers its callers from here. */

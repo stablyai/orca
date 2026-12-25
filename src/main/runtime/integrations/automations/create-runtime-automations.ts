@@ -10,7 +10,7 @@ import type { RuntimeAutomationTargetResolvers } from './runtime-automation-targ
 
 type AutomationDeps = Pick<
   RuntimeCommandsDeps,
-  'host' | 'catalog' | 'events' | 'window' | 'chatHost' | 'workspaces'
+  'host' | 'catalog' | 'events' | 'window' | 'chatHost' | 'projects'
 >
 
 /** What automations ask of the runtime. Its own keys must stay the installed commands alone: the
@@ -29,7 +29,7 @@ class RuntimeAutomationsTarget
   showRepo(
     ...args: Parameters<RuntimeAutomationTargetResolvers['showRepo']>
   ): ReturnType<RuntimeAutomationTargetResolvers['showRepo']> {
-    return this.#deps.workspaces().showRepo(...args)
+    return this.#deps.projects().repositories.settings.show(...args)
   }
 
   showManagedWorktree(

@@ -6,7 +6,6 @@ import type { RuntimeCommands } from '../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
-import type { RuntimeRepositorySettingsController } from '../repositories/runtime-repository-settings-controller'
 import type { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RestoredPanes } from '../session-lifecycle/restored-panes-contract'
 import type { SessionTabLists } from '../session-tabs/publication/session-tab-lists-contract'
@@ -35,7 +34,6 @@ export type RuntimeWorkspaces = {
   readonly provisionedTabs: ProvisionedTabLayout
   readonly metadataUpdates: ManagedWorktreeMetadataUpdates
 
-  showRepo: RuntimeRepositorySettingsController['show']
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null>
   onUnreadStateWritten(listener: () => void): () => void
   clearOptimisticReconcileToken(worktreeId: string): void

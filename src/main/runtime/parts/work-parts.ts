@@ -86,7 +86,7 @@ export function createWorkParts(
     queries,
     tabEdits,
     chatHost,
-    chats,
+    projects: later.projects,
     workspaces: later.workspaces
   })
   const workers = new AgentWorkersPart({

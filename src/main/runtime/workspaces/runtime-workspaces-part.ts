@@ -65,10 +65,6 @@ export class RuntimeWorkspacesPart
   private readonly provisionedAdoption: RuntimeProvisionedWorkspaceAdoption
   private readonly workspaceArchive: RuntimeWorkspaceArchive
 
-  // Automations look a repository up here: the commands part has no room for the projects part.
-  readonly showRepo: RuntimeWorkspaces['showRepo'] = (...args) =>
-    this.deps.projects.repositories.settings.show(...args)
-
   constructor(private readonly deps: RuntimeWorkspacesDeps) {
     this.workspaceSleepPlatform = deps.host.inputs.workspaceSleepPlatform
     this.workspaceSleep = new WorkspaceSleepCoordinator(deps.host.service)

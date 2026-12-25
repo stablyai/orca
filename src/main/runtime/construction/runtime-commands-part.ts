@@ -172,13 +172,13 @@ export class RuntimeCommandsPart
 
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
   startPullRequestWatches(options: { admit?: boolean } = {}): void {
-    const { host, chats } = this.deps
+    const { host } = this.deps
     void import('../agent-session/lifecycle/pr-watch-workspace-sources').then(
       ({ startRuntimePullRequestWatches }) =>
         startRuntimePullRequestWatches(
           {
             legacySessionTabIds: host.inputs.legacyStructuredSessionTabIds,
-            teammateHomeBots: chats.teammateHomeBots,
+            teammateHomeBots: () => host.store?.getBots?.() ?? [],
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
             store: () => host.requireStore()
           },

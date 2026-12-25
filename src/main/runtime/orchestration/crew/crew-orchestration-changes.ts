@@ -1,5 +1,5 @@
 import { OrchestrationChangeAnnouncements } from '../db/orchestration-change-announcements'
-import type { DispatchRowChange } from '../db/worker-status-notice'
+import type { DispatchRowNotice } from '../db/worker-status-notice'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { retireStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import type { CrewActivityDeps } from './crew-activity-contract'
@@ -14,10 +14,10 @@ export function createCrewOrchestrationChanges(
     getStore: () => host.store,
     readLineageByPaneKey: () => bots.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => bots.announceBotWorkerProgress(dispatchId),
-    workerStatusChanged: (dispatchId, change) => {
+    workerStatusChanged: (dispatchId, change, workerSessionId) => {
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(host.service, () => orchestration.openedDb, dispatchId)
-      tellBotsOfDispatch(deps, dispatchId, change)
+      tellBotsOfDispatch(deps, dispatchId, change, workerSessionId)
     },
     federatedWorkersChanged: (dispatchIds) => tellBotsOfPairedWorkers(deps, dispatchIds),
     sessionWorkersChanged: (sessionId) => {
@@ -33,8 +33,7 @@ export function createCrewOrchestrationChanges(
 
 function tellBotsOfDispatch(
   { bots }: CrewActivityDeps,
-  dispatchId: string | null,
-  change: DispatchRowChange
+  ...[dispatchId, change, workerSessionId]: Parameters<DispatchRowNotice>
 ): void {
   const isDeleted = change === 'deleted'
   bots.botChatTreeWorkers.rowChanged(dispatchId, change)
@@ -43,7 +42,7 @@ function tellBotsOfDispatch(
     bots.botItems.dispatchChanged(dispatchId)
   }
   if (bots.botChatTreeIndex) {
-    bots.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
+    bots.botChatTreeIndex.dispatchLinkChanged(dispatchId, change, workerSessionId)
   } else {
     bots.botChangeNotices.changed({ kinds: ['workers'] })
   }

@@ -8,7 +8,6 @@ import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import type { ServerPagePopupPresentation } from '../../browser/guest-lifecycle/popups/browser-popup-ownership'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import { createKeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -43,6 +42,7 @@ import type { ServeBrowserPageState } from './headless/serve-browser-tab-layout'
 import type { ServeBrowserTabs } from './headless/serve-browser-tabs'
 import { runtimeBrowserEngineSessionTabs } from './installation/runtime-browser-commands-factory'
 import { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
+import { PendingBrowserMetadata } from './pending-browser-metadata'
 import { releaseRemovedWorkspacePages } from './release-removed-workspace-pages'
 import type {
   RUNTIME_BROWSER_API,
@@ -51,7 +51,6 @@ import type {
 } from './runtime-browser-contract'
 
 const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
-const METADATA_PUBLICATION_RETRIES = 4
 
 export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUNTIME_BROWSER_API> {
   readonly heldPageStarts = new HeldPageStarts()
@@ -73,13 +72,9 @@ export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUN
   private readonly emulatorBinding = new RuntimeEmulatorBinding()
   private readonly browserRowRetirement: BrowserRowRetirement
 
-  /** Lists whose pages changed but whose rows wait for the timer, with how often publishing failed. */
-  private readonly pendingBrowserMetadata = new Map<string, number>()
-  private readonly browserMetadataChanges = createKeyedTrailingEdgeCoalescer(
-    (list) => this.publishPendingMetadata(list),
-    { flushMs: 50, maxWaitMs: 100 }
+  private readonly pendingMetadata = new PendingBrowserMetadata((list) =>
+    this.deps.tabs().notifyMobileSessionTabsChanged(list, 'metadata')
   )
-  private browserMetadataClosing = false
 
   constructor(private readonly deps: RuntimeBrowserDeps) {
     this.serveBrowserTabs = createServeBrowserTabs(deps, this.browserHostBindings)
@@ -100,7 +95,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUN
     const rows = createBrowserRowControls(deps, {
       browserHostBindings: this.browserHostBindings,
       serveBrowserTabs: this.serveBrowserTabs,
-      hasPendingMetadata: (list) => this.pendingBrowserMetadata.has(list),
+      hasPendingMetadata: (list) => this.pendingMetadata.has(list),
       cancelBrowserMetadataChanges: (list) => this.cancelBrowserMetadataChanges(list)
     })
     this.mobileBrowserTabs = rows.mobileBrowserTabs
@@ -239,28 +234,26 @@ export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUN
   /** The one way a browser page's change is announced, from every page write and client-page path:
    *  only the list that holds the page (its workspace) hears, and saves it. */
   notifyBrowserPageList(page: ClientPageList, change?: 'metadata'): void {
-    if (change === 'metadata' && !this.browserMetadataClosing) {
-      this.pendingBrowserMetadata.set(page.workspaceId, 0)
-      this.browserMetadataChanges.schedule(page.workspaceId)
+    if (change === 'metadata' && this.pendingMetadata.schedule(page.workspaceId)) {
       return
     }
     this.deps.tabs().notifyMobileSessionTabsChanged(page.workspaceId, change)
   }
 
   flushBrowserMetadataChanges(): void {
-    // An RPC can still arrive while shutdown waits for the transport to stop.
-    this.browserMetadataClosing = true
-    this.browserMetadataChanges.flushAll()
+    this.pendingMetadata.close()
+  }
+
+  publishPendingBrowserMetadata(list: string): void {
+    this.pendingMetadata.flush(list)
   }
 
   cancelBrowserMetadataChanges(list: string): void {
-    this.pendingBrowserMetadata.delete(list)
-    this.browserMetadataChanges.cancel(list)
+    this.pendingMetadata.cancel(list)
   }
 
   clearPendingBrowserMetadata(): void {
-    this.pendingBrowserMetadata.clear()
-    this.browserMetadataChanges.dispose()
+    this.pendingMetadata.clear()
   }
 
   serveBrowserPageNavigated(page: ServeBrowserPageState): void {
@@ -342,23 +335,4 @@ export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUN
 
   readonly ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this.deps.host.service, target, this.deps.host.store)
-
-  private publishPendingMetadata(list: string): void {
-    const failures = this.pendingBrowserMetadata.get(list)
-    if (failures === undefined) {
-      return
-    }
-    this.pendingBrowserMetadata.delete(list)
-    try {
-      this.deps.tabs().notifyMobileSessionTabsChanged(list, 'metadata')
-    } catch (error) {
-      // The guest already received its acknowledgement. Retry the latest rows on the same timer.
-      if (!this.browserMetadataClosing && failures < METADATA_PUBLICATION_RETRIES) {
-        this.pendingBrowserMetadata.set(list, failures + 1)
-        this.browserMetadataChanges.schedule(list)
-        return
-      }
-      console.warn('[browser-host-lease] metadata publication failed:', error)
-    }
-  }
 }
