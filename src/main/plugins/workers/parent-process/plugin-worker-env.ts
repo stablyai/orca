@@ -138,10 +138,8 @@ function bypassProxyForLoopback(env: Record<string, string>, platform: NodeJS.Pl
   const upper = firstNonEmptyEnv(env, ['NO_PROXY', 'no_proxy'])
   const lower = firstNonEmptyEnv(env, ['no_proxy', 'NO_PROXY'])
   const withLoopback = (rules: string | null): string =>
-    // Node reads `*` as "bypass everything" only when it stands alone, and matches only `[::1]`.
-    rules === '*'
-      ? rules
-      : [...(rules ? [rules] : []), ...SYSTEM_PROXY_LOOPBACK_BYPASS, '[::1]'].join(',')
+    // Node reads `*` as "bypass everything" only when it stands alone; httpx rejects a bracketed `[::1]`.
+    rules === '*' ? rules : [...(rules ? [rules] : []), ...SYSTEM_PROXY_LOOPBACK_BYPASS].join(',')
   env.NO_PROXY = withLoopback(upper)
   if (platform !== 'win32') {
     env.no_proxy = withLoopback(lower)

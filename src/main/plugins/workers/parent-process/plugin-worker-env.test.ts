@@ -67,8 +67,8 @@ describe('buildPluginWorkerEnv', () => {
     )
     expect(env).toEqual({
       ...route,
-      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1,[::1]',
-      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1,[::1]',
+      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
       GIT_TERMINAL_PROMPT: '0',
       ELECTRON_RUN_AS_NODE: '1'
     })
@@ -86,7 +86,7 @@ describe('buildPluginWorkerEnv', () => {
       )
     ).toEqual({
       HTTP_PROXY: 'http://proxy.example:3128',
-      NO_PROXY: '.internal,localhost,127.0.0.1,::1,[::1]',
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1',
       GIT_TERMINAL_PROMPT: '0',
       ELECTRON_RUN_AS_NODE: '1'
     })
