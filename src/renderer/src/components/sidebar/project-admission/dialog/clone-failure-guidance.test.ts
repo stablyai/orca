@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getGitCloneFailureMessage } from '../../../../../../shared/git/remotes/git-clone-failure-message'
+import {
+  CLONE_DESTINATION_EXISTS_ADVICE,
+  CLONE_SSH_PASSPHRASE_HINT,
+  getGitCloneFailureMessage
+} from '../../../../../../shared/git/remotes/git-clone-failure-message'
 import { localizeCloneFailureGuidance } from './clone-failure-guidance'
 
 vi.mock('@/i18n/i18n', () => ({
@@ -39,6 +43,41 @@ describe('localizeCloneFailureGuidance', () => {
     expect(localizeCloneFailureGuidance(message, keyed)).toBe(
       "Error invoking remote method 'repos:clone': Error: Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|/srv/orca]"
     )
+  })
+
+  it('translates guidance after the path but keeps guidance text inside the path as the host sent it', () => {
+    const clonePath = `/srv/${CLONE_SSH_PASSPHRASE_HINT}/orca`
+    const shared = getGitCloneFailureMessage(
+      "git@github.com: Permission denied (publickey).\nfatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath }
+    )
+
+    expect(localizeCloneFailureGuidance(`Clone failed: ${shared}`, keyed)).toBe(
+      `Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|${clonePath}] [repoClone.guidance.runsOnTargetHost] [repoClone.guidance.sshPassphrase]`
+    )
+  })
+
+  it.each([
+    ['in the middle of the path', `/srv/x${CLONE_DESTINATION_EXISTS_ADVICE}/orca`],
+    ['at the end of the path', `/srv/x${CLONE_DESTINATION_EXISTS_ADVICE}`]
+  ])('keeps the whole path when the closing advice also appears %s', (_label, clonePath) => {
+    const shared = getGitCloneFailureMessage(
+      "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath }
+    )
+
+    expect(localizeCloneFailureGuidance(`Clone failed: ${shared}`, keyed)).toBe(
+      `Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|${clonePath}]`
+    )
+  })
+
+  it('leaves the destination-exists message untouched when unknown text follows the advice', () => {
+    const message = `Clone failed: ${getGitCloneFailureMessage(
+      "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath: '/srv/orca' }
+    )} (exit 128)`
+
+    expect(localizeCloneFailureGuidance(message, keyed)).toBe(message)
   })
 
   it('leaves text that only resembles the destination-exists message untouched', () => {
