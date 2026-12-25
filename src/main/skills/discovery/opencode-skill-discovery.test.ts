@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildSkillDiscoverySources } from './skill-discovery-sources'
 import { clearSkillDiscoveryCaches, discoverSkillsOnTarget } from './skill-discovery-target'
 
+function openCodeRootPaths(args: Parameters<typeof buildSkillDiscoverySources>[0]): string[] {
+  return buildSkillDiscoverySources({ ...args, includeCwd: false })
+    .filter((source) => source.owner === 'opencode')
+    .map((source) => source.path)
+}
+
 describe('OpenCode skill discovery', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -13,9 +19,6 @@ describe('OpenCode skill discovery', () => {
 
   it('honors XDG_CONFIG_HOME on this host but not for another host path adapter', () => {
     const configHome = join(tmpdir(), 'relocated-xdg-config')
-    vi.stubEnv('OPENCODE_CONFIG_DIR', '')
-    vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', '')
-    vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '')
     vi.stubEnv('XDG_CONFIG_HOME', configHome)
     const openCodeRootPath = (args: Parameters<typeof buildSkillDiscoverySources>[0]) =>
       buildSkillDiscoverySources(args).find((source) => source.id === 'home-opencode')?.path
@@ -27,9 +30,6 @@ describe('OpenCode skill discovery', () => {
 
   it("uses the caller's homeDir over HOME when XDG_CONFIG_HOME is unset", () => {
     const homeDir = join(tmpdir(), 'caller-home')
-    vi.stubEnv('OPENCODE_CONFIG_DIR', '')
-    vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', '')
-    vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '')
     vi.stubEnv('XDG_CONFIG_HOME', '')
     vi.stubEnv('HOME', join(tmpdir(), 'process-home'))
     vi.stubEnv('USERPROFILE', join(tmpdir(), 'process-home'))
@@ -39,94 +39,90 @@ describe('OpenCode skill discovery', () => {
     expect(root).toBe(join(homeDir, '.config', 'opencode', 'skills'))
   })
 
-  it('honors OPENCODE_CONFIG_DIR over XDG_CONFIG_HOME and rejects unsafe overrides', () => {
-    const base = join(tmpdir(), 'relocated-opencode-test', 'home')
-    const xdgConfigHome = join(base, 'xdg-config')
-    const configDir = join(base, 'opencode-config')
-    const openCodeRootPath = (args: Parameters<typeof buildSkillDiscoverySources>[0]) =>
-      buildSkillDiscoverySources(args).find((source) => source.id === 'home-opencode')?.path
-
+  it('adds a safe OPENCODE_CONFIG_DIR beside the global root on this host only', () => {
+    const home = join(tmpdir(), 'relocated-opencode-test', 'home')
+    const xdgConfigHome = join(home, 'xdg-config')
+    const globalRoot = join(xdgConfigHome, 'opencode', 'skills')
+    const configDir = join(home, 'opencode-config')
     vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', '')
     vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '')
     vi.stubEnv('XDG_CONFIG_HOME', xdgConfigHome)
+
     vi.stubEnv('OPENCODE_CONFIG_DIR', configDir)
-
-    expect(openCodeRootPath({ homeDir: base, includeCwd: false })).toBe(join(configDir, 'skills'))
-    expect(openCodeRootPath({ homeDir: '/home/u', includeCwd: false, pathApi: posix })).toBe(
+    expect(openCodeRootPaths({ homeDir: home })).toEqual([globalRoot, join(configDir, 'skills')])
+    expect(openCodeRootPaths({ homeDir: '/home/u', pathApi: posix })).toEqual([
       '/home/u/.config/opencode/skills'
-    )
+    ])
 
-    // OpenCode does not expand ~ and rejects relative, root, home, and ancestor directories.
-    for (const unsafeDir of [
+    // OpenCode does not expand ~; the global folder itself must not be listed twice.
+    for (const ignoredDir of [
       '~/opencode',
       'relative/opencode',
-      parse(base).root,
-      base,
-      dirname(base)
+      parse(home).root,
+      home,
+      dirname(home),
+      join(xdgConfigHome, 'opencode')
     ]) {
-      vi.stubEnv('OPENCODE_CONFIG_DIR', unsafeDir)
-      expect(openCodeRootPath({ homeDir: base, includeCwd: false })).toBe(
-        join(xdgConfigHome, 'opencode', 'skills')
-      )
+      vi.stubEnv('OPENCODE_CONFIG_DIR', ignoredDir)
+      expect(openCodeRootPaths({ homeDir: home })).toEqual([globalRoot])
     }
   })
 
-  it('unwraps an inherited Orca OpenCode overlay back to its source dir or XDG fallback', () => {
-    const base = join(tmpdir(), 'overlay-opencode-test', 'home')
-    const overlayDir = join(base, 'orca-overlay')
-    const sourceDir = join(base, 'user-opencode')
-    const explicitDir = join(base, 'explicit-opencode')
-    const xdgConfigHome = join(base, 'xdg-config')
-    const openCodeRootPath = () =>
-      buildSkillDiscoverySources({ homeDir: base, includeCwd: false }).find(
-        (source) => source.id === 'home-opencode'
-      )?.path
+  it('never lists an inherited Orca overlay as a user skill root', () => {
+    const home = join(tmpdir(), 'overlay-opencode-test', 'home')
+    const globalRoot = join(home, '.config', 'opencode', 'skills')
+    const overlayDir = join(home, 'orca-overlay')
+    const sourceDir = join(home, 'user-opencode')
+    const explicitDir = join(home, 'explicit-opencode')
+    vi.stubEnv('XDG_CONFIG_HOME', '')
 
-    vi.stubEnv('XDG_CONFIG_HOME', xdgConfigHome)
-    vi.stubEnv('OPENCODE_CONFIG_DIR', overlayDir)
-    vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', overlayDir)
-    vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '')
-    expect(openCodeRootPath()).toBe(join(xdgConfigHome, 'opencode', 'skills'))
-
-    vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', sourceDir)
-    expect(openCodeRootPath()).toBe(join(sourceDir, 'skills'))
-
-    vi.stubEnv('OPENCODE_CONFIG_DIR', explicitDir)
-    expect(openCodeRootPath()).toBe(join(explicitDir, 'skills'))
+    const cases = [
+      { primary: overlayDir, overlay: overlayDir, source: '', expected: [] },
+      { primary: overlayDir, overlay: overlayDir, source: sourceDir, expected: [sourceDir] },
+      { primary: overlayDir, overlay: '', source: sourceDir, expected: [sourceDir] },
+      { primary: explicitDir, overlay: overlayDir, source: sourceDir, expected: [explicitDir] }
+    ]
+    for (const { primary, overlay, source, expected } of cases) {
+      vi.stubEnv('OPENCODE_CONFIG_DIR', primary)
+      vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', overlay)
+      vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', source)
+      expect(openCodeRootPaths({ homeDir: home })).toEqual([
+        globalRoot,
+        ...expected.map((dir) => join(dir, 'skills'))
+      ])
+    }
   })
 
-  it('discovers skills from relocated OPENCODE_CONFIG_DIR with opencode ownership', async () => {
+  it('discovers skills from both the global folder and OPENCODE_CONFIG_DIR', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-opencode-skills-'))
-    const home = join(dir, 'home')
-    const repo = join(dir, 'repo')
+    const xdgConfigHome = join(dir, 'xdg-config')
     const configDir = join(dir, 'opencode-config')
-    const skillDir = join(configDir, 'skills', 'opencode-relocated-skill')
     try {
-      await mkdir(repo, { recursive: true })
-      await mkdir(skillDir, { recursive: true })
-      await writeFile(
-        join(skillDir, 'SKILL.md'),
-        '---\nname: opencode-relocated-skill\ndescription: Relocated OpenCode skill\n---\n'
-      )
-
-      vi.stubEnv('HOME', home)
-      vi.stubEnv('USERPROFILE', home)
-      vi.stubEnv('XDG_CONFIG_HOME', '')
+      for (const [root, name] of [
+        [join(xdgConfigHome, 'opencode', 'skills'), 'opencode-global-skill'],
+        [join(configDir, 'skills'), 'opencode-relocated-skill']
+      ]) {
+        await mkdir(join(root, name), { recursive: true })
+        await writeFile(
+          join(root, name, 'SKILL.md'),
+          `---\nname: ${name}\ndescription: OpenCode skill\n---\n`
+        )
+      }
+      vi.stubEnv('XDG_CONFIG_HOME', xdgConfigHome)
       vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', '')
       vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '')
       vi.stubEnv('OPENCODE_CONFIG_DIR', configDir)
 
-      const result = await discoverSkillsOnTarget(
-        { kind: 'native-host', cwd: repo, sourceKinds: ['home'] },
+      const { skills } = await discoverSkillsOnTarget(
+        { kind: 'native-host', cwd: dir, sourceKinds: ['home'] },
         [],
         { providerRootOverrides: {} }
       )
-      const skill = result.skills.find((candidate) => candidate.name === 'opencode-relocated-skill')
-      const source = result.sources.find((candidate) => candidate.id === 'home-opencode')
-      expect(skill).toBeDefined()
-      expect(source?.owner).toBe('opencode')
-      expect(source?.path).toBe(join(configDir, 'skills'))
-      expect(skill?.rootPaths).toContain(join(configDir, 'skills'))
+      const rootsByName = new Map(skills.map((skill) => [skill.name, skill.rootPaths]))
+      expect(rootsByName.get('opencode-global-skill')).toEqual([
+        join(xdgConfigHome, 'opencode', 'skills')
+      ])
+      expect(rootsByName.get('opencode-relocated-skill')).toEqual([join(configDir, 'skills')])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
