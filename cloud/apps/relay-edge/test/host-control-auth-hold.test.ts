@@ -20,7 +20,7 @@ vi.mock('../src/jwt', async (original) => ({
   verifyRelayJwt: async () => verdict.next
 }))
 const { USER, setup } = await import('./host-control-fixture')
-const { KEYS_UNAVAILABLE_AUTH_GRACE_MS } = await import('../src/host-relay-base')
+const { KEYS_UNAVAILABLE_AUTH_GRACE_MS, authActive } = await import('../src/host-relay/control-authorization')
 const { CONTROL_CONTINUITY_LIMITS } = await import('../../../packages/relay-contract/src/control-continuity')
 
 const GRACE_MS = CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
@@ -84,7 +84,7 @@ describe('host control auth hold while relay keys are unavailable', () => {
     // Held once: later alarms in the hold do not count it again.
     expect(c.events('auth_expired_held')).toHaveLength(1)
     // Phones still see the authorization as expired at exp.
-    expect(Reflect.apply(Reflect.get(c.h.relay, 'authActive') as (a: unknown) => boolean, c.h.relay, [c.ws.attachment])).toBe(false)
+    expect(authActive(c.ws.attachment as never)).toBe(false)
   })
 
   it('when the hold runs out the control closes 4401, labelled keys_unavailable', async () => {
