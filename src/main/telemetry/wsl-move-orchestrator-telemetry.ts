@@ -96,7 +96,8 @@ export function wslMoveOrchestratorEventProps(
   const resetDetail =
     cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host' ? cause.detail : null
   return {
-    trigger: trigger === 'project-opened' ? 'project_opened' : trigger,
+    trigger:
+      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
     ...(event?.kind === 'away-wait'
       ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }

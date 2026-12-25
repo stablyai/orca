@@ -25,7 +25,7 @@ import {
   AgentSessionJournalError,
   JournalOutcomeDecodeError
 } from '../writing/journal-write-guards'
-import type { JournalOutcomeItemAdmission } from '../journal-outcome-item-provenance'
+import type { JournalOutcomeItemAdmission } from '../items/journal-outcome-item-provenance'
 export { JournalOutcomeDecodeError } from '../writing/journal-write-guards'
 
 export type JournalOutcome = {
