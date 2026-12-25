@@ -20,8 +20,10 @@ vi.mock('../src/jwt', async (original) => ({
   verifyRelayJwt: async () => verdict.next
 }))
 const { USER, setup } = await import('./host-control-fixture')
-const { KEYS_UNAVAILABLE_AUTH_GRACE_MS, authActive } = await import('../src/host-relay/control-authorization')
-const { CONTROL_CONTINUITY_LIMITS } = await import('../../../packages/relay-contract/src/control-continuity')
+const { KEYS_UNAVAILABLE_AUTH_GRACE_MS, authActive } =
+  await import('../src/host-relay/control-authorization')
+const { CONTROL_CONTINUITY_LIMITS } =
+  await import('../../../packages/relay-contract/src/control-continuity')
 
 const GRACE_MS = CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
 const KEYS_UNAVAILABLE = { ok: false, reason: 'keys_unavailable' }
@@ -32,7 +34,11 @@ async function seated(caps = '') {
   const h = setup()
   const points: { blobs: string[]; doubles: number[] }[] = []
   h.env.METRICS = { writeDataPoint: (p: { blobs: string[]; doubles: number[] }) => points.push(p) }
-  const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+  const { assignmentEpoch } = (await h.relay.directorAssign({
+    userId: USER,
+    relayHostId: h.key.relayHostId,
+    cellUrl: EDGE_URL
+  })) as { assignmentEpoch: number }
   const ws = await h.activate(assignmentEpoch, caps)
   expect(ws.attachment?.phase).toBe('active')
   // Moves the clock on with the host talking (not silent), then runs the alarm.
@@ -43,7 +49,10 @@ async function seated(caps = '') {
   }
   const refresh = (result: unknown) => {
     verdict.next = result
-    return h.relay.webSocketMessage(ws as never, JSON.stringify({ type: 'auth-refresh', relayJwt: 'token' }))
+    return h.relay.webSocketMessage(
+      ws as never,
+      JSON.stringify({ type: 'auth-refresh', relayJwt: 'token' })
+    )
   }
   const events = (name: string) => points.filter((p) => p.blobs[0] === name)
   const held = () => ws.attachment?.authHeld as Held
@@ -77,7 +86,10 @@ describe('host control auth hold while relay keys are unavailable', () => {
     expect(c.ws.closed).toBeNull()
     await c.at(c.exp + GRACE_MS + 1)
     expect(c.ws.closed).toBeNull()
-    expect(c.held()).toEqual({ exp: c.exp, until: c.exp + GRACE_MS + KEYS_UNAVAILABLE_AUTH_GRACE_MS })
+    expect(c.held()).toEqual({
+      exp: c.exp,
+      until: c.exp + GRACE_MS + KEYS_UNAVAILABLE_AUTH_GRACE_MS
+    })
     expect(c.events('auth_expired_held').map((p) => p.blobs[1])).toEqual(['held'])
     await c.at(c.exp + GRACE_MS + KEYS_UNAVAILABLE_AUTH_GRACE_MS)
     expect(c.ws.closed).toBeNull()
