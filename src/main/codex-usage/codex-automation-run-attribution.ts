@@ -1,6 +1,7 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { CodexUsagePersistedState } from './types'
+import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
@@ -130,7 +131,7 @@ export async function resolveCodexAutomationRunUsage(
     isRunWorktreeEntry(input.worktreeId, entry)
   )
   const modelRows = scopedLocations.length > 0 ? scopedModelRows : session.modelBreakdown
-  const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
+  const modelLabels = [...new Set(modelRows.map((entry) => withoutFastLabel(entry.modelLabel)))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
   let hasUnpricedModels = false

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import type { CodexUsagePersistedFile } from './types'
+import type { CodexUsagePersistedFile, CodexUsagePersistedState } from './types'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
 
@@ -25,6 +25,9 @@ vi.mock('node:os', async () => {
 import { MIN_RESUMABLE_PREFIX_BYTES } from './codex-rollout-resume-state'
 import { getCodexSessionDirectories } from './codex-session-file-discovery'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
+import { CODEX_USAGE_SCHEMA_VERSION } from './codex-usage-provider'
+import { buildBreakdown } from './codex-usage-rollup-projections'
+import { buildRecentSessions } from './codex-usage-session-rows'
 import { scanCodexUsageFiles } from './scanner'
 
 let fakeHomeDir: string
@@ -179,13 +182,33 @@ it('prices cache writes and Fast turns, also when a scan continues in the middle
   )
   const firstScan = await scanCodexUsageFiles([], [])
   appendFileSync(rollout, turn('fast-turn', 2))
-  const { dailyAggregates } = await scanCodexUsageFiles([], firstScan.processedFiles)
+  const scan = await scanCodexUsageFiles([], firstScan.processedFiles)
 
   const standardCost = (10_000 * 8 + 30_000 * 10 + 60_000 * 0.4 + 1_000 * 40) / 1_000_000
-  expect(dailyAggregates.map((row) => [row.model, estimateCostUsd(row.model, row)])).toEqual([
-    ['gpt-6.3-astra', expect.closeTo(standardCost, 10)],
-    ['gpt-6.3-astra (fast)', expect.closeTo(standardCost * 2, 10)]
+  expect(scan.dailyAggregates.map((row) => estimateCostUsd(row.model, row))).toEqual([
+    expect.closeTo(standardCost, 10),
+    expect.closeTo(standardCost * 2, 10)
   ])
+
+  const state: CodexUsagePersistedState = {
+    schemaVersion: CODEX_USAGE_SCHEMA_VERSION,
+    worktreeFingerprint: null,
+    ...scan,
+    scanState: {
+      enabled: true,
+      lastScanStartedAt: null,
+      lastScanCompletedAt: null,
+      lastScanError: null
+    }
+  }
+  expect(buildBreakdown(state, 'all', 'all', 'model')).toMatchObject([
+    {
+      label: 'gpt-6.3-astra',
+      sessions: 1,
+      estimatedCostUsd: expect.closeTo(standardCost * 3, 10)
+    }
+  ])
+  expect(buildRecentSessions(state, 'all', 'all')).toMatchObject([{ model: 'gpt-6.3-astra' }])
 })
 
 it('scans archived roots only where they are real directories', () => {

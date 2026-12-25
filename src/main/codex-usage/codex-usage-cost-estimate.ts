@@ -3,6 +3,7 @@ import {
   MODEL_PRICING,
   getCodexPriceFactors,
   normalizeModelForPricing,
+  withoutFastLabel,
   type CodexTokenRates
 } from './codex-model-pricing'
 
@@ -39,15 +40,13 @@ function priceTokens(
 }
 
 export function estimateCostUsd(model: string | null, tokens: CodexBillableTokens): number | null {
-  const isFast = model !== null && model.endsWith(CODEX_FAST_LABEL)
-  const normalized = normalizeModelForPricing(
-    isFast ? model.slice(0, -CODEX_FAST_LABEL.length) : model
-  )
+  const normalized = normalizeModelForPricing(model && withoutFastLabel(model))
   if (!normalized) {
     return null
   }
   const pricing = MODEL_PRICING[normalized]
-  const { cacheWrite, fast } = getCodexPriceFactors(normalized)
+  const { cacheWrite, fast, longContextFast } = getCodexPriceFactors(normalized)
+  const isFast = model?.endsWith(CODEX_FAST_LABEL)
   const factors = { cacheWrite, fast: isFast ? fast : 1 }
   if (!pricing.longContext) {
     return (
@@ -76,7 +75,7 @@ export function estimateCostUsd(model: string | null, tokens: CodexBillableToken
     ) +
       priceTokens(
         pricing.longContext,
-        factors,
+        { cacheWrite, fast: isFast ? longContextFast : 1 },
         longInput,
         longCached,
         longCacheWrite,

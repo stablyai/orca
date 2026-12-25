@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeModelForPricing } from './codex-model-pricing'
+import { estimateCostUsd } from './codex-usage-cost-estimate'
 
 describe('normalizeModelForPricing', () => {
   it.each([
@@ -12,4 +13,20 @@ describe('normalizeModelForPricing', () => {
   ])('maps %s to %s', (model, expected) => {
     expect(normalizeModelForPricing(model)).toBe(expected)
   })
+})
+
+it('charges the long-context Fast rate only where OpenAI publishes one', () => {
+  const tokens = {
+    inputTokens: 2_000_000,
+    cachedInputTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+    longContextInputTokens: 1_000_000,
+    longContextCachedInputTokens: 0,
+    longContextCacheWriteTokens: 0,
+    longContextOutputTokens: 0
+  }
+  expect(estimateCostUsd('gpt-5.5 (fast)', tokens)).toBeCloseTo(12.5 + 10, 10)
+  expect(estimateCostUsd('gpt-5.4 (fast)', tokens)).toBeCloseTo(5 + 5, 10)
+  expect(estimateCostUsd('gpt-6.3-astra (fast)', tokens)).toBeCloseTo(16 + 32, 10)
 })

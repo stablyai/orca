@@ -212,7 +212,7 @@ export function CodexUsagePane(): React.JSX.Element {
         <p className="px-1 text-xs text-muted-foreground">
           {t(
             'auto.components.stats.CodexUsagePane.94ac1f1ee7',
-            'Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, cache writes, and output only.'
+            'Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, and output only.'
           )}
         </p>
 

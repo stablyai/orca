@@ -7196,7 +7196,7 @@
           "b98718aaab": "Por proyecto",
           "95d2d89285": "Modelo principal:",
           "5a0d1d69cd": "Por modelo",
-          "94ac1f1ee7": "Los tokens de razonamiento se muestran para dar visibilidad, pero el costo se calcula solo con entrada no cacheada, entrada cacheada, escritura de caché y salida.",
+          "94ac1f1ee7": "Los tokens de razonamiento se muestran para dar visibilidad, pero el costo se calcula solo con entrada no cacheada, entrada cacheada y salida.",
           "1a18fbd56b": "Costo est. equivalente a API",
           "907b31865f": "Sesiones / Eventos",
           "6e18146e9b": "Salida de razonamiento",
