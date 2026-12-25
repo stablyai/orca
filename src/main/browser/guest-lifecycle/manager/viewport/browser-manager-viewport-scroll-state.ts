@@ -5,6 +5,11 @@ import type {
   BrowserViewportOverride,
   BrowserViewportScrollState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  recordViewportRecoveryOutcome as recordRecoveryOutcome,
+  restoreViewerViewportOnRelease as runViewerViewportRelease,
+  withDeferredSettingFailure as attachDeferredSettingFailure
+} from './browser-manager-viewport-recovery'
 
 /** A user pick drops an agent's size, a load keeps it, an agent's holds it, a reset restores the pane's. */
 export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
@@ -27,11 +32,13 @@ export type ApplyViewportOptions = {
 }
 
 type Size = BrowserViewportOverride | null
-type ViewportPresetState = {
+export type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
   deferred?: boolean
   detachedAt?: number
+  /** Settings mutated by a failed request whose rollback did not finish; cleared once restored. */
+  stale?: { touch?: number; identity?: number; device?: boolean }
   /** Metrics Chromium accepted for this guest, independent of the requested preset. */
   applied: BrowserViewportOverride | null
 }
@@ -168,15 +175,100 @@ export abstract class BrowserManagerViewportScrollState {
     }
   }
 
+  protected clearStaleViewportSettingsForGuest(tab: string, guestId: number): void {
+    const preset = this.viewportPresetByTabId.get(tab)
+    if (preset?.guestWebContentsId === guestId) {
+      delete preset.stale
+    }
+  }
+
+  protected restoreViewerViewportOnRelease(
+    tab: string,
+    guest: Electron.WebContents,
+    gen: { epoch?: number } | undefined,
+    restorePreset: boolean | undefined,
+    enqueueOp: (task: () => Promise<boolean>) => Promise<boolean>,
+    apply: (
+      requested: BrowserViewportOverride | null,
+      options: ApplyViewportOptions
+    ) => Promise<boolean>
+  ): Promise<boolean> {
+    return runViewerViewportRelease({
+      tab,
+      guest,
+      gen,
+      restorePreset,
+      viewerSize: this.viewerSize,
+      presets: this.viewportPresetByTabId,
+      transientTabs: this.transientAgentViewportTabIds,
+      heldByTab: this.agentViewportByTabId,
+      clearScrollState: () => this.viewportScrollStateByTabId.delete(tab),
+      presetForRestore: () => this.presetForRestore(tab, guest.id),
+      enqueueOp,
+      apply
+    })
+  }
+
+  protected withDeferredSettingFailure(
+    tab: string,
+    guest: Electron.WebContents,
+    options: ApplyViewportOptions
+  ): ApplyViewportOptions {
+    return attachDeferredSettingFailure(this.viewportPresetByTabId, tab, guest, options)
+  }
+
+  protected recordViewportRecoveryOutcome(
+    tab: string,
+    guest: Electron.WebContents,
+    options: ApplyViewportOptions,
+    metricsApplied: boolean,
+    touchApplied: boolean,
+    identityApplied: boolean,
+    applied: boolean
+  ): void {
+    recordRecoveryOutcome(
+      this.viewportPresetByTabId,
+      tab,
+      guest,
+      options,
+      metricsApplied,
+      touchApplied,
+      identityApplied,
+      applied
+    )
+  }
+
+  protected recordTransientViewport(
+    tab: string,
+    guestId: number,
+    override: BrowserViewportOverride
+  ): void {
+    const previous = this.viewportPresetByTabId.get(tab)
+    this.clearStaleScrollBounds(tab, previous?.requested, override)
+    const sameGuest = previous?.guestWebContentsId === guestId
+    const stale =
+      sameGuest && previous.stale?.identity !== undefined
+        ? { identity: previous.stale.identity, ...(previous.stale.device ? { device: true } : {}) }
+        : undefined
+    this.viewportPresetByTabId.set(tab, {
+      guestWebContentsId: guestId,
+      requested: override,
+      applied: sameGuest ? previous.applied : null,
+      ...(stale ? { stale } : {})
+    })
+  }
+
   protected presetForRestore(tab: string, guestId: number): ViewportPresetState | undefined {
     const preset = this.viewportPresetByTabId.get(tab)
-    return preset?.guestWebContentsId === guestId && (preset.requested || preset.deferred)
+    return preset?.guestWebContentsId === guestId &&
+      (preset.requested || preset.deferred || preset.stale)
       ? preset
       : undefined
   }
 
   protected recordDetachedViewport(tab: string, guest: Electron.WebContents): void {
     this.viewerSize.set(guest, { epoch: cdp.readGuestDeviceMetricsEpoch(guest) })
+    this.clearStaleViewportSettingsForGuest(tab, guest.id)
     this.recordAppliedViewportOverride(tab, guest.id, null)
     const preset = this.presetForRestore(tab, guest.id)
     if (preset) {

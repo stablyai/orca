@@ -1,6 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
@@ -36,6 +37,7 @@ import {
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
+  rethrowRerunError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
 import {
@@ -91,9 +93,9 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
   }
 }
 
-async function callAuthority<TResult>(
+export async function callAuthority<TResult>(
   authority: AutomationAuthorityRef,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
   return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
@@ -203,19 +205,6 @@ export async function readFullAutomationRun(
   return result.run?.id === run.id ? result.run : null
 }
 
-/** Rules the host can't register with Orca Cloud; an older host doesn't say, so none. */
-export async function readOmittedRuleIds(
-  owner: AutomationOwnerRef,
-  automationId: string
-): Promise<readonly string[]> {
-  const result = await callAuthority<{ omittedTriggerIds?: Record<string, string[]> }>(
-    owner.authority,
-    'automation.show',
-    { id: automationId, expectedOwner: ownerPrecondition(owner) }
-  )
-  return result.omittedTriggerIds?.[automationId] ?? []
-}
-
 export async function listAutomationRunsForOwner(
   owner: AutomationOwnerRef,
   automationId: string
@@ -318,6 +307,20 @@ export async function runAutomationNowForOwner(
     id,
     expectedOwner
   })
+  return result.run
+}
+
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
+    automationId,
+    runId,
+    expectedOwner: ownerPrecondition(owner)
+  }).catch(rethrowRerunError)
   return result.run
 }
 

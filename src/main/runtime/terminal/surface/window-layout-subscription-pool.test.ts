@@ -1,4 +1,4 @@
-// Stage 2 §11 file 2: windows that draw some groups of one workspace get only their part, gaplessly.
+// Windows that draw some groups of one workspace get only their part, gaplessly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -379,7 +379,7 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     // The owner lost a group it drew, so it got a diff, not the workspace again.
     expect(frameKeys(windows.main, 0)).not.toContain('layout')
 
-    // A split beside gB joins its claim in the same write (S7).
+    // A split beside gB joins its claim in the same write.
     await h.write(() => {
       addTerminal(h.session, WS, 't4', [leaf(4)], { groupId: 'gC' })
       h.session.tabGroups![WS] = [

@@ -104,7 +104,8 @@ export function MobileNativeChatEventRow({
   subtitle,
   testID
 }: {
-  icon: ReactNode
+  /** None starts the words at the row's edge; the row then says its state in `value`. */
+  icon?: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   /** Render a static amber dot instead of a spinner for running/working badges. */
@@ -194,16 +195,18 @@ export function MobileNativeChatEventRow({
           </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
-        <View
-          pointerEvents="none"
-          accessible={!toggles && state !== null}
-          accessibilityLabel={!toggles && state ? state : undefined}
-          style={[styles.icon, styles.glyphSlot, line]}
-        >
-          <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
-            {icon}
-          </MobileNativeChatEventIcon>
-        </View>
+        {icon === undefined ? null : (
+          <View
+            pointerEvents="none"
+            accessible={!toggles && state !== null}
+            accessibilityLabel={!toggles && state ? state : undefined}
+            style={[styles.icon, styles.glyphSlot, line]}
+          >
+            <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+              {icon}
+            </MobileNativeChatEventIcon>
+          </View>
+        )}
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
           <Text

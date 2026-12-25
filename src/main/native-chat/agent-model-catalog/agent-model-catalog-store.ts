@@ -284,6 +284,7 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
+      hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
       failed: (error) =>
         recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
       writeSuccess: (...args) => this.writeSuccess(...args)

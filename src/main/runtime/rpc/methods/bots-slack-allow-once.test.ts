@@ -2,6 +2,7 @@
 // uses, and what it remembers. Statuses and bodies are the connector's own.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import { slackRows } from '../../../../shared/bots/bot-slack-setup-teams'
 import { applyBotUpdates, type BotHostUpdates } from '../../../../shared/rpc-contract/bots-params'
 import { requestConnector } from '../../../connector-cloud/connector-cloud-request'
 import type { RpcContext } from '../core'
@@ -166,6 +167,24 @@ it('remembers a setup waiting for Slack, and records the bot on the read that fi
   await setUp({ viaOrca: true })
   expect(bot.slackApps).toEqual([{ appId: 'A2', teamId: 'T1' }])
   expect(bot.slackPending).toBeUndefined()
+})
+
+it('remembers nothing of a setup that was busy, and keeps the workspace already waiting', async () => {
+  const busy = { state: 'busy' }
+  answers.push({ status: 200, body: busy })
+  expect(await setUp({ viaOrca: true })).toEqual({ ok: true, value: busy })
+  expect(slackRows(bot).teamIds).toEqual([])
+  answers.push(
+    { status: 200, body: ALLOW },
+    { status: 200, body: busy },
+    { status: 200, body: { state: 'adding' } }
+  )
+  await setUp({ viaOrca: true })
+  await setUp({ viaOrca: true, teamId: 'T2' })
+  expect(slackRows(bot).teamIds).toEqual(['T1'])
+  // Sent again once the other bot is done: this one starts.
+  await setUp({ viaOrca: true, teamId: 'T2' })
+  expect(slackRows(bot).teamIds).toEqual(['T2'])
 })
 
 it('forgets a waiting setup once it is removed', async () => {

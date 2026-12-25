@@ -12,7 +12,7 @@ type ParkedTerminalCaptureArgs = {
   localOnly: boolean
 }
 
-/** Capture every remote park: build capability does not prove retained host bytes, and unavailable snapshots are unverifiable, not empty. False coverage leaves the episode unmarked for retry (docs/reference/ssh-execution-boundary.md). */
+/** Capture every remote park: build capability does not prove retained host bytes, and unavailable snapshots are unverifiable, not empty. False coverage leaves the episode unmarked for retry (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function captureParkedTerminalBuffers({
   worktreeId,
   tabIds,

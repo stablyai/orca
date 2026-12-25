@@ -12,6 +12,7 @@ import { promptTextContent } from './native-chat-prompt-document-text'
 import { promptText, promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
 import {
   openNativeChatEditDraft,
+  readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
@@ -66,6 +67,9 @@ function setup(scope = 'scope-a', text = 'hello world', sideChat = false) {
     editor: mountedEditor(view.container),
     inputRef: props.inputRef,
     switchTo: (scopeKey: string, text: string) => view.rerender(show(scopeKey, text)),
+    // A prompt card takes the composer's place; the owner keeps its editor.
+    hideComposer: () =>
+      view.rerender(<NativeChatComposerEditorOwner>{null}</NativeChatComposerEditorOwner>),
     // The group shows a terminal: no chat, so the slot and its owner unmount.
     reopenAfterNoChat: async (scopeKey: string, text: string, whileHidden?: () => void) => {
       view.rerender(null)
@@ -217,6 +221,30 @@ describe('shared main composer scope swaps', () => {
         inputRef.current!.value = 'half written'
       })
       expect(editor.state.selection.from).toBe(TextSelection.atEnd(editor.state.doc).from)
+    }
+  )
+})
+
+describe('undo after a scope swap', () => {
+  it.each([true, false])(
+    "never brings back the last chat's draft (composer shown during the swap: %s)",
+    (shown) => {
+      const { editor, switchTo, hideComposer } = setup('scope-a', '')
+      act(() => {
+        editor.view.dispatch(editor.state.tr.insertText('secret a'))
+      })
+      if (!shown) {
+        hideComposer()
+      }
+      switchTo('scope-b', 'other draft')
+
+      act(() => {
+        editor.commands.undo()
+      })
+
+      expect(promptText(editor.state.doc)).toBe('other draft')
+      expect(readNativeChatComposerDraft('scope-b').text).toBe('other draft')
+      expect(readNativeChatComposerDraft('scope-a').text).toBe('secret a')
     }
   )
 })

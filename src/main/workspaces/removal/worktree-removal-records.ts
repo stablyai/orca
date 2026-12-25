@@ -7,6 +7,7 @@ import {
 } from '../../filesystem/sidecar-snapshot-file'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isWorktreeTrashPath } from './worktree-trash-rename'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
@@ -42,24 +43,22 @@ type PersistedWorktreeRemovalRecords = {
   removals: WorktreeRemovalRecord[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined {
   if (value === undefined) {
     return undefined
   }
-  return isRecord(value) && typeof value.message === 'string' && typeof value.failedAt === 'number'
+  return isPlainRecord(value) &&
+    typeof value.message === 'string' &&
+    typeof value.failedAt === 'number'
     ? { message: value.message, failedAt: value.failedAt }
     : null
 }
 
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {
-  const failure = isRecord(value) ? parseFailure(value.failure) : null
+  const failure = isPlainRecord(value) ? parseFailure(value.failure) : null
   if (
     failure === null ||
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.worktreeId !== 'string' ||
     typeof value.repoId !== 'string' ||
     typeof value.repoPath !== 'string' ||
@@ -100,7 +99,11 @@ export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
   const parsed = await readSidecarSnapshot(worktreeRemovalRecordsFile(directory))
-  if (!isRecord(parsed) || parsed.version !== RECORDS_VERSION || !Array.isArray(parsed.removals)) {
+  if (
+    !isPlainRecord(parsed) ||
+    parsed.version !== RECORDS_VERSION ||
+    !Array.isArray(parsed.removals)
+  ) {
     return []
   }
   return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])

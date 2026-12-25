@@ -1,21 +1,29 @@
 import { expect, it, vi } from 'vitest'
-import { MARKER_PRESENT_EXIT } from './legacy-wsl-runtime-auth-drain-exit-codes'
+import {
+  LEGACY_HOME_ABSENT_EXIT,
+  MARKER_PRESENT_EXIT
+} from './legacy-wsl-runtime-auth-drain-exit-codes'
 import { INSPECT_STARTED_MARKER } from './legacy-wsl-runtime-auth-drain-scripts'
 
 const INSPECTED = `${INSPECT_STARTED_MARKER}\n${Buffer.from('{}').toString('base64')}\nmissing`
-// Each distro's wsl.exe results in call order: inspect, then apply, then the recovery inspect.
+// Each distro's wsl.exe results in call order: inspect, apply or finalize, then the recovery inspect.
 const runsByDistro: Record<string, { code: number; stdout?: string }[]> = {
   done: [{ code: MARKER_PRESENT_EXIT }],
   broken: [{ code: 1 }],
-  recovered: [{ code: 0, stdout: INSPECTED }, { code: 1 }, { code: MARKER_PRESENT_EXIT }]
+  recovered: [{ code: 0, stdout: INSPECTED }, { code: 1 }, { code: MARKER_PRESENT_EXIT }],
+  unfinalized: [{ code: LEGACY_HOME_ABSENT_EXIT }, { code: 1 }]
 }
+const countsAtEachStep: unknown[] = []
 vi.mock('../../wsl/execution/wsl-runner', () => ({
-  runWslProcess: async ({ distro }: { distro: string }) => ({
-    stdout: '',
-    ...runsByDistro[distro].shift(),
-    stderr: 'step broke',
-    timedOut: false
-  })
+  runWslProcess: async ({ distro }: { distro: string }) => {
+    countsAtEachStep.push(legacyWslAuthDrainOutcomeCounts())
+    return {
+      stdout: '',
+      ...runsByDistro[distro].shift(),
+      stderr: 'step broke',
+      timedOut: false
+    }
+  }
 }))
 
 const { startLegacyWslRuntimeAuthDrain } = await import('./legacy-wsl-runtime-auth-drain')
@@ -41,4 +49,20 @@ it('counts nothing to drain, a failed inspect, and an apply whose recovery finds
     deferred: 0,
     failed: 1
   })
+})
+
+it('never counts a distro as nothing to drain while its finalize can still fail', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const before = legacyWslAuthDrainOutcomeCounts()
+  countsAtEachStep.length = 0
+
+  await startLegacyWslRuntimeAuthDrain({
+    distro: 'unfinalized',
+    guestHomeLinuxPath: '/home/dev',
+    legacyPanePresent: false,
+    resolveDestination: () => null
+  })
+
+  expect(countsAtEachStep).toEqual([before, before])
+  expect(legacyWslAuthDrainOutcomeCounts()?.failed).toBe((before?.failed ?? 0) + 1)
 })

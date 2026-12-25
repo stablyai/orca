@@ -305,6 +305,8 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
+export const BotItemChatOpenTarget = lazyZodSchema(() => z.object({ item: Item }))
+export type BotItemChatOpenTargetResult = { sessionId: string }
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { extractPrecedingDocComment } from './hover-doc-comment'
+import { extractPrecedingDocComment as readComment } from './hover-doc-comment'
 import { extractDeclarationSnippet } from './symbol-hover-resolver'
+
+function extractPrecedingDocComment(lines: string[], index: number, hashComments: boolean) {
+  const prefix = lines
+    .slice(0, index)
+    .map((line) => `${line}\n`)
+    .join('')
+  return readComment(prefix, prefix.length, hashComments)
+}
 
 describe('extractPrecedingDocComment', () => {
   it('treats // and # line comments ending in */ as line comments instead of block closers', () => {

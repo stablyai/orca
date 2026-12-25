@@ -1,4 +1,4 @@
-// A paired client's Git mutation is a user act (E9): it runs on a stopped WSL distro, and the
+// A paired client's Git mutation is a user act: it runs on a stopped WSL distro, and the
 // client's next passive read is admitted rather than refused on the stale "stopped" answer.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

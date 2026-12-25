@@ -11,7 +11,7 @@ import {
   type AutomationHostCatalogEntry
 } from '../hosts/automation-host-catalog-types'
 import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
-import { readOmittedRuleIds } from '../hosts/automation-scoped-list-client'
+import { readOmittedRuleIds } from '../hosts/automation-omitted-rules-client'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 
 const NONE: readonly string[] = []

@@ -11,13 +11,14 @@ describe('one agent read per computer for its offer cards', () => {
       reads += 1
       return new Promise<boolean>((resolve) => answers.push(resolve))
     }
-    const card = () =>
+    const card = (holdsAnswer = false) =>
       sharedBotOfferRead(
         store,
         'host',
         read,
         (ok) => ok,
-        () => now
+        () => now,
+        holdsAnswer
       )
 
     const first = card()
@@ -35,6 +36,8 @@ describe('one agent read per computer for its offer cards', () => {
     expect(reads).toBe(2)
     answers[1](false)
     await stale
+    await card(true) // A card with an answer to fall back on waits the minute out.
+    expect(reads).toBe(2)
     void card()
     expect(reads).toBe(3)
     answers[2](true)

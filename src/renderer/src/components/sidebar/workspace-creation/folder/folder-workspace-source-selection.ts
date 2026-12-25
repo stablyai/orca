@@ -6,16 +6,11 @@ import {
   getWorkspaceSourceProvider,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../../shared/new-workspace/workspace-source'
-import '../../../../../../shared/file-access/cross-platform-path'
-import '../../../../../../shared/execution-host/execution-host'
-import '../../../../../../shared/project/groups/project-groups'
-import '../../../../../../shared/repository/repo-kind'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 
 import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import './folder-workspace-source-repos'
 
 export function toFolderWorkspaceLinkedTask(
   item: LinkedWorkItemSummary | null
