@@ -11,6 +11,7 @@ import {
   readMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle
 } from '../../host-credentials/mobile-relay-credential-bundle'
+import { recordDirectConnection } from '../../host-catalog/host-connection-history'
 import { setRelayRouting } from '../../host-catalog/host-store'
 import {
   setHostReachesOffLan,
@@ -67,6 +68,15 @@ export function startMobileEndpointLifecycle(
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
     if (state === 'connected') {
+      const endpoint = logical.getDirectEndpoint?.()
+      if (endpoint) {
+        void recordDirectConnection(
+          initialHost.id,
+          initialHost.publicKeyB64,
+          endpoint,
+          logical.getLastConnectedAt() ?? Date.now()
+        )
+      }
       directEndpoints.onConnected()
     }
   })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -9,9 +9,9 @@ import { MobileStateView } from '../../../src/components/feedback/MobileStateVie
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
+import { subscribeHostListLoadRevision } from '../../../src/host-catalog/host-list-load-sharing'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
-import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
-import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
+import { HostAddressSection } from '../../../src/host-screen/identity/HostAddressSection'
 import {
   useForgetHostClient,
   useHostClient,
@@ -25,6 +25,7 @@ import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
 import { ListRow } from '../../../src/components/list/ListGroup'
 import { TextField } from '../../../src/components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../../src/components/composer-input/composer-input-styles'
+import type { HostEdits } from '../../../src/host-catalog/host-addresses'
 import type { HostProfile } from '../../../src/host-catalog/host-profile'
 import { hostOs } from '../../../src/platform/host-os'
 import { translate } from '../../../src/i18n/mobile-i18n'
@@ -57,7 +58,6 @@ export default function EditHostScreen() {
   const [host, setHost] = useState<HostProfile | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [address, setAddress] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -90,7 +90,6 @@ export default function EditHostScreen() {
         setHost(found)
         // The field edits the phone's override; an empty field means "use the desktop's name".
         setName(found.personalName ?? '')
-        setAddress(displayHostEndpoint(found.endpoint))
         setLoadError(null)
       } catch (err) {
         if (revision !== routeRevision.current) {
@@ -111,70 +110,58 @@ export default function EditHostScreen() {
     const revision = ++routeRevision.current
     setHost(null)
     setLoadError(null)
+    setSaveError(null)
     savingRef.current = false
     setSaving(false)
     void load(revision)
+    // Refresh connection history without overwriting the name draft.
+    const unsubscribe = subscribeHostListLoadRevision(() => {
+      void loadHosts()
+        .then((hosts) => {
+          const latest = hosts.find((entry) => entry.id === hostId)
+          if (latest && revision === routeRevision.current) {
+            setHost((current) => (current?.publicKeyB64 === latest.publicKeyB64 ? latest : current))
+          }
+        })
+        .catch(() => {})
+    })
     return () => {
+      unsubscribe()
       routeRevision.current += 1
     }
-  }, [load])
-
-  const endpointEdit = useMemo(
-    () => (host ? resolveHostEndpointEdit(host.endpoint, address, t) : null),
-    [address, host, t]
-  )
+  }, [load, hostId])
 
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
-  const endpointChanged = endpointEdit?.kind === 'changed'
-  const canSave =
-    host != null &&
-    endpointEdit != null &&
-    endpointEdit.kind !== 'invalid' &&
-    (nameChanged || endpointChanged) &&
-    !saving
+  const canSave = nameChanged && !saving
 
-  const fieldsNote = saveError ? (
-    <SettingsNote error>{saveError}</SettingsNote>
-  ) : endpointEdit?.kind === 'invalid' && address.trim().length > 0 ? (
-    <SettingsNote error>{endpointEdit.error}</SettingsNote>
-  ) : endpointEdit?.kind === 'changed' &&
-    // Only when it adds something to what was typed, e.g. the kept port or the scheme.
-    endpointEdit.endpoint.toLowerCase() !== address.trim().toLowerCase() ? (
-    <SettingsNote>
-      {t('host.edit.connectionPreview', 'Connects to {{endpoint}}', {
-        endpoint: endpointEdit.endpoint
-      })}
-    </SettingsNote>
-  ) : undefined
-
-  async function handleSave() {
-    if (!host || !hostId || !endpointEdit || savingRef.current) {
+  async function saveEdits(updates: HostEdits) {
+    if (!host || host.id !== hostId || savingRef.current) {
       return
     }
-    const nextName = name.trim()
-    if (endpointEdit.kind === 'invalid') {
-      setSaveError(endpointEdit.error)
+    const selected = host.directEndpointOrigin === 'manual' ? host.endpoint : null
+    if (updates.endpoint !== undefined && updates.endpoint === selected) {
       return
     }
-
-    const willRename = nextName !== (host.personalName ?? '')
-    const nextEndpoint = endpointEdit.kind === 'changed' ? endpointEdit.endpoint : undefined
-    if (!willRename && nextEndpoint === undefined) {
-      router.back()
-      return
-    }
-
     const revision = routeRevision.current
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
     try {
-      // Persist name+endpoint atomically; a removed host must throw rather than silently no-op.
-      await updateHostNameAndEndpoint(host.id, {
-        ...(willRename ? { personalName: nextName || null } : {}),
-        ...(nextEndpoint !== undefined ? { endpoint: nextEndpoint } : {})
-      })
+      await updateHostNameAndEndpoint(host.id, updates)
+      if (updates.endpoint !== undefined) {
+        // Reopen from the committed profile, including a change of mode at the same address.
+        refreshHostClient(host.id)
+      }
+      try {
+        const hosts = await loadHosts()
+        primeHosts(hosts)
+      } catch {
+        // The edit is durable even if refreshing the cache fails.
+      }
+      if (revision === routeRevision.current && updates.personalName !== undefined) {
+        leave()
+      }
     } catch (err) {
       if (revision === routeRevision.current) {
         setSaveError(
@@ -182,29 +169,12 @@ export default function EditHostScreen() {
             ? err.message
             : t('host.edit.couldNotSave', 'Couldn’t save this computer.')
         )
+      }
+    } finally {
+      if (revision === routeRevision.current) {
         savingRef.current = false
         setSaving(false)
       }
-      return
-    }
-
-    try {
-      // Persistence already succeeded; failed re-prime must not report save failure. Later loadHosts picks up the committed data.
-      const hosts = await loadHosts()
-      primeHosts(hosts)
-    } catch {
-      // best-effort re-prime; persisted data is unaffected
-    }
-
-    if (revision === routeRevision.current) {
-      savingRef.current = false
-      setSaving(false)
-      leave()
-    }
-
-    if (nextEndpoint !== undefined) {
-      // Why: the live client, even one riding the relay, and its primed profile hold the old address.
-      refreshHostClient(host.id)
     }
   }
 
@@ -234,7 +204,7 @@ export default function EditHostScreen() {
         trailing={
           <NavBarButton
             icon={Check}
-            onPress={() => void handleSave()}
+            onPress={() => void saveEdits({ personalName: nameTrimmed || null })}
             disabled={!canSave}
             accessibilityLabel={t('host.edit.save', 'Save')}
           />
@@ -263,7 +233,14 @@ export default function EditHostScreen() {
             ]}
             keyboardShouldPersistTaps="handled"
           >
-            <SettingsSection first footer={fieldsNote}>
+            <HostAddressSection
+              key={host.id}
+              host={host}
+              client={hostConnection.client}
+              saving={saving}
+              onSelect={(endpoint) => void saveEdits({ endpoint })}
+              onPin={(target, pinned) => void saveEdits({ pins: new Map([[target, pinned]]) })}
+            >
               <TextField
                 key="name"
                 label={t('host.edit.name', 'Name')}
@@ -276,31 +253,11 @@ export default function EditHostScreen() {
                 placeholder={host.lastKnownMachineName ?? t('host.edit.name', 'Name')}
                 autoCapitalize="words"
                 autoCorrect={false}
-                returnKeyType="next"
-                style={groupFieldStyles.line}
-              />
-              <TextField
-                key="address"
-                label={t('host.edit.address', 'Address')}
-                value={address}
-                onChangeText={(value) => {
-                  setAddress(value)
-                  setSaveError(null)
-                }}
-                placeholder="192.168.1.10:6768"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                keyboardType="url"
                 returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (canSave) {
-                    void handleSave()
-                  }
-                }}
                 style={groupFieldStyles.line}
               />
-            </SettingsSection>
+            </HostAddressSection>
+            {saveError ? <SettingsNote error>{saveError}</SettingsNote> : null}
 
             <HostUpdatesSection
               hostId={host.id}

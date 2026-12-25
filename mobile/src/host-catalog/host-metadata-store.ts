@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { StoredHostProfileSchema, type HostProfile, type StoredHostProfile } from './host-profile'
+import { limitHostAddresses } from './host-addresses'
 import { classifyLegacyHostName } from './host-name-identity'
 
 export const STORED_HOST_PROFILES_STORAGE_KEY = 'orca:hosts'
@@ -34,7 +35,10 @@ export async function readStoredHostProfilesForMutation(): Promise<StoredHostPro
 }
 
 export function writeStoredHostProfiles(hosts: readonly StoredHostProfile[]): Promise<void> {
-  return AsyncStorage.setItem(STORED_HOST_PROFILES_STORAGE_KEY, JSON.stringify(hosts))
+  return AsyncStorage.setItem(
+    STORED_HOST_PROFILES_STORAGE_KEY,
+    JSON.stringify(hosts.map(limitHostAddresses))
+  )
 }
 
 export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
@@ -81,7 +85,7 @@ export function parseStoredHostProfiles(raw: string | null): StoredHostProfile[]
         return []
       }
       const result = StoredHostProfileSchema.safeParse(item)
-      return result.success ? [classifyLegacyHostName(result.data)] : []
+      return result.success ? [classifyLegacyHostName(limitHostAddresses(result.data))] : []
     })
   } catch {
     return null

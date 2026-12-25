@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { HostAddress } from './host-addresses'
 import {
   MobileRelayEndpointSchema,
   type MobileRelayEndpoint
@@ -22,11 +23,12 @@ export type HostProfile = {
   lastKnownInstallationId?: string
   endpoint: string
   /**
-   * Who chose `endpoint`: 'host' once the desktop lists it as one of its own addresses, so it may follow
+   * Who chose `endpoint`: 'host' after the desktop lists it or the user opts into updates. It may follow
    * the desktop when that address goes away; 'manual' after Edit Host, never rewritten. Absent means not
    * yet seen in the desktop's list (pairing, or a row from before origins), so a tunnel is never followed.
    */
   directEndpointOrigin?: HostDirectEndpointOrigin
+  addresses?: HostAddress[]
   deviceToken: string
   publicKeyB64: string
   lastConnected: number
@@ -57,6 +59,16 @@ const hostNameIdentityFields = {
   lastKnownHostMachine: salvagedOptional('lastKnownHostMachine', HostMachineSchema).optional(),
   lastKnownInstallationId: salvagedOptional('lastKnownInstallationId', z.string().min(1)).optional()
 }
+const addressHistoryField = salvagedOptional(
+  'addresses',
+  z.array(
+    z.object({
+      address: z.string().regex(/^wss?:\/\/[^/?#@]+:\d+$/),
+      lastConnected: z.number().int().nonnegative().max(8_640_000_000_000_000).nullable(),
+      pinned: z.boolean()
+    })
+  )
+).optional()
 const directEndpointOriginField = salvagedOptional(
   'directEndpointOrigin',
   z.enum(['host', 'manual'])
@@ -70,6 +82,7 @@ export const HostProfileSchema = z.object({
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
+  addresses: addressHistoryField,
   deviceToken: z.string().min(1),
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite(),
@@ -84,6 +97,7 @@ export const StoredHostProfileSchema = z.object({
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
+  addresses: addressHistoryField,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite(),
   openedBy: openedByField

@@ -276,6 +276,8 @@ export function createStableLogicalRpcClient(
       previous.close()
     },
 
+    getDirectEndpoint: () =>
+      activePath === 'relay' ? null : (activeSession.getDirectEndpoint?.() ?? null),
     getActivePath: () => activePath,
     // Clear pending path when the previous session recovers mid-dial.
     getPendingPath: () => connectionPath.pending(),
