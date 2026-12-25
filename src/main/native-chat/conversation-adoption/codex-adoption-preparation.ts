@@ -9,6 +9,7 @@ import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-ho
 import type { StructuredAgentSessionAdoption } from './structured-agent-session-history-adoption'
 import { admitTranscriptPath } from '../transcript-discovery/transcript-path-admission'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { indexedCodexAdoptionPath } from './codex-indexed-adoption'
 
 export async function prepareCodexAdoption(
   source: StructuredAgentSessionAdoption,
@@ -16,15 +17,23 @@ export async function prepareCodexAdoption(
   prepare: NativeCodexResumePreparation | undefined,
   recognizedHomes: readonly AgentSessionAccountHome[]
 ): Promise<StructuredAgentSessionAdoption> {
-  if (!prepare || !isLegacyAgentSessionAccountHome(source.accountHome)) {
+  if (!isLegacyAgentSessionAccountHome(source.accountHome)) {
     return source
+  }
+  const { transcriptPath, hasParent } = await indexedCodexAdoptionPath(
+    source.accountHome.path,
+    providerSessionId,
+    source.transcriptPath
+  )
+  if (!prepare) {
+    return { ...source, transcriptPath }
   }
   const nativeSystemHomePath = getSystemCodexHomePath()
   const result = await prepare(
     {
       agent: 'codex',
       sessionId: providerSessionId,
-      filePath: source.transcriptPath,
+      filePath: transcriptPath,
       codexHome: source.accountHome.path,
       executionHostId: 'local'
     },
@@ -36,7 +45,7 @@ export async function prepareCodexAdoption(
     normalizeRuntimePathForComparison(home) ===
       normalizeRuntimePathForComparison(source.accountHome.path)
   ) {
-    return source
+    return { ...source, transcriptPath }
   }
   if (
     !result.useRealCodexHome &&
@@ -51,7 +60,7 @@ export async function prepareCodexAdoption(
   }
   const original = await admitTranscriptPath(
     join(source.accountHome.path, 'sessions'),
-    source.transcriptPath
+    transcriptPath
   )
   if (!original?.relativePath) {
     throw new Error('The conversation path could not be verified.')
@@ -63,5 +72,9 @@ export async function prepareCodexAdoption(
   if (!prepared || !(await stat(prepared.path)).isFile()) {
     throw new Error('The prepared conversation history is unavailable.')
   }
-  return { accountHome: { variable: 'CODEX_HOME', path: home }, transcriptPath: prepared.path }
+  return {
+    accountHome: { variable: 'CODEX_HOME', path: home },
+    transcriptPath: prepared.path,
+    ...(hasParent ? { importSource: { accountHome: source.accountHome, transcriptPath } } : {})
+  }
 }
