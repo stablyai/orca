@@ -27,11 +27,14 @@ describe('ConnectorPollClient', () => {
       machine.helloAnswered = helloAnswered
     })
     await settle()
-    expect(helloAnswered).toHaveBeenCalledExactlyOnceWith({
-      helloRev: expect.any(Number),
-      features: ['webhooks'],
-      webhookTombstones: ['wh_7Kx2pQ9mZbV4tL1r']
-    })
+    expect(helloAnswered).toHaveBeenCalledExactlyOnceWith(
+      {
+        helloRev: expect.any(Number),
+        features: ['webhooks'],
+        webhookTombstones: ['wh_7Kx2pQ9mZbV4tL1r']
+      },
+      expect.any(Function)
+    )
     expect(h.fake.events).toEqual([{ kind: 'snapshot', conversations: [] }])
     expect(h.fake.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(1)
     client.stop()

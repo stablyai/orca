@@ -77,6 +77,7 @@ const AGENT_LAUNCH_ROUTE_STATE_KEYS = [
   'runtimeEnvironments',
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds',
+  'wslMovedProjects',
   'activeRepoId',
   'projects'
 ] as const satisfies readonly (keyof AgentLaunchRouteStore & keyof AppState)[]
@@ -125,6 +126,7 @@ export function buildAgentLaunchRouteView(
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeRepoId: state.activeRepoId,
     projects: state.projects
   }

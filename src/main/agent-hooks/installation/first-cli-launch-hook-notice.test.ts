@@ -13,7 +13,7 @@ import {
   ptyPaneKey,
   reattachedPtys,
   rememberPaneKeyForPty
-} from '../../ipc/pty/pane/key-state'
+} from '../../pty/pane/key-state'
 import { AgentHookServer } from '../server/agent-hook-server'
 import {
   buildBody,
@@ -38,7 +38,7 @@ import { skippedStatus } from './managed-agent-hook-status-report'
 class FixtureServer extends AgentHookServer {
   constructor() {
     super()
-    this._setOpenCodeBinderDepsForTests({
+    this.openCodeSessionBinding.setDepsForTests({
       dbPath: () => ':memory:',
       listSessions: async () => [],
       listPanes: () => [],
