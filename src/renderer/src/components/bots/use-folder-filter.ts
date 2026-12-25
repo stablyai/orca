@@ -26,7 +26,7 @@ import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './folders/bot-sidebar-folders'
 import { FolderFilterBar } from './FolderFilterBar'
-import { openBotSession } from './bot-session-open'
+import { openBotSession } from './chats/bot-session-open'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import {
   collapseAllFoldWrites,

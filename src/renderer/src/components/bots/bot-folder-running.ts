@@ -11,7 +11,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status'
+import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status-projection'
 import { isConfirmedWorking } from './folder-filter-state'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
