@@ -1,5 +1,14 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { SidebarThread } from './thread-record'
+import type { SavedThread, SidebarThread } from './thread-record'
+import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  captureWorkspaceSelection,
+  isWorkspaceSelected
+} from '@/lib/workspace/ownership/active-workspace-host'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -170,6 +179,37 @@ export function sidebarThreads(
         !thread.events.some((event) => event.entry.orchestration)
     )
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
+}
+
+export async function openSavedThread(
+  saved: SavedThread,
+  signal: AbortSignal,
+  confirm: ConfirmationDialogContextValue,
+  onOpened?: () => void
+) {
+  cancelPendingBotThreadOpen()
+  const intent = watchChatOpenIntent()
+  const initial = useAppStore.getState()
+  const selection = captureWorkspaceSelection(initial)
+  const tab = selectFrontTab(initial)?.id
+  const stale = createThreadOwnerChangeCheck(saved.host)
+  const cancelled = () => signal.aborted || stale()
+  try {
+    const { reopenThread } = await import('./reopen-thread')
+    if (!cancelled() && !intent.moved() && selectFrontTab(useAppStore.getState())?.id === tab) {
+      await reopenThread(saved, cancelled, signal, confirm, onOpened)
+    }
+  } catch (error) {
+    if (!cancelled() && isWorkspaceSelected(useAppStore.getState(), selection)) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : translate('threads.reopenError', 'Could not reopen thread')
+      )
+    }
+  } finally {
+    intent.stop()
+  }
 }
 
 export function placeUntitledChat(
