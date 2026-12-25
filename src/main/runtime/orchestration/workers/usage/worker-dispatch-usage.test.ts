@@ -49,7 +49,7 @@ describe('worker Dispatch usage', () => {
       start: object | null,
       followUpOf?: string
     ): string => {
-      const task = db.createTask({ runId: 'run_legacy_local', spec: `task for ${handle}` })
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `task for ${handle}` })
       const { id } = createRootDispatch(db, task.id, handle)
       db.db
         .prepare(
@@ -147,7 +147,7 @@ describe('paired-server worker Dispatch usage', () => {
   it("reads a worker that ran on a paired server from that server, never from this host's logs", async () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'remote task' })
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'remote task' })
     const { id } = createRootDispatch(db, task.id, 'term_remote')
     const startedAt = NOW - 20 * MINUTE
     const completedAt = NOW - 10 * MINUTE

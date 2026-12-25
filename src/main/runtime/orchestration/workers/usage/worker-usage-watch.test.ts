@@ -38,8 +38,8 @@ afterEach(() => {
 })
 
 it("records a structured worker's usage after its worker_done, with no report open", async () => {
-  const taskId = db.createTask({ runId: 'run_legacy_local', spec: 'Read two files' }).id
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const taskId = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Read two files' }).id
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: coordinator },
     maxDepth: 10,
     taskId,
@@ -48,12 +48,17 @@ it("records a structured worker's usage after its worker_done, with no report op
   db.db
     .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
     .run(workerChat, dispatch.id)
-  db.markWorkerDispatchReady(dispatch.id)
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   const getAutomationRunUsage = vi.fn(async () => known)
   watchSettledWorkerUsage(db, () => ({ claudeUsage: { getAutomationRunUsage }, codexUsage: null }))
 
   await vi.advanceTimersByTimeAsync(60_000)
-  db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: 'Done' })
+  db.workerReports.settleWorkerReport({
+    taskId,
+    dispatchId: dispatch.id,
+    outcome: 'succeeded',
+    result: 'Done'
+  })
   const usage = () =>
     db.db.prepare('SELECT status, usage FROM dispatch_contexts WHERE id = ?').get(dispatch.id)
   expect(usage()).toEqual({ status: 'completed', usage: null })
@@ -71,8 +76,8 @@ it("records a structured worker's usage after its worker_done, with no report op
 })
 
 it('retries a failed read after its cool-down, though no Dispatch was written since', async () => {
-  const taskId = db.createTask({ runId: 'run_legacy_local', spec: 'Read a file' }).id
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const taskId = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Read a file' }).id
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: coordinator },
     maxDepth: 10,
     taskId,
@@ -81,8 +86,13 @@ it('retries a failed read after its cool-down, though no Dispatch was written si
   db.db
     .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
     .run(workerChat, dispatch.id)
-  db.markWorkerDispatchReady(dispatch.id)
-  db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: 'Done' })
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  db.workerReports.settleWorkerReport({
+    taskId,
+    dispatchId: dispatch.id,
+    outcome: 'succeeded',
+    result: 'Done'
+  })
   let reads = 0
   const getAutomationRunUsage = vi.fn(async () => {
     reads += 1
