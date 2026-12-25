@@ -247,6 +247,7 @@ import {
 } from './bots-connector-setup-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
+  BotItemChatOpenTarget,
   BotItemsAdd,
   BotItemsCancel,
   BotItemsComment,
@@ -1604,6 +1605,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.import.sources': BotImportSources,
   'bots.items.add': BotItemsAdd,
   'bots.items.cancel': BotItemsCancel,
+  'bots.items.chatOpenTarget': BotItemChatOpenTarget,
   'bots.items.comment': BotItemsComment,
   'bots.items.done': BotItemsDone,
   'bots.items.link': BotItemsLink,
