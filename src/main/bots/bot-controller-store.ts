@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
@@ -27,11 +28,7 @@ export function editedBot(bot: Bot, updates: BotHostUpdates): Bot {
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,
-  | 'getBotOfferRow'
-  | 'saveBotOfferRow'
-  | 'saveBotOfferDraft'
-  | 'flushPendingOrThrowAsync'
-  | 'getBotsIncludingPending'
+  'saveBotOfferDraft' | 'flushPendingOrThrowAsync' | 'getBotsIncludingPending'
 >
 
 export type BotStore = Required<
@@ -46,14 +43,17 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  OfferStorage
+  OfferStorage &
+  Pick<RuntimeStore, 'parts'>
 
-export type BotOfferStore = BotStore & Required<OfferStorage>
+export type BotOfferStore = BotStore &
+  Required<OfferStorage> &
+  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' }>
 
 export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
   if (
-    !store.getBotOfferRow ||
-    !store.saveBotOfferRow ||
+    !store.parts?.bots?.getBotOfferRow ||
+    !store.parts.bots.saveBotOfferRow ||
     !store.saveBotOfferDraft ||
     !store.flushPendingOrThrowAsync ||
     !store.getBotsIncludingPending

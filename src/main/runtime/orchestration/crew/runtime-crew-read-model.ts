@@ -86,7 +86,7 @@ export function subscribeOrchestrationWorkerApprovals(
         return db && orcaSessionId && isOrcaSessionId(orcaSessionId)
           ? [
               ...new Set([party, formatOrcaSessionAddress(orcaSessionId)]),
-              ...db
+              ...db.runs
                 .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
                 .map((run) => `run:${run.id}`)
             ]

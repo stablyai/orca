@@ -47,16 +47,16 @@ export function createOrchestrationRpcHarness() {
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
     )
     if (withBoundRun) {
-      activeRunId = db.createRun({
+      activeRunId = db.runs.createRun({
         objective: 'Test Run',
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey
       }).id
       // Default fixtures to the current contract; test legacy behavior explicitly.
-      const createTask = db.createTask.bind(db)
-      db.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
-      const insertMessage = db.insertMessage.bind(db)
-      db.insertMessage = (message) =>
+      const createTask = db.tasks.createTask.bind(db.tasks)
+      db.tasks.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
+      const insertMessage = db.messages.insertMessage.bind(db.messages)
+      db.messages.insertMessage = (message) =>
         insertMessage({ ...message, runId: message.runId ?? activeRunId })
     } else {
       activeRunId = undefined
