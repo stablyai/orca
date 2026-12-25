@@ -19,6 +19,7 @@ export function createGroundParts(
   later: LateParts
 ) {
   const window = new RuntimeWindowPart({
+    service,
     records: later.records,
     browser: later.browser,
     layout: later.layout,
