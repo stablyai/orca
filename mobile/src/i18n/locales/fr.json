@@ -1556,7 +1556,8 @@
         "task": "Tâche envoyée par",
         "update": "Mise à jour envoyée par",
         "message": "Message envoyé par",
-        "notSentYet": "pas encore envoyé"
+        "notSentYet": "pas encore envoyé",
+        "workerWaiting": "En attente"
       },
       "kind": {
         "started": "Démarré",
@@ -6458,10 +6459,10 @@
       "nothingForYou": "Rien ne vous est assigné"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Votre clé est stockée sur l’ordinateur qu’Orca utilise pour les tâches.",
       "connect": "Se connecter",
       "createWorkspaceIn": "Créer un espace de travail dans",
       "description": "Description",
-      "keySecurityHint": "Votre clé est chiffrée via le trousseau du système d'exploitation de l'hôte et stockée localement.",
       "linearSettingsLink": "Ouvrir les paramètres Linear",
       "linearTeam": "Équipe Linear",
       "origin": "Origine",
@@ -6546,11 +6547,15 @@
       "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
+      "savedTitle": "Compte Jira enregistré",
+      "refreshFailed": "Impossible d’actualiser Jira pour le moment.",
+      "refreshStillFailed": "Toujours impossible d’actualiser Jira.",
+      "savedTargetMoved": "Jira est enregistré, mais Orca utilise désormais un autre ordinateur pour les tâches.",
+      "tasksComputerStorageHint": "Votre jeton est stocké sur l’ordinateur qu’Orca utilise pour les tâches.",
       "title": "Connecter Jira",
       "siteUrl": "votre-equipe.atlassian.net",
       "email": "E-mail Atlassian",
       "apiToken": "Jeton d’API",
-      "storageHint": "Votre jeton est stocké sur cet hôte, chiffré si son système le permet.",
       "createToken": "Créer un jeton d’API",
       "failed": "Échec de la connexion",
       "serverNeedsUpdate": "Ce serveur doit d’abord être mis à jour vers une version récente d’Orca. Connectez plutôt Jira depuis Orca sur ordinateur.",
