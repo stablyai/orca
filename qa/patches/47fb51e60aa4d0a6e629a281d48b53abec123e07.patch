@@ -1,0 +1,1071 @@
+diff --git a/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx b/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
+index d6c3d6ec8fb..db7a0cc6dfa 100644
+--- a/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
++++ b/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
+@@ -179,7 +179,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
+     composerRef,
+     questionAnswerInputRef,
+     transcriptRef: submits.messageListRef,
+-    fileLinkContext,
++    fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
+     composerReady: composerShown && install.unavailableHint === undefined,
+     surfaceReady: !composerShown || install.unavailableHint !== undefined,
+     conversationShown: viewState.kind === 'ready',
+diff --git a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-context.ts b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-context.ts
+index e2369a05589..5a9da864fa3 100644
+--- a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-context.ts
++++ b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-context.ts
+@@ -2,6 +2,7 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
+ import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
+ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
+ import type { AppState } from '../../../../store/types'
++import type { WslMovedChatFolder } from './wsl-moved-chat-folder'
+ import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
+ import {
+   workspaceOwnerKeys,
+@@ -28,6 +29,8 @@ export type NativeChatFileLinkContext = {
+   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+   openWebInOwnerWindow?: (url: string) => boolean
+   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
++  /** A chat kept here after its project moved to a WSL host: the fields above name the host's copy. */
++  wslMove?: WslMovedChatFolder
+ }
+ 
+ export type NativeChatFileLinkState = Pick<
+diff --git a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-existence.ts b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-existence.ts
+index b12e2bdf3e1..22fe345db2e 100644
+--- a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-existence.ts
++++ b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link-existence.ts
+@@ -19,6 +19,7 @@ import {
+   createNativeChatFileLinkChecker,
+   type NativeChatFileLinkExistence
+ } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
++import { wslMovedChatPathText, type WslMovedChatFolder } from './wsl-moved-chat-folder'
+ import { nativeChatRootName } from '../../../../../../shared/native-chat/file-access/native-chat-root-name'
+ 
+ export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
+@@ -28,6 +29,8 @@ export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLi
+ export type NativeChatFileLinkHost = FileLinkHost & {
+   /** The workspace's SSH connection; undefined while the store cannot name its host yet. */
+   connectionId: string | null | undefined
++  /** The chat ran here before its project moved: its Windows paths are checked at their Linux ones. */
++  wslMove?: WslMovedChatFolder
+ }
+ 
+ export function createNativeChatFileLinkExistence(
+@@ -43,7 +46,12 @@ export function createNativeChatFileLinkExistence(
+ 
+   const checker = createNativeChatFileLinkChecker<FileLinkTarget>({
+     lookup: (link) => {
+-      const target = resolveFileLinkTarget(link, host)
++      const target = resolveFileLinkTarget(
++        host.wslMove
++          ? { ...link, pathText: wslMovedChatPathText(link.pathText, host.wslMove) }
++          : link,
++        host
++      )
+       if (target?.isKnownWorktreeRoot) {
+         return { kind: 'linked' }
+       }
+@@ -77,7 +85,9 @@ export function createNativeChatFileLinkExistence(
+   })
+   return {
+     ...checker,
+-    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
++    windowsHost: host.wslMove
++      ? isWindowsFileLinkHost(host.wslMove.oldRoot, host.wslMove.oldRoot)
++      : isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
+     rootName: nativeChatRootName(host.cwd ?? host.worktreePath)
+   }
+ }
+diff --git a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link.ts b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link.ts
+index db23a3aec2e..93b82b3a8d9 100644
+--- a/src/renderer/src/components/native-chat/links/actions/native-chat-file-link.ts
++++ b/src/renderer/src/components/native-chat/links/actions/native-chat-file-link.ts
+@@ -8,6 +8,7 @@ import {
+   resolveExplicitFileLinkTargetPath
+ } from '../../../../../../shared/file-links/explicit-file-link-target'
+ import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
++import { wslMovedChatPathText } from './wsl-moved-chat-folder'
+ 
+ export type NativeChatResolvedFileLink = {
+   absolutePath: string
+@@ -48,26 +49,32 @@ function resolvePathText(
+ function routeNativeChatFileHref(
+   href: string | undefined,
+   base: string,
+-  worktreePath: string
++  { worktreePath, wslMove }: NativeChatFileLinkContext
+ ): NativeChatHrefRoute {
+   const route = routeNativeChatHref(href)
+-  return route.kind === 'file'
+-    ? { ...route, pathText: toWindowsHostDrivePath(route.pathText, base, worktreePath) }
+-    : route
++  if (route.kind !== 'file') {
++    return route
++  }
++  return {
++    ...route,
++    pathText: wslMove
++      ? wslMovedChatPathText(route.pathText, wslMove)
++      : toWindowsHostDrivePath(route.pathText, base, worktreePath)
++  }
+ }
+ 
+ export function resolveNativeChatFileLink(
+   href: string | undefined,
+   context: NativeChatFileLinkContext | null
+ ): NativeChatResolvedFileLink | null {
+-  if (!context) {
++  if (!context || context.wslMove?.hostRoot === null) {
+     return null
+   }
+   const base = normalizeWindowsHostMsysCwd(
+     context.pathBase ?? context.worktreePath,
+     context.worktreePath
+   )
+-  const route = routeNativeChatFileHref(href, base, context.worktreePath)
++  const route = routeNativeChatFileHref(href, base, context)
+   if (route.kind !== 'file') {
+     return null
+   }
+diff --git a/src/renderer/src/components/native-chat/links/actions/native-chat-link-target-actions.ts b/src/renderer/src/components/native-chat/links/actions/native-chat-link-target-actions.ts
+index ee333736cc8..19e2e8e0ef7 100644
+--- a/src/renderer/src/components/native-chat/links/actions/native-chat-link-target-actions.ts
++++ b/src/renderer/src/components/native-chat/links/actions/native-chat-link-target-actions.ts
+@@ -18,6 +18,7 @@ import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/n
+ import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
+ import { openNativeChatWebLink } from './native-chat-web-link-actions'
+ import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
++import { wakeWslMovedChatHost } from './wsl-moved-chat-host-access'
+ import type { Translate } from '@/i18n/use-translate'
+ 
+ export function resolveNativeChatHttpLinkRouting(
+@@ -50,6 +51,9 @@ export function nativeChatFileOpenDeps(
+     hostFileOnly: true,
+     sourceTabId: context.sourceTabId,
+     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
++    ...(context.wslMove && context.runtimeEnvironmentId
++      ? { wakeHost: wakeWslMovedChatHost(context.runtimeEnvironmentId) }
++      : {}),
+     ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
+   }
+ }
+@@ -83,7 +87,7 @@ export function nativeChatLinkActions(
+     const target = resolveNativeChatFileLink(href, context)
+     return target ? nativeChatFileLinkActions(target, context, t) : null
+   }
+-  if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
++  if (context.wslMove || route.kind !== 'web' || !/^https?:/i.test(route.url)) {
+     return null
+   }
+   const state = useAppStore.getState()
+diff --git a/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-click.ts b/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-click.ts
+index e9885d1a7af..8bc470d1b53 100644
+--- a/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-click.ts
++++ b/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-click.ts
+@@ -16,10 +16,8 @@ import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-a
+ import { resolveNativeChatFileLink } from './native-chat-file-link'
+ import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
+ import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
+-import {
+-  showFileLinkUnresolvedToast,
+-  showFileOrcaBrowserOpenFailureToast
+-} from './native-chat-file-link-toasts'
++import { showFileOrcaBrowserOpenFailureToast } from './native-chat-file-link-toasts'
++import { reportUnresolvedChatFileLink } from './wsl-moved-chat-host-access'
+ import {
+   nativeChatFileLinkActions,
+   nativeChatFileOpenDeps
+@@ -102,7 +100,7 @@ function openNativeChatFileHref(
+   }
+   const target = resolveNativeChatFileLink(href, context)
+   if (!target) {
+-    showFileLinkUnresolvedToast(route.pathText)
++    reportUnresolvedChatFileLink(route.pathText, context)
+     return
+   }
+   openDetectedFilePath(target.absolutePath, target.line, target.column, {
+@@ -156,7 +154,7 @@ export function useNativeChatFileLinkClick(
+           )
+       // A video opens where notes can be made on its frames; Shift keeps the default app.
+       const videoRoute =
+-        videoPath && !event.shiftKey
++        videoPath && !event.shiftKey && !context.wslMove
+           ? nativeChatVideoLinkRoute(state, {
+               absolutePath: videoPath,
+               worktreeId: context.worktreeId,
+@@ -180,7 +178,7 @@ export function useNativeChatFileLinkClick(
+       }
+       const target = resolved
+       if (!target) {
+-        showFileLinkUnresolvedToast(route.pathText)
++        reportUnresolvedChatFileLink(route.pathText, context)
+         return
+       }
+       // A keyboard-activated link has no pointer position; anchor under the link instead.
+diff --git a/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx b/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx
+index 9b75e9a597f..7ba71c29b20 100644
+--- a/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx
++++ b/src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx
+@@ -93,22 +93,24 @@ export function useNativeChatTabFileLinkExistence(
+   // Relative paths are checked where they resolve; files are still addressed from the workspace.
+   const cwd = context?.pathBase ?? worktreePath
+   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
++  const wslMove = context?.wslMove
+   const connectionId = useAppStoreFields(
+     ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
+     (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
+   )
+   const rawExistence = useMemo(
+     () =>
+-      worktreeId && worktreePath && cwd
++      worktreeId && worktreePath && cwd && wslMove?.hostRoot !== null
+         ? createNativeChatFileLinkExistence({
+             cwd,
+             worktreeId,
+             worktreePath,
+             runtimeEnvironmentId,
+-            connectionId
++            connectionId,
++            ...(wslMove ? { wslMove } : {})
+           })
+         : null,
+-    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
++    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath, wslMove]
+   )
+   const isVisibleRef = useRef(isVisible)
+   const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)
+diff --git a/src/renderer/src/components/native-chat/links/actions/use-native-chat-link-actions.ts b/src/renderer/src/components/native-chat/links/actions/use-native-chat-link-actions.ts
+index 32cbef5db35..9fa75745f62 100644
+--- a/src/renderer/src/components/native-chat/links/actions/use-native-chat-link-actions.ts
++++ b/src/renderer/src/components/native-chat/links/actions/use-native-chat-link-actions.ts
+@@ -101,6 +101,10 @@ export function useNativeChatLinkClick(
+         openFileLink?.(event, href)
+         return
+       }
++      if (context.wslMove) {
++        // The chat itself runs here, so its web links keep the anchor's own open.
++        return
++      }
+       if (route.kind === 'web' && /^mailto:/i.test(route.url)) {
+         const openMailto = window.api.shell.openMailto
+         if (!openMailto || isWebClientLocation()) {
+diff --git a/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link-context.ts b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link-context.ts
+new file mode 100644
+index 00000000000..5f2caf53fcf
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link-context.ts
+@@ -0,0 +1,125 @@
++import { useMemo } from 'react'
++import { shallow } from '@/store/shallow'
++import { useAppStoreFields } from '@/store/use-app-store-keys'
++import type { AppState } from '@/store/types'
++import {
++  findWslMovedProjectForWorkspace,
++  movedProjectForKey
++} from '@/store/repos/wsl-moved-projects'
++import { findWslMovedHostWorkspace } from '@/store/repos/wsl-moved-project-host-workspace'
++import {
++  selectFolderWorkspaces,
++  selectWorktreesByRepo
++} from '@/store/workspaces/catalog/workspace-record-fields'
++import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
++import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
++import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
++import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
++import { resolveNativeChatSessionFolder } from '../../pane/routing/native-chat-tab-directory'
++import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
++import { wslMovedChatPathText, type WslMovedChatFolder } from './wsl-moved-chat-folder'
++
++const MOVED_CHAT_KEYS = [
++  'wslMovedProjects',
++  'repos',
++  'worktreesByRepo',
++  'folderWorkspaces',
++  'projectGroups',
++  'runtimeEnvironments',
++  'structuredSessionLaunchDirectoryByTabId'
++] as const
++
++export type WslMovedChatState = Pick<
++  AppState,
++  (typeof MOVED_CHAT_KEYS)[number] | 'tabsByWorktree' | 'unifiedTabsByWorktree'
++>
++
++/** How a chat kept on this computer opens files of its project, now on a WSL host; null for any other. */
++export function resolveWslMovedChatFileLinkContext(
++  state: WslMovedChatState,
++  tabId: string,
++  owner: string | null
++): NativeChatFileLinkContext | null {
++  const project = owner === null ? null : movedProjectForKey(state.wslMovedProjects, owner)
++  if (owner === null || !project) {
++    return null
++  }
++  const chat = firstRegisteredStructuredChatTab(state.unifiedTabsByWorktree[owner], tabId)
++  // The host may list a folder under the same id, so a kept chat is also known by its own id.
++  const keptHere = chat !== undefined && project.localChatIds?.includes(chat.entityId) === true
++  if (!keptHere && !findWslMovedProjectForWorkspace(state, owner)) {
++    return null
++  }
++  const oldRoot =
++    project.kind === 'folder'
++      ? project.path
++      : (splitWorktreeIdForFilesystem(owner)?.worktreePath ?? project.path)
++  const host = findWslMovedHostWorkspace(state, project, oldRoot)
++  const workspace = host?.workspace ?? null
++  const folder: WslMovedChatFolder = {
++    projectName: project.displayName,
++    distro: project.distro,
++    oldRoot,
++    hostRoot: workspace && host ? host.folderPath : null
++  }
++  const oldBase =
++    nativeChatPathBase(oldRoot, resolveNativeChatSessionFolder(state, tabId, owner)) ?? oldRoot
++  return {
++    worktreeId: workspace?.key ?? owner,
++    worktreePath: workspace?.path ?? oldRoot,
++    runtimeEnvironmentId: host?.environmentId ?? null,
++    pathBase: wslMovedChatPathText(oldBase, folder),
++    wslMove: folder
++  }
++}
++
++export function createWslMovedChatFileLinkContextSelector(tabId: string) {
++  const selectOwner = createNativeChatTabOwnerSelector(tabId)
++  let inputs: unknown[] | null = null
++  let context: NativeChatFileLinkContext | null = null
++  return (state: WslMovedChatState): NativeChatFileLinkContext | null => {
++    if (state.wslMovedProjects.length === 0) {
++      return null
++    }
++    const owner = selectOwner(state)
++    const next = [
++      owner,
++      owner === null ? undefined : state.unifiedTabsByWorktree[owner],
++      state.structuredSessionLaunchDirectoryByTabId[tabId],
++      state.wslMovedProjects,
++      state.repos,
++      selectWorktreesByRepo(state),
++      selectFolderWorkspaces(state),
++      state.projectGroups,
++      state.runtimeEnvironments
++    ]
++    if (!inputs || !shallow(inputs, next)) {
++      inputs = next
++      const resolved = resolveWslMovedChatFileLinkContext(state, tabId, owner)
++      // Catalog churn must not re-render the transcript with an equal context.
++      context = sameContext(context, resolved) ? context : resolved
++    }
++    return context
++  }
++}
++
++function sameContext(
++  left: NativeChatFileLinkContext | null,
++  right: NativeChatFileLinkContext | null
++): boolean {
++  if (!left || !right) {
++    return left === right
++  }
++  return (
++    shallow(left.wslMove, right.wslMove) &&
++    shallow({ ...left, wslMove: null }, { ...right, wslMove: null })
++  )
++}
++
++export function useWslMovedChatFileLinkContext(tabId: string): NativeChatFileLinkContext | null {
++  const selectContext = useMemo(() => createWslMovedChatFileLinkContextSelector(tabId), [tabId])
++  return useAppStoreFields(
++    ['tabsByWorktree', 'unifiedTabsByWorktree', ...MOVED_CHAT_KEYS],
++    selectContext
++  )
++}
+diff --git a/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link.test.ts b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link.test.ts
+new file mode 100644
+index 00000000000..80926231d5c
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-file-link.test.ts
+@@ -0,0 +1,199 @@
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { toast } from 'sonner'
++import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
++import { useAppStore } from '@/store/index'
++import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
++import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
++import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
++import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
++import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
++import { createNativeChatFileLinkExistence } from './native-chat-file-link-existence'
++import { nativeChatLinkActions } from './native-chat-link-target-actions'
++import { createWslMovedChatFileLinkContextSelector } from './wsl-moved-chat-file-link-context'
++import { reportUnresolvedChatFileLink } from './wsl-moved-chat-host-access'
++
++vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
++  ...(await original<Record<string, unknown>>()),
++  callRuntimeRpc: vi.fn().mockRejectedValue(new Error('offline'))
++}))
++
++const HOST = 'runtime:wsl%3AUbuntu'
++const OLD_ROOT = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo'
++const OLD_KEY = `repo-1::${OLD_ROOT}`
++
++const contextOf = () =>
++  createWslMovedChatFileLinkContextSelector('tab-kept')(useAppStore.getState())
++
++function hostLists(repoId: string, path = '/home/dev/repo'): void {
++  useAppStore.setState({
++    repos: [
++      {
++        id: repoId,
++        path: '/home/dev/repo',
++        displayName: 'repo',
++        badgeColor: '#000',
++        addedAt: 0,
++        executionHostId: HOST
++      }
++    ],
++    worktreesByRepo: {
++      [repoId]: [makeWorktree({ id: `${repoId}::${path}`, repoId, path, hostId: HOST })]
++    }
++  })
++}
++
++function chatRanIn(oldRoot: string): void {
++  const worktreeId = `repo-1::${oldRoot}`
++  useAppStore.setState({
++    unifiedTabsByWorktree: {
++      [worktreeId]: [makeStructuredChatTab({ id: 'tab-kept', entityId: 'kept-chat', worktreeId })]
++    }
++  })
++}
++
++beforeEach(() => {
++  useAppStore.setState({
++    wslMovedProjects: [
++      {
++        kind: 'repo',
++        id: 'repo-1',
++        displayName: 'repo',
++        path: OLD_ROOT,
++        distro: 'Ubuntu',
++        localChatIds: ['kept-chat']
++      }
++    ],
++    runtimeEnvironments: [
++      {
++        ...runtimeEnvironment('wsl:Ubuntu', 'r1', 1),
++        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
++      }
++    ],
++    tabsByWorktree: {},
++    unifiedTabsByWorktree: {
++      [OLD_KEY]: [
++        makeStructuredChatTab({ id: 'tab-kept', entityId: 'kept-chat', worktreeId: OLD_KEY })
++      ]
++    }
++  })
++})
++
++afterEach(() => {
++  vi.restoreAllMocks()
++  useAppStore.setState(useAppStore.getInitialState(), true)
++})
++
++it.each([
++  ['a.txt', '/home/dev/repo/a.txt'],
++  ['src\\a.ts', '/home/dev/repo/src/a.ts'],
++  ['\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo\\a.txt', '/home/dev/repo/a.txt'],
++  ['//wsl$/ubuntu/home/dev/other/b.md', '/home/dev/other/b.md'],
++  ['/home/dev/repo/a.txt', '/home/dev/repo/a.txt'],
++  ['C:\\Users\\dev\\shot.png', '/mnt/c/Users/dev/shot.png']
++])('opens %s from a moved chat as the host’s %s', (path, expected) => {
++  hostLists('repo-1')
++  const context = contextOf()
++  expect(context).toMatchObject({
++    worktreeId: 'repo-1::/home/dev/repo',
++    runtimeEnvironmentId: 'wsl:Ubuntu'
++  })
++  expect(nativeChatLinkActions(createNativeChatFileHref(path), context)?.destination).toBe(expected)
++})
++
++const DRIVE_TREE = 'C:\\trees\\app-wt'
++it.each([
++  ['a worktree on a Windows drive', DRIVE_TREE, 'a.txt', '/mnt/c/trees/app-wt/a.txt'],
++  ['a worktree on a Windows drive', DRIVE_TREE, 'src/a.txt', '/mnt/c/trees/app-wt/src/a.txt'],
++  [
++    'a worktree on a Windows drive',
++    DRIVE_TREE,
++    `${DRIVE_TREE}\\a.txt`,
++    '/mnt/c/trees/app-wt/a.txt'
++  ],
++  ['a worktree the host does not list', 'D:\\trees\\wt', 'a.txt', '/mnt/d/trees/wt/a.txt'],
++  ['a removed worktree', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt', 'a.txt', '/home/dev/wt/a.txt'],
++  ['a worktree on a network share', '\\\\nas\\trees\\wt', 'a.txt', undefined]
++])('never opens the project’s own file from %s (%s): %s', (_name, oldRoot, path, expected) => {
++  hostLists('repo-1')
++  const { worktreesByRepo } = useAppStore.getState()
++  const tree = '/mnt/c/trees/app-wt'
++  useAppStore.setState({
++    worktreesByRepo: {
++      'repo-1': [
++        ...worktreesByRepo['repo-1']!,
++        makeWorktree({ id: `repo-1::${tree}`, repoId: 'repo-1', path: tree, hostId: HOST })
++      ]
++    }
++  })
++  chatRanIn(oldRoot)
++  const context = contextOf()
++  expect(nativeChatLinkActions(createNativeChatFileHref(path), context)?.destination).toBe(expected)
++  if (oldRoot === DRIVE_TREE) {
++    expect(context?.worktreeId).toBe(`repo-1::${tree}`)
++  }
++})
++
++it.each([
++  ['Z:\\repo', '/home/dev/repo/a.txt'],
++  ['Z:\\repo\\trees\\wt', '/home/dev/repo/trees/wt/a.txt'],
++  // Beside the project, so where the letter points is unknown.
++  ['Z:\\trees\\wt', '/mnt/z/trees/wt/a.txt']
++])('reads a chat’s folder %s of a project on a mapped drive as %s', (oldRoot, expected) => {
++  hostLists('repo-1')
++  const [project] = useAppStore.getState().wslMovedProjects
++  useAppStore.setState({ wslMovedProjects: [{ ...project!, path: 'Z:\\repo' }] })
++  chatRanIn(oldRoot)
++  for (const path of ['a.txt', `${oldRoot}\\a.txt`]) {
++    expect(nativeChatLinkActions(createNativeChatFileHref(path), contextOf())?.destination).toBe(
++      expected
++    )
++  }
++})
++
++it('finds the project the host lists under a new id', () => {
++  hostLists('repo-2')
++  expect(contextOf()?.worktreeId).toBe('repo-2::/home/dev/repo')
++})
++
++it('says why when the host no longer lists the project', () => {
++  const error = vi.spyOn(toast, 'error').mockReturnValue('toast')
++  const context = contextOf()
++  expect(nativeChatLinkActions(createNativeChatFileHref('a.txt'), context)).toBeNull()
++  reportUnresolvedChatFileLink('a.txt', context!)
++  expect(error).toHaveBeenCalledOnce()
++})
++
++it('checks a Windows path in the chat’s text at its Linux path on the host', async () => {
++  hostLists('repo-1')
++  const { worktreeId, worktreePath, runtimeEnvironmentId, pathBase, wslMove } = contextOf()!
++  const pathExists = vi.fn(async () => true)
++  const existence = createNativeChatFileLinkExistence(
++    {
++      cwd: pathBase ?? worktreePath,
++      worktreeId,
++      worktreePath,
++      runtimeEnvironmentId,
++      connectionId: null,
++      wslMove
++    },
++    pathExists
++  )
++  const [link] = extractTerminalFileLinks(`${OLD_ROOT}\\src\\a.ts`, true)
++  existence.watch().getSnapshot().check(link)
++  await vi.waitFor(() =>
++    expect(pathExists).toHaveBeenCalledWith(expect.anything(), '/home/dev/repo/src/a.ts', true)
++  )
++})
++
++it('wakes an idle host for the open itself', async () => {
++  hostLists('repo-1')
++  nativeChatLinkActions(createNativeChatFileHref('a.txt'), contextOf())?.primary.run()
++  await vi.waitFor(() =>
++    expect(callRuntimeRpc).toHaveBeenCalledWith(
++      { kind: 'environment', environmentId: 'wsl:Ubuntu' },
++      expect.anything(),
++      undefined,
++      expect.objectContaining({ wake: true })
++    )
++  )
++})
+diff --git a/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-folder.ts b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-folder.ts
+new file mode 100644
+index 00000000000..f898f3f23d6
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-folder.ts
+@@ -0,0 +1,34 @@
++import {
++  isWindowsAbsolutePathLike,
++  rebasePathInsideRoot
++} from '../../../../../../shared/file-access/cross-platform-path'
++import {
++  windowsDrivePathToLinux,
++  wslUncPathToLinux
++} from '../../../../../../shared/file-access/wsl-paths'
++import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
++
++/** Where a chat ran on this computer before its project moved to the distro's host. */
++export type WslMovedChatFolder = {
++  projectName: string
++  distro: string
++  oldRoot: string
++  /** The same folder on the host; null when its place is unknown or the host lists no workspace of the project. */
++  hostRoot: string | null
++}
++
++/** Path text from the chat as the host reads it; a `:line` suffix and other texts stay as they are. */
++export function wslMovedChatPathText(pathText: string, folder: WslMovedChatFolder): string {
++  const { distro, oldRoot, hostRoot } = folder
++  const text = toWindowsHostDrivePath(pathText, oldRoot, oldRoot)
++  if (!isWindowsAbsolutePathLike(text)) {
++    return text.startsWith('/') ? text : text.replace(/\\/g, '/')
++  }
++  const linuxPath = wslUncPathToLinux(text, distro)
++  if (linuxPath !== null) {
++    return linuxPath
++  }
++  // A mapped drive's letter names the project only on this computer.
++  const inProject = hostRoot === null ? null : rebasePathInsideRoot(text, oldRoot, hostRoot)
++  return inProject ?? windowsDrivePathToLinux(text) ?? text
++}
+diff --git a/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-host-access.ts b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-host-access.ts
+new file mode 100644
+index 00000000000..ef21b67a853
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/links/actions/wsl-moved-chat-host-access.ts
+@@ -0,0 +1,52 @@
++import { translate } from '@/i18n/i18n'
++import { basename } from '@/lib/path'
++import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
++import {
++  showWslHostFileOpenFailedToast,
++  WslHostFileOpenStoppedError
++} from '@/runtime/files/reads/runtime-file-wsl-host-open'
++import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
++import { useAppStore } from '@/store/index'
++import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
++import { showFileLinkUnresolvedToast } from './native-chat-file-link-toasts'
++
++/**
++ * The open's own calls wake only the focused workspace's host, and this chat's is local. A failed
++ * wake is left to those calls, which say why.
++ */
++export function wakeWslMovedChatHost(environmentId: string): () => Promise<void> {
++  return async () => {
++    if (useAppStore.getState().wslHostStatuses[environmentId]?.state === 'ready') {
++      return
++    }
++    await callRuntimeRpc({ kind: 'environment', environmentId }, 'ui.get', undefined, {
++      wake: true,
++      skipCompatibilityCheck: true,
++      timeoutMs: 60_000
++    }).catch(() => undefined)
++  }
++}
++
++/** Says why a chat link names no file to open. */
++export function reportUnresolvedChatFileLink(
++  pathText: string,
++  { wslMove, runtimeEnvironmentId }: NativeChatFileLinkContext
++): void {
++  if (wslMove?.hostRoot !== null) {
++    showFileLinkUnresolvedToast(pathText)
++    return
++  }
++  const stopped = selectStoppedWslDistro(useAppStore.getState(), runtimeEnvironmentId)
++  showWslHostFileOpenFailedToast(
++    stopped && runtimeEnvironmentId
++      ? new WslHostFileOpenStoppedError(runtimeEnvironmentId, stopped)
++      : new Error(
++          translate(
++            'components.native-chat.fileLinks.movedProjectUnavailable',
++            "{{project}} was moved to {{distro}}, but Orca can't find it there.",
++            { project: wslMove.projectName, distro: wslMove.distro }
++          )
++        ),
++    basename(pathText)
++  )
++}
+diff --git a/src/renderer/src/components/native-chat/media/images/native-chat-markdown-image-owner.tsx b/src/renderer/src/components/native-chat/media/images/native-chat-markdown-image-owner.tsx
+index b0c56202cf8..5876e30417d 100644
+--- a/src/renderer/src/components/native-chat/media/images/native-chat-markdown-image-owner.tsx
++++ b/src/renderer/src/components/native-chat/media/images/native-chat-markdown-image-owner.tsx
+@@ -4,11 +4,14 @@ import {
+   type NativeChatImageRuntimeContext
+ } from './native-chat-image-runtime-context'
+ import { useNativeChatFileLinkContext } from '../../links/actions/use-native-chat-file-link-context'
++import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
+ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+ import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
+ 
+ export type NativeChatMarkdownImageOwner = {
+   fileLinkContext: NativeChatFileLinkContext | null
++  /** Its file links alone reach the host its project moved to; the chat itself still runs here. */
++  wslMovedFileLinkContext?: NativeChatFileLinkContext | null
+   runtimeContext: NativeChatImageRuntimeContext
+   isVisible: boolean
+   sessionId?: string | null
+@@ -23,10 +26,11 @@ export function useNativeChatTabMarkdownImageOwner(
+   sessionId: string | null
+ ): NativeChatMarkdownImageOwner {
+   const fileLinkContext = useNativeChatFileLinkContext(tabId)
++  const wslMovedFileLinkContext = useWslMovedChatFileLinkContext(tabId)
+   const runtimeContext = useNativeChatImageRuntimeContext(tabId)
+   return useMemo(
+-    () => ({ fileLinkContext, runtimeContext, isVisible, sessionId }),
+-    [fileLinkContext, runtimeContext, isVisible, sessionId]
++    () => ({ fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId }),
++    [fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId]
+   )
+ }
+ 
+diff --git a/src/renderer/src/components/native-chat/native-chat-transcript-scope.tsx b/src/renderer/src/components/native-chat/native-chat-transcript-scope.tsx
+index c0b9f0a28e9..8618baaaa37 100644
+--- a/src/renderer/src/components/native-chat/native-chat-transcript-scope.tsx
++++ b/src/renderer/src/components/native-chat/native-chat-transcript-scope.tsx
+@@ -61,7 +61,10 @@ export function NativeChatTabTranscriptScope({
+ }): React.JSX.Element {
+   const visualOwner = useNativeChatTabVisualOwner(target ?? null, sessionId, tabId)
+   const image = useNativeChatTabMarkdownImageOwner(tabId, isVisible, sessionId)
+-  const existence = useNativeChatTabFileLinkExistence(image.fileLinkContext, isVisible)
++  const existence = useNativeChatTabFileLinkExistence(
++    image.wslMovedFileLinkContext ?? image.fileLinkContext,
++    isVisible
++  )
+   return (
+     <NativeChatTranscriptScope value={{ visualOwner, image, existence }}>
+       {children}
+diff --git a/src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions.ts b/src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions.ts
+index 07942cbf1a5..ea01d33042a 100644
+--- a/src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions.ts
++++ b/src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions.ts
+@@ -64,6 +64,7 @@ export type TerminalFileLinkActionDeps = {
+   confineTo?: TerminalFileOpenDeps['confineTo']
+   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
++  wakeHost?: TerminalFileOpenDeps['wakeHost']
+ }
+ 
+ export type FileLinkActions = Pick<
+diff --git a/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-deps.ts b/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-deps.ts
+index 7ddaa72448b..d078e5e9540 100644
+--- a/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-deps.ts
++++ b/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-deps.ts
+@@ -53,6 +53,8 @@ export type TerminalFileOpenDeps = {
+   /** Require the file to stay inside this folder (no cross-workspace fallback, host grant, symlink escape, or directory); it still opens in worktreeId. */
+   confineTo?: ConfinedFolder
+   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
++  /** Runs before the host is asked, for a click outside its workspaces, which wakes nothing itself. */
++  wakeHost?: () => Promise<void>
+   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
+   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
+ }
+diff --git a/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-routing.ts b/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-routing.ts
+index a1f9301de81..0333a4181bc 100644
+--- a/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-routing.ts
++++ b/src/renderer/src/components/terminal-pane/links/files/terminal-file-open-routing.ts
+@@ -122,6 +122,9 @@ export function openDetectedFilePath(
+     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
+       return
+     }
++    if (deps.wakeHost) {
++      await deps.wakeHost()
++    }
+     if (deps.confineTo) {
+       statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
+       if (!statResult) {
+diff --git a/src/renderer/src/i18n/locales/de.json b/src/renderer/src/i18n/locales/de.json
+index 330bb0f04d6..26f33d7a555 100644
+--- a/src/renderer/src/i18n/locales/de.json
++++ b/src/renderer/src/i18n/locales/de.json
+@@ -24289,7 +24289,8 @@
+         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
+         "unresolved": "{{value0}} konnte in diesem Arbeitsbereich nicht aufgelöst werden",
+         "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen",
+-        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden"
++        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden",
++        "movedProjectUnavailable": "{{project}} wurde nach {{distro}} verschoben, aber Orca kann es dort nicht finden."
+       },
+       "contextUsage": {
+         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index bfcd34f30c2..3ff3e7490a9 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -24364,7 +24364,8 @@
+         "unverifiable": "Couldn't check {{value0}}: {{value1}}",
+         "unresolved": "Couldn't resolve {{value0}} in this workspace",
+         "folderUnavailable": "This computer can't open the folder {{value0}}",
+-        "orcaBrowserFailed": "Couldn't open {{value0}} in the Orca Browser"
++        "orcaBrowserFailed": "Couldn't open {{value0}} in the Orca Browser",
++        "movedProjectUnavailable": "{{project}} was moved to {{distro}}, but Orca can't find it there."
+       },
+       "contextUsage": {
+         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
+diff --git a/src/renderer/src/i18n/locales/es.json b/src/renderer/src/i18n/locales/es.json
+index 1c28cbc5c8c..b665decab36 100644
+--- a/src/renderer/src/i18n/locales/es.json
++++ b/src/renderer/src/i18n/locales/es.json
+@@ -23096,7 +23096,8 @@
+         "unverifiable": "No se pudo comprobar {{value0}}: {{value1}}",
+         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
+         "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
+-        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
++        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca",
++        "movedProjectUnavailable": "{{project}} se movió a {{distro}}, pero Orca no lo encuentra allí."
+       },
+       "contextUsage": {
+         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
+diff --git a/src/renderer/src/i18n/locales/fr.json b/src/renderer/src/i18n/locales/fr.json
+index 62b841fe496..4309c703c68 100644
+--- a/src/renderer/src/i18n/locales/fr.json
++++ b/src/renderer/src/i18n/locales/fr.json
+@@ -24076,7 +24076,8 @@
+         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",
+         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
+         "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
+-        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca"
++        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca",
++        "movedProjectUnavailable": "{{project}} a été déplacé vers {{distro}}, mais Orca ne le trouve pas à cet endroit."
+       },
+       "contextUsage": {
+         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
+diff --git a/src/renderer/src/i18n/locales/ja.json b/src/renderer/src/i18n/locales/ja.json
+index b2e9579c602..5f7b2a302c4 100644
+--- a/src/renderer/src/i18n/locales/ja.json
++++ b/src/renderer/src/i18n/locales/ja.json
+@@ -23133,7 +23133,8 @@
+         "unverifiable": "{{value0}} を確認できませんでした: {{value1}}",
+         "unresolved": "このワークスペースで {{value0}} を解決できませんでした",
+         "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません",
+-        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした"
++        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした",
++        "movedProjectUnavailable": "{{project}} は {{distro}} に移動されましたが、Orca はそこで見つけられません。"
+       },
+       "contextUsage": {
+         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
+diff --git a/src/renderer/src/i18n/locales/ko.json b/src/renderer/src/i18n/locales/ko.json
+index eb2644bc863..9267c4864f5 100644
+--- a/src/renderer/src/i18n/locales/ko.json
++++ b/src/renderer/src/i18n/locales/ko.json
+@@ -23167,7 +23167,8 @@
+         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
+         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
+         "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
+-        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
++        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다",
++        "movedProjectUnavailable": "{{project}}이(가) {{distro}}(으)로 이동되었지만 Orca가 그곳에서 찾을 수 없습니다."
+       },
+       "contextUsage": {
+         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
+diff --git a/src/renderer/src/i18n/locales/pt.json b/src/renderer/src/i18n/locales/pt.json
+index 73f30b59492..489cde5a638 100644
+--- a/src/renderer/src/i18n/locales/pt.json
++++ b/src/renderer/src/i18n/locales/pt.json
+@@ -25483,7 +25483,8 @@
+         "unverifiable": "Não foi possível verificar {{value0}}: {{value1}}",
+         "unresolved": "Não foi possível localizar {{value0}} neste espaço de trabalho",
+         "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}",
+-        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca"
++        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca",
++        "movedProjectUnavailable": "{{project}} foi movido para {{distro}}, mas o Orca não o encontra lá."
+       },
+       "contextUsage": {
+         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
+diff --git a/src/renderer/src/i18n/locales/ru.json b/src/renderer/src/i18n/locales/ru.json
+index 3846512a99f..8ba73fe6381 100644
+--- a/src/renderer/src/i18n/locales/ru.json
++++ b/src/renderer/src/i18n/locales/ru.json
+@@ -25204,7 +25204,8 @@
+         "unverifiable": "Не удалось проверить {{value0}}: {{value1}}",
+         "unresolved": "Не удалось найти {{value0}} в этом рабочем пространстве",
+         "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}",
+-        "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca"
++        "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca",
++        "movedProjectUnavailable": "Проект {{project}} перенесён в {{distro}}, но Orca не может его там найти."
+       },
+       "contextUsage": {
+         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",
+diff --git a/src/renderer/src/i18n/locales/tr.json b/src/renderer/src/i18n/locales/tr.json
+index 90997c711b6..1281c3e7bdf 100644
+--- a/src/renderer/src/i18n/locales/tr.json
++++ b/src/renderer/src/i18n/locales/tr.json
+@@ -24211,7 +24211,8 @@
+         "unverifiable": "{{value0}} kontrol edilemedi: {{value1}}",
+         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
+         "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
+-        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı"
++        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı",
++        "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
+       },
+       "contextUsage": {
+         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
+diff --git a/src/renderer/src/i18n/locales/zh-Hant.json b/src/renderer/src/i18n/locales/zh-Hant.json
+index 1a71c700622..4fec765efe6 100644
+--- a/src/renderer/src/i18n/locales/zh-Hant.json
++++ b/src/renderer/src/i18n/locales/zh-Hant.json
+@@ -24336,7 +24336,8 @@
+         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
+         "unresolved": "無法在此工作區中解析 {{value0}}",
+         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
+-        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
++        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
++        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
+       },
+       "contextUsage": {
+         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index f6300a372bc..62a3f402f2d 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -23076,7 +23076,8 @@
+         "unverifiable": "无法检查 {{value0}}：{{value1}}",
+         "unresolved": "无法在此工作区中解析 {{value0}}",
+         "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
+-        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}"
++        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}",
++        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那里找不到它。"
+       },
+       "contextUsage": {
+         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
+diff --git a/src/renderer/src/store/repos/wsl-moved-project-host-row.ts b/src/renderer/src/store/repos/wsl-moved-project-host-row.ts
+index 0367ec965e2..8a94de5e32d 100644
+--- a/src/renderer/src/store/repos/wsl-moved-project-host-row.ts
++++ b/src/renderer/src/store/repos/wsl-moved-project-host-row.ts
+@@ -11,7 +11,7 @@ import {
+   getRepoExecutionHostId,
+   parseExecutionHostId
+ } from '../../../../shared/execution-host/execution-host'
+-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
++import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+ import type { Repo } from '../../../../shared/repository/repo-types'
+ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+@@ -34,7 +34,7 @@ export function wslMovedProjectHasHostRow(
+   catalog: WslMovedHostRowCatalog,
+   project: WslMovedProject
+ ): boolean {
+-  const folder = wslMovedProjectLinuxPath(project)
++  const folder = wslMovedPathInDistro(project.path, project.distro)
+   const sameFolder = (path: string): boolean =>
+     folder !== null && normalizePosixPath(path) === folder
+   const onDistroHost = (hostId: string): boolean =>
+@@ -78,7 +78,14 @@ export function wslMovedProjectHostRegistered(
+   environments: readonly PublicKnownRuntimeEnvironment[],
+   project: WslMovedProject
+ ): boolean {
+-  return environments.some((environment) => isWslHostOfDistro(environment, project.distro))
++  return wslMovedProjectHostEnvironment(environments, project) !== null
++}
++
++export function wslMovedProjectHostEnvironment(
++  environments: readonly PublicKnownRuntimeEnvironment[],
++  project: Pick<WslMovedProject, 'distro'>
++): PublicKnownRuntimeEnvironment | null {
++  return environments.find((candidate) => isWslHostOfDistro(candidate, project.distro)) ?? null
+ }
+ 
+ function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: string): boolean {
+@@ -88,12 +95,10 @@ function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: s
+   )
+ }
+ 
+-/** The moved project's folder inside its distro; null when its old path names no folder there. */
+-function wslMovedProjectLinuxPath(project: WslMovedProject): string | null {
+-  const unc = parseWslUncPath(project.path)
+-  return unc && unc.distro.toLowerCase() === project.distro.toLowerCase()
+-    ? normalizePosixPath(unc.linuxPath)
+-    : null
++/** An old Windows path of the moved project inside its distro; null when it names nothing there. */
++export function wslMovedPathInDistro(path: string, distro: string): string | null {
++  const linuxPath = wslUncPathToLinux(path, distro)
++  return linuxPath === null ? null : normalizePosixPath(linuxPath)
+ }
+ 
+ // Linux paths are case-sensitive, so only repeated and trailing slashes are folded.
+diff --git a/src/renderer/src/store/repos/wsl-moved-project-host-workspace.ts b/src/renderer/src/store/repos/wsl-moved-project-host-workspace.ts
+new file mode 100644
+index 00000000000..57e57835d08
+--- /dev/null
++++ b/src/renderer/src/store/repos/wsl-moved-project-host-workspace.ts
+@@ -0,0 +1,81 @@
++import type { AppState } from '../types'
++import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
++import {
++  getRepoExecutionHostId,
++  getWorktreeExecutionHostId,
++  toRuntimeExecutionHostId
++} from '../../../../shared/execution-host/execution-host'
++import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
++import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
++import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
++import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
++import {
++  selectFolderWorkspaces,
++  selectWorktreesByRepo
++} from '../workspaces/catalog/workspace-record-fields'
++import { wslMovedPathInDistro, wslMovedProjectHostEnvironment } from './wsl-moved-project-host-row'
++
++export type WslMovedHostCatalog = Pick<
++  AppState,
++  'repos' | 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
++>
++
++export type WslMovedHostWorkspace = {
++  environmentId: string
++  /** Asked about the old folder's files; null while the host lists no workspace of the project. */
++  workspace: { key: string; path: string } | null
++  /** The old folder on the host, whether or not a workspace is there; null when its place is unknown. */
++  folderPath: string | null
++}
++
++/** Where a moved project's old folder is on its host. Null once the host is not registered. */
++export function findWslMovedHostWorkspace(
++  catalog: WslMovedHostCatalog,
++  project: WslMovedProject,
++  oldRoot: string
++): WslMovedHostWorkspace | null {
++  const environment = wslMovedProjectHostEnvironment(catalog.runtimeEnvironments, project)
++  if (!environment) {
++    return null
++  }
++  const hostId = toRuntimeExecutionHostId(environment.id)
++  const hostRepos = new Map(
++    catalog.repos
++      .filter((repo) => getRepoExecutionHostId(repo) === hostId)
++      .map((repo) => [repo.id, repo])
++  )
++  const workspaces = [
++    ...Object.values(selectWorktreesByRepo(catalog))
++      .flat()
++      .filter(
++        (worktree) =>
++          getWorktreeExecutionHostId(worktree, hostRepos.get(worktree.repoId)) === hostId
++      )
++      .map(({ id, path, repoId }) => ({ key: id, path, projectId: repoId })),
++    ...selectFolderWorkspaces(catalog)
++      .filter((folder) => getFolderWorkspaceHostId(folder, catalog.projectGroups) === hostId)
++      .map(({ id, folderPath }) => ({
++        key: folderWorkspaceKey(id),
++        path: folderPath,
++        projectId: id
++      }))
++  ]
++  const at = (path: string | null): (typeof workspaces)[number] | undefined =>
++    path === null ? undefined : workspaces.find((workspace) => workspace.path === path)
++  const ofProject = workspaces.find(({ projectId }) => projectId === project.id)
++  const projectPath =
++    wslMovedPathInDistro(project.path, project.distro) ??
++    (project.kind === 'folder' ? ofProject?.path : hostRepos.get(project.id)?.path) ??
++    null
++  const folderPath =
++    wslMovedPathInDistro(oldRoot, project.distro) ??
++    // Only this computer knows a mapped drive's letter, so go by the project's own folder.
++    (projectPath === null ? null : rebasePathInsideRoot(oldRoot, project.path, projectPath)) ??
++    windowsDrivePathToLinux(oldRoot)
++  const found = at(folderPath) ?? at(projectPath) ?? ofProject
++  return {
++    environmentId: environment.id,
++    workspace: found ? { key: found.key, path: found.path } : null,
++    folderPath
++  }
++}

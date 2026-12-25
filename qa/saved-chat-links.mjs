@@ -37,4 +37,19 @@ async function one(tag, w) {
   for (const l of LINKS.slice(0, 2)) { await chat(); await press('project removed', l, tag) }
   await step('kill', async () => (await q.killApp()).slice(0, 40))
 }
-export async function run() { app(); const id = Date.now().toString(36).slice(-4); try { await one('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw'); await q.killApp() } catch {} } process.exit(0) }
+// a project with a worktree on a Windows drive, the chat is in the worktree, and both folders have files of the same names
+async function tree(tag, w) {
+  const H = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, T = `C:\\trees-${w}\\app-wt`, M = `/mnt/c/trees-${w}/app-wt`, sh = (c) => q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', c)
+  q.hold('qarun'); log('stand-in agent ' + q.buildAgent()); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log(q.ps(`New-Item -ItemType Directory -Force C:\\trees-${w} | Out-Null; 'ok'`)); log(sh(`cd ~/${w}/cw && echo MAIN-FULL > full.txt && git worktree add -q -b app-wt ${M} && echo TREE-A > ${M}/a.txt && echo TREE-FULL > ${M}/full.txt; git worktree list; head a.txt full.txt ${M}/a.txt ${M}/full.txt`))
+  await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+  const pr = await step('project', () => js(`const r=await g().addRepoPath(A.H,'git');await zz(2500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(1000);await g().fetchWorktrees(r.id);await zz(3000);const a=g().worktreesByRepo[r.id].map(w=>w.path);await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});await zz(3000);await g().fetchWorktrees(r.id).catch(()=>{});await zz(3000);return [a,g().worktreesByRepo[r.id].map(w=>w.path)]`, { H })); log('worktrees, before and after "run on Windows": ' + short(pr))
+  const o = await step('open the worktree', () => openIt(T)); if (!o?.id) return log('SETUP: the worktree on C: is not listed, case not run'); await step('chat there', () => q.newChat('show-names'), 500); await q.sleep(4000); await cards(); await q.shot(tag + '-tree-chat')
+  const L = [[LINKS[0][0], LINKS[0][1], 'TREE-A'], [LINKS[1][0], LINKS[1][1], 'TREE-FULL']]; for (const l of L) { await press('worktree, before the move', l, tag); await clean(); await openIt(T) }
+  await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await step('start after the move', () => q.startApp(tag, OFF)); await q.sleep(12000); await cards()
+  log('listed ' + short(await js(`return Object.entries(g().worktreesByRepo).flatMap(([k,v])=>v.map(x=>[x.path,g().repos.find(r=>r.id===k)?.executionHostId||'local']))`)))
+  const chat = async () => { await q.esc(); log('saved chat ' + short(await q.openMoved('cw'), 300)); await q.sleep(4000); await cards() }
+  for (const l of L) { await clean(); await chat(); const s = await press('worktree, after the move', l, tag); log(`RESULT worktree, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`) }
+  await clean(); log('deleted in the worktree ' + sh(`rm -v ${M}/a.txt ${M}/full.txt; ls ~/${w}/cw`)); await q.sleep(3000)
+  for (const l of L) { await chat(); const s = await press('worktree file deleted', l, tag); log(`RESULT worktree file deleted, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`); await clean() }
+}
+export async function run(kind = 'one') { app(); const id = Date.now().toString(36).slice(-4); try { await (kind === 'tree' ? tree : one)('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw') } catch {} } try { await q.killApp() } catch {} process.exit(0) }
