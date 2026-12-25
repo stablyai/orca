@@ -3,6 +3,7 @@ import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import { mobileMarkdownMath } from '../math/mobile-markdown-math'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { mobileMarkdownUnknownTags } from './mobile-markdown-unknown-tags'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const parser = (): MarkdownIt =>
@@ -11,6 +12,7 @@ const parser = (): MarkdownIt =>
     .disable('footnote_inline')
     .use(cjkFriendly)
     .use(mobileMarkdownMath)
+    .use(mobileMarkdownUnknownTags)
 export const markdown = parser()
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true

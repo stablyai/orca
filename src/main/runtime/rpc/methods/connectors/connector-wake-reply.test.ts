@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { itemAnswersConversation } from '../../../../native-chat/agent-session-journal/journal-domain-turn-attribution'
+import { itemAnswersConversation } from '../../../../native-chat/agent-session-journal/chat-reads/journal-domain-turn-attribution'
 
 const { origin, answered, sessionAgent } = vi.hoisted(() => ({
   origin: vi.fn(),

@@ -33,6 +33,8 @@ import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-rev
 import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
+import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { appStoreActions } from '@/store/actions'
 
 const COMPACT_LINES = { compactLine: true, v2: true }
@@ -137,7 +139,7 @@ export function AttachedWorktreeCards({
     () => childLaneIds.filter((id) => laneStatuses.get(id) === 'permission').join('\0'),
     [childLaneIds, laneStatuses]
   )
-  const repoById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
+  const repoOf = useMemo(() => createHostScopedRepoOf(repos, getIndexedRepoMap(repos)), [repos])
   const families = useMemo(() => {
     if (!compactLine) {
       return []
@@ -145,16 +147,9 @@ export function AttachedWorktreeCards({
     return buildBotLineFamilies(stableRoots, lineageChildrenByParentIdentity, {
       collapsedGroups: new Set(collapsedKey ? collapsedKey.split('\0') : []),
       waitingIds: new Set(waitingKey ? waitingKey.split('\0') : []),
-      repoById
+      repoOf
     })
-  }, [
-    compactLine,
-    stableRoots,
-    lineageChildrenByParentIdentity,
-    collapsedKey,
-    waitingKey,
-    repoById
-  ])
+  }, [compactLine, stableRoots, lineageChildrenByParentIdentity, collapsedKey, waitingKey, repoOf])
 
   const isActive = (worktree: Worktree) =>
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
@@ -176,16 +171,20 @@ export function AttachedWorktreeCards({
     // One block per root keeps a flex list's gap from opening between a line's stem and its children.
     return (
       <>
-        {families.map(({ rows, projection }) => (
-          <div key={rows[0].rowKey}>
-            {rows.map((row, index) => {
-              const frame = projection.frames[index]
-              const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
-              const isWindowMarker = windowMarkerOwnerKey !== null
-              const rowActive = !isWindowMarker && isActive(row.worktree)
-              return (
+        {families.map(({ rows, projection }) => {
+          const drawLine = (index: number): React.JSX.Element => {
+            const row = rows[index]
+            const frame = projection.frames[index]
+            const children: React.JSX.Element[] = []
+            for (let at = index + 1; at <= frame.end; at = projection.frames[at].end + 1) {
+              children.push(drawLine(at))
+            }
+            const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
+            const isWindowMarker = windowMarkerOwnerKey !== null
+            const rowActive = !isWindowMarker && isActive(row.worktree)
+            return (
+              <React.Fragment key={row.rowKey}>
                 <div
-                  key={row.rowKey}
                   // A bot's lines carry their identity, so "Reveal current" can find the open one.
                   data-bot-sidebar-line={row.rowKey}
                   data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
@@ -231,10 +230,12 @@ export function AttachedWorktreeCards({
                     <LineageGuides guides={frame.guides} before={frame.before} hidden={false} />
                   )}
                 </div>
-              )
-            })}
-          </div>
-        ))}
+                {children.length > 0 && <div data-line-children="">{children}</div>}
+              </React.Fragment>
+            )
+          }
+          return <div key={rows[0].rowKey}>{drawLine(0)}</div>
+        })}
       </>
     )
   }
@@ -251,13 +252,13 @@ export function AttachedWorktreeCards({
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const hasChildren = children.length > 0
-    const repo = repoById.get(worktree.repoId)
+    const repo = repoOf(worktree)
     const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(worktree, repo)
     const isWindowMarker = windowMarkerOwnerKey !== null
     const rowActive = !isWindowMarker && isActive(worktree)
     const card = (
       <WorktreeCard
-        key={worktree.id}
+        key={identity}
         worktree={worktree}
         repo={repo}
         isActive={rowActive}
@@ -278,7 +279,7 @@ export function AttachedWorktreeCards({
           hasChildren && !collapsed
             ? children.map((child) => (
                 <div
-                  key={child.id}
+                  key={getWorktreeHostIdentity(child)}
                   onClick={stopNestedWorktreeCardBubble}
                   onDoubleClick={stopNestedWorktreeCardBubble}
                   onDragStart={stopNestedWorktreeCardBubble}
@@ -318,11 +319,11 @@ function buildBotLineFamilies(
   {
     collapsedGroups,
     waitingIds,
-    repoById
+    repoOf
   }: {
     collapsedGroups: ReadonlySet<string>
     waitingIds: ReadonlySet<string>
-    repoById: ReadonlyMap<string, Repo>
+    repoOf: (worktree: Worktree) => Repo | undefined
   }
 ) {
   return roots.map((root) => {
@@ -350,14 +351,12 @@ function buildBotLineFamilies(
             rowKey: identity,
             sectionKey: '',
             worktree: line,
-            repo: repoById.get(line.repoId),
+            repo: repoOf(line),
             depth,
             groupDepth: 0,
             isLastLineageChild: false,
             lineageChildCount: children.length,
-            lineageChildRefs: summaryChildren.map((child) =>
-              lineageChildRef(child, repoById.get(child.repoId))
-            ),
+            lineageChildRefs: summaryChildren.map((child) => lineageChildRef(child, repoOf(child))),
             lineageGroupKey,
             lineageCollapsed,
             lineageDescendantIdentities: summaryChildren.map(getWorktreeHostIdentity)

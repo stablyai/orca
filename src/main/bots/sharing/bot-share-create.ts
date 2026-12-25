@@ -10,7 +10,7 @@ import {
   applyBotPackage,
   type BotPackageApplyDeps,
   type BotPackageSetup
-} from '../bot-package-apply'
+} from './bot-package-apply'
 import { recipientFiles, recipientPlan } from './bot-share-receive'
 import type { BotRecipientContent } from './bot-share-recipient'
 

@@ -20,7 +20,8 @@ import {
 } from '../math/mobile-markdown-math-nodes'
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
-import { withLastBlockClosed } from './mobile-markdown-forming-tail'
+import { splitTagLines, showTags } from './mobile-markdown-unknown-tags'
+import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -258,7 +259,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
+      const text = splitTagLines(unindentImages(normalizeMobileMarkdownPreviewHtml(piece)))
       if (!text) {
         return []
       }
@@ -266,7 +267,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
         return [{ type: 'text', value: text }]
       }
       if (nested) {
-        return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
+        return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
       // A `<pre>` keeps its indented code.
       const reader = /<pre\b/i.test(piece) ? markdown : htmlMarkdown
@@ -297,13 +298,13 @@ export function parseMobileMarkdownTree(
   parsed?: { env: MathEnv; tokens: readonly Token[] },
   documentImages = false
 ): Root {
-  const env = parsed?.env ?? { chatMath }
-  let tokens = parsed?.tokens ?? markdown.parse(source, env)
-  let text = source
-  if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
-    tokens = text === source ? tokens : markdown.parse(text, env)
+  // Each read has its own env: footnotes pile up in one that is parsed into twice.
+  const read = (text: string): MarkdownRead => {
+    const env: MathEnv = { chatMath }
+    return { text, tokens: markdown.parse(text, env), env }
   }
+  const typed = parsed ? { text: source, ...parsed } : read(source)
+  const { text, tokens, env } = growing ? withLastBlockClosed(typed, hasBlockTableAt, read) : typed
   const root = toTree(tokens, text, env)
   const images: Image[] | null = documentImages ? [] : null
   withoutHtml(root, false, env, images)
@@ -312,5 +313,3 @@ export function parseMobileMarkdownTree(
 
 /** markdown-it's tokens for the text, as every parse here reads them. */
 export const markdownTokens = (source: string, env: MathEnv): Token[] => markdown.parse(source, env)
-
-export { mobileMarkdownCodeLines } from './mobile-markdown-code-lines'

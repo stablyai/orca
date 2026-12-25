@@ -6,6 +6,7 @@ import { onPluginDevWatchInterrupt, waitUnlessAborted } from './plugin-dev-watch
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import { writeStdoutLine } from '../../output/stdout-line'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { withoutPluginFlags } from '../plugin-approval-rerun'
 import { checkPluginDevFolder } from './plugin-dev-watch-check'
 import { pluginDevWatchConfirmFor } from './plugin-dev-watch-approval'
@@ -57,7 +58,7 @@ async function pollHost<T>(ctx: HandlerContext, method: string, params?: unknown
     if (error instanceof RuntimeRpcFailureError) {
       throw translatePluginRpcError(ctx, method, error)
     }
-    throw new PluginHostUnreachableError(error instanceof Error ? error.message : String(error))
+    throw new PluginHostUnreachableError(errorMessage(error))
   }
 }
 

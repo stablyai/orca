@@ -176,7 +176,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionDocumentRead
   const readFileTab = useCallback(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
-      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
       wakeWslDistro = false
     ) => {
       if (!client) {
