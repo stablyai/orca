@@ -23,11 +23,7 @@ export function SettingsSidebarProjectsHeading({
   return (
     <div className="flex min-h-6 items-center gap-1.5 ps-3 text-xs font-medium text-worktree-sidebar-foreground/65">
       <p>{t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}</p>
-      {count > 0 ? (
-        <span className="font-normal tabular-nums text-worktree-sidebar-foreground/50">
-          {count}
-        </span>
-      ) : null}
+      {count > 0 ? <span className="font-normal tabular-nums">{count}</span> : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

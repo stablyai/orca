@@ -283,8 +283,9 @@ export function SettingsSidebar({
         <div
           ref={navScrollRef}
           className={cn(
-            // The list fades out above the pinned account; the end padding clears the fade.
-            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3 pb-10 mask-b-from-[calc(100%-2.5rem)]',
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3',
+            // Both paddings keep rows clear of the fade above the pinned account.
+            pinnedPages.length > 0 ? 'pb-10 scroll-pb-10 mask-b-from-[calc(100%-2.5rem)]' : 'pb-3',
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >

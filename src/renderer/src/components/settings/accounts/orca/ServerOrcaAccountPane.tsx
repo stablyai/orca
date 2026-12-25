@@ -76,7 +76,11 @@ export function ServerOrcaAccountPane({
   return (
     <>
       <SettingsGroup bodyClassName="py-4">
-        <OrcaAccountHeader name={canRead ? account?.displayName : undefined} line={line}>
+        <OrcaAccountHeader
+          name={canRead ? account?.displayName : undefined}
+          email={canRead && account?.state === 'signed-in' ? account.email : undefined}
+          line={line}
+        >
           {canSignIn && (hasBots || isWslHost) ? (
             <BotHostSignInControl
               hostId={hostId}

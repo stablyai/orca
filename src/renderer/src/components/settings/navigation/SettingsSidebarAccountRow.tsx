@@ -22,22 +22,23 @@ export function SettingsSidebarAccountRow({
   const t = useTranslate()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   // The page then shows that host's account, not this computer's.
-  const showsOtherHost = usePickedSettingsHostName() !== null
+  const pickedHostName = usePickedSettingsHostName()
   const sectionId = page.members[0].id
   const isActive = sectionId === activeSectionId
-  const cloud = !showsOtherHost && authStatus?.state === 'connected' ? authStatus.cloud : undefined
-  const initials = connectorAskerInitials(cloud?.displayName || cloud?.email || '')
-  const detail = showsOtherHost
-    ? null
-    : cloud
+  const cloud =
+    pickedHostName === null && authStatus?.state === 'connected' ? authStatus.cloud : undefined
+  // A signed-in person is named by their account; otherwise the row names the page.
+  const name = cloud?.displayName?.trim()
+  const initials = connectorAskerInitials(name || cloud?.email || '')
+  const detail =
+    pickedHostName ??
+    (cloud
       ? cloud.email
       : authStatus?.state === 'reconnect-required'
         ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
         : authStatus?.state === 'local'
           ? t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')
-          : null
-  // A signed-in person is named by their account; otherwise the row names the page.
-  const name = cloud?.displayName?.trim()
+          : null)
   const Icon = page.icon
   const preload = (): void => onPreloadSection?.(sectionId)
   return (

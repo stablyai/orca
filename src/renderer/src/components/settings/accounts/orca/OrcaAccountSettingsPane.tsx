@@ -53,15 +53,17 @@ export function accountStatusCopy(
 /** An Orca account's row: who it is, its status line, then the row's actions. */
 export function OrcaAccountHeader({
   name,
+  email,
   line,
   children
 }: {
   name: string | undefined
+  email: string | undefined
   line: string
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const initials = connectorAskerInitials(name ?? '')
+  const initials = connectorAskerInitials(name?.trim() || email || '')
   return (
     <div className="flex flex-wrap items-center gap-4">
       <div
@@ -127,6 +129,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
         <div className="space-y-3 py-4">
           <OrcaAccountHeader
             name={authStatus?.cloud?.displayName}
+            email={connected ? authStatus.cloud?.email : undefined}
             line={accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
           >
             {connected ? (
