@@ -73,3 +73,65 @@ it('clears a configured default when a listing read settings that name no start 
   expect(unread?.configured).toEqual(settings.configured)
   expect(unknown?.configured).toBeNull()
 })
+
+it('keeps a signed-in listing through signed-out probes and recovers on sign-in', () => {
+  const identity = { agent: 'claude', fingerprint: 'claude' }
+  const model = (id: string) => ({ id, label: id, isDefault: false, efforts: [] })
+  const probe = (ids: string[], extra: object = {}) => ({
+    origin: 'probe' as const,
+    models: ids.map(model),
+    complete: true,
+    ...extra
+  })
+  const signedOutProbe = probe(['claude-sonnet'], {
+    unavailable: { reason: 'notSignedIn', account: 'system' }
+  })
+  const signedIn = agentModelCatalogEntryWithSuccess(
+    undefined,
+    identity,
+    probe(['claude-sonnet', 'gateway-model'], { configured: { model: 'gateway-model' } }),
+    'discovery',
+    1
+  )!
+  const signedOut = agentModelCatalogEntryWithSuccess(
+    signedIn,
+    identity,
+    signedOutProbe,
+    'discovery',
+    2
+  )!
+  const stillSignedOut = agentModelCatalogEntryWithSuccess(
+    signedOut,
+    identity,
+    signedOutProbe,
+    'discovery',
+    3
+  )!
+
+  expect(stillSignedOut.models.map((row) => row.id)).toEqual(['claude-sonnet', 'gateway-model'])
+  expect(stillSignedOut.unavailable).toBe(true)
+  expect(stillSignedOut.configured?.modelId).toBe('gateway-model')
+
+  const recovered = agentModelCatalogEntryWithSuccess(
+    stillSignedOut,
+    identity,
+    probe(['claude-sonnet', 'gateway-model', 'new-model']),
+    'discovery',
+    4
+  )!
+  expect(recovered.models.map((row) => row.id)).toEqual([
+    'claude-sonnet',
+    'gateway-model',
+    'new-model'
+  ])
+  expect(recovered.unavailable).toBeUndefined()
+
+  const firstSignedOut = agentModelCatalogEntryWithSuccess(
+    undefined,
+    identity,
+    signedOutProbe,
+    'discovery',
+    1
+  )!
+  expect(firstSignedOut.models.map((row) => row.id)).toEqual(['claude-sonnet'])
+})
