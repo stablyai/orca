@@ -30,6 +30,8 @@ export type DerivedQueuePause = {
   lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
+  /** That limit's quota came back with nobody continuing, so the host let mail and Tasks past it. */
+  released?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
    *  answer on, new posts included, and goes on past any other pause. */
   room?: 'waits' | 'goes-on'
@@ -95,6 +97,7 @@ export type QueuePauseFacts = {
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
+  released?: true
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
@@ -131,7 +134,8 @@ export function createQueuePauseContext(
       since: { epoch, sequence: failed },
       ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
-      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {}),
+      ...(input.released ? { released: true as const } : {})
     })
   }
   const cleared = marks.cleared

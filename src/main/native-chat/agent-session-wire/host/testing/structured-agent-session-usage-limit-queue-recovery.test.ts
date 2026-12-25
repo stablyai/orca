@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -327,15 +327,39 @@ it('still shows a Stop pressed after the limit, behind mail the limit alone hold
   expect(await chat.current.queuePause()).toEqual({ reason: 'stopped' })
 })
 
-it('publishes no failed pause to Resume once quota returns while the limit still stands', async () => {
+it('hides a released limit from the pause bar, then shows a later limited /compact as failed', async () => {
   const chat = await relaunchedChat()
+  const { current, fence, journal, pass } = chat
+  const actions = queueActions(chat)
   chat.setEnabled(false)
-  await queueActions(chat).queue('mine')
-  await chat.pass(65_000, reading(0, NOW + 65_000))
-  await chat.pass(80_000, reading(0, NOW + 80_000))
-  await eventually(async () => expect(await chat.journal.queuedMessages.failureHolds()).toBe(false))
-  expect(await chat.journal.reads.usageLimitCut()).toMatchObject({ resetsAt: RESET })
-  expect(await chat.current.queuePause()).toBeNull()
+  const first = await actions.queue('first')
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect(await journal.queuedMessages.failureHolds()).toBe(false))
+  expect(await journal.reads.usageLimitCut()).toMatchObject({ resetsAt: RESET })
+  expect(await current.queuePause()).toBeNull()
+
+  expect(await actions.send(first)).toBe('done')
+  await eventually(async () => expect((await current.handoff(first))?.handedOverAt).toBeDefined())
+  await completeContinue(chat, await current.handoffId(first), NOW + 80_000)
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'compact-entry' },
+    { ...hostTestMessage('/compact'), command: { name: 'compact' } },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await appendUsageLimitedTurn(journal, {
+    fence: fence(),
+    name: 'compact:limited',
+    at: NOW + 80_000,
+    userItemId: agentJournalSubmissionKey('compact-entry'),
+    resetsAt: NOW + 200_000
+  })
+  await actions.queue('second')
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  // The earlier release still stands, yet the bar must not need the cut read for this turn.
+  expect(journal.queuedMessages.releasedMailTurn).toBeDefined()
+  vi.spyOn(journal.reads, 'usageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
 })
 
 function taskBrief(dispatchId = 'dispatch'): RigSendOptions {

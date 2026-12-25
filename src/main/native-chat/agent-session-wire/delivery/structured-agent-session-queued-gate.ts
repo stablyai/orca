@@ -87,9 +87,10 @@ export async function visibleQueuePauseOverUsageLimit(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueuedMessageRow[]
 ): Promise<DerivedQueuePause | null> {
+  // A limited command with no cut also lets mail past, but was never released: nothing to read.
   const limited =
     cards.length > 0 &&
-    pauses.some((pause) => pause.usageLimit) &&
+    pauses.some((pause) => pause.usageLimit && (!pause.orchestrationRuns || pause.released)) &&
     (await journal.reads.usageLimitCut()) !== null
   return visibleResumableQueuePause(
     limited ? pauses.filter((pause) => !pause.usageLimit) : pauses,
