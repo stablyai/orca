@@ -74,11 +74,11 @@ export function matchesOrcaTabQuery(
   if (query.discarded !== undefined && tab.discarded !== query.discarded) {
     return false
   }
-  // Orca has no pinned, frozen or grouped tabs.
+  // Orca has no pinned or frozen tabs.
   if (query.pinned === true || query.frozen === true) {
     return false
   }
-  return query.groupId === undefined || query.groupId === -1
+  return query.groupId === undefined || tab.groupId === query.groupId
 }
 
 /**

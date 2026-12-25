@@ -41,7 +41,7 @@ export type BrowserExtensionSurfaceNamespace = {
   manifestKey?: string
   methods: Record<string, BrowserExtensionSurfaceMethod>
   events: string[]
-  constants?: Record<string, number>
+  constants?: Record<string, number | Record<string, string>>
 }
 
 export type BrowserExtensionSurface = Record<string, BrowserExtensionSurfaceNamespace>
@@ -144,7 +144,9 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
       goForward: {},
       move: {},
       discard: {},
-      detectLanguage: {}
+      detectLanguage: {},
+      group: {},
+      ungroup: {}
     },
     events: ['onActivated', 'onCreated', 'onUpdated', 'onRemoved', 'onReplaced'],
     constants: { TAB_ID_NONE: -1, MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND: 2 }
@@ -271,6 +273,30 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
       getLayout: {}
     },
     events: ['onOpened', 'onClosed']
+  },
+  debugger: {
+    permission: 'debugger',
+    methods: { attach: {}, detach: {}, sendCommand: {}, getTargets: {} },
+    events: ['onEvent', 'onDetach']
+  },
+  tabGroups: {
+    permission: 'tabGroups',
+    methods: { get: {}, query: {}, update: {}, move: {} },
+    events: ['onCreated', 'onUpdated', 'onRemoved', 'onMoved'],
+    constants: {
+      TAB_GROUP_ID_NONE: -1,
+      Color: {
+        GREY: 'grey',
+        BLUE: 'blue',
+        RED: 'red',
+        YELLOW: 'yellow',
+        GREEN: 'green',
+        PINK: 'pink',
+        PURPLE: 'purple',
+        CYAN: 'cyan',
+        ORANGE: 'orange'
+      }
+    }
   },
   // Added beside Electron's native getSelf/uninstallSelf.
   management: {

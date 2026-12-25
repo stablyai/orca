@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import type { AgentInputFocusGuard } from './agent-input-focus-guard'
 import { BrowserError } from '../../browser-error'
 import { withAgentInputInjection } from './agent-input-injection'
+import { assertInputDeliveryAllowed, hasInputDeliveryFence } from './input-delivery-fence'
 import { resolveFocusedFrameRoute } from './guest-focused-frame-route'
 import { prepareGuestTextInsertion } from './guest-renderer-text-insertion'
 import {
@@ -46,6 +47,7 @@ async function waitForPageToHandleInput(send: GuestSessionCdpSender): Promise<vo
 function runEditCommand(webContents: WebContents, command: GuestEditCommand): void {
   // Access may be revoked while awaiting page input handling.
   assertRemoteCliPageAccess(webContents.id)
+  assertInputDeliveryAllowed()
   switch (command) {
     case 'selectAll':
       webContents.selectAll()
@@ -80,14 +82,14 @@ export function pageInputRouteUnavailableError(): BrowserError {
 }
 
 // Cross-site frame sessions route CDP input without borrowing user focus.
-async function sendToFrameSession(
+function sendToFrameSession(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   sessionId: string,
   method: string,
   params: Record<string, unknown>
 ): Promise<unknown> {
-  return await withAgentInputInjection(
+  return withAgentInputInjection(
     webContents,
     () => sendFrameSessionInput(webContents, send, sessionId, method, params),
     { keyboard: method === 'Input.dispatchKeyEvent' }
@@ -117,19 +119,20 @@ export function consumeGuestFullscreenEscape(
   }
   assertRemoteCliPageAccess(webContents.id)
   assertExpectedPageUrlForStep()
+  assertInputDeliveryAllowed()
   exitFullscreen()
   fullscreenEscapesAwaitingKeyUp.add(webContents)
   return true
 }
 
 /** Guest input must target its widget or frame session without borrowing window focus. */
-export async function dispatchPageKeyEvent(
+export function dispatchPageKeyEvent(
   webContents: WebContents,
   params: Record<string, unknown>,
   send: GuestSessionCdpSender,
   guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
 ): Promise<unknown> {
-  return await dispatchPageKeyEvents(webContents, [params], send, guardFocus)
+  return dispatchPageKeyEvents(webContents, [params], send, guardFocus)
 }
 
 const isTabDown = (params: Record<string, unknown>): boolean =>
@@ -186,6 +189,10 @@ export async function dispatchPageKeyEvents(
     start = end
     route = await resolveFocusedFrameRoute(webContents, send)
   }
+  // Widget keys follow the page's focus, which a fenced caller must have been able to read.
+  if (route.kind === 'widget' && route.unconfirmed && hasInputDeliveryFence()) {
+    throw pageInputRouteUnavailableError()
+  }
   const remaining = events.slice(start)
   const plans = remaining.map((params) => planCdpKeyEvent(params))
   if (route.kind === 'widget' && plans.every((plan) => plan !== null)) {
@@ -202,6 +209,7 @@ export async function dispatchPageKeyEvents(
             'Input.dispatchKeyEvent',
             remaining[index],
             async () => {
+              assertInputDeliveryAllowed()
               for (const event of plan.events) {
                 webContents.sendInputEvent(event)
               }
@@ -210,6 +218,13 @@ export async function dispatchPageKeyEvents(
                 await waitForPageToHandleInput(send)
                 unsettled = false
                 for (const command of plan.commands) {
+                  // The page's key handler may have moved focus into a frame a fenced caller may not edit.
+                  if (hasInputDeliveryFence()) {
+                    const focus = await resolveFocusedFrameRoute(webContents, send)
+                    if (focus.kind !== 'widget' || focus.unconfirmed) {
+                      throw pageInputRouteUnavailableError()
+                    }
+                  }
                   runEditCommand(webContents, command)
                 }
               }
@@ -252,8 +267,10 @@ export async function releaseHeldPageInput(
     releaseCdpPointerButton(remaining, button)
     // Preserve other callers' held buttons when releasing this one.
     const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
-    // Neutral cancel sends button:'none', so retire the original press ID explicitly to prevent duplicate teardown.
-    forgetRemoteCliHeldMousePress(webContents.id, button)
+    // Neutral cancel sends button:'none', so retire the original press ID explicitly for Remote CLI teardown.
+    if (!hasInputDeliveryFence()) {
+      forgetRemoteCliHeldMousePress(webContents.id, button)
+    }
     if (remaining.buttons === 0) {
       // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
       await send('Input.dispatchMouseEvent', {

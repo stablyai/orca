@@ -17,6 +17,8 @@ const TARGET_LIST_TTL_MS = 1_000
 type FrameSessions = {
   sessionIdByTargetId: Map<string, string>
   ownedSessionIds: Set<string>
+  /** Extra sessions on the page itself; root-session listeners must not act on their events. */
+  pageSessionIds: Set<string>
   emulatedSessionIds: Set<string>
   attachByTargetId: Map<string, Promise<string | null>>
   crossSiteTargets: { ids: CrossSiteFrameTargets; at: number } | null
@@ -38,6 +40,7 @@ function frameSessionsFor(webContents: WebContents): FrameSessions {
     sessions = {
       sessionIdByTargetId: new Map(),
       ownedSessionIds: new Set(),
+      pageSessionIds: new Set(),
       emulatedSessionIds: new Set(),
       attachByTargetId: new Map(),
       crossSiteTargets: null
@@ -109,6 +112,7 @@ export function isOrcaFrameSessionTraffic(
   if (method === 'Target.detachedFromTarget' && eventSessionId) {
     forgetFrameSession(webContents, eventSessionId)
     sessions.ownedSessionIds.delete(eventSessionId)
+    sessions.pageSessionIds.delete(eventSessionId)
   }
   // Chromium emits attachedToTarget before answering the pending attach.
   return owned || (targetId !== null && sessions.attachByTargetId.has(targetId))
@@ -307,13 +311,29 @@ export async function attachOrcaPageSession(
   if (!sessionId) {
     throw new Error('The page refused another CDP session.')
   }
-  sessions.ownedSessionIds.add(sessionId)
+  claimOrcaPageSession(webContents, sessionId)
   return sessionId
+}
+
+/** Also for sessions Chromium opens under a page session (frames, workers). */
+export function claimOrcaPageSession(webContents: WebContents, sessionId: string): void {
+  const sessions = frameSessionsFor(webContents)
+  sessions.ownedSessionIds.add(sessionId)
+  sessions.pageSessionIds.add(sessionId)
+}
+
+export function isOrcaPageSessionEvent(
+  webContents: WebContents,
+  sessionId: string | undefined
+): boolean {
+  return Boolean(sessionId && frameSessionsByGuest.get(webContents)?.pageSessionIds.has(sessionId))
 }
 
 /** After its detach: Chromium reports the detach before answering it, so the event stayed hidden. */
 export function releaseOrcaPageSession(webContents: WebContents, sessionId: string): void {
-  frameSessionsByGuest.get(webContents)?.ownedSessionIds.delete(sessionId)
+  const sessions = frameSessionsByGuest.get(webContents)
+  sessions?.ownedSessionIds.delete(sessionId)
+  sessions?.pageSessionIds.delete(sessionId)
 }
 
 /** Best effort: a closed debugger already ended the session. */

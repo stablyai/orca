@@ -1,14 +1,18 @@
 import type { WebContents } from 'electron'
 import type { BrowserNetworkEntry } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { CdpTabState } from '../commands/cdp-tab-state'
+import { isOrcaPageSessionEvent } from '../input/guest-frame-input-sessions'
 
 const CAPTURE_LOG_LIMIT = 1000
 
 export function createCdpDebuggerMessageListener(
   guest: WebContents,
   state: CdpTabState
-): (_event: unknown, method: string, params: unknown) => void {
-  return (_event: unknown, method: string, params: unknown): void => {
+): (_event: unknown, method: string, params: unknown, sessionId?: string) => void {
+  return (_event: unknown, method: string, params: unknown, sessionId?: string): void => {
+    if (isOrcaPageSessionEvent(guest, sessionId)) {
+      return
+    }
     if (method === 'Page.frameNavigated') {
       state.snapshotResult = null
       state.navigationId = null

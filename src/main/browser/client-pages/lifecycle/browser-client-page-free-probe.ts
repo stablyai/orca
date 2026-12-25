@@ -8,7 +8,10 @@ import {
 import { captureBrowserGuestHistory } from '../../guest-lifecycle/browser-guest-history-snapshot'
 import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
-import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
+import {
+  markBrowserPageGuestEvicting,
+  noteBrowserPageGuestEvicted
+} from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
 import { commitFreedLivePage } from './browser-client-page-freed-operations'
 import type { FreedPage } from './browser-client-page-freed-record'
@@ -103,6 +106,9 @@ export async function probeAndFreeBrowserClientPage(input: {
           dependencies: host.dependencies,
           cleanupPage: (target) => host.cleanupPage(target)
         })
+        if (committed) {
+          markBrowserPageGuestEvicting(browserPageId)
+        }
       }
     })
     if (outcome === 'destroyed' && committed) {

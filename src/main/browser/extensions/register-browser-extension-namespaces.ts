@@ -2,6 +2,7 @@ import { registerActionNamespace } from './api/action'
 import { registerCommandsNamespace } from './api/commands'
 import { registerContextMenusNamespace } from './api/context-menus'
 import { registerCookiesNamespace } from './api/cookies'
+import { registerDebuggerNamespace } from './api/debugger'
 import { registerDeclarativeNetRequestNamespace } from './api/declarative-net-request'
 import { registerDownloadsNamespace } from './api/downloads'
 import { registerExtensionNamespace } from './api/extension'
@@ -16,6 +17,7 @@ import { registerStorageSyncNamespace } from './api/storage-sync'
 import { registerWebRequestNamespace } from './api/web-request'
 import { registerRuntimeNamespace } from './api/runtime'
 import { registerSidePanelNamespace } from './api/side-panel'
+import { registerTabGroupsNamespace } from './api/tab-groups'
 import { registerTabsNamespace } from './api/tabs'
 import { registerWebNavigationNamespace } from './api/web-navigation'
 import { registerWindowsNamespace } from './api/windows'
@@ -43,4 +45,6 @@ export function registerBrowserExtensionNamespaces(): void {
   registerManagementNamespace()
   registerDeclarativeNetRequestNamespace()
   registerSidePanelNamespace()
+  registerDebuggerNamespace()
+  registerTabGroupsNamespace()
 }

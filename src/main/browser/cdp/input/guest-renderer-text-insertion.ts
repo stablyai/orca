@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { assertInputDeliveryAllowed } from './input-delivery-fence'
 import {
   readRecord,
   readString,
@@ -100,6 +101,7 @@ async function insertGuestText(
   text: string,
   requireFrameFocus: boolean
 ): Promise<void> {
+  assertInputDeliveryAllowed()
   const expiresAt = Date.now() + INSERT_TIMEOUT_MS
   let stop = (): void => {}
   const abandoned = new Promise<never>((_resolve, reject) => {

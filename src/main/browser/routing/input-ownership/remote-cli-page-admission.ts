@@ -1,6 +1,10 @@
 /** Attribute page work to its host command and release host-owned input when access ends. */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
+  hasInputDeliveryFence,
+  readInputDeliveryFenceHeldMap
+} from '../../cdp/input/input-delivery-fence'
+import {
   assertRemoteCliBrowserAccess,
   runOutsideRemoteCliBrowserScope
 } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
@@ -107,6 +111,17 @@ export function trackRemoteCliInput<T>(
   const input = params ? heldInput(method, params) : undefined
   if (webContentsId === undefined || !input) {
     return deliver()
+  }
+  if (hasInputDeliveryFence()) {
+    const held = readInputDeliveryFenceHeldMap()
+    if (input.release) {
+      held?.set(input.id, input.release)
+      return deliver()
+    }
+    return deliver().then((result) => {
+      held?.delete(input.id)
+      return result
+    })
   }
   // Deferred helper work must retain its original admission after the command ends.
   const admission = messageAdmission.getStore() ?? admissions.get(webContentsId)
