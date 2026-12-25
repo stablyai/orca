@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { BOT_HANDLER_GROUPS } from './bot-handler-groups'
 import { BOT_HANDLERS } from './bot'
+import { formatCommandScopedFlagHelp } from '../discovery/command-scoped-flag-help'
 import { FLAG_HELP_TEXT } from '../discovery/flag-help-text'
 
 describe('orca bot chats set-parent CLI handler', () => {
@@ -27,10 +28,16 @@ describe('orca bot chats set-parent CLI handler', () => {
     return { run: () => BOT_HANDLERS['bot chats set-parent']!(ctx), call, log }
   }
 
-  it('registers bot chats set-parent in BOT_HANDLER_GROUPS and documents --parent in FLAG_HELP_TEXT', () => {
+  it('registers bot chats set-parent in BOT_HANDLER_GROUPS and scopes --parent help away from task commands', () => {
     const botGroup = BOT_HANDLER_GROUPS.find((g) => g.name === 'bot')
     expect(botGroup?.keys).toContain('bot chats set-parent')
-    expect(FLAG_HELP_TEXT.parent).toContain('<parent-chat-id|self|none>')
+    expect(formatCommandScopedFlagHelp('bot chats set-parent', 'parent')).toContain(
+      '<parent-chat-id|self|none>'
+    )
+    expect(formatCommandScopedFlagHelp('orchestration send', 'parent')).toContain('<chatId|self>')
+    expect(FLAG_HELP_TEXT.parent).toBeUndefined()
+    expect(formatCommandScopedFlagHelp('orchestration task-create', 'parent')).toBeUndefined()
+    expect(formatCommandScopedFlagHelp('orchestration worker-start', 'parent')).toBeUndefined()
   })
 
   it('sends bots.chats.setParent with explicit parent chat id', async () => {

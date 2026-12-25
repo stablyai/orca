@@ -93,8 +93,13 @@ export async function admitInNewChat(
     }
   }
   const clearParent = (chatId: string): void => {
-    if (parentChatId && db) {
+    if (!parentChatId || !db) {
+      return
+    }
+    try {
       db.botChatParents.setBotChatParent(bot.id, chatId, null)
+    } catch (clearError) {
+      console.warn('[bots] could not clear parent chat link after failed request', clearError)
     }
   }
   let sessionId: string
@@ -109,29 +114,39 @@ export async function admitInNewChat(
       preallocatedSessionId
     )
   } catch (error) {
-    if (preallocatedSessionId) {
-      clearParent(preallocatedSessionId)
+    try {
+      if (preallocatedSessionId) {
+        clearParent(preallocatedSessionId)
+      }
+    } finally {
+      reservation.release()
     }
-    reservation.release()
     throw error
   }
   const close = () =>
     closeBotSession(runtime, sessionId, 'bot-request-refused').catch((error: unknown) =>
       console.warn('[bots] could not close an unused request conversation', error)
     )
+  const rollbackAdmitted = async (): Promise<void> => {
+    try {
+      clearParent(sessionId)
+    } finally {
+      try {
+        reservation.release()
+      } finally {
+        await close()
+      }
+    }
+  }
   let admitted: { sent: boolean; receipt: unknown }
   try {
     admitted = reservation.admit(sessionAddress(sessionId))
   } catch (error) {
-    clearParent(sessionId)
-    reservation.release()
-    await close()
+    await rollbackAdmitted()
     throw error
   }
   if (!admitted.sent) {
-    clearParent(sessionId)
-    reservation.release()
-    await close()
+    await rollbackAdmitted()
     return admitted.receipt
   }
   if (parentChatId) {

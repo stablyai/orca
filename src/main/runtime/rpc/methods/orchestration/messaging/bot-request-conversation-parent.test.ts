@@ -77,7 +77,7 @@ const record = {
   conversation: []
 } as unknown as BotRequestRecord
 
-function makeRuntime(options: { failSetParent?: boolean } = {}) {
+function makeRuntime(options: { failSetParent?: boolean; failClearParent?: boolean } = {}) {
   const parents = new Map<string, string>()
   const events: string[] = []
   const db = {
@@ -86,6 +86,9 @@ function makeRuntime(options: { failSetParent?: boolean } = {}) {
         events.push(`setParent:${botId}:${parentChatId ?? 'null'}`)
         if (options.failSetParent && parentChatId !== null) {
           throw new Error('db_write_failed')
+        }
+        if (options.failClearParent && parentChatId === null) {
+          throw new Error('db_clear_failed')
         }
         if (parentChatId === null) {
           parents.delete(chatId)
@@ -229,6 +232,68 @@ describe('admitInNewChat parent persistence ordering and rollback', () => {
       expect(parents.size).toBe(0)
       expect(release).toHaveBeenCalledTimes(1)
       expect(mocks.closeBotSession).toHaveBeenCalledTimes(2)
+    }
+  })
+
+  it('still releases reservation, closes session, and preserves original error if clearing parent throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1. startBotSession fails and clearParent throws
+      {
+        const { runtime } = makeRuntime({ failClearParent: true })
+        mocks.startBotSession.mockRejectedValueOnce(new Error('start_failed'))
+        const release = vi.fn()
+        await expect(
+          admitInNewChat(runtime, bot, record, 'from', 'Sub-task', undefined, {
+            parent: { raw: PARENT_ID, callerSessionId: null },
+            reserve: () => ({ kind: 'reserved' }),
+            admit: vi.fn(),
+            release
+          })
+        ).rejects.toThrow('start_failed')
+        expect(release).toHaveBeenCalledTimes(1)
+      }
+
+      // 2. admit throws and clearParent throws
+      {
+        const { runtime } = makeRuntime({ failClearParent: true })
+        mocks.startBotSession.mockImplementationOnce(
+          async (_rt, _bot, opts: { sessionId?: string }) => opts.sessionId ?? 'fallback-id'
+        )
+        const release = vi.fn()
+        await expect(
+          admitInNewChat(runtime, bot, record, 'from', 'Sub-task', undefined, {
+            parent: { raw: PARENT_ID, callerSessionId: null },
+            reserve: () => ({ kind: 'reserved' }),
+            admit: () => {
+              throw new Error('admit_failed')
+            },
+            release
+          })
+        ).rejects.toThrow('admit_failed')
+        expect(release).toHaveBeenCalledTimes(1)
+        expect(mocks.closeBotSession).toHaveBeenCalledTimes(1)
+      }
+
+      // 3. admit returns sent=false and clearParent throws
+      {
+        const { runtime } = makeRuntime({ failClearParent: true })
+        mocks.startBotSession.mockImplementationOnce(
+          async (_rt, _bot, opts: { sessionId?: string }) => opts.sessionId ?? 'fallback-id'
+        )
+        const release = vi.fn()
+        const res = await admitInNewChat(runtime, bot, record, 'from', 'Sub-task', undefined, {
+          parent: { raw: PARENT_ID, callerSessionId: null },
+          reserve: () => ({ kind: 'reserved' }),
+          admit: () => ({ sent: false, receipt: { duplicate: true } }),
+          release
+        })
+        expect(res).toEqual({ duplicate: true })
+        expect(release).toHaveBeenCalledTimes(1)
+        expect(mocks.closeBotSession).toHaveBeenCalledTimes(2)
+      }
+    } finally {
+      warn.mockRestore()
     }
   })
 })
