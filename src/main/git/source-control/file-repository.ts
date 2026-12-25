@@ -30,7 +30,10 @@ export async function resolveFileRepository(
       wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
     })
     if (repoPath) {
-      return { repoPath, filePath: `${prefix}${basename(filePath)}` }
+      const gitPath = `${prefix}${basename(filePath)}`
+      // macOS Git composes the prefix even when the index holds the folder decomposed.
+      const sameName = gitPath.normalize('NFC') === filePath.normalize('NFC')
+      return { repoPath, filePath: sameName ? filePath : gitPath }
     }
   } catch {
     // The folder is gone, or Git cannot read a repo there.
