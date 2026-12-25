@@ -159,7 +159,7 @@ export async function beginBotToolSignIn(
   }
   const need = await discoverBotToolAuth(entry.url, discoveryOptions(signal))
   if (need.kind === 'unavailable') {
-    throw new BotToolSignInError('unavailable')
+    throw new BotToolSignInError('unavailable', need.privateOrigin)
   }
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError('unsupported')
