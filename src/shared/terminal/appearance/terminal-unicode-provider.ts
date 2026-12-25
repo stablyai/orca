@@ -15,9 +15,9 @@ const ORCA_UNICODE_VERSION = 'orca-11-zwj'
 const UNICODE11_VERSION = '11'
 const ZERO_WIDTH_JOINER = 0x200d
 
-// Unicode 17.0 emoji-data.txt Emoji_Presentation that xterm's Unicode 11 table measures narrow, minus regional indicators.
+// Emoji_Presentation in Unicode 15.1 that xterm's Unicode 11 table measures narrow; capped there because host width tables lag newer emoji.
 const POST_UNICODE11_WIDE_EMOJI: readonly (readonly [number, number])[] = [
-  [0x1f6d6, 0x1f6d8],
+  [0x1f6d6, 0x1f6d7],
   [0x1f6dc, 0x1f6df],
   [0x1f6fb, 0x1f6fc],
   [0x1f7f0, 0x1f7f0],
@@ -29,13 +29,12 @@ const POST_UNICODE11_WIDE_EMOJI: readonly (readonly [number, number])[] = [
   [0x1f9cb, 0x1f9cc],
   [0x1fa74, 0x1fa77],
   [0x1fa7b, 0x1fa7c],
-  [0x1fa83, 0x1fa8a],
-  [0x1fa8e, 0x1fa8f],
-  [0x1fa96, 0x1fac6],
-  [0x1fac8, 0x1fac8],
-  [0x1facd, 0x1fadc],
-  [0x1fadf, 0x1faea],
-  [0x1faef, 0x1faf8]
+  [0x1fa83, 0x1fa88],
+  [0x1fa96, 0x1fabd],
+  [0x1fabf, 0x1fac5],
+  [0x1face, 0x1fadb],
+  [0x1fae0, 0x1fae8],
+  [0x1faf0, 0x1faf8]
 ]
 const FIRST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI[0]![0]
 const LAST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI.at(-1)![1]
@@ -92,11 +91,10 @@ class OrcaUnicodeProvider implements IUnicodeVersionProvider {
       return createProperties(codepoint, precedingWidth, true)
     }
 
-    if (isPostUnicode11WideEmoji(codepoint)) {
-      return createProperties(0, 2, false)
-    }
-
-    return this.baseProvider.charProperties(codepoint, preceding)
+    const properties = this.baseProvider.charProperties(codepoint, preceding)
+    return isPostUnicode11WideEmoji(codepoint)
+      ? createProperties(extractCharKind(properties), 2, (properties & 1) === 1)
+      : properties
   }
 }
 
