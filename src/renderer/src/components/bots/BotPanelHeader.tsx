@@ -158,7 +158,8 @@ export function BotPanelHeader({
   offline = false,
   readOnly = false,
   search = null,
-  filter = null
+  filter = null,
+  description = null
 }: {
   bot: Bot
   now: BotNowCounts
@@ -173,6 +174,8 @@ export function BotPanelHeader({
   search?: React.ReactNode
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
+  /** Its SOUL.md first paragraph, on the Home tab under the activity line. */
+  description?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const home = useAppStore((state) =>
@@ -189,58 +192,110 @@ export function BotPanelHeader({
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
   return (
-    <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
-      <fieldset disabled={offline || readOnly} className="contents">
-        <BotPictureButton
-          bot={bot}
-          picture={picture}
-          avatarClassName="size-9 rounded-[9px] text-base"
-          className="rounded-[9px]"
-        >
-          {/* A down server's bot shows no live state, as its sidebar row doesn't. */}
-          {bot.paused || offline || working ? null : (
-            <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar">
-              {now.needsYou > 0 || !home ? (
-                <AgentStateDot state={now.needsYou > 0 ? 'waiting' : 'idle'} title={null} />
-              ) : (
-                <QuietMark bot={bot} home={home} />
-              )}
-            </span>
-          )}
-        </BotPictureButton>
-      </fieldset>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
-        {home ? (
-          <BotNowLine
+    <div className="px-2 pb-1 pt-1">
+      <div className="flex items-center gap-2.5 @max-[284px]:gap-1.5">
+        <fieldset disabled={offline || readOnly} className="contents">
+          <BotPictureButton
             bot={bot}
-            home={home}
-            quiet={quiet}
-            needsYou={now.needsYou}
-            offline={offline}
-          />
-        ) : (
-          <BotPanelHostLine hostId={bot.hostId} offline={offline}>
-            {() => null}
-          </BotPanelHostLine>
-        )}
-      </div>
-      {search || filter || !readOnly ? (
-        <div className="flex shrink-0 items-center gap-1">
-          {search}
-          {filter}
-          {readOnly ? null : (
-            <BotPanelHeaderActions
+            picture={picture}
+            avatarClassName="size-9 rounded-[9px] text-base"
+            className="rounded-[9px]"
+          >
+            {/* A down server's bot shows no live state, as its sidebar row doesn't. */}
+            {bot.paused || offline || working ? null : (
+              <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar">
+                {now.needsYou > 0 || !home ? (
+                  <AgentStateDot state={now.needsYou > 0 ? 'waiting' : 'idle'} title={null} />
+                ) : (
+                  <QuietMark bot={bot} home={home} />
+                )}
+              </span>
+            )}
+          </BotPictureButton>
+        </fieldset>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+          {home ? (
+            <BotNowLine
               bot={bot}
+              home={home}
+              quiet={quiet}
+              needsYou={now.needsYou}
               offline={offline}
-              folderPath={folderPath}
-              settingsLabel={settingsLabel}
-              openSettings={openSettings}
             />
+          ) : (
+            <BotPanelHostLine hostId={bot.hostId} offline={offline}>
+              {() => null}
+            </BotPanelHostLine>
           )}
         </div>
-      ) : null}
+        {search || filter || !readOnly ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {search}
+            {filter}
+            {readOnly ? null : (
+              <BotPanelHeaderActions
+                bot={bot}
+                offline={offline}
+                folderPath={folderPath}
+                settingsLabel={settingsLabel}
+                openSettings={openSettings}
+              />
+            )}
+          </div>
+        ) : null}
+      </div>
+      {description ? <BotPanelHeaderDescription description={description} /> : null}
     </div>
+  )
+}
+
+/** The bot's description under its activity line: two lines at most, its whole text in a tooltip
+ *  capped to the viewport and scrollable when the first paragraph is long. */
+function BotPanelHeaderDescription({ description }: { description: string }): React.JSX.Element {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLParagraphElement>): void => {
+    const id = event.currentTarget.getAttribute('aria-describedby')
+    const scroll = document.getElementById(id ?? '')?.firstElementChild
+    if (!(scroll instanceof HTMLElement) || scroll.scrollHeight <= scroll.clientHeight + 1) {
+      return
+    }
+    const steps: Record<string, number> = {
+      ArrowDown: 32,
+      ArrowUp: -32,
+      PageDown: scroll.clientHeight,
+      PageUp: -scroll.clientHeight,
+      Home: -scroll.scrollHeight,
+      End: scroll.scrollHeight
+    }
+    const step = steps[event.key]
+    if (step !== undefined && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      scroll.scrollTop += step
+    }
+  }
+  return (
+    <Tooltip disableHoverableContent={false}>
+      <TooltipTrigger asChild>
+        <p
+          tabIndex={0}
+          data-bot-description=""
+          onKeyDown={onKeyDown}
+          className="mt-1 line-clamp-2 rounded-sm text-xs leading-4 break-words text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {description}
+        </p>
+      </TooltipTrigger>
+      <TooltipContent
+        side="bottom"
+        sideOffset={4}
+        collisionPadding={16}
+        className="pointer-events-auto max-w-72"
+      >
+        <div className="max-h-[min(19.25rem,calc(var(--radix-tooltip-content-available-height,20rem)_-_0.75rem))] overflow-y-auto overscroll-contain break-words scrollbar-sleek">
+          {description}
+        </div>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
