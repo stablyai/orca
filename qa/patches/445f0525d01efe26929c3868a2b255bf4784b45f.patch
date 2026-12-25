@@ -1,0 +1,58 @@
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts b/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
+index 58d2e3cdc94..d37562c1d3c 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
+@@ -57,6 +57,29 @@ export class WslMoveOrchestrator {
+   private disposed = false
+ 
+   constructor(private readonly ports: WslMoveOrchestratorPorts) {
++    if (process.env.QA_MOVE_LOG) {
++      const file = process.env.QA_MOVE_LOG
++      const write = (...x: unknown[]): void =>
++        process.getBuiltinModule('fs').appendFileSync(file, `${new Date().toISOString().slice(11, 23)} ${x.map(String).join(' ')}\n`)
++      const calls = ports as unknown as Record<string, (...a: unknown[]) => unknown>
++      for (const name of ['mayHaveWork', 'prepareHost', 'preview', 'start']) {
++        const real = calls[name]
++        if (real) {
++          calls[name] = async (...a) => {
++            write(name, a[0])
++            const said = await real(...a)
++            write(name, a[0], 'said', JSON.stringify(said)?.slice(0, 400))
++            return said
++          }
++        }
++      }
++      const trigger = this.trigger.bind(this)
++      this.trigger = (distro, cause) => {
++        write('trigger', distro, cause)
++        return trigger(distro, cause)
++      }
++      write('orchestrator made')
++    }
+     this.sidecar = new WslMoveOrchestratorSidecar(ports)
+     this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
+     this.adopt()
+diff --git a/src/main/telemetry/wsl-usage-reporter.ts b/src/main/telemetry/wsl-usage-reporter.ts
+index fe293118c19..53f7a4e9161 100644
+--- a/src/main/telemetry/wsl-usage-reporter.ts
++++ b/src/main/telemetry/wsl-usage-reporter.ts
+@@ -230,7 +230,7 @@ export class WslUsageReporter {
+       return false
+     }
+     // Gate before gathering so opted-out installs pay no registry/wsl.exe read.
+-    if (!(this.deps.telemetryEnabled ?? isTelemetryEnabled)()) {
++    if (!process.env.QA_SNAPSHOT_FILE && !(this.deps.telemetryEnabled ?? isTelemetryEnabled)()) {
+       return false
+     }
+     this.running = true
+@@ -250,6 +250,10 @@ export class WslUsageReporter {
+       const input = await (
+         this.deps.gather ?? (() => gatherWslUsageSnapshotInput(this.store, this.userDataPath))
+       )()
++      if (process.env.QA_SNAPSHOT_FILE) {
++        await writeFile(process.env.QA_SNAPSHOT_FILE, JSON.stringify(buildWslUsageSnapshot(input)))
++        return false
++      }
+       return track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+     } catch (error) {
+       console.warn('[telemetry] wsl usage snapshot failed:', error)

@@ -6,7 +6,7 @@ const { step, log, js, guest, sleep } = q, ENV = { ORCA_WSL_MOVE_AUTO: '0', ORCA
 const as = (u, s, ms = 60000) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', u, '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() + (r.error ? ` [${r.error.code}]` : '') }
 const root = (s, ms) => as('root', s, ms), short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n)
 // the server is the node process of orcad; asked only while the distro runs
-const server = () => q.running().includes('qarun') ? root(`for x in $(pgrep -f '[o]rcad'); do [ "$(cat /proc/$x/comm 2>/dev/null)" = MainThread ] && ! grep -qa relay /proc/$x/cmdline && echo $x; done`).replace(/\s+/g, ' ') || 'no server' : 'distro stopped'
+export const server = () => q.running().includes('qarun') ? root(`for x in $(pgrep -f '[o]rcad'); do [ "$(cat /proc/$x/comm 2>/dev/null)" = MainThread ] && ! grep -qa relay /proc/$x/cmdline && echo $x; done`).replace(/\s+/g, ' ') || 'no server' : 'distro stopped'
 const state = () => js(`return [(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.state,x.detail]),document.visibilityState]`).catch(String)
 const seen = (re) => js(`const b=document.body.innerText;const pop=[...document.querySelectorAll('[role=dialog],[data-radix-popper-content-wrapper]')].filter(e=>e.offsetParent||e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,500));return {lines:[...new Set(b.split('\\n').map(x=>x.trim()).filter(x=>new RegExp(A.re,'i').test(x)))].slice(0,10),pop}`, { re }).catch(String)
 const RE = '4567|No ports|Scanning|stopped while|asleep|unavailable|could.?n.t reach|resources are unknown|Workspace host unknown'
