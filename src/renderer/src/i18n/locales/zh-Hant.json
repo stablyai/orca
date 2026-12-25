@@ -24038,7 +24038,11 @@
         "attach": "附加檔案",
         "tooManyAttachments": "每個回答最多可附加 {{count}} 個檔案。",
         "noAttachments": "此問題僅接受選項回答，無法一併附加檔案。",
-        "attachFolded": "請先展開此問題，才能為其回答附加檔案。"
+        "attachFolded": "請先展開此問題，才能為其回答附加檔案。",
+        "backToDraft": "返回草稿",
+        "less": "收起",
+        "full": "全文",
+        "question": "問題"
       },
       "ask": {
         "awaiting": "等待使用者輸入：",
@@ -30579,7 +30583,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個",
+      "distroReplacedWindowNotSaved": "未移動任何內容。請檢查每個視窗中未儲存的變更，並在再次嘗試「移到主機」前保留每個版本的副本。"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -35396,7 +35401,8 @@
       "last": "此資料夾中的最後一個待決定項目",
       "unavailable": "目前沒有待決定的項目。",
       "activity": "檢視活動",
-      "loadFailed": "無法載入待決定的項目。"
+      "loadFailed": "無法載入待決定的項目。",
+      "hiddenByHost": "「主機」篩選條件會隱藏 {{name}}。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
