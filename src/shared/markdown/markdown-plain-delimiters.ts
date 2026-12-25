@@ -17,6 +17,14 @@ export type DelimToken = {
 export type InlineToken = string | DelimToken
 type OpenerEntry = { tokenIndex: number; token: DelimToken }
 
+function isEscapedAt(text: string, index: number): boolean {
+  let start = index
+  while (start > 0 && text[start - 1] === '\\') {
+    start -= 1
+  }
+  return (index - start) % 2 === 1
+}
+
 /** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
 export function indexCodeSpans(text: string): Map<number, number> {
   const spans = new Map<number, number>()
@@ -31,15 +39,11 @@ export function indexCodeSpans(text: string): Map<number, number> {
       continue
     }
     const start = i
-    let backslashes = 0
-    while (start - 1 - backslashes >= 0 && text[start - 1 - backslashes] === '\\') {
-      backslashes += 1
-    }
     while (i < text.length && text[i] === '`') {
       i += 1
     }
     const length = i - start
-    runs.push({ start, length, escaped: backslashes % 2 === 1 })
+    runs.push({ start, length, escaped: isEscapedAt(text, start) })
     const list = runsByLength.get(length) ?? []
     if (list.length === 0) {
       runsByLength.set(length, list)
@@ -48,30 +52,15 @@ export function indexCodeSpans(text: string): Map<number, number> {
   }
   const cursorByLength = new Map<number, number>()
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
-  let commentPos = 0
+  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
-    if (lastCommentClose !== -1 && openStart >= minStart) {
-      while (commentPos < openStart) {
-        const commentAt = text.indexOf('<!--', Math.max(commentPos, minStart))
-        if (commentAt === -1 || commentAt >= openStart) {
-          commentPos = openStart
-          break
-        }
-        let slashes = 0
-        while (commentAt - 1 - slashes >= 0 && text[commentAt - 1 - slashes] === '\\') {
-          slashes += 1
-        }
-        const commentEnd =
-          slashes % 2 === 1 ? -1 : findHtmlCommentEnd(text, commentAt, lastCommentClose)
-        if (commentEnd === -1) {
-          commentPos = commentAt + 4
-        } else {
-          minStart = Math.max(minStart, commentEnd)
-          commentPos = commentEnd
-        }
+    while (commentAt !== -1 && commentAt < openStart) {
+      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
+        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
       }
+      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
     }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined

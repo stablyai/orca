@@ -79,7 +79,11 @@ function collectBlockLines(markdown: string): BlockLine[] {
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
     let line = rawLines[lineIndex]
     let depth = 0
-    const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
+    const maxDepth = fence.insideFence
+      ? fenceQuoteDepth
+      : inHtmlComment
+        ? commentQuoteDepth
+        : Infinity
     while (depth < maxDepth) {
       const m = /^[ ]{0,3}>(?:[ \t]|(?=>|$))/.exec(line)
       if (!m) {
