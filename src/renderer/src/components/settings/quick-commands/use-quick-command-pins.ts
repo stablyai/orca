@@ -7,7 +7,8 @@ import {
 } from '#shared/native-chat/settings/native-chat-pinned-prompts'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 
-// One write at a time: the store shows a pin only once it is saved, and the next must keep it.
+// One write at a time, each on top of what is saved: the store skips an answer when another
+// settings write has started since, so its list can be a pin behind.
 let lastWrite: Promise<void> = Promise.resolve()
 
 /** Which of a host's saved prompts are buttons above the chat's message box, on this device. */
@@ -19,16 +20,18 @@ export function useQuickCommandPins(hostId: ExecutionHostId): {
   return {
     isPinned: ({ id }) => isNativeChatPromptPinned(pins ?? [], { hostId, commandId: id }),
     onPinnedChange: ({ id }, pinned) => {
-      lastWrite = lastWrite.then(() => {
-        const { settings, updateSettings } = useAppStore.getState()
-        return updateSettings({
-          nativeChatPinnedPrompts: withNativeChatPromptPinned(
-            settings?.nativeChatPinnedPrompts ?? [],
-            { hostId, commandId: id },
-            pinned
-          )
+      lastWrite = lastWrite
+        .then(async () => {
+          const saved = await window.api.settings.get()
+          await useAppStore.getState().updateSettings({
+            nativeChatPinnedPrompts: withNativeChatPromptPinned(
+              saved.nativeChatPinnedPrompts ?? [],
+              { hostId, commandId: id },
+              pinned
+            )
+          })
         })
-      })
+        .catch((error) => console.error('Failed to save a pinned prompt:', error))
     }
   }
 }
