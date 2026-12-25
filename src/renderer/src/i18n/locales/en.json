@@ -445,7 +445,16 @@
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
     },
-    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
+    "orphanProject": {
+      "actionsFor": "Project actions for {{value0}}",
+      "actions": "Project actions",
+      "remove": "Remove orphaned project…",
+      "removeTitle": "Remove orphaned project {{name}}?",
+      "removeDescription": "This removes Orca's records for its workspaces. Files on disk are NOT deleted.",
+      "removing": "Removing…",
+      "removeConfirm": "Remove orphaned project"
+    }
   },
   "app": {
     "saving": {

@@ -17,6 +17,8 @@ import type { WorktreeListVirtualizer } from './use-virtualizer'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
+import { useAppStore } from '@/store'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
@@ -95,6 +97,10 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,
       toggleAllProjects: props.onToggleAllProjects,
+      // Paired web clients cannot forget workspaces locally, so the action would always fail.
+      onRemoveOrphanProject: isPairedWebClientWindow()
+        ? undefined
+        : (repoId, hostId) => useAppStore.getState().removeOrphanProject(repoId, hostId),
       projectActions: args.projectActions,
       onRenameProjectGroup: props.handleRenameProjectGroup,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,
