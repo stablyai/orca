@@ -18,6 +18,7 @@ const STEER = '_session/steering'
 let cleanup = async () => {}
 
 afterEach(async () => {
+  vi.useRealTimers()
   await cleanup()
   cleanup = async () => {}
 })
@@ -83,6 +84,33 @@ async function openOpenCodeChat() {
   }
   return { rig, agent, adapter, exchanged, frame }
 }
+
+it.each(['promptRequired', 'failed', 'rpc-error'])(
+  'holds a steer refused with %s for the next prompt without cancelling the turn',
+  async (refusal) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { rig, agent, exchanged, frame } = await openOpenCodeChat()
+    expect(await rig.send('Keep working.').result).toMatchObject({ ok: true })
+    const first = await frame(0)
+    expect(await rig.send('Also check this.').result).toMatchObject({ ok: true })
+    const steer = await frame(1)
+    if (refusal === 'rpc-error') {
+      agent.fail(steer, -32602, 'Invalid params')
+    } else {
+      agent.reply(steer, { outcome: refusal })
+    }
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(exchanged().map(({ method }) => method)).toEqual([PROMPT, STEER])
+
+    agent.reply(first, { stopReason: 'end_turn' })
+    const next = await frame(2)
+    expect(next).toMatchObject({
+      method: PROMPT,
+      params: { prompt: [{ type: 'text', text: 'Also check this.' }] }
+    })
+    agent.reply(next, { stopReason: 'end_turn' })
+  }
+)
 
 it('holds a slash command for the next prompt while plain text joins the running turn', async () => {
   const { rig, agent, adapter, exchanged, frame } = await openOpenCodeChat()
