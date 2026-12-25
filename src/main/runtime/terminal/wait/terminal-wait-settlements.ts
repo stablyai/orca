@@ -216,8 +216,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const pty = t ? this.ptysById.get(t.ptyId) : undefined
     const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
     let refusal = t ? this.deliveryRefusal(t.ptyId) : null
-    if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
-      refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    if (!refusal && pty && this.mailForeground.hasUnprovenHookOwner(pty)) {
+      refusal = this.mailForeground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
     }
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
@@ -236,7 +236,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         waking: true
       }
     }
-    const agent = this.getMailRecipientAgent(ptyId)
+    const agent = this.mailForeground.getRecipientAgent(ptyId)
     const hold = this.ptyDeliveryHold(ptyId, agent)
     if (hold) {
       return { kind: hold }
@@ -247,14 +247,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const recognized =
       paneAgent !== null ||
       (agent !== null &&
-        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        !this.mailForeground.isHookOwnerStillUnproven(ptyId) &&
         isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
     return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized, paneAgent)
   }
 
   protected ptyDeliveryHold(
     ptyId: string,
-    agent = this.getMailRecipientAgent(ptyId)
+    agent = this.mailForeground.getRecipientAgent(ptyId)
   ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,

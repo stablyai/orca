@@ -42,7 +42,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   })
 
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
-  protected abstract assertForegroundBeforeEnter(ptyId: string): Promise<void>
   protected abstract writeTerminalAgentPrompt(
     ...args: Parameters<AgentPromptSubmissionsHost['write']>
   ): ReturnType<AgentPromptSubmissionsHost['write']>
@@ -86,7 +85,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
       blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
-      assertForegroundBeforeEnter: (ptyId) => this.assertForegroundBeforeEnter(ptyId),
+      assertForegroundBeforeEnter: (ptyId) => this.mailForeground.assertBeforeEnter(ptyId),
       getController: () => this.ptyController
     },
     this.agentPromptWritability,
@@ -100,7 +99,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       getModel: (ptyId) => this.headlessTerminals.get(ptyId),
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
-      getRecipientAgent: (ptyId) => this.getMailRecipientAgent(ptyId),
+      getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
       hasMailFlight: (ptyId) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)
     },
     this.terminalScreens,

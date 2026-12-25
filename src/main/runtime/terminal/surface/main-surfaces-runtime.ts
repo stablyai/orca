@@ -26,7 +26,6 @@ import {
   type RuntimeRendererSyncWindowGraph,
   type RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { HeadlessMobileTabPreservation } from '../../session-tabs/restoration/mobile-session-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
@@ -47,7 +46,6 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   protected abstract readonly headlessTabPreservation: HeadlessMobileTabPreservation
-  declare protected readonly paneStartStatuses: PaneStartStatuses
 
   /** The window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
@@ -216,7 +214,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
           leaf.writable === (this.graphStatus === 'ready')
         )
       },
-      paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
+      paneStartFact: (paneKey, binding) => this.paneStarts.startStatuses.get(paneKey, binding),
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
         try {

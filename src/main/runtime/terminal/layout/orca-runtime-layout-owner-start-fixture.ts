@@ -30,7 +30,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
     return this.getWorktreeTerminalProvisioningHost()
   }
   startStatusOf(paneKey: string) {
-    return this.paneStartStatuses.peek(paneKey)
+    return this.paneStarts.startStatuses.peek(paneKey)
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
@@ -40,7 +40,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
     return this.mainWritesSessionRows(worktreeId)
   }
   resumeOutcomeOf(paneKey: string) {
-    return this.paneResumeOutcomes.peek(paneKey)
+    return this.paneStarts.resumeOutcomes.peek(paneKey)
   }
   projectionHost() {
     return this.getMobileSessionProjectionHost()

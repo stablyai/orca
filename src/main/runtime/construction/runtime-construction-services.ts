@@ -56,6 +56,7 @@ import type { TerminalInputHolds } from '../terminal/wait/terminal-input-holds'
 import type { TuiIdleHookTurns } from '../terminal/wait/tui-idle-hook-turns'
 import type { LeafPtyAbsence } from '../terminal/input/leaf-pty-absence'
 import type { AgentPromptRequestCorrelation } from '../terminal/input/agent-prompt-request-correlation'
+import type { LaunchedAgentForegrounds } from '../terminal/wait/launched-agent-foregrounds'
 
 export abstract class RuntimeConstructionServices {
   protected abstract readonly getAgentStatusSnapshotForPaneFn:
@@ -144,7 +145,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   abstract getPtyOutputSequence(ptyId: string): number
-  protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
+  protected abstract readonly launchedAgentForegrounds: LaunchedAgentForegrounds
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
   protected abstract getLeafKey(tabId: string, leafId: string): string
   /** Sole reader of a PTY record's tab/pane copies. */

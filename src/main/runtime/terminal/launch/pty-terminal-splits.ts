@@ -1,21 +1,30 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { OrcaRuntimeWithSplitTerminal } from './terminal-split'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
-import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { randomUUID } from 'node:crypto'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
-import { ownerSurfacing } from './terminal-presentation'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admission'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
-import type { TerminalCreateOptions } from './terminal-create-options'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { ownerSurfacing } from './terminal-presentation'
+import type { TerminalCreateOptions } from './terminal-create-options'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { PtyPane } from '../surface/pty-pane-query'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalSplitSources } from './terminal-split-sources'
+import type { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
+import type { Worktree } from '#shared/worktree/types'
+import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
+
 // Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
 const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
@@ -35,19 +44,40 @@ export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageVie
   preAllocatedHandle?: string
 }
 
-export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeWithSplitTerminal {
-  protected async splitPtyBackedTerminal(
+export type PtyTerminalSplitsHost = {
+  getPtyController(): RuntimePtyController | null
+  getStore(): RuntimeStore | null
+  getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null
+  resolveLaunchScope: ResolveTerminalLaunchScope
+  createHandle(): string
+  paneOfPty(pty: RuntimePtyWorktreeRecord): PtyPane
+  watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
+}
+
+type PtyTerminalSplitsParts = TerminalStartParts & {
+  splitSources: TerminalSplitSources
+  pairedRendererTerminals: PairedRendererTerminals
+}
+
+/** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
+export class PtyTerminalSplits {
+  constructor(
+    private readonly host: PtyTerminalSplitsHost,
+    private readonly parts: PtyTerminalSplitsParts
+  ) {}
+
+  async split(
     pty: RuntimePtyWorktreeRecord,
     opts: TerminalSplitOptions = {},
     createdWorktree?: Worktree
   ): Promise<RuntimeTerminalSplit> {
-    if (!this.ptyController?.spawn) {
+    if (!this.host.getPtyController()?.spawn) {
       throw new Error('runtime_unavailable')
     }
     if (!pty.connected) {
       throw new Error('terminal_exited')
     }
-    const recorded = this.paneOfPty(pty)
+    const recorded = this.host.paneOfPty(pty)
     const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
     const parentTabId = recorded.tabId?.trim()
     if (!parentTabId || !parsedPaneKey) {
@@ -56,15 +86,15 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     const direction = opts.direction ?? 'horizontal'
     // A teammate's terminal splits in their own workspace; it runs in the Home, as its source does.
     const list = pty.worktreeId
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+    const workspace = await this.host.resolveLaunchScope(
       `id:${physicalWorkspaceOf(pty.worktreeId)}`,
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
-    await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
+    await this.parts.launches.checkFreshStart(workspace, workspace.path, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.terminalSplitSources.resolve(
+    const sourceAuthority = this.parts.splitSources.resolve(
       list,
       parentTabId,
       parsedPaneKey.leafId,
@@ -76,21 +106,14 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     const sourceIncarnationId =
       sourceAuthority.liveIncarnationId ?? sourceAuthority.persistedIncarnationId
     const leafId = randomUUID()
-    const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
+    const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
       // A window-owned split has no size of its own until the window lays it out.
-      ...this.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
+      ...this.parts.inputs.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
       cwd: workspace.path,
       command: opts.command,
       commandDelivery: 'provider',
-      env: this.buildTerminalWorkspaceEnv(
-        workspace,
-        // A split is a plain shell: it takes the host's account pointer, as every create does.
-        {
-          ...(workspace.connectionId ? {} : this.accounts.hostLaunchEnvFor(null)),
-          ...opts.env
-        }
-      ),
+      env: this.parts.inputs.splitEnv(workspace, opts.env),
       envToDelete: opts.envToDelete,
       connectionId: workspace.connectionId,
       worktreeId: list,
@@ -103,7 +126,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       ...teammateTerminalStart(list),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
-      ...this.paneStartStatusArgs({}),
+      ...this.parts.paneStarts.spawnArgs({}),
       ...(sourceAuthority.persisted
         ? {
             expectedSourceBinding: {
@@ -121,26 +144,25 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
           }
         : {})
     }
-    const controller = this.ptyController
-    const result = await spawnInAdmittedPane(this.store, controller, splitArgs)
-    this.registerPreAllocatedHandleForPty(result.id, preAllocatedHandle)
-    if (result.wslDistro) {
-      this.preparePtyExecutionContext(result.id, result.wslDistro)
+    const controller = this.host.getPtyController()
+    if (!controller?.spawn) {
+      throw new Error('runtime_unavailable')
     }
-    this.registerPty(result.id, list, workspace.connectionId)
-    const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
+    const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
+    this.parts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
+    const createdPty = this.parts.spawned.record(result.id)
     if (createdPty) {
-      recordPtySurface(this.terminalIdentity, createdPty)
+      recordPtySurface(this.parts.identity, createdPty)
       createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
-      this.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.pairedRendererTerminals.setOwned(
+      this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
+      this.parts.pairedRendererTerminals.setOwned(
         createdPty.ptyId,
-        this.pairedRendererTerminals.ptyIds.has(pty.ptyId)
+        this.parts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
       )
     }
 
@@ -150,7 +172,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       if (!windowShowsSource) {
         return
       }
-      await this.notifier?.revealTerminalSession?.(workspace.id, {
+      await this.host.getNotifier()?.revealTerminalSession?.(workspace.id, {
         ptyId: result.id,
         title: null,
         activate: opts.activate !== false,
@@ -166,7 +188,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.terminalSplitSources.resolve(
+        const current = this.parts.splitSources.resolve(
           list,
           parentTabId,
           parsedPaneKey.leafId,
@@ -189,7 +211,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.ptyBackedSessionTabs.publish(list, createdPty, {
+        this.parts.sessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,
@@ -198,11 +220,11 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         })
       }
     } catch (error) {
-      this.pairedRendererTerminals.setOwned(result.id, false)
+      this.parts.pairedRendererTerminals.setOwned(result.id, false)
       let stopped = false
       try {
         stopped =
-          (await this.ptyController.stopAndWait?.(result.id, {
+          (await this.host.getPtyController()?.stopAndWait?.(result.id, {
             deadlineMs: Date.now() + REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS
           })) ?? false
       } catch {
@@ -210,26 +232,21 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       }
       if (!stopped) {
         try {
-          this.ptyController.kill(result.id)
+          this.host.getPtyController()?.kill(result.id)
         } catch {
           // Best-effort cleanup; retirement below still runs and the original error still throws.
         }
       }
       try {
-        this.ptyController.retireRejectedPty?.(result.id, stopped, result.incarnationId)
+        this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
       } catch {
         // Best-effort cleanup; preserve the original split authority error.
       }
-      await withdrawRuntimePane(this.store, splitArgs)
+      await withdrawRuntimePane(this.host.getStore(), splitArgs)
       throw error
     }
     const committedSourceAuthority = sourceAuthority.persisted
-      ? this.terminalSplitSources.resolve(
-          workspace.id,
-          parentTabId,
-          parsedPaneKey.leafId,
-          pty.ptyId
-        )
+      ? this.parts.splitSources.resolve(workspace.id, parentTabId, parsedPaneKey.leafId, pty.ptyId)
       : null
     if (committedSourceAuthority?.persisted && !committedSourceAuthority.rendererRunsOtherPty) {
       // Reveal only projects an already durable main commit; failure cannot undo it, and lagging window graphs cannot gate it (STA-9417).
@@ -237,7 +254,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     }
 
     return {
-      handle: this.issuePtyHandle(createdPty ?? pty),
+      handle: this.parts.spawned.issueHandle(createdPty ?? pty),
       tabId: parentTabId,
       paneRuntimeId: -1,
       leafId

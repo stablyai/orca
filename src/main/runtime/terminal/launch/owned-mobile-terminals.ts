@@ -1,63 +1,66 @@
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
-import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
+import {
+  pruneExpiredEntries,
+  resolveOwnedMobileTerminalPaneIdentity,
+  insertOwnedTabAfterDesktopAnchor
+} from './mobile-terminal-owned-pane-identity'
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
+import { mintServePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { randomUUID } from 'node:crypto'
+import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
+import { copyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  buildMaterializedHeadlessParentLayout,
+  findTerminalParentLayout,
+  buildHeadlessMobileSessionTabGroups,
+  getHeadlessMobileSessionGroupId
+} from '../surface/mobile-session-layout-projection'
+import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
+import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create-options'
+import type {
+  OwnedMobileTerminalsHost,
+  OwnedMobileTerminalTabLists
+} from './owned-mobile-terminals-contract'
+import type { HeadlessTerminalActivation } from '../../session-tabs/layout/headless-terminal-activation'
+import type { SavedHeadlessTabs } from '../../session-tabs/layout/saved-headless-tabs'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
-import { randomUUID } from 'node:crypto'
-import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
-import {
-  insertOwnedTabAfterDesktopAnchor,
-  pruneExpiredEntries,
-  resolveOwnedMobileTerminalPaneIdentity
-} from './mobile-terminal-owned-pane-identity'
-import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { placeCreatedSessionTab } from '../../../../shared/workspace-layout/tab-groups/session-tab-placement'
-import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
-import {
-  buildHeadlessMobileSessionTabGroups,
-  buildMaterializedHeadlessParentLayout,
-  findTerminalParentLayout,
-  getHeadlessMobileSessionGroupId
-} from '../surface/mobile-session-layout-projection'
-import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
-import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
-export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
-  protected abstract createMobileSessionTabsDelivery(
-    ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
-  ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
+type DispatchRecipe = Pick<OwnedMobileTerminalCreateOptions, 'launchConfig' | 'launchAgent'> & {
+  connectionId: string | null
+  recordedAt: number
+}
 
-  protected abstract getPtyManualTitle(
-    ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
-  ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
+/** Starts a terminal main owns and puts it in a tab list, with or without a window. */
+export class OwnedMobileTerminals {
+  private readonly dispatchRecipes = new Map<string, DispatchRecipe>()
 
-  private readonly ownedMobileDispatchRecipes = new Map<
-    string,
-    Pick<OwnedMobileTerminalCreateOptions, 'launchConfig' | 'launchAgent'> & {
-      connectionId: string | null
-      recordedAt: number
-    }
-  >()
+  constructor(
+    private readonly host: OwnedMobileTerminalsHost,
+    private readonly tabLists: OwnedMobileTerminalTabLists,
+    private readonly activation: HeadlessTerminalActivation,
+    private readonly savedTabs: SavedHeadlessTabs
+  ) {}
 
   /** `worktreeId` is the tab list it joins; a teammate's (`person:`) runs in their agent's Home. */
-  protected async createRuntimeOwnedMobileSessionTerminal(
+  async create(
     worktreeId: string,
     activate: boolean,
     afterTabId?: string,
     opts: OwnedMobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
-    pruneExpiredEntries(this.ownedMobileDispatchRecipes, OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS)
+    pruneExpiredEntries(this.dispatchRecipes, OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS)
     const { home, holder } = holderOfTabList(worktreeId)
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${home}`, undefined, {
+    const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true
     })
-    const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
+    const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals
     // still call pty.spawn. A teammate's id names their own workspace on any host (a new session).
     const stableSessionId =
@@ -73,7 +76,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       mutation &&
       deriveRemoteRuntimeTerminalCreateHandle(mutation.clientIdentity, worktreeId, mutation.id)
     const create = (preAllocatedHandle?: string) =>
-      this.createTerminal(`id:${home}`, {
+      this.host.createTerminal(`id:${home}`, {
         focus: false,
         // A teammate's terminal is never revealed: no window shows their workspace.
         ...(holder ? { presentation: 'background' as const, holder } : {}),
@@ -83,14 +86,11 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...opts.manualStart,
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
-            if (
-              !this.ownedMobileDispatchRecipes.has(mutationHandle) &&
-              this.ownedMobileDispatchRecipes.size >= 4096
-            ) {
+            if (!this.dispatchRecipes.has(mutationHandle) && this.dispatchRecipes.size >= 4096) {
               throw new Error('runtime_unavailable')
             }
             // Retain original dispatch evidence across an ambiguous response; retry payloads cannot replace it.
-            this.ownedMobileDispatchRecipes.set(mutationHandle, {
+            this.dispatchRecipes.set(mutationHandle, {
               connectionId: workspace.connectionId ?? null,
               recordedAt: Date.now(),
               ...(launch.launchConfig
@@ -142,7 +142,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.reopensPane ? { reopensPane: true } : {})
       })
     const terminal = await (opts.createMutation
-      ? this.dedupeTerminalCreate(
+      ? this.host.dedupeCreate(
           opts.createMutation.clientIdentity,
           `id:${home}`,
           opts.createMutation.id,
@@ -154,7 +154,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     if (terminal.ptyId) {
       opts.onPtyCreated?.(terminal.ptyId, terminal)
     }
-    const livePty = this.getLivePtyForHandle(terminal.handle)
+    const livePty = this.host.getLivePty(terminal.handle)
     if (!livePty) {
       throw new Error('terminal_handle_stale')
     }
@@ -167,7 +167,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         throw new Error('terminal_create_identity_conflict')
       }
       const dispatchedRecipe =
-        mutationHandle === terminal.handle && this.ownedMobileDispatchRecipes.get(terminal.handle)
+        mutationHandle === terminal.handle && this.dispatchRecipes.get(terminal.handle)
       const recipe =
         dispatchedRecipe &&
         dispatchedRecipe.connectionId === (workspace.connectionId ?? null) &&
@@ -191,33 +191,25 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       }
       livePty.pty.runtimeSessionOwned = true
       if (mutationHandle) {
-        this.ownedMobileDispatchRecipes.delete(mutationHandle)
+        this.dispatchRecipes.delete(mutationHandle)
       }
     }
     if (opts.createMutation && opts.identity && terminal.ptyId) {
-      this.registerPty(terminal.ptyId, worktreeId, workspace.connectionId ?? null, {
+      this.host.registerPty(terminal.ptyId, worktreeId, workspace.connectionId ?? null, {
         tabId: opts.identity.tabId,
         leafId: opts.identity.leafId,
         terminalHandle: terminal.handle
       })
     }
     const { parentTabId, leafId } = resolveOwnedMobileTerminalPaneIdentity({
-      recorded: this.paneOfPty(livePty.pty),
+      recorded: this.host.paneOfPty(livePty.pty),
       terminal,
       worktreeId,
-      hasMainLayoutStore: Boolean(this.store?.applyLayoutCommand),
+      hasMainLayoutStore: this.tabLists.mainStoresLayout(),
       livePty: livePty.pty,
-      stopHost: {
-        owner: this,
-        ptysById: this.ptysById,
-        ptyController: this.ptyController,
-        getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
-        isPtyStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
-        markPtyStopRequested: (ptyId) => this.markPtyStopRequested(ptyId),
-        clearPtyStopRequest: (ptyId) => this.clearPtyStopRequest(ptyId)
-      }
+      stopHost: this.host.getOrphanStopHost()
     })
-    const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const existing = this.tabLists.getSnapshot(worktreeId)
     const existingSurface =
       existing?.tabs.find(
         (candidate): candidate is RuntimeMobileSessionTerminalTab =>
@@ -235,7 +227,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const customTitle =
       existingSurface?.customTitle !== undefined
         ? existingSurface.customTitle
-        : this.getPtyManualTitle(livePty.pty) || undefined
+        : this.host.getManualTitle(livePty.pty) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
@@ -281,7 +273,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       opts.afterDesktopTabId,
       existingSurface || afterTabId
         ? undefined
-        : this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]
+        : this.tabLists.getWorkspaceSession(worktreeId)?.tabGroups?.[worktreeId]
     )
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,
@@ -300,12 +292,11 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       tabs
     }
     // Store adds retirement proofs; emit that snapshot because version-deduping subscribers would miss proofs from a pre-store frame.
-    const stored = this.storeMobileSessionSnapshot(worktreeId, next)
-    if (activate && this.headlessTerminalActivation.appliesTo(stored, tab)) {
-      this.savedHeadlessTabs.setActiveTerminal(worktreeId, tab, stored)
+    const stored = this.tabLists.storeSnapshot(worktreeId, next)
+    if (activate && this.activation.appliesTo(stored, tab)) {
+      this.savedTabs.setActiveTerminal(worktreeId, tab, stored)
     }
-    const result = this.toMobileSessionTabsResult(stored)
-    this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
+    const result = this.tabLists.publish(stored)
     const created = result.tabs.find((candidate) => candidate.id === tab.id)
     if (!created || created.type !== 'terminal') {
       throw new Error('terminal_handle_stale')

@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithForegroundInspection } from './workspace-foreground-inspection'
+import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -44,7 +44,7 @@ import type {
   ManagedWorktreeActivationResult
 } from './managed-worktree-activation-contract'
 
-export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithForegroundInspection {
+export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithListManagedWorktrees {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,

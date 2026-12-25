@@ -30,6 +30,7 @@ import {
 import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import { WindowsAntigravityPromptFileTracker } from '../terminal/input/windows-antigravity-prompt-file-tracker'
+import { PaneStartFacts } from '../terminal/surface/pane-start-facts'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -165,6 +166,9 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
 
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
+  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
+  protected abstract markPaneLiveTitlesDirty(ref: string): void
+
   protected abstract editorOpenGroupFor(worktreeId: string): string | undefined
 
   protected readonly fileWatcherRemoval = createRuntimeFileWatcherRemoval(this.fileWatches)
@@ -176,6 +180,8 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  protected readonly paneStarts = new PaneStartFacts((ref) => this.markPaneLiveTitlesDirty(ref))
 
   // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
   protected readonly workspacesAwaitingAgentTab = new Set<string>()
