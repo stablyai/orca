@@ -16,20 +16,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botPersonPick,
   botPickedOther,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../../shared/bots/bot-chat-people'
+} from '../../../../../shared/bots/chats/bot-chat-people'
 import { BotAvatar } from '../avatars/BotAvatar'
 import {
   BotPersonPickItems,
   botPersonPickName,
   type BotPersonPickLabelled
 } from '../access/BotPersonPickItems'
-import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import { isBotItemFilterOn, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 
 /** A chat's name as a group's rows say it: Home Chat, else its title. */

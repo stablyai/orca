@@ -13,7 +13,7 @@ import type { ActiveAgentNotesSendResult } from '@/lib/agent-session/messaging/t
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
-import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { appendQuoteToChatDraft } from '../drafts/native-chat-selection-quote-draft'
 
