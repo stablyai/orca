@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -21,7 +22,17 @@ import { journalSubmission } from './bot-journal-submission.test-fixture'
 const journal = vi.hoisted(() => vi.fn())
 vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  requireStructuredHost: async () => ({ journalReads: () => ({ operationWindow: journal }) })
+  requireStructuredHost: async () => ({
+    journalReads: () => ({
+      operationWindow: journal,
+      acceptedSendOfRow: async (itemId: string) => {
+        const { snapshot }: ReturnType<typeof chat> = await journal()
+        return snapshot.submissions.find(
+          ({ clientMessageId }) => agentJournalSubmissionKey(clientMessageId) === itemId
+        )
+      }
+    })
+  })
 }))
 vi.mock('./bot-mail-chat', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -124,10 +135,10 @@ function room() {
   return { groups, group, post, restart }
 }
 
-const wake = (groups: BotGroupRuntime, read: ReturnType<typeof chat>) => {
+const wake = (groups: BotGroupRuntime, read: ReturnType<typeof chat>, turnId = '1') => {
   journal.mockReset()
   journal.mockResolvedValue(read)
-  return noteBotGroupMemberReply(groups.runtime, SCOUT, '1')
+  return noteBotGroupMemberReply(groups.runtime, SCOUT, turnId)
 }
 
 /** What the room shows, in order: each line's id, with the replies that stand on it. */
@@ -251,4 +262,112 @@ it('keeps the woken turn’s rows when its bot leaves the room', async () => {
   expect(rows.map(({ itemId }) => itemId)).toEqual(['turn-1', 'step-0'])
   await removeBotFromGroups(groups, 'bot-0')
   expect(await readBotGroupTurnRows(groups, 'room-1', LINE)).toEqual(rows)
+})
+
+/** `openers`' chat, whose last turn the member opened itself and ended with `reply`. */
+function wokenChat(openers: readonly (string | null)[], reply: string, originTurnItemId?: string) {
+  const { items, submissions } = botGroupTurnChain([...openers, null])
+  const last = items.at(-1)
+  if (last?.body.kind !== 'turn') {
+    throw new Error('the chain ends in a turn')
+  }
+  last.body = { ...last.body, outcome: 'success', originTurnItemId }
+  items.push({
+    itemId: 'reply',
+    sequence: items.length + 1,
+    revision: 1,
+    observedAt: 30,
+    turnScope: { kind: 'turn', turnItemId: last.itemId },
+    body: said(reply)
+  })
+  return { snapshot: { items, submissions } }
+}
+
+it('serves the request that started the work, not a later post, and its Stop holds', async () => {
+  const read = wokenChat(['original', 'B'], '@Bob announce it', 'turn-0')
+  const { groups, group, post } = room()
+  post('B')
+  const [scout, bob] = group.members
+  groups.store.put({ ...group, members: [{ ...scout, stoppedThroughSequence: 1 }, bob] })
+  await wake(groups, read, '2')
+  expect(shown(groups)).toEqual([['original'], ['B']])
+
+  groups.store.put(group)
+  await wake(groups, read, '2')
+  const line = `woken:${SCOUT}:turn-2`
+  expect(groups.store.message(line)?.rootRequestId).toBe('original')
+  expect(groups.store.message(`handoff:${line}:bot-1`)?.rootRequestId).toBe('original')
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+})
+
+it('posts nothing when the turn that started the work is gone', async () => {
+  const { groups } = room()
+  await wake(groups, wokenChat(['original'], 'Done', 'turn-cleared'), '1')
+  expect(shown(groups)).toEqual([['original']])
+})
+
+it('posts nothing for work that a prompt typed outside Orca started', async () => {
+  const { groups } = room()
+  const read = wokenChat(['original', null], 'Private X finished')
+  const typed = read.snapshot.items.find(({ itemId }) => itemId === 'turn-1')
+  if (typed?.body.kind === 'turn') {
+    typed.body = { ...typed.body, userItemId: 'claude:native:prompt' }
+  }
+  await wake(groups, read, '2')
+  expect(shown(groups)).toEqual([['original']])
+})
+
+it('reads further back than its first window for the request', async () => {
+  const { groups } = room()
+  const { snapshot } = wokenChat(['original', null, null], 'Done')
+  journal.mockReset()
+  journal.mockImplementation(async ({ itemIds }: { itemIds?: string[] }) => ({
+    snapshot: {
+      ...snapshot,
+      items: snapshot.items.slice(itemIds ? 0 : 2, itemIds ? 3 : undefined)
+    }
+  }))
+  await noteBotGroupMemberReply(groups.runtime, SCOUT, '3')
+  expect(groups.store.message(`woken:${SCOUT}:turn-3`)?.rootRequestId).toBe('original')
+})
+
+it.each(['mail', 'answer'] as const)(
+  'wakes a member once when the woken turn’s own %s already did, across a restart',
+  async (kind) => {
+    const { groups, restart } = room()
+    const read = wokenChat(['original'], 'I asked @Bob to review')
+    journal.mockReset()
+    journal.mockResolvedValue(read)
+    const scope = await groups.peerScope(SCOUT, 'bot-1', {
+      rootItemId: agentJournalSubmissionKey('original'),
+      turnItemId: 'turn-1'
+    })
+    if (kind === 'mail') {
+      groups.noteMailed(scope, 'bot-1')
+    } else {
+      groups.saveAnswer({ ...scope!, askerBotId: 'bot-1' }, 'Yes')
+    }
+    const restored = restart()
+    await wake(restored, read, '1')
+    expect(shown(restored)).toEqual([
+      ['original'],
+      [LINE],
+      [`reply:${LINE}`, 'I asked @Bob to review']
+    ])
+  }
+)
+
+it('hands off to a member that only an earlier turn mailed', async () => {
+  const { groups } = room()
+  const read = wokenChat(['original'], '@Bob please review')
+  journal.mockReset()
+  journal.mockResolvedValue(read)
+  const scope = await groups.peerScope(SCOUT, 'bot-1', {
+    rootItemId: agentJournalSubmissionKey('original'),
+    turnItemId: 'turn-0'
+  })
+  groups.noteMailed(scope, 'bot-1')
+  await wake(groups, read, '1')
+  expect(shown(groups).map(([id]) => id)).toContain(`handoff:${LINE}:bot-1`)
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })

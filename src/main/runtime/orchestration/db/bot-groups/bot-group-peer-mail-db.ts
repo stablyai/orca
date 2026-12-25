@@ -36,6 +36,21 @@ export class BotGroupMailStore {
     return row ? String(row.operation_id) : null
   }
 
+  noteBotGroupWokenMail(operationId: string, groupId: string, botId: string): void {
+    this.db
+      .prepare(
+        'INSERT OR IGNORE INTO bot_group_woken_mail(operation_id, bot_id, group_id) VALUES (?, ?, ?)'
+      )
+      .run(operationId, botId, groupId)
+  }
+
+  listBotGroupWokenMail(operationId: string): string[] {
+    return this.db
+      .prepare('SELECT bot_id FROM bot_group_woken_mail WHERE operation_id = ?')
+      .all(operationId)
+      .map((row) => String(row.bot_id))
+  }
+
   listBotGroupRemoteAnswerMessages(
     address: string,
     environmentId: string,

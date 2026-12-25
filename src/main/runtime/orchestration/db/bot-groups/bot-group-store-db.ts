@@ -91,6 +91,9 @@ function ensureBotGroupTables(db: Database.Database): boolean {
     CREATE INDEX IF NOT EXISTS bot_group_worker_operation ON bot_group_worker_operations(operation_id);
     CREATE TABLE IF NOT EXISTS bot_group_peer_mail_operations (message_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_peer_mail_operation ON bot_group_peer_mail_operations(operation_id);
+    CREATE TABLE IF NOT EXISTS bot_group_woken_mail (
+      operation_id TEXT NOT NULL, bot_id TEXT NOT NULL, group_id TEXT NOT NULL,
+      PRIMARY KEY (operation_id, bot_id));
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
@@ -213,6 +216,7 @@ export class BotGroupRecordStore {
         `DELETE FROM bot_group_operations WHERE message_id IN (${ofGroup})`,
         `DELETE FROM bot_group_remote_asks WHERE message_id IN (${ofGroup})`,
         'DELETE FROM bot_group_pending WHERE group_id = ?',
+        'DELETE FROM bot_group_woken_mail WHERE group_id = ?',
         'DELETE FROM bot_group_messages WHERE group_id = ?',
         'DELETE FROM bot_group_sidebar WHERE group_id = ?',
         'DELETE FROM bot_groups WHERE id = ?'

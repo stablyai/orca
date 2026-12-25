@@ -272,10 +272,7 @@ async function settleReply(
       settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
-    if (!source || !currentTurn) {
-      return
-    }
-    if (!endsHere) {
+    if (!source || !currentTurn || !endsHere) {
       return
     }
     if (place && wakeOperation) {

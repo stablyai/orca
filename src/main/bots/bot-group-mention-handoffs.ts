@@ -12,6 +12,7 @@ import { blankMarkdown } from '../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import type { GroupTurnOperation } from './bot-group-turn-operation'
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
 type GroupMemberReply = { full: string; text: string }
@@ -131,11 +132,16 @@ export async function handOffGroupMentions(
 /** Records that a member's turn sent a peer request to `botId`; a send from no room turn has none. */
 export function noteGroupTurnMailed(
   groups: BotGroupRuntime,
-  operationId: string | undefined,
+  sent: GroupTurnOperation | null | undefined,
   botId: string
 ): void {
-  const message = operationId ? groups.store.operationMessage(operationId) : null
-  if (!message) {
+  const message = sent ? groups.store.operationMessage(sent.operationId) : null
+  if (!sent || !message) {
+    return
+  }
+  const { operationId, wokenOperationId } = sent
+  if (wokenOperationId) {
+    groups.store.noteWokenMail(wokenOperationId, message.groupId, botId)
     return
   }
   groups.store.update({
