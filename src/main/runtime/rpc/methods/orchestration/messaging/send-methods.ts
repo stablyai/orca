@@ -25,10 +25,7 @@ import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-tu
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
-import {
-  resolveDeliverableLocalDispatch,
-  resolveLocalDispatchSendTarget
-} from './send-dispatch-target'
+import { completeLocalDispatchSend } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
@@ -206,22 +203,27 @@ export const ORCHESTRATION_SEND_METHODS = [
           }
           const alreadyOnItem =
             forItem !== undefined && (await workingWorkerIsOnItem({ ...targetArgs, forItem }))
-          const target = resolveLocalDispatchSendTarget({ ...targetArgs, alreadyOnItem })
-          const resolved = target instanceof Promise ? await target : target
-          if (resolved.kind === 'started') {
-            return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
+          // Why: --item awaits can outlive a live creator; omitted reports then belong on the Run.
+          to = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
+          if (implicitRecipient && reporting && to === `run:${reporting.run_id}`) {
+            addressedDispatchId = undefined
+            messageRunId = reporting.run_id
+          } else {
+            const deliveredOrPromise = completeLocalDispatchSend({
+              ...targetArgs,
+              alreadyOnItem,
+              sender
+            })
+            const delivered =
+              deliveredOrPromise instanceof Promise ? await deliveredOrPromise : deliveredOrPromise
+            if (delivered.kind === 'started') {
+              return withUnavailableSendInterrupt(delivered.receipt, params.interrupt)
+            }
+            addressedDispatchId = delivered.dispatchId
+            to = delivered.to
+            messageRunId = delivered.runId ?? messageRunId
+            sendWarnings.push(...delivered.warnings)
           }
-          const deliverable = resolveDeliverableLocalDispatch(
-            runtime,
-            db,
-            resolved.dispatchId,
-            sender,
-            params.run
-          )
-          addressedDispatchId = resolved.dispatchId
-          to = deliverable.to
-          messageRunId = deliverable.runId ?? messageRunId
-          sendWarnings.push(...deliverable.warnings)
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))

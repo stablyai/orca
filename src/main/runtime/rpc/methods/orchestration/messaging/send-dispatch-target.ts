@@ -57,6 +57,58 @@ export function resolveLocalDispatchSendTarget(args: {
   return { kind: 'deliver', dispatchId: plan?.dispatchId ?? addressedDispatchId }
 }
 
+type LocalDispatchDelivery =
+  | { kind: 'started'; receipt: Record<string, unknown> }
+  | {
+      kind: 'deliver'
+      dispatchId: string
+      to: string
+      runId?: string
+      warnings: SendRecipientWarning[]
+    }
+
+function deliverResolvedLocalDispatch(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  resolved: ResolvedDispatchSendTarget,
+  sender: OrchestrationPartyIdentity,
+  explicitRunId?: string
+): LocalDispatchDelivery {
+  if (resolved.kind === 'started') {
+    return resolved
+  }
+  const deliverable = resolveDeliverableLocalDispatch(
+    runtime,
+    db,
+    resolved.dispatchId,
+    sender,
+    explicitRunId
+  )
+  return { kind: 'deliver', dispatchId: resolved.dispatchId, ...deliverable }
+}
+
+/** Starts a finished worker follow-up or validates the live Dispatch mailbox after `--item` checks. */
+export function completeLocalDispatchSend(args: {
+  ctx: FollowUpContext
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  addressedDispatchId: string
+  from: string
+  params: { subject: string; body?: string; forQuestion?: string; run?: string }
+  forItem: string | undefined
+  alreadyOnItem: boolean
+  planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
+  sender: OrchestrationPartyIdentity
+}): LocalDispatchDelivery | Promise<LocalDispatchDelivery> {
+  const target = resolveLocalDispatchSendTarget(args)
+  if (target instanceof Promise) {
+    return target.then((resolved) =>
+      deliverResolvedLocalDispatch(args.runtime, args.db, resolved, args.sender, args.params.run)
+    )
+  }
+  return deliverResolvedLocalDispatch(args.runtime, args.db, target, args.sender, args.params.run)
+}
+
 /** Validates an active local Dispatch mailbox and resolves any nested-coordinator Run redirect. */
 export function resolveDeliverableLocalDispatch(
   runtime: OrcaRuntimeService,

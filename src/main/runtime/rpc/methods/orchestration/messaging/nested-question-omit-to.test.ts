@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -26,6 +27,7 @@ import {
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
 import type * as BotChatAddress from './bot-chat-address'
+import { memoryBotItemsRemote } from './bot-recipient.test-fixture'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
@@ -71,11 +73,13 @@ describe('orchestration.send omitting --to from a nested worker', () => {
   let h: SessionCallerHarness
   let sendDispatcher: RpcDispatcher
   let runId: string
+  let itemsStore: BotItemsStore | undefined
 
   function setupRunningWorker(
     sessionId: OrcaSessionId,
     creatorSessionId: OrcaSessionId,
-    requiredCreatorDispatchId?: string
+    requiredCreatorDispatchId?: string,
+    originRef?: string
   ): { dispatchId: string; handle: string; taskId: string } {
     const handle = mintStructuredWorkerHandle()
     h.records.set(sessionId, sessionRecord(sessionId))
@@ -86,7 +90,8 @@ describe('orchestration.send omitting --to from a nested worker', () => {
       maxDepth: 3,
       startOptions: { agent: 'claude' },
       runtimeEpoch: h.runtime.getRuntimeId(),
-      ...(requiredCreatorDispatchId ? { requiredCreatorDispatchId } : {})
+      ...(requiredCreatorDispatchId ? { requiredCreatorDispatchId } : {}),
+      ...(originRef ? { originRef } : {})
     })
     h.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
@@ -170,6 +175,8 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     routeGate.wait = null
     routeGate.release = null
     routeGate.started = false
+    itemsStore?.dispose()
+    itemsStore = undefined
     h.close()
     vi.restoreAllMocks()
   })
@@ -372,6 +379,71 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
     ).toContain('Need clarification')
+  })
+
+  it('does not reject a nested omitted question when the parent settles during the --item check', async () => {
+    itemsStore = BotItemsStore.open(':memory:')
+    const { uid } = itemsStore.add(
+      {
+        ownerBotId: 'bot_target',
+        chatId: SESSION_X,
+        source: { kind: 'home', title: null },
+        title: 'Nested item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'bot_target', chatId: SESSION_X }
+    )
+    const itemNumber = itemsStore.get(uid)!.number
+    const remote = memoryBotItemsRemote(itemsStore)
+    vi.spyOn(h.runtime.botItems, 'existingStore').mockResolvedValue(remote)
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X, undefined, `bot-item:${uid}`)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const baseItemsLinking = remote.itemsLinking
+    let settled = false
+    remote.itemsLinking = async (kind, refs, limit) => {
+      const linked = await baseItemsLinking(kind, refs, limit)
+      if (!settled) {
+        settled = true
+        resultOf(
+          await reportDone({
+            handle: parent.handle,
+            sessionId: SESSION_Y,
+            taskId: parent.taskId,
+            dispatchId: parent.dispatchId
+          })
+        )
+      }
+      return linked
+    }
+
+    const receipt = resultOf(
+      await sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: child.handle,
+            type: 'question',
+            subject: 'Need item clarification',
+            body: 'Need the coordinator to act.',
+            item: String(itemNumber)
+          },
+          { sessionId: SESSION_CHILD }
+        )
+      )
+    )
+
+    expect(settled).toBe(true)
+    expect(h.db.dispatches.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).toContain('Need item clarification')
+    expect(
+      h.db.inbox
+        .getUnreadMessages(`dispatch:${parent.dispatchId}`)
+        .map((message) => message.subject)
+    ).not.toContain('Need item clarification')
   })
 
   it('does not reject a finished nested omitted question when the parent settles during send', async () => {
