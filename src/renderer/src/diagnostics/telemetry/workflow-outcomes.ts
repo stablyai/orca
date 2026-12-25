@@ -80,10 +80,26 @@ const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   'confirmed'
 const DQ_PATH_RE =
   /(^|[\s,(:=])"(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)[^"\r\n]*(?:"|(?=\r|\n|$))/gi
-const SQ_PATH_RE =
-  /(^|[\s,(:=])'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)(?:[^'\r\n]|'(?![:;,)\r\n]|$))*(?:'|(?=\r|\n|$))/gi
-export const stripQuotedErrorPaths = (s: string) =>
-  s.replace(DQ_PATH_RE, '$1').replace(SQ_PATH_RE, '$1')
+const SQ_OPEN_RE = /(^|[\s,(:=])'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)/gi
+const [EOL_RE, SQ_END, SQ_BRK] = [/[\r\n]/g, ' \t:;,.)!?]}"', ' \t,(:=']
+export function stripQuotedErrorPaths(raw: string): string {
+  const s = raw.replace(DQ_PATH_RE, '$1')
+  let [out, pos, eol, colon, n] = ['', 0, -1, (SQ_OPEN_RE.lastIndex = 0), 0]
+  for (let m: RegExpExecArray | null; (m = SQ_OPEN_RE.exec(s));) {
+    const from = SQ_OPEN_RE.lastIndex
+    eol = from > eol ? ((EOL_RE.lastIndex = from), EOL_RE.exec(s)?.index ?? s.length) : eol
+    colon = colon >= 0 && colon < from ? s.indexOf(': ', from) : colon
+    const lim = colon >= 0 && colon < eol ? colon : eol
+    let prev = from
+    let end = -1
+    while ((n = s.indexOf("'", prev)) >= 0 && n < lim && !(n > prev && SQ_BRK.includes(s[n - 1]))) {
+      end = (prev = n + 1) === eol || SQ_END.includes(s[prev]) ? n : end
+    }
+    out += s.slice(pos, m.index + m[1].length)
+    pos = SQ_OPEN_RE.lastIndex = end >= 0 ? end + 1 : lim
+  }
+  return pos ? out + s.slice(pos) : s
+}
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
   const [c, msg] = [(code || rep.code || '').toLowerCase(), stripQuotedErrorPaths(raw)]
@@ -129,29 +145,26 @@ export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown
   if (blocked) {
     return { result: 'blocked' as const, reason: blocked }
   }
-  const sub = st === 'push' && gitErr.classifySubmodulePushFailure(raw) !== null
-  const auth = raw.includes(gitErr.GIT_AUTHENTICATION_FAILED_MESSAGE) || AUTH_RE.test(raw)
-  const verify = err instanceof re.SyncRequiresReviewError || VERIFY_RE.test(raw)
   const reason: GitFail =
-    (sub && 'submodule_push') ||
-    (verify && 'member_verification') ||
-    (auth && 'authentication') ||
+    (st === 'push' && gitErr.classifySubmodulePushFailure(raw) !== null && 'submodule_push') ||
+    ((err instanceof re.SyncRequiresReviewError || VERIFY_RE.test(raw)) && 'member_verification') ||
+    ((raw.includes(gitErr.GIT_AUTHENTICATION_FAILED_MESSAGE) || AUTH_RE.test(raw)) &&
+      'authentication') ||
     (tr === 'offline' ? 'network' : tr) ||
     failSt
   return { result: 'failed' as const, reason }
 }
 type GitArgs = ['success', boolean?] | ['blocked', Extract<GitP, { result: 'blocked' }>['reason']]
 export function recordGitRemote(t: Tel, op: GitOp, stage: GitSt, ...a: GitArgs) {
-  if (!claim(t, 'git_remote_outcome', op, a[0])) {
-    return
+  if (claim(t, 'git_remote_outcome', op, a[0])) {
+    const p: GitP =
+      a[0] === 'blocked'
+        ? { operation: op, stage, result: 'blocked', reason: a[1] }
+        : a[1] === true && (op === 'sync' || op === 'pull' || op === 'fast_forward')
+          ? { operation: op, stage, result: 'success_with_stash_conflict' }
+          : { operation: op, stage, result: 'success' }
+    track('git_remote_outcome', p)
   }
-  const p: GitP =
-    a[0] === 'blocked'
-      ? { operation: op, stage, result: 'blocked', reason: a[1] }
-      : a[1] === true && (op === 'sync' || op === 'pull' || op === 'fast_forward')
-        ? { operation: op, stage, result: 'success_with_stash_conflict' }
-        : { operation: op, stage, result: 'success' }
-  track('git_remote_outcome', p)
 }
 export function recordGitRemoteError(t: Tel, op: GitOp, stage: GitSt, err: unknown) {
   try {
@@ -175,19 +188,16 @@ export async function runGitRemoteOutcome(
     throw err
   }
 }
-const emitDel = (t: Tel, p: DelP) => {
+const emitDel = (t: Tel, p: DelP): void => {
   const c = p.result === 'blocked' ? 'blocked' : p.result === 'failed' ? 'failed' : 'success'
-  if (claim(t, 'workspace_delete_outcome', p.mode, c)) {
-    track('workspace_delete_outcome', p)
-  }
+  void (claim(t, 'workspace_delete_outcome', p.mode, c) && track('workspace_delete_outcome', p))
 }
 export function resolveArchiveDisposition(r: RmRes, w: boolean, out?: Out) {
-  const skip =
-    r?.archiveHookSkipped !== undefined || w || r?.warning?.includes('archive hook skipped')
   const v: DelP['archive'] =
     (r?.archiveHookOverride && 'waived') ||
     (r?.archiveHookRan === true && 'ran') ||
-    (skip && 'skipped') ||
+    ((r?.archiveHookSkipped !== undefined || w || r?.warning?.includes('archive hook skipped')) &&
+      'skipped') ||
     'none_reported'
   return out ? (out.archive = v) : v
 }
@@ -218,38 +228,35 @@ export function recordDeleteResult(t: Tel, o: DelOpts, p: DelOpts, out?: Out, re
 }
 export function recordDeleteCatch(t: Tel, o: DelOpts, p: DelOpts, c: DelCtx) {
   const mode = delMode(o, p)
-  if (!hasStop(t, 'workspace_delete_outcome', mode)) {
-    return
-  }
-  const { err, error, v, out } = c
-  if (v.canWaiveArchiveHook) {
-    return emitDel(t, { mode, archive: 'failed', result: 'blocked', reason: 'archive_failed' })
-  }
-  const isId = err instanceof rm.CheckoutIdentityRefusal
-  const unconf =
-    (isId && error.includes('cannot confirm the checkout')) || UNCONFIRMED_RE.test(error)
-  const blocked: Extract<DelP, { result: 'blocked' }>['reason'] | null =
-    (err instanceof rm.PairedServerUpdateRequiredRemovalError && 'host_update_required') ||
-    (isId && (unconf ? 'checkout_unconfirmed' : 'checkout_replaced')) ||
-    (v.locked && 'locked') ||
-    (error.includes(rm.SUBMODULE_REMOVAL_REFUSAL) && 'submodule_guard') ||
-    v.forceDeleteReason ||
-    (error.includes(rm.UNSAVED_DRAFTS_REMOVAL_REFUSAL) && 'unsaved_drafts') ||
-    (unconf && 'checkout_unconfirmed') ||
-    (REPLACED_RE.test(error) && 'checkout_replaced') ||
-    null
-  const failReason =
-    (out.hostSelection && 'host_selection') ||
-    (c.wslOff && 'offline') ||
-    (out.phase === 'removal_dispatch' && out.replyLost && 'reply_lost') ||
-    classifyTransportError(err, error) ||
-    out.phase
-  emitDel(
-    t,
-    blocked
+  if (hasStop(t, 'workspace_delete_outcome', mode)) {
+    const { err, error, v, out } = c
+    if (v.canWaiveArchiveHook) {
+      return emitDel(t, { mode, archive: 'failed', result: 'blocked', reason: 'archive_failed' })
+    }
+    const isId = err instanceof rm.CheckoutIdentityRefusal
+    const unconf =
+      (isId && error.includes('cannot confirm the checkout')) || UNCONFIRMED_RE.test(error)
+    const blocked: Extract<DelP, { result: 'blocked' }>['reason'] | null =
+      (err instanceof rm.PairedServerUpdateRequiredRemovalError && 'host_update_required') ||
+      (isId && (unconf ? 'checkout_unconfirmed' : 'checkout_replaced')) ||
+      (v.locked && 'locked') ||
+      (error.includes(rm.SUBMODULE_REMOVAL_REFUSAL) && 'submodule_guard') ||
+      v.forceDeleteReason ||
+      (error.includes(rm.UNSAVED_DRAFTS_REMOVAL_REFUSAL) && 'unsaved_drafts') ||
+      (unconf && 'checkout_unconfirmed') ||
+      (REPLACED_RE.test(error) && 'checkout_replaced') ||
+      null
+    const reason =
+      (out.hostSelection && 'host_selection') ||
+      (c.wslOff && 'offline') ||
+      (out.phase === 'removal_dispatch' && out.replyLost && 'reply_lost') ||
+      classifyTransportError(err, error) ||
+      out.phase
+    const payload: DelP = blocked
       ? { mode, archive: out.archive, result: 'blocked', reason: blocked }
-      : { mode, archive: out.archive, result: 'failed', reason: failReason }
-  )
+      : { mode, archive: out.archive, result: 'failed', reason }
+    emitDel(t, payload)
+  }
 }
 type RefreshArgs =
   | ['content' | 'diff' | 'watch_install', 'success']
@@ -260,12 +267,10 @@ type RefreshArgs =
   | ['content', 'failed', 'read_failed']
   | ['diff', 'failed', 'diff_failed']
 export function recordEditorRefresh(t: Tel, ...a: RefreshArgs) {
-  const cls = a[1] === 'failed' ? 'failed' : 'success'
-  if (!claim(t, 'editor_external_refresh_outcome', a[0], cls)) {
-    return
+  if (claim(t, 'editor_external_refresh_outcome', a[0], a[1] === 'failed' ? 'failed' : 'success')) {
+    const p = { operation: a[0], result: a[1], ...(a[1] === 'failed' ? { reason: a[2] } : {}) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RefreshArgs matches schema variants.
+    track('editor_external_refresh_outcome', p as EdP)
   }
-  const p = { operation: a[0], result: a[1], ...(a[1] === 'failed' ? { reason: a[2] } : {}) }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RefreshArgs matches schema variants.
-  track('editor_external_refresh_outcome', p as EdP)
 }
 export const __resetWorkflowOutcomeTelemetryForTests = () => emitted.clear()

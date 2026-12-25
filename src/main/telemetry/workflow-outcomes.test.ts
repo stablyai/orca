@@ -118,7 +118,11 @@ const QUOTED_SIGNAL_CASES: [string, string, string][] = [
   ["remote: 'connection refused'", 'network', 'offline'],
   ['server said "HTTP 403"', 'permission', 'permission'],
   ["can't open '/repo/foo': ETIMEDOUT", 'timeout', 'timeout'],
-  ["doesn't work: connection refused", 'network', 'offline']
+  ["doesn't work: connection refused", 'network', 'offline'],
+  ["read '/repo/foo' failed: ETIMEDOUT", 'timeout', 'timeout'],
+  ['read \'/repo/foo\' failed: "ETIMEDOUT"', 'timeout', 'timeout'],
+  ["open '/repo/foo' failed: 'connection refused'", 'network', 'offline'],
+  ["EIO: open '/repo/timeout.txt: ETIMEDOUT", 'timeout', 'timeout']
 ]
 
 describe('workflow outcome schemas, slots, and sampling', () => {
