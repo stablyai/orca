@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
 import type { AgentChildWorkWorkflowAgentState } from '../child-work/agent-status-child-work-workflow'
-import { workflowRunFailureCount, workflowRunView } from './workflow-run-view'
+import { workflowRunFailureCount, workflowRunReason, workflowRunView } from './workflow-run-view'
 
 function view(
   ending: Pick<AgentChildWorkView, 'membership' | 'state' | 'outcome'>,
@@ -183,4 +183,27 @@ it('counts a run failure unless the user stopped it', () => {
   expect(count(live, ['failed', 'failed', 'running'])).toBe(2)
   expect(count({ ...ended, outcome: 'failed' }, ['done', 'queued'])).toBe(1)
   expect(count({ ...ended, outcome: 'cancelled' }, ['failed', 'failed'])).toBe(0)
+})
+
+it('reads what a stop ended as stopped, and a failure before it as failed', () => {
+  const stopped = view({ ...ended, outcome: 'cancelled' }, ['done', 'failed', 'failed'])
+  stopped.workflow!.agents[1].error = 'The example host refused the connection.'
+  stopped.workflow!.agents[2].error = 'Stopped because the workflow was stopped'
+  const run = workflowRunView(stopped)!
+  expect([run.state, run.done, run.failed, run.phases[0].failed]).toEqual(['stopped', 1, 1, 1])
+  expect(run.phases[0].agents.map(({ state, error }) => [state, error])).toEqual([
+    ['failed', 'The example host refused the connection.'],
+    ['stopped', undefined],
+    ['done', undefined]
+  ])
+})
+
+it('keeps only the message of a failed script', () => {
+  expect(
+    workflowRunReason(
+      'Dynamic workflow "Broken links" failed: Error: The sample index is missing at <anonymous> (workflow.js:11:7) at <anonymous> (evalmachine.<anonymous>:1:42)'
+    )
+  ).toBe('The sample index is missing')
+  expect(workflowRunReason('Look at step 2 (see notes)')).toBe('Look at step 2 (see notes)')
+  expect(workflowRunReason('Error: ')).toBe('Error: ')
 })
