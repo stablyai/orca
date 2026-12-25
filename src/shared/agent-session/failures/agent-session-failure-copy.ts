@@ -161,7 +161,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   attachmentTotalTooLarge:
     'The images on this message are too large together, so the message was not sent.',
   attachmentTotalMoreThan:
-    'The images on this message add up to more than {{size}} MB, so the message was not sent.',
+    'The attachments on this message add up to more than {{size}} MB, so the message was not sent.',
   attachmentUnsupportedType:
     '{{agent}} accepts only PNG, JPEG, GIF, and WebP images, so this message was not sent.',
   attachmentNotAFile: "An image on this message isn't a file, so the message was not sent.",

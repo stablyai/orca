@@ -1,5 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
+import { withDraftAudio, restoreDraftAttachments } from './native-chat-audio-references'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import * as launches from './native-chat-launch-draft-checkpoint'
 import { savedForm } from './native-chat-composer-draft-saved-form'
@@ -92,7 +93,7 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
 function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
-  const draft = record ? savedForm(record) : null
+  const draft = record ? savedForm(withDraftAudio(scopeKey, record)) : null
   const replay = paneEdits.replayedPaneEdits.get(scopeKey)
   const at = draft?.savedAt ?? (replay?.cleared ? replay.at : nextSavedAt())
   const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
@@ -194,10 +195,8 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
   const merge = (stored: unknown) => {
     const base = parseStoredNativeChatComposerDraft(stored)
-    return savedForm({
-      ...append({ text: '', images: [], savedAt: 0, owner, ...base }),
-      savedAt: nextSavedAt()
-    })
+    const next = append({ text: '', images: [], savedAt: 0, owner, ...base })
+    return savedForm(withDraftAudio(scopeKey, { ...next, savedAt: nextSavedAt() }))
   }
   const written = nativeChatComposerDraftStorage()
     .update(scopeKey, merge, [], launchReceipt ? [launchReceipt] : [])
@@ -271,6 +270,7 @@ function adoptForeignChange(message: unknown): void {
       }
       const draft = parseStoredNativeChatComposerDraft(value)
       const before = records.get(scopeKey)
+      restoreDraftAttachments(scopeKey, draft)
       reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
       installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
