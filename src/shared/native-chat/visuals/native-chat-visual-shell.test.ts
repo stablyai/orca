@@ -3,8 +3,11 @@ import { createNativeChatVisualShownPages } from './native-chat-visual-shown-pag
 import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
+  NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
+  NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH,
   buildNativeChatVisualDocument,
-  nativeChatVisualIsolatedCsp
+  nativeChatVisualIsolatedCsp,
+  readNativeChatVisualFrameMessage
 } from './native-chat-visual-shell'
 
 const THEME = { colorScheme: 'dark' as const, tokens: {} }
@@ -148,5 +151,80 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       allowExternalOrigins: !cdnOnly.hasLocalImages
     })
     expect(extractCsp(cdnDoc)).toBe(NATIVE_CHAT_VISUAL_CSP)
+  })
+})
+
+describe('native chat visual draft-prompt frame messages', () => {
+  it('accepts a bounded prompt on the matching channel and normalizes line endings', () => {
+    expect(
+      readNativeChatVisualFrameMessage(
+        {
+          channel: 'chan-1',
+          type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
+          prompt: '  Deploy staging\r\nRun smoke tests\r  '
+        },
+        'chan-1'
+      )
+    ).toEqual({
+      kind: 'draft-prompt',
+      prompt: 'Deploy staging\nRun smoke tests'
+    })
+  })
+
+  it('rejects wrong channels, non-strings, blank prompts, and oversized payloads', () => {
+    expect(
+      readNativeChatVisualFrameMessage(
+        { channel: 'other', type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE, prompt: 'Run tests' },
+        'chan-1'
+      )
+    ).toBeNull()
+    expect(
+      readNativeChatVisualFrameMessage(
+        { channel: 'chan-1', type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE, prompt: 123 },
+        'chan-1'
+      )
+    ).toBeNull()
+    expect(
+      readNativeChatVisualFrameMessage(
+        { channel: 'chan-1', type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE, prompt: '  \r\n\t ' },
+        'chan-1'
+      )
+    ).toBeNull()
+    expect(
+      readNativeChatVisualFrameMessage(
+        {
+          channel: 'chan-1',
+          type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
+          prompt: 'a'.repeat(NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH + 1)
+        },
+        'chan-1'
+      )
+    ).toBeNull()
+    expect(
+      readNativeChatVisualFrameMessage(
+        {
+          channel: 'chan-1',
+          type: NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
+          prompt: `${' '.repeat(NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH * 2)}ok`
+        },
+        'chan-1'
+      )
+    ).toBeNull()
+  })
+
+  it('embeds the trusted data-orca-prompt click bridge before visual markup', () => {
+    const visualHtml = '<button data-orca-prompt="Deploy">Deploy</button>'
+    const doc = buildNativeChatVisualDocument({
+      html: visualHtml,
+      channel: 'chan-1',
+      theme: THEME,
+      allowExternalOrigins: true
+    })
+    const bridgeIdx = doc.indexOf('orca-visual-draft-prompt')
+    expect(bridgeIdx).toBeGreaterThan(-1)
+    expect(bridgeIdx).toBeLessThan(doc.indexOf(visualHtml))
+    const scriptMatch = doc.match(/<script(?: nonce="[^"]+")?>([\s\S]*?)<\/script>/)
+    expect(scriptMatch).not.toBeNull()
+    expect(() => new Function(scriptMatch![1])).not.toThrow()
   })
 })

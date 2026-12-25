@@ -36,6 +36,12 @@ clearer.
 - `<audio>` and `<video>` elements can't load media here, even from `data:` URLs. To share a
   recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
   if the user wants it in the project) and give its path in your reply instead.
+- To let the user populate the current chat's composer draft from a control inside the visual, put
+  `data-orca-prompt="..."` on a button or clickable element (your script may update
+  `dataset.orcaPrompt` as the user adjusts sliders, checkboxes, or tabs). Clicking it appends that
+  text into the chat's editable draft and focuses the composer without auto-sending (`data-orca-prompt`
+  takes precedence over links, so keep external `a[href]` links outside prompt elements). Keep the
+  visible label honest about the prompt it drafts and stay under 4,096 characters.
 - Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
 - The page is as wide as your reply, and its left edge lines up with your text. Don't add side
   padding, a max-width or centering to `html`, `body` or the outermost element, and don't wrap the

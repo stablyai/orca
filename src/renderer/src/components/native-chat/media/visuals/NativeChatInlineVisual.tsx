@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
@@ -24,6 +24,8 @@ import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './Nat
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
+import { nativeChatPrimaryComposer } from '../../composer/focus/native-chat-composer-destination'
 import {
   peekCachedNativeChatVisual,
   readNativeChatVisualFile
@@ -109,7 +111,17 @@ export function NativeChatInlineVisual({
   // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
   const [shareOpen, setShareOpen] = useState(false)
   const isVisible = useNativeChatPaneVisible()
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
+  const handleDraftPrompt = useCallback((prompt: string) => {
+    const root = boxRef.current?.closest<HTMLElement>('[data-native-chat-root]') ?? null
+    const composer = nativeChatPrimaryComposer(root)
+    if (!composer?.handle.acceptsText()) {
+      return
+    }
+    composer.handle.appendText(prompt, { glow: true })
+    composer.handle.focus({ caretAtEnd: true })
+  }, [])
   const state = useNativeChatVisualDocument(
     { target: owner.target, sessionId: owner.sessionId, file },
     near && isVisible
@@ -180,6 +192,7 @@ export function NativeChatInlineVisual({
               themeScope={boxRef}
               onRetired={() => setRetired(true)}
               onReaderGesture={forwardGesture ?? undefined}
+              onDraftPrompt={inSubagentSheet ? undefined : handleDraftPrompt}
             />
           </div>
         </>
