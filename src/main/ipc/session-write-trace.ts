@@ -26,6 +26,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { probeFiles, startProbeLog } from '../start-probe-log'
 
 export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
 
@@ -124,16 +125,26 @@ export function registerSessionReadAndFlushHandlers(
         readonly deferHydrationConfirm?: boolean
       } | null
     ) => {
+      if (hostId?.startsWith('probe:')) {
+        startProbeLog('window', JSON.parse(hostId.slice(6)))
+        return getDefaultWorkspaceSession()
+      }
       await runtime.windowOwnership?.ready
 
       await runtime.remoteServerLayouts?.partitions.ready()
 
       if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
+        startProbeLog('session:get hidden', hostId ?? 'local')
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
       const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
       const session = lastSeen ?? stored
+      startProbeLog(`session:get ${hostId ?? 'local'}`, {
+        lastSeen: Boolean(lastSeen),
+        files: probeFiles(session),
+        stored: probeFiles(stored)
+      })
       const senderWindowKey = resolveSender(event)?.windowKey ?? null
       const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
         ? options.workspaceKeys.filter(
@@ -221,6 +232,13 @@ export function registerSessionReadAndFlushHandlers(
         if (!sender) {
           return
         }
+        startProbeLog('overlay patch', {
+          set: Object.entries(patch.draftsSet ?? {}).map(([key, file]) => [
+            key.slice(-14),
+            file.dirtyDraftContent?.slice(-14) ?? null
+          ]),
+          remove: (patch.draftsRemove ?? []).map((key) => key.slice(-14))
+        })
         await runtime.remoteServerLayouts?.partitions.ready()
         if (runtime.remoteServerLayouts) {
           applyRemoteDesktopOverlayPatch(

@@ -1,3 +1,4 @@
+import { sendStartProbe } from '../../../app-shell/startup/start-store-probe'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -209,6 +210,14 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     workspacesHeldByManagedServers(slices, sshHostIdByRuntimeHostId)
   )
   const primaryHostBySessionKey = { ...merged.primaryHostBySessionKey }
+  sendStartProbe({
+    step: 'read',
+    sshHostByServer: [...sshHostIdByRuntimeHostId],
+    repos: repos.map((repo) => [repo.id.slice(0, 8), repo.executionHostId ?? null]),
+    slices: Object.keys(slices),
+    foreign: [...attribution.foreignSessionKeysByHostId].map(([host, keys]) => [host, [...keys]]),
+    contested: [...attribution.contestedSessionKeys]
+  })
   // Give excluded SSH partitions their own shadows so nonadopted rows survive the next write.
   const shadow: HostSessionSlices = { ...merged.shadow }
   for (const [hostId, slice] of sshPartitions) {

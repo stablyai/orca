@@ -1,3 +1,4 @@
+import { startProbeLog } from '../../../start-probe-log'
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
@@ -110,6 +111,14 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       (environment) => !isGatedOffWslHost(environment)
     )
     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
+    startProbeLog(
+      'environments list',
+      environments.map((environment) => [
+        environment.id.slice(0, 8),
+        environment.orcadDeployment ?? null,
+        environment.pairingRevision ?? null
+      ])
+    )
     return environments.map(publicRuntimeEnvironmentWithHostKey)
   })
   ipcMain.handle(

@@ -1,3 +1,4 @@
+import { startProbeLog } from '../../../start-probe-log'
 import type { StorePartsPick } from '../../loading-store/store-parts'
 import { createHash } from 'node:crypto'
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
@@ -128,6 +129,10 @@ export async function reconcileManagedOrcadSshTargets(
   try {
     await restoreFencesFromManagedServers(userDataPath, store)
     markChangedRetainedSources(userDataPath, store, now)
+    startProbeLog(
+      'reconciled',
+      store.getSshTargets().map((target) => [target.id, target.orcadFence ?? null])
+    )
   } catch (error) {
     console.warn('[ssh] Could not reconcile managed Orca server hosts:', error)
   }

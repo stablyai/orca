@@ -1,3 +1,4 @@
+import { startStoreProbe } from './start-store-probe'
 import { preloadWorktreeList } from '@/components/sidebar/worktree-list/listing/worktree-list-chunks'
 import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
@@ -209,6 +210,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         const layoutStreams = await layoutStreamsPromise
         if (!cancelled) {
           hydrateStartupSessionStores(actions, sessionRead, layoutStreams)
+          startStoreProbe()
           restoreStructuredLaunchSurfaces()
           recoverStrandedEditorDrafts()
           // Discovery must not wait for terminal or SSH restoration.
