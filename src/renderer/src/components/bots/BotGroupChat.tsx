@@ -334,6 +334,8 @@ export function BotGroupChat({
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
                       showLatest={isFront && latestAsked ? showLatest : null}
+                      repinIfFollowing={follow.repinIfFollowing}
+                      recordApplicationGeometry={follow.recordApplicationGeometry}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}

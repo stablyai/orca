@@ -18,12 +18,18 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
+/** Matches the `h-9` toolbar rendered above a live visual frame. */
+export const NATIVE_CHAT_VISUAL_HEADER_HEIGHT = 36
 const KEPT_VISUAL_HEIGHTS = 64
 const keptVisualHeights = new Map<string, number>()
 
-function rememberVisualHeight(revision: string, height: number): void {
-  keptVisualHeights.delete(revision)
-  keptVisualHeights.set(revision, height)
+export function peekRememberedVisualHeight(key: string): number | undefined {
+  return keptVisualHeights.get(key)
+}
+
+export function rememberVisualHeight(key: string, height: number): void {
+  keptVisualHeights.delete(key)
+  keptVisualHeights.set(key, height)
   while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {
     const oldest = keptVisualHeights.keys().next().value
     if (oldest === undefined) {
@@ -40,6 +46,7 @@ export function NativeChatVisualFrame({
   document: visual,
   title,
   themeScope,
+  heightMemoryKey,
   onRetired,
   onReaderGesture
 }: {
@@ -47,6 +54,8 @@ export function NativeChatVisualFrame({
   title: string
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
+  /** Stable visual identity so hidden placeholders reuse the last measured height across mounts. */
+  heightMemoryKey?: string
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
@@ -59,13 +68,18 @@ export function NativeChatVisualFrame({
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
   const revisionRef = useRef(visual.revision)
+  const heightMemoryKeyRef = useRef(heightMemoryKey)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
     revisionRef.current = visual.revision
-  }, [onReaderGesture, theme, visual.revision])
+    heightMemoryKeyRef.current = heightMemoryKey
+  }, [heightMemoryKey, onReaderGesture, theme, visual.revision])
   const [height, setHeight] = useState(
-    () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+    () =>
+      keptVisualHeights.get(visual.revision) ??
+      (heightMemoryKey ? keptVisualHeights.get(heightMemoryKey) : undefined) ??
+      NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
@@ -97,7 +111,9 @@ export function NativeChatVisualFrame({
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
     const frame = frameRef.current
-    const remembered = keptVisualHeights.get(revisionRef.current)
+    const remembered =
+      keptVisualHeights.get(revisionRef.current) ??
+      (heightMemoryKeyRef.current ? keptVisualHeights.get(heightMemoryKeyRef.current) : undefined)
     if (remembered !== undefined) {
       setHeight(remembered)
     }
@@ -114,6 +130,9 @@ export function NativeChatVisualFrame({
       const decision = governor.decide(latestReported, performance.now())
       if (decision.kind === 'apply') {
         rememberVisualHeight(revisionRef.current, decision.height)
+        if (heightMemoryKeyRef.current && heightMemoryKeyRef.current !== revisionRef.current) {
+          rememberVisualHeight(heightMemoryKeyRef.current, decision.height)
+        }
         setHeight(decision.height)
       } else if (decision.kind === 'defer') {
         deferred = setTimeout(applyHeight, decision.retryInMs)
