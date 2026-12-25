@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -35,12 +35,7 @@ import {
   type TerminalToolbarItem,
   type TerminalToolbarModifierId
 } from '../../key-input/terminal-toolbar-items'
-import {
-  DEFAULT_DIRECTION_PAD_PLACEMENT,
-  loadTerminalDirectionPadPlacement,
-  saveTerminalDirectionPadPlacement,
-  type TerminalDirectionPadPlacement
-} from '../../key-input/terminal-direction-pad-placement'
+import { useTerminalDirectionPadPlacement } from './use-terminal-direction-pad-placement'
 import type {
   AgentSmartKey,
   AgentSmartKeySet
@@ -139,30 +134,14 @@ export function MobileTerminalToolbar({
     setDeleteKeyTarget,
     toolbarItemIds
   } = controller
-  const [padOpen, setPadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
   // The room the items have, so spare room can take a few more keys.
   const [viewportWidth, setViewportWidth] = useState(0)
-  const [placement, setPlacement] = useState<TerminalDirectionPadPlacement>(
-    DEFAULT_DIRECTION_PAD_PLACEMENT
-  )
-  // A drag or lock that lands before the saved placement is read is newer than it.
-  const placementEditedRef = useRef(false)
-  useEffect(() => {
-    let stale = false
-    void loadTerminalDirectionPadPlacement().then((loaded) => {
-      if (!stale && !placementEditedRef.current) {
-        setPlacement(loaded)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
+  const { placement, togglePadOpen, persistPlacement } = useTerminalDirectionPadPlacement()
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
-  const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  const padShown = placement.open && items.some((item) => item.id === 'dpad')
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
@@ -203,7 +182,7 @@ export function MobileTerminalToolbar({
       history: t('session.terminalToolbar.history', 'History')
     }
     const run: Record<TerminalToolbarActionId, () => void> = {
-      dpad: () => setPadOpen((value) => !value),
+      dpad: togglePadOpen,
       shortcuts: onShortcuts,
       paste: () => void handlePaste(),
       history: () => setHistoryOpen(true)
@@ -340,14 +319,6 @@ export function MobileTerminalToolbar({
         return builtInKey(item.id)
       case 'custom':
         return customKey(item)
-    }
-  }
-
-  const persistPlacement = (next: TerminalDirectionPadPlacement, settled: boolean) => {
-    placementEditedRef.current = true
-    setPlacement(next)
-    if (settled) {
-      void saveTerminalDirectionPadPlacement(next).catch(() => {})
     }
   }
 
