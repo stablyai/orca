@@ -22,10 +22,12 @@ function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | und
 // Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
 // naming the line before the path. Octave prints `near line 12 of file path` or
 // `near line 12, column 5 in file path`, single-quoting the path in some warnings (`in file 'path'`).
+// SQLite .read reports `Parse error near line 2 of query.sql` or `Error near line 3 of query.sql`,
+// and macOS awk `syntax error at source line 3 source file report.awk`.
 // BibTeX warns `--line 12 of file path` (errors `---line`).
 // Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
 const LINE_BEFORE_PATH_PREFIX_REGEX =
-  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?)/y
+  /(?<=(?:Syntax error on |(?:Parse error|Error) near )line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?|at source line (\d+) source file )/y
 
 function withLineBeforePath(
   link: ParsedTerminalFileLink,
@@ -36,7 +38,7 @@ function withLineBeforePath(
   }
   LINE_BEFORE_PATH_PREFIX_REGEX.lastIndex = link.startIndex
   const match = LINE_BEFORE_PATH_PREFIX_REGEX.exec(lineText)
-  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3], match?.[4])
+  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3] ?? match?.[5], match?.[4])
   return location.line === null ? link : { ...link, ...location }
 }
 

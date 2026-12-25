@@ -3,6 +3,13 @@ import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal file-link line suffix', () => {
   it.each([
+    ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
+    ['Error near line 3 of ./query.sql: integer overflow', './query.sql', 3]
+  ])('reads the SQLite .read diagnostic in %s', (text, pathText, line) => {
+    expect(readingsAt(text, text.indexOf('query'))).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
     ['ERROR: (semicolon) myFile.ts[1, 14]: Missing semicolon', 20, 'myFile.ts', 1, 14],
     ['ERROR: (no-any) src/a.ts[12, 5]: Type any', 17, 'src/a.ts', 12, 5],
     ['ERROR: (no-any) C:\\src\\a.ts[3, 7]: Type any', 20, 'C:\\src\\a.ts', 3, 7]
@@ -352,11 +359,18 @@ describe('terminal file-link line suffix', () => {
       12,
       null
     ],
+    [
+      'awk: syntax error at source line 3 source file src/report.awk',
+      51,
+      'src/report.awk',
+      3,
+      null
+    ],
     ['--line 23 of file refs.bib', 20, 'refs.bib', 23, null],
     ["I was expecting a `,' or a `}'---line 5 of file refs.bib", 50, 'refs.bib', 5, null],
     ['---line 12 of file chapters/intro.bib', 20, 'chapters/intro.bib', 12, null]
   ])(
-    'reads the line Octave and BibTeX print before the path in %s',
+    'reads the line Octave, awk and BibTeX print before the path in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
