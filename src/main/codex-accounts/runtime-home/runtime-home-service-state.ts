@@ -1,4 +1,3 @@
-import type { SlowWslStartPane } from './runtime-home-service-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
@@ -10,7 +9,8 @@ import type {
   CodexHomeLaunchOptions,
   CodexMirroredHomeStatus,
   CodexRateLimitHomeResolution,
-  CodexSelfContainedManagedHomeResolution
+  CodexSelfContainedManagedHomeResolution,
+  SlowWslStartPane
 } from './runtime-home-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
