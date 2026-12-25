@@ -17,11 +17,13 @@ import { NativeChatBackgroundTaskRun } from '../NativeChatBackgroundTaskRun'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionHistoryResult } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
 import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
+import { backgroundTaskCommandFromJournal } from './worker-dock-background-command-from-journal'
 
 export function WorkerDockProviderDetailsDialog({
   row,
@@ -45,6 +47,7 @@ export function WorkerDockProviderDetailsDialog({
   const [held] = useState(row)
   const t = useTranslate()
   const [block, setBlock] = useState<NativeChatBackgroundTaskBlock | null>(null)
+  const [journalItems, setJournalItems] = useState<readonly AgentJournalRenderItem[]>([])
   const command = useWorkerDockCommandDetail(held, sessionId, target)
   useEffect(() => {
     let cancelled = false
@@ -53,6 +56,11 @@ export function WorkerDockProviderDetailsDialog({
       if (held.settlement || !providerId) {
         return
       }
+      // A command row without a structured detail read keeps scanning until the launching tool
+      // call surfaces too; every other row stops at its task block, as before.
+      const wantCommand = held.kind === 'command'
+      let found: NativeChatBackgroundTaskBlock | null = null
+      const items: AgentJournalRenderItem[] = []
       let cursor: AgentJournalCursor | undefined
       for (let page = 0; page < 20; page++) {
         const result = await callRuntimeRpc<AgentSessionHistoryResult>(
@@ -68,24 +76,32 @@ export function WorkerDockProviderDetailsDialog({
         if (cancelled || !result.ok) {
           return
         }
+        items.push(...result.page.items)
+        setJournalItems([...items])
         for (const item of result.page.items.toReversed()) {
           if (item.body.kind !== 'message') {
             continue
           }
-          const found = item.body.blocks.find(
+          const foundBlock = item.body.blocks.find(
             (candidate): candidate is NativeChatBackgroundTaskBlock =>
               candidate.type === 'background-task' &&
               matchesBackgroundTaskProviderId(candidate.taskId, providerId)
           )
-          if (found) {
-            setBlock(found)
-            return
+          if (foundBlock) {
+            found = foundBlock
+            break
           }
         }
+        if (found && (!wantCommand || backgroundTaskCommandFromJournal(found, items) !== null)) {
+          break
+        }
         if (!result.page.hasOlder || !result.page.window.oldest) {
-          return
+          break
         }
         cursor = result.page.window.oldest
+      }
+      if (!cancelled && found) {
+        setBlock(found)
       }
     })().catch(() => {})
     return () => {
@@ -93,6 +109,11 @@ export function WorkerDockProviderDetailsDialog({
     }
   }, [held, sessionId, target])
   const isCommand = held.kind === 'command'
+  // When the read has no exact command (providers without a structured session store), the
+  // launching tool call in history supplies the command for display; Copy stays exact-read only.
+  const commandText =
+    command.exact ??
+    (isCommand && block ? backgroundTaskCommandFromJournal(block, journalItems) : null)
   return (
     <Dialog
       open
@@ -115,7 +136,7 @@ export function WorkerDockProviderDetailsDialog({
         </DialogHeader>
         {isCommand ? (
           <WorkerDockCommandBlock
-            text={command.exact ?? row.title}
+            text={commandText ?? row.title}
             exact={command.exact !== null}
             onCopy={command.copy}
           />
