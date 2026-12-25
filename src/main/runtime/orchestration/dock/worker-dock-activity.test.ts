@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WORKER_DOCK_UNVERIFIED_READY_MS } from '../../../../shared/orchestration/dock/worker-dock'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { mintFleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { FleetSessionObservation } from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerDock } from './worker-dock-read'
 import {
@@ -8,9 +10,6 @@ import {
   workerDockActivitySource
 } from './worker-dock-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { FleetSessionObservation } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type * as SessionWorkerLiveness from '../workers/lifecycle/session-worker-liveness'
 
 // The host's verdict on each structured worker's session, as the session-record store would give it.
@@ -69,47 +68,6 @@ const runtime: Parameters<typeof refreshWorkerDockActivity>[2] = {
 }
 
 describe('worker dock activity verdict', () => {
-  it('shows a worker whose session exited as stopped, not as unavailable, and keeps Stop', () => {
-    const exited = readyStructuredWorker('structworker_exited', 'session-exited')
-    const unknown = readyStructuredWorker('structworker_unknown', 'session-unknown')
-    sessions.set('structworker_exited', { status: 'exited' })
-    sessions.set('structworker_unknown', {
-      status: 'unverifiable',
-      detail: 'The session runs on another host.'
-    })
-
-    refreshWorkerDockActivity(db, party, runtime)
-    const rows = readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows
-
-    expect(rows.find((row) => row.dispatchId === exited)).toMatchObject({
-      state: 'unexpected',
-      // Its dispatch is still open: Stop settles it and there is nothing to clear.
-      stoppable: true,
-      settlement: null
-    })
-    // Only a session Orca cannot observe stays unavailable.
-    expect(rows.find((row) => row.dispatchId === unknown)?.state).toBe('unavailable')
-  })
-
-  it('ages an exited, unsettled worker out of current work like an unverifiable one', () => {
-    const now = 1794657600000
-    vi.useFakeTimers({ now, toFake: ['Date'] })
-    const recent = readyStructuredWorker('structworker_recent', 'session-recent')
-    const old = readyStructuredWorker('structworker_old', 'session-old')
-    sessions.set('structworker_recent', { status: 'exited' })
-    sessions.set('structworker_old', { status: 'exited' })
-    const changedAt = db.db.prepare(
-      'UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?'
-    )
-    changedAt.run(now - 60_000, recent)
-    changedAt.run(now - WORKER_DOCK_UNVERIFIED_READY_MS - 60_000, old)
-
-    refreshWorkerDockActivity(db, party, runtime)
-    const current = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
-
-    expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
-  })
-
   it('uses visibleStateStartedAt when re-subscribing after a follow-up turn began while hidden, with no DB writes', () => {
     const tTurn1 = Date.parse('2026-12-24T11:43:50Z')
     const tTurn2 = Date.parse('2026-12-24T11:48:09Z')

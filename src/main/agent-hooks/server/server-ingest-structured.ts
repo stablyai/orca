@@ -22,7 +22,7 @@ import {
 } from '../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { childWorkBackgroundCommands } from '../../../shared/agent-status/lifecycle/agent-background-wait'
-import { resolveVisibleStateStartedAt } from '../../../shared/agent-status/lifecycle/agent-visible-state-started-at'
+import { resolveVisibleStateStartedAt } from '#shared/agent-status/lifecycle/agent-visible-state-started-at'
 import { AgentHookServerIngestTerminal } from './server-ingest-terminal'
 import { StructuredChildWork } from './structured-child-work'
 

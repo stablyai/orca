@@ -12,11 +12,11 @@ import {
   PANE,
   postHookEvent
 } from './server.test-fixtures'
-import * as tmuxProbe from '../../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe'
-import { resolveVisibleStateStartedAt } from '../../../../shared/agent-status/lifecycle/agent-visible-state-started-at'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentStatusStructuredSessionSubject } from '../../../../shared/agent-status/contracts/agent-status-subject'
+import * as tmuxProbe from '#shared/agent-hook-listener/presence/tmux-host-attachment-probe'
+import { resolveVisibleStateStartedAt } from '#shared/agent-status/lifecycle/agent-visible-state-started-at'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
 
 const BASE_TIME = 1_794_657_600_000
 const SESSION_ID = '11111111-1111-4111-8111-111111111111'
