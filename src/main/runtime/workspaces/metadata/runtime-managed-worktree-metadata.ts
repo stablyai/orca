@@ -179,8 +179,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
-    const { installationId, botId } = handedOverBotOwner
-    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+    const { placement: _placement, released: _released, ...stamp } = handedOverBotOwner
+    metadataUpdates.botOwner = { ...stamp, how: 'handed-over' }
   } else if (lineage?.noParent === true) {
     metadataUpdates.botOwner = undefined
   }

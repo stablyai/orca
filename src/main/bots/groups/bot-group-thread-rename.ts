@@ -1,10 +1,13 @@
 import type { z } from 'zod'
-import { cutBotGroupThreadTitle, type BotGroupMessage } from '../../../shared/bots/bot-group-schema'
+import {
+  cutBotGroupThreadTitle,
+  type BotGroupMessage
+} from '../../../shared/bots/groups/bot-group-schema'
 import {
   botGroupRoom,
   type BotGroup,
   type BotGroupRenameThread
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import type { BotGroupRuntime } from './bot-group-runtime'

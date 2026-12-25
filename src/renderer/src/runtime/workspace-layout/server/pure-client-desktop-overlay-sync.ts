@@ -247,6 +247,13 @@ export function createPureClientDesktopOverlaySync(
       ) {
         return
       }
+      if (
+        pendingState?.groupsByWorktree === lastSeenGroups &&
+        Object.keys(lastSeenGroups ?? {}).some((key) => !state.groupsByWorktree[key])
+      ) {
+        // The workspace leaves with texts typed since the last send.
+        flushState(pendingState)
+      }
       noteDraftChanges(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
