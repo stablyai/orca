@@ -86,7 +86,10 @@ describe('nested repo gitignore whitespace', () => {
     ['  #note', '  #note', true],
     [' !bang', ' !bang', true],
     // Git skips a leading UTF-8 BOM.
-    ['\uFEFFfoo/', 'foo', true]
+    ['\uFEFFfoo/', 'foo', true],
+    // Git drops the CR of a CRLF line, and a final CR with no LF.
+    ['foo \r\nbar', 'foo', true],
+    ['foo\r', 'foo', true]
   ])('%j ignores %j: %s', async (gitignore, path, ignored) => {
     expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })

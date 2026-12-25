@@ -118,7 +118,7 @@ function trimGitignoreTrailingSpaces(line: string): string {
 function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRule[] {
   return content
     .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
+    .split(/\r?(?:\n|$)/)
     .map(trimGitignoreTrailingSpaces)
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => {
