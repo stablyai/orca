@@ -92,6 +92,14 @@ it('shows the origin PR once the fork commits are published there', async () => 
   expect(await shown(repo)).toBe(8)
 })
 
+it('does not go back to the fork PR when the origin PR moves ahead of the branch', async () => {
+  const { repo, git, commit } = await checkOutForkPR()
+  git('update-ref', 'refs/remotes/origin/feature', commit('maintainer fix'))
+  pulls.set(8, { owner: 'acme', sha: 'b'.repeat(40) })
+  expect(await shown(repo)).toMatchObject({ kind: 'no-pr' })
+  expect(await shown(repo, 7)).toMatchObject({ kind: 'no-pr' })
+})
+
 it.each(['another PR', 'main with the PR merged in'])(
   'refuses the recorded number, remembered or not, once the branch is reset to %s',
   async (target) => {

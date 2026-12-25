@@ -19,6 +19,8 @@ export type CheckedOutPR = {
   repo: OwnerRepo | null
   /** Where the PR's head sits in the local branch; null means the branch does not hold this PR. */
   locate: (data: PullRequestLookupData) => Promise<'tip' | 'below-tip' | null>
+  /** Whether the same-named remote branch, as last fetched or pushed, holds the PR's commits. */
+  isPublished: (data: PullRequestLookupData) => Promise<boolean>
 }
 
 /**
@@ -53,40 +55,29 @@ export async function readCheckedOutPR(
   return {
     number: tracked.number,
     repo: options.exactRepository && !sameOwnerRepo(options.exactRepository, repo) ? null : repo,
-    locate: (data) => locatePRHead(branch, tracked.remoteName, data)
+    locate: (data) => locatePRHead(branch, tracked.remoteName, data),
+    isPublished: async ({ headRefOid }) => {
+      const refs = [...new Set([tracked.remoteName, 'origin'])].map(
+        (remote) => `refs/remotes/${remote}/${branchName}`
+      )
+      return (await refsContaining(branch, headRefOid ?? '', refs)).size > 0
+    }
   }
 }
 
-async function locatePRHead(
-  { repoPath, branchName, localGitOptions }: ImplicitDefaultBranchPRContext,
-  trackedRemote: string,
-  { headRefOid, baseRefName, state }: PullRequestLookupData
-): Promise<'tip' | 'below-tip' | null> {
-  if (!isGitObjectId(headRefOid)) {
-    return null
-  }
-  const branchRef = `refs/heads/${branchName}`
-  const baseRefs = [...new Set([trackedRemote, 'origin', 'upstream'])].flatMap((remote) => [
-    `refs/remotes/${remote}/HEAD`,
-    ...(baseRefName ? [`refs/remotes/${remote}/${baseRefName}`] : [])
-  ])
-  if (baseRefName && baseRefName !== branchName) {
-    baseRefs.push(`refs/heads/${baseRefName}`)
-  }
-  let holders: Map<string, string>
+/** The refs, with their commits, that hold `commit`; none when this repository lacks it. */
+async function refsContaining(
+  { repoPath, localGitOptions }: ImplicitDefaultBranchPRContext,
+  commit: string,
+  refs: string[]
+): Promise<Map<string, string>> {
   try {
     const { stdout } = await gitExecFileAsync(
-      [
-        'for-each-ref',
-        `--contains=${headRefOid}`,
-        '--format=%(refname)%00%(objectname)',
-        branchRef,
-        ...baseRefs
-      ],
+      ['for-each-ref', `--contains=${commit}`, '--format=%(refname)%00%(objectname)', ...refs],
       // A partial clone must not go to the network for a commit it lacks.
       { cwd: repoPath, ...localGitOptions, env: offlineGitEnv() }
     )
-    holders = new Map(
+    return new Map(
       stdout
         .split(/\r?\n/)
         .filter(Boolean)
@@ -95,10 +86,30 @@ async function locatePRHead(
   } catch (error) {
     // Git exits 129 when the commit is not in this repository; anything else proves nothing.
     if (isGitUsageExitError(error)) {
-      return null
+      return new Map()
     }
     throw error
   }
+}
+
+async function locatePRHead(
+  branch: ImplicitDefaultBranchPRContext,
+  trackedRemote: string,
+  { headRefOid, baseRefName, state }: PullRequestLookupData
+): Promise<'tip' | 'below-tip' | null> {
+  if (!isGitObjectId(headRefOid)) {
+    return null
+  }
+  const { branchName } = branch
+  const branchRef = `refs/heads/${branchName}`
+  const baseRefs = [...new Set([trackedRemote, 'origin', 'upstream'])].flatMap((remote) => [
+    `refs/remotes/${remote}/HEAD`,
+    ...(baseRefName ? [`refs/remotes/${remote}/${baseRefName}`] : [])
+  ])
+  if (baseRefName && baseRefName !== branchName) {
+    baseRefs.push(`refs/heads/${baseRefName}`)
+  }
+  const holders = await refsContaining(branch, headRefOid, [branchRef, ...baseRefs])
   const tip = holders.get(branchRef)
   if (tip === undefined || tip.toLowerCase() === headRefOid.toLowerCase()) {
     return tip === undefined ? null : 'tip'
@@ -121,6 +132,7 @@ export async function lookupCheckedOutPR(
     return null
   }
   const { policy, ...unfiltered } = lookup
+  const refusedByName = !found && policy.rejectedPRUrls.size > 0
   // The branch-name policy would refuse a fork's head for not being on origin.
   const recorded = await lookupPRByNumber({
     ...unfiltered,
@@ -131,7 +143,11 @@ export async function lookupCheckedOutPR(
     return null
   }
   const place = await checkedOut.locate(recorded.data)
-  if (!place) {
+  // A PR published from this branch can move ahead of it; the fork's PR must not take its place.
+  if (
+    !place ||
+    (refusedByName && place === 'below-tip' && (await checkedOut.isPublished(recorded.data)))
+  ) {
     policy.reject(recorded.data, repo)
     return null
   }
