@@ -42,7 +42,6 @@ import {
   accountHoldReadiness,
   accountHoldVerdict,
   recordQuotaDemand,
-  unnamedEarlyTryCutoff,
   type HoldVerdictCut,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
@@ -68,11 +67,11 @@ export class UsageLimitAccountHolds {
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
+  private auto?: AttributionHost['usageLimitAutoContinue']
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
-    private readonly host?: Pick<AttributionHost, 'usageLimitAutoContinue'>
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -98,6 +97,7 @@ export class UsageLimitAccountHolds {
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
+    this.auto = auto
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
       launchFence: record?.launchedAccount?.fence,
@@ -242,6 +242,8 @@ export class UsageLimitAccountHolds {
       now
     )
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
+    const provider = this.providers.get(id)
+    const after = provider && this.auto?.automaticSwitchAdapters?.get(provider)?.after()
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     if (!hold && !scope) {
@@ -261,7 +263,8 @@ export class UsageLimitAccountHolds {
       movedCut,
       awaitingRoom,
       relaunched: relaunchedCut,
-      switchAfter: unnamedEarlyTryCutoff(this.host?.usageLimitAutoContinue, this.providers.get(id)),
+      // Infinity while automatic switching is off, when a refusal can move nothing.
+      unnamedAfter: after && Number.isFinite(after) ? after : 0,
       scope,
       hold,
       demand: this.demands.get(id),

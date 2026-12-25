@@ -1,4 +1,3 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
@@ -6,39 +5,18 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { HostUsageLimitCut, SwitchReset } from './structured-agent-session-usage-limit-chain'
+import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
-export type HoldVerdictCut = {
-  turnItemId: string
-  resetsAt: number
-  turnEndedAt?: number
-} & SwitchReset &
-  Pick<NativeChatUsageLimitCut, 'window'> &
-  Partial<Pick<HostUsageLimitCut, 'chain'>>
-
-/** Reuses the automatic switching cutoff (`adapter.after()`); undefined when switching is off. */
-export function unnamedEarlyTryCutoff(
-  auto: StructuredAgentSessionHostDeps['usageLimitAutoContinue'] | undefined,
-  provider: AgentSessionRecord['provider'] | undefined
-): number | undefined {
-  if (!provider) {
-    return Number.POSITIVE_INFINITY
-  }
-  if (auto?.isAutomaticAccountSwitchingOn?.() === false) {
-    return undefined
-  }
-  const adapter = auto?.automaticSwitchAdapters?.get(provider)
-  if (adapter) {
-    const after = adapter.after()
-    return Number.isFinite(after) ? after : undefined
-  }
-  return auto?.isAutomaticAccountSwitchingOn?.() === true ? Number.POSITIVE_INFINITY : undefined
-}
+export type HoldVerdictCut = Pick<
+  NativeChatUsageLimitCut,
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
+> &
+  SwitchReset & { resetsAt: number; chain?: number }
 
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
 export const recordQuotaDemand = (r: QRec, group?: string) => {
@@ -69,20 +47,24 @@ const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 const stoppingWindowRecovered = (
-  cut: Pick<NativeChatUsageLimitCut, 'window' | 'turnEndedAt'> & { resetsAt: number },
+  cut: HoldVerdictCut,
   reading: ProviderRateLimits,
   allowUnnamed: boolean
 ) => {
-  const window =
-    cut.window ??
-    (allowUnnamed && cut.turnEndedAt !== undefined
-      ? cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS
-        ? 'weekly'
-        : 'session'
-      : undefined)
-  return (
-    (window === 'session' || window === 'weekly') &&
-    (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
+  const windows = cut.window
+    ? [cut.window]
+    : !allowUnnamed
+      ? [undefined]
+      : cut.blockers?.length
+        ? cut.blockers.map(legacyBlockerWindow)
+        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
+          ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
+          : [undefined]
+  return windows.every(
+    (window) =>
+      (window === 'session' || window === 'weekly') &&
+      (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
   )
 }
 
@@ -91,7 +73,7 @@ export function accountHoldVerdict({
   movedCut,
   awaitingRoom,
   relaunched,
-  switchAfter,
+  unnamedAfter = 0,
   scope,
   hold,
   demand,
@@ -102,7 +84,7 @@ export function accountHoldVerdict({
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
-  switchAfter?: number
+  unnamedAfter?: number
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
   demand?: demandEval.AccountQuotaDemand
@@ -190,17 +172,13 @@ export function accountHoldVerdict({
     }
   }
   // A plan upgrade frees the same account's window while its reset stays the same.
-  const allowUnnamed =
-    cut.chain === 0 &&
-    cut.turnEndedAt !== undefined &&
-    (switchAfter === undefined || (cut.turnEndedAt > switchAfter && cut.turnEndedAt <= now))
   const sameAccountRoom =
     !movedCut &&
     cut.turnEndedAt !== undefined &&
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading, allowUnnamed)
+    stoppingWindowRecovered(cut, currentReading, cut.chain === 0 && cut.turnEndedAt > unnamedAfter)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&

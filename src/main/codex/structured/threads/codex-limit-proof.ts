@@ -3,16 +3,10 @@ import type { AgentSessionUsageLimit } from '../../../../shared/agent-session/fa
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { GoneRunUsageLimitProof } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 
-export type MatchedCodexLimitEnd = {
-  at: number
-  usageLimit?: AgentSessionUsageLimit
-  message?: string
-}
-
 export function codexLimitProof(
   itemId: string,
   began: number,
-  m: MatchedCodexLimitEnd
+  m: { at: number; usageLimit?: AgentSessionUsageLimit; message?: string }
 ): Extract<GoneRunUsageLimitProof, { kind: 'usage-limit' }> {
   const detail = m.message ? fail.providerDiagnostic(m.message, 'person') : undefined
   const f = fail.agentSessionFailureFact('usageLimitReached', { usageLimit: m.usageLimit, detail })

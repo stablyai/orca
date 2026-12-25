@@ -28,7 +28,7 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
-import { codexLimitProof, type MatchedCodexLimitEnd } from './codex-limit-proof'
+import { codexLimitProof } from './codex-limit-proof'
 import {
   canonicalCodexGoneRunThreadId,
   extractCodexDatedPlainRolloutSuffix,
@@ -42,6 +42,8 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 
 const CATCH_UPS = new PrioritySemaphore(4)
+
+type MatchedCodexLimitEnd = Parameters<typeof codexLimitProof>[2]
 
 export async function proveCodexGoneRunUsageLimit(
   input: pending.StructuredAgentSessionPendingGoneRunProofInput

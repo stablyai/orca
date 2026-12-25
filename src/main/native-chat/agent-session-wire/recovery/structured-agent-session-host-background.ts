@@ -160,7 +160,8 @@ export function start(
         if (cut.resetsAt === undefined) {
           return false
         }
-        const wait = { ...cut, resetsAt: cut.resetsAt }
+        // Queued mail never spends the one early try: its turn would start a new chain.
+        const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
         if (groupWaitOver(id, wait, holds, context.now())) {
           return true
         }
