@@ -1,12 +1,10 @@
+import type { ClaudeStructuredLaunchPartDeps } from './claude-structured-launch-part-deps'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
-import {
-  claudeStructuredLaunchPart,
-  type ClaudeStructuredLaunchPartDeps
-} from './claude-structured-launch-resolution'
+import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
 
 /** Resolve a Claude launch for `record` in `cwd` with inert launch inputs; `deps` overrides the defaults. */
 export function resolveClaudeLaunchPartFixture(

@@ -18,13 +18,13 @@ import {
   agentSessionProviderHandleRoot,
   claudeProviderHandleLeafUuid
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
+import type { ClaudeStructuredLaunchPartDeps } from './claude-structured-launch-part-deps'
 import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
@@ -36,7 +36,6 @@ import {
   noteSessionIgnoresHostMcp
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
-import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -70,29 +69,9 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   systemPrompt: { type: 'preset', preset: 'claude_code' },
   settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
   supportedDialogKinds: [],
+  // Orca stops background tasks one by one, so Claude's turn interrupt spares them.
+  perTaskStopAffordance: true,
   extraArgs: { 'replay-user-messages': null }
-}
-
-export type ClaudeStructuredLaunchPartDeps = {
-  resolveLaunchArgs: () => Promise<string[]> | string[]
-  resolveCommand?: ClaudeEnvDeps['resolveCommand']
-  /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
-  resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
-  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
-  artifactTool?: () => boolean
-  /** Host attachment store outside the workspace, granted to the agent at launch. */
-  attachmentDirectory?: string
-  /** Omit version-gated flags when support cannot be checked. */
-  cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
-  /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
-  promptSuggestions?: () => boolean
-  /** This host's opt-in to background compaction, read at each spawn. */
-  backgroundCompaction?: () => boolean
-  /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
-  hasTranscript?: (input: {
-    providerSessionId: string
-    claudeConfigDir: string
-  }) => Promise<boolean>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -192,6 +171,8 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    // Each start appends a resume, so what began the conversation is the link before them.
+    const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
@@ -206,6 +187,7 @@ export function claudeStructuredLaunchPart(
       claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
+        adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
         cwdBucketOnly: head === null && !active.pendingClear,
@@ -283,7 +265,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...(await claudeBotSessionOptions(basis, linked, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
@@ -316,6 +298,7 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      configDir: launchHome,
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

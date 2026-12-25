@@ -14,8 +14,8 @@ import {
   parseUiRouting
 } from './orcad-migration-client-state-parsing'
 import { isWorkspaceHostId } from './orcad-migration-client-state-value-validation'
-import { isRecord } from './orcad-migration-manifest-fields'
 import type { ClientHostedBrowserCloseIntent } from '../workspace-session/client-hosted-browser-close-intent'
+import { isPlainRecord } from '../validation/plain-record'
 
 export type OrcadMigrationUiRoutingState = {
   lastActiveRepoId?: string | null
@@ -43,7 +43,7 @@ export type OrcadMigrationClientStatePayload = {
 }
 
 export function parseOrcadMigrationClientState(value: unknown): OrcadMigrationClientStatePayload {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_dormant_client_state_invalid')
   }
   const mobile =

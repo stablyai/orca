@@ -53,6 +53,23 @@ export const canIncludeLocalGroupAttachments = (
   localSenderRole(bot, source, workspaceId, owner, senderId) !== null ||
   localGroupAllowed(bot, source, workspaceId, chatId)
 
+/** Marks a quoted message whose author may not ask here, by id: a bot needs its own Who can ask entry. */
+export const quotedAuthorAccess = (
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  owner: string | null | undefined,
+  chatId: string,
+  author: { id?: string; fromBot: boolean }
+): { noAccess?: true } => {
+  const mayAsk =
+    author.id &&
+    (author.fromBot
+      ? localSenderRole(bot, source, workspaceId, null, author.id)
+      : canIncludeLocalGroupAttachments(bot, source, workspaceId, owner, chatId, author.id))
+  return mayAsk ? {} : { noAccess: true }
+}
+
 // Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
 export const canActOnLocalConversation = (
   bot: Pick<Bot, 'members'>,

@@ -1,11 +1,12 @@
 // What one write changed on a chat's items, when that chat didn't make it: owner and other-agent changes
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
-// note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
+// note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
+// changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../shared/bot-types'
-import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
+import { botItemEventId, type BotItemActor } from '../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/items/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -20,8 +21,8 @@ import {
   agentSessionAttachmentClaimWithoutUploads,
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
+import type { BotItemNoteBy } from '../../../../shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/items/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -31,7 +32,9 @@ import {
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { botChatTakingMail } from './bots-chats'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -62,6 +65,18 @@ function noteBy(
   }
   const home = chat.kind === 'home' ? { home: true as const } : {}
   return { kind: 'chat', chatId: chat.id, title: chat.title, ...home }
+}
+
+/** Only the asking chat acts on an answer; the item's chat stands in once that one takes no mail. */
+async function mailRecipient(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  { askedByChatId, chatId }: BotItemMail
+): Promise<{ chatId: string; sessionId: string }> {
+  const asker = askedByChatId ? await botChatTakingMail(runtime, bot, askedByChatId) : null
+  return askedByChatId && asker
+    ? { chatId: askedByChatId, sessionId: asker.sessionId }
+    : { chatId, sessionId: await botMailSession(runtime, bot, chatId) }
 }
 
 /** The chat whose conversation's turn asked the question the owner's comment in this write answers. */
@@ -167,7 +182,7 @@ export async function sendBotItemMail(
       console.warn('[bots] could not settle an answered chat question', error)
     }
   }
-  let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  let { chatId, sessionId } = await mailRecipient(runtime, bot, owed)
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -193,7 +208,7 @@ export async function sendBotItemMail(
           ) {
             await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
           }
-          if (botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
+          if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }
           const current = runtime.bots.list().find((entry) => entry.id === bot.id)
@@ -203,7 +218,7 @@ export async function sendBotItemMail(
           if (attempt === 1) {
             return false
           }
-          sessionId = await botMailSession(runtime, current, owed.chatId)
+          ;({ chatId, sessionId } = await mailRecipient(runtime, current, owed))
         }
       }
     }
@@ -246,6 +261,7 @@ export async function sendBotItemMail(
       payload,
       orcaAuthored: 'item-mail'
     })
+    noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.notifyMessageArrived(to, 'status')
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and

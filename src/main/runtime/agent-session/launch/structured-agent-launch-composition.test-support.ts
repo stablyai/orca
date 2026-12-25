@@ -1,3 +1,4 @@
+import type { ClaudeStructuredLaunchPartDeps } from '../../../claude/structured/launch/claude-structured-launch-part-deps'
 // Build agent launch resolvers with production composition over test doubles so tests exercise the shared path.
 
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -13,10 +14,7 @@ import {
 } from '../../../acp/launch/acp-structured-launch-resolution'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import type { ClaudeEnvDeps } from '../../../claude/structured/launch/claude-structured-child-env'
-import {
-  claudeStructuredLaunchPart,
-  type ClaudeStructuredLaunchPartDeps
-} from '../../../claude/structured/launch/claude-structured-launch-resolution'
+import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import {
   codexStructuredLaunchPart,

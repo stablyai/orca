@@ -1,4 +1,3 @@
-import { codeBlockMarkdown } from './html-code-block-markdown'
 import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { escapeFenceLikeLines } from './markdown-paragraph-escape'
@@ -43,15 +42,32 @@ export function listItemText(item: Element, isTask = false): string {
   return itemInlineMarkdown(clone.childNodes, isTask, true)
 }
 
-function hasOwnedCodeBlock(item: Element): boolean {
+export const BLOCK_WRAPPER =
+  /^(p|div|section|article|header|footer|aside|address|center|form|fieldset|legend|dl|dt|dd|main|nav|li|details|summary|figure|figcaption)$/i
+const ITEM_BLOCK = /^(h[1-6]|blockquote|table|hr|pre)$/
+
+function hasOwnedBlock(item: Element): boolean {
   const pending = Array.from(item.children)
   for (let node = pending.pop(); node; node = pending.pop()) {
     const tag = node.tagName.toLowerCase()
-    if (tag === 'pre') {
+    if (ITEM_BLOCK.test(tag)) {
       return true
     }
-    if (tag === 'p' || tag === 'div') {
-      pending.push(...Array.from(node.children))
+    if (tag === 'ul' || tag === 'ol') {
+      // A final list, including one in a task's content div, needs no separate block pass.
+      let outer = node
+      while (!outer.nextSibling && outer.parentElement && outer.parentElement !== item) {
+        outer = outer.parentElement
+      }
+      const next = outer.nextSibling
+      if (next && !(next instanceof Element && next.matches('ul, ol'))) {
+        return true
+      }
+    }
+    if (BLOCK_WRAPPER.test(tag)) {
+      for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
+        pending.push(child)
+      }
     }
   }
   return false
@@ -60,10 +76,18 @@ function hasOwnedCodeBlock(item: Element): boolean {
 /** An item's blocks before its nested lists, and those after each list keyed by that list. */
 type ItemBlockMarkdown = { lead: string; afterList: Map<Element, string> }
 
-// An item's paragraphs and code blocks as Markdown lines, or null when the one-line writer applies.
-// Headings, quotes, tables and rules before a nested list also fall back to that writer rather than lose their markers here.
-function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdown | null {
-  if (!item.hasAttribute(ITEM_BLOCKS_ATTRIBUTE) && !hasOwnedCodeBlock(item)) {
+function extraIndent(element: Element): string {
+  const offset = element.getAttribute('data-block-indent') ?? ''
+  return /^ {1,3}$/.test(offset) ? offset : ''
+}
+
+// An item's own blocks as Markdown, or null for a plain one-line item.
+function listItemBlockMarkdown(
+  item: Element,
+  isTask: boolean,
+  writeBlock: (node: Element) => string
+): ItemBlockMarkdown | null {
+  if (!item.hasAttribute(ITEM_BLOCKS_ATTRIBUTE) && !hasOwnedBlock(item)) {
     return null
   }
   const afterList = new Map<Element, string>()
@@ -74,31 +98,39 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
   let blockCount = 0
   let droppedPlaceholder = false
   let firstParagraphNodes: Node[] | null = null
-  let previousCode: boolean | null = null
-  let firstCode = false
-  // A fence needs no blank line beside it unless the source had one; paragraphs always need one.
-  const push = (markdown: string, code: boolean, blank = false) => {
-    if (previousCode === null) {
-      firstCode = code
-    } else if (body) {
-      body += (previousCode || code) && !blank ? '\n' : '\n\n'
+  let previous: string | null = null
+  let first = ''
+  const push = (markdown: string, tag: string, blank = false) => {
+    if (!previous) {
+      first = tag
+    } else {
+      if (body) {
+        body += '\n'
+      }
+      if (
+        blank ||
+        (tag === 'p' && /^(p|list|blockquote|table)$/.test(previous)) ||
+        (tag === 'blockquote' && previous === tag)
+      ) {
+        body += '\n'
+      }
     }
     body += markdown
-    previousCode = code
+    previous = tag
     blockCount += 1
   }
   let inline: Node[] = []
   let paragraphBlank = false
   const flush = () => {
     const nodes = inline
-    const markdown = itemInlineMarkdown(nodes, false, false, previousCode !== null)
+    const markdown = itemInlineMarkdown(nodes, false, false, previous !== null)
     inline = []
     // A paragraph holding only the caret placeholder saves as nothing, as it does outside lists; an authored <br> stays.
     if (markdown && (markdown !== LINE_BREAK_TAG || endsSourceBreak(nodes))) {
-      if (previousCode === null) {
+      if (previous === null) {
         firstParagraphNodes = nodes
       }
-      push(markdown, false, paragraphBlank)
+      push(markdown, 'p', paragraphBlank)
     } else if (markdown === LINE_BREAK_TAG) {
       droppedPlaceholder = true
     }
@@ -139,20 +171,25 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
         endBody()
         list = node
         // Blocks after a list escape as the item's later blocks, even under an empty lead.
-        previousCode ??= false
+        previous = 'list'
         continue
       }
-      const unsupported = /^(h[1-6]|blockquote|table|hr)$/.test(tag)
-      if (unsupported && !list) {
-        return null
-      }
-      if (tag === 'pre') {
+      if (ITEM_BLOCK.test(tag)) {
         flush()
-        push(codeBlockMarkdown(node), true, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE))
+        const indent = extraIndent(node)
+        const markdown = indent + indentFollowingLines(writeBlock(node), indent)
+        const setext = node.hasAttribute('data-setext')
+        // Keep the marker line free when the user deletes the first paragraph.
+        if (!previous && (droppedPlaceholder || (tag !== 'pre' && !setext))) {
+          push(LINE_BREAK_TAG, 'p')
+        }
+        const needsGap =
+          (previous === 'p' && tag === 'hr' && /^-+$/.test(markdown.trim())) ||
+          (setext && previous && /^(p|blockquote|table|list)$/.test(previous))
+        push(markdown, tag, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE) || Boolean(needsGap))
         continue
       }
-      // After a list the one-line writer would hoist their text above it, so it stays in place as paragraphs.
-      if (unsupported || tag === 'p' || tag === 'div') {
+      if (BLOCK_WRAPPER.test(tag)) {
         flush()
         paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)
@@ -167,19 +204,21 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
   if (!lead) {
     return afterList.size ? { lead, afterList } : null
   }
-  if (leadBlocks === 1 && !firstCode) {
+  if (leadBlocks === 1 && first === 'p') {
     return (droppedPlaceholder || afterList.size > 0) && firstParagraphNodes
       ? { lead: itemInlineMarkdown(firstParagraphNodes, isTask, true), afterList }
       : null
   }
   // The task reader cannot open a fence after the checkbox, so an empty first line holds the place.
-  return { lead: isTask && firstCode ? `${LINE_BREAK_TAG}\n${lead}` : lead, afterList }
+  return { lead: isTask && first === 'pre' ? `${LINE_BREAK_TAG}\n${lead}` : lead, afterList }
 }
 
 /** An item's own lists, and any that Enter or a paste left right after it under the outer list. */
 export function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
-    (list) => list.closest('li') === item && !list.parentElement?.matches('ul, ol')
+    (list) =>
+      list.closest('ul > li, ol > li, blockquote, table') === item &&
+      !list.parentElement?.matches('ul, ol')
   )
   let next = item.nextElementSibling
   while (next && !next.matches('li')) {
@@ -189,11 +228,6 @@ export function directNestedLists(item: Element): Element[] {
     next = next.nextElementSibling
   }
   return lists
-}
-
-// Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
-export function holdsUnownedList(element: Element): boolean {
-  return Array.from(element.querySelectorAll('ul, ol')).some((list) => list.closest('li') === null)
 }
 
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
@@ -220,7 +254,13 @@ function escapeRuleText(marker: string, text: string, indent: string): string {
 
 // Children start at the parent's content column; prefer markup item number over position to keep pasted/split renumbering.
 // legacyChildIndent writes older builds' two-space children under numbered items without code, for comparing saved sources.
-export function listMarkdown(element: Element, indent = '', legacyChildIndent = false): string {
+export function listMarkdown(
+  element: Element,
+  writeBlock: (node: Element) => string,
+  parentIndent = '',
+  legacyChildIndent = false
+): string {
+  const indent = parentIndent + extraIndent(element)
   const tag = element.tagName.toLowerCase()
   const isTask = element.getAttribute('data-type') === 'taskList'
   const parsedStart = tag === 'ol' ? Number.parseInt(element.getAttribute('start') ?? '1', 10) : 1
@@ -229,7 +269,7 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
     .map((item, index) => {
       if (item.tagName.toLowerCase() !== 'li') {
         return item.matches('ul, ol') && !item.matches('li ~ *')
-          ? listMarkdown(item, indent, legacyChildIndent)
+          ? listMarkdown(item, writeBlock, indent, legacyChildIndent)
           : ''
       }
       // `||` rather than `??`: an empty attribute is no number, and the next source answers.
@@ -243,7 +283,7 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
       const marker = isTask
         ? `${itemMarker}[${item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ? 'x' : ' '}] `
         : itemMarker
-      const blockMarkdown = listItemBlockMarkdown(item, isTask)
+      const blockMarkdown = listItemBlockMarkdown(item, isTask, writeBlock)
       const continuation = indent + ' '.repeat(itemMarker.length)
       const text = escapeRuleText(marker, blockMarkdown?.lead ?? listItemText(item, isTask), indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
@@ -252,19 +292,18 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
       const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
-      // A blank line keeps blocks after a nested list from reading as its last item's lazy lines.
       const nested = directNestedLists(item)
         .flatMap((list, at, lists) => {
           const previous = lists[at - 1]
           const afterText = !previous || blockMarkdown?.afterList.has(previous)
           const blocks = blockMarkdown?.afterList.get(list)
-          const lines = listMarkdown(list, childIndent, legacyChildIndent)
+          const lines = listMarkdown(list, writeBlock, childIndent, legacyChildIndent)
           // Without a blank line, a list split off past 1 reads as part of the text above it.
           const splitPastOne =
             afterText && list.parentElement === element && /^ *(?!1\.)\d/.test(lines)
           return [
             splitPastOne ? `\n${lines}` : lines,
-            blocks ? `\n${continuation}${indentFollowingLines(blocks, continuation)}` : ''
+            blocks ? indentFollowingLines(`\n${blocks}`, continuation).slice(1) : ''
           ]
         })
         .filter(Boolean)

@@ -19,7 +19,7 @@ export function GitHubInstallSurface({
   record: GitHubInstallRecord
 }): React.JSX.Element | null {
   // Minimized still counts: an "Open Orca" return lands here instead of sending the owner to Settings.
-  useConnectorSetupOpen(true)
+  useConnectorSetupOpen('github', true)
   const bot = useBots().find(
     (candidate) => candidate.id === record.bot.id && candidate.hostId === record.bot.hostId
   )

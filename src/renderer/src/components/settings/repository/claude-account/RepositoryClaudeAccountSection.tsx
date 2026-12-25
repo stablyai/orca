@@ -8,7 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { searchKeywordTranslator } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { ClaudeAccountBindingSelect } from './ClaudeAccountBindingSelect'
 import { inheritedClaudeAccountGroupName } from './claude-account-binding-options'
@@ -32,24 +32,23 @@ export function getRepositoryClaudeAccountSearchEntry(
   if (!isClaudeAccountBindableRepo(repo)) {
     return undefined
   }
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('auto.components.settings.RepositoryClaudeAccountSection.title', 'Claude account'),
     description: t(
       'auto.components.settings.RepositoryClaudeAccountSection.description',
       'Run this project’s Claude chats on a specific account, whatever account is selected.'
     ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword(
-        'auto.components.settings.RepositoryClaudeAccountSection.keywordClaude',
-        'claude'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.RepositoryClaudeAccountSection.keywordClaudeAccount',
-        'claude account'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        ['auto.components.settings.RepositoryClaudeAccountSection.keywordClaude', 'claude'],
+        [
+          'auto.components.settings.RepositoryClaudeAccountSection.keywordClaudeAccount',
+          'claude account'
+        ]
+      ],
+      t
+    )
   }
 }
 

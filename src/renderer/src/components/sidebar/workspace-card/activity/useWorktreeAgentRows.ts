@@ -2,7 +2,7 @@ import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views
 import { useCallback, useMemo } from 'react'
 import { useAppStoreKey, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { agentRowFields } from './worktree-agent-host-ownership'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {

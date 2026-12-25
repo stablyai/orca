@@ -84,8 +84,6 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
   homeDir: string
   cwd: string
   providerRootOverrides?: SkillProviderRootOverrides
-  /** Callers that only need root paths skip the second distro read. */
-  includeManifestNames?: boolean
 }): Promise<SkillScanRoot[]> {
   const paths = getClaudePluginMetadataPaths(
     resolveClaudeConfigDir(args.homeDir, args.providerRootOverrides?.claude, pathPosix),
@@ -104,23 +102,30 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
   )
   const metadata: ClaudePluginMetadata = { installedPlugins, settings }
   const installs = resolveClaudePluginSkillInstalls({ metadata, cwd: args.cwd, pathApi: pathPosix })
-  if (args.includeManifestNames === false || installs.length === 0) {
-    return installs.map(({ root }) => root)
+  return installs.map(({ root }) => root)
+}
+
+export async function applyWslClaudePluginManifestNames(
+  distro: string,
+  roots: SkillScanRoot[]
+): Promise<SkillScanRoot[]> {
+  if (!roots.length) {
+    return roots
   }
-  const manifestPaths = installs.map(({ installPath }) =>
-    pathPosix.join(installPath, '.claude-plugin', 'plugin.json')
+  const manifestPaths = roots.map(({ path }) =>
+    pathPosix.join(pathPosix.dirname(path), '.claude-plugin', 'plugin.json')
   )
   try {
     const manifestOutput = await executeWslMetadataRead(
-      args.distro,
+      distro,
       buildWslClaudePluginMetadataCommand(manifestPaths)
     )
     const manifests = parseWslClaudePluginMetadataOutput(manifestOutput, manifestPaths.length)
-    return installs.map(({ root }, index) =>
+    return roots.map((root, index) =>
       applyClaudePluginManifestContent(root, manifests[index] ?? null)
     )
   } catch {
     // Names only label the roots, so a failed read must not drop the plugins' skills.
-    return installs.map(({ root }) => root)
+    return roots
   }
 }

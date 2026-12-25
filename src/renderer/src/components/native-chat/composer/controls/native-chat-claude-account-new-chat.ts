@@ -3,7 +3,7 @@ import {
   armNextLaunchClaudeAccount,
   disarmNextLaunchClaudeAccount
 } from '@/lib/agent-session/launch/structured-launch-claude-account'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 
 /** Opens another Claude chat in this workspace that starts on `accountId`, beside this one; the

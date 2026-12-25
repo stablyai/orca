@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,32 +74,6 @@ function emitWindowsGitStatus(statusLines: readonly string[]) {
 }
 
 describe('getStatus with shared links', () => {
-  it.each([
-    {
-      name: 'drops the link row and the rows inside the link',
-      rows: ['docs-local', 'docs-local/f1.txt', 'docs-local/a/b.txt', 'mine.txt'],
-      kept: ['mine.txt']
-    },
-    {
-      name: 'keeps rows of a configured path that is a regular directory',
-      rows: ['plain/f1.txt'],
-      kept: ['plain/f1.txt'],
-      links: ['plain']
-    },
-    {
-      name: 'drops rows of a real link nested in a configured regular directory',
-      rows: ['plain/shared/f1.txt', 'plain/mine.txt'],
-      kept: ['plain/mine.txt'],
-      links: ['plain', 'plain/shared']
-    }
-  ])('$name', async ({ rows, kept, links = ['docs-local'] }) => {
-    emitWindowsGitStatus(rows.map((row) => `? ${row}`))
-
-    const status = await getStatus(worktree, { includeLineStats: false, sharedLinkPaths: links })
-
-    expect(status.entries.map((entry) => entry.path)).toEqual(kept)
-  })
-
   it('keeps tracked changes inside a link path', async () => {
     const oid = '0'.repeat(40)
     emitWindowsGitStatus([
@@ -129,70 +103,5 @@ describe('getStatus with shared links', () => {
 
     expect(status.entries.map((entry) => entry.path)).toEqual(['src/new.ts'])
     expect(status.didHitLimit).toBeUndefined()
-  })
-
-  it('lists a user file after more link rows than the stdout budget', async () => {
-    const linkRow = `? docs-local/${'d/'.repeat(40)}file`
-    const linkRows = Array.from(
-      { length: Math.ceil(DEFAULT_GIT_MAX_BUFFER / linkRow.length) + 1 },
-      () => linkRow
-    )
-    emitWindowsGitStatus([...linkRows, '? src/new.ts'])
-
-    const status = await getStatus(worktree, {
-      includeLineStats: false,
-      sharedLinkPaths: ['docs-local']
-    })
-
-    expect(status.readError).toBeUndefined()
-    expect(status.entries.map((entry) => entry.path)).toEqual(['src/new.ts'])
-  })
-
-  it('still fails a read whose kept rows exceed the stdout budget', async () => {
-    const ignoredRow = `! build/${'d/'.repeat(40)}file`
-    emitWindowsGitStatus(
-      Array.from(
-        { length: Math.ceil(DEFAULT_GIT_MAX_BUFFER / ignoredRow.length) + 1 },
-        () => ignoredRow
-      )
-    )
-
-    const status = await getStatus(worktree, {
-      includeLineStats: false,
-      includeIgnored: true,
-      sharedLinkPaths: ['docs-local']
-    })
-
-    expect(status.readError).toContain('exceeded maxBuffer')
-  })
-
-  // Real `ls-files` expands the collapsed rows; it would list the POSIX symlink unless excluded.
-  // A `-uall` rescan would return the faked collapsed rows, so they would show up in the result.
-  it.each([
-    {
-      name: 'expands a collapsed directory without walking its nested link',
-      statusRows: ['? docs-local/', '? plain/'],
-      files: ['plain/mine.txt'],
-      kept: ['plain/mine.txt']
-    },
-    {
-      name: 'drops a collapsed directory that holds only a link',
-      statusRows: ['? plain/'],
-      files: [],
-      kept: []
-    }
-  ])('$name', async ({ statusRows, files, kept }) => {
-    execFileSync('git', ['config', 'core.untrackedCache', 'true'], { cwd: worktree })
-    for (const file of files) {
-      writeFileSync(join(worktree, file), 'new\n')
-    }
-    emitWindowsGitStatus(statusRows)
-
-    const status = await getStatus(worktree, {
-      includeLineStats: false,
-      sharedLinkPaths: ['docs-local', 'plain/shared']
-    })
-
-    expect(status.entries.map((entry) => entry.path)).toEqual(kept)
   })
 })

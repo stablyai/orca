@@ -18,6 +18,7 @@ export type ClaudeProfileSetupJob = {
   resumeHooksOnly?: boolean
   claudeVersion: string | undefined
   historyIsolated?: boolean
+  windowsHookHelperBlocked?: boolean
 }
 
 const WORKER_FILENAME = 'claude-profile-setup-worker-entry.js'

@@ -6,6 +6,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import { createAccountRemovalLock } from './claude-account-removal-lock'
@@ -266,7 +267,8 @@ export class ClaudeProfileSetup {
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
         claudeVersion: claudeVersion ?? undefined,
-        historyIsolated: this.router.savedAccount(profile.accountId)?.historyIsolated === true
+        historyIsolated: this.router.savedAccount(profile.accountId)?.historyIsolated === true,
+        ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
