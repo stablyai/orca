@@ -83,3 +83,29 @@ export const PLUGIN_FRAME_FACADES_SCRIPT = `
     delete: function (key) { return call('secrets.delete', { key: String(key) }).then(done) }
   })
 `
+
+/** Part of the frame shell's `if (C.user)` block: `orca.chat.insertDraft` forwarding. */
+export const PLUGIN_FRAME_USER_CHAT_SCRIPT = `
+    orca.chat = Object.freeze({
+      insertDraft: function (options) {
+        var o = options || {}
+        var params = {}
+        if (o.text !== undefined) params.text = o.text
+        if (o.quotes !== undefined) params.quotes = o.quotes
+        if (o.attachments !== undefined) {
+          params.attachments = Array.isArray(o.attachments)
+            ? o.attachments.map(function (item) {
+                if (!item || typeof item !== 'object') return item
+                var bytes = ArrayBuffer.isView(item.bytes)
+                  ? item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength)
+                  : item.bytes
+                return { name: item.name, mimeType: item.mimeType, bytes: bytes }
+              })
+            : o.attachments
+        }
+        if (o.target !== undefined) params.target = o.target
+        if (o.workspaceId !== undefined) params.workspaceId = o.workspaceId
+        return userCall(C.user.insertChatDraft, params)
+      }
+    })
+`

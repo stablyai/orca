@@ -59,6 +59,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'notifications.show': { delivered: true },
   'shell.openExternal': { opened: true },
   'files.saveAs': { status: 'saved' },
+  'chat.insertDraft': { delivered: true, mode: 'draft', attachmentsAttached: 0 },
   'agents.list': { agents: [] },
   'project.list': { projects: [], truncated: false },
   // Echoes the request, as a host that changed the copy does.

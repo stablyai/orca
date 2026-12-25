@@ -5,6 +5,7 @@ import {
   useCustomEditorViewStore,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
+import { registerCustomEditorSessionFile } from '@/store/plugins/file-editors/plugin-custom-editor-session-registry'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
@@ -185,11 +186,12 @@ export default function PluginCustomEditorFrame({
   })
   useCustomEditorOutsideMerge(isBinary ? undefined : fileId, host, content)
 
+  const sessionToken = entry.status === 'ready' ? entry.sessionToken : null
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'editor',
     frameRef,
     frameKey,
-    sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
+    sessionToken,
     editor: host.channel,
     onUnresponsive: markUnresponsive,
     onGuestGone: () => {
@@ -198,6 +200,8 @@ export default function PluginCustomEditorFrame({
       remountGone()
     }
   })
+
+  useEffect(() => registerCustomEditorSessionFile(sessionToken, fileId), [sessionToken, fileId])
 
   useEffect(() => {
     if (!frameKey) {

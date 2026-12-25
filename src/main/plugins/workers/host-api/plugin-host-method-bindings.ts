@@ -7,13 +7,17 @@ import {
   type PluginJsonValue
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
+  PLUGIN_DESKTOP_FRAME_HANDLERS,
+  type PluginDesktopFrameServices
+} from './plugin-host-desktop-frame-bindings'
+export type { PluginDesktopFrameServices } from './plugin-host-desktop-frame-bindings'
+import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
-import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
@@ -39,10 +43,6 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import type {
-  PluginActionConfirmation,
-  PluginConfirmationSubject
-} from '../../consent/plugin-confirmation-subject'
 
 export type PluginWorktreeContext = {
   worktreeId: string
@@ -50,27 +50,6 @@ export type PluginWorktreeContext = {
   identityKey?: string
   branch: string
   displayName: string
-}
-
-/** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */
-export type PluginDesktopFrameServices = {
-  /** Asks the person in the calling frame's window, else Orca's focused or first window. */
-  confirm(
-    pluginId: string,
-    subject: PluginConfirmationSubject,
-    scope: PluginHostCallScope
-  ): Promise<PluginActionConfirmation>
-  openExternal(
-    pluginId: string,
-    url: string,
-    scope: PluginHostCallScope
-  ): Promise<{ opened: boolean; reason?: 'cancelled' | 'consent-unavailable' }>
-  /** False when the person cancelled the dialog. */
-  saveFile(
-    pluginId: string,
-    input: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer | Uint8Array },
-    scope: PluginHostCallScope
-  ): Promise<boolean>
 }
 
 export type PluginHostServices = {
@@ -262,15 +241,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       okOrThrow(services.settings.set(pluginId, key, value))
     )
   ),
-  'shell.openExternal': bind(
-    api['shell.openExternal'],
-    async ({ url }, { pluginId, services, scope }) =>
-      requireDesktop(services).openExternal(pluginId, url, scope)
-  ),
-  'files.saveAs': bind(api['files.saveAs'], async (params, { pluginId, services, scope }) => {
-    const saved = await requireDesktop(services).saveFile(pluginId, params, scope)
-    return { status: saved ? ('saved' as const) : ('cancelled' as const) }
-  }),
+  ...PLUGIN_DESKTOP_FRAME_HANDLERS,
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
@@ -279,13 +250,6 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,
   ...PLUGIN_AUTOMATION_HANDLERS,
   ...PLUGIN_AGENT_HISTORY_HANDLERS
-}
-
-function requireDesktop(services: PluginHostServices): PluginDesktopFrameServices {
-  if (!services.desktop) {
-    throw new Error('this method is only available in the Orca desktop app')
-  }
-  return services.desktop
 }
 
 /** Tells the plugin's panels and worker after a write lands. */

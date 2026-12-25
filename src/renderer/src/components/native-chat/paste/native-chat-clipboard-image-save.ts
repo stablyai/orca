@@ -88,6 +88,8 @@ export async function saveNativeChatClipboardImage(
     ready?: () => void
     /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
+    /** Sends `eventImage` directly as bytes without probing the OS clipboard first. */
+    directEventImage?: boolean
     /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
     png?: Uint8Array
     /** The name those bytes are saved under, where the message box's store keeps names. */
@@ -118,6 +120,13 @@ export async function saveNativeChatClipboardImage(
       }
     } else if (web && eventImage) {
       args = { ...args, eventImage }
+    } else if (report.directEventImage && eventImage) {
+      args = {
+        ...args,
+        eventImageBytes: await eventImageBytes(eventImage),
+        noClipboardFallback: true,
+        ...(report.fileName ? { fileName: report.fileName } : {})
+      }
     } else if (eventImage?.type === 'image/png') {
       // The clipboard can change during the await above; save the pasted picture, not a later one.
       args = { ...args, eventImageBytes: await eventImageBytes(eventImage) }
@@ -169,6 +178,7 @@ export function saveNativeChatPastedClipboardImage(
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
+    directEventImage?: boolean
     png?: Uint8Array
     fileName?: string
     stageLocally?: boolean
@@ -177,10 +187,10 @@ export function saveNativeChatPastedClipboardImage(
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    ...(paste.directEventImage ? { directEventImage: true } : {}),
     stageLocally: paste.stageLocally,
-    ...(paste.png
-      ? { png: paste.png, ...(paste.fileName ? { fileName: paste.fileName } : {}) }
-      : {}),
+    ...(paste.png ? { png: paste.png } : {}),
+    ...(paste.fileName ? { fileName: paste.fileName } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

@@ -28,6 +28,8 @@ export type SaveClipboardImageAsTempFileArgs = {
   png?: Uint8Array
   /** Desktop: the paste event's PNG; the native clipboard is read only when it holds no usable image. */
   eventImageBytes?: Uint8Array
+  /** Refuse instead of falling back to the OS clipboard when `eventImageBytes` cannot be decoded. */
+  noClipboardFallback?: boolean
 }
 
 // The path is typed into terminals, so keep no character a shell would expand.

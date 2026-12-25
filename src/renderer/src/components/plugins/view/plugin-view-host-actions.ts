@@ -37,7 +37,7 @@ function workspaceFilePath(worktreePath: string, relativePath: string): string {
 
 /** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
  *  this window's workspace id and folder path. */
-function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
+export function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {

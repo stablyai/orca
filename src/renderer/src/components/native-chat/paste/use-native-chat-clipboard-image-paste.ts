@@ -131,7 +131,8 @@ export function useNativeChatClipboardImagePaste({
       eventImage?: Blob,
       png?: Uint8Array,
       /** The name a drawn image is saved under. */
-      fileName?: string
+      fileName?: string,
+      directEventImage?: boolean
     ): Promise<boolean> => {
       const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       const stageLocally =
@@ -143,14 +144,16 @@ export function useNativeChatClipboardImagePaste({
         besideText,
         ready,
         eventImage,
+        directEventImage,
         stageLocally,
-        // A notes image's failure is reported by its viewer alone.
+        // A notes or draft image's failure is reported by its caller alone.
         canNotify: () =>
           !png &&
+          !directEventImage &&
           canComplete() &&
           (!pendingId || pendingClipboardImages.get(pendingId) !== 'removed'),
         setNotice,
-        ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
+        ...(png ? { png, ...(fileName ? { fileName } : {}) } : fileName ? { fileName } : {})
       })
       if (saved.status !== 'saved') {
         dropImagePaste(pendingId)
@@ -178,9 +181,9 @@ export function useNativeChatClipboardImagePaste({
           reason = 'owner-changed'
         } else {
           const editInPlace = composerVisible && composerScope === scope && canPaste()
-          // A drawn notes image is one piece with its notes: with its message box gone, the image
-          // is dropped rather than kept without them, and the notes stay in their viewer.
-          if (png && !editInPlace) {
+          // A drawn notes or draft image is one piece with its text: with its message box gone,
+          // the image is dropped rather than kept without it.
+          if ((png || directEventImage) && !editInPlace) {
             reason = 'notes-image-destination-lost'
           } else {
             const settle = editInPlace
@@ -211,7 +214,7 @@ export function useNativeChatClipboardImagePaste({
       releaseBrowserAttachmentFiles([saved.tempPath])
       console.warn('[native-chat] saved image paste dropped', reason)
       // The notes viewer reports its own failure; a paste notice would name the wrong action.
-      if (reason !== 'removed' && !png) {
+      if (reason !== 'removed' && !png && !directEventImage) {
         const notice = nativeChatImagePasteFailedNotice()
         const noticeScope =
           scope ??
