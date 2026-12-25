@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
+  failedAgentHooks,
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile,
   type AgentStatusHooksSettings
@@ -106,36 +106,25 @@ export async function runManagedHookReconcile(args: {
 /** Saves the edit; a switch-off still in force also names the agents whose hooks it could not remove. */
 export async function updateNamingHooksLeft(
   controller: RuntimeClientSettingsController,
-  updates: RuntimeClientSettingsUpdate
+  updates: RuntimeClientSettingsUpdate,
+  store: Pick<SettingsStore, 'getSettings'> | null
 ) {
   const statuses: AgentHookInstallStatus[] = []
   const settings = await controller.update(updates, statuses)
+  const current = store?.getSettings?.()
   const hooksLeftOnAgents =
-    updates.agentStatusHooksEnabled === false ? await failedHookRemovals(statuses) : []
+    updates.agentStatusHooksEnabled === false && current
+      ? failedAgentHooks(current, statuses, { enabled: false, origin: 'master' }).map(
+          ({ agent }) => agent
+        )
+      : []
   return {
     settings,
-    ...(hooksLeftOnAgents.length && controller.get().agentStatusHooksEnabled === false
+    // A WSL host keeps its shared hooks: these are then plain readings, not removals.
+    ...(hooksLeftOnAgents.length && !(await isWslHostOrcadProcessAsync())
       ? { hooksLeftOnAgents }
       : {})
   }
-}
-
-async function failedHookRemovals(statuses: readonly AgentHookInstallStatus[]) {
-  const failed = statuses.filter((status) => status.state === 'error')
-  // A WSL host keeps its shared hooks: these are then plain readings, not removals.
-  if (!failed.length || (await isWslHostOrcadProcessAsync())) {
-    return []
-  }
-  const { scanText } =
-    await import('../../../agent-hooks/installation/local-agent-hook-footprint-markers')
-  const left = await Promise.all(
-    failed.map(async ({ agent, configPath }) => {
-      // A readable file with no trace of Orca has no hooks left.
-      const text = await readFile(configPath, 'utf8').catch(() => null)
-      return text !== null && scanText(text) === 'absent' ? [] : [agent]
-    })
-  )
-  return left.flat()
 }
 
 export function reconcileAgentView(

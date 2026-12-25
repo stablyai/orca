@@ -281,7 +281,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   async updateClientSettings(updates: RuntimeClientSettingsUpdate) {
-    return await updateNamingHooksLeft(this.clientSettings, updates)
+    return await updateNamingHooksLeft(this.clientSettings, updates, this.store)
   }
 
   getClientTerminalQuickCommands(): TerminalQuickCommand[] {

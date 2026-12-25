@@ -14,6 +14,7 @@ import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/co
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
+import { droidHookService } from '../../droid/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
 import {
   failedAgentHooks,
@@ -567,33 +568,27 @@ it('keeps a Grok opt-out file through a switch to CLI until Grok is turned on', 
 })
 
 it.each([undefined, { version: 3, phase: 'settled' }] as const)(
-  'names only the agent whose hooks a switch-off left behind, unless a later on replaced it (%o)',
+  'names agents whose hooks a switch-off left behind, unless a later on replaced it (%o)',
   async (agentHookAdmission) => {
     vi.stubEnv('PATH', '')
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', '')
     const store = createStore()
     store.updateSettings({ agentStatusHooksEnabled: true, agentHookAdmission })
-    // Malformed, but Orca never wrote to it.
-    mkdirSync(join(home.path, '.gemini'))
-    const geminiConfig = join(home.path, '.gemini', 'settings.json')
-    writeFileSync(geminiConfig, '[]')
+    const factoryDir = join(home.path, '.factory')
+    mkdirSync(factoryDir, { recursive: true })
+    writeFileSync(join(factoryDir, 'hooks.json'), '{"Stop":[]}')
+    expect(droidHookService.install().state).toBe('installed')
+    writeFileSync(join(factoryDir, 'settings.json'), '[]')
     const runtime = new RuntimeClientSettingsController(store)
     const flip = async (agentStatusHooksEnabled: boolean) =>
-      (await updateNamingHooksLeft(runtime, { agentStatusHooksEnabled })).hooksLeftOnAgents
-
-    expect(await flip(false)).toBeUndefined()
-
-    store.updateSettings({ agentStatusHooksEnabled: true })
-    expect(cursorHookService.install().state).toBe('installed')
-    const cursorConfig = join(home.path, '.cursor', 'hooks.json')
-    writeFileSync(cursorConfig, `${readFileSync(cursorConfig, 'utf8')}{`)
-    writeFileSync(geminiConfig, '{')
+      (await updateNamingHooksLeft(runtime, { agentStatusHooksEnabled }, store)).hooksLeftOnAgents
 
     expect(await Promise.all([flip(false), flip(true)])).toEqual([undefined, undefined])
-    expect(await flip(false)).toEqual(['cursor'])
+    expect(await flip(false)).toEqual(['droid'])
     store.updateSettings({ agentStatusHooksEnabled: true })
     const doubleOff = await Promise.all([flip(false), flip(false)])
-    expect(doubleOff[0]).toEqual(['cursor'])
-    expect([undefined, ['cursor']]).toContainEqual(doubleOff[1])
+    expect(doubleOff[0]).toEqual(['droid'])
+    expect([undefined, ['droid']]).toContainEqual(doubleOff[1])
     if (process.platform === 'linux') {
       store.updateSettings({ agentStatusHooksEnabled: true })
       vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
