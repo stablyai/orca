@@ -1,6 +1,9 @@
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import { isNewWorkspaceProjectOptionQueryTooLarge } from '@/lib/workspace/creation/new-workspace-project-options'
-import { matchProjectHostQuery } from '../../../../../shared/project-host-query'
+import {
+  foldProjectHostText,
+  matchProjectHostQuery
+} from '../../../../../shared/project-host-query'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -153,9 +156,6 @@ function scoreOption(
   }
 }
 
-/** Below any name or detail hit: the host only narrows which projects stay. */
-const HOST_MATCH_SCORE = 200
-
 function matchesNamedHost(option: NewWorkspaceProjectOption, query: string): boolean {
   if (option.kind !== 'project' || !option.hostLabels) {
     return false
@@ -169,10 +169,12 @@ function matchesNamedHost(option: NewWorkspaceProjectOption, query: string): boo
     return false
   }
   // A checkout's detail already names its host, so "build orca" matches without host words left over.
-  const words = query.split(/\s+/)
+  const words = foldProjectHostText(query).split(/\s+/)
   return (
     match.hostIndexes !== null ||
-    option.hostLabels.some((label) => words.some((word) => label.toLowerCase().includes(word)))
+    option.hostLabels.some((label) =>
+      words.some((word) => foldProjectHostText(label).includes(word))
+    )
   )
 }
 
@@ -192,6 +194,8 @@ export function rankProjectOptions(
     ? { lower, folded: normalizePaletteText(trimmed).normalized }
     : null
   const scored: ScoredProjectOption[] = []
+  // Ranked after every name or detail hit, whatever their recency: the host only narrows which projects stay.
+  const hostOnly: ScoredProjectOption[] = []
   const recencyById = new Map<string, number>()
   for (const option of options) {
     const recentAt = recentIds.indexOf(option.id)
@@ -207,9 +211,16 @@ export function rankProjectOptions(
     if (match) {
       scored.push(match)
     } else if (matchesNamedHost(option, lower)) {
-      scored.push({ option, score: HOST_MATCH_SCORE + recency, nameHits: [], detailHits: [] })
+      hostOnly.push({ option, score: recency, nameHits: [], detailHits: [] })
     }
   }
+  return [...rankScored(scored, recencyById), ...rankScored(hostOnly, recencyById)]
+}
+
+function rankScored(
+  scored: ScoredProjectOption[],
+  recencyById: ReadonlyMap<string, number>
+): ScoredProjectOption[] {
   scored.sort(
     (a, b) =>
       b.score - a.score ||

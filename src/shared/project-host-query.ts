@@ -8,8 +8,13 @@ export type ProjectHostQueryTarget = {
 /** null: the project does not match. hostIndexes null: no host was named, so every host stays. */
 export type ProjectHostQueryMatch = { hostIndexes: number[] | null }
 
+/** Composed and lowercased, so a macOS-decomposed (NFD) name matches a typed query. */
+export function foldProjectHostText(text: string): string {
+  return text.normalize('NFC').toLowerCase()
+}
+
 function includes(text: string | undefined, needle: string): boolean {
-  return text !== undefined && text.toLowerCase().includes(needle)
+  return text !== undefined && foldProjectHostText(text).includes(needle)
 }
 
 /**
@@ -21,8 +26,8 @@ export function scoreProjectHostQuery(
   target: Pick<ProjectHostQueryTarget, 'name' | 'detail'>,
   hostLabel?: string
 ): number {
-  const query = rawQuery.trim().toLowerCase()
-  const name = target.name.toLowerCase()
+  const query = foldProjectHostText(rawQuery.trim())
+  const name = foldProjectHostText(target.name)
   const wordScore = (word: string): number =>
     name === word
       ? 100
@@ -66,7 +71,7 @@ export function matchProjectHostQuery(
   rawQuery: string,
   target: ProjectHostQueryTarget
 ): ProjectHostQueryMatch | null {
-  const query = rawQuery.trim().toLowerCase()
+  const query = foldProjectHostText(rawQuery.trim())
   if (query === '') {
     return { hostIndexes: null }
   }
