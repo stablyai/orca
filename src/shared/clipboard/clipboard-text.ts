@@ -31,6 +31,8 @@ export function isClipboardUnresponsiveError(error: unknown): boolean {
 
 export type ReadClipboardTextOptions = {
   maxBytes?: number
+  /** macOS: wait for a slow clipboard owner in a helper process. The caller must hold typing meanwhile. */
+  settleFirst?: boolean
 }
 
 export type WriteClipboardTextOptions = {

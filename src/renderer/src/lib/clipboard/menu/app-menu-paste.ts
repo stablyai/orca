@@ -1,6 +1,5 @@
 import {
   isClipboardTextTooLargeError,
-  isClipboardUnresponsiveError,
   type ReadClipboardTextOptions
 } from '../../../../../shared/clipboard/clipboard-text'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '../../text-input/paste/text-control-paste-model'
@@ -122,19 +121,6 @@ export async function handleAppMenuPasteRequest({
       )
       return createAppMenuTextControlRejectedResult({
         reason: 'too-large',
-        redactedDiagnostic: rejectedResult.redactedDiagnostic
-      })
-    }
-    if (isClipboardUnresponsiveError(error)) {
-      // A native paste would wait for the same clipboard owner, this time holding the whole app.
-      const rejectedResult = createTextControlRejectedResult(
-        'empty',
-        0,
-        'app-menu',
-        getNowMs() - startedAtMs
-      )
-      return createAppMenuTextControlRejectedResult({
-        reason: 'empty',
         redactedDiagnostic: rejectedResult.redactedDiagnostic
       })
     }

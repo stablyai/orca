@@ -34,7 +34,10 @@ export function createPreviewClipboardPaster(deps: {
   ): Promise<void> => {
     let text: string
     try {
-      text = await window.api.ui.readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
+      text = await window.api.ui.readClipboardText({
+        maxBytes: TERMINAL_PASTE_MAX_BYTES,
+        settleFirst: true
+      })
     } catch {
       return
     }

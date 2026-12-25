@@ -6,7 +6,7 @@ const HELPER_START_TIMEOUT_MS = 250
 const EXIT_REPLACED = 3
 const EXIT_OWNER_TIMED_OUT = 4
 
-export type ClipboardPart = 'text' | 'links' | 'html' | 'image'
+export type ClipboardPart = 'text' | 'links' | 'image'
 
 /**
  * macOS apps can promise clipboard data and deliver it on first read, blocking the reader for up to

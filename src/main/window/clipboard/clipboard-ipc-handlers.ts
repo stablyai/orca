@@ -147,7 +147,9 @@ export function registerClipboardHandlers(
 
   ipc.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    await settleMacClipboard('text')
+    if (options?.settleFirst) {
+      await settleMacClipboard('text')
+    }
     return assertClipboardTextWithinLimitWithYield(
       await readClipboardPlainText({
         ...clipboardFormatSnapshot(),
@@ -180,7 +182,6 @@ export function registerClipboardHandlers(
     async (event): Promise<ClipboardImageThumbnail | null> => {
       assertTrustedClipboardSender(event)
       try {
-        await settleMacClipboard('links', 'image')
         return buildClipboardImageThumbnail(
           await readClipboardNativeImage(clipboardFormatSnapshot())
         )
@@ -192,7 +193,6 @@ export function registerClipboardHandlers(
   )
   ipc.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
-    await settleMacClipboard('links')
     return (await readClipboardImageSource(clipboardFormatSnapshot())) !== null
   })
   // Give image-aware terminal tools a saved image path, or null when no image exists.

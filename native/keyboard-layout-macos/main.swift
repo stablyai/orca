@@ -131,6 +131,7 @@ func settlePasteboard(_ parts: Set<String>) -> SettleExit {
         } else if Date().timeIntervalSince(asked) > 60 {
           // AppKit gave up on the owner, and would wait as long again for the next reader.
           ownerTimedOut = true
+          return found
         }
       }
     }
@@ -150,16 +151,12 @@ func settlePasteboard(_ parts: Set<String>) -> SettleExit {
      board.availableType(from: [.fileURL, .png, .tiff]) == nil {
     _ = resolve(["public.plain-text"])
   }
-  if !ownerTimedOut, parts.contains("html") {
-    _ = resolve(["public.html"]) || resolve(["public.rtf"])
-  }
   if !ownerTimedOut, parts.contains("image") {
     _ = resolve(["public.png"]) || resolve(["public.tiff"])
   }
   if ownerTimedOut {
     return .ownerTimedOut
   }
-  // A quick copy just after Cmd+V is what Orca would have read anyway.
   return board.changeCount != generation && Date().timeIntervalSince(started) > 1 ? .replaced : .ready
 }
 
@@ -172,12 +169,12 @@ func exitWhenReplaced() {
     }
     Thread.sleep(forTimeInterval: 0.05)
     _ = PasteboardSynchronize(client)
-    while true {
+    // Under a second, a new copy just wins, as it always has.
+    Thread.sleep(forTimeInterval: 1)
+    while !PasteboardSynchronize(client).contains(.modified) {
       Thread.sleep(forTimeInterval: 0.1)
-      if PasteboardSynchronize(client).contains(.modified) {
-        exit(SettleExit.replaced.rawValue)
-      }
     }
+    exit(SettleExit.replaced.rawValue)
   }
 }
 

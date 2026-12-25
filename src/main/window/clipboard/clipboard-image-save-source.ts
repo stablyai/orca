@@ -7,14 +7,12 @@ import {
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import { clipboardFormatSnapshot } from './clipboard-formats'
-import { settleMacClipboard } from './clipboard-mac-settle'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardNativeImage } from './clipboard-native-image'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 
 /** The native clipboard's image as PNG, or null when it holds none. */
 export async function readClipboardImagePng(): Promise<Buffer | null> {
-  await settleMacClipboard('links', 'image')
   const reader = clipboardFormatSnapshot()
   const source = await readClipboardImageSource(reader)
   // With a file URL, Electron can hide image/png but still expose the decoder’s raw Apple PNG type.

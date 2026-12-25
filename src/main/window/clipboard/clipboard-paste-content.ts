@@ -19,9 +19,9 @@ export async function readClipboardPasteContent(
   /** Text-only senders (dashboard popouts) never get file, HTML or image access. */
   textOnly = false
 ): Promise<ClipboardPasteContent> {
-  await (textOnly
-    ? settleMacClipboard('text')
-    : settleMacClipboard('text', 'links', ...(options.linkHtml ? (['html'] as const) : [])))
+  if (options.settleFirst) {
+    await settleMacClipboard('text', ...(textOnly ? [] : (['links'] as const)))
+  }
   const reader = clipboardFormatSnapshot()
   const text = await assertClipboardTextWithinLimitWithYield(
     await readClipboardPlainText({ ...reader, readText: () => clipboard.readText() }),

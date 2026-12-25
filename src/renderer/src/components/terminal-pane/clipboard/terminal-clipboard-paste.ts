@@ -17,6 +17,7 @@ import {
 type SaveClipboardImageAsTempFile = (args?: {
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
+  settleFirst?: boolean
 }) => Promise<string | null>
 
 export type TerminalClipboardCopiedFiles = {
@@ -97,7 +98,8 @@ async function pasteClipboardInTurn(
   try {
     content = await readClipboardContent({
       maxBytes: TERMINAL_PASTE_MAX_BYTES,
-      imageProbe: 'files-without-text'
+      imageProbe: 'files-without-text',
+      settleFirst: true
     })
   } catch (error) {
     if (isClipboardTextTooLargeError(error)) {
@@ -143,7 +145,11 @@ async function pasteClipboardInTurn(
 
   turn.end()
   try {
-    const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
+    const filePath = await saveClipboardImageAsTempFile({
+      connectionId,
+      runtimeEnvironmentId,
+      settleFirst: true
+    })
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }
