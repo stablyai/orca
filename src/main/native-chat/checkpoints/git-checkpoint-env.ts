@@ -72,6 +72,7 @@ export async function runCheckpointGit(
   } = {}
 ): Promise<CheckpointGitResult> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  let childEnded: Promise<void> | undefined
   try {
     const result = await gitExecFileAsync([...args], {
       cwd: target.cwd,
@@ -83,8 +84,12 @@ export async function runCheckpointGit(
       ...(target.privateIndexOnly ? { privateIndexOnly: true } : {}),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
-      ...((options.terminationBarrier ?? target.terminationBarrier)
+      ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
+        : {}),
+      // Observed rather than passed on as a barrier, which would start Git on the main thread.
+      ...(target.terminationBarrier
+        ? { observeChildTermination: (ended) => (childEnded = ended) }
         : {}),
       admissionTier: target.admissionTier ?? 'interactive'
     })
@@ -103,6 +108,8 @@ export async function runCheckpointGit(
       }
     }
     throw error
+  } finally {
+    await childEnded
   }
 }
 

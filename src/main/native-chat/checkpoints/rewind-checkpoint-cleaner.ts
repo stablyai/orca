@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -208,7 +209,7 @@ export class RewindCheckpointCleaner {
               skippedBackoff = true
               return
             }
-            await options.onLocked?.()
+            await waitForPromiseWithSignal(Promise.resolve(options.onLocked?.()), budget.signal)
             let refsToDelete = group.refs
             if (options.onlyDeleting) {
               // Revalidate under the workspace lock; if revalidation fails, abort delete rather than trusting stale IDs.
