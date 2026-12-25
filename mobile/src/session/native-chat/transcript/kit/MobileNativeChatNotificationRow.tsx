@@ -67,6 +67,9 @@ export function MobileNativeChatNotificationRow({
   const t = useMobileTranslation()
   const listed = useContext(MobileNativeChatListedTimeContext)
   const rowType = chatRowType(fontScale)
+  // The time takes the row's end in a list, so a state there leads the detail, where it is never cut.
+  const detail = listed ? [trailing, preview].filter(Boolean).join(' · ') : ''
+  const end = listed ? listed.short : trailing
   const label =
     accessibilityLabel ??
     // A warning drawn by a component is read out as drawn.
@@ -101,7 +104,7 @@ export function MobileNativeChatNotificationRow({
           wraps && styles.wrapping,
           wraps && Boolean(action) && styles.rowWithAction,
           listed && styles.listed,
-          listed && !preview && !warning && styles.listedOneLine,
+          listed && !detail && !warning && styles.listedOneLine,
           dimmed && styles.dimmed,
           pressed && onPress && pressedStyle
         ]}
@@ -119,13 +122,13 @@ export function MobileNativeChatNotificationRow({
             <Text numberOfLines={2} style={[styles.title, rowType]}>
               {title}
             </Text>
-            {preview || warning ? (
+            {detail || warning ? (
               <Text
                 numberOfLines={listed.failed || warning ? undefined : 1}
                 style={[styles.listedDetail, chatMetaType(fontScale)]}
               >
-                {preview}
-                {preview && warning ? ' · ' : null}
+                {detail}
+                {detail && warning ? ' · ' : null}
                 {warning ? <Text style={styles.warning}>{warning}</Text> : null}
               </Text>
             ) : null}
@@ -145,7 +148,7 @@ export function MobileNativeChatNotificationRow({
             ) : null}
           </Text>
         )}
-        {trailing || listed?.short ? (
+        {end ? (
           <Text
             style={[
               styles.trailing,
@@ -154,7 +157,7 @@ export function MobileNativeChatNotificationRow({
               listed && [styles.listedTime, { lineHeight: rowType.lineHeight }]
             ]}
           >
-            {trailing || listed?.short}
+            {end}
           </Text>
         ) : null}
       </Pressable>
