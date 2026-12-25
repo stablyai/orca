@@ -43,12 +43,11 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesMirroredWithoutText } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -103,15 +102,6 @@ function sliceInput(
     facts: currentFacts,
     view
   }
-}
-
-/** Only the main window reads the stored texts at start; elsewhere the mirror draws such a file clean. */
-function filesMirroredWithoutText({ openFiles }: AppState): ReadonlySet<string> {
-  return new Set(
-    currentWindowKey() === MAIN_WINDOW_KEY
-      ? []
-      : openFiles.flatMap((file) => (file.mirroredFromRuntimeSession ? [file.id] : []))
-  )
 }
 
 function patchFromSlices(
