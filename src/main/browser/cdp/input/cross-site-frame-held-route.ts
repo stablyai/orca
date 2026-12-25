@@ -47,10 +47,8 @@ export async function remapCapturedRoute(
   wait: ProbeWait
 ): Promise<PointerRoute> {
   // A frame that hung since the press would hold the held events, and the page's queue, forever.
-  if (wait === 'bounded') {
-    for (const sessionId of route.sessions) {
-      await assertFrameResponsive(webContents, send, sessionId)
-    }
+  for (const sessionId of route.sessions) {
+    await assertFrameResponsive(webContents, send, sessionId, wait)
   }
   const frames: FrameMapping[] = []
   for (const [level, frameId] of route.frameIds.entries()) {

@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import {
   onForgetGuestFrameSessions,
   readRecord,
+  settle,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
 import { withAgentInputInjection } from './agent-input-injection'
@@ -114,8 +115,9 @@ async function interceptDrag(
     await send('Input.setInterceptDrags', { enabled: true })
     await move()
     // The drag can follow the move's reply, but never the frame's next one.
-    await unlessDialogOpens(webContents, () => send('Page.getLayoutMetrics', {}, sessionId)).catch(
-      () => {}
+    await settle(
+      unlessDialogOpens(webContents, () => send('Page.getLayoutMetrics', {}, sessionId)),
+      'long'
     )
     return data
   } finally {

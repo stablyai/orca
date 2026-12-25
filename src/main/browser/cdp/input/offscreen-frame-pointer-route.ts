@@ -26,6 +26,7 @@ import {
   reattachRoute,
   remapCapturedRoute
 } from './cross-site-frame-held-route'
+import { isFrameUnresponsive } from './cross-site-frame-hit-test'
 import { cutCrashedFrames, PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
 import { unlessDialogOpens } from './page-dialog-wait'
@@ -161,6 +162,12 @@ async function prepareForRoute(
           sessionId: over.sessions.at(-1),
           ...toFrameInput(over, point)
         }
+      }).catch((error: unknown) => {
+        // A hung frame takes no drop; refusing the release would leave the button down in the source.
+        if (isFrameUnresponsive(error)) {
+          return null
+        }
+        throw error
       })
     const senders = { send, sendInput }
     return await sendFrameDragInput(webContents, senders, source, frameParams, findDragTarget)
@@ -170,12 +177,7 @@ async function prepareForRoute(
     await emulateFrameFocus(webContents, sendInput, sessionId)
   }
   return async () => {
-    if (
-      captured &&
-      wait === 'unbounded' &&
-      params.type !== 'mousePressed' &&
-      (await sendFrameDrag())
-    ) {
+    if (captured && wait === 'long' && params.type !== 'mousePressed' && (await sendFrameDrag())) {
       return {}
     }
     const result = await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
@@ -238,9 +240,9 @@ export async function prepareOffscreenPagePointerInput(
       (type === 'mousePressed' && isChordPress(params)))
       ? pressed
       : null
-  // A desktop tab's input waits for a busy frame; a refused release would leave the button down.
+  // A desktop tab's clicks reached a briefly busy frame before Orca routed them, so wait it out too.
   const wait: ProbeWait =
-    webContents.isOffscreen?.() === false && type !== 'mouseWheel' ? 'unbounded' : 'bounded'
+    webContents.isOffscreen?.() === false && type !== 'mouseWheel' ? 'long' : 'short'
   const send = endWithFrameSession(webContents, sendCommand)
   const currentSend = guardWheelViewport(webContents, send, type === 'mouseWheel')
   const delivery = { captured: captured !== null, wait }

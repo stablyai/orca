@@ -13,6 +13,8 @@ import {
 } from '../../guest-lifecycle/prompts/browser-file-chooser-viewers'
 import { registerFileChooserFrameCoverage } from './file-chooser-frame-coverage'
 import { endWithFrameSession } from './cross-site-frame-session-end'
+import { assertFrameAnswered } from './cross-site-frame-hit-test'
+import { settle } from './guest-frame-input-sessions'
 
 // A click's user activation lasts 5s in Chromium, so its picker cannot open any later.
 const FILE_CHOOSER_OPEN_TIMEOUT_MS = 5_000
@@ -88,13 +90,16 @@ export async function interceptFileChooser(
     }
     sessionIds.push(sessionId)
     const enabled = enableIn(sessionId)
-    await (wait === 'unbounded'
-      ? enabled
-      : rejectAfterTimeout(
-          enabled,
-          PAGE_REPLY_TIMEOUT_MS,
-          'The page is not responding, so Orca did not send the input.'
-        ))
+    if (wait === 'long') {
+      assertFrameAnswered((await settle(enabled, wait)).outcome, sessionId)
+      await enabled
+      return
+    }
+    await rejectAfterTimeout(
+      enabled,
+      PAGE_REPLY_TIMEOUT_MS,
+      'The page is not responding, so Orca did not send the input.'
+    )
   })
   const release = async (): Promise<void> => {
     unregisterCoverage()

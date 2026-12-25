@@ -27,7 +27,7 @@ export function registerFileChooserFrameCoverage(
 export async function coverFrameSessionWithFileChooserInterception(
   webContents: WebContents,
   sessionId: string,
-  wait: ProbeWait = 'bounded'
+  wait: ProbeWait = 'short'
 ): Promise<void> {
   const covers = coversByGuest.get(webContents)
   if (covers && covers.size > 0) {

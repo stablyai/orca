@@ -35,18 +35,22 @@ export function assertFrameAnswered(
   }
 }
 
-// One layout probe per frame session at a time, and one bounded wait on it: a hung frame never
-// answers, and CDP can't cancel, so later bounded inputs share the first wait's outcome.
+export function isFrameUnresponsive(error: unknown): boolean {
+  return error instanceof BrowserError && error.code === 'browser_input_target_unavailable'
+}
+
+// One layout probe per frame session at a time, and one wait of each length on it: a hung frame never
+// answers, and CDP can't cancel, so later inputs share the first such wait's outcome.
 const pendingLayoutProbes = new Map<
   string,
-  { request: Promise<unknown>; bounded: Promise<Settled<unknown>> }
+  { request: Promise<unknown>; outcomes: Partial<Record<ProbeWait, Promise<Settled<unknown>>>> }
 >()
 
 function probeLayout(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   sessionId: string | undefined,
-  wait: ProbeWait = 'bounded'
+  wait: ProbeWait = 'short'
 ): Promise<Settled<unknown>> {
   const key = `${webContents.id}:${sessionId ?? ''}`
   let probe = pendingLayoutProbes.get(key)
@@ -56,19 +60,22 @@ function probeLayout(
       pendingLayoutProbes.delete(key)
     }
     void request.then(forget, forget)
-    probe = { request, bounded: settle(request) }
+    probe = { request, outcomes: {} }
     pendingLayoutProbes.set(key, probe)
   }
-  return wait === 'bounded' ? probe.bounded : settle(probe.request, wait)
+  const outcome = probe.outcomes[wait] ?? settle(probe.request, wait)
+  probe.outcomes[wait] = outcome
+  return outcome
 }
 
 /** Before input reaches a frame session the route already holds, such as a captured drag's. */
 export async function assertFrameResponsive(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  sessionId: string
+  sessionId: string,
+  wait: ProbeWait
 ): Promise<void> {
-  assertFrameAnswered((await probeLayout(webContents, send, sessionId)).outcome, sessionId)
+  assertFrameAnswered((await probeLayout(webContents, send, sessionId, wait)).outcome, sessionId)
 }
 
 export async function crossSiteFrameAt(
