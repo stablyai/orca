@@ -46,7 +46,26 @@ export const agentHookFirstHeardSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const agentHookFailedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      step: z.enum(['save', 'setup', 'remove']),
+      agent: z.enum([...AGENT_HOOK_WRITE_TARGETS, 'none']),
+      reason: z.enum([
+        'permission',
+        'disk_full',
+        'not_found',
+        'invalid_file',
+        'changed_meanwhile',
+        'timeout',
+        'unknown'
+      ])
+    })
+    .strict()
+)
+
 export const agentHookEventSchemas = {
   agent_hook_setup_ended: agentHookSetupEndedSchema,
-  agent_hook_first_heard: agentHookFirstHeardSchema
+  agent_hook_first_heard: agentHookFirstHeardSchema,
+  agent_hook_failed: agentHookFailedSchema
 } as const

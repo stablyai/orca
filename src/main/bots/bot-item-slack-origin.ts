@@ -8,7 +8,7 @@ import type { ConnectorItemAskTerminalReason } from '../../shared/connector-item
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
-import type { BotActingTurn } from './bot-request-asker'
+import type { BotActingTurn } from './access/bot-request-asker'
 import { botRequestIdsOf } from './bot-turn-window'
 
 const SLACK_ID = /^[A-Z0-9]+$/

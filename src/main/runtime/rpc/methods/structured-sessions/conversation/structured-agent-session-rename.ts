@@ -2,14 +2,32 @@
 // field Session History, tabs and phones read, and the status feed carries it to every client.
 
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
-import { requireRenameStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireRenameStructuredHost
+} from '../creation/structured-agent-session-gate'
+import { adoptCodexThreadNames } from '../../../../agent-session/naming/codex-thread-name-adoption'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { RenameParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import {
+  AdoptCodexThreadNamesParams,
+  RenameParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'agentSession.adoptCodexThreadNames',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AdoptCodexThreadNamesParams,
+    handler: async (params, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx)
+      await adoptCodexThreadNames(host.deps, params.sessionIds)
+      return {}
+    }
+  }),
   defineLayoutWriteMethod({
     name: 'agentSession.rename',
     permission: 'workspace',

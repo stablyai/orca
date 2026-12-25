@@ -2,12 +2,16 @@ import { useSyncExternalStore } from 'react'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsWatchPausedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { useAppStore } from '@/store/index'
+import * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 
 // Local watch roots whose auto-reload main reports paused, plus roots whose watch request failed here.
 const pausedByMain = new Set<string>()
 const failedRequests = new Set<string>()
 // Roots this renderer holds a watch on; a push that lands after release must not resurrect an entry.
 const heldRoots = new Set<string>()
+// Local roots known to have reached watching for sampled installs; private from UI subscriptions.
+const watchingLossEligibleRoots = new Set<string>()
 const subscribers = createListenerSet()
 
 function rootKey(rootPath: string): string {
@@ -27,11 +31,30 @@ function update(set: Set<string>, rootPath: string, on: boolean): void {
   subscribers.notify()
 }
 
+export const disarmLocalWatchLossEligibility = (p: string): void => {
+  if (watchingLossEligibleRoots.size > 0) {
+    watchingLossEligibleRoots.delete(rootKey(p))
+  }
+}
+export const armLocalWatchLossEligibility = (p: string, t: wo.WorkflowTelemetryInput): void => {
+  if (wo.isWorkflowOutcomeCohortSelected(t)) {
+    const key = rootKey(p)
+    if (heldRoots.has(key)) {
+      watchingLossEligibleRoots.add(key)
+    }
+  }
+}
 export function applyLocalWatchPausedPayload(payload: FsWatchPausedPayload): void {
-  if (payload.paused && !heldRoots.has(rootKey(payload.worktreePath))) {
+  const key = rootKey(payload.worktreePath)
+  if (payload.paused && !heldRoots.has(key)) {
     return
   }
+  const wasPaused = pausedByMain.has(key)
   update(pausedByMain, payload.worktreePath, payload.paused)
+  if (payload.paused && !wasPaused && watchingLossEligibleRoots.delete(key)) {
+    const t = useAppStore.getState().settings?.telemetry
+    wo.recordEditorRefresh(t, 'watch_lost', 'failed', 'watch_lost')
+  }
 }
 
 export function noteLocalWatchRootHeld(rootPath: string): void {
@@ -49,6 +72,9 @@ export function setLocalWatchRequestFailed(rootPath: string, failed: boolean): v
 
 /** The renderer stopped holding this root, so main will no longer report on it. */
 export function forgetLocalWatchRoot(rootPath: string): void {
+  if (watchingLossEligibleRoots.size > 0) {
+    watchingLossEligibleRoots.delete(rootKey(rootPath))
+  }
   update(heldRoots, rootPath, false)
   update(pausedByMain, rootPath, false)
   update(failedRequests, rootPath, false)
@@ -88,4 +114,5 @@ export function __resetLocalWatchPauseStoreForTests(): void {
   pausedByMain.clear()
   failedRequests.clear()
   heldRoots.clear()
+  watchingLossEligibleRoots.clear()
 }
