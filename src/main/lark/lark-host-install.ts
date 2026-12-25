@@ -55,8 +55,14 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     credentialFilePath,
     endpointOverride: options.deps.domainOverride,
     createService: async () => {
-      const { LarkHostService: ServiceCtor } = await load()
-      return new ServiceCtor({ ...options.deps, isEnabled })
+      const [{ LarkHostService: ServiceCtor }, { createLarkConversationMirror }] =
+        await Promise.all([load(), import('./lark-mirror')])
+      const service = new ServiceCtor({ ...options.deps, isEnabled })
+      Object.defineProperty(service, 'mirror', {
+        value: createLarkConversationMirror(service),
+        enumerable: true
+      })
+      return service
     },
     onInstance: options.onInstance,
     onStateChanged: options.deps.onStateChanged,

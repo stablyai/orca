@@ -2,13 +2,13 @@
 import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
-import { botShareAskerOf } from '../../../../shared/bots/bot-home-of'
+import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
+import { botShareAskerOf } from '../../../../shared/bots/chats/bot-home-of'
 import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { readBotConversationActsFor } from '../../../bots/access/bot-conversation-acts-for'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import {
   continueNativeChatInConnector,
@@ -55,12 +55,16 @@ function isWorkerSubSession(
       return true
     }
   }
-  const activeCanonical = db.getActiveDispatchMailboxOwners(`orca_session_id:${canonicalId}`)
+  const activeCanonical = db.dispatchLookup.getActiveDispatchMailboxOwners(
+    `orca_session_id:${canonicalId}`
+  )
   if (activeCanonical.length > 0) {
     return true
   }
   if (liveSessionId !== canonicalId) {
-    const activeLive = db.getActiveDispatchMailboxOwners(`orca_session_id:${liveSessionId}`)
+    const activeLive = db.dispatchLookup.getActiveDispatchMailboxOwners(
+      `orca_session_id:${liveSessionId}`
+    )
     if (activeLive.length > 0) {
       return true
     }

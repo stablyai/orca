@@ -10,7 +10,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import type { ConversationChatHost } from '../external-conversations/external-conversation-chat'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
@@ -26,6 +26,7 @@ import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { larkContinueInConnectorAdapter } from '../lark/lark-continue-in-connector'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
+import { createLarkConversationMirror } from '../lark/lark-mirror'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
@@ -327,9 +328,10 @@ describe('continueNativeChatInConnector (Feishu / Lark DM)', () => {
     await larkHost.connectApp((await credentialStore.listApps())[0]!)
     vi.spyOn(larkHost.wsManager, 'getConnectionState').mockReturnValue('connected')
 
+    const larkMirror = createLarkConversationMirror(larkHost)
     mirror = new SlackMirror({
       accepts: (link) => link.source === 'lark' && link.bot?.kind === 'bot',
-      transport: () => larkHost?.mirror ?? null,
+      transport: () => larkMirror,
       store,
       cloud: () => null,
       orcaName: () => 'Alex',
@@ -339,14 +341,14 @@ describe('continueNativeChatInConnector (Feishu / Lark DM)', () => {
       signal: abort.signal
     })
 
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Native session background work',
       coordinatorHandle: null,
       coordinatorPaneKey: chatPaneKey(NATIVE_SESSION_ID),
       coordinatorOrcaSessionId: NATIVE_SESSION_ID
     })
-    const task = db.createTask({ runId: run.id, spec: 'Background analysis' })
-    const dispatch = db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Background analysis' })
+    const dispatch = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'worker-pane-1',
       creator: { kind: 'session', orcaSessionId: NATIVE_SESSION_ID },
@@ -398,7 +400,7 @@ describe('continueNativeChatInConnector (Feishu / Lark DM)', () => {
       mirrorChosen: true
     })
 
-    expect(db.getDispatchContextById(dispatch.id)?.creator_turn_source).toBe('connector')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.creator_turn_source).toBe('connector')
     const lineage = agentMessageLineage({
       db,
       sender: { address: `dispatch:${dispatch.id}`, terminalHandle: null, orcaSessionId: null },

@@ -150,7 +150,6 @@ export const BotChatContinueInConnector = lazyZodSchema(() =>
     appId: z.string().trim().regex(LARK_APP_ID_PATTERN, 'Invalid appId format').optional()
   })
 )
-export type BotChatContinueInConnectorParams = z.infer<typeof BotChatContinueInConnector>
 
 /** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
 export const BotChatsClose = lazyZodSchema(() =>

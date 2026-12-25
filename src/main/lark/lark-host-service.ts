@@ -20,7 +20,6 @@ import {
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
-import { createLarkConversationMirror } from './lark-mirror'
 import { resolveLarkOwnerPlace } from './lark-message-text'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -41,7 +40,6 @@ export class LarkHostService {
   readonly router: LarkRouter
   readonly bridge: LarkBridge
   readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
-  readonly mirror = createLarkConversationMirror(this)
   private readonly isEnabled: () => boolean
   private readonly replies = createLocalReplyBinding('lark', () => this.deps.replyJournal)
   private readonly appsCache = new Map<string, LarkAppCredential>()
