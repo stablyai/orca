@@ -184,7 +184,9 @@ function waitingLine(
     return null
   }
   const connected = host.connection === 'connected'
-  if (state.kind === 'backoff') {
+  // `waits`: an earlier move or the window held this one up, so no try of it failed.
+  const heldUp = state.kind === 'backoff' && state.waits !== undefined
+  if (state.kind === 'backoff' && !heldUp) {
     const connectFailed = !connected && state.reason === 'wsl_move_host_unavailable'
     const detail =
       connectFailed && host.failure !== undefined
@@ -209,7 +211,7 @@ function waitingLine(
   if (
     connected ||
     host.connectOnLaunch ||
-    (state.kind !== 'pending' && state.kind !== 'deferred')
+    (state.kind !== 'pending' && state.kind !== 'deferred' && !heldUp)
   ) {
     return null
   }
@@ -279,6 +281,11 @@ function newHostFailureText(failed: WslMoveNewHostFailure, distro: string, t: Tr
         'wslMove.orchestrator.distroReplacedRegistryUnreadable',
         "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
         { distro }
+      )
+    case 'window-not-saved':
+      return t(
+        'wslMove.orchestrator.distroReplacedWindowNotSaved',
+        'Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.'
       )
     case 'move-running':
       return t(

@@ -21,8 +21,8 @@ import {
 } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { useBotForWorkspace } from '../bots/bot-workspace'
-import { BotPausedBanner } from '../bots/BotPausedBanner'
+import { useBotForWorkspace } from '../bots/workspaces/bot-workspace'
+import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import {
