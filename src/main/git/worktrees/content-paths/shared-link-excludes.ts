@@ -1,28 +1,32 @@
 import { lstat, mkdir, readFile, realpath, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
+import {
+  checkDirectoriesIgnoredOutsideGitignore,
+  checkIgnoredPaths
+} from '../../source-control/ignores/check-ignored-paths'
 import { findEnclosingGitDir } from '../../source-control/resolve-git-dir'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 
 const BLOCK_START = '# >>> Orca shared directory links >>>'
 const BLOCK_END = '# <<< Orca shared directory links <<<'
 // Only rule lines may sit between the markers, so a damaged block never swallows the user's own lines.
-const BLOCK = new RegExp(`^${BLOCK_START}\\r?\\n((?:/.*\\n)*)${BLOCK_END}(?:\\r?\\n|$)`, 'm')
+const BLOCK = new RegExp(`^${BLOCK_START}\\r?\\n((?:!?/.*\\n)*)${BLOCK_END}(?:\\r?\\n|$)`, 'm')
 
 const updatesByCommonDir = new Map<string, Promise<void>>()
 
-/** `name/` rules skip symlinks, so the link needs its own rule without a trailing slash. */
-function toExcludeRule(link: string): string {
-  return `/${link.replace(/[\\*?[\] ]/g, '\\$&')}`
+/** `name/` rules skip symlinks, so the link needs a rule without the slash; the negation keeps real directories visible. */
+function toExcludeRules(link: string, directoryIgnored: boolean): string[] {
+  const rule = `/${link.replace(/[\\*?[\] ]/g, '\\$&')}`
+  return directoryIgnored ? [rule] : [rule, `!${rule}/`]
 }
 
 function fromExcludeRule(rule: string): string {
-  return rule.slice(1).replace(/\\(.)/g, '$1')
+  return rule.replace(/^!?\/|\/$/g, '').replace(/\\(.)/g, '$1')
 }
 
 async function readExcludeFile(commonDir: string) {
@@ -48,7 +52,6 @@ async function writeExcludeRules(
   const block = rules.length ? `${[BLOCK_START, ...rules, BLOCK_END].join('\n')}\n` : ''
   const separator = text && !text.endsWith('\n') ? '\n' : ''
   const next = BLOCK.test(text) ? text.replace(BLOCK, () => block) : text + separator + block
-  await mkdir(dirname(path), { recursive: true })
   // Replace the file a symlinked exclude points at, not the user's symlink.
   const target = await realpath(path).catch(() => path)
   const mode = await stat(target).then(
@@ -77,8 +80,14 @@ export async function excludeSharedDirectoryLinks(
     await runKeyedSerializedOperation(updatesByCommonDir, git.commonDir, async () => {
       const alreadyIgnored = new Set(await checkIgnoredPaths(worktreePath, links, options))
       const unignored = links.filter((link) => !alreadyIgnored.has(link))
-      const added = (await checkIgnoredPaths(repoPath, unignored, options)).map(toExcludeRule)
-      if (added.length > 0) {
+      const shared = await checkIgnoredPaths(repoPath, unignored, options)
+      if (shared.length > 0) {
+        await mkdir(join(git.commonDir, 'info'), { recursive: true })
+        // Negating these too would override the user's own rule and expose the directory.
+        const ignoredByUser = new Set(
+          await checkDirectoriesIgnoredOutsideGitignore(git.commonDir, shared, options)
+        )
+        const added = shared.flatMap((link) => toExcludeRules(link, ignoredByUser.has(link)))
         const file = await readExcludeFile(git.commonDir)
         await writeExcludeRules(file, [...new Set([...file.rules, ...added])])
       }
@@ -126,14 +135,15 @@ export async function removeUnusedSharedLinkExcludes(
       )
         .filter((worktree) => !worktree.isMainWorktree)
         .map(({ path }) => resolveWorktreeHostPath(path, options) ?? path)
-      const used: string[] = []
-      for (const rule of file.rules) {
-        if (await isLinkedInAnyCheckout(checkouts, fromExcludeRule(rule))) {
-          used.push(rule)
+      const used = new Set<string>()
+      for (const link of new Set(file.rules.map(fromExcludeRule))) {
+        if (await isLinkedInAnyCheckout(checkouts, link)) {
+          used.add(link)
         }
       }
-      if (used.length < file.rules.length) {
-        await writeExcludeRules(file, used)
+      const rules = file.rules.filter((rule) => used.has(fromExcludeRule(rule)))
+      if (rules.length < file.rules.length) {
+        await writeExcludeRules(file, rules)
       }
     })
   } catch (error) {

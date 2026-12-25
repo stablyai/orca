@@ -23,7 +23,10 @@ import {
 
 const PARENT_LSTAT_CONCURRENCY = 8
 
-type CheckIgnoreOptions = GitRuntimeOptions & { noIndex?: boolean }
+type CheckIgnoreOptions = GitRuntimeOptions & {
+  noIndex?: boolean
+  repositoryArgs?: readonly string[]
+}
 
 type GitExecError = Error & { stdout?: string; code?: number | string }
 
@@ -33,7 +36,7 @@ async function runCheckIgnoredPaths(
   options: CheckIgnoreOptions
 ): Promise<string[]> {
   try {
-    const args: string[] = [...GIT_CHECK_IGNORE_STDIN_ARGS]
+    const args: string[] = [...(options.repositoryArgs ?? []), ...GIT_CHECK_IGNORE_STDIN_ARGS]
     if (options.noIndex) {
       args.push('--no-index')
     }
@@ -105,4 +108,19 @@ export async function checkIgnoredPaths(
     }
     return runCheckIgnoredPathChunks(worktreePath, checkable, options)
   }
+}
+
+/** Directories ignored by the user's global excludes or info/exclude; no checkout's .gitignore counts. */
+export async function checkDirectoriesIgnoredOutsideGitignore(
+  commonDir: string,
+  directories: readonly string[],
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  // The trailing slash makes Git match `name/` rules without the directory existing in info/.
+  const ignored = await runCheckIgnoredPathChunks(
+    join(commonDir, 'info'),
+    directories.map((directory) => `${directory}/`),
+    { ...options, noIndex: true, repositoryArgs: ['--git-dir=..', '--work-tree=.'] }
+  )
+  return ignored.map((directory) => directory.slice(0, -1))
 }

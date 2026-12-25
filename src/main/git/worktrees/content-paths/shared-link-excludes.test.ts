@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeWorktree } from '../removal/worktree-removal'
 import { excludeSharedDirectoryLinks } from './shared-link-excludes'
 
@@ -41,6 +42,7 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-link-excludes-')))
     primary = join(root, 'primary')
     excludePath = join(primary, '.git', 'info', 'exclude')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'gitconfig'))
     git(root, 'init', '-q', primary)
     writeFileSync(join(primary, '.gitignore'), 'node_modules/\ncache*/\n')
     git(primary, 'add', '.gitignore')
@@ -50,6 +52,7 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     rmSync(root, { recursive: true, force: true })
   })
 
@@ -105,5 +108,39 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
     git(worktree, 'check-ignore', '-q', 'node_modules')
     await removeWorktree(primary, worktree, true)
     expect(readFileSync(excludePath, 'utf8')).toBe(damaged)
+  })
+  it('keeps new files visible in a checkout that tracks the shared directory', async () => {
+    const tracking = join(root, 'tracking')
+    git(primary, 'worktree', 'add', '-q', '-b', 'tracking', tracking)
+    mkdirSync(join(tracking, 'node_modules'))
+    writeFileSync(join(tracking, 'node_modules', 'tracked.js'), '')
+    git(tracking, 'rm', '-q', '.gitignore')
+    git(tracking, 'add', '-A')
+    git(tracking, 'commit', '-q', '-m', 'track dependencies')
+
+    const linked = addWorktreeWithLink('linked', 'node_modules')
+    await excludeSharedDirectoryLinks(primary, linked, ['node_modules'])
+    expect(git(linked, 'status', '--porcelain')).toBe('')
+
+    const newFile = join(tracking, 'node_modules', 'new.js')
+    writeFileSync(newFile, '')
+    expect(git(tracking, 'status', '--porcelain')).toBe('?? node_modules/new.js\n')
+    await expect(removeWorktree(primary, tracking, false)).rejects.toThrow()
+    expect(existsSync(newFile)).toBe(true)
+  })
+
+  it('keeps a directory hidden when the global excludes file already ignores it', async () => {
+    const globalExcludes = join(root, 'global-excludes')
+    writeFileSync(globalExcludes, 'node_modules/\n')
+    git(root, 'config', '--file', join(root, 'gitconfig'), 'core.excludesFile', globalExcludes)
+    const linked = addWorktreeWithLink('linked', 'node_modules')
+    writeFileSync(join(primary, 'node_modules', 'dependency.js'), '')
+    await excludeSharedDirectoryLinks(primary, linked, ['node_modules'])
+    git(linked, 'check-ignore', '-q', 'node_modules')
+
+    git(primary, 'checkout', '-q', '-b', 'pages')
+    git(primary, 'rm', '-q', '.gitignore')
+    git(primary, 'commit', '-q', '-m', 'no ignore file')
+    expect(git(primary, 'status', '--porcelain')).toBe('')
   })
 })
