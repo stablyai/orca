@@ -21,7 +21,7 @@ import {
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
-import { pruneMetadataMissingFromAuthoritativeLocalScan } from './authoritative-local-worktree-metadata-pruning'
+import { pruneMetadataMissingFromAuthoritativeLocalScan } from '../../../workspaces/catalog/authoritative-local-worktree-metadata-pruning'
 import {
   assertWslUncPathRunning,
   wslDistroForPath

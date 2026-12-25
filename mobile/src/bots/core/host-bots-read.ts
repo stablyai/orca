@@ -1,7 +1,7 @@
 import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -28,9 +28,9 @@ import { pendingHostBotReads, publishHostBots, type PendingHostBotRead } from '.
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
-import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import type { BotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
-import type { BotListWaits } from '../../../../src/shared/bots/bot-list-waits'
+import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { BotListWaits } from '../../../../src/shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
