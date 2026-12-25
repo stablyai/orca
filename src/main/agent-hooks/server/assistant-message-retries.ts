@@ -92,7 +92,7 @@ export class AssistantMessageRetries {
     nextAttempt: number,
     requireExactOriginal: boolean
   ): void {
-    const current = this.rows.get(original.paneKey) as EnrichedAgentHookEventPayload | undefined
+    const current = this.rows.get(original.paneKey)
     if (
       !this.host.statusHooksEnabled() ||
       !this.host.localHooks.accepts(source, body, original.paneKey) ||

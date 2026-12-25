@@ -16,10 +16,10 @@ import {
 import {
   agentStatusSubjectsEqual,
   parseAgentStatusSubject,
-  type AgentStatusStructuredSessionSubject
+  type AgentStatusStructuredSessionSubject,
+  type AgentStatusSubject
 } from '#shared/agent-status/contracts/agent-status-subject'
 import type { AgentStatusStore } from '#shared/agent-status/store/agent-status-store'
-import type { AgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import {
   commandDetailSlotsOf,
   type StructuredChildWorkAuthority,
