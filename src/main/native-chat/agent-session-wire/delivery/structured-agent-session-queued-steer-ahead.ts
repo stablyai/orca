@@ -57,7 +57,7 @@ export async function handOverQueuedCard(
       payloadFingerprint: card.fingerprint,
       body: card.body,
       ...(options ? { options } : {}),
-      ...clientTargetFields(targetSelection, provider, pick),
+      ...clientTargetFields(targetSelection, provider, pick, card.defaultTarget === true),
       fence: ctx.fence,
       handoverRecorded: true
     },

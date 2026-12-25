@@ -24,7 +24,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 import {
   pruneUsageLimitRestarts,
-  takeUsageLimitLaunch,
+  reserveUsageLimitLaunch,
   type UsageLimitLaunchBudget,
   type UsageLimitRestart
 } from './structured-agent-session-usage-limit-send'
@@ -52,8 +52,9 @@ export async function sendUsageLimitProviderFallback(args: {
   attempts: Map<string, UsageLimitFallbackAttempt>
   id: string
   cut: HostUsageLimitCut
-  /** Takes this pass's launch for the move; false leaves the chat for a later pass. */
-  admit?: (id: string) => boolean
+  /** Takes this pass's launch for the move and returns how to give it back; null leaves the
+   *  chat for a later pass. */
+  admit?: (id: string) => (() => void) | null
 }): Promise<UsageLimitFallbackOutcome> {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback
@@ -91,8 +92,14 @@ export async function sendUsageLimitProviderFallback(args: {
     }
     return 'none'
   }
-  if (args.admit?.(id) === false) {
+  const release = args.admit ? args.admit(id) : () => {}
+  if (!release) {
     return 'waiting'
+  }
+  // A move that surely did not go gives its launch back, as the usual continue's send does.
+  const drop = (): void => {
+    fallback.abort(id)
+    release()
   }
   const attempt: UsageLimitFallbackAttempt = {
     identity,
@@ -142,7 +149,7 @@ export async function sendUsageLimitProviderFallback(args: {
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return 'sent'
     }
-    fallback.abort(id)
+    drop()
     if (result.refusal.details?.reason === 'continuationSuperseded') {
       attempts.delete(id)
       return 'waiting'
@@ -153,7 +160,7 @@ export async function sendUsageLimitProviderFallback(args: {
     })
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
-      fallback.abort(id)
+      drop()
       attempts.delete(id)
       return 'waiting'
     }
@@ -163,7 +170,7 @@ export async function sendUsageLimitProviderFallback(args: {
       error
     })
     if (error instanceof AgentSessionPreDispatchError) {
-      fallback.abort(id)
+      drop()
       return failedAttempt(deps, attempts, id, attempt)
     }
     // An exception cannot prove the message was refused; never send it twice.
@@ -278,7 +285,7 @@ export class UsageLimitProviderFallbackRunner {
       id,
       cut,
       // The move launches a new agent even while the old one still runs.
-      admit: (next) => takeUsageLimitLaunch(deps, restarts, budget, next, true)
+      admit: (next) => reserveUsageLimitLaunch(deps, restarts, budget, next, true)
     })
     return outcome === 'none' ? null : cut
   }
