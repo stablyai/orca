@@ -11,6 +11,7 @@ import type { MobileNativeChatMicProps } from './dictation/MobileNativeChatCompo
 import type { MobileNativeChatStructuredComposer } from './commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from './menus/use-mobile-native-chat-composer-tray'
 import type { NativeChatReplyContext } from '../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
+import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 
 export type MobileNativeChatReplyTarget = NativeChatReplyContext & { messageId: string }
 export type MobileNativeChatComposerReply = {
@@ -30,7 +31,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
     locked: boolean
     interactionModeSupported?: boolean
   }
-  onPickSkill?: (skill: { name: string; path: string }) => void
+  onPickSkill?: (skill: { name: string; token: string; path?: string }) => void
   inputRef?: React.RefObject<TextInputInstance | null>
   // Terminal-backed chats keep curated commands and image-only attachment actions.
   structured?: MobileNativeChatStructuredComposer | null
@@ -54,9 +55,12 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
   attachments?: PendingNativeChatImage[]
+  /** Fallback host image source for composers mounted outside MobileNativeChatRowOverlaysHost. */
+  imageSource?: MobileNativeChatImageSource
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean
+  readOnly?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */

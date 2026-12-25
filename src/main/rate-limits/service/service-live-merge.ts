@@ -1,8 +1,15 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isStaleClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import {
+  isSameClaudeUsageReset,
+  isSameClaudeUsageWindow
+} from '../providers/claude/claude-usage-window'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import { MIN_REFETCH_MS } from './service-types'
+
+// Repeating the same window refreshes the meter, but cannot prolong the lag guard.
+export const liveSince = new WeakMap<NonNullable<ProviderRateLimits['session']>, number>()
 
 /** Keep live-session windows when OAuth lacks scope for this same login. */
 export function keepLiveClaudeOnMissingOAuthScope(
@@ -27,7 +34,6 @@ export function keepLiveClaudeOnMissingOAuthScope(
   return retryAtMs ? { ...live, usageMetadata: { ...live.usageMetadata, retryAtMs } } : live
 }
 
-/** Merge a completed fetch with a live-session reading, preventing same-window Claude rollbacks. */
 export function mergeFetchAlongsideLive(options: {
   fresh: ProviderRateLimits
   before: ProviderRateLimits | null
@@ -40,67 +46,64 @@ export function mergeFetchAlongsideLive(options: {
   ) => ProviderRateLimits
 }): ProviderRateLimits {
   const { fresh, before, current, claudeResetInFlight, now, applyStalePolicy } = options
+  const checked = fresh.provider === 'claude' && fresh.status === 'ok'
+  const changedAccount = hasKnownProvenanceChange(current, fresh)
+  if (checked && current && !changedAccount) {
+    for (const kind of ['session', 'weekly'] as const) {
+      const previous = current[kind]
+      const next = fresh[kind]
+      const since = previous && liveSince.get(previous)
+      if (since != null && next && isSameClaudeUsageWindow(previous, next)) {
+        liveSince.set(next, since)
+      }
+    }
+  }
   if (
     !current ||
     current.status !== 'ok' ||
     current.usageMetadata?.source !== 'live-session' ||
-    hasKnownProvenanceChange(current, fresh) ||
+    changedAccount ||
     fresh.status === 'unavailable' ||
+    isClaudeNonSubscriptionUsage(fresh) ||
     (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
   ) {
     return applyStalePolicy(fresh, before)
   }
   const live = withoutResetWindows(current, now)
-  const liveIsRecent = now - live.updatedAt < MIN_REFETCH_MS
+  const reused = checked && fresh.updatedAt < (before?.updatedAt ?? 0)
   const isStaleClaudeRollback = (
     liveWin: ProviderRateLimits['session'],
     settledWin: ProviderRateLimits['session']
   ): boolean =>
     Boolean(
-      fresh.provider === 'claude' &&
+      checked &&
       !claudeResetInFlight &&
-      liveIsRecent &&
       liveWin &&
       settledWin &&
       settledWin.usedPercent > 0 &&
-      isStaleClaudeUsageWindow(liveWin, settledWin, now)
+      liveWin.usedPercent > settledWin.usedPercent &&
+      liveWin.usedPercent - settledWin.usedPercent <= 3 &&
+      isSameClaudeUsageReset(liveWin.resetsAt, settledWin.resetsAt) &&
+      now - (liveSince.get(liveWin) ?? live.updatedAt) < MIN_REFETCH_MS
     )
-  if (current === before) {
-    const settled = applyStalePolicy(fresh, before)
-    if (settled.status !== 'ok') {
-      return settled
-    }
-    const keepSession = isStaleClaudeRollback(live.session, settled.session)
-    const keepWeekly = isStaleClaudeRollback(live.weekly, settled.weekly)
-    if (!keepSession && !keepWeekly) {
-      return settled
-    }
-    return {
-      ...settled,
-      session: keepSession ? live.session : settled.session,
-      weekly: keepWeekly ? live.weekly : settled.weekly,
-      updatedAt: live.updatedAt,
-      usageMetadata: {
-        ...settled.usageMetadata,
-        source: 'live-session',
-        lastSuccessfulSource: 'live-session',
-        readingAccount: live.usageMetadata?.readingAccount ?? settled.usageMetadata?.readingAccount
-      }
-    }
-  }
-  const settled = applyStalePolicy(fresh, live)
+  const settled = applyStalePolicy(fresh, current === before ? before : live)
   const pickWindow = (
     liveWin: ProviderRateLimits['session'],
     beforeWin: ProviderRateLimits['session'] | undefined,
     settledWin: ProviderRateLimits['session']
   ) =>
-    liveWin && (liveWin !== beforeWin || isStaleClaudeRollback(liveWin, settledWin))
+    liveWin && (reused || liveWin !== beforeWin || isStaleClaudeRollback(liveWin, settledWin))
       ? liveWin
       : settledWin
+  const session = pickWindow(live.session, before?.session, settled.session)
+  const weekly = pickWindow(live.weekly, before?.weekly, settled.weekly)
+  if (current === before && session === settled.session && weekly === settled.weekly) {
+    return settled
+  }
   return {
     ...settled,
-    session: pickWindow(live.session, before?.session, settled.session),
-    weekly: pickWindow(live.weekly, before?.weekly, settled.weekly),
+    session,
+    weekly,
     monthly: live.monthly && live.monthly !== before?.monthly ? live.monthly : settled.monthly,
     updatedAt: live.updatedAt,
     usageMetadata: {

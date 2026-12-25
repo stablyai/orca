@@ -9,7 +9,10 @@ import type {
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
-import { assertArtifactSharingAllowed } from '../../shared/artifacts/artifact-sharing-gate'
+import {
+  ArtifactSharingBlockedByTeamError,
+  assertArtifactSharingAllowed
+} from '../../shared/artifacts/artifact-sharing-gate'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { prepareArtifactCloudUse } from '../orca-profiles/cloud-auth/profile-artifact-cloud-cleanup'
@@ -66,7 +69,9 @@ export class ArtifactCloudService {
   /** Read the publish gate per request; revoking old links remains available when publishing is disabled. */
   constructor(
     private readonly userDataPath: string,
-    private readonly isSharingEnabled: () => boolean
+    private readonly isSharingEnabled: () => boolean,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    private readonly publishingServerName: () => string | null = () => null
   ) {
     this.publisher = new ArtifactPublisher(userDataPath)
   }
@@ -206,14 +211,25 @@ export class ArtifactCloudService {
   ): Promise<ArtifactCloudOperation<T>> {
     const assertAllowed = (): void => {
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
-        throw new Error('Artifact sharing is turned off by your team.')
+        throw new ArtifactSharingBlockedByTeamError()
       }
-      assertArtifactSharingAllowed(this.isSharingEnabled)
+      assertArtifactSharingAllowed(this.isSharingEnabled, this.publishingServerName())
     }
     assertAllowed()
     return this.withAuth(options, (token, apiUrl, auth) => {
       assertAllowed()
-      return operation(token, apiUrl, auth)
+      // A replay after a rate-limit wait is a new public write; the switch or team may have changed.
+      const { assertCanReplay } = auth.rateLimitReplay
+      return operation(token, apiUrl, {
+        ...auth,
+        rateLimitReplay: {
+          ...auth.rateLimitReplay,
+          assertCanReplay: () => {
+            assertCanReplay()
+            assertAllowed()
+          }
+        }
+      })
     })
   }
 

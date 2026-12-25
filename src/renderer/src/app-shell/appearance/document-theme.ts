@@ -169,9 +169,13 @@ function documentBuiltIns(): Record<string, string> {
   }
 }
 
-// Why: menus and dialogs paint a fixed glass tint, which would ignore the theme's --popover
-// (a true-black theme got grey dialogs).
-const FLOATING_SURFACE_TOKENS = ['--floating-surface', '--dialog-surface'] as const
+// Why: menus, dialogs and panel popovers paint a fixed tint, which would ignore the theme's --popover
+// (a true-black theme got grey dialogs, and panel text lost contrast on the fixed fill).
+const FLOATING_SURFACE_TOKENS = [
+  '--floating-surface',
+  '--dialog-surface',
+  '--panel-surface'
+] as const
 
 function withFloatingSurfaces(tokens: Record<string, string>): Record<string, string> {
   const popover = tokens['--popover']

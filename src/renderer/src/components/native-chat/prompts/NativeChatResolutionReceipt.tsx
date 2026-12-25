@@ -13,6 +13,8 @@ import {
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatApprovalRecord } from './NativeChatApprovalRecord'
 import { ownApprovalRecordLine } from './native-chat-approval-record'
+import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
+import { approvalJournalTitle } from '../../../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import {
   NATIVE_CHAT_RECEIPT_COPY,
   nativeChatReceiptAnswerHeading,
@@ -61,9 +63,12 @@ export function NativeChatResolutionReceipt({
     computer: t('components.native-chat.receipt.computer', 'the computer'),
     unknown: t('components.native-chat.receipt.otherDevice', 'another device')
   })
-  const title = body.kind === 'approval' ? (body.displayName ?? body.title) : body.question
+  const title =
+    body.kind === 'approval'
+      ? (body.displayName ?? approvalJournalTitle(body, sayNativeChatApprovalTranslated))
+      : body.question
   // Non-empty only once resolved, and then each question is listed with its answer.
-  const answers = nativeChatReceiptAnswers(body)
+  const answers = nativeChatReceiptAnswers(body, sayNativeChatApprovalTranslated)
   return (
     <div
       className="space-y-1 border-l border-border pl-3 text-xs text-chat-foreground-faint"

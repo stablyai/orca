@@ -11,7 +11,7 @@ import {
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileStructuredSendReceipt } from './mobile-structured-send-recorded-read'
-import { UNCONFIRMED_REPLY_QUEUED_MESSAGE } from './use-mobile-native-chat-unconfirmed-sends'
+import { unconfirmedReplyQueuedMessage } from './use-mobile-native-chat-unconfirmed-sends'
 import {
   settleAcceptedMobileNativeChatReplies,
   useMobileNativeChatOfflineSends
@@ -133,6 +133,6 @@ export function settleMobileStructuredReply(
       : 'unconfirmed'
   returnMobileNativeChatInFlightSend(id, paused)
   if (!saved.priorAttemptAccepted && (paused === 'unconfirmed' || saved.previouslyUnconfirmed)) {
-    onSendError(UNCONFIRMED_REPLY_QUEUED_MESSAGE)
+    onSendError(unconfirmedReplyQueuedMessage())
   }
 }

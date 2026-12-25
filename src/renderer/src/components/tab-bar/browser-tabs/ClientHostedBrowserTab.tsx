@@ -39,9 +39,14 @@ export default function ClientHostedBrowserTab({
         description={hostDescription}
       >
         <div
+          data-closes-on-middle-click
           data-client-hosted-browser-row-id={row.browserPageId}
           className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs ${getTabRootStateClasses(isActive)}`}
-          onPointerDown={onActivate}
+          onPointerDown={(event) => {
+            if (event.button !== 1) {
+              onActivate()
+            }
+          }}
           onMouseDown={(event) => {
             if (event.button === 1) {
               event.preventDefault()

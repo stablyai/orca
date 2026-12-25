@@ -8,8 +8,10 @@ import {
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
 } from '../../../../../shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
+import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
 export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file-change'
@@ -35,6 +37,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -69,6 +73,8 @@ export type EditorSaveAndCloseDetail = {
   tabId?: string
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
   onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
+  /** Set when only the window closes: called once nothing here is left to save, and the tab stays open. */
+  onSavedOpen?: () => void
 }
 
 export type EditorSaveFileDetail = EditorSaveFileTarget & {
@@ -114,15 +120,14 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
 
 // Share one suspension rule across queue and timers: marked conflicts pause until resolved; unmarked conflicts are still rejected by guarded writes.
 export function isAutosaveSuspendedForFile(
-  file: Pick<
-    OpenFile,
-    'externalMutation' | 'pendingOwnerMigration' | 'filePath' | 'runtimeEnvironmentId'
-  >
+  file: PausedFile & Pick<OpenFile, 'externalMutation' | 'pendingOwnerMigration'>,
+  state: WorktreeOperationRouteState
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
     file.pendingOwnerMigration === true ||
-    isAutosavePausedForNonUtf8File(file)
+    isEditDroppedOnClose(file.id) ||
+    isAutosavePausedForNonUtf8File(file, state)
   )
 }
 
@@ -171,7 +176,7 @@ export function getOpenFilesForExternalFileChange(
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))
       )
     }
-    if (file.mode === 'diff') {
+    if (file.mode === 'diff' && !target.documentPath) {
       return (
         (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
         file.relativePath === target.relativePath

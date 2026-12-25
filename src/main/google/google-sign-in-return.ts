@@ -1,6 +1,7 @@
 // What comes back from Google's page: the address the browser returns to, the checks it must pass
 // before a sign-in takes it, and the page its tab shows. Nothing here fetches a returned address.
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
 import type { LoopbackCallbackHold } from '../orca-profiles/cloud-auth/loopback-callback'
 import type { SignInFlowStop } from '../runtime/caller-owned-sign-in-contract'
@@ -8,6 +9,10 @@ import {
   orcaCallbackOutcome,
   orcaCallbackReceivedPage
 } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+
+const returnTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
 export const GOOGLE_CALLBACK_PATH = '/google/callback'
 
@@ -17,43 +22,65 @@ export function googleRedirectUri(port: number): string {
 
 /** How the tab Google returned to ends, once the host has the account saved (or failed). */
 export const GOOGLE_RETURN_PAGES = {
-  signedIn: orcaCallbackOutcome({
-    ok: true,
-    heading: 'Signed in to Google',
-    line: 'You can close this tab and return to Orca.'
-  }),
+  get signedIn(): string {
+    const translate = returnTranslate()
+    return orcaCallbackOutcome({
+      ok: true,
+      heading: translate('bots.google.callback.signedIn', 'Signed in to Google'),
+      line: translate(
+        'auth.callback.closeTabReturnOrca',
+        'You can close this tab and return to Orca.'
+      )
+    })
+  },
   /** Says why, in the same words Orca and the CLI show. */
-  notSignedIn: (reason: string) =>
-    orcaCallbackOutcome({ ok: false, heading: 'Couldn’t sign in to Google', line: reason }),
+  notSignedIn: (reason: string): string => {
+    const translate = returnTranslate()
+    return orcaCallbackOutcome({
+      ok: false,
+      heading: translate('bots.google.callback.failed', 'Couldn’t sign in to Google'),
+      line: reason
+    })
+  },
   // An ended sign-in, so the cross the other ends show; `ok: null` is a page still waiting and has no icon.
-  cancelled: orcaCallbackOutcome({
-    ok: false,
-    heading: 'Google sign-in was cancelled',
-    line: 'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
-  })
+  get cancelled(): string {
+    const translate = returnTranslate()
+    return orcaCallbackOutcome({
+      ok: false,
+      heading: translate('bots.google.callback.cancelled', 'Google sign-in was cancelled'),
+      line: translate(
+        'auth.callback.stoppedWaiting',
+        'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+      )
+    })
+  }
 } as const
 /** A tab whose sign-in ended without an account says what Orca and the CLI say: a silent stop wins over the step that failed. */
 export function googleFailedReturnPage(stopped: SignInFlowStop | null, error: unknown): string {
   if (stopped === 'cancelled') {
     return GOOGLE_RETURN_PAGES.cancelled
   }
+  const translate = returnTranslate()
   return GOOGLE_RETURN_PAGES.notSignedIn(
     stopped === 'silent' || stopped === 'noPrompt'
       ? HOST_ACCOUNT_SIGN_IN_FAILURE_COPY[stopped === 'silent' ? 'ownerSilent' : 'noPrompt']
       : error instanceof Error
         ? error.message
-        : 'Return to Orca and try again.'
+        : translate('auth.callback.returnAndTryAgain', 'Return to Orca and try again.')
   )
 }
 
-export const GOOGLE_RETURN_HOLD: LoopbackCallbackHold = {
-  received: orcaCallbackReceivedPage(),
-  pending: orcaCallbackOutcome({
-    ok: null,
-    heading: 'Finishing sign-in…',
-    line: 'Return to Orca to finish.'
-  }),
-  ms: 15_000
+export function googleReturnHold(): LoopbackCallbackHold {
+  const translate = returnTranslate()
+  return {
+    received: orcaCallbackReceivedPage(),
+    pending: orcaCallbackOutcome({
+      ok: null,
+      heading: translate('bots.toolApp.finishing', 'Finishing sign-in…'),
+      line: translate('bots.google.callback.returnToFinish', 'Return to Orca to finish.')
+    }),
+    ms: 15_000
+  }
 }
 
 /** What a returned address must match; checked before a pasted one is taken. */
@@ -68,14 +95,41 @@ export function googlePromptExpectation(prompt: GoogleSignInPrompt): GoogleSignI
   }
 }
 
-const NOT_THIS_SIGN_IN =
-  "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca."
+function notThisSignInMessage(): string {
+  const translate = returnTranslate()
+  return translate(
+    'bots.google.callback.notThisSignIn',
+    "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca."
+  )
+}
 
-const GOOGLE_REFUSALS: Record<string, string> = {
-  access_denied: 'Google sign-in was cancelled, or access was not allowed.',
-  admin_policy_enforced: "Your company's Google admin blocked this app. Ask them to allow it.",
-  org_internal:
-    'This Google app is limited to its own company. Sign in with an account from that company.'
+function googleRefusalMessage(refused: string): string {
+  const translate = returnTranslate()
+  if (refused === 'access_denied') {
+    return translate(
+      'bots.google.callback.refusedAccessDenied',
+      'Google sign-in was cancelled, or access was not allowed.'
+    )
+  }
+  if (refused === 'admin_policy_enforced') {
+    return translate(
+      'bots.google.callback.refusedAdminPolicy',
+      "Your company's Google admin blocked this app. Ask them to allow it."
+    )
+  }
+  if (refused === 'org_internal') {
+    return translate(
+      'bots.google.callback.refusedOrgInternal',
+      'This Google app is limited to its own company. Sign in with an account from that company.'
+    )
+  }
+  return translate(
+    'bots.google.callback.refusedOther',
+    'Google refused the sign-in ({{reason}}).',
+    {
+      reason: sliceAtCodeUnitLimit(refused, 64)
+    }
+  )
 }
 
 /**
@@ -90,7 +144,13 @@ export function googleCallbackQuery(
   try {
     url = new URL(callbackUrl.trim())
   } catch {
-    throw new Error(`${NOT_THIS_SIGN_IN} Paste the whole address from the browser.`)
+    const translate = returnTranslate()
+    throw new Error(
+      translate(
+        'bots.google.callback.pasteWholeAddress',
+        "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca. Paste the whole address from the browser."
+      )
+    )
   }
   readGoogleCallback(url, expected)
   return url.search
@@ -109,17 +169,15 @@ export function readGoogleCallback(url: URL, expected: GoogleSignInExpectation):
     !singleParams(url.searchParams) ||
     url.searchParams.get('state') !== expected.state
   ) {
-    throw new Error(NOT_THIS_SIGN_IN)
+    throw new Error(notThisSignInMessage())
   }
   const refused = url.searchParams.get('error')
   if (refused) {
-    throw new Error(
-      GOOGLE_REFUSALS[refused] ?? `Google refused the sign-in (${refused.slice(0, 64)}).`
-    )
+    throw new Error(googleRefusalMessage(refused))
   }
   const code = url.searchParams.get('code')
   if (!code) {
-    throw new Error(NOT_THIS_SIGN_IN)
+    throw new Error(notThisSignInMessage())
   }
   return code
 }

@@ -33,7 +33,7 @@ export function workerLaunchModel(value: unknown): string | null {
   return parsed.success ? parsed.data.effective?.model || null : null
 }
 
-function startOptions(json: string): Record<string, unknown> {
+export function workerStartOptions(json: string): Record<string, unknown> {
   try {
     return object.parse(JSON.parse(json))
   } catch {
@@ -51,7 +51,7 @@ export function workerStartOptionsAgentValue(value: unknown): string | null {
 }
 
 export function workerStartOptionsAgent(json: string): string | null {
-  return workerStartOptionsAgentValue(startOptions(json))
+  return workerStartOptionsAgentValue(workerStartOptions(json))
 }
 
 /** Enrich the existing launch concept without rewriting the person's selector or preferences. */
@@ -115,7 +115,7 @@ export function recordWorkerLaunchObservation(
   observation: unknown
 ): void {
   try {
-    db.retainWorkerLaunchObservation(dispatchId, observation)
+    db.workerDispatches.retainWorkerLaunchObservation(dispatchId, observation)
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
   }

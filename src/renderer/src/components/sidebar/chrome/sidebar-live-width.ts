@@ -15,7 +15,7 @@ function sharedState(hotData?: SidebarLiveWidthHotData): SidebarLiveWidthState {
 const state = sharedState(import.meta.hot?.data)
 
 // Why: a custom property on :root restyles the whole document every drag frame; only the drawers read it.
-export function setSidebarLiveWidth(width: number): void {
+function setSidebarLiveWidth(width: number): void {
   const next = `${width}px`
   if (next === state.width) {
     return
@@ -24,6 +24,14 @@ export function setSidebarLiveWidth(width: number): void {
   for (const target of state.targets) {
     target.style.setProperty(LIVE_WIDTH_PROPERTY, next)
   }
+}
+
+export function observeSidebarLiveWidth(shell: HTMLElement): () => void {
+  const observer = new ResizeObserver(([entry]) =>
+    setSidebarLiveWidth(entry.borderBoxSize[0].inlineSize)
+  )
+  observer.observe(shell, { box: 'border-box' })
+  return () => observer.disconnect()
 }
 
 // Ref callback: applies the current width on mount so a drawer opened mid-drag starts at the sidebar edge.

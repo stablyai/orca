@@ -123,7 +123,7 @@ export type TerminalDocumentState = {
   scrollIndicator: HTMLElement | null
   scrollThumb: HTMLElement | null
   terminalDataRepliesEnabled: boolean
-  linesEverWritten: number
+  rewrappingRows: boolean
   nonFatalErrorNotifies: number
   uninstallErrorReporter: (() => void) | null
   uninstallHostTransport: (() => void) | null
@@ -254,7 +254,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     scrollIndicator: null,
     scrollThumb: null,
     terminalDataRepliesEnabled: false,
-    linesEverWritten: 0,
+    rewrappingRows: false,
     nonFatalErrorNotifies: 0,
     uninstallErrorReporter: null,
     uninstallHostTransport: null,

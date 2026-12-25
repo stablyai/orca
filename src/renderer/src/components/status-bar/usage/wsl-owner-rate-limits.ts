@@ -9,6 +9,7 @@ import { createPendingProviderSnapshot } from '../composition/status-bar-provide
 import {
   describeUnverifiableOwner,
   isSetUpHere,
+  isSignInSavedHereOnly,
   mapProviders,
   ownerPlaceholderSnapshot,
   type OwnerUsageFailureReason
@@ -20,17 +21,21 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-/** A WSL distro's usage: Claude, Codex, Antigravity, plus a saved GLM plan; other locally configured slots fail closed. */
+type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot'
+
+/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, plus plans read with a key saved here; other locally configured slots fail closed. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
-  providers: Record<'claude' | 'codex' | 'antigravity', WslProviderState>,
+  providers: Record<'claude' | 'codex' | 'antigravity', WslProviderState> & {
+    /** Absent when the distro's Copilot is not read, so its slot keeps the not-shown placeholder. */
+    copilot?: WslProviderState
+  },
   copy: { ownerLabel: string; notShown: string },
   t?: Translate,
   antigravityAccounts: AntigravityAccountUsage[] = []
 ): RateLimitState {
-  const resolve = (key: 'claude' | 'codex' | 'antigravity'): ProviderRateLimits | null => {
-    const state = providers[key]
+  const resolve = (key: WslReadProvider, state: WslProviderState): ProviderRateLimits | null => {
     if (state.kind === 'value') {
       return state.reading
     }
@@ -53,23 +58,41 @@ export function wslOwnerRateLimits(
     )
   }
   const target = { runtime: 'wsl', wslDistro: distro } as const
+  const notShown = (key: Parameters<typeof isSetUpHere>[1]): ProviderRateLimits | null =>
+    isSetUpHere(local, key)
+      ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true })
+      : null
+  const copilotReading = providers.copilot
+    ? resolve('copilot', providers.copilot)
+    : notShown('copilot')
+  // Why: carry the distro's own confirmed sign-in flag so signed-in unavailable rows stay visible without reusing desktop auth.
+  const copilotAuthConfigured =
+    providers.copilot?.kind === 'value' &&
+    copilotReading !== null &&
+    (copilotReading.status === 'ok' || Boolean(copilotReading.usageMetadata?.account?.id))
   return createEmptyRateLimitState({
-    // Only fail closed for providers actually set up on this desktop; unconfigured ones stay absent.
-    ...mapProviders((key) =>
-      isSetUpHere(local, key)
-        ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true })
-        : null
-    ),
-    // Why: this desktop owns the distro's accounts, and a GLM plan key saved here is not tied to a runtime.
-    ...(local.zcodePlanApiKeyConfigured
-      ? { zcode: local.zcode, zcodePlanApiKeyConfigured: true }
-      : {}),
-    claude: resolve('claude'),
-    codex: resolve('codex'),
-    antigravity: resolve('antigravity'),
+    // Why: a key saved on this desktop is not tied to a runtime, so its reading holds for the distro too.
+    // Others fail closed only when set up on this desktop; unconfigured ones stay absent.
+    ...mapProviders((key) => (isSignInSavedHereOnly(local, key) ? local[key] : notShown(key))),
+    minimaxCookieConfigured: local.minimaxCookieConfigured,
+    minimaxApiKeyConfigured: local.minimaxApiKeyConfigured,
+    zcodePlanApiKeyConfigured: local.zcodePlanApiKeyConfigured,
+    deepseekApiKeyConfigured: local.deepseekApiKeyConfigured,
+    claude: resolve('claude', providers.claude),
+    codex: resolve('codex', providers.codex),
+    antigravity: resolve('antigravity', providers.antigravity),
+    // Rows match these by account id, and a saved account belongs to one distro.
+    inactiveClaudeAccounts: local.inactiveClaudeAccounts,
+    inactiveCodexAccounts: local.inactiveCodexAccounts,
+    copilot: copilotReading,
+    copilotAuthConfigured,
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,
-    antigravityAccounts
+    antigravityAccounts,
+    // Inactive Antigravity accounts are read only on the host target.
+    inactiveAntigravityReads: antigravityAccounts
+      .filter((account) => !account.active)
+      .map((account) => ({ accountId: account.accountId, status: 'not-read' }))
   })
 }

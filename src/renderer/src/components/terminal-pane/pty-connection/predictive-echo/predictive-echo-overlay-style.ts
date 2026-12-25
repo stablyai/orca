@@ -1,4 +1,33 @@
+import type { Terminal } from '@xterm/xterm'
 import type { PredictiveEchoStyle } from '../../../../../../shared/terminal/predictive-echo/contracts'
+
+export type OverlayThemeColors = {
+  fg: string
+  bg: string
+  cursorColor: string
+  cursorAccent: string
+}
+
+export type TerminalWithInternalCore = Terminal & {
+  readonly _core?: {
+    coreService?: {
+      decPrivateModes?: {
+        cursorStyle?: 'block' | 'underline' | 'bar'
+      }
+    }
+    _coreBrowserService?: {
+      isFocused?: boolean
+    }
+    _themeService?: {
+      colors?: {
+        foreground?: { css?: string }
+        background?: { css?: string }
+        cursor?: { css?: string }
+        cursorAccent?: { css?: string }
+      }
+    }
+  }
+}
 
 /** Convert transparent/translucent theme backgrounds to an opaque cell mask so glyphs never double-draw. */
 export function resolveOpaqueOverlayBackground(background: string | undefined): string {
@@ -21,6 +50,19 @@ export function resolveOpaqueOverlayBackground(background: string | undefined): 
   return raw
 }
 
+export function resolveOverlayThemeColors(terminal: TerminalWithInternalCore): OverlayThemeColors {
+  const liveColors = terminal._core?._themeService?.colors
+  const theme = terminal.options.theme
+  const fg = liveColors?.foreground?.css || theme?.foreground || '#ffffff'
+  const bg = resolveOpaqueOverlayBackground(liveColors?.background?.css || theme?.background)
+  const inverseCaret = terminal.modes?.showCursor === false
+  const cursorColor = inverseCaret ? fg : liveColors?.cursor?.css || theme?.cursor || fg
+  const cursorAccent = inverseCaret
+    ? bg
+    : liveColors?.cursorAccent?.css || theme?.cursorAccent || bg
+  return { fg, bg, cursorColor, cursorAccent }
+}
+
 function resolveCellTextColor(fg: string, style: PredictiveEchoStyle): string {
   if (style === 'dim') {
     return `color-mix(in srgb, ${fg} 55%, transparent)`
@@ -41,6 +83,34 @@ export function createOverlayCellElement(className: string): HTMLSpanElement {
   el.style.overflow = 'hidden'
   el.style.boxSizing = 'border-box'
   return el
+}
+
+export function createOverlayLayerDom(): {
+  root: HTMLDivElement
+  cursor: HTMLSpanElement
+  mask: HTMLSpanElement
+} {
+  const root = document.createElement('div')
+  root.className = 'orca-predictive-echo-layer'
+  root.setAttribute('aria-hidden', 'true')
+  // Sit above WebGL/DOM terminal rows but below xterm's `.xterm-helpers` (z-index: 5) for IME preedit.
+  Object.assign(root.style, {
+    position: 'absolute',
+    inset: '0',
+    pointerEvents: 'none',
+    overflow: 'hidden',
+    zIndex: '4',
+    contain: 'layout style',
+    display: 'none'
+  })
+  const cursor = createOverlayCellElement('orca-predictive-echo-cursor')
+  cursor.style.pointerEvents = 'none'
+  cursor.style.zIndex = '1'
+  const mask = createOverlayCellElement('orca-predictive-echo-cursor-mask')
+  mask.style.display = 'none'
+  root.appendChild(mask)
+  root.appendChild(cursor)
+  return { root, cursor, mask }
 }
 
 export function applyOverlayCellStyle(

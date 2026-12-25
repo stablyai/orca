@@ -33,6 +33,7 @@ function scanJcodeHookAssignments(content: string): {
   assignments: JcodeHookAssignment[]
   /** End of the first [hooks] header line, or -1 when there is none. */
   hooksHeaderEnd: number
+  unfinished: boolean
 } {
   const assignments: JcodeHookAssignment[] = []
   let hooksHeaderEnd = -1
@@ -64,12 +65,15 @@ function scanJcodeHookAssignments(content: string): {
     state = updateTomlLineScanState(state, line)
     lineStart += rawLine.length + 1
   }
-  return { assignments, hooksHeaderEnd }
+  return { assignments, hooksHeaderEnd, unfinished: !isTomlStructuralLine(state) }
 }
 
-export function parseJcodeHooksTable(content: string): JcodeHooksTable | null {
+export type JcodeHooksResult = JcodeHooksTable | 'parse' | 'read'
+
+export function parseJcodeHooksTable(content: string): JcodeHooksResult {
   const hooks: JcodeHooksTable = {}
-  for (const assignment of scanJcodeHookAssignments(content).assignments) {
+  const { assignments, unfinished } = scanJcodeHookAssignments(content)
+  for (const assignment of assignments) {
     const value = parseTomlSingleLineStringValue(content, assignment.valueStart)
     const array = value ? null : scanJcodeHookCommandArray(content, assignment.valueStart)
     if (value) {
@@ -81,7 +85,9 @@ export function parseJcodeHooksTable(content: string): JcodeHooksTable | null {
       !isTomlScalarValue(content.slice(assignment.valueStart, assignment.lineEnd))
     ) {
       // Fail closed on multiline strings and malformed arrays; numeric settings such as pre_tool_timeout_ms are valid.
-      return null
+      const token = content.slice(assignment.valueStart, assignment.lineEnd).trimStart()
+      // A missing value or an unclosed single-line quote is conclusive. Other TOML may just be unsupported.
+      return unfinished || /^(?:$|#|"[^"]*$|'[^']*$)/.test(token) ? 'parse' : 'read'
     }
   }
   return hooks

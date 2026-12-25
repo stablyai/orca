@@ -1,6 +1,12 @@
+import { groupedBy } from '../../../collections/grouped-by'
 import { optionCatalogAgent } from '../option-catalog-agent'
 
-type ListedModel = { id: string; resolvedModel?: string | null; isDefault?: boolean }
+type ListedModel = {
+  id: string
+  resolvedModel?: string | null
+  isDefault?: boolean
+  runningOnly?: true
+}
 
 const VERSIONED_MODEL_ID = /^([a-z]+)-(\d+(?:\.\d+)*)(?:-([a-z][a-z0-9-]*))?$/
 const CLAUDE_ALIAS_ID = /^([a-z]+)(\[1m\])?$/
@@ -25,8 +31,9 @@ function compareVersions(left: readonly number[], right: readonly number[]): num
   return 0
 }
 
-// Superseded within its family (6-sol by 6.1-sol), or from an older major line than the newest listed.
-// Why one pass: native chat reclassifies on every streamed render.
+// Superseded within its family (6-sol by 6.1-sol), or from an older major line than the newest listed,
+// and no newer than the oldest model kept (6.1-sol stays beside 6-luna even with 6.2-sol listed).
+// Why linear passes: native chat reclassifies on every streamed render.
 function supersededCodexModels(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
   const parsed = new Map<string, VersionedModelId>()
   const newestInFamily = new Map<string, number[]>()
@@ -44,46 +51,78 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
     }
     newestMajor.set(own.prefix, Math.max(newestMajor.get(own.prefix) ?? 0, own.version[0]))
   }
+  const superseded = (own: VersionedModelId): boolean =>
+    compareVersions(newestInFamily.get(`${own.prefix}\0${own.family}`) ?? [], own.version) > 0 ||
+    (newestMajor.get(own.prefix) ?? 0) > own.version[0]
+  const oldestKept = new Map<string, number[]>()
+  for (const own of parsed.values()) {
+    const oldest = oldestKept.get(own.prefix)
+    if (!superseded(own) && (!oldest || compareVersions(own.version, oldest) < 0)) {
+      oldestKept.set(own.prefix, own.version)
+    }
+  }
   return ({ id }) => {
     const own = parsed.get(id)
     return own &&
-      (compareVersions(newestInFamily.get(`${own.prefix}\0${own.family}`) ?? [], own.version) > 0 ||
-        (newestMajor.get(own.prefix) ?? 0) > own.version[0])
+      superseded(own) &&
+      compareVersions(own.version, oldestKept.get(own.prefix) ?? []) <= 0
       ? 'legacy'
       : null
   }
 }
 
+const familyFirst = (id: string) =>
+  id.replace(/^claude-(\d+(?:-\d+)?)-([a-z]+)(?=-\d{8}|\[|$)/, 'claude-$2-$1')
+
 // Hidden only when the row names the versioned model it runs and is that family's short name
 // (opus → claude-opus-5-5). Other covered names (opusplan) and rows a saved list or older host
 // lists without that proof (opus beside claude-opus-5-5) only fold.
-function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
+function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
   const selfResolved = new Set<string>()
-  const versionedFamilies = new Set<string>()
+  const newestInFamily = new Map<string, number[]>()
+  const versions = new Map<string, { family: string; version: number[] }>()
   for (const row of models) {
     if (row.resolvedModel === row.id) {
       selfResolved.add(row.id)
     }
-    const family = claudeVersionedFamily(row.id)
+    const resolved = row.resolvedModel || row.id
+    const direct = row.id === resolved || row.id === `${resolved}[1m]`
+    const id = familyFirst(row.id)
+    const release = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id)
+    const family = direct && release && claudeVersionedFamily(id)
     if (family) {
-      versionedFamilies.add(family)
+      const version = [Number(release[1]), Number(release[2] ?? 0)]
+      versions.set(row.id, { family, version })
+      const newest = newestInFamily.get(family)
+      if (!newest || compareVersions(version, newest) > 0) {
+        newestInFamily.set(family, version)
+      }
     }
   }
   return (model) => {
+    // Provider-routed models (e.g. provider-a/claude-sonnet-5-5) are explicit choices, not legacy aliases.
+    if (model.id.includes('/')) {
+      return null
+    }
     const alias = CLAUDE_ALIAS_ID.exec(model.id)
     const family = alias ? `${alias[1]}${alias[2] ?? ''}` : null
     const resolved = model.resolvedModel
+    const own = versions.get(model.id)
+    if (own) {
+      const newest = newestInFamily.get(own.family) ?? []
+      return compareVersions(newest, own.version) > 0 ? 'legacy' : null
+    }
     if (resolved && resolved !== model.id) {
       if (!selfResolved.has(resolved)) {
         return null
       }
       return family && claudeVersionedFamily(resolved) === family ? 'hidden' : 'legacy'
     }
-    return family && versionedFamilies.has(family) ? 'legacy' : null
+    return family && newestInFamily.has(family) ? 'legacy' : null
   }
 }
 
-function claudeVersionedFamily(id: string): string | null {
+export function claudeVersionedFamily(id: string): string | null {
   const versioned = CLAUDE_VERSIONED_ID.exec(id)
   return versioned ? `${versioned[1]}${versioned[2] ?? ''}` : null
 }
@@ -111,10 +150,11 @@ export function classifyAgentModels(
   if (cached) {
     return cached
   }
+  const listed = models.filter((model) => !model.runningOnly)
   const classOf =
-    catalogAgent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
+    catalogAgent === 'claude' ? classifyClaudeModels(listed) : supersededCodexModels(listed)
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
-  for (const model of models) {
+  for (const model of listed) {
     const modelClass = model.isDefault ? null : classOf(model)
     if (modelClass) {
       classes[modelClass].add(model.id)
@@ -203,6 +243,13 @@ export function modelPickerSections<T extends PickerModelInput>({
   }
   if (searching) {
     return { rows: [...currentRows, ...legacyRows], legacy: null }
+  }
+  const family = (row: T) => claudeVersionedFamily(familyFirst(pickerModelId(row)))
+  if (legacyRows.length > 1 && legacyRows.some(family)) {
+    const groups = groupedBy(legacyRows, family)
+    const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])
+    const rows = [...order].flatMap((key) => groups.get(key) ?? [])
+    return { rows: currentRows, legacy: { rows, count: legacyCount } }
   }
   return {
     rows: currentRows,

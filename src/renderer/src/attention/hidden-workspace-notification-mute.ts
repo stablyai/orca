@@ -25,7 +25,7 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     state.settings?.notifications?.notifyHiddenWorkspaces !== false ||
     !state.persistedUIReady ||
     !state.workspaceSessionReady ||
-    !sidebarHasActiveFilters(state)
+    !sidebarHasActiveFilters(state, { ignorePoppedOut: true })
   ) {
     return false
   }
@@ -49,8 +49,9 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
   // Use the full sidebar pass (~0.2–0.3ms/1,000 workspaces) to preserve every rule that adds rows back.
   const visibleIds = computeVisibleWorktreeIds(selectWorktreesByRepo(state), [], {
     ...inputs,
-    // Hiding a project is a view choice, never a mute: its workspaces notify as if listed.
+    // Hiding a project or popped-out marker is a view choice, never a mute: its workspaces notify as if listed.
     hiddenProjects: NO_HIDDEN_PROJECTS,
+    hidePoppedOutWorkspaces: false,
     filterRepoIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     visibleWorkspaceHostIds: null

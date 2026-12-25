@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { getNativeChatAgentProfile } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
@@ -6,18 +6,21 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
+import type {
+  MobileNativeChatSavedTargetSelection,
+  MobileNativeChatUnconfirmedPost
+} from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
-import type {
-  MobileDictationAnchor,
-  MobileDictationPreview
-} from '../../../../dictation/mobile-dictation-text-insertion'
 
 export type MobileNativeChatDraftInputs = {
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
   pending?: number
+  targetSelection?: MobileNativeChatSavedTargetSelection
+  targetSelectionTouched?: true
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 
 export function mobileNativeChatQueuedDraftChange(
@@ -190,117 +193,21 @@ export function pruneMobileNativeChatTabInputs(
   return retired
 }
 
-// Read when dictation starts: where its text will land and how to put it there.
-export type MobileNativeChatTextDestination = {
-  scope: string | null
-  anchor: MobileDictationAnchor | null
-  insert: (text: string) => boolean | void
-}
-// The words heard so far, drawn in grey where the destination will put them.
-export type MobileNativeChatDictationPreview = MobileDictationPreview & { scope: string | null }
-const textDestinations = new Map<string, () => MobileNativeChatTextDestination>()
-let focusedScope: string | null = null
-export function registerMobileNativeChatTextDestination(
-  scope: string,
-  capture: () => MobileNativeChatTextDestination
-): () => void {
-  textDestinations.set(scope, capture)
-  return () => {
-    if (textDestinations.get(scope) === capture) {
-      textDestinations.delete(scope)
-    }
-  }
-}
-export function focusMobileNativeChatTextDestination(scope: string): void {
-  focusedScope = scope
-}
-// A closed field gives up the dictation target, so the next one falls back to the chat on screen.
-export function blurMobileNativeChatTextDestination(scope: string): void {
-  if (focusedScope === scope) {
-    focusedScope = null
-  }
-}
-export function captureMobileNativeChatTextDestination():
-  | MobileNativeChatTextDestination
-  | undefined {
-  return focusedScope ? textDestinations.get(focusedScope)?.() : undefined
-}
-
-const focusedComposerScopes = new Set<string>()
-const composerFocusListeners = new Set<() => void>()
-
-function subscribeComposerFocus(listener: () => void): () => void {
-  composerFocusListeners.add(listener)
-  return () => {
-    composerFocusListeners.delete(listener)
-  }
-}
-
-export function setMobileComposerFocused(scope: string | null | undefined, focused: boolean): void {
-  if (!scope || focusedComposerScopes.has(scope) === focused) {
-    return
-  }
-  if (focused) {
-    focusedComposerScopes.add(scope)
-  } else {
-    focusedComposerScopes.delete(scope)
-  }
-  composerFocusListeners.forEach((listener) => listener())
-}
-
-export function useMobileComposerFocused(scope: string | null | undefined): boolean {
-  const read = (): boolean => (scope ? focusedComposerScopes.has(scope) : false)
-  return useSyncExternalStore(subscribeComposerFocus, read, read)
-}
-
-/** Tracks live composer focus (separate from dictation's sticky destination) and clears on hide/unmount. */
-export function useMobileComposerFocus(scope: string | null | undefined): {
-  focused: boolean
-  fieldFocusProps: { onFocus: () => void; onBlur: () => void }
-} {
-  const storeFocused = useMobileComposerFocused(scope)
-  const [localFocused, setLocalFocused] = useState(false)
-  const focusedRef = useRef(false)
-  const lastScopeRef = useRef(scope)
-  useEffect(() => {
-    if (lastScopeRef.current !== scope) {
-      lastScopeRef.current = scope
-      if (scope && focusedRef.current) {
-        setMobileComposerFocused(scope, true)
-      }
-    } else if (scope && !storeFocused) {
-      // External focus clear (e.g. hiding the composer) must also reset focusedRef.
-      focusedRef.current = false
-    }
-  }, [scope, storeFocused])
-  useEffect(
-    () => () => {
-      if (scope) {
-        blurMobileNativeChatTextDestination(scope)
-        setMobileComposerFocused(scope, false)
-      }
-    },
-    [scope]
-  )
-  return {
-    focused: scope ? storeFocused : localFocused,
-    fieldFocusProps: {
-      onFocus: () => {
-        focusedRef.current = true
-        setLocalFocused(true)
-        if (scope) {
-          focusMobileNativeChatTextDestination(scope)
-          setMobileComposerFocused(scope, true)
-        }
-      },
-      onBlur: () => {
-        focusedRef.current = false
-        setLocalFocused(false)
-        setMobileComposerFocused(scope, false)
-      }
-    }
-  }
-}
+export type {
+  MobileNativeChatDictationPreview,
+  MobileNativeChatTextDestination
+} from './mobile-composer-focus'
+export {
+  registerMobileNativeChatTextDestination,
+  focusMobileNativeChatTextDestination,
+  blurMobileNativeChatTextDestination,
+  captureMobileNativeChatTextDestination
+} from './mobile-composer-focus'
+export {
+  setMobileComposerFocused,
+  useMobileComposerFocused,
+  useMobileComposerFocus
+} from './mobile-composer-focus'
 
 export function pruneMobileNativeChatDraftSkills(
   scope: string,

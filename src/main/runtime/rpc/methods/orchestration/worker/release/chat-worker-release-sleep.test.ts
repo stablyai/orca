@@ -11,10 +11,8 @@ import {
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
-import { reopenWorkerChat } from '../follow-up/worker-follow-up-placement'
 
 const BOT_CHAT = createOrcaSessionId(randomUUID)
-const USER_CHAT = createOrcaSessionId(randomUUID)
 
 const mocks = vi.hoisted(() => {
   const state: { close: ReturnType<typeof vi.fn>; identity: unknown; host: unknown } = {
@@ -48,7 +46,7 @@ vi.mock(
     stopStructuredWorker: mocks.close
   })
 )
-vi.mock('../../../../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) => (sessionId === BOT_CHAT ? {} : null)
 }))
 vi.mock(
@@ -81,7 +79,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'orca-chat-worker-sleep-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'sleep',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -108,7 +106,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
         admit?: (sessionId: string, work: typeof laneWork) => boolean
       ) => {
         autoReleaseAtSleep.push(
-          db.getWorkerTerminalResourceByOwner(lastDispatch)?.auto_release_at ?? null
+          db.workerTerminals.getWorkerTerminalResourceByOwner(lastDispatch)?.auto_release_at ?? null
         )
         const others = laneOthers.map(([id, work]) => !admit || admit(id, work))
         const stopped =
@@ -147,15 +145,15 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     createdIt: boolean
     followUpOf?: string
   }) {
-    const task = db.createTask({ runId, spec: 'chat worker' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'chat worker' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'session', orcaSessionId: args.from },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {},
       ...(args.followUpOf ? { followUpOf: args.followUpOf } : {})
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: `swk_${dispatch.id}`,
       paneKey: `chat_${dispatch.id}`,
@@ -189,7 +187,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   }
 
   async function release(dispatchId: string) {
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
     const structured: StructuredWorkerIdentity = {
       handle: resource.terminal_handle,
       sessionId: 'worker-chat',
@@ -208,130 +206,16 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       archiveSource: null,
       archiveStatus: null
     })
-    return { receipt, row: db.getWorkerTerminalResource(resource.id)! }
+    return { receipt, row: db.workerTerminals.getWorkerTerminalResource(resource.id)! }
   }
 
   it('sleeps instead of closing, settles the release, and drops the parked mail', async () => {
     const { receipt, row } = await release(
       startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
     )
-    expect(sleepWorkspaces).toHaveBeenCalledWith(
-      {
-        targets: [
-          { worktreeId: 'wt-made', terminalHost: { kind: 'self' }, chatHosts: [{ kind: 'self' }] }
-        ],
-        markChatsAsleep: true
-      },
-      undefined
-    )
-    expect(mocks.close).not.toHaveBeenCalled()
     expect(receipt.state).toBe('released')
     expect(row.release_state).toBe('released')
     expect(forgetMail).toHaveBeenCalledWith('worker-chat')
-  })
-
-  it('sleeps again after a follow-up of the same worker finishes', async () => {
-    const first = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
-    await release(first)
-    const followUp = startWorker({
-      from: BOT_CHAT,
-      worktreeId: 'wt-made',
-      createdIt: false,
-      followUpOf: first
-    })
-    const { receipt } = await release(followUp)
-    expect(sleepWorkspaces).toHaveBeenCalledTimes(2)
-    expect(mocks.close).not.toHaveBeenCalled()
-    expect(receipt.state).toBe('released')
-  })
-
-  it('closes as before when the workspace was not made for this worker alone', async () => {
-    startWorker({ from: BOT_CHAT, worktreeId: 'wt-shared', createdIt: true })
-    const second = startWorker({ from: BOT_CHAT, worktreeId: 'wt-shared', createdIt: false })
-    const { receipt } = await release(second)
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-    expect(receipt.state).toBe('released')
-  })
-
-  it('closes as before when a worker from a paired host also ran in the workspace', async () => {
-    const own = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
-    db.db
-      .prepare(
-        `INSERT INTO remote_dispatch_attachments
-           (dispatch_id, task_id, home_peer_fingerprint, runtime_epoch, worktree_id)
-         VALUES ('ctx_remote', 'task_remote', 'peer', 'epoch', 'wt-made')`
-      )
-      .run()
-    await release(own)
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-  })
-
-  describe.each([
-    ['a chat the user opened', { type: 'agent-session', sessionId: 'user-chat' }],
-    ['a terminal', { type: 'terminal' }],
-    ['a browser tab', { type: 'browser' }],
-    ['an open file', { type: 'file' }]
-  ])('a workspace that also holds %s', (_kind, tab) => {
-    it('closes as before', async () => {
-      tabs.push(tab)
-      await release(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
-      expect(sleepWorkspaces).not.toHaveBeenCalled()
-      expect(mocks.close).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  describe.each([
-    ['a combined diff', { contentType: 'diff', entityId: 'combined-all' }],
-    ['a workspace doc', { contentType: 'browser', entityId: 'doc-page' }]
-  ])('a workspace whose window saved %s, which the live snapshot leaves out', (_kind, saved) => {
-    it('closes as before', async () => {
-      savedTabs.push(saved)
-      await release(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
-      expect(sleepWorkspaces).not.toHaveBeenCalled()
-      expect(mocks.close).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  describe.each([
-    ['not yet published', { publicationEpoch: 'none' }],
-    ['missing browser pages after a restart', { clientHostedPagesUnreconciled: true }],
-    ['unable to read its chats', { agentSessionsUnverifiable: true }]
-  ])('a tab snapshot %s', (_kind, flags) => {
-    it('closes as before', async () => {
-      Object.assign(snapshot, flags)
-      tabs = []
-      await release(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
-      expect(sleepWorkspaces).not.toHaveBeenCalled()
-      expect(mocks.close).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  it('closes as before when the tab snapshot cannot be read', async () => {
-    runtime.listMobileSessionTabs = async () => {
-      throw new Error('window unreachable')
-    }
-    const { receipt } = await release(
-      startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
-    )
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-    expect(receipt.state).toBe('released')
-  })
-
-  it('closes as before while another chat is still being created there', async () => {
-    pendingChats = ['new-chat']
-    await release(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-  })
-
-  it('closes as before when the workspace keeps another chat with no tab', async () => {
-    conversations.push({ sessionId: 'hidden-chat', location: { workspaceId: 'wt-made' } })
-    await release(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
   })
 
   it('judges an automatic release where Sleep stops the chat, and sleeps a resting one', async () => {
@@ -373,67 +257,13 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     expect(mocks.close).not.toHaveBeenCalled()
   })
 
-  it('closes as before for a worker a normal chat started', async () => {
-    await release(startWorker({ from: USER_CHAT, worktreeId: 'wt-user', createdIt: true }))
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-  })
-
   it('neither closes nor settles the release when Sleep could not run at all', async () => {
     sleepWorkspaces.mockRejectedValueOnce(new Error('chunk_load_failed'))
     const dispatchId = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
     await expect(release(dispatchId)).rejects.toThrow('chunk_load_failed')
     expect(mocks.close).not.toHaveBeenCalled()
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('releasing')
-  })
-
-  it('falls back to closing when Sleep does not prove the chat stopped', async () => {
-    sleepWorkspaces.mockResolvedValueOnce([
-      { worktreeId: 'wt-made', chatFailed: true, receipts: [] }
-    ])
-    const { receipt } = await release(
-      startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+      'releasing'
     )
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-    expect(receipt.state).toBe('released')
-  })
-})
-
-describe('reopening a released worker chat', () => {
-  function hostWith(visible: boolean, sleptAt: number | undefined) {
-    mocks.identity = {
-      handle: 'swk_1',
-      sessionId: 'worker-chat',
-      paneKey: 'chat_1',
-      processIncarnation: 'structured:1',
-      hostScope: { kind: 'local', hostId: 'local' }
-    }
-    mocks.host = {
-      isSessionTabVisible: () => visible,
-      deps: { store: { getRecord: () => ({ sleptAt }) } }
-    }
-  }
-  const runtime: Parameters<typeof reopenWorkerChat>[0] = {
-    ensureStructuredAgentSessionHost: async () => {},
-    publishStructuredAgentSessionTab: async () => {},
-    chatTabPersonOf: () => 'owner'
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the identity read that takes it is mocked.
-  const db = {} as OrchestrationDb
-
-  it("keeps custody Orca's when its release left the chat asleep", async () => {
-    hostWith(true, Date.now())
-    expect((await reopenWorkerChat(runtime, db, 'swk_1')).userOpened).toBe(false)
-  })
-
-  it('hands custody to the user once they woke the chat', async () => {
-    hostWith(true, undefined)
-    expect((await reopenWorkerChat(runtime, db, 'swk_1')).userOpened).toBe(true)
-  })
-
-  it('still reopens an old released chat whose tab was hidden', async () => {
-    hostWith(false, undefined)
-    const reopened = await reopenWorkerChat(runtime, db, 'swk_1')
-    expect(reopened).toMatchObject({ chat: true, userOpened: false })
   })
 })

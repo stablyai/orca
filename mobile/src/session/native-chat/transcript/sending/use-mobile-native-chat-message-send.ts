@@ -29,11 +29,7 @@ import {
   releaseMobileNativeChatTerminalWrite
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
-import {
-  UNCONFIRMED_SEND_MESSAGE,
-  UNCONFIRMED_SEND_RESTORED_MESSAGE,
-  UNCONFIRMED_REPLY_QUEUED_MESSAGE
-} from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
+import * as sendCopy from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import type { MobileNativeChatLaunchDraftSeed } from '../../composer/drafts/use-mobile-native-chat-launch-draft-seed'
 import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
 
@@ -93,7 +89,7 @@ export function useMobileNativeChatMessageSend(args: {
       const recordCommand = commandSendRef.current
       // Connection drops precede lease collapse by one render; gate immediately to avoid waiting the whole send budget.
       if (!client || !handle || !origin || !enabled) {
-        onSendError('Message not sent (disconnected)')
+        onSendError(sendCopy.messageNotSentDisconnectedText())
         return 'rejected'
       }
       // Heal orphaned input before clearing draft; failed heals preserve typing, and heal/text spend the same action deadline.
@@ -105,14 +101,15 @@ export function useMobileNativeChatMessageSend(args: {
         deadline
       }
       if (!(await healMobileNativeChatStaleInput(healArgs))) {
-        onSendError('Message not sent')
+        onSendError(sendCopy.messageNotSentText())
         return 'rejected'
       }
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
-      const skillOrigin =
-        intent?.queued?.skillOrigin ?? readMobileNativeChatSkillOrigin(origin.draftKey)
       const cleared = syncComposer && clearDraftForSend(origin, originalDraft)
       const owner = nativeChatSendTextOwner(intent, cleared ? restoreRejectedDraft : null)
+      const skillOrigin =
+        owner.skillOrigin ??
+        readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
       const reply = !!intent?.queued?.sessionId || intent?.originalReplyDraft !== undefined
       const seededLaunchDraft = readSeededLaunchDraftSeed()
       const classification = classifyMobileNativeChatSend(agent, text, skillOrigin)
@@ -158,7 +155,7 @@ export function useMobileNativeChatMessageSend(args: {
             handBack(originalDraft)
           }
           settleMobileNativeChatInFlightSend(inFlightId)
-          onSendError('Message not sent')
+          onSendError(sendCopy.messageNotSentText())
           return 'rejected'
         }
       }
@@ -195,12 +192,14 @@ export function useMobileNativeChatMessageSend(args: {
             () => {
               // A TUI holds a mid-turn send with no transcript row until the turn ends, so its absence proves nothing.
               if (!owner.owned || (!reply && origin.queuedDuringWorkingEpoch !== undefined)) {
-                onSendError(UNCONFIRMED_SEND_MESSAGE)
+                onSendError(sendCopy.unconfirmedSendMessage())
                 return
               }
               handBack(draftText, true)
               onSendError(
-                reply ? UNCONFIRMED_REPLY_QUEUED_MESSAGE : UNCONFIRMED_SEND_RESTORED_MESSAGE
+                reply
+                  ? sendCopy.unconfirmedReplyQueuedMessage()
+                  : sendCopy.unconfirmedSendRestoredMessage()
               )
             },
             inFlightId
@@ -208,7 +207,7 @@ export function useMobileNativeChatMessageSend(args: {
         } else {
           owner.giveBack(origin, draftText, { preserveConversationCommands: true })
           settleMobileNativeChatInFlightSend(inFlightId, 'sent')
-          onSendError(UNCONFIRMED_SEND_MESSAGE)
+          onSendError(sendCopy.unconfirmedSendMessage())
         }
         return 'unknown'
       }
@@ -217,7 +216,7 @@ export function useMobileNativeChatMessageSend(args: {
           handBack(originalDraft)
         }
         settleMobileNativeChatInFlightSend(inFlightId)
-        onSendError('Message not sent')
+        onSendError(sendCopy.messageNotSentText())
         return 'rejected'
       }
       settleMobileNativeChatInFlightSend(inFlightId, 'sent')

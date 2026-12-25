@@ -1,0 +1,74 @@
+# Ratcheted by config/scripts/static-analysis/ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs; info severity keeps
+# `pnpm lint:ast-grep` quiet about the grandfathered baseline.
+# Syntax cannot see a Buffer's size, so this flags the shape both observed flakes had: file bytes read without an
+# encoding (a Buffer) compared with toEqual/toStrictEqual. A string read (`readFileSync(p, 'utf8')`) is not flagged.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: test-no-byte-wise-buffer-equal
+language: typescript
+severity: info
+message: toEqual/toStrictEqual compares Buffers one element at a time; a multi-megabyte file takes seconds under Bun and has timed tests out on loaded CI. Assert the lengths match, then `expect(actual.equals(expected)).toBe(true)`.
+note: 'For bytes that stay small by construction, add `// ast-grep-ignore: test-no-byte-wise-buffer-equal -- <reason>` above it.'
+files:
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+utils:
+  # `$PATH` is one node, so a read with an encoding (a string) does not match.
+  direct-read:
+    all:
+      - pattern: $READ($PATH)
+      - has: { field: function, regex: '^((fs|fsp|promises)\.)?(readFileSync|readFile)$' }
+  file-bytes:
+    any:
+      - matches: direct-read
+      - all:
+          - kind: await_expression
+          - has: { matches: direct-read }
+rule:
+  all:
+    - any:
+        - pattern: expect($ACTUAL).toEqual($EXPECTED)
+        - pattern: expect($ACTUAL).toStrictEqual($EXPECTED)
+    - any:
+        # expect(<file bytes>)
+        - has:
+            field: function
+            has:
+              field: object
+              has: { field: arguments, has: { matches: file-bytes } }
+        # .toEqual(<file bytes>)
+        - has: { field: arguments, has: { matches: file-bytes } }
+---
+id: test-no-byte-wise-buffer-equal-tsx
+language: tsx
+severity: info
+message: toEqual/toStrictEqual compares Buffers one element at a time; a multi-megabyte file takes seconds under Bun and has timed tests out on loaded CI. Assert the lengths match, then `expect(actual.equals(expected)).toBe(true)`.
+note: 'For bytes that stay small by construction, add `// ast-grep-ignore: test-no-byte-wise-buffer-equal -- <reason>` above it.'
+files:
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+utils:
+  # `$PATH` is one node, so a read with an encoding (a string) does not match.
+  direct-read:
+    all:
+      - pattern: $READ($PATH)
+      - has: { field: function, regex: '^((fs|fsp|promises)\.)?(readFileSync|readFile)$' }
+  file-bytes:
+    any:
+      - matches: direct-read
+      - all:
+          - kind: await_expression
+          - has: { matches: direct-read }
+rule:
+  all:
+    - any:
+        - pattern: expect($ACTUAL).toEqual($EXPECTED)
+        - pattern: expect($ACTUAL).toStrictEqual($EXPECTED)
+    - any:
+        # expect(<file bytes>)
+        - has:
+            field: function
+            has:
+              field: object
+              has: { field: arguments, has: { matches: file-bytes } }
+        # .toEqual(<file bytes>)
+        - has: { field: arguments, has: { matches: file-bytes } }

@@ -6,8 +6,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
-  isActivityInboxEntryUnread,
-  keptListedOnOpen
+  isActivityInboxEntryUnread
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import { isListedUnderUnreads } from './activity-inbox-filters'
@@ -19,7 +18,8 @@ import {
 } from './activity-inbox-bot-item-reads'
 import type { ActivityInboxSelection } from './activity-inbox-selection'
 import type { ActivityInboxRowHandlers } from './ActivityInboxRowControls'
-import type { ActivityInboxBulkAction, ActivityInboxPickPreset } from './ActivityInboxToolbar'
+import type { ActivityInboxBulkAction } from './ActivityInboxBulkActions'
+import type { ActivityInboxPickPreset } from './ActivityInboxPickControl'
 
 type ThreadActions = {
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
@@ -35,9 +35,6 @@ type Inputs = {
   threadActions: ThreadActions
   selection: ActivityInboxSelection
   unreadsOnly: boolean
-  keptWhileUnreadsOnly: ReadonlySet<string>
-  /** Keeps opened rows listed under Unreads after they turn read; marking a row read lets it go. */
-  keepListed: (keys: readonly string[]) => void
   openedKey: string | null
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
@@ -81,14 +78,15 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
-    const { openedKey, setOpened } = ref.current
+    const { openedKey, setOpened, setPopoverItem, itemsByBot } = ref.current
     const cleared = entries.filter(isActivityInboxEntryClearable)
-    if (clearActivityInboxEntries(cleared) === 0) {
+    if (clearActivityInboxEntries(cleared, itemsByBot) === 0) {
       return false
     }
-    // The opened row would otherwise come back as a kept, gone row.
+    // The opened row would otherwise come back as a kept, gone row, and new activity would reopen its reply.
     if (cleared.some((entry) => entry.key === openedKey)) {
       setOpened(null)
+      setPopoverItem(null)
     }
     return true
   }, [])
@@ -99,18 +97,17 @@ export function useActivityInboxActions(inputs: Inputs) {
   // Opening a row marks only that row read: an agent through its acknowledgement, a bot item through its own mark.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
-      const { setOpened, setPopoverItem, threadActions, keepListed } = ref.current
+      const { setOpened, setPopoverItem, threadActions, unreadsOnly } = ref.current
       setOpened(entry)
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
-      // Read or not: an item answered in its popover must not leave the list and take the popover with it.
-      keepListed(keptListedOnOpen(entry))
       if (entry.kind === 'agent') {
         threadActions.markThreadsRead([entry.thread])
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
+      return unreadsOnly
     },
     [markRead]
   )
@@ -200,12 +197,12 @@ export function useActivityInboxActions(inputs: Inputs) {
         if (!entry || !isActivityInboxEntryNews(entry)) {
           return false
         }
-        const { unreadsOnly, keptWhileUnreadsOnly } = ref.current
+        const { unreadsOnly, openedKey } = ref.current
         const leaves =
           unreadsOnly &&
           entry.kind !== 'access' &&
           !entry.read &&
-          !isListedUnderUnreads({ ...entry, read: true }, keptWhileUnreadsOnly)
+          !isListedUnderUnreads({ ...entry, read: true }, openedKey)
         toggleRead(entry)
         return leaves
       },

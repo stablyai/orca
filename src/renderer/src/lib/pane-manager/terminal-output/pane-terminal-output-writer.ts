@@ -220,7 +220,7 @@ export function writeTerminalOutputImpl(
             options.onParsed,
             ackCreditsParsed,
             undefined,
-            data
+            data.length > 0
           ),
           onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
         }

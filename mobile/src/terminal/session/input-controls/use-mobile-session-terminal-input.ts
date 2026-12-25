@@ -17,9 +17,33 @@ import {
 import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
-import type { MobileSessionFileActionsModel } from '../../../files/session-documents/use-mobile-session-file-actions'
+import type { MobileSessionTerminalSendActionsModel } from './use-mobile-session-terminal-send-actions'
 
-export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsModel) {
+type MobileSessionTerminalInputScope = Pick<
+  MobileSessionTerminalSendActionsModel,
+  | 'client'
+  | 'sendTerminalOrderedInput'
+  | 'connState'
+  | 'ptyModesRef'
+  | 'terminalGestureInputBucketsRef'
+  | 'terminalGestureInputQueuesRef'
+  | 'terminalGestureInputInFlightRef'
+  | 'deviceTokenRef'
+  | 'clientRef'
+  | 'connStateRef'
+  | 'terminalRefs'
+  | 'terminalUnsubsRef'
+  | 'activeHandleRef'
+  | 'activeSessionTabTypeRef'
+  | 'sendLiveInputClick'
+  | 'showToast'
+  | 'hostQueryReplyInputSupportedRef'
+  | 'hostProgramStatusSupportedRef'
+  | 'unsubscribeTerminal'
+  | 'subscribeToTerminal'
+>
+
+export function useMobileSessionTerminalInput(scope: MobileSessionTerminalInputScope) {
   const {
     client,
     sendTerminalOrderedInput,
@@ -31,6 +55,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     deviceTokenRef,
     clientRef,
     connStateRef,
+    terminalRefs,
     terminalUnsubsRef,
     activeHandleRef,
     activeSessionTabTypeRef,
@@ -106,6 +131,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       }
       try {
         // Drop queued gesture arrows on disconnect so reconnect cannot move the TUI long after the swipe.
+        terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
         await sendTerminalOrderedInput(
           rpc,
           buildTerminalSendParams({
@@ -282,5 +308,5 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
   }
 }
 
-export type MobileSessionTerminalInputModel = MobileSessionFileActionsModel &
+export type MobileSessionTerminalInputModel = MobileSessionTerminalSendActionsModel &
   ReturnType<typeof useMobileSessionTerminalInput>

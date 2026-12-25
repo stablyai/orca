@@ -1,4 +1,4 @@
-// Derive settled-turn answers from the last assistant prose or system failure, plus prose before a steer, Stop-hook send-back, question or another reply, and a words reply right before an advisor card; the journal has no answer marker.
+// Derive settled-turn answers from the last assistant prose or system failure, plus the first reply after a steer, prose before a steer, Stop-hook send-back, question or another reply, and a words reply right before an advisor card; the journal has no answer marker.
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
@@ -8,9 +8,10 @@ import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/th
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
+import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
-import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
+import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -23,6 +24,7 @@ import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
+  isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
   type NativeChatMessage,
@@ -48,12 +50,15 @@ export type NativeChatTurnFoldRow = {
   explainsTurn: boolean
   /** A person's steer or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
+  /** A person's message inside a turn it did not open; the agent's next reply answers it. */
+  steersTurn?: boolean
   /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
   endsWordsReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
+  replyBoundary?: boolean
   botReply?: NativeChatMessage
   quietMarker?: boolean
   /** A hook failed; it reports on the turn without ending it. */
@@ -96,6 +101,12 @@ export function nativeChatTurnFoldRow(
   return {
     ...facts,
     turnKey,
+    // An opener keys its own turn, so another key means the message joined a running one.
+    steersTurn:
+      message.role === 'user' &&
+      facts.endsAnswer &&
+      turnKey !== undefined &&
+      turnKey !== message.id,
     botReply,
     quietMarker,
     draws: receipt !== undefined || facts.draws,
@@ -117,13 +128,15 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
+    // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
       isNativeChatOrcaCard(message) ||
       message.blocks.some(
         (block) =>
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
-          isStoppedBeforeStartBlock(block)
+          isStoppedBeforeStartBlock(block) ||
+          (isToolCallBlock(block) && block.mcpApp !== undefined)
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(
@@ -150,6 +163,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
+    replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
@@ -187,32 +201,7 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
-function reportBeforeMarker(
-  rows: readonly NativeChatTurnFoldRow[],
-  beforeMarker: ReadonlyMap<number, number>,
-  index: number
-): number | undefined {
-  const marker = rows[index]
-  if (!marker?.quietMarker || !marker.botReply) {
-    return undefined
-  }
-  const newestFirst = [marker.botReply]
-  for (let prior = beforeMarker.get(index); prior !== undefined; prior = beforeMarker.get(prior)) {
-    const row = rows[prior]
-    if (!row?.botReply) {
-      break
-    }
-    newestFirst.push(row.botReply)
-    if (!row.quietMarker) {
-      return row.replyEnd === 'work' && nativeChatReportBeforeMarker(newestFirst) === 'teardown'
-        ? prior
-        : undefined
-    }
-  }
-  return undefined
-}
-
-/** Last assistant prose/system failure per turn, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
+/** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[]
 ): ReadonlySet<number> {
@@ -230,7 +219,10 @@ export function nativeChatTurnAnswerRows(
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
-  for (const [index, row] of rows.entries()) {
+  const awaitingSteerReply = new Set<string>()
+  const steerReplies = new Set<number>()
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.goalCheckAnswer) {
       answers.add(index)
     }
@@ -247,6 +239,12 @@ export function nativeChatTurnAnswerRows(
       retainReply(answer)
       latest.delete(row.turnKey)
     }
+    if (row.steersTurn) {
+      awaitingSteerReply.add(row.turnKey)
+    } else if (row.replyEnd && awaitingSteerReply.delete(row.turnKey)) {
+      steerReplies.add(index)
+      answers.add(index)
+    }
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
     } else if (row.draws && !row.outlivesTurn) {
@@ -258,6 +256,10 @@ export function nativeChatTurnAnswerRows(
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
         if ((lastThought.get(row.turnKey) ?? -1) > previous) {
           splitFrom.set(index, previous)
+          if (steerReplies.has(previous)) {
+            steerReplies.add(index)
+            answers.add(index)
+          }
         } else {
           answers.add(previous)
         }
@@ -300,14 +302,16 @@ export function nativeChatTurnFold({
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows)
   const lastWorkByTurn = new Map<string, number>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.turnKey !== undefined && row.draws && !row.failedHook) {
       lastWorkByTurn.set(row.turnKey, index)
     }
   }
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     const { turnKey } = row
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
@@ -321,7 +325,10 @@ export function nativeChatTurnFold({
       continue
     }
     // No-prose turns fold wholly behind the status anchor instead of leaving every command expanded.
-    if (answers.has(index) || (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))) {
+    if (
+      (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
+      (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))
+    ) {
       continue
     }
     foldableTurnKeys.add(turnKey)

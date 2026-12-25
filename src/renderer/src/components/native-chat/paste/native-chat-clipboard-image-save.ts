@@ -28,7 +28,8 @@ export function ownerAcceptsClipboardImage(
 
 /** Save locally or in the paired chat store after checking server support. */
 async function clipboardImageSaveArgs(
-  owner: ClipboardImageOwner
+  owner: ClipboardImageOwner,
+  stageLocally = false
 ): Promise<
   | { ok: true; args: Parameters<typeof window.api.ui.saveClipboardImageAsTempFile>[0] }
   | { ok: false; notice: string; cause: NativeChatClipboardImageFailureCause }
@@ -45,6 +46,16 @@ async function clipboardImageSaveArgs(
   // A terminal-backed chat's agent reads the path from the server's own temp dir, as a terminal paste does.
   if (owner.kind === 'remote') {
     return { ok: true, args: { runtimeEnvironmentId: owner.clipboardImageEnvironmentId } }
+  }
+  if (stageLocally) {
+    // Desktop writes to the paste folder (never the local chat store); web holds a browser File.
+    return {
+      ok: true,
+      args: {
+        forNativeChatDraft: true,
+        ...(isWebClientLocation() ? { forStructuredChat: true } : {})
+      }
+    }
   }
   const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
   if (!prepared.ok) {
@@ -81,6 +92,8 @@ export async function saveNativeChatClipboardImage(
     png?: Uint8Array
     /** The name those bytes are saved under, where the message box's store keeps names. */
     fileName?: string
+    /** Save locally for staged background upload instead of blocking on a remote upload. */
+    stageLocally?: boolean
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
@@ -88,7 +101,7 @@ export async function saveNativeChatClipboardImage(
     return { status: 'failed' }
   }
   try {
-    const target = await clipboardImageSaveArgs(owner)
+    const target = await clipboardImageSaveArgs(owner, report.stageLocally)
     if (!target.ok) {
       report.setNotice(target.notice, target.cause)
       return { status: 'failed' }
@@ -119,7 +132,7 @@ export async function saveNativeChatClipboardImage(
     }
     if (tempPath) {
       // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
-      if (!web && owner.kind === 'runtime-session' && report.png) {
+      if (!web && !report.stageLocally && owner.kind === 'runtime-session' && report.png) {
         seedCommittedAttachmentImageBlob({
           storedPath: tempPath,
           blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),
@@ -158,11 +171,13 @@ export function saveNativeChatPastedClipboardImage(
     eventImage?: Blob
     png?: Uint8Array
     fileName?: string
+    stageLocally?: boolean
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    stageLocally: paste.stageLocally,
     ...(paste.png
       ? { png: paste.png, ...(paste.fileName ? { fileName: paste.fileName } : {}) }
       : {}),

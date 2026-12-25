@@ -129,6 +129,10 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
       'components.native-chat.writeNotice.waitForBackgroundTasks',
       COPY.waitForBackgroundTasks
     ),
+  workerTaskOpen: () =>
+    translate('components.native-chat.writeNotice.workerTaskOpen', COPY.workerTaskOpen),
+  waitForWorkerTask: () =>
+    translate('components.native-chat.writeNotice.waitForWorkerTask', COPY.waitForWorkerTask),
   messagesUnsettled: () =>
     translate('components.native-chat.writeNotice.messagesUnsettled', COPY.messagesUnsettled),
   settleEarlierMessage: () =>

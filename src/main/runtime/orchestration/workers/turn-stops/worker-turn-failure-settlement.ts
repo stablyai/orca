@@ -13,8 +13,10 @@ import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
+import { chatWorkerErrorEscalationId } from './chat-worker-error-words'
 import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import { remoteQuotaRetryDedupe, type QuotaRetry } from './chat-request-error-read'
 import { observeWorker } from './worker-presence-report'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
@@ -48,9 +50,9 @@ export function chatWorkerRemoteAttachment(
   db: OrchestrationDb
 ): { target: WorkerTurnStopDispatch; worker: string } | null {
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
-  return worker && attachment
-    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
+  const found = worker?.paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(worker.paneKey)
+  return worker && found
+    ? { target: { kind: 'remote', attachment: found }, worker: worker.handle }
     : null
 }
 
@@ -71,7 +73,11 @@ export async function settleCurrentChatWorkerTurn(
     const record = deps.getDb() === db ? readStructuredAgentSessionRecord(sessionId) : null
     const current =
       deps.getDb() === db && !(record && clearedInto(record)) ? currentTarget() : undefined
-    if (current && settleFailedWorkerTurn(db, current, failure, deps) === 'refused') {
+    if (
+      current &&
+      (!endsWorkerAttempt(failure.requestError) ||
+        settleFailedWorkerTurn(db, current, failure, deps) === 'refused')
+    ) {
       reportRest(current)
     }
   })
@@ -82,17 +88,18 @@ export async function settleRemoteChatWorkerTurnFailure(
   request: StructuredAgentSessionRequestFailure,
   remote: { target: WorkerTurnStopDispatch; worker: string },
   turnFailure: { turnKey: string; requestError: WorkerRequestError },
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  movedOn: () => boolean,
+  retry?: QuotaRetry
 ): Promise<void> {
   const dispatchId = workerTurnStopDispatchId(remote.target)
+  const quota = turnFailure.requestError.kind === 'usageLimitReached'
   const rest = {
     from: remote.worker,
     reason: 'errored' as const,
     lastOutput: undefined,
     requestError: turnFailure.requestError
   }
-  const key = `request:${request.kind}:${request.id}`
-  const fence = `request:${request.sessionId}:${request.kind}:${request.id}`
   await settleCurrentChatWorkerTurn(
     db,
     request,
@@ -100,12 +107,26 @@ export async function settleRemoteChatWorkerTurnFailure(
     deps,
     () => {
       const w = chatWorkerRemoteAttachment(request.sessionId, db)
-      return w?.worker === remote.worker && workerTurnStopDispatchId(w.target) === dispatchId
+      return w?.worker === remote.worker &&
+        workerTurnStopDispatchId(w.target) === dispatchId &&
+        (!quota || (!movedOn() && !db.relayReports.hasPendingFederatedWorkerReport(dispatchId)))
         ? w.target
         : undefined
     },
     (target) =>
-      observeWorker(db, target, { presence: 'at-rest', fence, legacyStopKey: key, rest }, deps)
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence: `request:${request.sessionId}:${request.kind}:${request.id}`,
+          legacyStopKey: `request:${request.kind}:${request.id}`,
+          rest,
+          legacyReportId: quota ? chatWorkerErrorEscalationId(dispatchId, request) : undefined,
+          unreported: remoteQuotaRetryDedupe(db, dispatchId, rest.from, retry)
+        },
+        deps
+      )
   )
 }
 
@@ -147,30 +168,30 @@ function settleLocalAttempt(
   id: string,
   deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
 ): boolean {
-  if (db.getMessageById(id)) {
+  if (db.inbox.getMessageById(id)) {
     return true
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-    db.isWorkerStopRequested(dispatchId) ||
-    db.hasOpenHelperDispatch(dispatchId)
+    db.workerStops.isWorkerStopRequested(dispatchId) ||
+    db.dispatchLookup.hasOpenHelperDispatch(dispatchId)
   ) {
     return false
   }
   const woken: [string, string][] = []
   const failedAt = new Date().toISOString()
   runLifecycleWriteTransaction(db.db, 'worker_turn_failure', () => {
-    if (db.getMessageById(id)) {
+    if (db.inbox.getMessageById(id)) {
       return
     }
-    const owningRun = db.getRun(dispatch.run_id)
+    const owningRun = db.runs.getRun(dispatch.run_id)
     const mailbox = dispatchReportMailbox(db, dispatch)
     const hasRecipient = Boolean(
       owningRun && owningRun.legacy !== 1
         ? mailbox
-        : db.getActiveCoordinatorRun()?.coordinator_handle
+        : db.coordinatorRuns.getActiveCoordinatorRun()?.coordinator_handle
     )
     const message = escalateWorkerFailure(
       db,
@@ -204,7 +225,7 @@ function settleLocalAttempt(
     if (!message) {
       throw hasRecipient ? new Error('Failed to insert failure escalation') : new NotSettled()
     }
-    const settlement = db.settleWorkerReportInTransaction({
+    const settlement = db.workerReports.settleWorkerReportInTransaction({
       taskId: dispatch.task_id,
       dispatchId,
       outcome: 'failed',
@@ -245,13 +266,13 @@ function relayRemoteAttempt(
   if (hasRelayedWorkerReport(db, dispatchId, id)) {
     return true
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (
     !attachment ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
-    db.isWorkerStopRequested(dispatchId) ||
-    db.hasOpenHelperDispatch(dispatchId) ||
-    db.hasPendingFederatedWorkerReport(dispatchId)
+    db.workerStops.isWorkerStopRequested(dispatchId) ||
+    db.dispatchLookup.hasOpenHelperDispatch(dispatchId) ||
+    db.relayReports.hasPendingFederatedWorkerReport(dispatchId)
   ) {
     return false
   }
@@ -262,7 +283,7 @@ function relayRemoteAttempt(
     dispatchId,
     taskReady: false
   })
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: attachment.dispatch_id,
     direction: 'to_home',
     kind: 'worker_done',

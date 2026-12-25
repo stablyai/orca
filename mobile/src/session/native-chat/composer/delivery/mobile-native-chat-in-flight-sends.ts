@@ -15,6 +15,7 @@ import {
   readMobileNativeChatOfflineSends,
   removeMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -28,57 +29,62 @@ type InFlightEntry = {
 const inFlightSends = new Map<string, InFlightEntry>()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
 let savedInFlightVersion = 0
-const savedInFlightListeners = new Set<() => void>()
-
-function subscribeSavedInFlight(listener: () => void): () => void {
-  savedInFlightListeners.add(listener)
-  return () => {
-    savedInFlightListeners.delete(listener)
-  }
-}
+const savedInFlightListeners = createListenerSet()
 
 function notifyClaimable(): void {
   savedInFlightVersion += 1
-  savedInFlightListeners.forEach((listener) => listener())
+  savedInFlightListeners.notify()
 }
+
+export {
+  restoredFiles,
+  restoredImages,
+  savedMobileNativeChatFiles
+} from '../drafts/mobile-native-chat-saved-drafts'
 
 export function useMobileNativeChatSavedInFlightVersion(): number {
   const read = (): number => savedInFlightVersion
-  return useSyncExternalStore(subscribeSavedInFlight, read, read)
+  return useSyncExternalStore(savedInFlightListeners.subscribe, read, read)
 }
 
-/** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
-export function beginMobileNativeChatInFlightSend(
-  origin: MobileNativeChatSendOrigin,
+type BeginInFlightSendExtra = {
+  clientMessageId?: string
+  command?: boolean
+  // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
+  intent?: MobileNativeChatSendIntent
+}
+
+function queuedPriorClientMessageIds(
   kind: MobileNativeChatInFlightSend['kind'],
-  text: string,
-  // A command's restore keeps a lone /clear or /compact and warns instead of saying it is back.
-  extra: {
-    clientMessageId?: string
-    command?: boolean
-    // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
-    intent?: MobileNativeChatSendIntent
-  } = {}
-): string | null {
-  const destination = origin.draftDestination
-  if (!destination.active) {
-    return null
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined
+): string[] {
+  if (kind !== 'structured' || !queued?.sessionId) {
+    return []
   }
-  const scope = destination.scope
-  const inputs = readMobileNativeChatDraftInputs(scope)
-  const queued = extra.intent?.queued
+  return [
+    ...(queued.priorClientMessageIds ?? []),
+    ...(queued.clientMessageId ? [queued.clientMessageId] : [])
+  ]
+}
+
+function buildInFlightSendEntry(args: {
+  origin: MobileNativeChatSendOrigin
+  kind: MobileNativeChatInFlightSend['kind']
+  text: string
+  inputs: ReturnType<typeof readMobileNativeChatDraftInputs>
+  extra: BeginInFlightSendExtra
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined
+  id: string
+  reply: boolean
+}): InFlightEntry {
+  const { origin, kind, text, inputs, extra, queued, id, reply } = args
   const carried = queued ?? extra.intent?.carried
-  const id = queued?.id ?? createUuidV4()
-  const reply = !!queued?.sessionId || extra.intent?.originalReplyDraft !== undefined
-  const priorClientMessageIds =
-    kind === 'structured' && queued?.sessionId
-      ? [
-          ...(queued.priorClientMessageIds ?? []),
-          ...(queued.clientMessageId ? [queued.clientMessageId] : [])
-        ]
-      : []
-  inFlightSends.set(id, {
-    scope,
+  const priorClientMessageIds = queuedPriorClientMessageIds(kind, queued)
+  const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
+  // A composer send goes back to the box, which can't hold a mode; only a queued one keeps its own.
+  const queuedMode = kind === 'structured' && queued ? extra.intent : undefined
+  return {
+    scope: origin.draftDestination.scope,
     held: true,
     // Only the composer's chips: a queued message's own chips were never in the box.
     carriedIds: new Set(
@@ -99,12 +105,45 @@ export function beginMobileNativeChatInFlightSend(
       ...(extra.command ? { command: true } : {}),
       ...(reply ? { reply: true, previouslyUnconfirmed: queued?.paused === 'unconfirmed' } : {}),
       ...(queued?.sessionId && queued.seq !== undefined ? { queueSequence: queued.seq } : {}),
-      ...(extra.intent?.alternate ? { alternate: true } : {}),
+      ...(queuedMode?.alternate ? { alternate: true } : {}),
+      ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
       baselineTailMessageId: origin.boundary.afterMessageId ?? null,
-      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {})
+      ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {}),
+      ...(targetSelection ? { targetSelection } : {})
     }
-  })
+  }
+}
+
+/** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
+export function beginMobileNativeChatInFlightSend(
+  origin: MobileNativeChatSendOrigin,
+  kind: MobileNativeChatInFlightSend['kind'],
+  text: string,
+  // A command's restore keeps a lone /clear or /compact and warns instead of saying it is back.
+  extra: BeginInFlightSendExtra = {}
+): string | null {
+  const destination = origin.draftDestination
+  if (!destination.active) {
+    return null
+  }
+  const scope = destination.scope
+  const queued = extra.intent?.queued
+  const id = queued?.id ?? createUuidV4()
+  const reply = !!queued?.sessionId || extra.intent?.originalReplyDraft !== undefined
+  inFlightSends.set(
+    id,
+    buildInFlightSendEntry({
+      origin,
+      kind,
+      text,
+      inputs: readMobileNativeChatDraftInputs(scope),
+      extra,
+      queued,
+      id,
+      reply
+    })
+  )
   saveMobileNativeChatDraft(scope, 'immediate')
   return id
 }

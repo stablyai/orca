@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -13,8 +13,10 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
-import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
+import { openMainWindow } from './startup/main-window/lazy-open-main-window'
 import { mainProcessState as state } from './startup/main-process-state'
+import { mainWindow } from './window/app-window-registry'
+import { sendToMainWindow } from './window/app-window-routing'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
@@ -43,24 +45,25 @@ import {
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
+import { relaunchWithoutNoNewPrivs } from './startup/quit/relaunch-without-no-new-privs'
 import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
 import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
 import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
 import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
-import { configureWslHostsGateFromDisk } from './wsl/host-lifecycle/wsl-host-gate-startup'
+import { configureWslHostsGateForApp } from './wsl/host-lifecycle/wsl-host-gate-startup'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
+import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
-import type { MainWindowOpenOptions } from './window/main-window/main-window-contracts'
-import type { DesktopActivationRequest } from './startup/serve-launch/serve-desktop-activation'
 import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
+import { errorMessage } from '../shared/errors/error-message'
 import {
   consumePendingOpenMobilePairing,
   dispatchMobilePairingUiOpen,
@@ -71,6 +74,8 @@ import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
+import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emitter-listener-budget'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -80,9 +85,11 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
-
-async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
-  return await openMainWindowController(options)
+// Each subsystem registers its own will-quit cleanup, more than Node's default cap of 10.
+app.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+if (process.platform === 'linux') {
+  // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
+  void installAppImageMountExit()
 }
 
 setMainWindowOpener(openMainWindow)
@@ -91,34 +98,26 @@ ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
   consumePendingOpenMobilePairing(e.sender.id)
 )
 setMobilePairingUiOpener((envId) =>
-  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+  dispatchMobilePairingUiOpen(mainWindow(), envId, focusExistingWindowAction)
 )
-
-function focusExistingWindow(request: DesktopActivationRequest = {}): void {
-  focusExistingWindowAction(request)
-}
 
 const requestDesktopHandoff = createDesktopHandoff({
   drainArguments: () => desktopHandoffArguments(state)
 })
 
 function publishDeepLink(link: DeepLink): void {
-  const window = state.mainWindow
-  if (!window || window.isDestroyed()) {
-    return
-  }
   if (link.kind === 'skill-share') {
-    window.webContents.send('ui:openSkillShare', link.shareId)
+    sendToMainWindow('ui:openSkillShare', link.shareId)
   } else {
     // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
-    window.webContents.send('ui:botLinkPending')
+    sendToMainWindow('ui:botLinkPending')
   }
 }
 
 function requestDesktopActivation(argv: readonly string[] = []): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
+    sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
@@ -137,8 +136,8 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
-  const targetWindow = state.mainWindow
-  if (!state.osDocumentOpenListenerReady || !targetWindow || targetWindow.isDestroyed()) {
+  const targetWindow = mainWindow()
+  if (!state.osDocumentOpenListenerReady || !targetWindow) {
     return
   }
   // Consume before awaiting to prevent duplicate renderer pulls; restore if delivery fails.
@@ -163,10 +162,12 @@ function publishOsOpenedDocuments(): void {
 }
 
 const handleMacAppActivation = createMacAppActivationHandler({
-  getWindow: () => state.mainWindow,
+  getWindow: () => mainWindow(),
   requestActivation: requestDesktopActivation
 })
 
+// Early, while the process that launched Orca may still run.
+holdWindowsParentProcess()
 // Before anything spawns: no child may inherit Orca's std handles.
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
@@ -178,7 +179,7 @@ const preflightReady =
   !runWslHolderUninstallPreflight() &&
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
-    focusExistingWindow,
+    focusExistingWindow: focusExistingWindowAction,
     requestDesktopActivation
   }) &&
   ensureWindowsRendererRuntimeFiles(state.isServeMode)
@@ -188,10 +189,12 @@ if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
+  // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
+  void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
-  const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
+  const wslHostsGateReady = configureWslHostsGateForApp(app)
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
-  // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
+  // A launch restore is passive: it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
     void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
       ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
@@ -237,14 +240,18 @@ if (preflightReady) {
         handleMacAppActivation
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)
       if (failureClass !== undefined) {
-        recordDurableCrashBreadcrumb('profile_state_startup_failed', {
-          failure_class: failureClass
-        })
+        recordDurableCrashBreadcrumb(
+          'profile_state_startup_failed',
+          { failure_class: failureClass },
+          undefined,
+          undefined,
+          'sync'
+        )
       }
       console.error(`[profile-state] ${message}`)
       if (!state.isServeMode && !isBackgroundLaunch()) {
@@ -259,7 +266,7 @@ if (preflightReady) {
             })
             if (choice !== undefined) {
               // Recovery needs both profile locks, which only a fresh process can own safely.
-              app.relaunch({
+              relaunchWithoutNoNewPrivs({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   selector: { kind: choice }
@@ -281,7 +288,7 @@ if (preflightReady) {
                 translate: translateMain
               })
             ) {
-              app.relaunch({
+              relaunchWithoutNoNewPrivs({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   profileId: error.profileId,

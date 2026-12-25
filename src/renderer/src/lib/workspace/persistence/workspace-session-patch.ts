@@ -13,13 +13,14 @@ import {
   buildPersistedBrowserPagesByWorkspace,
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
-import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   buildPersistedUnifiedTabSessionData,
   type UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
+import { assignSelectedEditorSessionFields } from './workspace-session-editor-filters'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
 type SessionRelevantField = keyof WorkspaceSessionSnapshot
@@ -57,7 +58,7 @@ export function buildWorkspaceSessionPatch(
   changedFields: Iterable<SessionRelevantField>,
   unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot)
   const changed = new Set(changedFields)
   const patch: WorkspaceSessionPatch = {}
 
@@ -130,27 +131,38 @@ export function buildWorkspaceSessionPatch(
       buildTerminalSessionData(snapshot).remoteSessionIdsByTabId ?? null
     )
   }
-  if (
-    hasAnyChangedField(changed, [
-      'openFiles',
-      'editorDrafts',
-      'markdownFrontmatterVisible',
-      'activeFileIdByWorktree',
-      'activeTabTypeByWorktree',
-      'strandedEditorDrafts'
-    ] as const)
-  ) {
-    Object.assign(
-      patch,
-      buildEditorSessionData(
-        snapshot.openFiles,
-        snapshot.editorDrafts,
-        snapshot.markdownFrontmatterVisible,
-        snapshot.activeFileIdByWorktree,
-        snapshot.activeTabTypeByWorktree,
-        snapshot.strandedEditorDrafts
-      )
+  const editorFields = [
+    'openFiles',
+    'editorDrafts',
+    'markdownFrontmatterVisible',
+    'activeFileIdByWorktree',
+    'activeTabTypeByWorktree',
+    'strandedEditorDrafts'
+  ] as const
+  if (hasAnyChangedField(changed, editorFields)) {
+    const editorData = buildEditorSessionData(
+      snapshot.openFiles,
+      snapshot.editorDrafts,
+      snapshot.markdownFrontmatterVisible,
+      snapshot.activeFileIdByWorktree,
+      snapshot.activeTabTypeByWorktree,
+      snapshot.strandedEditorDrafts
     )
+
+    const [fOpen, fDrafts, fFrontmatter, fActiveFile, fActiveType, fStranded] = editorFields
+    const openFilesChanged = changed.has(fOpen)
+    const activeFileChanged = changed.has(fActiveFile)
+    const openFilesByWorktree = openFilesChanged || changed.has(fDrafts) || changed.has(fStranded)
+    const activeFileIdByWorktree = openFilesChanged || activeFileChanged
+    const activeTabTypeByWorktree =
+      openFilesChanged || activeFileChanged || changed.has(fActiveType)
+    const markdownFrontmatterVisible = openFilesChanged || changed.has(fFrontmatter)
+    assignSelectedEditorSessionFields(patch, editorData, {
+      openFilesByWorktree,
+      activeFileIdByWorktree,
+      activeTabTypeByWorktree,
+      markdownFrontmatterVisible
+    })
   }
   // Staged-browser filtering depends on handles; clearing staged status changes persisted rows even when browser/tab objects are unchanged.
   const stagedVisibilityChanged = changed.has('remoteBrowserPageHandlesByPageId')

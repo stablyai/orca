@@ -1,6 +1,7 @@
 // The words a reply sends: a quote of the message it answers, written for the agent, and how the
 // app reads that quote back out of sent text.
 
+import { fencedLines } from '../composer/native-chat-markdown-lines'
 import type { NativeChatSendClassification } from '../commands/native-chat-slash-commands'
 
 /** A terminal send carries the reply only when it sends a message. */
@@ -23,15 +24,22 @@ export const NATIVE_CHAT_REPLY_EXCERPT_MAX = 500
 const AGENT_HEAD = /^> Replying to the earlier message from (.+):$/
 const OWN_HEAD = '> Replying to my earlier message:'
 
-/** The message's own words: an earlier reply's quote and markdown markers are left out. */
+/** The message's own words: an earlier reply's quote, fence delimiters and prose markers are left out. */
 function nativeChatReplyOwnWords(text: string): string {
   const own = nativeChatReplyQuoteOf(text)?.rest ?? text
-  return own
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*(```|~~~)/.test(line))
-    .map((line) => (line.trim() ? line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+)/, '') : ''))
-    .join('\n')
-    .trim()
+  const lines: string[] = []
+  for (const { line, block, closes } of fencedLines(own.replaceAll('\r\n', '\n'))) {
+    if (closes || block?.open.start === line.start) {
+      continue
+    }
+    const words = block ? line.text : line.text.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+)/, '')
+    if (lines.length > 0) {
+      lines.push(words)
+    } else if (words.trim()) {
+      lines.push(block ? words : words.trimStart())
+    }
+  }
+  return lines.join('\n').trimEnd()
 }
 
 /** The message's own words up to the cap, counted in characters; a cut one ends in "…" within it. */
@@ -94,7 +102,9 @@ export function nativeChatReplyQuoteOf(
     .slice(1, end)
     .map((line) => line.replace(/^>\s?/, ''))
     .join('\n')
-    .trim()
+    // Keeps a first code line's indentation.
+    .replace(/^(?:[^\S\n]*\n)+/, '')
+    .trimEnd()
   // The words exactly as sent, line endings included, after the one blank line the format adds.
   let offset = 0
   for (let line = 0; line < end; line += 1) {

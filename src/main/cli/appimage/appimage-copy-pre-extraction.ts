@@ -1,8 +1,15 @@
 // Prepare daemon copies in the background so a disappearing FUSE mount cannot sever them.
 import { existsSync } from 'node:fs'
-import { lstat, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+import {
+  openAppImageDescriptor,
+  type AppImageDescriptor
+} from '../../updater/linux-package/appimage-descriptor'
+import {
+  openAppImageRuntimeIdentity,
+  resolveAppImageRuntimeIdentity
+} from '../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
   resolveAppImageCacheRootPath,
@@ -13,11 +20,12 @@ import {
 } from './appimage-extracted-root'
 import { pruneAppImageExtractedRoots } from './appimage-extraction-pruning'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
+import { APPIMAGE_COPY_DAEMON_WAIT_MS, rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-/** How long a daemon launch waits for this launch's copy before falling back to the mount. */
-export const APPIMAGE_COPY_DAEMON_WAIT_MS = 8_000
+export { APPIMAGE_COPY_DAEMON_WAIT_MS }
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const
 // electron-updater keeps a custom AppImage name unless it carries a version (AppImageUpdater.doInstall).
@@ -35,29 +43,57 @@ export type AppImageCopyPreExtractionOptions = {
 
 let currentCopy: Promise<boolean> | null = null
 
-const runAppImageExtractInBackground: AppImageExtractRunner = (appImagePath, cwd, timeoutMs) =>
-  runAppImageExtract(appImagePath, cwd, timeoutMs, NICE_PROGRAM_PATHS.find(existsSync))
+const runAppImageExtractInBackground: AppImageExtractRunner = (
+  appImagePath,
+  cwd,
+  timeoutMs,
+  appImageFd,
+  signal
+) =>
+  runAppImageExtract(
+    appImagePath,
+    cwd,
+    timeoutMs,
+    NICE_PROGRAM_PATHS.find(existsSync),
+    appImageFd,
+    signal
+  )
 
 /** At launch: unpack this AppImage's copy when there is none yet. Null when nothing needs doing. */
 export function startAppImageCopyPreExtraction(
   options: AppImageCopyPreExtractionOptions = {}
 ): Promise<boolean> | null {
-  const appImagePath = options.appImagePath ?? resolveAppImageRuntimeIdentity()?.appImagePath
-  if (!appImagePath || currentCopy) {
+  if (currentCopy) {
     return currentCopy
   }
-  const root = resolveAppImageExtractedRoot({ ...options, appImagePath })
+  const runtimeIdentity = options.appImagePath ? null : openAppImageRuntimeIdentity()
+  const appImagePath = options.appImagePath ?? runtimeIdentity?.appImagePath
+  if (!appImagePath) {
+    runtimeIdentity?.descriptor.close()
+    return null
+  }
+  const descriptor = runtimeIdentity?.descriptor ?? openAppImageDescriptor(appImagePath)
+  if (!descriptor) {
+    runtimeIdentity?.descriptor.close()
+    return null
+  }
+  const boundOptions = { ...options, appImagePath, appImageDescriptor: descriptor }
+  const root = resolveAppImageExtractedRoot(boundOptions)
   if (!root) {
+    descriptor.close()
     return null
   }
-  if (isAppImageExtractionComplete(root)) {
-    void pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
+  if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+    descriptor.close()
+    void rememberRunningAppImageCopy(root.rootPath).then(() =>
+      pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
+    )
     return null
   }
-  currentCopy = preExtract({ ...options, appImagePath }, 'this AppImage')
-  // A daemon waiting on the copy must not also wait for pruning.
-  void currentCopy.then(async (ready) => {
-    if (ready) {
+  currentCopy = preExtract(boundOptions, 'this AppImage').finally(() => descriptor.close())
+  // The lease and pruning need the same lock. Keep slow cleanup off the launch path.
+  void rememberRunningAppImageCopy(root.rootPath, currentCopy).then(async () => {
+    if (await currentCopy) {
       await pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
     }
   })
@@ -95,25 +131,37 @@ export async function preExtractDownloadedAppImageUpdate(
     return false
   }
   const log = options.log ?? ((line: string) => console.log(line))
+  const downloadDescriptor = openAppImageDescriptor(downloadedFile)
+  if (!downloadDescriptor) {
+    return false
+  }
   try {
     // Extraction executes the file; accept only electron-updater's verified download.
-    const download = await lstat(downloadedFile)
-    if (!download.isFile() || !(await isUpdateDownload(downloadedFile))) {
+    if (!(await isUpdateDownload(downloadedFile)) || !downloadDescriptor.matchesCurrentStats()) {
       return false
     }
     const installedAppImagePath = predictInstalledAppImagePath(appImagePath, downloadedFile)
     // Why: the updater's `mv` keeps the file identity that keys the copy only within one filesystem.
-    if (download.dev !== (await stat(dirname(installedAppImagePath))).dev) {
+    if (
+      downloadDescriptor.snapshot.dev !== BigInt((await stat(dirname(installedAppImagePath))).dev)
+    ) {
       log('[appimage-copy] Not unpacking the update: it installs onto another filesystem')
       return false
     }
     return await preExtract(
-      { ...options, appImagePath: downloadedFile, installedAppImagePath },
+      {
+        ...options,
+        appImagePath: downloadedFile,
+        appImageDescriptor: downloadDescriptor,
+        installedAppImagePath
+      },
       `the update ${basename(downloadedFile)}`
     )
   } catch (error) {
-    log(`[appimage-copy] Not unpacking the update: ${describe(error)}`)
+    log(`[appimage-copy] Not unpacking the update: ${errorMessage(error)}`)
     return false
+  } finally {
+    downloadDescriptor.close()
   }
 }
 
@@ -127,6 +175,7 @@ export function predictInstalledAppImagePath(appImagePath: string, downloadedFil
 async function preExtract(
   options: AppImageCopyPreExtractionOptions & {
     appImagePath: string
+    appImageDescriptor?: AppImageDescriptor
     installedAppImagePath?: string
   },
   subject: string
@@ -134,10 +183,9 @@ async function preExtract(
   const log = options.log ?? ((line: string) => console.log(line))
   const cacheRootPath = resolveAppImageCacheRootPath(options)
   try {
-    const refusal = await (options.probeCache ?? probeAppImageCache)(
-      cacheRootPath,
-      options.appImagePath
-    )
+    const refusal = options.probeCache
+      ? await options.probeCache(cacheRootPath, options.appImagePath)
+      : await probeAppImageCache(cacheRootPath, options.appImagePath, options.appImageDescriptor)
     if (refusal) {
       log(`[appimage-copy] Not unpacking ${subject}: ${refusal}`)
       return false
@@ -163,7 +211,7 @@ async function preExtract(
     log(`[appimage-copy] Unpacked ${subject} in ${Math.round((Date.now() - startedAt) / 1000)}s`)
     return true
   } catch (error) {
-    log(`[appimage-copy] Could not unpack ${subject}: ${describe(error)}`)
+    log(`[appimage-copy] Could not unpack ${subject}: ${errorMessage(error)}`)
     return false
   }
 }
@@ -179,10 +227,6 @@ async function pruneIdleGenerations(
       pruneAppImageExtractedRoots(keepRootPath)
     )
   } catch (error) {
-    log(`[appimage-copy] Could not prune older AppImage copies: ${describe(error)}`)
+    log(`[appimage-copy] Could not prune older AppImage copies: ${errorMessage(error)}`)
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

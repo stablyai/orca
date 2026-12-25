@@ -65,7 +65,7 @@ it.each(['terminal', 'structured'] as const)(
       files: [],
       skillOrigin: null
     })
-    expect(beginMobileNativeChatOfflineSend(scope, queued.id)).toBe(true)
+    expect(beginMobileNativeChatOfflineSend(scope, queued.id, true)).toBeDefined()
     const retryId = beginMobileNativeChatInFlightSend(
       {
         draftKey: scope,
@@ -97,10 +97,10 @@ it.each(['terminal', 'structured'] as const)(
 
     const [head, tail] = readMobileNativeChatOfflineSends(scope)
     expect([head, tail]).toMatchObject([{ text, sending: true }, { text: 'Later reply' }])
-    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
     queueMobileNativeChatOfflineSend(scope, { ...tail, text: 'Reply B', sessionId: 'B' })
     const [, , other] = readMobileNativeChatOfflineSends(scope)
-    expect(beginMobileNativeChatOfflineSend(scope, other.id)).toBe(true)
+    expect(beginMobileNativeChatOfflineSend(scope, other.id, true)).toBeDefined()
     settleMobileNativeChatOfflineSend(scope, other.id, true)
     returnMobileNativeChatInFlightSend(head.id, 'failed')
 
@@ -110,7 +110,7 @@ it.each(['terminal', 'structured'] as const)(
       { text, sessionId: 'A', unconfirmed: true },
       { text: 'Later reply', sessionId: 'A' }
     ])
-    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
     closeMobileNativeChatTabDraft(scope)
   }
 )
@@ -186,7 +186,7 @@ it('settles a restored reply only for its current operation in the original sess
   restoreMobileNativeChatOfflineSends(scope, saved.queued!)
   const [head] = readMobileNativeChatOfflineSends(scope)
   expect(head.clientMessageId).toBe('original-attempt')
-  expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+  expect(beginMobileNativeChatOfflineSend(scope, head.id, true)).toBeDefined()
 
   const acceptOriginal = (id: string) => id === 'original-attempt'
   settleAcceptedMobileNativeChatReplies(scope, 'A', acceptOriginal)
@@ -234,7 +234,7 @@ it('keeps a proven older acceptance through restart without settling the active 
   }
   for (const clientMessageId of ['second-operation', 'third-operation']) {
     const [head] = readMobileNativeChatOfflineSends(scope)
-    expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+    expect(beginMobileNativeChatOfflineSend(scope, head.id, true)).toBeDefined()
     const id = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
       clientMessageId,
       intent: { queued: head }
@@ -255,7 +255,7 @@ it('keeps a proven older acceptance through restart without settling the active 
     priorClientMessageIds: ['first-operation', 'second-operation'],
     priorAttemptAccepted: true
   })
-  expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+  expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
   const restored = parseSavedDrafts(
     JSON.parse(
       JSON.stringify({
@@ -333,10 +333,10 @@ it('keeps an unconfirmed retry ahead of its backlog across consecutive cold rest
     resumeMobileNativeChatOfflineSends(scope, 'A')
     const [head, tail] = readMobileNativeChatOfflineSends(scope)
     expect([head.text, tail.text]).toEqual([text, 'Reply B'])
-    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
-    expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
+    expect(beginMobileNativeChatOfflineSend(scope, head.id, true)).toBeDefined()
     settleMobileNativeChatOfflineSend(scope, head.id, true)
-    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(true)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeDefined()
   } finally {
     closeMobileNativeChatTabDraft(scope)
   }

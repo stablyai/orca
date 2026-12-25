@@ -3,10 +3,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import type { FileSearchWorktreeState } from '@/store/slices/editor/types/file-search-worktree-state'
 import { useFileSearchRunner } from '../content-search/useFileSearchRunner'
-import { useFileSearchScope } from '../content-search/useFileSearchScope'
+import { useFileSearchScope, useFileSearchTarget } from '../content-search/useFileSearchScope'
 import { useCombinedSearchSeed } from './use-combined-search-seed'
 import { useSearchDraftLifecycle, type InitialSearchDraft } from './use-search-draft-lifecycle'
 import { isEligibleTextQuery } from './use-combined-text-results'
+import { appStoreActions } from '@/store/actions'
 
 export function useCombinedSearchTextIntent({
   activeWorktreeId,
@@ -31,7 +32,7 @@ export function useCombinedSearchTextIntent({
   initial: InitialSearchDraft
   updateActiveSearchState: (updates: Partial<FileSearchWorktreeState>) => void
 }) {
-  const clearFileSearch = useAppStore((s) => s.clearFileSearch)
+  const clearFileSearch = appStoreActions.clearFileSearch
   // The latest draft for event-time reads and activation guards that run after the render.
   const liveQueryRef = useRef(query)
   useLayoutEffect(() => {
@@ -48,9 +49,10 @@ export function useCombinedSearchTextIntent({
   const [textLatch, setTextLatchState] = useState(initial.textLatch)
   const [editGeneration, setEditGeneration] = useState(0)
 
+  const target = useFileSearchTarget(activeWorktreeId)
   const { executeSearch, cancelPendingSearch, pendingQuery, pendingQueryRef, settledGeneration } =
     useFileSearchRunner({
-      activeWorktreeId,
+      target,
       worktreePath,
       updateActiveSearchState
     })
@@ -66,7 +68,7 @@ export function useCombinedSearchTextIntent({
     [executeSearch, forcedShortQuery]
   )
   const isCurrentOwner = useFileSearchScope({
-    activeWorktreeId,
+    target,
     worktreePath,
     cancelPendingSearch,
     updateActiveSearchState

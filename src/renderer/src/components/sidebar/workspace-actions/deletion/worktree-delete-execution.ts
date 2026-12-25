@@ -13,11 +13,12 @@ import {
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
-import { showPreservedBranchBatchToast } from './preserved-branch-batch-toast'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import { showLazyPreservedBranchBatchToast } from './load-preserved-branch-batch-toast'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
   const state = useAppStore.getState()
@@ -169,6 +170,8 @@ export async function runWorktreeDeletesInParallel(
   useAppStore
     .getState()
     .markWorktreesDeleting(uniqueTargets.map((target) => (target.hostId ? target : target.id)))
+  // Switch away now so the user never watches the active workspace's terminals being killed.
+  leaveActiveWorktreeBeingDeleted(uniqueTargets)
   const preservedBranches: PreservedBranchCleanup[] = []
   // Failure toasts keep this callback, so it must not capture a host group's blockers.
   const onPreservedBranch = (branch: PreservedBranchCleanup): void => {
@@ -247,6 +250,8 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
+            // A normal confirmation never waives fresh dirty checks for a multi-repo task.
+            ...(currentTarget.taskFolderRoot ? { force: false } : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
             onPreservedBranch
@@ -286,7 +291,8 @@ export async function runWorktreeDeletesInParallel(
         (targetOrder.get(composeWorktreeHostIdentity(right.hostId, right.worktreeId)) ??
           Number.MAX_SAFE_INTEGER)
     )
-    showPreservedBranchBatchToast(deletedIdentities.size, preservedBranches)
+    // Lazy: only deletions that keep branches render this toast.
+    await showLazyPreservedBranchBatchToast(deletedIdentities.size, preservedBranches)
   }
   return uniqueTargets
     .filter((target) => deletedIdentities.has(getWorktreeHostIdentity(target)))

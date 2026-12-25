@@ -1,5 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureKind
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -27,20 +30,20 @@ const THIS_ORCA = 'runtime-under-test'
 function readyWorker(startedBy = EARLIER_ORCA) {
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'collect a report',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
+  const task = database.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
     startOptions: {},
     runtimeEpoch: startedBy
   })
-  database.prepareStartingWorkerAuthority({
+  database.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: HANDLE,
     paneKey: mintStructuredWorkerPaneKey(SESSION),
@@ -51,12 +54,15 @@ function readyWorker(startedBy = EARLIER_ORCA) {
     effects: [],
     setupState: 'not_applicable'
   })
-  database.markWorkerDispatchReady(dispatch.id)
-  return { database, taskId: task.id, dispatchId: dispatch.id }
+  database.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  return { database, runId: run.id, taskId: task.id, dispatchId: dispatch.id }
 }
 
-// Each delivery retry fails the same restart under a new request id.
-function restartFailed(id: string): StructuredAgentSessionRequestFailure {
+// Each delivery retry fails the same start or restart under a new request id.
+function failedRequest(
+  id: string,
+  kind: AgentSessionFailureKind = 'restartFailed'
+): StructuredAgentSessionRequestFailure {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation reads only the failure fact of `death`, not the ended child's identity.
   return {
     sessionId: SESSION,
@@ -64,9 +70,13 @@ function restartFailed(id: string): StructuredAgentSessionRequestFailure {
     kind: 'turn',
     id,
     outcome: 'interruption',
-    death: { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) },
+    death: { failure: agentSessionFailureFact(kind, { neverReachedAgent: true }) },
     read: async () => undefined
   } as unknown as StructuredAgentSessionRequestFailure
+}
+
+function restartFailed(id: string): StructuredAgentSessionRequestFailure {
+  return failedRequest(id, 'restartFailed')
 }
 
 function mailCount(database: OrchestrationDb): number {
@@ -93,9 +103,9 @@ it('fails a proven-exited worker once on repeated restart failures, so its Task 
     await escalateChatWorkerError(restartFailed(id), deps(database), restart)
   }
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('failed')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
   expect(mailCount(database)).toBe(1)
-  const retry = database.createStartingWorkerDispatch({
+  const retry = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId,
@@ -116,7 +126,7 @@ it('never settles a worker whose agent may still be running', async () => {
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
   expect(mailCount(database)).toBe(1)
 })
 
@@ -131,7 +141,7 @@ it('leaves a worker this Orca started to its coordinator, since its restart can 
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 })
 
 it('never settles on a refusal that came while the lease was unreconciled', async () => {
@@ -145,7 +155,7 @@ it('never settles on a refusal that came while the lease was unreconciled', asyn
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 })
 
 it('keeps the Dispatch of a worker whose agent started again while its exit was read', async () => {
@@ -159,7 +169,7 @@ it('keeps the Dispatch of a worker whose agent started again while its exit was 
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 })
 
 it('keeps the Dispatch when a newer run began while the failed one was proven exited', async () => {
@@ -177,5 +187,5 @@ it('keeps the Dispatch when a newer run began while the failed one was proven ex
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
-  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(database.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 })

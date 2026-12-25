@@ -31,10 +31,18 @@ type ConversationMessage = {
 }
 
 /** Budget conversation messages separately from tool evidence, then restore transcript order. */
-export function buildAgentSessionHandoffContext(messages: readonly NativeChatMessage[]): string {
+export function buildAgentSessionHandoffContext(
+  messages: readonly NativeChatMessage[],
+  reservedChars = 0
+): string {
   const tools = selectToolEvidence(messages)
   const entries: ContextEntry[] = [...tools.entries]
-  let remaining = MAX_CONTEXT_CHARS - contextEntryChars(entries) - OMISSION_MARKER.length - 2
+  let remaining =
+    MAX_CONTEXT_CHARS -
+    Math.max(0, reservedChars) -
+    contextEntryChars(entries) -
+    OMISSION_MARKER.length -
+    2
   let omitted = false
   for (const candidate of prioritizeConversation(messages)) {
     if (remaining < MIN_ENTRY_CHARS) {

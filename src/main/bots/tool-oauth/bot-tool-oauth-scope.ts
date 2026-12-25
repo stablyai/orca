@@ -1,6 +1,9 @@
 // Which scopes a stored client registration can be asked for. Servers that bind a client to its
 // registered scopes reject an authorize request outside them (`invalid_scope`).
-import type { OAuthClientInformationMixed } from '@modelcontextprotocol/sdk/shared/auth.js'
+import type {
+  AuthorizationServerMetadata,
+  OAuthClientInformationMixed
+} from '@modelcontextprotocol/sdk/shared/auth.js'
 
 export const scopeTokens = (scope: string): string[] => scope.split(/\s+/).filter(Boolean)
 
@@ -9,12 +12,20 @@ function registeredScope(client: OAuthClientInformationMixed): string | undefine
   return 'scope' in client && typeof client.scope === 'string' ? client.scope : undefined
 }
 
-/** A registration is reusable only if every scope now wanted was registered with it. */
+/** Such a server takes clients that name no scope, and may lock a named one on its consent screen. */
+export const declaresNoScope = (metadata: AuthorizationServerMetadata): boolean =>
+  metadata.client_id_metadata_document_supported === true
+
+/** A registration is reusable only if it holds every scope now wanted, or none if `declaresNone`. */
 export function registrationCovers(
   client: OAuthClientInformationMixed,
-  wanted: string | undefined
+  wanted: string | undefined,
+  declaresNone = false
 ): boolean {
   const registered = registeredScope(client)
+  if (declaresNone) {
+    return registered === undefined
+  }
   if (!wanted || registered === undefined) {
     return true
   }

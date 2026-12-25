@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
 import { useState } from 'react'
 import { Check, ListFilter, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -8,6 +9,7 @@ import {
   type JiraSavedFilter
 } from '../../../../../../shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import {
   Command,
   CommandInput,
@@ -77,13 +79,20 @@ export function TaskPageJiraSavedFilters({
           filter.id !== draft.id && normalizedName(filter.name) === normalizedName(draft.name)
       )
     : false
-  const canSubmit = Boolean(
+  const [attempted, setAttempted] = useSubmitAttempt(draft !== null)
+  const nameError = useFieldError(attempted && !draft?.name.trim())
+  const jqlTooLong =
+    draft && !isUtf8ByteLengthWithinLimit(draft.jql, MAX_JIRA_SAVED_FILTER_JQL_LENGTH)
+  const jqlError = useFieldError(
+    attempted &&
+      (!draft?.jql.trim() || (jqlTooLong && t('jira.filters.tooLong', 'Shorten the JQL query.')))
+  )
+  const canSubmit =
     draft?.name.trim() &&
     draft.name.length <= MAX_JIRA_SAVED_FILTER_NAME_LENGTH &&
     draft.jql.trim() &&
-    isUtf8ByteLengthWithinLimit(draft.jql, MAX_JIRA_SAVED_FILTER_JQL_LENGTH) &&
+    !jqlTooLong &&
     !duplicateName
-  )
 
   const openCreateDialog = (): void => {
     setPopoverOpen(false)
@@ -101,7 +110,8 @@ export function TaskPageJiraSavedFilters({
   }
 
   const saveDraft = async (): Promise<void> => {
-    if (!draft || !canSubmit) {
+    setAttempted(true)
+    if (!draft || disabled || !canSubmit) {
       return
     }
     const value = { name: draft.name.trim(), jql: draft.jql.trim() }
@@ -138,7 +148,7 @@ export function TaskPageJiraSavedFilters({
               </Button>
             </div>
           ) : null}
-          <Command>
+          <Command filter={composedCommandFilter}>
             <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
             <CommandList className="max-h-72">
               {filters.length > 0 ? (
@@ -216,7 +226,7 @@ export function TaskPageJiraSavedFilters({
               variant="ghost"
               size="sm"
               className="w-full justify-start"
-              disabled={disabled || loading || !currentJql.trim() || filterLimitReached}
+              disabled={disabled || loading || filterLimitReached}
               onClick={openCreateDialog}
             >
               <Plus />
@@ -243,6 +253,7 @@ export function TaskPageJiraSavedFilters({
           </DialogHeader>
 
           <form
+            noValidate
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault()
@@ -260,12 +271,14 @@ export function TaskPageJiraSavedFilters({
                 maxLength={MAX_JIRA_SAVED_FILTER_NAME_LENGTH}
                 value={draft?.name ?? ''}
                 aria-invalid={duplicateName || undefined}
+                {...nameError.props}
                 onChange={(event) =>
                   setDraft((current) =>
                     current ? { ...current, name: event.target.value } : current
                   )
                 }
               />
+              {nameError.hint}
               {duplicateName ? (
                 <p role="alert" className="text-xs text-destructive">
                   {t(
@@ -282,6 +295,7 @@ export function TaskPageJiraSavedFilters({
               </Label>
               <Textarea
                 id="jira-saved-filter-jql"
+                {...jqlError.props}
                 required
                 rows={5}
                 maxLength={MAX_JIRA_SAVED_FILTER_JQL_LENGTH}
@@ -293,6 +307,7 @@ export function TaskPageJiraSavedFilters({
                 }
                 variant="code"
               />
+              {jqlError.hint}
             </div>
 
             {error ? (
@@ -323,7 +338,7 @@ export function TaskPageJiraSavedFilters({
                 <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
                   {t('auto.components.TaskPageJiraSavedFilters.a62f9db53d', 'Cancel')}
                 </Button>
-                <Button type="submit" size="sm" disabled={disabled || !canSubmit}>
+                <Button type="submit" size="sm" disabled={disabled}>
                   {draft?.mode === 'edit'
                     ? t('auto.components.TaskPageJiraSavedFilters.c77189bc0c', 'Update filter')
                     : t('auto.components.TaskPageJiraSavedFilters.19af906d12', 'Save filter')}

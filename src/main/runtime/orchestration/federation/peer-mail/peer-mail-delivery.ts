@@ -12,11 +12,12 @@ import type {
   PeerMailSender
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
 import { generateId } from '../../db/generated-id'
@@ -25,6 +26,7 @@ import type { OrchestrationWorkerServer } from '../environment-transport'
 
 export type PeerMailRuntime = Pick<
   OrcaRuntimeService,
+  | 'getRuntimeId'
   | 'getOrchestrationDb'
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
@@ -62,10 +64,13 @@ export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerM
   const named = runtime.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+  const hostId = runtimeId ? getPublishedHostDescriptor(runtimeId)?.installationId : undefined
   return {
     name: named.name,
     ...(named.agent ? { agent: named.agent } : {}),
     computer: runtime.readMachineName(),
+    ...(hostId ? { hostId } : {}),
     ...(bot ? { bot: { id: bot.id, name: bot.name, avatar: bot.avatar } } : {})
   }
 }
@@ -227,7 +232,7 @@ export function queuePeerMailReply(
   messageId: string,
   reply: z.infer<typeof PeerMailRelayPayload> & { replyTo: string }
 ): void {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',
@@ -249,7 +254,7 @@ export function queuePeerMailNotice(
   >
 ): void {
   const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',

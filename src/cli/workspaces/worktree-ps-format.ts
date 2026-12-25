@@ -15,6 +15,8 @@ import { formatWorktreePsTerminalFields } from './worktree-ps-terminal-verdict'
 import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
 import { workspaceAnnotationOf } from './workspace-format'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { UNCACHED_LINKED_PR_STATE } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 
 type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 
@@ -88,7 +90,9 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   if (parts.length === 0) {
     return null
   }
-  const finished = pr && !['open', 'draft'].includes(pr.state.toLowerCase())
+  // Why: `unknown` means the host has no cached PR state yet; it is in progress, not earlier work.
+  const finished =
+    pr && !['open', 'draft', UNCACHED_LINKED_PR_STATE].includes(pr.state.toLowerCase())
   return `${finished ? 'earlier work: ' : ''}${parts.join(' · ')}`
 }
 
@@ -145,7 +149,7 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
   const annotation = workspaceAnnotationOf(row)
   return [
     header,
-    `--worktree id:${row.worktreeId}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
+    `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
     ...lineageLines(row, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
     ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),
@@ -174,7 +178,9 @@ export function formatWorktreePs(
 ): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.worktrees.length === 0) {
-    return `No worktrees found.\n${scope}`
+    return otherBots.length
+      ? `No worktrees found.\n\n${formatOtherBots(otherBots)}\n\n${scope}`
+      : `No worktrees found.\n${scope}`
   }
   const names = new Map(
     result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])

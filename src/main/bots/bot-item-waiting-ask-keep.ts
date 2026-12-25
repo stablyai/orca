@@ -7,10 +7,14 @@ import type SyncDatabase from '../sqlite/sync-database'
 import {
   botItemQuestionPairing,
   botItemWaitingAsk
-} from '../../shared/bots/bot-item-question-answers'
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
-import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
+} from '../../shared/bots/items/bot-item-question-answers'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItemActor
+} from '../../shared/bots/items/bot-items'
+import { eventRecordOf, eventViewOf, optionalInteger } from './items/bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
  *  `botItemQuestionPairing` pairs. Kept asks are also keyed by the build (its commit, or on the server,
@@ -74,19 +78,22 @@ export function hasKeptWaitingAsks(db: SyncDatabase): boolean {
   )
 }
 
-/** The item's waiting ask from all its events, as clients pair them, while it is open. */
-export function pairWaitingAsk(db: SyncDatabase, uid: string): PairedWaitingAsk {
-  const records = itemEventRecords(db, uid)
+/** The item's waiting ask from all its events (or through `upToId`), as clients pair them, while it is open. */
+export function pairWaitingAsk(db: SyncDatabase, uid: string, upToId?: number): PairedWaitingAsk {
+  const records = itemEventRecords(db, uid, upToId)
   // Any open status pairs alike; readers drop the ask once the item closes.
   const ask = botItemWaitingAsk({ status: 'working' }, records.map(eventViewOf))
   return { ask: ask ? parseBotItemEventId(ask.askId) : null, at: records.at(-1)?.id ?? 0 }
 }
 
-function itemEventRecords(db: SyncDatabase, uid: string) {
-  return db
-    .prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id')
-    .all(uid)
-    .map(eventRecordOf)
+function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
+  const rows =
+    upToId === undefined
+      ? db.prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id').all(uid)
+      : db
+          .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id <= ? ORDER BY id')
+          .all(uid, upToId)
+  return rows.map(eventRecordOf)
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's

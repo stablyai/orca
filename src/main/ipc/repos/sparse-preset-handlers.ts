@@ -1,24 +1,26 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
 import {
   normalizeSparsePresetDirectories,
   normalizeSparsePresetName
-} from './sparse-preset-validation'
+} from '../../workspaces/creation/sparse-preset-validation'
 import {
   SparsePresetValidationError,
   type SparsePresetFailure
 } from '../../../shared/worktree/creation/sparse-preset-failure'
 import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 
 export function registerSparsePresetHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
-    return store.getSparsePresets(args.repoId)
+    return store.parts.sparsePresets.getSparsePresets(args.repoId)
   })
 
   ipc.handle(
@@ -45,7 +47,9 @@ export function registerSparsePresetHandlers(
       }
       const now = Date.now()
       const existing = args.id
-        ? store.getSparsePresets(args.repoId).find((preset) => preset.id === args.id)
+        ? store.parts.sparsePresets
+            .getSparsePresets(args.repoId)
+            .find((preset) => preset.id === args.id)
         : undefined
       const preset: SparsePreset = {
         id: existing?.id ?? randomUUID(),
@@ -55,7 +59,7 @@ export function registerSparsePresetHandlers(
         createdAt: existing?.createdAt ?? now,
         updatedAt: now
       }
-      const saved = store.saveSparsePreset(preset)
+      const saved = store.parts.sparsePresets.saveSparsePreset(preset)
       notifySparsePresetsChanged(mainWindow, args.repoId)
       return saved
     }
@@ -67,13 +71,11 @@ export function registerSparsePresetHandlers(
       throw new Error(`Repo "${args.repoId}" not found`)
     }
     assertWslMoveProjectWritable(store, { repoId: args.repoId })
-    store.removeSparsePreset(args.repoId, args.presetId)
+    store.parts.sparsePresets.removeSparsePreset(args.repoId, args.presetId)
     notifySparsePresetsChanged(mainWindow, args.repoId)
   })
 }
 
-function notifySparsePresetsChanged(mainWindow: BrowserWindow, repoId: string): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sparsePresets:changed', { repoId })
-  }
+function notifySparsePresetsChanged(mainWindow: BroadcastableWindow | null, repoId: string): void {
+  broadcastToFullWindowsOrFallback(mainWindow, 'sparsePresets:changed', { repoId })
 }

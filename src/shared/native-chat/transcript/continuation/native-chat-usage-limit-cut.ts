@@ -26,9 +26,8 @@ export function nativeChatUsageLimitOfRow(
   return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
-export type NativeChatUsageLimitCut = {
+export type NativeChatUsageLimitCut = AgentSessionUsageLimit & {
   turnItemId: string
-  resetsAt?: number
   turnEndedAt?: number
 }
 
@@ -63,8 +62,8 @@ function usageLimitCutFromLatest(
   const turn = readAgentJournalTurn(latest.turnItem.body)
   return {
     turnItemId: latest.turnItem.itemId,
-    ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.turnItem.recoveredAt ?? turn?.completedAt
+    ...limit,
+    turnEndedAt: turn?.completedAt ?? latest.turnItem.recoveredAt
   }
 }
 
@@ -111,16 +110,6 @@ export function latestNativeChatTurnItemIdSinceSend(
       countCommandTurns: true,
       latestTurn
     })?.turnItem.itemId ?? null
-  )
-}
-
-/** The latest cut's automatic-continue identity, when its reset time is known. */
-export function latestUsageLimitContinueIdentity(snapshot: {
-  items: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalCardSubmission[]
-}): UsageLimitContinueIdentity | undefined {
-  return usageLimitContinueIdentity(
-    latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
   )
 }
 

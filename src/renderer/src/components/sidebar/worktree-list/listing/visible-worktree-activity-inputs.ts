@@ -5,13 +5,14 @@ import {
   getStructuredAgentSessionTabs,
   structuredTabPaneKey,
   type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
 export type TerminalActivityTab = Pick<TerminalTab, 'id'>
-export type BrowserActivityTab = Pick<BrowserWorkspace, 'id'>
+export type BrowserActivityTab = Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>
 
 export function createVisibleWorktreeTerminalActivityProjection(
   onInspectBucket?: (worktreeId: string) => void
@@ -32,8 +33,9 @@ export function getVisibleWorktreeTerminalActivityTabs(
 }
 
 const browserProjection = createWorktreeTabBucketProjection<BrowserWorkspace, BrowserActivityTab>({
-  projectTab: (tab) => ({ id: tab.id }),
-  isSameProjectedTab: (previousTab, nextTab) => previousTab.id === nextTab.id
+  projectTab: (tab) => ({ id: tab.id, isPairedDesktopPage: tab.isPairedDesktopPage }),
+  isSameProjectedTab: (previousTab, nextTab) =>
+    previousTab.id === nextTab.id && previousTab.isPairedDesktopPage === nextTab.isPairedDesktopPage
 })
 
 export function getVisibleWorktreeBrowserActivityTabs(
@@ -91,4 +93,40 @@ export function getStructuredChatWorktreeIds(
   return showSleepingWorkspaces
     ? EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
     : getWorktreeIdsWithStructuredChat(unifiedTabsByWorktree, structuredChatSleptAtByPaneKey)
+}
+
+const EMPTY_LIVE_PTY_WORKTREE_IDS: ReadonlySet<string> = new Set()
+const livePtyWorktreeIdsCache = new WeakMap<
+  Record<string, TerminalActivityTab[]>,
+  WeakMap<Record<string, string[]>, ReadonlySet<string>>
+>()
+let lastLivePtyWorktreeIds: ReadonlySet<string> = EMPTY_LIVE_PTY_WORKTREE_IDS
+
+/** Reuse Set identity when PTY binds/exits do not change which worktrees have at least one live PTY. */
+export function getWorktreeIdsWithLivePty(
+  tabsByWorktree: Record<string, TerminalTab[]>,
+  ptyIdsByTabId: Record<string, string[]>
+): ReadonlySet<string> {
+  const projectedTabs = getVisibleWorktreeTerminalActivityTabs(tabsByWorktree)
+  const cached = livePtyWorktreeIdsCache.get(projectedTabs)?.get(ptyIdsByTabId)
+  if (cached) {
+    return cached
+  }
+  const computed = new Set<string>()
+  for (const [worktreeId, tabs] of Object.entries(projectedTabs)) {
+    if (tabs.some((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))) {
+      computed.add(worktreeId)
+    }
+  }
+  const worktreeIds =
+    computed.size === 0
+      ? EMPTY_LIVE_PTY_WORKTREE_IDS
+      : sameWorktreeIdSet(lastLivePtyWorktreeIds, computed)
+        ? lastLivePtyWorktreeIds
+        : computed
+  lastLivePtyWorktreeIds = worktreeIds
+  const byPty = livePtyWorktreeIdsCache.get(projectedTabs) ?? new WeakMap()
+  byPty.set(ptyIdsByTabId, worktreeIds)
+  livePtyWorktreeIdsCache.set(projectedTabs, byPty)
+  return worktreeIds
 }

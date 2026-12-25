@@ -234,7 +234,7 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
       requireSha256(files[filename], `${target} ${filename} checksum`),
       `${target} ${filename}`
     )
-    if (standalone && isOrcadNativeBinaryArtifact(filename)) {
+    if (isOrcadNativeBinaryArtifact(filename)) {
       verifyNativeBinaryFormat(filePath, targetPlatform, targetArch, formatOptions)
     }
   }
@@ -331,7 +331,7 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
   }
 
   const manifestTargets = requireRecord(manifest.targets, 'targets')
-  // Compat targets (design D6 rung B) are optional: a build without the compat slot omits them.
+  // Compat targets are optional: a build without the compat slot omits them.
   const compatTargets = COMPAT_SERVER_TARGETS.filter((target) =>
     Object.hasOwn(manifestTargets, target)
   )

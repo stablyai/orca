@@ -1,112 +1,23 @@
 import type { PickerOption } from '../../components/sheets/PickerModal'
-import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import {
   resolveJiraAutoName,
   resolveLinearAutoName,
   resolveWorkItemAutoName
 } from '../../new-workspace/source-selection/composer-linked-work-item'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { GitHubProjectSortDirection } from '../../../../src/shared/github/projects/project-types'
 import type { ProjectGroup } from '../../../../src/shared/github/projects/project-group-sort'
 import type {
-  GitHubMode,
-  GitHubPreset,
   GitHubProjectRow,
-  GitLabFilter,
-  GitLabView,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
   LinearOrderBy,
-  LinearViewMode,
   TaskSort
 } from '../mobile-tasks-view-state-types'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { MobilePalette } from '../../theme/mobile-theme'
-
-export function taskProviderOptions(
-  t: Translate,
-  colors: MobilePalette
-): PickerOption<TaskProvider>[] {
-  return [
-    {
-      value: 'github',
-      label: 'GitHub',
-      subtitle: t('tasks.options.githubDescription', 'Issues and pull requests'),
-      renderIcon: (selected) => (
-        <TaskProviderLogo
-          provider="github"
-          size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
-        />
-      )
-    },
-    {
-      value: 'gitlab',
-      label: 'GitLab',
-      subtitle: t('tasks.options.gitlabDescription', 'Issues and merge requests'),
-      renderIcon: (selected) => (
-        <TaskProviderLogo
-          provider="gitlab"
-          size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
-        />
-      )
-    },
-    {
-      value: 'linear',
-      label: 'Linear',
-      subtitle: t('tasks.options.linearDescription', 'Assigned and team issues'),
-      renderIcon: (selected) => (
-        <TaskProviderLogo
-          provider="linear"
-          size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
-        />
-      )
-    },
-    {
-      value: 'jira',
-      label: 'Jira',
-      subtitle: t('tasks.options.jiraDescription', 'Assigned and reported issues'),
-      renderIcon: (selected) => (
-        <TaskProviderLogo
-          provider="jira"
-          size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
-        />
-      )
-    }
-  ]
-}
-
-export function gitlabFilterOptions(t: Translate): PickerOption<GitLabFilter>[] {
-  return [
-    {
-      value: 'opened',
-      label: t('tasks.options.openState', 'Open'),
-      subtitle: t('tasks.options.gitlabOpenDescription', 'Open issues and merge requests')
-    },
-    {
-      value: 'merged',
-      label: t('tasks.options.mergedState', 'Merged'),
-      subtitle: t('tasks.options.gitlabMergedDescription', 'Merged merge requests')
-    },
-    {
-      value: 'closed',
-      label: t('tasks.options.closedState', 'Closed'),
-      subtitle: t('tasks.options.gitlabClosedDescription', 'Closed issues and merge requests')
-    },
-    {
-      value: 'all',
-      label: t('tasks.options.all', 'All'),
-      subtitle: t('tasks.options.gitlabAllDescription', 'Any GitLab state')
-    }
-  ]
-}
 
 export function linearFilterOptions(t: Translate): PickerOption<LinearFilter>[] {
   return [
@@ -129,21 +40,6 @@ export function linearFilterOptions(t: Translate): PickerOption<LinearFilter>[] 
       value: 'completed',
       label: t('tasks.options.completedState', 'Completed'),
       subtitle: t('tasks.options.linearCompletedDescription', 'Recently completed issues')
-    }
-  ]
-}
-
-export function linearViewOptions(t: Translate): PickerOption<LinearViewMode>[] {
-  return [
-    {
-      value: 'list',
-      label: t('tasks.options.list', 'List'),
-      subtitle: t('tasks.options.listDescription', 'Compact issue rows')
-    },
-    {
-      value: 'board',
-      label: t('tasks.options.board', 'Board'),
-      subtitle: t('tasks.options.boardDescription', 'Grouped columns')
     }
   ]
 }
@@ -230,94 +126,10 @@ export const DEFAULT_LINEAR_DISPLAY_PROPERTIES: LinearDisplayProperty[] = [
   'updated'
 ]
 
-export function githubKindOptions(t: Translate): PickerOption<GitHubMode>[] {
-  return [
-    {
-      value: 'issues',
-      label: t('tasks.options.issues', 'Issues'),
-      subtitle: t('tasks.options.githubIssuesDescription', 'GitHub issues')
-    },
-    {
-      value: 'prs',
-      label: t('tasks.options.pullRequestsKind', 'Pull requests'),
-      subtitle: t('tasks.options.githubPullRequestsDescription', 'GitHub pull requests')
-    },
-    {
-      value: 'project',
-      label: t('tasks.options.projects', 'Projects'),
-      subtitle: t('tasks.options.githubProjectsDescription', 'GitHub Projects views')
-    }
-  ]
-}
-
-export function issuePresetOptions(t: Translate): PickerOption<GitHubPreset>[] {
-  return [
-    {
-      value: 'issues',
-      label: t('tasks.options.openState', 'Open'),
-      subtitle: t('tasks.options.githubOpenIssuesDescription', 'Open GitHub issues')
-    },
-    {
-      value: 'my-issues',
-      label: t('tasks.options.assignedToMe', 'Assigned to me'),
-      subtitle: t('tasks.options.githubAssignedIssuesDescription', 'Open issues assigned to you')
-    }
-  ]
-}
-
-export function prPresetOptions(t: Translate): PickerOption<GitHubPreset>[] {
-  return [
-    {
-      value: 'prs',
-      label: t('tasks.options.openState', 'Open'),
-      subtitle: t('tasks.options.openPullRequestsDescription', 'Open pull requests')
-    },
-    {
-      value: 'my-prs',
-      label: t('tasks.options.mine', 'Mine'),
-      subtitle: t('tasks.options.myPullRequestsDescription', 'Pull requests authored by you')
-    },
-    {
-      value: 'review',
-      label: t('tasks.options.needsReview', 'Needs review'),
-      subtitle: t('tasks.options.reviewRequestsDescription', 'Review requests assigned to you')
-    }
-  ]
-}
-
-export function gitlabViewOptions(t: Translate): PickerOption<GitLabView>[] {
-  return [
-    {
-      value: 'project',
-      label: t('tasks.options.projectMergeRequests', 'Project MRs'),
-      subtitle: t(
-        'tasks.options.projectMergeRequestsDescription',
-        'Merge requests and issues by repository'
-      )
-    },
-    {
-      value: 'todos',
-      label: t('tasks.options.myTodos', 'My Todos'),
-      subtitle: t('tasks.options.myTodosDescription', 'Pending GitLab todos')
-    }
-  ]
-}
-
 export function sortOptions(t: Translate): PickerOption<TaskSort>[] {
   return [
-    {
-      value: 'updated',
-      label: t('tasks.options.updated', 'Updated'),
-      subtitle: t('tasks.options.updatedSortDescription', 'Newest activity first')
-    },
-    {
-      value: 'repository',
-      label: t('tasks.options.repository', 'Repository'),
-      subtitle: t(
-        'tasks.options.repositorySortDescription',
-        'Group by repository, then newest activity'
-      )
-    }
+    { value: 'updated', label: t('tasks.options.newest', 'Newest') },
+    { value: 'repository', label: t('tasks.options.repository', 'Repository') }
   ]
 }
 
@@ -333,10 +145,6 @@ export type LinearIssueSection = {
   color: string
   issues: LinearIssue[]
 }
-
-export type LinearListEntry =
-  | { type: 'section'; section: LinearIssueSection }
-  | { type: 'issue'; issue: LinearIssue }
 
 export const PROJECT_VIEW_DEFAULT_SORT = '__view_default__'
 

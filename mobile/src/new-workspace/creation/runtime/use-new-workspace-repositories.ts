@@ -15,7 +15,8 @@ import { useServerRepos } from '../../../worktree/repositories/use-server-repos'
 import { useLastVisitedWorktreeRepoId } from '../../../worktree/navigation/use-last-visited-worktree-repo'
 import {
   isSameMobileWorkspaceRepo,
-  refreshMobileNewWorkspaceDialogSelectedRepo
+  refreshMobileNewWorkspaceDialogSelectedRepo,
+  resolveNewWorkspaceRepoSelectionGate
 } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import {
   getNewWorkspaceDialogEligibleRepos,
@@ -25,6 +26,7 @@ import { pickerRepos } from '../../../../../src/shared/project/catalog/hidden-pr
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const RELAY_SELECTION_WAIT_MS = 1200
 
 function resolvePreferredNewWorkspaceRepo(
   repos: readonly MobileWorkspaceRepo[],
@@ -46,7 +48,11 @@ function resolvePreferredNewWorkspaceRepo(
       : undefined) ??
     seedCandidates[0] ??
     null
-  if (!normalizedDefaultHostId || !seedRepo) {
+  if (
+    !normalizedDefaultHostId ||
+    !seedRepo ||
+    canonicalExecutionHostId(getRepoExecutionHostId(seedRepo)) === normalizedDefaultHostId
+  ) {
     return seedRepo
   }
   const seedProjectKey = getProjectIdentityKey(seedRepo)
@@ -73,8 +79,10 @@ export function useNewWorkspaceRepositories(args: {
   repos: MobileWorkspaceRepo[]
   allRepos: MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
+  /** True once a repo is picked, or repo discovery settled with nothing left to auto-select. */
+  selectionSettled: boolean
   setSelectedRepo: (repo: MobileWorkspaceRepo | null) => void
-  /** Prevents a late desktop default-host reply from replacing the current selection. */
+  /** Keep the user's target through late default-host replies and gaps in its listing. */
   lockAutoSelection: () => void
   /** Wraps a user action so invoking it locks out late default-host auto-swaps first. */
   lockWith: <Args extends unknown[]>(fn: (...args: Args) => void) => (...args: Args) => void
@@ -100,6 +108,8 @@ export function useNewWorkspaceRepositories(args: {
   // The host list's repos, so the form opens with them while repo.list answers.
   const [initialRepos] = useState(() => cachedHostRepos<MobileWorkspaceRepo>(queryClient, hostId))
   const [desktopRepos, setDesktopRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
+  const [desktopFetchSettled, setDesktopFetchSettled] = useState(false)
+  const [relayWaitTimedOut, setRelayWaitTimedOut] = useState(false)
   const [serverGeneration, setServerGeneration] = useState(0)
   const serverRepos = useServerRepos<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
   // Added from this form; shown until its host's list has it, so the pick doesn't wait on the reread.
@@ -107,24 +117,27 @@ export function useNewWorkspaceRepositories(args: {
   // Outlives `admitted`: a project the host already had hidden stays pickable once its row lists.
   const [admittedId, setAdmittedId] = useState<string | null>(null)
   const [pickedRepo, setPickedRepo] = useState<MobileWorkspaceRepo | null>(null)
-  const autoSelectionLockedRef = useRef(false)
+  const selectionLockRef = useRef<'user' | 'fallback' | null>(null)
   const lockAutoSelection = useCallback(() => {
-    autoSelectionLockedRef.current = true
+    selectionLockRef.current = 'user'
   }, [])
   const lockWith = useCallback(
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
       (...args: Args) => {
-        autoSelectionLockedRef.current = true
+        lockAutoSelection()
         fn(...args)
       },
-    []
+    [lockAutoSelection]
   )
-  const setSelectedRepo = useCallback((repo: MobileWorkspaceRepo | null) => {
-    if (repo != null) {
-      autoSelectionLockedRef.current = true
-    }
-    setPickedRepo(repo)
-  }, [])
+  const setSelectedRepo = useCallback(
+    (repo: MobileWorkspaceRepo | null) => {
+      if (repo != null) {
+        lockAutoSelection()
+      }
+      setPickedRepo(repo)
+    },
+    [lockAutoSelection]
+  )
   const [loading, setLoading] = useState(initialRepos == null)
   // Null until a read fails; an empty string is a refusal with no reason to show.
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -173,27 +186,46 @@ export function useNewWorkspaceRepositories(args: {
     () => refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
     [pickedRepo, repos]
   )
+  const loadedServerHostIds = useMemo(() => new Set(serverRepos.keys()), [serverRepos])
+  const { initialMatch, waitingForRelayServers, selectionSettled } =
+    resolveNewWorkspaceRepoSelectionGate({
+      visible,
+      hasClient: client != null,
+      repos,
+      selectedRepo,
+      initialRepoId,
+      initialRepoHost,
+      desktopFetchSettled,
+      serverHostIds: [...serverClients.keys()],
+      loadedServerHostIds,
+      relayWaitTimedOut
+    })
 
   useEffect(() => {
-    if (!visible || selectedRepo || !initialRepoId) {
+    if (!waitingForRelayServers || relayWaitTimedOut) {
       return
     }
-    // Waits for its host's listing: a same-id repo on another host is a different repo.
-    const initial = repos.find(
-      (repo) => repo.id === initialRepoId && getRepoExecutionHostId(repo) === initialRepoHost
-    )
-    if (initial) {
-      setPickedRepo(initial)
-    }
-  }, [initialRepoHost, initialRepoId, repos, selectedRepo, visible])
+    const timer = setTimeout(() => setRelayWaitTimedOut(true), RELAY_SELECTION_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [relayWaitTimedOut, waitingForRelayServers])
 
   useEffect(() => {
-    if (!visible || initialRepoId || !lastVisitedRepo.loaded || repos.length === 0) {
+    // An edited form must wait for the same host and repo or an explicit new pick.
+    if (!visible || (pickedRepo && selectionLockRef.current === 'user')) {
+      return
+    }
+    if (initialRepoId) {
+      if (!selectedRepo && initialMatch) {
+        setPickedRepo(initialMatch)
+      }
+      return
+    }
+    if (!lastVisitedRepo.loaded || repos.length === 0) {
       return
     }
     const needsDefaultHostUpgrade =
       selectedRepo != null &&
-      !autoSelectionLockedRef.current &&
+      selectionLockRef.current == null &&
       normalizedDefaultHostId != null &&
       canonicalExecutionHostId(getRepoExecutionHostId(selectedRepo)) !== normalizedDefaultHostId
     if (selectedRepo && !needsDefaultHostUpgrade) {
@@ -213,11 +245,12 @@ export function useNewWorkspaceRepositories(args: {
     ) {
       // Re-seeding after a previously selected row vanished locks out a later server reconnect swap.
       if (pickedRepo != null && selectedRepo == null) {
-        autoSelectionLockedRef.current = true
+        selectionLockRef.current = 'fallback'
       }
       setPickedRepo(preferredRepo)
     }
   }, [
+    initialMatch,
     initialRepoId,
     lastVisitedRepo.loaded,
     lastVisitedRepo.repoId,
@@ -253,6 +286,7 @@ export function useNewWorkspaceRepositories(args: {
       })
       .finally(() => {
         if (!stale) {
+          setDesktopFetchSettled(true)
           setLoading(false)
         }
       })
@@ -273,6 +307,7 @@ export function useNewWorkspaceRepositories(args: {
     repos,
     allRepos,
     selectedRepo,
+    selectionSettled,
     setSelectedRepo,
     lockAutoSelection,
     lockWith,
@@ -284,8 +319,7 @@ export function useNewWorkspaceRepositories(args: {
       const stamped = executionHost ? { ...repo, executionHostId: executionHost } : repo
       setAdmitted(stamped)
       setAdmittedId(stamped.id)
-      autoSelectionLockedRef.current = true
-      setPickedRepo(stamped)
+      setSelectedRepo(stamped)
       relist(executionHost)
       return stamped
     },

@@ -38,6 +38,10 @@ export function resolveExternalAutomationScopeGate(
   if (entry.stableRef.authority.kind !== 'desktop') {
     return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.authorityNotSupported)
   }
+  // The managed server owns this host's automations; main rejects the external probe as hidden.
+  if (entry.servedBy !== undefined) {
+    return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden)
+  }
   if (entry.kind === 'orphan') {
     return notListed(null)
   }

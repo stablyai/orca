@@ -113,6 +113,59 @@ export function forEachWithConcurrency<T>(
   ).then(() => undefined)
 }
 
+/** Each free worker takes the next item of the key with the fewest running (breaking ties
+ * round-robin), so a key whose items never settle holds at most its share of workers while other
+ * keys still have work. */
+export function forEachFairlyWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  keyOf: (item: T) => string,
+  fn: (item: T) => Promise<void>
+): Promise<void> {
+  const groups = new Map<string, { queued: { value: T }[]; running: number }>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key) ?? { queued: [], running: 0 }
+    group.queued.push({ value: item })
+    groups.set(key, group)
+  }
+  const groupList = Array.from(groups.values())
+  let nextGroupIndex = 0
+  const nextGroup = () => {
+    let bestIndex = -1
+    let bestGroup: { queued: { value: T }[]; running: number } | undefined
+    for (let offset = 0; offset < groupList.length; offset += 1) {
+      const index = (nextGroupIndex + offset) % groupList.length
+      const group = groupList[index]
+      if (group.queued.length > 0 && (!bestGroup || group.running < bestGroup.running)) {
+        bestIndex = index
+        bestGroup = group
+      }
+    }
+    if (!bestGroup) {
+      return undefined
+    }
+    nextGroupIndex = (bestIndex + 1) % groupList.length
+    return bestGroup
+  }
+  return Promise.all(
+    Array.from({ length: concurrencyWorkerCount(limit, items.length) }, async () => {
+      for (let group = nextGroup(); group; group = nextGroup()) {
+        const entry = group.queued.shift()
+        if (!entry) {
+          continue
+        }
+        group.running += 1
+        try {
+          await fn(entry.value)
+        } finally {
+          group.running -= 1
+        }
+      }
+    })
+  ).then(() => undefined)
+}
+
 // Why: a worker that throws before returning must reject like the queued path; an async wrapper
 // would cost an extra promise per item.
 function startWorker<T, R>(

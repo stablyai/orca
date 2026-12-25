@@ -1,5 +1,9 @@
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
+import {
+  isAgentLaunchHoldingPane,
+  trackRunningAgentLaunchPane
+} from '../../../agent-launch/agent-launch-pane-attachment'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -20,7 +24,6 @@ import {
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
@@ -44,6 +47,7 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   /** The group a new tab joins; a split stays in its parent's. */
   groupId?: string
   afterTabId?: string
+  index?: number
 }
 /** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
@@ -71,6 +75,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     leafId,
     ...(args.groupId ? { groupId: args.groupId } : {}),
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
+    ...(args.index !== undefined ? { index: args.index } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
     ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
@@ -122,7 +127,7 @@ export async function withdrawAdmittedPane(
     tabId: admission.tabId,
     leafId
   }
-  return store?.withdrawTerminalPane?.(pane, hostId, stillStarting)
+  return store?.parts?.ptyBindings?.withdrawTerminalPane?.(pane, hostId, stillStarting)
 }
 
 /** Writes a pane the runtime asks for into main's copy; what fills it is the caller's. */
@@ -131,10 +136,10 @@ export async function admitRuntimePane(
   admission: TerminalPaneAdmission,
   hostId: string | undefined
 ): Promise<TerminalPaneAdmissionOutcome | undefined> {
-  return store?.admitTerminalPane?.(admission, hostId)
+  return store?.parts?.ptyBindings?.admitTerminalPane?.(admission, hostId)
 }
 
-/** Admit before starting (design 4.1); withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
+/** Admit before starting; withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
 export async function startInAdmittedPane<T>(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
@@ -175,7 +180,7 @@ export async function spawnInAdmittedPane(
     ...args
   }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
 ): ReturnType<Spawn> {
-  const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
+  const { groupId: _groupId, afterTabId: _afterTabId, index: _index, ...spawnArgs } = args
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })
@@ -203,19 +208,33 @@ export async function spawnInAdmittedPane(
     admitted: TerminalPaneAdmissionOutcome | undefined
   ): Promise<Awaited<ReturnType<Spawn>>> => {
     if (admitted !== undefined && admitted !== 'admitted' && admitted !== 'exists') {
-      throw new Error(
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? admissionRefusal(admitted, args.placement?.kind === 'split')
-          : admitted === 'tab_closed'
-            ? 'tab_not_found'
-            : 'terminal_split_source_not_found'
-      )
+      throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
     }
     admittedAs = admitted
-    const looked = ORCA_LAYOUT_OWNER_IS_MAIN && afterAdmission ? await afterAdmission() : undefined
+    const looked = afterAdmission ? await afterAdmission() : undefined
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
     // SAFETY: Callers require spawn; a lost capability during admission keeps the original failure.
     return controller.spawn!(looked ? { ...spawnArgs, ...looked } : spawnArgs)
+  }
+  // A paired client can open the temporary pane as soon as admission publishes it.
+  const { worktreeId, tabId, leafId } = args
+  const resume =
+    args.agentSessionEnsure &&
+    !args.paneSpawnOperation?.mustExist &&
+    args.persistHostSessionBinding !== false &&
+    !paneStillWritten(store, args) &&
+    !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', tabId, leafId })
+      ? trackRunningAgentLaunchPane({ worktreeId, paneKey })
+      : undefined
+  const finishResume = (withdraw: boolean): 'withdrawn' | 'proceed' | 'retained' => {
+    // A failed removal can roll back. Keep a surviving pane available for Restart.
+    if (resume && withdraw && paneStillWritten(store, args)) {
+      resume.finish({ kind: 'unconfirmed' })
+      return 'retained'
+    }
+    const kind = withdraw ? 'withdrawn' : 'proceed'
+    resume?.finish({ kind })
+    return kind
   }
   try {
     // A reconnect into its own pane skips admission: the pane is already written. A spawn bound to
@@ -232,26 +251,23 @@ export async function spawnInAdmittedPane(
             startStatus?.keepOnFailure
           )
   } catch (error) {
-    if (
+    const disposition = finishResume(
       admittedAs === 'admitted' &&
-      !startStatus?.keepOnFailure &&
-      !(error instanceof PaneOwnerContentionError) &&
-      args.paneSpawnOperation?.acquisition
-    ) {
+        !startStatus?.keepOnFailure &&
+        !(error instanceof PaneOwnerContentionError)
+    )
+    if (disposition === 'withdrawn' && args.paneSpawnOperation?.acquisition) {
       args.paneSpawnOperation.acquisition.surfaceWithdrawn = true
     }
-    const shown =
-      ORCA_LAYOUT_OWNER_IS_MAIN && startStatus?.failureShown
-        ? startStatus.failureShown(error)
-        : error
+    const shown = startStatus?.failureShown ? startStatus.failureShown(error) : error
     // Retained panes show failure; user-closed panes stay gone and contended panes attach to the winner.
     if (
       startStatus &&
       admittedAs &&
       shown !== null &&
       !(error instanceof PaneOwnerContentionError) &&
-      (startStatus.keepOnFailure || admittedAs === 'exists') &&
-      paneStillWritten(store, args)
+      (disposition === 'retained' ||
+        ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
       startStatus.sink.set(paneKey, paneStartFailure(shown))
     } else {
@@ -263,12 +279,24 @@ export async function spawnInAdmittedPane(
     }
     throw error
   }
-  startStatus?.sink.clear(paneKey)
   const { outcome, result } = run
   const started = result.agentSessionEnsure?.owner.surface ?? result.stablePaneOwner
   const elsewhere = started && (started.tabId !== args.tabId || started.leafId !== args.leafId)
-  if (outcome === 'admitted' && elsewhere) {
-    await withdrawRuntimePane(store, args)
+  const withdraw = outcome === 'admitted' && Boolean(elsewhere)
+  try {
+    if (withdraw) {
+      // Clearing "starting" while the temporary pane is visible lets a window start it again.
+      await withdrawRuntimePane(store, args)
+    }
+  } finally {
+    if (finishResume(withdraw) === 'retained') {
+      startStatus?.sink.set(paneKey, {
+        status: 'failed',
+        reason: 'The session is open in another pane. You can close this pane.'
+      })
+    } else {
+      startStatus?.sink.clear(paneKey)
+    }
   }
   if (elsewhere) {
     resumeOutcomes?.clear(paneKey)

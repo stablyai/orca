@@ -9,14 +9,17 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { BotItemView } from './BotItemView'
+import { BotItemOfflineContext } from './bot-item-offline-context'
+import { BotItemSnoozeScope } from './BotItemSnooze'
+import { BotItemStatusNoteScope } from './BotItemStatusNoteDialog'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
 import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
-import { BotAvatar } from '../BotAvatar'
-import type { BotItemWalkState } from './use-bot-item-walk'
+import { BotAvatar } from '../avatars/BotAvatar'
+import type { BotItemRestoreResult, BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
 
@@ -38,7 +41,8 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
-  named = false
+  named = false,
+  onColdRestoreOutcome
 }: {
   bot: Bot
   uid: string
@@ -49,22 +53,29 @@ export function BotItemPane({
   onBack: () => void
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
+  onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 }): React.JSX.Element {
+  // Suppress auto-focus throughout a cold restore so reopening after restart never steals focus from chat.
+  const takeFocus = useLatestHandler(() => !walk.coldPhase && canBotItemPaneTakeFocus())
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
-        <BotItemView
-          key={uid}
-          bot={bot}
-          uid={uid}
-          listed={listed}
-          takeFocus={canBotItemPaneTakeFocus}
-          commentRef={slots.comment}
-          nav={slots.nav}
-          onShown={slots.onShown}
-          onLoading={slots.onLoading}
-          onGone={walk.markGone}
-        />
+        <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
+          <BotItemSnoozeScope>
+            <BotItemView
+              bot={bot}
+              uid={uid}
+              listed={listed}
+              takeFocus={takeFocus}
+              commentRef={slots.comment}
+              nav={slots.nav}
+              onShown={slots.onShown}
+              onLoading={slots.onLoading}
+              onGone={walk.markGone}
+              onColdRestoreOutcome={onColdRestoreOutcome}
+            />
+          </BotItemSnoozeScope>
+        </BotItemStatusNoteScope>
       )}
     </BotItemPaneFrame>
   )
@@ -143,10 +154,12 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
-  // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
+  // Automatic restore stays cold through settlement. An explicit open clears the phase even for the same item.
   useEffect(() => {
-    root.current?.focus({ preventScroll: true })
-  }, [])
+    if (!walk.coldPhase) {
+      root.current?.focus({ preventScroll: true })
+    }
+  }, [walk.coldPhase])
   useEffect(() => {
     const pane = root.current
     return pane
@@ -184,10 +197,11 @@ export function BotItemPaneFrame({
         ) : null}
       </div>
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
-      {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
-      <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children({ comment, nav, onShown, onLoading })}
-      </fieldset>
+      <BotItemOfflineContext value={offline}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {children({ comment, nav, onShown, onLoading })}
+        </div>
+      </BotItemOfflineContext>
       <BotItemAnnouncer ref={announcer} />
     </div>
   )

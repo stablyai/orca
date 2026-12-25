@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -33,6 +34,7 @@ import {
   chatAssigneeSessionId,
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
+import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
@@ -49,6 +51,8 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  inheritedLaunchPreferences?: true
+  reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
@@ -62,7 +66,7 @@ export async function chooseWorkerFollowUpPlacement(
   found: WorkerTerminalResourceRow | undefined,
   release: LeftoverShellRelease
 ): Promise<WorkerFollowUpPlacement> {
-  const worker = db.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
+  const worker = db.workerDispatches.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
   const worktreeId = found?.worktree_id ?? worker?.worktree_id
   if (!worker || !worktreeId) {
     throw notRestartable(latest.id)
@@ -106,10 +110,12 @@ export async function chooseWorkerFollowUpPlacement(
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
+    // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(options.agent ? { agent: options.agent } : {}),
+      ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })
@@ -123,7 +129,9 @@ export async function chooseWorkerFollowUpPlacement(
     return { delivery: 'follow_up', worktreeId, terminal: open }
   }
   // Read after any close above, which saves the conversation the pane last reported.
-  const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
+  const session = readWorkerResumeSession(
+    resource && db.workerTerminals.getWorkerTerminalResource(resource.id)
+  )
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
     return userTab
@@ -132,8 +140,11 @@ export async function chooseWorkerFollowUpPlacement(
           delivery: 'reopened',
           worktreeId,
           agent: session.agent,
+          ...inheritedLaunchPreferencesFor(session.agent, options),
+          reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId) => reopenWorkerTerminal(runtime, worktreeId, session, dispatchId)
+          reopen: (dispatchId, launchPreferences) =>
+            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, launchPreferences)
         }
   }
   if (!options.agent) {
@@ -143,9 +154,22 @@ export async function chooseWorkerFollowUpPlacement(
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
+    ...inheritedLaunchPreferencesFor(options.agent, options),
+    earlierWork: earlierWork(db, latest)
+  }
+}
+
+function inheritedLaunchPreferencesFor(
+  agent: string,
+  options: ReturnType<typeof parseStartOptions>
+): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
+  if (options.agent !== agent || (!options.model && !options.effort)) {
+    return {}
+  }
+  return {
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
-    earlierWork: earlierWork(db, latest)
+    inheritedLaunchPreferences: true
   }
 }
 
@@ -192,7 +216,7 @@ async function releaseLeftoverShell(
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.requestWorkerTerminalRelease(dispatchId)
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({
@@ -214,7 +238,7 @@ async function settledRelease(
   let current = resource
   while (releaseInProgress(current) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250))
-    current = db.getWorkerTerminalResource(resource.id) ?? current
+    current = db.workerTerminals.getWorkerTerminalResource(resource.id) ?? current
   }
   return current
 }

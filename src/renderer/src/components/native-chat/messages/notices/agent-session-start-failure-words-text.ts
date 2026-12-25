@@ -30,6 +30,11 @@ export const START_FAILURE_PIECES = {
       COPY.savedConversationMissing,
       values
     ),
+  conversationHeldByOrcaServer: () =>
+    translate(
+      'components.native-chat.failureWords.conversationHeldByOrcaServer',
+      COPY.conversationHeldByOrcaServer
+    ),
   claudeBackgroundSessionOwned: () =>
     translate(
       'components.native-chat.failureWords.claudeBackgroundSessionOwned',
@@ -58,6 +63,11 @@ export const START_FAILURE_PIECES = {
     translate(
       'components.native-chat.failureWords.sessionBackendChanged',
       COPY.sessionBackendChanged
+    ),
+  sessionReplacedForMcpServers: () =>
+    translate(
+      'components.native-chat.failureWords.sessionReplacedForMcpServers',
+      COPY.sessionReplacedForMcpServers
     ),
   sessionRestoredWithHistory: (values) =>
     translate(

@@ -1,4 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   quoteStartupArg,
   tokenizeStartupCommand
@@ -7,6 +8,9 @@ import {
   POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
   quotePowerShellLiteral
 } from '../../../../shared/shell/launch/powershell-native-argument'
+import { POWERSHELL_AGENT_WRAPPER_NAMES } from '../../../../shared/shell/launch/agents/powershell-agent-wrappers'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
+import { escapeWindowsPowerShellPrompt } from '../../../../shared/agent-launch/startup/windows-powershell-prompt-quotes'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
@@ -28,10 +32,15 @@ export type WindowsShellSpawnAttempt = {
 const POWERSHELL_PLAIN_WORD = new RegExp(
   `^[^'"\`$@,${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}\u201C\u201D\u201E]+$`
 )
+// Inside PowerShell double quotes only `"`, the backtick escape and `$` expansion are special.
+const POWERSHELL_PLAIN_DOUBLE_QUOTED = /^[^"`$\u201C\u201D\u201E]+$/
+// A pane also defines `omp` (getPowerShellOmpShellWrapper).
+const PANE_ESCAPING_WRAPPERS = [...POWERSHELL_AGENT_WRAPPER_NAMES, 'omp']
 const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
- * quotePowerShellLiteral literals, with `& ` before a quoted program. Null for anything PowerShell evaluates. */
+ * quotePowerShellLiteral literals (plus plain double-quoted words after `& `), with `& ` before a quoted program.
+ * Null for anything PowerShell evaluates. */
 export function convertPowerShellStartupCommandToCmd(command: string): string | null {
   // Cheap early exit before tokenizing; the converted length is checked again below.
   // Multi-line input is typed line by line into cmd.exe; joining it into one line changes what runs.
@@ -41,7 +50,7 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
   ) {
     return null
   }
-  const callOperator = /^&\s+/.exec(command)?.[0] ?? ''
+  const callOperator = POWERSHELL_PROGRAM_CALL_OPERATOR.exec(command)?.[0] ?? ''
   const line = command.slice(callOperator.length)
   const tokenized = tokenizeStartupCommand(line, 'powershell')
   if (!tokenized.ok || tokenized.tokens.length === 0) {
@@ -53,8 +62,14 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
     const raw = line.slice(span.start, span.end)
     const bare = raw === token && POWERSHELL_PLAIN_WORD.test(raw) && raw !== '--%'
     const literal = raw.startsWith("'") && raw === quotePowerShellLiteral(token)
+    // A double-quoted word without `$` or escapes is literal; only `&` lines need it converted, cmd runs the rest as-is.
+    const doubleQuoted =
+      callOperator !== '' && raw === `"${token}"` && POWERSHELL_PLAIN_DOUBLE_QUOTED.test(token)
     // Without `&`, PowerShell treats a quoted first word as a string value, not a program.
-    if (span.divergesFromShell || !(bare || (literal && (index > 0 || callOperator)))) {
+    if (
+      span.divergesFromShell ||
+      !(bare || doubleQuoted || (literal && (index > 0 || callOperator)))
+    ) {
       return null
     }
     words.push(CMD_BARE_WORD.test(token) ? token : quoteStartupArg(token, 'cmd'))
@@ -87,6 +102,21 @@ function toAttempt(
   }
 }
 
+function startupCommandForShell(
+  shellPath: string,
+  command: string,
+  launchAgent: TuiAgent | undefined
+): string {
+  const shell = pathWin32.basename(shellPath).toLowerCase()
+  if (shell === 'cmd.exe') {
+    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
+    return convertPowerShellStartupCommandToCmd(command) ?? command
+  }
+  return shell === 'powershell.exe'
+    ? escapeWindowsPowerShellPrompt(command, launchAgent, PANE_ESCAPING_WRAPPERS)
+    : command
+}
+
 /** Requested PowerShell → inbox PowerShell → cmd.exe, with absolute ConPTY-safe paths and per-shell argv.
  * Store alias stubs fail CreateProcessW (5); non-PowerShell requests retain their single-shell path. */
 export function buildWindowsPowerShellSpawnAttempts(args: {
@@ -95,6 +125,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   defaultCwd: string
   wslContext?: WindowsShellWslContext
   startupCommand?: string
+  /** Set when Orca built the line to launch this agent. */
+  launchAgent?: TuiAgent
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
@@ -103,19 +135,11 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   }
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
-    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
-    const cmdStartupCommand =
-      args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
-        ? convertPowerShellStartupCommandToCmd(args.startupCommand)
-        : null
-    const attempt = toAttempt(
-      candidate,
-      args.cwd,
-      args.defaultCwd,
-      args.wslContext,
-      cmdStartupCommand ?? args.startupCommand
-    )
-    return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
+    const startupCommand =
+      args.startupCommand &&
+      startupCommandForShell(candidate, args.startupCommand, args.launchAgent)
+    const attempt = toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, startupCommand)
+    return startupCommand === args.startupCommand ? attempt : { ...attempt, startupCommand }
   })
 }
 

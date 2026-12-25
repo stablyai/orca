@@ -1,4 +1,6 @@
 import type { ComponentProps, RefObject } from 'react'
+import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileNativeChatComposerReply } from './composer/mobile-native-chat-composer-props'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
@@ -31,6 +33,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     // Keep raw messages to distinguish loading from a loaded transcript filtered to empty.
     itemNavigation?: MobileSessionItemNavigation | null
     /** Workers' open prompts for a coordinator chat; shown above the chat's own prompt. */
+    workerDock?: readonly WorkerDockEntry[]
     workerApprovals?: MobileWorkerApprovals
     messages: NativeChatMessage[]
     folded: NativeChatMessage[]
@@ -68,6 +71,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onReplySourceUnavailable?: () => void
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */
     sessionId?: string | null
+    /** Cross-agent target staged for the next send, snapshotted when queueing offline. */
+    pickedTargetSelection?: StructuredAgentSessionTargetSelection
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]

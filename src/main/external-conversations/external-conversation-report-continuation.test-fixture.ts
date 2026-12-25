@@ -28,8 +28,8 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -224,25 +224,37 @@ export function openReportContinuationStore() {
     }
   }
 
-  function buildRealWorkerDoneBody(): AgentJournalMessageItem {
-    const run = orchDb.createRun({
+  function buildRealWorkerDoneBody(options?: {
+    turnSource?: 'connector' | null
+    answerDeliveryId?: string | null
+    workerHandle?: string
+    subject?: string
+  }): AgentJournalMessageItem {
+    const workerHandle = options?.workerHandle ?? 'worker_00000001'
+    const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
+    const run = orchDb.runs.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_ID
     })
-    const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
-    const dispatch = orchDb.createDispatchContext({
+    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Implement example change' })
+    const dispatch = orchDb.dispatches.createDispatchContext({
       taskId: task.id,
-      assigneeHandle: 'worker_00000001',
-      creator: { kind: 'session', orcaSessionId: SESSION_ID, turnSource: 'connector' },
+      assigneeHandle: workerHandle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: SESSION_ID,
+        ...(turnSource ? { turnSource } : {}),
+        ...(options?.answerDeliveryId ? { answerDeliveryId: options.answerDeliveryId } : {})
+      },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const message = orchDb.insertMessage({
+    const message = orchDb.messages.insertMessage({
       runId: run.id,
-      from: 'worker_00000001',
+      from: workerHandle,
       to: `run:${run.id}`,
-      subject: 'PR #123 ready for review',
+      subject: options?.subject ?? 'PR #123 ready for review',
       body: 'PR #123 checks passed on head abc1234.',
       type: 'worker_done',
       payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
@@ -254,7 +266,7 @@ export function openReportContinuationStore() {
       dispatchId: null,
       message,
       cliCommand: 'orca',
-      senderSnapshot: () => ({ name: 'worker_00000001', agent: 'antigravity' }),
+      senderSnapshot: () => ({ name: workerHandle, agent: 'antigravity' }),
       followUp: undefined,
       sessionId: SESSION_ID,
       conversationPlace: (from) => chatMailPlace(store, SESSION_ID, from)

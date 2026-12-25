@@ -1,7 +1,6 @@
 import React from 'react'
 import { GitFork, Github, Gitlab, Globe, RotateCcw, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +20,7 @@ import type { RepoAppearanceUpdate } from '../../settings/repository/identity/us
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
+import { appStoreActions } from '@/store/actions'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
 
@@ -193,9 +193,9 @@ export function ProjectPeek({
   onRequestClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const storeUpdateRepo = useAppStore((state) => state.updateRepo)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const storeUpdateRepo = appStoreActions.updateRepo
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const autoColor = useRepoAutoMarkColor(repo)
   const hostId = getRepoExecutionHostId(repo)
   const remote = getProjectRemoteDisplay(repo)

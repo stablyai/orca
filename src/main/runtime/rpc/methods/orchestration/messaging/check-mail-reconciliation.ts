@@ -7,13 +7,14 @@ import type {
   MailboxDeliveryBatch,
   MailboxDeliveryParams
 } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import { resetRunMailboxAudienceCache } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { settleStructuredMailAttempt } from '../../../../orchestration/mailbox/structured-mail/structured-mail-custody'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredMailSourceHold } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-mail-sources'
-import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 
@@ -26,11 +27,10 @@ const UNKNOWN_MAIL: JournalMailObservation = {
 class ChangedMailReservation extends Error {}
 
 function reservationSet(rows: readonly StructuredMailSendRow[]): string {
-  return JSON.stringify(
-    rows
-      .map((row) => [row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  const keys = rows.map((row) =>
+    JSON.stringify([row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
   )
+  return keys.sort().join('\n')
 }
 
 /** One consuming invocation, including its later wake, owns one reconciliation allowance. */
@@ -100,7 +100,7 @@ export class CheckMailReconciliation {
     const selectedById = new Map(args.selected.map((message) => [message.id, message]))
     for (;;) {
       this.assertCurrent(args.revalidate)
-      const attempts = this.db.getStructuredMailSendsForMessages(ids)
+      const attempts = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
       const observedSet = reservationSet(attempts)
       let hold: StructuredMailSourceHold | undefined
       const observations: JournalMailObservation[] = []
@@ -146,7 +146,7 @@ export class CheckMailReconciliation {
         const take = () =>
           runLifecycleWriteTransaction(this.db.db, 'check_reconciled_mail', () => {
             this.assertCurrent(args.revalidate)
-            const current = this.db.getStructuredMailSendsForMessages(ids)
+            const current = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
             const sameReservations = reservationSet(current) === observedSet
             if (!sameReservations && !this.deadline.signal.aborted) {
               throw new ChangedMailReservation()
@@ -157,7 +157,7 @@ export class CheckMailReconciliation {
               (!args.direct || source === getStructuredAgentSessionHost()) &&
               (!args.direct || (hold?.current() ?? attempts.length === 0))
             for (const original of args.selected) {
-              const message = this.db.getMessageById(original.id)
+              const message = this.db.inbox.getMessageById(original.id)
               if (
                 message &&
                 !message.read &&
@@ -170,7 +170,7 @@ export class CheckMailReconciliation {
             if (evidenceCurrent) {
               attempts.forEach((attempt, index) => {
                 const selected = selectedById.get(attempt.message_id)
-                const currentMessage = this.db.getMessageById(attempt.message_id)
+                const currentMessage = this.db.inbox.getMessageById(attempt.message_id)
                 if (
                   !selected ||
                   !currentMessage ||
@@ -185,7 +185,7 @@ export class CheckMailReconciliation {
                   attempt,
                   observations[index] ?? UNKNOWN_MAIL,
                   () =>
-                    this.runtime.structuredChatMailOwed(
+                    this.runtime.structuredSessionMail.owed(
                       attempt.session_id,
                       {
                         kind: 'agent',
@@ -203,7 +203,7 @@ export class CheckMailReconciliation {
               })
             }
             const messages = args.selected.flatMap((original) => {
-              const current = this.db.getMessageById(original.id)
+              const current = this.db.inbox.getMessageById(original.id)
               return current &&
                 !current.read &&
                 current.to_handle === original.to_handle &&
@@ -214,7 +214,11 @@ export class CheckMailReconciliation {
             return args.finalize(messages)
           })
         this.assertCurrent(args.revalidate)
-        return args.commit ? args.commit(take) : take()
+        const taken = args.commit ? args.commit(take) : take()
+        new Set(args.selected.map((message) => message.to_handle)).forEach((mailbox) =>
+          this.runtime.mailReadFrom(mailbox)
+        )
+        return taken
       } catch (error) {
         if (!(error instanceof ChangedMailReservation)) {
           throw error
@@ -235,7 +239,7 @@ export class CheckMailReconciliation {
       ...args,
       direct: true,
       finalize: (messages) => {
-        this.db.markAsRead(
+        this.db.inbox.markAsRead(
           messages.map((message) => message.id),
           this.taker
         )
@@ -257,7 +261,7 @@ export class CheckMailReconciliation {
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
     const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
-    const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
+    const select = () => this.db.mailboxDeliveries.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {
       return undefined
@@ -278,11 +282,22 @@ export class CheckMailReconciliation {
           args.record?.(args.respond(shared))
           return shared
         }
+        const takeOrResetCache = () => {
+          try {
+            return take()
+          } catch (error) {
+            // `respond` may have cached this take's uncommitted reads; a changed reservation rolled back before it.
+            if (!(error instanceof ChangedMailReservation)) {
+              resetRunMailboxAudienceCache(this.db, args.mailbox.mailboxHandle)
+            }
+            throw error
+          }
+        }
         // Publish the shared result only after the take and its receipt have committed.
-        return args.wake ? args.wake.share(key, take) : take()
+        return args.wake ? args.wake.share(key, takeOrResetCache) : takeOrResetCache()
       },
       finalize: (messages) => {
-        const batch = this.db.finalizeMailboxDelivery({
+        const batch = this.db.mailboxDeliveries.finalizeMailboxDelivery({
           ...args.mailbox,
           claim,
           messages,

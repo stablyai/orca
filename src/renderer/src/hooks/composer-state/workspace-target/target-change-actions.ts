@@ -1,48 +1,12 @@
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
-
-type TargetChangeActionsInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'branchAutoNameRef'
-  | 'decisions'
-  | 'folderSourceRepos'
-  | 'hostOptions'
-  | 'linkedWorkItem'
-  | 'projectHostSetupOptions'
-  | 'repoId'
-  | 'selectedRepoProjectId'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setProjectError'
-  | 'setPushTarget'
-  | 'setRepoId'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setSelectedProjectHostSetupOverrideId'
-  | 'setSelectedProjectHostSetupOverrideHostId'
-  | 'setSparseDirectories'
-  | 'setSparseEnabled'
-  | 'setSparseSelectedPresetId'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
-  | 'userSelectedHostRef'
->
 
 import { useCallback } from 'react'
 import {
   isLinearLinkedWorkItem,
   getLinearLinkedWorkItemBranchName
 } from '@/lib/work-items/linear/linear-linked-work-item'
+import { translate } from '@/i18n/i18n'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
 import {
   buildProjectHostSetupOptions,
@@ -52,18 +16,32 @@ import {
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
-export function useTargetChangeActions(input: TargetChangeActionsInput) {
+export function useTargetChangeActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { hostOptions } = groups.composerTargetStore
+  const {
+    setProjectError,
+    setSelectedProjectHostSetupOverrideId,
+    setSelectedProjectHostSetupOverrideHostId,
+    userSelectedHostRef
+  } = groups.initialTargetState
+  const { folderSourceRepos, projectHostSetupOptions, repoId, selectedRepoProjectId } =
+    groups.runtimeTargetSelection
+  const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
+    groups.sourceContextState
   const {
     baseBranch,
-    branchAutoNameRef,
-    decisions,
-    folderSourceRepos,
-    hostOptions,
-    linkedWorkItem,
-    projectHostSetupOptions,
-    repoId,
-    selectedRepoProjectId,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -73,23 +51,18 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setProjectError,
     setPushTarget,
-    setRepoId,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setSelectedProjectHostSetupOverrideId,
-    setSelectedProjectHostSetupOverrideHostId,
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const {
+    branchAutoNameRef,
     setSparseDirectories,
     setSparseEnabled,
     setSparseSelectedPresetId,
-    setStartFromResetHint,
-    smartSourceSelectionRef,
-    userSelectedHostRef
-  } = input
-  const { retargetGitHubPrStartPointSelection } = decisions
+    smartSourceSelectionRef
+  } = groups.asyncComposerState
 
   const handleRepoChange = useCallback(
     (
@@ -109,12 +82,24 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       let hint: string | null = null
       if (!options.preserveStartFrom) {
         if (linkedWorkItem?.type === 'pr' && baseBranch) {
-          hint = `was PR #${linkedWorkItem.number}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.pr',
+            'was PR #{{number}}',
+            { number: linkedWorkItem.number }
+          )
         } else if (linkedWorkItem?.type === 'mr' && baseBranch) {
           // Use GitLab’s !N convention in the reset hint.
-          hint = `was MR !${linkedWorkItem.number}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.mr',
+            'was MR !{{number}}',
+            { number: linkedWorkItem.number }
+          )
         } else if (baseBranch) {
-          hint = `was ${baseBranch}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.branch',
+            'was {{branch}}',
+            { branch: baseBranch }
+          )
         }
       }
       const preserveLinearLinkedWorkItem = isLinearLinkedWorkItem(linkedWorkItem)
@@ -175,7 +160,6 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       baseBranch,
       linkedWorkItem,
       repoId,
-      retargetGitHubPrStartPointSelection,
       setRepoId,
       branchAutoNameRef,
       setBaseBranch,

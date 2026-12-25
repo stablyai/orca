@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, type RefObject } from 'react'
 import { useMobileNativeChatOfflineQueue } from './use-mobile-native-chat-offline-sends'
 import type { MobileNativeChatSendProps } from '../MobileNativeChatComposer'
 import type { MobileNativeChatInputLockReason } from '../../mobile-native-chat-view-props'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 
 export function useMobileNativeChatViewSend({
   draftKey,
@@ -10,6 +11,9 @@ export function useMobileNativeChatViewSend({
   held,
   onSend,
   onClearSendError,
+  pickedTargetSelection,
+  member,
+  sendWithPin,
   jumpToTail,
   replyComposerAvailable,
   composerPresent
@@ -20,16 +24,21 @@ export function useMobileNativeChatViewSend({
   held: boolean
   onSend: MobileNativeChatSendProps['onSend']
   onClearSendError?: () => void
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
+  member: boolean
+  sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   jumpToTail: () => void
   replyComposerAvailable?: RefObject<boolean>
   composerPresent: boolean
 }) {
+  const readTargetSelection = useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     sessionId,
     inputLockReason: inputLockReason ?? null,
     held,
-    send: onSend
+    send: onSend,
+    readTargetSelection
   })
   const canReply = composerPresent && !offlineQueue.composerHidden
   useLayoutEffect(() => {
@@ -40,18 +49,19 @@ export function useMobileNativeChatViewSend({
       }
     }
   }, [replyComposerAvailable, canReply])
+  // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
+  const sendMessage = member ? onSend : offlineQueue.send
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      const accepted = await offlineQueue.send(...send)
-      if (!accepted) {
-        return false
+      const accepted = await sendWithPin(() => sendMessage(...send))
+      if (accepted) {
+        jumpToTail()
       }
-      jumpToTail()
-      return true
+      return accepted
     },
-    [offlineQueue.send, onClearSendError, jumpToTail]
+    [sendMessage, onClearSendError, sendWithPin, jumpToTail]
   )
 
   return { offlineQueue, handleSend }

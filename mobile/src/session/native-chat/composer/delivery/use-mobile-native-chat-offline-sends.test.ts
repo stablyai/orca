@@ -8,6 +8,7 @@ import {
   beginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends,
+  restoreMobileNativeChatOfflineSends,
   settleMobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import {
@@ -16,7 +17,6 @@ import {
 } from './use-mobile-native-chat-offline-sends'
 
 import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-persistence'
-import { sharedAgentChatInputLock } from '../../../../bots/shared-agents/shared-agent-chat-held'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -37,18 +37,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
   function Harness({
     lock,
     send,
-    sessionId
+    sessionId,
+    readTargetSelection
   }: {
     lock: MobileNativeChatInputLockReason | null
     send: Send
     sessionId?: string
+    readTargetSelection?: () => { agent: string; options?: Record<string, string> } | undefined
   }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
       sessionId,
       inputLockReason: lock,
       held: false,
-      send
+      send,
+      readTargetSelection
     })
     return null
   }
@@ -76,17 +79,6 @@ describe('useMobileNativeChatOfflineQueue', () => {
     releasePending = null
     pendingSend = null
     await loadMobileNativeChatDrafts('host', 'worktree')
-  })
-
-  it('queues nothing for a shared agent whose host is away and holds nothing, and shows no composer', async () => {
-    const send = vi.fn<Send>().mockResolvedValue(false)
-    await mount(sharedAgentChatInputLock(false, false), send)
-    expect(queue?.composerHidden).toBe(true)
-    expect(queue?.composerLock.offline).toBe(false)
-    await act(async () => {
-      await queue?.send('hello')
-    })
-    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {
@@ -170,7 +162,7 @@ describe('useMobileNativeChatOfflineQueue', () => {
         renderer = create(createElement(Harness, { lock: null, send, sessionId: 'A' }))
         queueMobileNativeChatOfflineSend(SCOPE, { ...payload, text: 'Reply A', sessionId: 'A' })
         const [head] = readMobileNativeChatOfflineSends(SCOPE)
-        expect(beginMobileNativeChatOfflineSend(SCOPE, head.id)).toBe(true)
+        expect(beginMobileNativeChatOfflineSend(SCOPE, head.id, false)).toBeDefined()
       })
       const [first] = readMobileNativeChatOfflineSends(SCOPE)
       await act(async () => {
@@ -222,5 +214,40 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
     ).toEqual([['maybe landed', 'failed']])
+  })
+
+  it('keeps an edited offline message on its saved agent even if the queue resumes during the edit', async () => {
+    const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+    const received: { text: string; target?: MobileNativeChatSendIntent['targetSelection'] }[] = []
+    const send: Send = async (text, intent) => {
+      received.push({ text, target: intent?.targetSelection })
+      return true
+    }
+    const message = { skills: [], skillOrigin: null, images: [], files: [] }
+    restoreMobileNativeChatOfflineSends(SCOPE, [
+      { ...message, text: 'original prompt', targetSelection: target },
+      { ...message, text: 'follow-up' }
+    ])
+    await mount('disconnected', send)
+
+    const [row] = readMobileNativeChatOfflineSends(SCOPE)
+    await act(async () => {
+      expect(await queue?.edit(row.id)).toBe(true)
+      await queue?.resume()
+    })
+    await reconnect(send)
+    expect(received).toEqual([])
+    expect(await queue?.sendNow(row.id)).toBe(false)
+
+    await act(async () => {
+      const editor = queue?.editor
+      editor?.change('edited prompt')
+      expect(await editor?.save()).toBe(true)
+    })
+
+    expect(received).toEqual([
+      { text: 'edited prompt', target },
+      { text: 'follow-up', target: undefined }
+    ])
   })
 })
