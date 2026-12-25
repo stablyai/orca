@@ -7,6 +7,11 @@ import {
   type FileTail
 } from './antigravity-brain-paths'
 import {
+  clearOpenAntigravityChildDependents,
+  createAntigravityChildDependents,
+  type AntigravityChildDependents
+} from './antigravity-child-dependents'
+import {
   hasPendingChildEmit,
   isTerminalChildState,
   type TrackedAntigravityChild
@@ -22,6 +27,8 @@ type RetiredCursor = {
   stepCursor: number
   tokens: number
   label: string
+  dependents?: AntigravityChildDependents
+  dependentsHydrationEndOffset?: number
 }
 
 export class AntigravityChildRoster {
@@ -78,7 +85,9 @@ export class AntigravityChildRoster {
       finalDrainFailures: 0,
       pendingForceStarted: false,
       tail: retired?.tail ?? emptyFileTail(),
-      stepCursor: retired?.stepCursor ?? 0
+      stepCursor: retired?.stepCursor ?? 0,
+      dependents: retired?.dependents ?? createAntigravityChildDependents(),
+      dependentsHydrationEndOffset: retired?.dependentsHydrationEndOffset
     }
     this.children.set(id, created)
     return created
@@ -93,7 +102,13 @@ export class AntigravityChildRoster {
     ) {
       return
     }
-    this.rememberRetired(id, { tail, stepCursor: 0, tokens: 0, label })
+    this.rememberRetired(id, {
+      tail,
+      stepCursor: 0,
+      tokens: 0,
+      label,
+      dependentsHydrationEndOffset: tail.offset > 0 ? tail.offset : undefined
+    })
   }
 
   reopenSubagent(id: string): TrackedAntigravityChild | null {
@@ -107,11 +122,7 @@ export class AntigravityChildRoster {
   }
 
   syncSwarmMember(
-    member: {
-      id: string
-      label: string
-      state: NativeChatSubagentState
-    },
+    member: { id: string; label: string; state: NativeChatSubagentState },
     ignoreNewStopped: boolean
   ):
     | { kind: 'ignored' }
@@ -157,6 +168,9 @@ export class AntigravityChildRoster {
   }
 
   resetForWork(child: TrackedAntigravityChild): void {
+    if (isTerminalChildState(child.state)) {
+      clearOpenAntigravityChildDependents(child.dependents)
+    }
     child.repliedToParent = false
     child.needsPostReplyDrain = false
     child.turnEnded = false
@@ -167,12 +181,14 @@ export class AntigravityChildRoster {
 
   markCompleted(child: TrackedAntigravityChild, drained = true): void {
     child.state = 'completed'
+    clearOpenAntigravityChildDependents(child.dependents)
     child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
   }
 
   markFailed(child: TrackedAntigravityChild, error?: string): void {
     child.state = 'failed'
+    clearOpenAntigravityChildDependents(child.dependents)
     child.error = error
     child.finalDrainFailures = 0
     child.needsFinalDrain = true
@@ -257,6 +273,7 @@ export class AntigravityChildRoster {
 
   private markStopped(child: TrackedAntigravityChild): void {
     child.state = 'stopped'
+    clearOpenAntigravityChildDependents(child.dependents)
     child.needsFinalDrain = true
     child.finalDrainFailures = 0
   }
@@ -303,7 +320,9 @@ export class AntigravityChildRoster {
         tail: candidate.tail,
         stepCursor: candidate.stepCursor,
         tokens: candidate.tokens,
-        label: candidate.label
+        label: candidate.label,
+        dependents: candidate.dependents,
+        dependentsHydrationEndOffset: candidate.dependentsHydrationEndOffset
       })
       return true
     }
