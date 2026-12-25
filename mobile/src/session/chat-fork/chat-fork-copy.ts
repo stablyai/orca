@@ -48,6 +48,11 @@ export const chatForkCopy = {
       'chat.fork.sheet.sourceUnavailable',
       'This chat’s saved history wasn’t found on this host, so it can’t be copied.'
     ),
+  notOnScreen: () =>
+    translate(
+      'chat.fork.sheet.notOnScreen',
+      'This chat is no longer on screen, so it wasn’t forked. Open it, then fork again.'
+    ),
   relayFailed: (host: string, detail: string) =>
     translate('chat.fork.sheet.relayFailed', 'Couldn’t copy the chat to {{host}}. {{detail}}', {
       host,

@@ -72,7 +72,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         ? undefined
         : requestedAfterTabId
     if (opts.sourceChatFork || opts.sourceChatImport) {
-      return this.mobileChatForks.create({
+      const created = await this.mobileChatForks.create({
         workspace,
         worktreeId,
         list,
@@ -80,6 +80,13 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         afterTabId,
         graphEpoch
       })
+      // Not every agent's CLI takes a name, so the chosen one titles its tab too.
+      if (opts.forkName && typeof created.tab.terminal === 'string') {
+        await this.renameTerminal(created.tab.terminal, opts.forkName).catch((error: unknown) =>
+          console.warn('[mobile-chat-fork] naming the fork tab failed:', error)
+        )
+      }
+      return created
     }
     const afterDesktopTabId = anchorTabOfCreate(
       this.mobileSessionTabsByWorktree.get(list)?.tabs,

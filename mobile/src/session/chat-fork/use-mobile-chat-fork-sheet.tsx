@@ -7,6 +7,7 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-chat-fork-contract'
+import { resolveMobileNativeChatSessionId } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import { useOpenMobileSession } from '../use-open-mobile-session'
 import { chatForkCopy } from './chat-fork-copy'
 import { runChatFork, type ChatForkRunDeps, type ChatForkRunTarget } from './chat-fork-run'
@@ -61,6 +62,11 @@ export function useMobileChatForkSheet(input: {
       forkFrom: StructuredAgentSessionForkSource
     ): Promise<void> => {
       const current = latestController.current
+      // The chat it was asked from may have left the screen while the sheet was up.
+      if (resolveMobileNativeChatSessionId(current.activeSessionTab) !== forkFrom.sessionId) {
+        current.showToast(chatForkCopy.notOnScreen(), 4000)
+        return
+      }
       // The sheet's own paths beside this chat, and a new worktree's prompts, close it first; a fork
       // copied or launched through this sheet keeps it open to show progress.
       const ownPath =
