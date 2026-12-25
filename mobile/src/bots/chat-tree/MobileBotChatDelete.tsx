@@ -1,6 +1,6 @@
 // Delete chat on a Chats row, as the desktop's row menu (BotChatRowMenu): a long-press opens Open, Pin
 // and Delete chat, a confirm beside the drawer asks, then the chat's host deletes it and closes its tabs.
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { ArrowUpRight, Pin, PinOff, Trash2 } from 'lucide-react-native'
 import {
@@ -13,6 +13,7 @@ import {
   type BotChatTreeChat
 } from '../../../../src/shared/bots/bot-chat-tree'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
+import type { ListRow } from '../../components/list/ListGroup'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
@@ -25,6 +26,12 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 const DELETE_TIMEOUT_MS = 120_000
 
 type RowActions = Pick<BotChatTreeActions, 'pinChat' | 'deleteChat'>
+
+/** The row's long-press, and Pin named for a screen reader. */
+type ChatRowActions = Pick<
+  ComponentProps<typeof ListRow>,
+  'onLongPress' | 'accessibilityActions' | 'onAccessibilityAction'
+>
 
 /** Pin, and a delete that asks first, on the chat's host; no delete where it can't take a phone's. */
 export function useMobileBotChatRowActions(
@@ -92,7 +99,7 @@ export function MobileBotChatMenu({
   chat: BotChatTreeChat
   onOpen: () => void
   actions: RowActions
-  children: (onLongPress: (() => void) | undefined) => ReactNode
+  children: (row: ChatRowActions) => ReactNode
 }) {
   const t = useMobileTranslation()
   const anchor = useRef<HostInstance>(null)
@@ -108,12 +115,22 @@ export function MobileBotChatMenu({
       : null
   const remove = deleteChat && botChatOffersDelete(chat) ? () => deleteChat(chat) : null
   if (!pin && !remove) {
-    return children(undefined)
+    return children({})
   }
   return (
     <View ref={anchor} collapsable={false}>
       {/* ListRow buzzes on long-press. */}
-      {children(() => setOpen(true))}
+      {children({
+        onLongPress: () => setOpen(true),
+        ...(pin && {
+          accessibilityActions: [{ name: 'pin', label: pin.label }],
+          onAccessibilityAction: ({ nativeEvent }) => {
+            if (nativeEvent.actionName === 'pin') {
+              pin.onPress()
+            }
+          }
+        })
+      })}
       <PullDownMenu
         visible={open}
         anchorRef={anchor}

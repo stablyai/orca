@@ -247,6 +247,7 @@ export async function closeQuietBotChats(
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const reader = conversationRecordReader(store)
   const openIds = openSessionIds(store)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
@@ -261,7 +262,10 @@ export async function closeQuietBotChats(
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
       isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
-      (!found.bot && !orphans.isCandidate(found.record))
+      // A chat that may not close (a pinned one, say) takes no slot.
+      !(found.bot
+        ? closeableBotChat(runtime, host, found.bot, reader, found.sessionId, 'quiet', teammateTabs)
+        : orphans.isCandidate(found.record))
     ) {
       continue
     }

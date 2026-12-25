@@ -729,17 +729,27 @@ describe('closeFinishedBotChat', () => {
     expectTabPlace(NO_TASK_CHAT, 'closed')
   })
 
+  it('spends none of the daily pass’s checks on a pinned chat', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime, bg, bot } = await setup(TASK_CHAT, () => clock)
+    await attachChat(r.host, NO_TASK_CHAT, 'thread-after-pinned')
+    await Promise.all([TASK_CHAT, NO_TASK_CHAT].map((id) => background(r, id)))
+    bg.bots = [{ ...bot, chatPins: { owner: [TASK_CHAT] } }]
+    clock += QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeQuietBotChats(runtime, clock, undefined, 1, null)).toBe(1)
+    expectTabPlace(NO_TASK_CHAT, 'closed')
+  })
+
   it('rotates the daily quiet-chat sweep past a blocked chat', async () => {
     let clock = HOST_TEST_NOW
-    const { rig: r, runtime, setLinked } = await setup(TASK_CHAT, () => clock)
+    const { rig: r, runtime, store, bot } = await setup(TASK_CHAT, () => clock)
     expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-eligible-after-blocked')).toMatchObject({
       ok: true
     })
     await r.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
     await r.host.setSessionTabVisibility(NO_TASK_CHAT, false, undefined, { background: true })
-    // Tabbed HOME never spends the budget; linked TASK_CHAT is protected and sits ahead of NO_TASK_CHAT.
-    setLinked([TASK_CHAT])
-    const reader = readAgentSessionRecordStore()!
+    // Tabbed HOME never spends the budget; TASK_CHAT holds an open item and sits ahead of NO_TASK_CHAT.
+    addOpenItem(store, bot.id, TASK_CHAT)
     const sweepQuiet = createDailyQuietBotChatSweep(
       runtime,
       QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
@@ -749,13 +759,13 @@ describe('closeFinishedBotChat', () => {
 
     clock += QUIET_BOT_CHAT_CLOSE_MS
     expect(await sweepQuiet(clock)).toBe(0)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('background')
+    expectTabPlace(NO_TASK_CHAT, 'background')
 
     clock += QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
     expect(await sweepQuiet(clock)).toBe(1)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
-    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
-    expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
+    expectTabPlace(NO_TASK_CHAT, 'closed')
+    expectTabPlace(TASK_CHAT, 'background')
+    expectTabPlace(HOME, 'tab')
   })
 
   it('closes stale finished Look around and Tidy-up sessions while keeping the latest finished and running ones', async () => {

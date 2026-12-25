@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import {
@@ -48,6 +49,8 @@ function BotChatMenuItems({
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
+  const offline = useBotHostOffline(bot.hostId)
+  const pinLabel = chat.pinned ? t('bots.chats.unpin', 'Unpin') : t('bots.chats.pin', 'Pin')
   const label = t('bots.chats.delete', 'Delete chat')
   const setPinned = (pinned: boolean): Promise<unknown> =>
     callBotRpc(bot, 'bots.chats.pin', { botId: bot.id, chatId: chat.chatId, pinned }).catch(
@@ -63,10 +66,21 @@ function BotChatMenuItems({
         {t('bots.chats.open', 'Open')}
       </Item>
       {chat.pinned === undefined ? null : (
-        <Item onSelect={() => void setPinned(!chat.pinned)}>
-          {chat.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-          {chat.pinned ? t('bots.chats.unpin', 'Unpin') : t('bots.chats.pin', 'Pin')}
-        </Item>
+        <MenuItemBlockedReason
+          reason={
+            offline
+              ? t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', { bot: bot.name })
+              : null
+          }
+          label={pinLabel}
+          side={kind === 'context' ? 'right' : 'left'}
+          render={(blocked) => (
+            <Item {...blocked} onSelect={() => void setPinned(!chat.pinned)}>
+              {chat.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+              {pinLabel}
+            </Item>
+          )}
+        />
       )}
       {botChatOffersDelete(chat) ? (
         <>

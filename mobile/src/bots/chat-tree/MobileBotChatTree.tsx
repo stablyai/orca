@@ -160,7 +160,7 @@ const ChatGroup = memo(function ChatGroup({
   return (
     <>
       <MobileBotChatMenu chat={chat} onOpen={openRow} actions={actions}>
-        {(onLongPress) => (
+        {(rowActions) => (
           <ListRow
             title={title}
             wrapTitle
@@ -204,7 +204,7 @@ const ChatGroup = memo(function ChatGroup({
             }
             onPress={unopenable || !opens ? undefined : openRow}
             disabled={!opens}
-            onLongPress={onLongPress}
+            {...rowActions}
             accessibilityLabel={
               chat.unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label
             }

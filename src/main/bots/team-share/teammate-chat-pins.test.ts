@@ -52,3 +52,16 @@ it('drops a deleted chat from everyone’s pins, and refuses a chat that is not 
   const stray = { botId, chatId: 'not-a-chat', pinned: true }
   expect((await r.send('owner-desk', 'bots.chats.pin', stray)).ok).toBe(false)
 })
+
+it('takes a pin only for a chat whose row offers one, and an unpin for any', async () => {
+  const r = await rig({ firstOpen: true })
+  await r.list('mate-desk')
+  const home = r.homeOf()
+  expect(home).toEqual(expect.any(String))
+  const send = (chatId: string | null, pinned: boolean) =>
+    r.send('mate-desk', 'bots.chats.pin', { botId, chatId, pinned })
+  expect((await send(home, true)).ok).toBe(false)
+  expect((await send(C, true)).ok).toBe(true)
+  expect((await send('not-a-chat', false)).ok).toBe(true)
+  expect(await pinsOf(r, 'mate-desk')).toEqual([C])
+})

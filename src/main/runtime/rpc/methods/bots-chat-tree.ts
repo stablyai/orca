@@ -1,5 +1,9 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botOwnChatTree,
+  type BotChatOrigin,
+  type BotChatTreeChat
+} from '../../../../shared/bots/bot-chat-tree'
 import { botChatPinChange, withBotChatPins } from '../../../../shared/bots/bot-chat-pins'
 import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -19,7 +23,6 @@ import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
-import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
   actingTeammateOf,
   botChatsOfPerson,
@@ -70,6 +73,17 @@ function chatTreeViewerOf(
 function pinPersonOf(context: Pick<RpcContext, 'callerScope'>): BotHomeOf {
   const teammate = actingTeammateOf(context)
   return teammate ? { accountId: teammate.accountId } : 'owner'
+}
+
+/** Whether the list the caller reads offers Pin on this chat. */
+async function offersPin(context: RpcContext, botId: string, chatId: string): Promise<boolean> {
+  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const { tree } = await readSharedBotChatTreeParts(context.runtime, { botId })
+  const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
+  const listed = botOwnChatTree(botChatTreeForViewer(tree, viewer, { page: false }))
+  return withBotChatPins(listed, bot, pinPersonOf(context)).chats.some(
+    (chat) => chat.chatId === chatId && chat.pinned !== undefined
+  )
 }
 
 const LEGACY_CHAT_ORIGINS = new Set<BotChatOrigin>([
@@ -194,9 +208,8 @@ export const BOT_CHAT_TREE_METHODS = [
     handler: async ({ botId, chatId, pinned }, context) => {
       const { bots } = context.runtime
       bots.assertEnabled()
-      await context.runtime.ensureStructuredAgentSessionHost()
       // Unpinning needs no chat, so a pin left by one that is gone can always go.
-      if (pinned && botOfSession(bots, chatId)?.id !== botId) {
+      if (pinned && !(await offersPin(context, botId, chatId))) {
         throw new InvalidArgumentError('No such chat.')
       }
       await bots.update(botId, (bot) => botChatPinChange(bot, pinPersonOf(context), chatId, pinned))

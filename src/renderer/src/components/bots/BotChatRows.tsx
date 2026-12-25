@@ -40,21 +40,36 @@ export function BotChatRows({
   const keys = keysOf(hits)
   const focusedChat = useRef<string | null>(null)
   const lines = useRef(new Map<string, HTMLButtonElement | null>())
-  // A focused row that just folded away leaves the focus to the line that stands for it.
+  const rows = useRef(new Map<string, HTMLDivElement | null>())
+  const listed = useRef<string[]>([])
+  // A focused row that just folded away leaves the focus to the line that stands for it, and one that
+  // left the list (unpinned past the shown page, or deleted) to the row now in its place.
   useLayoutEffect(() => {
+    const before = listed.current
+    listed.current = [...pinned, ...hits].map(({ chat }) => chat.chatId)
+    const lost = before.indexOf(focusedChat.current ?? '')
     const behind = hits.find(({ olderRuns }) =>
       olderRuns?.chats.some((chat) => chat.chatId === focusedChat.current)
     )
     if (behind?.olderRuns && document.activeElement === document.body) {
       lines.current.get(behind.chat.chatId)?.focus({ preventScroll: true })
       focusedChat.current = null
+    } else if (
+      lost !== -1 &&
+      !listed.current.includes(before[lost]!) &&
+      document.activeElement === document.body
+    ) {
+      const next = before.slice(lost).find((id) => listed.current.includes(id))
+      const row = rows.current.get(next ?? listed.current.at(-1) ?? '')
+      row?.querySelector('button')?.focus({ preventScroll: true })
     }
-  }, [hits])
+  }, [pinned, hits])
   // Every row is a sibling under its chat's key, so a run moving behind a newer one, or a chat into
   // Pinned, keeps its element (and the focus).
   const row = (chat: BotChatTreeChat, older: boolean): React.JSX.Element => (
     <div
       key={chat.chatId}
+      ref={(element) => void rows.current.set(chat.chatId, element)}
       data-older-run={older || undefined}
       className="data-older-run:pl-2.5 [&[data-older-run]:not(:has(+[data-older-run]))]:mb-2"
       onFocus={() => (focusedChat.current = chat.chatId)}
