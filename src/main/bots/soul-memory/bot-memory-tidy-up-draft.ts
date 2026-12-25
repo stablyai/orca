@@ -15,6 +15,7 @@ import {
 } from '../../../shared/bot-memory-lines'
 import type { BotTidyUpSummary } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { trimExcessAdditions } from './bot-memory-tidy-up-additions'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -187,11 +188,19 @@ export function checkTidyUpDraft(
   if (archived.length > Math.max(Math.ceil(facts / 5), facts - TIDY_UP_TARGET_FACTS)) {
     return { refused: TIDY_UP_FAILURES.tooManyRemoved }
   }
-  if (change.added.length > change.removed.length + TIDY_UP_MAX_NEW_FACTS) {
-    return { refused: TIDY_UP_FAILURES.tooManyAdded }
+  const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
+  let keptIndex = index
+  if (change.added.length > maxAdded) {
+    // Past a night's limit, keep every filed topic's pointer and the first additions that fit,
+    // instead of refusing the whole draft.
+    const filedTopics = new Set(
+      [...topics].filter(([, lines]) => filing(lines).length > 0).map(([name]) => name)
+    )
+    keptIndex = trimExcessAdditions(before, index, filedTopics, maxAdded)
+    change.added = botMemoryChange(before, keptIndex).added
   }
   const kept = new Map(
-    index.split('\n').flatMap((line) => {
+    keptIndex.split('\n').flatMap((line) => {
       const key = keyOf(line)
       return key === null ? [] : [[key, line] as const]
     })
