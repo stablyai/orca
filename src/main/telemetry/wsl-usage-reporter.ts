@@ -38,6 +38,7 @@ import {
   type WslUsageStore
 } from './wsl-usage-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
+import { countDistrosWithUnprovenLegacyAuth } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
 export const WSL_USAGE_SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -173,6 +174,7 @@ export async function gatherWslUsageSnapshotInput(
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
+    unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(
       store,
       userDataPath,
