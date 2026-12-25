@@ -1,6 +1,5 @@
 import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
-import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
 import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -48,12 +47,6 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTer
     },
     this.ptyExitFacts
   )
-
-  protected readonly ptyExitListeners = new PtyExitListeners({
-    hasRecord: (ptyId) => this.ptysById.has(ptyId),
-    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-    getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId)
-  })
 
   private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
     getDb: () => this._orchestrationDb,

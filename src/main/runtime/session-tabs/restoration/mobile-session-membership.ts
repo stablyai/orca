@@ -5,7 +5,7 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalTerminalCensus } from '../inventory/local-terminal-census'
-import type { RuntimeSessionTabsPublication as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
+import type { RuntimeSessionTabsPublication as ScheduleMobileSessionTabsChangedMethods } from '../publication/runtime-session-tabs-publication'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../../terminal/launch/terminal-workspace-scope'
 import type { PairedRendererTerminals } from './paired-renderer-terminals'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'

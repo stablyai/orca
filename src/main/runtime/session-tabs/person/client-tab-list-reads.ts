@@ -13,7 +13,7 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { windowOwns, tabListOfPty } from './person-workspace-target'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import type { RuntimeSessionTabsPublication as Publication } from '../publication/session-tabs-change-publication'
+import type { RuntimeSessionTabsPublication as Publication } from '../publication/runtime-session-tabs-publication'
 
 type OwnList = { person: TeammateTabListKey; worktreeId: string }
 

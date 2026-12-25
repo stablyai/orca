@@ -18,7 +18,6 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { ActiveTerminalLookup } from '../focus/active-terminal-lookup'
-import { getPtyTerminalState, getTerminalState } from '../wait/terminal-wait-results'
 
 export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends OrcaRuntimeWithOnPtyExit {
   protected abstract getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost
@@ -213,50 +212,6 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   getTerminalLivenessVerdict(handle: string): PtyLivenessVerdict | null {
     const record = this.getLivePtyForHandle(handle)?.record ?? this.handles.get(handle)
     return record?.ptyId ? this.getPtyLivenessVerdict(record.ptyId) : null
-  }
-
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
-    this.ptyLiveness.markUnverifiable(ptyId, reason)
-  }
-
-  markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void {
-    this.ptyLiveness.markLive(ptyId, observedNoLaterThan)
-  }
-
-  getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null {
-    return this.ptyLiveness.verdict(ptyId)
-  }
-
-  protected isPtyKnownExited(ptyId: string): boolean {
-    const pty = this.ptysById.get(ptyId)
-    if (pty) {
-      // Disconnected can mean dropped relay contact; only exited state ends watching.
-      return getPtyTerminalState(pty) === 'exited'
-    }
-    // Graph leaves can outlive or precede PTY records; consult both so dead-terminal waits cannot hang.
-    return this.getLeavesForPty(ptyId).some((leaf) => getTerminalState(leaf) === 'exited')
-  }
-
-  subscribeToPtyExit(ptyId: string, listener: () => void): () => void {
-    return this.ptyExitListeners.subscribe(ptyId, listener)
-  }
-
-  waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean> {
-    return this.ptyExitListeners.waitForRecord(ptyId, timeoutMs)
-  }
-
-  markPtyStopRequested(ptyId: string, source?: 'operator'): void {
-    this.intentionalPtyStops.noteStopRequest(ptyId, source)
-    this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
-  }
-
-  /** A stop that failed or was refused: the PTY runs on, so nothing may read it as closing. */
-  clearPtyStopRequest(ptyId: string): void {
-    this.stopRequestedPtyIds.delete(ptyId)
-  }
-
-  isPtyStopRequested(ptyId: string): boolean {
-    return this.stopRequestedPtyIds.has(ptyId)
   }
 
   /** The hook store's verdict on the agent in this terminal, keeping exits proven since `exitedSince`. */

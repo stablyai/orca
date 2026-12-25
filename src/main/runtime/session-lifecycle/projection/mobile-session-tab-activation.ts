@@ -38,7 +38,6 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
   protected abstract resolveMobileSessionResumeCommand(
     ...args: Parameters<MobileTerminals['resolveMobileSessionResumeCommand']>
   ): ReturnType<MobileTerminals['resolveMobileSessionResumeCommand']>
-  abstract subscribeToPtyExit(ptyId: string, listener: () => void): () => void
   protected abstract readonly headlessTerminalActivation: HeadlessTerminalActivation
 
   protected readonly agentSessionResumeClaims = new AgentSessionResumeClaims({

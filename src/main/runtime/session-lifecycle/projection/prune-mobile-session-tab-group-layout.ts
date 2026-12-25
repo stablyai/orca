@@ -1,5 +1,5 @@
 import { titledSessionTabs } from './titled-session-tabs'
-import { RuntimeSessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
+import { RuntimeSessionTabsPublication } from '../../session-tabs/publication/runtime-session-tabs-publication'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups

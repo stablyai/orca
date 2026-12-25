@@ -13,7 +13,7 @@ import { RendererStatusMembership } from './renderer-status-membership'
 import { WindowGraphLifecycle } from './window-graph-lifecycle'
 import { WindowGraphSyncReplies } from './window-graph-sync-replies'
 import { windowStatusReplicaPool } from './window-status-replica-pool'
-import { connectedPtyIdsIn, saveWindowlessTerminals } from './session-graph-promotion'
+import { connectedPtyIdsIn, saveWindowlessTerminals } from './windowless-terminal-handoff'
 
 export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWithNotifySshStateChanged {
   protected readonly sessionTabsInventoryPublication = new SessionTabsInventoryPublication({

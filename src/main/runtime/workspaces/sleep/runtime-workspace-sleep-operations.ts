@@ -1,5 +1,5 @@
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { RuntimeStructuredSessionTabs } from '../../session-tabs/chat/structured-session-create-support'
+import { RuntimeStructuredSessionTabs } from '../../session-tabs/chat/runtime-structured-session-tabs'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceSleepNotice,

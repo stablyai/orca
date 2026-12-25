@@ -22,7 +22,7 @@
 1 src/main/runtime/orchestration/mailbox/routing/mailbox-terminal-identity.ts # lookup by id: a mailbox names its terminal by handle
 1 src/main/runtime/orchestration/terminal-authority/legacy-worker-terminal-surface.ts # lookup by pane: whether a worker's pane was taken over
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
-3 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
+3 src/main/runtime/session-graph/windowless-terminal-handoff.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/provider-session-holders.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
@@ -33,7 +33,7 @@
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout
 1 src/main/runtime/session-tabs/layout/headless-pane-move-to-new-tab.ts # lookup by pane: the live PTY in the pane being moved
 1 src/main/runtime/session-tabs/person/teammate-workspace-frame.ts # teardown: every teammate workspace a live PTY is filed under, to end those whose share is gone
-1 src/main/runtime/session-tabs/publication/session-tabs-change-publication.ts # per list: each page is indexed within its own list (pageListOf)
+1 src/main/runtime/session-tabs/publication/runtime-session-tabs-publication.ts # per list: each page is indexed within its own list (pageListOf)
 2 src/main/runtime/session-tabs/restoration/renderer-session-terminal-rescue.ts # lookup by tab: a renderer tab's live shell and its ownership
 1 src/main/runtime/session-tabs/terminal-retirement/explicit-terminal-close-stops.ts # lookup by tab: a tab's live terminals, checked before a close by handle
 1 src/main/runtime/sidebar-inputs/orca-runtime-sidebar-temporal.ts # census: workspace activity times for the sidebar

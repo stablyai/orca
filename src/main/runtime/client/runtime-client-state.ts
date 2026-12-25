@@ -51,7 +51,6 @@ import type { AgentPaneActivityChange } from '../../../shared/agent-status/prese
 import { AgentListVerdictMirror } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
-import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -226,8 +225,6 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
   }
 
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
-
-  abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
 
   abstract forgetStructuredSessionMail(sessionId: string): void
 
