@@ -11,11 +11,7 @@ import type { BrowserPageZoomDirection } from '../../../../../shared/browser/sit
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import {
-  matchBrowserPageChord,
-  sendBrowserPageChord,
-  type BrowserPageChord
-} from './browser-guest-page-chords'
+import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord,
@@ -291,7 +287,7 @@ export function forwardGuestShortcutInput(
   const isFloatingGuest = ctx.resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
   const chord = pageChord()
   if (chord) {
-    sendBrowserPageChord(chord, renderer, browserTabId, workspaceId)
+    chord.send(renderer, browserTabId, workspaceId)
   } else if (!sendOrcaAction(press, renderer, isFloatingGuest, dictates)) {
     if (action?.type === 'dictationKeyDown' || !replaysInRenderer()) {
       return false
