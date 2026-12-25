@@ -54,6 +54,7 @@ export function createTerminalParts(
   })
   const screens = new HeadlessScreensPart({
     window,
+    host,
     records,
     ptyHost,
     output,
