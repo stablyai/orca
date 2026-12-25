@@ -320,7 +320,12 @@ function PanZoomImageCanvas({
               {title}
             </span>
           ) : null}
-          <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs">
+          <div
+            className={cn(
+              'pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs',
+              gallery && 'max-w-full overflow-x-auto'
+            )}
+          >
             {onPrevious !== undefined || onNext !== undefined ? (
               <>
                 <ToolbarButton

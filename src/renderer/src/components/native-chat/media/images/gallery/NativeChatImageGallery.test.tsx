@@ -588,8 +588,11 @@ it('places labeled primary Annotate [C] before Copy and Download in preview and 
   const copy = screen.getByRole('button', { name: 'Copy as PNG' })
   const download = screen.getByRole('link', { name: 'Download' })
   expect(annotate.getAttribute('data-variant')).toBe('media-note')
+  expect(annotate.getAttribute('data-size')).toBe('sm-toolbar-responsive')
+  expect(annotate.getAttribute('aria-keyshortcuts')).toBe('C')
   expect(annotate.textContent).toContain('Annotate')
   expect(annotate.textContent).toContain('C')
+  expect(annotate.querySelectorAll('.max-\\[601px\\]\\:hidden')).toHaveLength(2)
   expect(follows(annotate, copy)).toBe(true)
   expect(follows(copy, download)).toBe(true)
 

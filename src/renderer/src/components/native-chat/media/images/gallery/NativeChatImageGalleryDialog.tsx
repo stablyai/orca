@@ -328,22 +328,22 @@ export function NativeChatImageGalleryDialog({
               <Button
                 type="button"
                 variant="media-note"
-                size="toolbar-responsive"
+                size="sm-toolbar-responsive"
                 aria-label={annotateLabel}
                 aria-keyshortcuts="C"
                 onClick={startAnnotating}
               >
                 <MessageSquare aria-hidden className="size-3.5" />
-                <span className="max-[480px]:hidden">{annotateLabel}</span>
+                <span className="max-[601px]:hidden">{annotateLabel}</span>
                 <ShortcutKeyCombo
-                  className="max-[480px]:hidden"
+                  className="max-[601px]:hidden"
                   size="compact"
                   keys={['C']}
                   onFill
                 />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
+            <TooltipContent side="bottom" sideOffset={4} className="min-[601px]:hidden">
               <span className="flex items-center gap-2">
                 {annotateLabel}
                 <ShortcutKeyCombo size="compact" keys={['C']} />
