@@ -1766,7 +1766,7 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "",
   "`ORCA workspace cleanup run --json` applies the rules now: it checks each workspace again and removes what still matches. `ORCA workspace cleanup rules set --rule <rule> --on|--off --json` changes one rule for the whole host; a project's own setting still wins. A rule turned on can remove workspaces later by itself.",
   "",
-  "In a general cleanup of Git worktrees or folders, never delete one that `ORCA worktree ps` lists for the same host, wherever it lies; compare real paths, not links. A missing row does not prove a folder is free: Orca can hide a worktree, `truncated: true` cuts the list, and hosts in `hostScope.omittedHostIds` were not read. When in doubt, keep it and tell the user.",
+  "In a general cleanup of Git worktrees or folders, never delete one that `ORCA worktree ps` lists for the same host, wherever it lies, unless the user asked to remove that workspace; compare real paths, not links. A missing row does not prove a folder is free: Orca can hide a worktree, `truncated: true` cuts the list, and hosts in `hostScope.omittedHostIds` were not read. When in doubt, keep it and tell the user.",
   "",
 ].join('\n')
 
@@ -5537,8 +5537,8 @@ const ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN = [
   "- No other worker, agent, terminal or worktree on that host uses the checkout or",
   "  the branch. `worker-list` with `scope.source: bound` shows only your own Run.",
   "",
-  "Check again right before removing, then remove only that worktree. Delete its branch",
-  "only when the user asked for that too.",
+  "Check again right before removing, then remove only that worktree with",
+  "`ORCA worktree rm`. Delete its branch only when the user asked for that too.",
   "",
 ].join('\n')
 

@@ -116,5 +116,5 @@ when all of this is proven; otherwise keep it and report what is missing:
 - No other worker, agent, terminal or worktree on that host uses the checkout or
   the branch. `worker-list` with `scope.source: bound` shows only your own Run.
 
-Check again right before removing, then remove only that worktree. Delete its branch
-only when the user asked for that too.
+Check again right before removing, then remove only that worktree with
+`ORCA worktree rm`. Delete its branch only when the user asked for that too.
