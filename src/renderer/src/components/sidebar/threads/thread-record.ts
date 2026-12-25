@@ -138,6 +138,33 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   return { ...row, done: true, completionAt: now }
 }
 
+// A Retry may outlive the Done choice, and a successful open may already have moved it to a live pane.
+export function completedPaneForReopen(
+  expected: SavedThread,
+  opened: ReadonlyMap<string, SavedThread>,
+  closed: ReadonlyMap<string, SavedThread>
+) {
+  const matches = (row: SavedThread) =>
+    row.key === expected.key &&
+    !row.deleted &&
+    !row.pendingClose &&
+    (row.done || row.archived) &&
+    row.completionAt === expected.completionAt &&
+    row.reopenedAt === expected.reopenedAt &&
+    (row.turn ?? 0) === (expected.turn ?? 0)
+  const key = `history:${expected.key}`
+  const saved = closed.get(key)
+  if (saved) {
+    return matches(saved) ? key : undefined
+  }
+  for (const [paneKey, row] of opened) {
+    if (matches(row)) {
+      return paneKey
+    }
+  }
+  return undefined
+}
+
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   if (other.turn && other.turn > (row.turn || row.at)) {
     return { ...other, key: row.key }

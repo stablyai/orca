@@ -3,8 +3,10 @@ import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
+  completedPaneForReopen,
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
@@ -147,14 +149,7 @@ export function useThreadHistory(
             }
       )
     }
-    return {
-      records,
-      visible,
-      updates,
-      removed,
-      threads,
-      doneThreads
-    }
+    return { records, visible, updates, removed, threads, doneThreads }
   }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
@@ -292,6 +287,10 @@ export function useThreadHistory(
         })
     }
   }
+  const clearDoneAfterOpen = useLatestHandler((expected: SavedThread) => {
+    const paneKey = completedPaneForReopen(expected, opened.records, closed.records)
+    return paneKey ? setDone(paneKey, false) : Promise.resolve()
+  })
   return {
     threads: opened.threads,
     doneThreads: opened.doneThreads,
@@ -300,6 +299,7 @@ export function useThreadHistory(
     ready,
     replace,
     canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
+    clearDoneAfterOpen,
     setDone
   }
 }

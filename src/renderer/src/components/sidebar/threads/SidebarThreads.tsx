@@ -146,7 +146,7 @@ export default function SidebarThreads({
   const { threads, doneThreads } = history
   const closed = useClosedThreadDisplay(history.closed, storeData, statuses, visible && !folded)
   const reopen = useRef<AbortController | null>(null)
-  const reopeningKey = useRef<string | null>(null)
+  const reopening = useRef<{ key: string; onOpened?: () => void } | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
@@ -239,7 +239,9 @@ export default function SidebarThreads({
   const open = useMemo(
     () => (thread: AgentPaneThread, onOpened?: () => void) => {
       const saved = thread.saved
-      if (saved && reopeningKey.current === saved.key && !reopen.current?.signal.aborted) {
+      const current = reopening.current
+      if (saved && current?.key === saved.key && !reopen.current?.signal.aborted) {
+        current.onOpened = onOpened ?? current.onOpened
         return
       }
       cancelLaunch()
@@ -254,10 +256,12 @@ export default function SidebarThreads({
       if (saved) {
         const controller = new AbortController()
         reopen.current = controller
-        reopeningKey.current = saved.key
-        void openSavedThread(saved, controller.signal, confirm, onOpened).finally(() => {
+        const request = { key: saved.key, onOpened }
+        reopening.current = request
+        const opened = () => request.onOpened?.()
+        void openSavedThread(saved, controller.signal, confirm, opened).finally(() => {
           if (reopen.current === controller) {
-            reopeningKey.current = null
+            reopening.current = null
           }
         })
         return
@@ -329,7 +333,11 @@ export default function SidebarThreads({
             const canToggle =
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
             const toggleCompletion = () => {
-              void history.setDone(thread.paneKey, !completed).catch(() => {
+              const save =
+                reopenTab && record
+                  ? history.clearDoneAfterOpen(record)
+                  : history.setDone(thread.paneKey, !completed)
+              void save.catch(() => {
                 toast.error(t('threads.doneError', 'Could not save the thread status.'))
               })
             }
