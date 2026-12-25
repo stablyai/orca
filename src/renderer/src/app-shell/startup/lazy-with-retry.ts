@@ -220,6 +220,28 @@ export function lazyWithRetry<T extends AnyComponent>(
   return lazy(() => loadLazyWithRetry(factory, options))
 }
 
+/** Only the first load may reload the window. Boundary retries just fetch the missing chunk. */
+export function lazyWithLocalRetry<T extends AnyComponent>(
+  factory: LazyFactory<T>,
+  options?: Pick<LazyWithRetryOptions, 'reloadKey'>
+): LazyMount<T> {
+  let loaded: T | null = null
+  let firstLoad = true
+  return createLazyMount(
+    () => loaded,
+    async (canRecover) => {
+      const allowReload = firstLoad
+      firstLoad = false
+      const module = await loadLazyWithRetry(factory, {
+        ...options,
+        canRecover: () => allowReload && canRecover()
+      })
+      loaded = module.default
+      return module
+    }
+  )
+}
+
 export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<ComponentProps<T>> & {
   /** Loads the chunk ahead of first render; failures stay silent so the real render owns recovery. */
   preload: () => void

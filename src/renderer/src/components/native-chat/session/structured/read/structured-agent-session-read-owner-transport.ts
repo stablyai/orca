@@ -1,4 +1,5 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { runChatReadListener, tellChatReadListeners } from './chat-read-listener-guard'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -100,10 +101,10 @@ export function createReadOwnerTransport(
           event.type !== 'end' &&
           (event.commandsChanged || options?.opensSubscription || lostCommands)
         ) {
-          commandListeners.forEach((listener) => listener())
+          tellChatReadListeners('commands', commandListeners)
         }
-        observePRLinks(event, effects.getState)
-        observeWorkerDock()
+        runChatReadListener('pr-links', () => observePRLinks(event, effects.getState))
+        runChatReadListener('worker-dock', observeWorkerDock)
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.

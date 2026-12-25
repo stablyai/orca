@@ -181,61 +181,6 @@ describe('gone upstream', () => {
     })
   })
 
-  it('does not switch a deleted fork upstream to an unrelated origin/<branch>', async () => {
-    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
-    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
-    git(sibling, ['push', '-q', 'origin', 'feat'])
-    git(sibling, ['push', '-q', '-u', 'fork', 'feat'])
-    git(sibling, ['push', '-q', 'fork', '--delete', 'feat'])
-
-    const expected = {
-      hasUpstream: false,
-      upstreamName: 'fork/feat',
-      ahead: 0,
-      behind: 0,
-      hasConfiguredPushTarget: true
-    }
-    expect(await poll(sibling)).toEqual(expected)
-    expect(await getUpstreamStatus(sibling)).toEqual(expected)
-  })
-
-  it('does not pull an unrelated origin/<branch> into a branch whose fork upstream was deleted', async () => {
-    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
-    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
-    git(sibling, ['push', '-q', '-u', 'fork', 'feat'])
-    git(sibling, ['push', '-q', 'fork', '--delete', 'feat'])
-    git(pusher, ['checkout', '-qB', 'feat', 'main'])
-    await commitFile(pusher, 'theirs.txt')
-    git(pusher, ['push', '-q', 'origin', 'feat'])
-    git(sibling, ['fetch', '-q', 'origin'])
-    const head = git(sibling, ['rev-parse', 'HEAD'])
-
-    await expect(gitPull(sibling)).rejects.toThrow('no such ref was fetched')
-
-    expect(git(sibling, ['rev-parse', 'HEAD'])).toBe(head)
-  })
-
-  it.each([
-    { reason: 'it tracked only a base', tracked: 'develop', pushRemote: null },
-    { reason: 'it pushes to origin', tracked: 'feat', pushRemote: 'origin' }
-  ])(
-    'keeps origin/<branch> after the tracked branch was deleted when $reason',
-    async ({ tracked, pushRemote }) => {
-      git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
-      git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
-      git(sibling, ['push', '-q', 'origin', 'feat'])
-      git(sibling, ['push', '-q', '-u', 'fork', `feat:${tracked}`])
-      if (pushRemote) {
-        git(sibling, ['config', 'branch.feat.pushRemote', pushRemote])
-      }
-      git(sibling, ['push', '-q', 'fork', '--delete', tracked])
-
-      const expected = { hasUpstream: true, upstreamName: 'origin/feat', ahead: 0, behind: 0 }
-      expect(await poll(sibling)).toEqual(expected)
-      expect(await getUpstreamStatus(sibling)).toEqual(expected)
-    }
-  )
-
   it('does not offer a linked review a push that would go to a different remote', async () => {
     git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
     git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
@@ -264,6 +209,52 @@ describe('no-upstream status cache after Pull', () => {
     await gitPull(work)
 
     expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
+  })
+})
+
+describe('tracked branch deleted on another remote', () => {
+  beforeEach(() => {
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
+    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
+  })
+
+  it('does not follow or pull an unrelated origin/<branch>', async () => {
+    git(sibling, ['push', '-q', '-u', 'fork', 'feat'])
+    git(sibling, ['push', '-q', 'fork', '--delete', 'feat'])
+    git(pusher, ['checkout', '-qb', 'feat'])
+    await commitFile(pusher, 'theirs.txt')
+    git(pusher, ['push', '-q', 'origin', 'feat'])
+    git(sibling, ['fetch', '-q', 'origin'])
+    const head = git(sibling, ['rev-parse', 'HEAD'])
+
+    const expected = {
+      hasUpstream: false,
+      upstreamName: 'fork/feat',
+      ahead: 0,
+      behind: 0,
+      hasConfiguredPushTarget: true
+    }
+    expect(await poll(sibling)).toEqual(expected)
+    expect(await getUpstreamStatus(sibling)).toEqual(expected)
+    await expect(gitPull(sibling)).rejects.toThrow('no such ref was fetched')
+
+    expect(git(sibling, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+
+  it.each([
+    { reason: 'it tracked only a base', tracked: 'develop', pushRemote: null },
+    { reason: 'it pushes to origin', tracked: 'feat', pushRemote: 'origin' }
+  ])('keeps following origin/<branch> when $reason', async ({ tracked, pushRemote }) => {
+    git(sibling, ['push', '-q', 'origin', 'feat'])
+    git(sibling, ['push', '-q', '-u', 'fork', `feat:${tracked}`])
+    if (pushRemote) {
+      git(sibling, ['config', 'branch.feat.pushRemote', pushRemote])
+    }
+    git(sibling, ['push', '-q', 'fork', '--delete', tracked])
+
+    const expected = { hasUpstream: true, upstreamName: 'origin/feat', ahead: 0, behind: 0 }
+    expect(await poll(sibling)).toEqual(expected)
+    expect(await getUpstreamStatus(sibling)).toEqual(expected)
   })
 })
 

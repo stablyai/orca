@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../native-chat/agent-session-journal/items/journal-domain-item'
 import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import {
@@ -226,12 +226,12 @@ function createWatchHarness(
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
         forget: (subject) => server.dropStructuredStatus(subject),
         publishChildWork: (subject, evidence, p, authority) =>
-          server.ingestStructuredChildWork(subject, evidence, p, authority),
-        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+          server.structuredChildWork.ingest(subject, evidence, p, authority),
+        readChildWork: (subject) => server.structuredChildWork.views(subject),
+        readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+        readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
         readCommandDetail: (subject, childWorkId) =>
-          server.getStructuredCommandDetail(subject, childWorkId)
+          server.structuredChildWork.commandDetail(subject, childWorkId)
       }
     })
   })
