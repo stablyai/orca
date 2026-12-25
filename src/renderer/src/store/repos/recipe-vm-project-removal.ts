@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { AppState } from '../types'
 import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
@@ -13,7 +14,7 @@ import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isProvisionedRootRuntime } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
+import { isShortcutRootCleanupOwner } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 
@@ -62,28 +63,25 @@ export function destroyRecipeVmBeforeProjectRemoval(
 
 export async function findDestructibleProjectVm(
   ownerHostId: ExecutionHostId,
-  rootWorkspaceId: string
+  rootWorkspaceId?: string,
+  fallbackTarget?: string
 ) {
   const runtimes = await window.api.ephemeralVm.listRuntimes()
+  const matchesHost = (runtime: EphemeralVmRuntimeRecord) =>
+    (runtime.runtimeEnvironmentId &&
+      toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === ownerHostId) ||
+    (runtime.sshTargetId && toSshExecutionHostId(runtime.sshTargetId) === ownerHostId)
   const matches = runtimes.filter(
-    (runtime) =>
-      (runtime.runtimeEnvironmentId &&
-        toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === ownerHostId) ||
-      (runtime.sshTargetId && toSshExecutionHostId(runtime.sshTargetId) === ownerHostId)
+    (runtime) => matchesHost(runtime) || (fallbackTarget && runtime.sshTargetId === fallbackTarget)
   )
-  const owner = matches.find(
-    (runtime) =>
-      runtime.workspaceId === rootWorkspaceId &&
-      isProvisionedRootRuntime(runtime) &&
-      runtime.recipe?.checkoutMode === 'provisioned-root' &&
-      runtime.recipe.destroy &&
-      !runtime.cleanupDisabled &&
-      !runtime.recipe.destroyDisabled
-  )
+  const owner = matches.find(isShortcutRootCleanupOwner)
   if (owner && matches.length !== 1) {
     throw new Error(
       'Multiple environment recipes own this host. Resolve ownership before deleting.'
     )
+  }
+  if (owner && (!matchesHost(owner) || owner.workspaceId !== rootWorkspaceId)) {
+    throw new Error('Delete the VM from its owning workspace after refreshing the workspace list.')
   }
   return owner
 }
@@ -95,23 +93,30 @@ async function destroyRecipeVm(
   confirmedVmRuntimeId?: string
 ): Promise<boolean> {
   const rootWorkspaceId = targets?.rootWorkspaceId
-  if (rootWorkspaceId || confirmedVmRuntimeId) {
+  const serverTarget =
+    targets?.knownServerTarget ??
+    // Why: the renderer's catalog may predate the server the VM's first connect deployed.
+    (ownerHostId.startsWith('runtime:')
+      ? getRecipeVmSshTargetForHost(await window.api.runtimeEnvironments.list(), ownerHostId)
+      : null)
+  const targetId = serverTarget ?? targets?.directTarget
+  if (targets || confirmedVmRuntimeId) {
     const target = ipcOrRuntimeTargetForHostId(ownerHostId)
     const pairing = target?.kind === 'environment' ? captureRuntimeTargetPairing(target) : null
-    const owner = rootWorkspaceId
-      ? await findDestructibleProjectVm(ownerHostId, rootWorkspaceId)
-      : undefined
+    const owner = await findDestructibleProjectVm(
+      ownerHostId,
+      rootWorkspaceId,
+      targetId ?? undefined
+    )
     if (owner && rootWorkspaceId) {
       if (confirmedVmRuntimeId !== owner.id) {
         throw new Error('Confirm VM deletion from the workspace before removing its project.')
       }
-      if (workspaceIds.some((workspaceId) => workspaceId !== rootWorkspaceId)) {
-        throw new Error('This VM still has other workspaces. Remove them before deleting the VM.')
-      }
       pairing?.assertCurrent()
       const cleaned = await window.api.ephemeralVm.cleanup({
         runtimeId: owner.id,
-        owner: { workspaceId: rootWorkspaceId, pairingRevision: pairing?.revision ?? null }
+        owner: { workspaceId: rootWorkspaceId, pairingRevision: pairing?.revision ?? null },
+        deletion: { workspaceId: rootWorkspaceId, shortcutRoot: true }
       })
       if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
         throw new RecipeWorkspaceRemovalError(
@@ -127,13 +132,6 @@ async function destroyRecipeVm(
       throw new Error('VM ownership changed. Reopen the deletion dialog and try again.')
     }
   }
-  const serverTarget =
-    targets?.knownServerTarget ??
-    // Why: the renderer's catalog may predate the server the VM's first connect deployed.
-    (ownerHostId.startsWith('runtime:')
-      ? getRecipeVmSshTargetForHost(await window.api.runtimeEnvironments.list(), ownerHostId)
-      : null)
-  const targetId = serverTarget ?? targets?.directTarget
   if (!targetId) {
     return false
   }

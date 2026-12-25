@@ -177,6 +177,7 @@ export async function handleEphemeralVmProvision(
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
+      fromVmShortcut: args.fromVmShortcut,
       extraEnv: projectCtx.env,
       projectId: args.projectId,
       workspaceId: args.workspaceId,

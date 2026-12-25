@@ -9376,6 +9376,7 @@
           "vmWorkUnverified": "Orca couldn’t verify that all VM work is backed up. Deleting it can permanently lose local files and commits.",
           "checkingVm": "Checking VM…",
           "deleteVmAnyway": "Delete VM anyway",
+          "wakeBeforeDelete": "This VM is asleep. Open its workspace to wake it, then retry deletion.",
           "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
           "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",

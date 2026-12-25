@@ -123,6 +123,7 @@ export async function persistProvisionedEphemeralVmRuntime(
   try {
     return upsertEphemeralVmRuntime(args.userDataPath, {
       ...baseRuntimeRecord(args, writeAhead),
+      ...(args.fromVmShortcut ? { fromVmShortcut: true } : {}),
       status: 'running',
       connectionMode: connection.type,
       updatedAt: args.now ?? Date.now(),

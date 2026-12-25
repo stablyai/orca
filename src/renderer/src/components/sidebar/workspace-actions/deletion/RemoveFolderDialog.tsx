@@ -84,6 +84,14 @@ async function confirmProjectRemoval({
       if (!isCurrent) {
         return
       }
+      if (owner?.status === 'suspended') {
+        throw new Error(
+          t(
+            'auto.components.sidebar.RemoveFolderDialog.wakeBeforeDelete',
+            'This VM is asleep. Open its workspace to wake it, then retry deletion.'
+          )
+        )
+      }
       if (owner) {
         const context = resolveDeleteTargetGitContext(root, useAppStore.getState().repos)
         const status = context

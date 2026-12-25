@@ -52,3 +52,16 @@ export function isProvisionedRootRuntime(runtime: EphemeralVmRuntimeRecord): boo
     getEphemeralVmRecipeResultCheckoutMode(runtime.recipeResult) === 'provisioned-root'
   )
 }
+
+export function isShortcutRootCleanupOwner(runtime: EphemeralVmRuntimeRecord): boolean {
+  return Boolean(
+    runtime.fromVmShortcut &&
+    runtime.workspaceId &&
+    runtime.recipe?.checkoutMode === 'provisioned-root' &&
+    runtime.recipe.destroy &&
+    !runtime.recipe.destroyDisabled &&
+    !runtime.cleanupDisabled &&
+    runtime.cleanupStatus !== 'disabled' &&
+    isProvisionedRootRuntime(runtime)
+  )
+}

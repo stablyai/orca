@@ -27,6 +27,7 @@ import {
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 export type ProvisionEphemeralVmRuntimeArgs = {
+  fromVmShortcut?: boolean
   userDataPath: string
   repoPath: string
   recipe: OrcaVmRecipe

@@ -71,21 +71,31 @@ function seedVm(
   checkout: 'worktree' | 'provisioned-root' = 'worktree',
   server: Pick<EphemeralVmRuntimeRecord, 'runtimeEnvironmentId' | 'sshTargetId'> = {
     runtimeEnvironmentId: 'env'
-  }
+  },
+  options: Pick<EphemeralVmRuntimeRecord, 'fromVmShortcut'> & {
+    status?: EphemeralVmRuntimeRecord['status']
+  } = {}
 ): void {
   const connection = {
     type: 'ssh' as const,
-    projectRoot: '/workspace',
+    projectRoot: checkout === 'provisioned-root' ? '/workspace/a' : '/workspace',
     target: { label: 'VM', host: 'vm.example.invalid', port: 22, username: 'dev' }
   }
   upsertEphemeralVmRuntime(environment.userDataPath, {
     id: 'vm',
     repoId: 'project',
     recipeId: 'dev',
-    recipe: { id: 'dev', name: 'Dev', create: 'create', destroy: 'echo destroyed > destroyed.txt' },
+    recipe: {
+      id: 'dev',
+      name: 'Dev',
+      create: 'create',
+      destroy: 'echo destroyed > destroyed.txt',
+      ...(checkout === 'provisioned-root' ? { checkoutMode: checkout } : {})
+    },
     workspaceId: A,
     ...server,
     status: 'running',
+    ...options,
     cleanupStatus: 'not_started',
     createdAt: 1,
     updatedAt: 1,
@@ -188,4 +198,82 @@ it.each([
   seedVm(checkout)
   expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
   expect(environment.list).not.toHaveBeenCalled()
+})
+
+const shortcutRoot = { workspaceId: A, shortcutRoot: true } satisfies EphemeralVmWorkspaceDeletion
+const pairedOwner = { workspaceId: A, pairingRevision: 1 }
+
+function shortcutInventory(
+  worktrees: { id: string; isMainWorktree?: boolean }[],
+  authoritative = true,
+  sourceRepoIds = ['repo']
+): void {
+  for (const result of [
+    { projects: [{ sourceRepoIds }] },
+    { repoId: 'repo', authoritative, source: 'git', worktrees }
+  ]) {
+    environment.list.mockResolvedValueOnce({
+      id: '1',
+      ok: true,
+      result,
+      _meta: { runtimeId: 'env' }
+    })
+  }
+}
+
+it('keeps a shortcut VM with a second checkout missing from the desktop and permits a fresh retry', async () => {
+  seedVm('provisioned-root', undefined, { fromVmShortcut: true })
+  const primary = { id: A, isMainWorktree: true }
+  shortcutInventory([primary, { id: B }])
+  await expect(cleanup(shortcutRoot, pairedOwner)).rejects.toThrow('checkout inventory changed')
+  expect(existsSync(join(root, 'destroyed.txt'))).toBe(false)
+
+  shortcutInventory([primary])
+  expect(await cleanup(shortcutRoot, pairedOwner)).toEqual({ destroyed: true, owner: A })
+})
+
+it.each([
+  {
+    name: 'a non-authoritative checkout scan',
+    options: { fromVmShortcut: true } as const,
+    inventory: () => shortcutInventory([{ id: A, isMainWorktree: true }], false),
+    error: 'couldn’t verify the VM’s workspaces'
+  },
+  {
+    name: 'an unavailable guest',
+    options: { fromVmShortcut: true } as const,
+    inventory: () => environment.list.mockRejectedValueOnce(new Error('unreachable')),
+    error: 'couldn’t verify the VM’s workspaces'
+  },
+  {
+    name: 'another registered repository',
+    options: { fromVmShortcut: true } as const,
+    inventory: () => shortcutInventory([{ id: A, isMainWorktree: true }], true, ['repo', 'other']),
+    error: 'project inventory changed'
+  },
+  {
+    name: 'an asleep VM',
+    options: { fromVmShortcut: true, status: 'suspended' } as const,
+    inventory: () => {},
+    error: 'Open its workspace to wake it'
+  },
+  {
+    name: 'a legacy root with a destroy recipe',
+    options: {},
+    inventory: () => {},
+    error: 'couldn’t verify ownership'
+  }
+])('does not destroy a shortcut root with $name', async ({ options, inventory, error }) => {
+  seedVm('provisioned-root', undefined, options)
+  inventory()
+  await expect(cleanup(shortcutRoot, pairedOwner)).rejects.toThrow(error)
+  expect(existsSync(join(root, 'destroyed.txt'))).toBe(false)
+})
+
+it('keeps a shortcut VM when another recipe claims the same guest', async () => {
+  seedVm('provisioned-root', undefined, { fromVmShortcut: true })
+  const [owner] = listEphemeralVmRuntimes(environment.userDataPath)
+  upsertEphemeralVmRuntime(environment.userDataPath, { ...owner, id: 'other-owner' })
+  await expect(cleanup(shortcutRoot, pairedOwner)).rejects.toThrow('couldn’t verify ownership')
+  expect(existsSync(join(root, 'destroyed.txt'))).toBe(false)
 })

@@ -61,6 +61,7 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     projectId: z.string().min(1).optional(),
     workspaceId: z.string().min(1).optional(),
     workspaceName: z.string().min(1).optional(),
+    fromVmShortcut: z.literal(true).optional(),
     connectionMode: EphemeralVmRuntimeConnectionModeSchema.optional(),
     runtimeEnvironmentId: z.string().min(1).optional(),
     sshTargetId: z.string().min(1).optional(),
@@ -94,6 +95,7 @@ export type EphemeralVmCleanupOwner = {
 /** Present when a cleanup follows a workspace deletion: the VM stays unless proven empty. */
 export type EphemeralVmWorkspaceDeletion = {
   workspaceId: string
+  shortcutRoot?: true
   /** Another workspace the desktop shows on the VM, for when the VM's own list cannot be read. */
   lastSeenWorkspaceId?: string
 }
