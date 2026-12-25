@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   SIDEBAR_DOCKED_WIDTH,
-  SIDEBAR_PEEK,
+  undockedSidebarWidth,
   type MobileSessionSidebar
 } from './use-mobile-session-sidebar'
 
@@ -32,8 +32,9 @@ const webLayer = (willChange: string): WebLayerStyle =>
   Platform.OS === 'web' ? { willChange } : {}
 
 /**
- * The session as a card over the sidebar: opening slides it left and shrinks it until only its
- * left 80 pt shows; the sidebar lies still beneath. Wide screens dock the sidebar as a column.
+ * The session as a card over the sidebar: opening slides it left and shrinks it to uncover the
+ * sidebar while keeping at least 80 pt of the card visible; the sidebar lies still beneath. Wide
+ * screens dock the sidebar as a column.
  */
 export function MobileSessionSidebarStage({
   sidebar,
@@ -49,7 +50,7 @@ export function MobileSessionSidebarStage({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { progress, width, reducedMotion: reduced, docked, shown, open } = sidebar
+  const { progress, width, peekWidth, reducedMotion: reduced, docked, shown, open } = sidebar
   const moves = !docked && !reduced
   const cardStyle = useAnimatedStyle(() => {
     if (!moves || !shown) {
@@ -61,7 +62,7 @@ export function MobileSessionSidebarStage({
     }
     const w = width.value
     const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
+    const right = w - undockedSidebarWidth(w) * p
     return {
       transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
     }
@@ -70,7 +71,7 @@ export function MobileSessionSidebarStage({
     const p = progress.value
     const w = width.value
     const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
+    const right = w - undockedSidebarWidth(w) * p
     return {
       opacity: Math.min(p, 1),
       transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
@@ -102,7 +103,7 @@ export function MobileSessionSidebarStage({
     <Animated.View
       key="panel"
       style={[
-        docked ? styles.docked : [styles.panel, reduced && styles.panelOver],
+        docked ? styles.docked : [styles.panel, { left: peekWidth }, reduced && styles.panelOver],
         !docked && panelStyle
       ]}
       accessibilityViewIsModal={!docked}
@@ -135,7 +136,11 @@ export function MobileSessionSidebarStage({
       </Animated.View>
       {reduced && shown && !docked ? (
         <>
-          <Animated.View key="scrim" pointerEvents="none" style={[styles.scrim, scrimStyle]} />
+          <Animated.View
+            key="scrim"
+            pointerEvents="none"
+            style={[styles.scrim, { width: peekWidth }, scrimStyle]}
+          />
           {panelLayer}
         </>
       ) : null}
@@ -143,7 +148,7 @@ export function MobileSessionSidebarStage({
         // The strip of card still showing: a tap or a drag brings the session back.
         <GestureDetector gesture={sidebar.cardDrag} touchAction="pan-y">
           <Pressable
-            style={styles.cover}
+            style={[styles.cover, { width: peekWidth }]}
             accessibilityRole="button"
             accessibilityLabel={t('session.sidebar.backTo', 'Back to {{title}}', {
               title: cardLabel
@@ -169,7 +174,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
     stageDocked: { flexDirection: 'row-reverse' },
     card: { flex: 1, backgroundColor: colors.bgBase },
     cardContent: { flex: 1 },
-    cover: { position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_PEEK },
+    cover: { position: 'absolute', top: 0, bottom: 0, left: 0 },
     cardAside: {
       overflow: 'hidden',
       borderRadius: CARD_RADIUS,
@@ -180,7 +185,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       top: 0,
       right: 0,
       bottom: 0,
-      left: SIDEBAR_PEEK,
       ...webLayer('transform')
     },
     panelOver: { backgroundColor: ground, ...webLayer('opacity') },
@@ -222,7 +226,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       top: 0,
       bottom: 0,
       left: 0,
-      width: SIDEBAR_PEEK,
       backgroundColor: '#000000'
     }
   }
