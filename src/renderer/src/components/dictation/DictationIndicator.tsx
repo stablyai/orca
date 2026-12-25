@@ -14,6 +14,7 @@ import { CLOUD_DICTATION_MAX_SECONDS } from '../../../../shared/rpc-contract/spe
 import { dispatchDictationControl } from './dictation-control-events'
 import { DictationGrapes } from './DictationGrapes'
 import { useDictationMeter } from './dictation-meter-store'
+import { useIsInlineDictationHosted } from './dictation-inline-store'
 import type { DictationPillAnchor } from './dictation-pill-anchor'
 import { DictationPillCloseButton, DictationPillFailure } from './DictationPillFailure'
 import { DictationPillShell } from './DictationPillShell'
@@ -26,13 +27,16 @@ import type { DictationCleanupNotice } from './use-dictation-cleanup'
 import { DictationCleanupNoticePill } from './DictationCleanupNoticePill'
 
 // The finish button turns into a spinner only when finishing is slow enough to notice.
-const FINISH_SPINNER_DELAY_MS = 200
+export const DICTATION_FINISH_SPINNER_DELAY_MS = 200
 // The timer warns a minute before cloud dictation stops.
-const CLOUD_LIMIT_WARNING_SECONDS = CLOUD_DICTATION_MAX_SECONDS - 60
+export const DICTATION_CLOUD_LIMIT_WARNING_SECONDS = CLOUD_DICTATION_MAX_SECONDS - 60
 
 type DictationIndicatorProps = {
   /** The mic is recording (and buffering) while the speech engine is still starting. */
   captureLive: boolean
+  /** Shared performance.now() timestamps so inline/floating handoffs keep one frozen clock. */
+  recordingStartedAt?: number | null
+  recordingStoppedAt?: number | null
   anchor: DictationPillAnchor | null
   /** Set while the error pill shows a failed recording that can be retried. */
   failure: DictationFailureKind | null
@@ -58,8 +62,9 @@ export function DictationIndicator({
   ...props
 }: DictationIndicatorProps & DictationSetupProps) {
   const dictationState = useAppStoreKey('dictationState')
+  const inlineHosted = useIsInlineDictationHosted()
   if (isDictationPillShown(dictationState)) {
-    return <DictationPill {...props} />
+    return inlineHosted ? null : <DictationPill {...props} />
   }
   if (setup) {
     return <DictationSetupPill target={setup} anchor={props.anchor} onClose={onSetupClose} />
@@ -92,11 +97,24 @@ export function DictationPillElapsed({
   )
 }
 
-/** Seconds since `running` first turned on; holds still once it turns off. */
-function useElapsedSeconds(running: boolean): number {
+function elapsedFromClock(startedAt: number, stoppedAt?: number | null): number {
+  return Math.max(0, Math.floor(((stoppedAt ?? performance.now()) - startedAt) / 1000))
+}
+
+/** Seconds since `running` first turned on (or `sharedStartedAt`); freezes at `sharedStoppedAt` across handoffs. */
+export function useDictationElapsedSeconds(
+  running: boolean,
+  sharedStartedAt?: number | null,
+  sharedStoppedAt?: number | null
+): number {
   const startedAtRef = useRef<number | null>(null)
-  const [seconds, setSeconds] = useState(0)
+  const [seconds, setSeconds] = useState(() =>
+    sharedStartedAt != null ? elapsedFromClock(sharedStartedAt, sharedStoppedAt) : 0
+  )
   useEffect(() => {
+    if (sharedStartedAt != null) {
+      startedAtRef.current = sharedStartedAt
+    }
     if (!running) {
       return
     }
@@ -106,15 +124,18 @@ function useElapsedSeconds(running: boolean): number {
     const startedAt = startedAtRef.current
     // Measured from the start, so ticks skipped while the window is hidden don't drift it.
     return installWindowVisibilityInterval({
-      run: () => setSeconds(Math.floor((performance.now() - startedAt) / 1000)),
+      run: () => setSeconds(elapsedFromClock(startedAt)),
       intervalMs: 250
     })
-  }, [running])
+  }, [running, sharedStartedAt])
+  if (!running && sharedStartedAt != null && sharedStoppedAt != null) {
+    return elapsedFromClock(sharedStartedAt, sharedStoppedAt)
+  }
   return seconds
 }
 
 // The paired web client has no catalog; its host caps itself.
-function useIsCloudModel(): boolean {
+export function useDictationIsCloudModel(): boolean {
   const modelId = useAppStoreKey('settings', (settings) => settings?.voice?.sttModel)
   const [cloud, setCloud] = useState(false)
   useEffect(() => {
@@ -131,7 +152,7 @@ function useIsCloudModel(): boolean {
   return cloud
 }
 
-function useDelayedFlag(on: boolean, delayMs: number): boolean {
+export function useDictationDelayedFlag(on: boolean, delayMs: number): boolean {
   const [delayed, setDelayed] = useState(false)
   useEffect(() => {
     if (!on) {
@@ -246,7 +267,15 @@ export function DictationPillFinishButton({
   )
 }
 
-function DictationPill({ captureLive, anchor, failure, queued, cleanup }: DictationIndicatorProps) {
+function DictationPill({
+  captureLive,
+  recordingStartedAt,
+  recordingStoppedAt,
+  anchor,
+  failure,
+  queued,
+  cleanup
+}: DictationIndicatorProps) {
   const t = useTranslate()
   const dictationState = useAppStoreKey('dictationState')
   const liveText = useAppStoreKey('liveText')
@@ -254,14 +283,14 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
     'settings',
     (settings) => settings?.voice?.dictationMode === 'hold'
   )
-  const cloudModel = useIsCloudModel()
+  const cloudModel = useDictationIsCloudModel()
 
   const finishing = dictationState === 'stopping'
   const recording = dictationState === 'listening' || (dictationState === 'starting' && captureLive)
   // Counts recorded time, so it waits for the mic to open.
-  const seconds = useElapsedSeconds(recording)
-  const showSpinner = useDelayedFlag(finishing, FINISH_SPINNER_DELAY_MS)
-  const nearCloudLimit = cloudModel && seconds >= CLOUD_LIMIT_WARNING_SECONDS
+  const seconds = useDictationElapsedSeconds(recording, recordingStartedAt, recordingStoppedAt)
+  const showSpinner = useDictationDelayedFlag(finishing, DICTATION_FINISH_SPINNER_DELAY_MS)
+  const nearCloudLimit = cloudModel && seconds >= DICTATION_CLOUD_LIMIT_WARNING_SECONDS
   const failedKind = dictationState === 'error' ? failure : null
   const { committed, speechPending } = liveText
   const tentative = liveText.tentative.trim()

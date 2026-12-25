@@ -46,6 +46,8 @@ export type NativeChatComposerFieldProps = {
   attachmentEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
   sendButtonDisabled: boolean
+  /** Nothing may be sent yet: an upload, paste save, or host hold blocks sending from dictation too. */
+  sendHeld?: boolean
   /** Why the send button is disabled, when the user can do something about it. */
   sendBlockedReason?: string | null
   /** Send was taken and is still going out: the button shows it working. */
@@ -59,6 +61,8 @@ export type NativeChatComposerFieldProps = {
   isStopping?: boolean
   /** After Stop, describe whether the host queues the next message as a card or holds the send. */
   afterStop?: NativeChatAfterStopSend
+  /** Question/approval card currently hides this composer, so it must not claim inline dictation. */
+  inputOwnedByCard?: boolean
   attachDisabled: boolean
   dictationDisabled: boolean
   isDictating: boolean
@@ -78,8 +82,8 @@ export type NativeChatComposerFieldProps = {
   onRemoveImageAttachment: (id: string) => void
   onAttach: () => void
   onDictationToggle: () => void
-  onDictationHoldStart: () => void
-  onDictationHoldEnd: () => void
+  onDictationHoldStart: (pointerId?: number) => void
+  onDictationHoldEnd: (pointerId?: number) => void
   onSend: () => void
   /** Held Cmd/Ctrl: Send shows, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null

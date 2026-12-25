@@ -55,8 +55,8 @@ export type NativeChatComposerActionsProps = {
   isDictationHoldMode: boolean
   onAttach: () => void
   onDictationToggle: () => void
-  onDictationHoldStart: () => void
-  onDictationHoldEnd: () => void
+  onDictationHoldStart: (pointerId?: number) => void
+  onDictationHoldEnd: (pointerId?: number) => void
   onSend: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null

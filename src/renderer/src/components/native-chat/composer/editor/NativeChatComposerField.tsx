@@ -5,7 +5,8 @@ import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
-import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
+import { NativeChatComposerActionRow } from '../controls/NativeChatComposerDictationBar'
+import { useNativeChatInlineDictation } from '../controls/use-native-chat-inline-dictation'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
@@ -29,70 +30,55 @@ function noop(): void {}
 
 export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 
-export function NativeChatComposerField({
-  editSession,
-  draftScopeKey,
-  positionTarget,
-  textareaRef,
-  draft,
-  disabled,
-  hasPty,
-  canSend,
-  placeholderHint,
-  idleHint,
-  promptSuggestion,
-  autocomplete,
-  mentionFiles,
-  activeSuggestion,
-  notices,
-  imageAttachments,
-  numberImages = false,
-  attachmentEnvironmentId,
-  terminalHost,
-  sendButtonDisabled,
-  sendBlockedReason,
-  sendPending = false,
-  isWorking,
-  hasDraft = false,
-  alternateSend,
-  isStopping = false,
-  afterStop,
-  attachDisabled,
-  dictationDisabled,
-  isDictating,
-  isDictationHoldMode,
-  imeEnterGesture,
-  onDraftChange,
-  onTextareaSelect,
-  onKeyDown,
-  onImeSettled,
-  onPaste,
-  pickerListboxId,
-  onChoosePickerItem,
-  onRetrySkills,
-  onChooseMentionFile,
-  onHoverMentionOption,
-  onRemoveImageAttachment,
-  onAttach,
-  onDictationToggle,
-  onDictationHoldStart,
-  onDictationHoldEnd,
-  onSend,
-  steerPreview = null,
-  steerInterrupts,
-  onSteerPreview,
-  onStop,
-  sessionOptionsSurface,
-  sessionOptionsSnapshot,
-  contextUsage,
-  sessionOptionsPickerRequest,
-  harnessSwitch,
-  goalMode,
-  agent,
-  launchPrompt,
-  workspaceFooter,
-  sideChat
-}: NativeChatComposerFieldProps): React.JSX.Element {
+export function NativeChatComposerField(props: NativeChatComposerFieldProps): React.JSX.Element {
+  const {
+    editSession,
+    draftScopeKey,
+    positionTarget,
+    textareaRef,
+    draft,
+    disabled,
+    hasPty,
+    canSend,
+    placeholderHint,
+    idleHint,
+    promptSuggestion,
+    autocomplete,
+    mentionFiles,
+    activeSuggestion,
+    notices,
+    imageAttachments,
+    numberImages = false,
+    attachmentEnvironmentId,
+    terminalHost,
+    sendButtonDisabled,
+    sendHeld = false,
+    afterStop,
+    imeEnterGesture,
+    onDraftChange,
+    onTextareaSelect,
+    onKeyDown,
+    onImeSettled,
+    onPaste,
+    pickerListboxId,
+    onChoosePickerItem,
+    onRetrySkills,
+    onChooseMentionFile,
+    onHoverMentionOption,
+    onRemoveImageAttachment,
+    onAttach,
+    onDictationToggle,
+    onDictationHoldStart,
+    onDictationHoldEnd,
+    onSend,
+    onSteerPreview,
+    onStop,
+    goalMode,
+    agent,
+    launchPrompt,
+    workspaceFooter,
+    sideChat
+  } = props
   const t = useTranslate()
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
   const saveReasonId = useId()
@@ -226,6 +212,14 @@ export function NativeChatComposerField({
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
+  const inlineDictation = useNativeChatInlineDictation(
+    docked,
+    props.inputOwnedByCard === true,
+    draftScopeKey,
+    card,
+    textareaRef
+  )
+  const showInlineDictation = inlineDictation !== null
 
   return (
     <div
@@ -265,6 +259,7 @@ export function NativeChatComposerField({
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
+            data-native-chat-dictation-inline={showInlineDictation ? '' : undefined}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
               'group/composer p-1.5',
@@ -302,7 +297,13 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            <div
+              className={cn(
+                'group/suggestion relative',
+                launch && 'min-w-0 flex-1',
+                showInlineDictation && 'hidden'
+              )}
+            >
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -381,42 +382,46 @@ export function NativeChatComposerField({
                 />
               ) : null}
             </div>
-            <div className={launch ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
-              <NativeChatComposerActions
-                editSession={editSession}
-                attachDisabled={attachDisabled}
-                dictationDisabled={dictationDisabled}
-                sendDisabled={sendButtonDisabled}
-                saveReasonId={saveReasonId}
-                sendBlockedReason={sendBlockedReason}
-                sendPending={sendPending}
-                draftNotSaved={draftNotSaved}
-                isWorking={isWorking}
-                hasDraft={hasDraft}
-                alternateSend={alternateSend}
-                isStopping={isStopping}
-                isDictating={isDictating}
-                isDictationHoldMode={isDictationHoldMode}
-                onAttach={attach}
-                onDictationToggle={dictationToggle}
-                onDictationHoldStart={dictationHoldStart}
-                onDictationHoldEnd={dictationHoldEnd}
-                onSend={send}
-                steerPreview={steerPreview}
-                steerInterrupts={steerInterrupts}
-                onSteerPreview={runSteerPreview}
-                onStop={onStop ? stop : undefined}
-                sessionOptionsSurface={sessionOptionsSurface}
-                sessionOptionsSnapshot={sessionOptionsSnapshot}
-                contextUsage={contextUsage}
-                sessionOptionsPickerRequest={sessionOptionsPickerRequest}
-                harnessSwitch={harnessSwitch}
-                focusComposer={focusComposer}
-                onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
-                launchPrompt={launch}
-                {...(agent ? { agent } : {})}
-              />
-            </div>
+            <NativeChatComposerActionRow
+              inlineDictation={inlineDictation}
+              disabled={disabled}
+              sendHeld={sendHeld}
+              launch={launch}
+              actions={{
+                editSession,
+                attachDisabled: props.attachDisabled,
+                dictationDisabled: props.dictationDisabled,
+                sendDisabled: sendButtonDisabled,
+                saveReasonId,
+                sendBlockedReason: props.sendBlockedReason,
+                sendPending: props.sendPending ?? false,
+                draftNotSaved,
+                isWorking: props.isWorking,
+                hasDraft: props.hasDraft ?? false,
+                alternateSend: props.alternateSend,
+                isStopping: props.isStopping ?? false,
+                isDictating: props.isDictating,
+                isDictationHoldMode: props.isDictationHoldMode,
+                onAttach: attach,
+                onDictationToggle: dictationToggle,
+                onDictationHoldStart: dictationHoldStart,
+                onDictationHoldEnd: dictationHoldEnd,
+                onSend: send,
+                steerPreview: props.steerPreview ?? null,
+                steerInterrupts: props.steerInterrupts,
+                onSteerPreview: runSteerPreview,
+                onStop: onStop ? stop : undefined,
+                sessionOptionsSurface: props.sessionOptionsSurface,
+                sessionOptionsSnapshot: props.sessionOptionsSnapshot,
+                contextUsage: props.contextUsage,
+                sessionOptionsPickerRequest: props.sessionOptionsPickerRequest,
+                harnessSwitch: props.harnessSwitch,
+                focusComposer,
+                onExitGoalMode: goalMode?.active ? exitGoalMode : undefined,
+                launchPrompt: launch,
+                ...(agent ? { agent } : {})
+              }}
+            />
           </div>
           {workspaceFooter}
         </div>

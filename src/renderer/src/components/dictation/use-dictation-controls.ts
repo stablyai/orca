@@ -2,7 +2,11 @@ import { useEffect, useEffectEvent } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isPlainEscapeKeyEvent } from '../terminal-pane/input/keyboard/agent-interrupt-key-event'
-import { DICTATION_CONTROL_EVENT, type DictationControlAction } from './dictation-control-events'
+import {
+  DICTATION_CONTROL_EVENT,
+  getDictationControlHoldId,
+  type DictationControlAction
+} from './dictation-control-events'
 import type { DictationState } from '../../../../shared/speech/speech-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
@@ -12,7 +16,12 @@ function isPlainEnterKeyEvent(event: KeyboardEvent): boolean {
   )
 }
 
-type DictationControlHandlers = Record<DictationControlAction, () => void> & {
+type DictationControlHandlers = Omit<
+  Record<DictationControlAction, () => void>,
+  'start' | 'stop'
+> & {
+  start: (holdId?: number) => void
+  stop: (holdId?: number) => void
   escCancels: () => boolean
   /** True when dictation owns this plain Enter. */
   handleEnter: (event: KeyboardEvent) => boolean
@@ -24,7 +33,15 @@ export function useDictationControls(
   phase: DictationState,
   handlers: DictationControlHandlers
 ): void {
-  const run = useEffectEvent((action: DictationControlAction) => handlers[action]())
+  const run = useEffectEvent((action: DictationControlAction, holdId?: number) => {
+    if (action === 'start') {
+      handlers.start(holdId)
+    } else if (action === 'stop') {
+      handlers.stop(holdId)
+    } else {
+      handlers[action]()
+    }
+  })
   const escCancels = useEffectEvent(() => handlers.escCancels())
   const handleEnter = useEffectEvent((event: KeyboardEvent) => handlers.handleEnter(event))
   // A failed recording stays retryable even after voice is turned off in Settings.
@@ -44,7 +61,7 @@ export function useDictationControls(
       return
     }
     const handleControl = (event: Event): void =>
-      run((event as CustomEvent<DictationControlAction>).detail)
+      run((event as CustomEvent<DictationControlAction>).detail, getDictationControlHoldId(event))
     document.addEventListener(DICTATION_CONTROL_EVENT, handleControl)
     return () => document.removeEventListener(DICTATION_CONTROL_EVENT, handleControl)
   }, [enabled])
