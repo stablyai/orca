@@ -39,7 +39,9 @@ export class PostProofCloseLog {
 
   record(close: PostProofClose): void {
     this.observer.recordPostProofClose?.(close.reason)
-    if (!this.window.admit(`${close.reason}:${close.cause ?? ''}`, close)) { return }
+    if (!this.window.admit(`${close.reason}:${close.cause ?? ''}`, close)) {
+      return
+    }
     this.warn(formatLine(close, 0))
   }
 }
@@ -48,7 +50,9 @@ export function postProofCloseCause(
   error: unknown,
   isTransient: (error: unknown) => boolean
 ): PostProofCloseCause {
-  if (error instanceof Error && error.message === 'wrong_assignment') { return 'wrong_assignment' }
+  if (error instanceof Error && error.message === 'wrong_assignment') {
+    return 'wrong_assignment'
+  }
   return isTransient(error) ? 'database_transient' : 'error'
 }
 

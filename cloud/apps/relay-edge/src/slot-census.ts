@@ -12,7 +12,11 @@ import type { CredentialReservation } from './edge-backend'
 import type { GuardAttachment } from './splice-state'
 
 // Ages, not times: the splice and host objects run on different machines. null = unknown.
-export type SlotDetail = { ageMs: number | null; phoneSilentMs: number | null; hostSilentMs: number | null }
+export type SlotDetail = {
+  ageMs: number | null
+  phoneSilentMs: number | null
+  hostSilentMs: number | null
+}
 
 // Kept on the socket's attachment, written with its byte counters, so it costs no write of its own.
 export function noteHeard(guard: GuardAttachment, now: number): void {
@@ -23,14 +27,22 @@ export function noteHeard(guard: GuardAttachment, now: number): void {
 // A version without these fields keeps heardAt but counts on, so a heardFrames that lags sentFrames
 // means the socket spoke after heardAt: unknown, never silent.
 export function silentMs(guard: GuardAttachment | null | undefined, now: number): number | null {
-  if (!guard) { return null }
-  if (guard.heardAt !== undefined && guard.heardFrames === guard.sentFrames) { return Math.max(0, now - guard.heardAt) }
-  if (guard.openedAt !== undefined && !guard.sentFrames) { return Math.max(0, now - guard.openedAt) }
+  if (!guard) {
+    return null
+  }
+  if (guard.heardAt !== undefined && guard.heardFrames === guard.sentFrames) {
+    return Math.max(0, now - guard.heardAt)
+  }
+  if (guard.openedAt !== undefined && !guard.sentFrames) {
+    return Math.max(0, now - guard.openedAt)
+  }
   return null
 }
 
 export function bothSilent(slot: SlotDetail | undefined, thresholdMs: number): boolean {
-  if (!slot || slot.phoneSilentMs === null || slot.hostSilentMs === null) { return false }
+  if (!slot || slot.phoneSilentMs === null || slot.hostSilentMs === null) {
+    return false
+  }
   return Math.min(slot.phoneSilentMs, slot.hostSilentMs) >= thresholdMs
 }
 
@@ -45,9 +57,16 @@ export function reclaimable(
   slots: Map<string, SlotDetail>,
   thresholdMs: number
 ): string[] {
-  if (dialer.credentialKind !== 'resume') { return [] }
+  if (dialer.credentialKind !== 'resume') {
+    return []
+  }
   return Object.keys(conns)
-    .filter((id) => conns[id].phase === 'active' && sameDevice(conns[id].reservation, dialer) && bothSilent(slots.get(id), thresholdMs))
+    .filter(
+      (id) =>
+        conns[id].phase === 'active' &&
+        sameDevice(conns[id].reservation, dialer) &&
+        bothSilent(slots.get(id), thresholdMs)
+    )
     .sort((a, b) => slots.get(b)!.phoneSilentMs! - slots.get(a)!.phoneSilentMs!)
 }
 
@@ -62,7 +81,8 @@ export function slotCensus(
 ): { devices: number; extra: number[] } {
   const ids = Object.keys(conns)
   const mine = ids.filter((id) => sameDevice(conns[id].reservation, dialer))
-  const silent = (list: string[]) => list.filter((id) => bothSilent(slots.get(id), thresholdMs)).length
+  const silent = (list: string[]) =>
+    list.filter((id) => bothSilent(slots.get(id), thresholdMs)).length
   const buckets = PHONE_SILENT_BUCKETS_MS.map(() => 0)
   let unknown = 0
   let oldestMs = -1
@@ -70,11 +90,18 @@ export function slotCensus(
     const slot = slots.get(id)
     oldestMs = Math.max(oldestMs, slot?.ageMs ?? -1)
     const phoneSilent = slot?.phoneSilentMs ?? null
-    if (phoneSilent === null) { unknown++ }
-    else { buckets[PHONE_SILENT_BUCKETS_MS.findIndex((limit) => phoneSilent < limit)]++ }
+    if (phoneSilent === null) {
+      unknown++
+    } else {
+      buckets[PHONE_SILENT_BUCKETS_MS.findIndex((limit) => phoneSilent < limit)]++
+    }
   }
   return {
-    devices: new Set(ids.map((id) => JSON.stringify([conns[id].reservation.userId, conns[id].reservation.relayDeviceId]))).size,
+    devices: new Set(
+      ids.map((id) =>
+        JSON.stringify([conns[id].reservation.userId, conns[id].reservation.relayDeviceId])
+      )
+    ).size,
     extra: [
       mine.length,
       oldestMs < 0 ? -1 : Math.round(oldestMs / 1000),
