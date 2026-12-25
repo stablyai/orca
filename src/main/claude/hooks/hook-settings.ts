@@ -12,7 +12,6 @@ import {
   withPreviousManagedAsync
 } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
-import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { isSafeUnicodeWindowsBatchHookPath } from '../../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
@@ -29,6 +28,7 @@ import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
 } from './claude-async-permission-request'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type ClaudeCompatibleHookSettings = {
   configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
@@ -57,8 +57,8 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) needs Claude support; `unguarded` names the exec form earlier builds wrote. */
-export type NativeHookFormOptions = { execForm?: boolean; unguarded?: boolean }
+/** Exec form (`args`) needs Claude support; `guarded` names the cmd.exe form earlier builds wrote. */
+export type NativeHookFormOptions = { execForm?: boolean; guarded?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
@@ -120,6 +120,9 @@ export function getRemoteManagedEventCommand(eventName: string, scriptPath: stri
     : getRemoteManagedCommand(scriptPath)
 }
 
+// Importers can paste the command unquoted into PowerShell; skip direct form for folder chars that split or break it.
+const POWERSHELL_UNSAFE_DIRECT_PATH = /[&;(){},'`\u2018-\u201E]|[\s\u0085][#@]/
+
 export function getManagedLifecycleHook(
   scriptPath: string,
   settings = CLAUDE_HOOK_SETTINGS,
@@ -132,10 +135,11 @@ export function getManagedLifecycleHook(
   if (nativeHookPath && options.execForm) {
     const agent = getWindowsNativeHookAgent(scriptPath)
     // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
-    const guard = options.unguarded ? null : buildWindowsNativeHookGuard(nativeHookPath, agent)
-    const hook = guard ?? unguarded
-    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    const direct = { command: nativeHookPath, args: [agent, scriptPath] }
+    const guard = options.guarded ? buildWindowsNativeHookGuard(nativeHookPath, agent) : null
+    if (guard || options.guarded || !POWERSHELL_UNSAFE_DIRECT_PATH.test(nativeHookPath)) {
+      return { type: 'command', ...(guard ?? direct), timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    }
   }
   // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
   const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
@@ -270,7 +274,7 @@ export function getStatusLineSlotState(
   scriptFileName = getStatusLineScriptFileName()
 ): StatusLineSlotState {
   const current = config.statusLine
-  if (!isPlainObject(current) || typeof current.command !== 'string' || !current.command) {
+  if (!isPlainRecord(current) || typeof current.command !== 'string' || !current.command) {
     return 'empty'
   }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)

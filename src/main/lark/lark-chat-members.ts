@@ -1,4 +1,6 @@
 // Everyone in one Feishu/Lark chat, people and bots, by the open_id this app sees: cached per chat.
+import { BoundedMap } from '../../shared/collections/bounded-map'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   asLarkRecord,
   asLarkString,
@@ -8,6 +10,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 
 const MAX_MEMBER_PAGES = 5
+const MAX_CACHED_CHATS = 100
 const RETRY_AFTER_MS = 60_000
 const NO_RETRY = { maxRateLimitRetries: 0 }
 
@@ -16,8 +19,14 @@ export type LarkChatClient = Pick<LarkRestClient, 'appId' | 'authedGet' | 'listC
 /** Names by open_id: empty for someone Feishu gave no name. */
 export type LarkChatNames = ReadonlyMap<string, string>
 
-type CachedNames = { at: number; failed?: boolean; names: Promise<LarkChatNames> }
-const chatMembers = new Map<string, CachedNames>()
+type CachedNames = {
+  at: number
+  failed?: boolean
+  /** Filled page by page. */
+  soFar: LarkChatNames
+  all: Promise<LarkChatNames>
+}
+const chatMembers = new BoundedMap<string, CachedNames>({ maxEntries: MAX_CACHED_CHATS })
 
 type Page = {
   /** `appId`: a bot, by the app it belongs to. */
@@ -64,18 +73,29 @@ export async function listLarkChatMemberPage(
   }
 }
 
-export function loadLarkChatMembers(
+/** Who is in the chat; after `waitMs`, those read so far, while the rest still loads for next time. */
+export function larkChatMembersWithin(
   client: LarkChatClient,
   chatId: string,
+  waitMs: number,
   maxAgeMs = Infinity
 ): Promise<LarkChatNames> {
+  const { all, soFar } = loadLarkChatMembers(client, chatId, maxAgeMs)
+  return withTimeout(all, waitMs, soFar)
+}
+
+function loadLarkChatMembers(
+  client: LarkChatClient,
+  chatId: string,
+  maxAgeMs: number
+): CachedNames {
   const key = `${client.appId}:${chatId}`
   const existing = chatMembers.get(key)
   if (existing && Date.now() - existing.at < (existing.failed ? RETRY_AFTER_MS : maxAgeMs)) {
-    return existing.names
+    return existing
   }
+  const names = new Map<string, string>()
   const load = async (): Promise<LarkChatNames> => {
-    const names = new Map<string, string>()
     try {
       let page: Page | undefined
       for (let count = 0; count < MAX_MEMBER_PAGES; count += 1) {
@@ -90,9 +110,9 @@ export function loadLarkChatMembers(
     }
     return names
   }
-  const entry: CachedNames = { at: Date.now(), names: Promise.resolve().then(load) }
+  const entry: CachedNames = { at: Date.now(), soFar: names, all: Promise.resolve().then(load) }
   chatMembers.set(key, entry)
-  return entry.names
+  return entry
 }
 
 export function clearLarkChatMembers(appId?: string): void {

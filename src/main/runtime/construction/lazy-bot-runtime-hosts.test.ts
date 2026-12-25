@@ -45,7 +45,7 @@ async function coldRuntime() {
 afterEach(() => {
   vi.useRealTimers()
   vi.doUnmock('../../bots/bot-subsystems')
-  vi.doUnmock('../../bots/bot-structured-host')
+  vi.doUnmock('../../bots/hosts/bot-structured-host')
   vi.resetModules()
 })
 
@@ -113,7 +113,7 @@ it('lists a moved room after its last bot leaves without starting bots for an em
 })
 
 it('discovers a legacy room and allocates just one home across overlapping recovery passes', async () => {
-  vi.doMock('../../bots/bot-structured-host', async (load) => ({
+  vi.doMock('../../bots/hosts/bot-structured-host', async (load) => ({
     ...(await load<Record<string, unknown>>()),
     requireStructuredHost: async () => ({})
   }))

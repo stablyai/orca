@@ -38,7 +38,10 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', async (origi
 }))
 
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { NativeChatPairedServerAskStack } from './NativeChatPairedServerAskStack'
+import {
+  NativeChatPairedServerAskStack,
+  PairedServerAskCardView
+} from './NativeChatPairedServerAskStack'
 import { NativeChatClientAskRequestCard } from '../NativeChatClientAskRequestCard'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 
@@ -174,9 +177,11 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
   })
 
   const render = (node: React.ReactNode): void => act(() => root.render(node))
-  const buttons = (): HTMLButtonElement[] => [...container.querySelectorAll('button')]
+  const buttons = (): HTMLButtonElement[] => [
+    ...container.querySelectorAll<HTMLButtonElement>('button:not([aria-haspopup])')
+  ]
 
-  it('shows Allow once (primary), Always allow, and Not now for a teammate on a shared agent who owns the receiving computer, and clears on answer', async () => {
+  it('shows Allow once, Always allow, and Deny for a teammate on a shared agent who owns the receiving computer, and clears on answer', async () => {
     const sharedBuilder = stampBotHost(
       SHARED_HOST,
       makeBot({
@@ -197,11 +202,10 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
       expect(buttons().map((button) => button.textContent)).toEqual([
         'Allow once',
         'Always allow',
-        'Not now'
+        'Deny'
       ])
     )
-    expect(buttons()[0]?.getAttribute('data-native-chat-prompt-card-focus-target')).toBe('true')
-    expect(container.textContent).toContain('Let agents on dev-linux message bots here?')
+    expect(container.textContent).toContain('Let dev-linux message your bots?')
 
     // Clicking Allow once calls pairedServerAsks.decide on the receiving computer's host (local).
     act(() => buttons()[0]!.click())
@@ -251,10 +255,10 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
       expect(buttons().map((button) => button.textContent)).toEqual([
         'Allow once',
         'Always allow',
-        'Not now'
+        'Deny'
       ])
     )
-    expect(container.textContent).toContain('Let agents on dev-linux message bots here?')
+    expect(container.textContent).toContain('Let dev-linux message your bots?')
   })
 
   it('shows a held ask outside the retained live tail once when opened via historical Find, respecting viewer permissions', async () => {
@@ -277,7 +281,7 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
       expect(buttons().map((button) => button.textContent)).toEqual([
         'Allow once',
         'Always allow',
-        'Not now'
+        'Deny'
       ])
     )
     expect(container.querySelectorAll('[data-native-chat-paired-server-ask]')).toHaveLength(1)
@@ -310,6 +314,87 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     await act(async () => {})
     expect(buttons()).toEqual([])
     expect(container.querySelector('[data-native-chat-paired-server-asks]')).toBeNull()
+  })
+
+  const sentByButton = (card: PairedServerAskCard): Record<string, string> => {
+    const sent: Record<string, string> = {}
+    let pressed = ''
+    render(
+      <PairedServerAskCardView
+        card={card}
+        botName="Design"
+        submitting={undefined}
+        onDecide={(decision) => void (sent[pressed] = decision)}
+      />
+    )
+    for (const button of container.querySelectorAll('button')) {
+      pressed = button.textContent
+      act(() => button.click())
+    }
+    return sent
+  }
+
+  it('sends each answer as the decision its host expects', () => {
+    expect(sentByButton(makeCard('msg-1'))).toEqual({
+      'Allow once': 'once',
+      'Always allow': 'allow',
+      Deny: 'not_now'
+    })
+    expect(sentByButton({ ...makeCard('msg-1'), kind: undefined })).toEqual({
+      'Allow once': 'once',
+      'Always allow dev-linux': 'always',
+      Deny: 'deny'
+    })
+    expect(container.textContent).toContain('dev-linux wants to message Design on this computer')
+  })
+
+  it('ignores a held Enter or Space on the allow buttons but takes a fresh press', () => {
+    const onDecide = vi.fn()
+    render(
+      <PairedServerAskCardView
+        card={makeCard('msg-1')}
+        botName="Design"
+        submitting={undefined}
+        onDecide={onDecide}
+      />
+    )
+    // As a browser does: Enter activates on keydown and Space on keyup, unless prevented.
+    const press = (button: HTMLButtonElement, type: string, key: string, repeat = false): void => {
+      const event = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })
+      act(() => {
+        if (button.dispatchEvent(event) && type === (key === ' ' ? 'keyup' : 'keydown')) {
+          button.click()
+        }
+      })
+    }
+    for (const [index, decision] of ['once', 'allow'].entries()) {
+      const button = buttons()[index]!
+      onDecide.mockClear()
+      press(button, 'keydown', 'Enter', true)
+      press(button, 'keydown', ' ', true)
+      press(button, 'keyup', ' ')
+      expect(onDecide).not.toHaveBeenCalled()
+      press(button, 'keydown', 'Enter')
+      press(button, 'keydown', ' ')
+      press(button, 'keyup', ' ')
+      expect(onDecide.mock.calls).toEqual([[decision], [decision]])
+    }
+  })
+
+  it('opens the info popover on host-owned colors, and Escape returns focus to its button', async () => {
+    sentByButton(makeCard('msg-1'))
+    const info = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!
+    const popover = (): Element | null => document.querySelector('[data-slot="popover-content"]')
+    expect(popover()?.textContent).toContain('dev-linux sent one of your bots a message')
+    expect(popover()?.textContent).not.toContain('Design')
+    expect(popover()?.classList).toContain('plugin-security-chrome')
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
+    })
+    await vi.waitFor(() => expect(popover()).toBeNull())
+    await vi.waitFor(() => expect(document.activeElement).toBe(info))
   })
 })
 
