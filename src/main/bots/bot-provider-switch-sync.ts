@@ -5,15 +5,26 @@ import {
   hasTypedAgentPermission,
   resolveAgentPermission
 } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { isBotAgent, type Bot } from '../../shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/chats/bot-launch'
+import {
+  botModelRelaySlotOfRun,
+  type RelaySlot,
+  type RelaySlotSetup
+} from '../../shared/bots/bot-model-relay'
+import {
+  botHasModelRelayChain,
+  botModelRelayMatchedSlot
+} from '../../shared/bots/bot-model-relay-match'
+import type { ModelRelayOverride } from '../../shared/bots/bot-model-relay-state'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
+import { getBotModelRelayController } from './bot-model-relay-registry'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
@@ -24,6 +35,16 @@ import {
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
   platform?: NodeJS.Platform
+  /** The relay controller's current effective setup; absent keeps the primary always. */
+  relaySetup?: (bot: Bot) => { setup: RelaySlotSetup; activeSlot: RelaySlot } | undefined
+  /** Active composer temporary override for a bot's owner Home Chat, if any. */
+  relayOverride?: (bot: Bot) => ModelRelayOverride | undefined
+  /** Syncs relay activeSlot or temporary override from a composer pick in the owner Home Chat. */
+  observeRelayHomeRun?: (
+    botId: string,
+    sessionId: string,
+    run: { agent: BotAgent; options?: Readonly<Record<string, string>> }
+  ) => Promise<'matched' | 'override' | 'unmanaged'> | void
 }
 
 export function createBotProviderSwitchSync(
@@ -42,6 +63,9 @@ export function createBotProviderSwitchSync(
     deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
+      return
+    }
+    if (source === 'model-relay') {
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
@@ -66,6 +90,20 @@ export function createBotProviderSwitchSync(
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return
     }
+    // When a bot has a relay chain, composer picks sync relay state (or record a temporary
+    // override) and never overwrite Model 1.
+    if (botHasModelRelayChain(bot, deps.relaySetup?.(bot)?.activeSlot)) {
+      await deps.observeRelayHomeRun?.(bot.id, record.sessionId, {
+        agent: record.provider,
+        options: record.options
+      })
+      await deps.bots.setHome(bot.id, 'owner', {
+        sessionId: record.sessionId,
+        agent: record.provider,
+        onlyIfSameHomeRoot: rootOf
+      })
+      return
+    }
     const parsedLaunch = botLaunchFromChoices({ options: record.options })
     const launch =
       parsedLaunch && BotLaunchSchema.safeParse(parsedLaunch).success ? parsedLaunch : null
@@ -80,6 +118,47 @@ export function createBotProviderSwitchSync(
       ...(deps.platform ? { platform: deps.platform } : {})
     }).catch((error: unknown) => {
       console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
+    })
+  }
+}
+
+export function createBotSessionChoiceSync(
+  deps: BotProviderSwitchSyncOptions & {
+    botOfRecord: (record: AgentSessionRecord) => Bot | null
+  }
+) {
+  return async (
+    record: AgentSessionRecord,
+    kind: 'options' | 'target-selection'
+  ): Promise<void> => {
+    const bot = deps.botOfRecord(record)
+    if (!bot) {
+      return
+    }
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+      return
+    }
+    if (!botHasModelRelayChain(bot, deps.relaySetup?.(bot)?.activeSlot)) {
+      return
+    }
+    if (kind === 'target-selection' && record.stagedTargetSelection) {
+      const staged = record.stagedTargetSelection
+      if (!isBotAgent(staged.agent)) {
+        return
+      }
+      await deps.observeRelayHomeRun?.(bot.id, record.sessionId, {
+        agent: staged.agent,
+        options: staged.options
+      })
+      return
+    }
+    if (!isBotAgent(record.provider)) {
+      return
+    }
+    await deps.observeRelayHomeRun?.(bot.id, record.sessionId, {
+      agent: record.provider,
+      options: record.options
     })
   }
 }
@@ -103,8 +182,42 @@ export function createBotDefaultTargetResolver(
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
+    if (!bot) {
+      return undefined
+    }
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const override = deps.relayOverride?.(bot)
+    if (override && rootOf(record.sessionId) === rootOf(override.sessionId)) {
+      return undefined
+    }
+    const relay = deps.relaySetup?.(bot)
+    if (relay) {
+      const setup = relay.setup
+      const matchedSlot = bot.modelRelay
+        ? botModelRelayMatchedSlot(bot, { agent: record.provider, options: record.options })
+        : relay.activeSlot
+      const recordSlot =
+        matchedSlot ??
+        (bot.modelRelay ? botModelRelaySlotOfRun(bot, record, relay.activeSlot) : relay.activeSlot)
+      const differs =
+        matchedSlot !== relay.activeSlot &&
+        (record.provider !== setup.agent ||
+          (setup.launch?.model ?? undefined) !== (record.options?.model ?? undefined) ||
+          (setup.launch?.options?.effort !== undefined &&
+            record.options?.effort !== undefined &&
+            setup.launch.options.effort !== record.options.effort))
+      if (differs && (relay.activeSlot !== 1 || recordSlot !== 1)) {
+        const setupBot: Pick<Bot, 'agent' | 'launch'> = setup.launch
+          ? { agent: setup.agent, launch: setup.launch }
+          : { agent: setup.agent }
+        return botDefaultTarget(setupBot, deps.getSettings())
+      }
+      // Already on the backup in use: following the bot's own agent below would undo it each send.
+      if (relay.activeSlot !== 1) {
+        return undefined
+      }
+    }
     if (
-      !bot ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
       bot.chatAgent === bot.agent ||
@@ -112,7 +225,6 @@ export function createBotDefaultTargetResolver(
     ) {
       return undefined
     }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
@@ -147,9 +259,17 @@ export function createBotProviderSwitchWiring(
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
+  const wiredDeps: typeof deps = {
+    relaySetup: (bot) => getBotModelRelayController()?.effectiveSetup(bot),
+    relayOverride: (bot) => getBotModelRelayController()?.readState(bot.id).override,
+    observeRelayHomeRun: (botId, sessionId, run) =>
+      getBotModelRelayController()?.observeOwnerHomeRun(botId, sessionId, run),
+    ...deps
+  }
   return {
-    onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
-    configuredPermissionMode: createConfiguredPermissionMode(deps)
+    onProviderSwitched: createBotProviderSwitchSync(wiredDeps),
+    onSessionChoiceChanged: createBotSessionChoiceSync(wiredDeps),
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(wiredDeps),
+    configuredPermissionMode: createConfiguredPermissionMode(wiredDeps)
   }
 }

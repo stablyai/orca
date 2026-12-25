@@ -22,14 +22,10 @@ import {
 } from './structured-agent-session-mutation-context'
 import { openForWrite } from './structured-agent-session-send-preparation'
 import { setTargetSelectionPlan } from './structured-agent-session-mutation-plans'
-import {
-  filterSupportedSwitchOptions,
-  hasConversationHistorySinceClear,
-  providerDisplayName,
-  queuedPickApprovalRefusal,
-  resolveSwitchModelDisplayLabel
-} from './structured-agent-session-provider-handoff'
+import * as handoff from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+import { runTargetSelectionAndNotify } from './structured-agent-session-choice-notify'
+export { providerSwitchCommitSource } from './structured-agent-session-choice-notify'
 
 type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
 
@@ -76,7 +72,7 @@ export function refuseUnsupportedTargetPick(
   >,
   targetAgentId: StructuredAgentSessionTargetSelection['agent']
 ) {
-  const approvalRefusal = queuedPickApprovalRefusal(targetAgentId, record)
+  const approvalRefusal = handoff.queuedPickApprovalRefusal(targetAgentId, record)
   if (approvalRefusal) {
     return refuse(
       'agent_session_operation_invalid',
@@ -87,7 +83,8 @@ export function refuseUnsupportedTargetPick(
   if (!hostSupportsTargetAgent(deps, record, targetAgentId)) {
     const agent = isTuiAgent(record.provider) ? record.provider : undefined
     const targetAgent = isTuiAgent(targetAgentId) ? targetAgentId : undefined
-    const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+    const agentName =
+      tuiAgentDisplayName(record.provider) ?? handoff.providerDisplayName(record.provider)
     return refuse(
       'agent_session_operation_invalid',
       {
@@ -181,8 +178,8 @@ export async function stageTargetOnRecord(
     }
     return fail(refusal)
   }
-  const options = filterSupportedSwitchOptions(deps.agents, target.agent, target.options)
-  const modelLabel = await resolveSwitchModelDisplayLabel(
+  const options = handoff.filterSupportedSwitchOptions(deps.agents, target.agent, target.options)
+  const modelLabel = await handoff.resolveSwitchModelDisplayLabel(
     deps,
     target.agent,
     options?.model,
@@ -251,7 +248,7 @@ export async function flushPendingModelChange(
         return
       }
       const curOpts = cur.options ?? {}
-      const has = await hasConversationHistorySinceClear(session.journal, fence)
+      const has = await handoff.hasConversationHistorySinceClear(session.journal, fence)
       const now = Math.max(host.deps.now?.() ?? Date.now(), cur.updatedAt + 1)
       const guard = { expectedUpdatedAt: cur.updatedAt, expectedOptions: curOpts }
       const opts = { sessionId, fence, options: curOpts, pendingModelChange: null, now, ...guard }
@@ -298,13 +295,16 @@ export async function setStructuredAgentSessionTargetSelection(
     params.envelope,
     {
       ...plan,
-      run: async (ctx) => {
-        const active = getActiveRpcCaller()
-        const by = origin.changeOriginOf({ caller: active }, 'composer', { now: ctx.now() })
-        const clean = params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null
-        const o = { now: ctx.now, publish: ctx.publish }
-        return stageTargetOnRecord(context, ctx.sessionId, clean, by, o)
-      }
+      run: (ctx) =>
+        runTargetSelectionAndNotify(context.deps, ctx.sessionId, caller.callerKey, () =>
+          stageTargetOnRecord(
+            context,
+            ctx.sessionId,
+            params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null,
+            origin.changeOriginOf({ caller: getActiveRpcCaller() }, 'composer', { now: ctx.now() }),
+            { now: ctx.now, publish: ctx.publish }
+          )
+        )
     },
     openForWrite(context, params.envelope)
   )

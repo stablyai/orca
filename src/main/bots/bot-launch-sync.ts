@@ -2,15 +2,20 @@
 import type { Bot } from '../../shared/bot-types'
 import {
   isExternalStagedTarget,
+  structuredTargetSelectionsEqual,
   type AgentSessionChangeOrigin
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { botLaunchSeedOptions } from '../../shared/bots/chats/bot-launch'
+import { botModelRelayBackupSetups } from '../../shared/bots/bot-model-relay'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { filterSupportedSwitchOptions } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { refuseUnsupportedTargetPick } from '../native-chat/agent-session-wire/operations/structured-agent-session-target-selection'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
@@ -18,6 +23,7 @@ import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
+import { botWithEffectiveSetup } from './bot-effective-setup'
 import { requireStructuredHost } from './hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
@@ -103,20 +109,26 @@ export function syncBotLaunchOptions(
 ): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
-      const host = await requireStructuredHost(runtime).catch(() => null)
+      const host =
+        getStructuredAgentSessionHost() ?? (await requireStructuredHost(runtime).catch(() => null))
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
       if (!host || !bot || bot.agent !== committed.agent) {
         return
       }
       const settings = runtime.requireStore().getSettings()
-      const options = botEffectiveLaunchOptions(settings, committed)
+      const effective = botWithEffectiveSetup(runtime, bot)
+      const effectiveSetup =
+        effective.agent === bot.agent && effective.launch === bot.launch ? committed : effective
+      const options = botEffectiveLaunchOptions(settings, effectiveSetup)
       const previousOptions =
-        previousSetup?.agent === bot.agent
+        previousSetup?.agent === effectiveSetup.agent
           ? botEffectiveLaunchOptions(settings, previousSetup)
           : undefined
       const rootOf = botHomeRootOf(host)
       const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
       const ownerHomeRoot = bot.chatSessionId ? rootOf(bot.chatSessionId) : null
+      const overrideSessionId = runtime.modelRelay?.readState?.(bot.id)?.override?.sessionId
+      const overrideRoot = overrideSessionId ? rootOf(overrideSessionId) : null
       const { store } = host.deps
       const skip = (id: string) =>
         isBotGroupMemberSession(id) ||
@@ -138,7 +150,7 @@ export function syncBotLaunchOptions(
         if (ownerHomeRoot !== null && root === ownerHomeRoot) {
           ownerHomeIds.add(sessionId)
         }
-        if (record.provider !== bot.agent) {
+        if (record.provider !== effectiveSetup.agent) {
           continue
         }
         candidates.push({ sessionId, root })
@@ -146,13 +158,13 @@ export function syncBotLaunchOptions(
           nonHomeRootSet.add(root)
         }
       }
-      const defaultTarget = botDefaultTarget(committed, settings)
+      const defaultTarget = botDefaultTarget(effectiveSetup, settings)
       const stageTargets = [...ownerHomeIds].flatMap<LaunchOptionsStageTarget>((sessionId) => {
         const rec = skip(sessionId) ? null : store.getRecord(sessionId)
-        if (!rec) {
+        if (!rec || (overrideRoot !== null && rootOf(sessionId) === overrideRoot)) {
           return []
         }
-        if (rec.provider !== bot.agent) {
+        if (rec.provider !== effectiveSetup.agent) {
           return [{ sessionId, targetSelection: defaultTarget }]
         }
         return isExternalStagedTarget(rec.stagedTargetSelection) ||
@@ -165,18 +177,105 @@ export function syncBotLaunchOptions(
           ? excludedNonHomeRoots(runtime, bot.id, [...nonHomeRootSet], rootOf)
           : null
       const targetIds = candidates
-        .filter((c) => homeRoots.has(c.root) || !excluded?.has(c.root))
+        .filter((c) => c.root !== overrideRoot && (homeRoots.has(c.root) || !excluded?.has(c.root)))
         .map((c) => c.sessionId)
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
-        provider: bot.agent,
+        provider: effectiveSetup.agent,
         options,
         ...(previousOptions ? { previousOptions } : {}),
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
-      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy)
+      await syncGroupSeats(runtime, host, bot.id, effectiveSetup, previousSetup, changedBy)
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)
+    }
+  })
+}
+
+/** Moves the bot's existing chats to its active relay slot: chats on that slot's agent take its
+ *  options now, and any other chat has it picked for its next message, as its composer would. */
+export function syncBotRelaySetup(runtime: OrcaRuntimeService, botId: string): Promise<void> {
+  return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
+    try {
+      const host =
+        getStructuredAgentSessionHost() ?? (await requireStructuredHost(runtime).catch(() => null))
+      const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
+      if (!host || !bot?.modelRelay) {
+        return
+      }
+      const effective = botWithEffectiveSetup(runtime, bot)
+      const settings = runtime.requireStore().getSettings()
+      const options = botEffectiveLaunchOptions(settings, effective)
+      const rootOf = botHomeRootOf(host)
+      const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
+      const { store } = host.deps
+      const slotAgents = new Set<string>([
+        bot.agent,
+        ...botModelRelayBackupSetups(bot.modelRelay, true).map((slot) => slot.agent)
+      ])
+      const candidates: { sessionId: string; root: string }[] = []
+      const nonHomeRootSet = new Set<string>()
+      const homeWs = folderWorkspaceKey(bot.folderWorkspaceId)
+      for (const sessionId of store.conversationIdsKeyedBy(workspaceConversationKeys, homeWs)) {
+        if (
+          isBotGroupMemberSession(sessionId) ||
+          store.deletedChats.hasSession(sessionId) ||
+          store.isSessionUnreadable(sessionId)
+        ) {
+          continue
+        }
+        const record = store.getRecord(sessionId)
+        const root = record ? rootOf(sessionId) : null
+        if (
+          !record ||
+          !root ||
+          isBotGroupMemberSession(root) ||
+          (!slotAgents.has(record.provider) && !homeRoots.has(root))
+        ) {
+          continue
+        }
+        candidates.push({ sessionId, root })
+        if (!homeRoots.has(root)) {
+          nonHomeRootSet.add(root)
+        }
+      }
+      const excluded =
+        nonHomeRootSet.size > 0
+          ? excludedNonHomeRoots(runtime, bot.id, [...nonHomeRootSet], rootOf)
+          : null
+      const overrideSessionId = runtime.modelRelay?.readState?.(bot.id)?.override?.sessionId
+      const overrideRoot = overrideSessionId ? rootOf(overrideSessionId) : null
+      const targetIds = candidates
+        .filter((c) => c.root !== overrideRoot && (homeRoots.has(c.root) || !excluded?.has(c.root)))
+        .map((c) => c.sessionId)
+      await host.mutations.applyLaunchOptionsBatch(targetIds, {
+        provider: effective.agent,
+        options
+      })
+      const picked = filterSupportedSwitchOptions(host.deps.agents, effective.agent, options)
+      const targetSelection = { agent: effective.agent, ...(picked ? { options: picked } : {}) }
+      for (const sessionId of targetIds) {
+        const record = store.getRecord(sessionId)
+        if (
+          !record ||
+          (record.provider === effective.agent && !record.stagedTargetSelection) ||
+          (record.provider !== effective.agent &&
+            (structuredTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) ||
+              refuseUnsupportedTargetPick(host.deps, record, effective.agent)))
+        ) {
+          continue
+        }
+        // Clears an earlier pick when the chat already runs on this agent.
+        await store.updateRecord(sessionId, {
+          kind: 'staged-target-selection',
+          targetSelection,
+          now: Date.now()
+        })
+        host.publishWorkChanged(sessionId)
+      }
+    } catch (error: unknown) {
+      console.warn("[bots] could not propagate model relay options to bot's chats", botId, error)
     }
   })
 }

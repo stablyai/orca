@@ -199,6 +199,9 @@
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
   --color-ai-action-accent: var(--ai-action-accent);
+  --color-model-relay-row-hover: var(--model-relay-row-hover);
+  --color-model-relay-row-hover-border: var(--model-relay-row-hover-border);
+  --color-model-relay-row-hover-action: var(--model-relay-row-hover-action);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
   --color-status-success-border: var(--status-success-border);
@@ -415,6 +418,10 @@
   --ring: #a1a1a1;
   --terminal-pane-locate: var(--color-blue-600);
   --ai-action-accent: var(--color-violet-500);
+  /* Fresh sky-blue hover highlight for clickable Model Relay slot rows (light theme). */
+  --model-relay-row-hover: rgba(59, 130, 246, 0.12);
+  --model-relay-row-hover-border: rgba(59, 130, 246, 0.42);
+  --model-relay-row-hover-action: #1d4ed8;
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
   /* The working-state yellow every agent working/monitoring glyph paints. */
@@ -614,6 +621,9 @@
   --ring: #737373;
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
+  --model-relay-row-hover: rgba(59, 130, 246, 0.18);
+  --model-relay-row-hover-border: rgba(96, 165, 250, 0.45);
+  --model-relay-row-hover-action: #93c5fd;
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
@@ -6385,6 +6395,18 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
+}
+
+@media (hover: hover) {
+  [data-model-relay-row='interactive']:hover [data-model-relay-switch]:not(:disabled) {
+    color: var(--model-relay-row-hover-action);
+    font-weight: 600;
+  }
+
+  [data-model-relay-row='interactive']:hover [data-model-relay-switch]:not(:disabled):hover {
+    background-color: var(--model-relay-row-hover);
+    color: var(--model-relay-row-hover-action);
+  }
 }
 
 /* Rows picked up by a drag leave at once; only the drop gap slides. */

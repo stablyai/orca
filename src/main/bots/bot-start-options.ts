@@ -1,4 +1,5 @@
 // The model and options a bot's new conversation starts on.
+export { botWithEffectiveSetup } from './bot-effective-setup'
 import type { Bot } from '../../shared/bot-types'
 import {
   newChatPermissionMode,

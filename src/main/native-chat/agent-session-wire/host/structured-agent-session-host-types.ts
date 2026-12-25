@@ -15,7 +15,7 @@ import type { UnsentSendHold } from '../../agent-session-journal/queued-messages
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
 import type * as failures from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
-import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
+import type * as switchCommit from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
@@ -292,7 +292,9 @@ export type StructuredAgentSessionHostDeps = {
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
-  onProviderSwitched?: ProviderSwitchedHook
+  onProviderSwitched?: switchCommit.ProviderSwitchedHook
+  /** A chat's model/effort option or staged cross-agent target changed in the composer. */
+  onSessionChoiceChanged?: switchCommit.SessionChoiceChangedHook
   /** A /clear committed in the same session. Never awaited: bot writes can wait on work that closes chats. */
   onContextCleared?: (record: AgentSessionRecord, clearedAt: number) => Promise<void>
   /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */

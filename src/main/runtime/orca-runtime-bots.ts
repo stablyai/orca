@@ -17,6 +17,7 @@ import {
   lookAroundFileIo,
   lookAroundStoreFile
 } from '../bots/bot-look-around-store'
+import { createBotModelRelay } from '../bots/bot-model-relay-runtime'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
 import { botMemoryEditorSave } from '../bots/bot-memory-editor-save'
@@ -155,6 +156,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithRepositoryComma
       const pendingPicks = this.botSharePicks()
       void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
+      this.modelRelay.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
@@ -233,6 +235,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithRepositoryComma
       this.botChangeNotices.changed({ kinds: ['lookAround', 'chats'] })
     }
   )
+
+  /** Model relay failover, cooldown, audit and switchback for bot chats. */
+  readonly modelRelay = createBotModelRelay(this)
 
   /** Each pane's Dispatch, as worktree ps reads it, for bot Activity. */
   agentOrchestrationByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined {

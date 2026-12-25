@@ -6,6 +6,7 @@ import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './look-around/bot-look-around'
 import { BotLaunchSchema } from './chats/bot-launch'
+import { BotModelRelaySchema } from './bot-model-relay'
 import { BotTidyUpSchema } from './soul-memory/bot-tidy-up'
 import { BotOfferAnswerSchema } from './requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from './automations/bot-cancelled-waits'
@@ -188,6 +189,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** Model 2/3 and the automatic relay switch; absent keeps the single-model bot. Older hosts drop it. */
+    modelRelay: BotModelRelaySchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only

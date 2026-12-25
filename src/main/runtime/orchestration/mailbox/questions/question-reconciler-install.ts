@@ -8,10 +8,8 @@ import {
 } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { QuestionPartyReads } from './question-party-facts'
-import {
-  chatTurnRunning,
-  type ChatStateReader
-} from '../../../../native-chat/agent-session-wire/observations/chat-turn-running'
+import type { ChatStateReader } from '../../../../native-chat/agent-session-wire/observations/chat-turn-running'
+import { relayedChatRunning } from '../../../../bots/bot-relayed-chat-running'
 
 export type QuestionReconcilerInstall = Omit<
   QuestionReconcilerDeps,
@@ -43,10 +41,7 @@ export function installQuestionReconciler(
     reads: {
       ...install.reads,
       // The chat's journal now, never its last event: a take can commit just before its turn shows.
-      chatRunning: async (sessionId) => {
-        const state = await readChatNow(sessionId)
-        return state ? chatTurnRunning(state) : null
-      }
+      chatRunning: (sessionId) => relayedChatRunning(readChatNow, sessionId)
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
   })

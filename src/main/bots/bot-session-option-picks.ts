@@ -1,11 +1,13 @@
 // A model or option picked in one of a bot's own conversations belongs to that bot, not to the owner's chats.
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchWithPicks } from '../../shared/bots/chats/bot-launch'
+import { botHasModelRelayChain } from '../../shared/bots/bot-model-relay-match'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat/input/native-chat-session-options'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotController } from './bot-controller'
 import { botHomeRootOf } from './bot-home-chat-name'
+import { getBotModelRelayController } from './bot-model-relay-registry'
 import { botOfSession } from './bot-session-tabs'
 
 /**
@@ -17,7 +19,8 @@ import { botOfSession } from './bot-session-tabs'
 export async function keepSessionPicksOnBot(
   bots: Pick<BotController, 'enabled' | 'list' | 'update'>,
   mutation: NativeChatSessionOptionSettingsMutation,
-  host: StructuredAgentSessionHost | null = getStructuredAgentSessionHost()
+  host: StructuredAgentSessionHost | null = getStructuredAgentSessionHost(),
+  relayActiveSlot?: (botId: string) => 1 | 2 | 3
 ): Promise<boolean> {
   if (mutation.type !== 'apply-picks' || !mutation.sessionId || !bots.enabled()) {
     return false
@@ -31,6 +34,12 @@ export async function keepSessionPicksOnBot(
     return true
   }
   if (!host || botHomeOfSession(bot, mutation.sessionId, botHomeRootOf(host)) !== 'owner') {
+    return true
+  }
+  // When a relay chain is configured or a backup slot is active, chat picks never rewrite Model 1.
+  const activeSlot =
+    relayActiveSlot?.(bot.id) ?? getBotModelRelayController()?.readState(bot.id).activeSlot ?? 1
+  if (activeSlot !== 1 || botHasModelRelayChain(bot, activeSlot)) {
     return true
   }
   if (sameLaunch(botLaunchWithPicks(bot.agent, bot.launch, mutation.picks), bot.launch)) {

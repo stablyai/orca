@@ -2016,6 +2016,25 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
+    "modelRelayCopy": {
+      "failureEntry": "Model {{slot}}: {{reason}}",
+      "halted": "Model relay stopped: all available models failed ({{failures}}). Retry Model 1 or edit the relay chain.",
+      "manualSwitch": "Model relay: now using Model {{slot}} ({{model}}).",
+      "networkRetry": "Model relay: the connection was lost. Retrying the task on Model {{slot}} ({{model}}).",
+      "networkWait": "Model relay: the network is down, so the model stays the same. The task retries by itself once the network is back.",
+      "ownerStoppedBody": "All available models failed ({{failures}}). Check quotas or sign-ins, or pick a model to retry.",
+      "ownerStoppedTitle": "{{bot}}: model relay stopped",
+      "reasonAuth": "sign-in or auth failed",
+      "reasonProviderExit": "engine exited or crashed",
+      "reasonProviderUnavailable": "engine or service unavailable",
+      "reasonRateLimited": "rate limited",
+      "reasonSwitchFailed": "could not switch",
+      "reasonUsageLimit": "usage limit reached",
+      "recovered": "Model relay: Model 1 is available again.",
+      "retry": "Model relay: retrying Model {{slot}} ({{model}}) for the paused task.",
+      "switchback": "Model {{from}} finished the task. Model relay switched back to Model 1 ({{model}}).",
+      "switched": "Model relay: Model {{from}} failed ({{reason}}). Model {{to}} ({{model}}) took over this chat and continues the task."
+    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",
@@ -4028,9 +4047,9 @@
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
-        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"

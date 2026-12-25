@@ -30,6 +30,7 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
+import { botModelRelayTookTurnOver } from '../../../../../bots/bot-model-relay-registry'
 
 export {
   botAnswerOf,
@@ -75,6 +76,10 @@ export async function settleBotRequestFailure(
       failure.id
     )) === 'moved'
   ) {
+    return
+  }
+  // Another model carries the request on, and its own turn's end settles it.
+  if (await botModelRelayTookTurnOver(failure.sessionId, [failure.id])) {
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'

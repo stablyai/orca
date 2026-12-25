@@ -31,13 +31,19 @@ import {
   wakeUpChildWork
 } from './structured-agent-session-provider-switch-owed-work'
 
-export type ProviderSwitchSource = 'explicit' | 'default-follow'
+export type ProviderSwitchSource = 'explicit' | 'default-follow' | 'model-relay'
 
 export type ProviderSwitchedHook = (
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
   source?: ProviderSwitchSource
+) => Promise<void> | void
+
+export type SessionChoiceChangedHook = (
+  record: AgentSessionRecord,
+  kind: 'options' | 'target-selection',
+  callerKey: string
 ) => Promise<void> | void
 
 export type ProviderSwitchHostContext = Pick<

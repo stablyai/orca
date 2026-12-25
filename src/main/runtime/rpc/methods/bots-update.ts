@@ -25,6 +25,24 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
+function syncBotModelRelayOnUpdate(
+  runtime: RpcContext['runtime'],
+  updates: BotUpdateParams['updates'],
+  bot: Bot,
+  priorRelay: Bot['modelRelay'] | null
+): Promise<unknown> | void {
+  if (updates.modelRelay !== undefined) {
+    return runtime.modelRelay?.setConfig(bot.id, bot.modelRelay ?? null, priorRelay)
+  }
+  if (
+    updates.agent !== undefined ||
+    updates.launch !== undefined ||
+    updates.setupEdit !== undefined
+  ) {
+    runtime.modelRelay?.primaryChanged(bot.id)
+  }
+}
+
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
@@ -82,9 +100,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     (key) => key !== 'agent' && key !== 'launch'
   )
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: {
+    setup: Pick<Bot, 'agent' | 'launch'> | null
+    relay: Bot['modelRelay'] | null
+  } = { setup: null, relay: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    prior.relay = current.modelRelay ?? null
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
       (preparedSetup && setupFields === null && !hasNonSetupFields) ||
@@ -101,6 +123,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
+  await syncBotModelRelayOnUpdate(context.runtime, params.updates, bot, prior.relay)
   const launchChanged =
     prior.setup !== null &&
     (prior.setup.agent !== bot.agent ||

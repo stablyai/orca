@@ -683,7 +683,8 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
-        'bots.update'
+        'bots.update',
+        'bots.modelRelay.read'
       ].sort()
     )
     const scoped = ALL_RPC_METHODS.flatMap((m) =>

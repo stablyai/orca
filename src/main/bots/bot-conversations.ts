@@ -16,6 +16,7 @@ import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from './bot-preamble'
 import { connectorOpenerActsFor } from './access/bot-stamped-askers'
+import { botWithEffectiveSetup } from './bot-effective-setup'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -27,6 +28,8 @@ export function botConversations(deps: {
   sessionProvider?: (sessionId: string) => string | undefined
   botWork: Pick<BotWorkRecord, 'pullRequests'>
   launchOptions: (bot: Bot) => Record<string, string>
+  /** The bot with its currently active relay slot applied. */
+  effectiveBot?: (bot: Bot) => Bot
   pressItemAsk?: ConversationBots['pressItemAsk']
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
@@ -45,7 +48,8 @@ export function botConversations(deps: {
         kind === 'bot-chat'
           ? await deps.ensureChat(botId)
           : await deps.startSession(bot, connectorOpenerActsFor(opener))
-      const agent = botSessionAgent(bot.agent, deps.sessionProvider?.(sessionId))
+      const effective = deps.effectiveBot?.(bot) ?? bot
+      const agent = botSessionAgent(effective.agent, deps.sessionProvider?.(sessionId))
       return { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId, agent }
     },
     workLinks: async ({ bot, source, externalId }) =>
@@ -68,8 +72,12 @@ export function botConversations(deps: {
     targetSelection: (botId) => {
       const bot = find(botId)
       const options = bot && deps.launchOptions(bot)
-      return bot
-        ? { agent: bot.agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
+      const effective = bot && (deps.effectiveBot?.(bot) ?? bot)
+      return effective
+        ? {
+            agent: effective.agent,
+            ...(options && Object.keys(options).length > 0 ? { options } : {})
+          }
         : null
     },
     ...(deps.pressItemAsk ? { pressItemAsk: deps.pressItemAsk } : {})
@@ -87,7 +95,12 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
     botWork: runtime.botWork,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
+    launchOptions: (bot) =>
+      botEffectiveLaunchOptions(
+        runtime.requireStore().getSettings(),
+        botWithEffectiveSetup(runtime, bot)
+      ),
+    effectiveBot: (bot) => botWithEffectiveSetup(runtime, bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)
   })
 }

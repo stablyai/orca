@@ -233,6 +233,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    modelRelay,
     projectId,
     removeMember,
     removeMembers,
@@ -341,6 +342,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (modelRelay) {
+    next.modelRelay = modelRelay
+  } else if (modelRelay === null) {
+    delete next.modelRelay
   }
   return rest.agent !== undefined && rest.agent !== bot.agent
     ? withUnrecordedBotHomeAgents(next, bot.agent)

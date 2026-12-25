@@ -186,6 +186,11 @@ import {
   BotSlackIconWanted
 } from './bot-avatar-params'
 import {
+  BotModelRelayRead,
+  BotModelRelaySet,
+  BotModelRelaySwitchSlot
+} from './bot-model-relay-params'
+import {
   BotOfferKey,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation,
@@ -1644,6 +1649,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.modelRelay.read': BotModelRelayRead,
+  'bots.modelRelay.set': BotModelRelaySet,
+  'bots.modelRelay.switchSlot': BotModelRelaySwitchSlot,
   'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.offer.create': BotRemoteOfferSubmit,

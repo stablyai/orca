@@ -1,9 +1,6 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot, BotAgent } from '../../shared/bot-types'
-import {
-  createBotProviderSwitchWiring,
-  type BotProviderSwitchSyncOptions
-} from './bot-provider-switch-sync'
+import * as switchSync from './bot-provider-switch-sync'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
@@ -60,7 +57,7 @@ const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
 export type WiredBot = Bot
 
 export function botStructuredSessionWiring(
-  deps: BotProviderSwitchSyncOptions & {
+  deps: switchSync.BotProviderSwitchSyncOptions & {
     /** The host's bots, and its projects, which bots link for skills. */
     store: () => {
       getBots?: () => readonly Bot[]
@@ -109,6 +106,7 @@ export function botStructuredSessionWiring(
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
+    | 'onSessionChoiceChanged'
     | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
@@ -228,7 +226,7 @@ export function botStructuredSessionWiring(
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
     prepareSessionLaunch: ownSkills.prepareSessionLaunch,
-    ...createBotProviderSwitchWiring({
+    ...switchSync.createBotProviderSwitchWiring({
       ...deps,
       botOfRecord,
       onSessionObserved: ownSkills.noteSession,

@@ -12,7 +12,8 @@ import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
-import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { botHome, botHomeActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { homeLockKey, sessionLockKey } from './bot-chat-lock-keys'
 import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
 import { botHomePlace } from './bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
@@ -43,7 +44,7 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
+import { botStartOptions, botWithEffectiveSetup } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -88,8 +89,6 @@ export type BotChatDependencies = BotHomeHandover & {
 // One change per Home at a time, so two first messages cannot each create one; two people's Homes
 // never wait on each other. Sends into a named chat hold that chat's key, which a reset of it also takes.
 const queues = new Map<string, Promise<void>>()
-const homeLockKey = (botId: string, of: BotHomeOf) => `${botId}:${botHomeKey(of)}`
-const sessionLockKey = (botId: string, root: string) => `${botId}:session:${root}`
 
 export function botChatSessions(deps: BotChatDependencies) {
   const requireBot = (botId: string): Bot => {
@@ -254,9 +253,10 @@ export function botChatSessions(deps: BotChatDependencies) {
  *  tab; it waits in the bot's Activity. Nor does one a teammate started (`opensHostTab`). */
 export async function startBotSession(
   runtime: OrcaRuntimeService,
-  bot: Bot,
+  botInput: Bot,
   input: BotSessionStart
 ): Promise<string> {
+  const bot = botWithEffectiveSetup(runtime, botInput)
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
