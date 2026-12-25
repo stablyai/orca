@@ -142,7 +142,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
       this.disposeHeadlessTerminalOnExit(ptyId)
     } else {
-      this.prunedRemoteScreens.save(pty)
+      this.prunedRemoteScreens.save(pty, this.headlessExitHolds.get(ptyId))
     }
     this.forgetRetiredPtyOutput(ptyId)
     this.terminalRunFacts.delete(ptyId)

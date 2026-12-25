@@ -15,7 +15,7 @@ import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscr
 import { randomUUID } from 'node:crypto'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { disposeHeadlessEmulator } from './pruned-remote-screens'
+import { disposeHeadlessEmulator, type HeadlessExitHold } from './pruned-remote-screens'
 
 export type HeadlessTerminalBuffer = {
   data: string
@@ -70,10 +70,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     return this.orchestrationCallerVerifier.verify(evidence, options)
   }
 
-  private readonly headlessExitHolds = new Map<
-    string,
-    { count: number; exited: RuntimeHeadlessTerminal | null }
-  >()
+  protected readonly headlessExitHolds = new Map<string, HeadlessExitHold>()
 
   protected async serializeHeadlessTerminalBuffer(
     ptyId: string,
@@ -156,7 +153,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
         ? undefined
         : (held?.exited ??
           (held && !this.ptysById.has(ptyId)
-            ? this.prunedRemoteScreens.heldFrame(ptyId)
+            ? this.prunedRemoteScreens.heldFrame(ptyId, held)
             : undefined)))
     )
   }
@@ -179,12 +176,13 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
       this.headlessExitHolds.delete(ptyId)
       if (hold.exited) {
         disposeHeadlessEmulator(hold.exited)
+        hold.exited = null
       }
     }
   }
 
   protected disposeHeadlessTerminalOnExit(ptyId: string): void {
-    this.prunedRemoteScreens.forget(ptyId)
+    this.prunedRemoteScreens.retire(ptyId)
     const hold = this.headlessExitHolds.get(ptyId)
     const state = this.headlessTerminals.get(ptyId)
     if (!hold || !state) {
