@@ -57,6 +57,8 @@ export class WebhookHostLedger {
       const ledger = loaded?.account === account ? loaded : emptyLedger(account)
       ledger.hooks = this.newerAgentHooks.load(account, ledger.hooks)
       this.stored = ledger
+      // What the last account's memory held is not this one's to write over its file.
+      this.unsaved = false
     }
     return this.stored
   }

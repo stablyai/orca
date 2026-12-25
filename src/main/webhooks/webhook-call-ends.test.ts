@@ -30,12 +30,8 @@ function owedOnDisk(): string[] {
 }
 
 /** One process's ledger and connection over the same folder; `sent` is what the cloud took. */
-function launch(cloudTakes = true) {
-  const ledger = new WebhookHostLedger(
-    folder,
-    () => 'ada',
-    () => new Set()
-  )
+function launch(cloudTakes = true, account = () => 'ada') {
+  const ledger = new WebhookHostLedger(folder, account, () => new Set())
   const ends = new WebhookCallEnds(ledger)
   const sent: ConnectorAck[] = []
   const seam = fakeSeam()
@@ -160,4 +156,16 @@ it('saves what the cloud confirmed with the next save or the minute sweep, not b
   vi.advanceTimersByTime(60_000)
   expect(owedOnDisk()).toEqual([])
   sweep.stop()
+})
+
+it("leaves an account's file alone when another signs in before its confirmed end is saved", async () => {
+  let account = 'ada'
+  const { ledger, end, hello } = launch(true, () => account)
+  hello()
+  end('nobody', 'refused')
+  await vi.waitFor(() => expect(ledger.call(callId('nobody'))?.over).toBeUndefined())
+  account = 'grace'
+  ledger.prune(2, () => false)
+  account = 'ada'
+  expect(ledger.calls().map((call) => call.callId)).toEqual([callId('nobody')])
 })
