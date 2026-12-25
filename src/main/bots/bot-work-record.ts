@@ -1,10 +1,10 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
-import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
+import type { BotWorkPullRequest } from '../../shared/bots/work/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
 import {
@@ -243,10 +243,13 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  /** The owner said to forget this conversation's work, superseded rows too: its next request
-   *  starts fresh. */
-  async forget(sessionId: string): Promise<boolean> {
-    const turn = await this.turnOf(sessionId)
+  /** Closes superseded rows too; a turn no connector named uses `prepareBotWorkerStart`'s chat address. */
+  async forget(sessionId: string, fallbackBotId?: string): Promise<boolean> {
+    const turn: Pick<BotTurnAddress, 'botId' | 'address'> | null =
+      (await this.turnOf(sessionId)) ??
+      (fallbackBotId
+        ? { botId: fallbackBotId, address: { source: 'chat', externalId: sessionId } }
+        : null)
     const store = this.deps.store()
     const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
     return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0

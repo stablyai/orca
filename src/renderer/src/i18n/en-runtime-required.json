@@ -2834,6 +2834,7 @@
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "forkedFrom": "Forked from",
+        "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -4031,9 +4032,9 @@
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
-        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
@@ -4393,11 +4394,23 @@
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     },
+    "leftOut": {
+      "openChats_one": "{{count}} open chat in this project will be closed.",
+      "openChats_other": "{{count}} open chats in this project will be closed.",
+      "openTerminals_one": "{{count}} open terminal in this project will be closed.",
+      "openTerminals_other": "{{count}} open terminals in this project will be closed."
+    },
     "orchestrator": {
+      "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
-      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings."
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
     }
   }
 }

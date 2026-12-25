@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -30,8 +30,12 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
 const actsForDb = {
-  listBotConversationActsFor: (roots: readonly string[]) =>
-    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+  botConversationActsFor: {
+    listBotConversationActsFor: (roots: readonly string[]) =>
+      new Map(
+        roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
+      )
+  }
 } as unknown as OrchestrationDb
 const sources = {
   getOrchestrationDb: () => actsForDb,

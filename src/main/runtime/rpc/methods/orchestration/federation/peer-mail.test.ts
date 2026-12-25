@@ -226,7 +226,7 @@ describe('agent mail between paired Orca servers', () => {
       context as unknown as RpcContext
     )
     const [message] = mailFor(b, CHAT_ON_B)
-    return JSON.parse(b.db.getBotRequest(message!.id)!.record)
+    return JSON.parse(b.db.botRequests.getBotRequest(message!.id)!.record)
   }
 
   it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(
@@ -290,7 +290,7 @@ describe('agent mail between paired Orca servers', () => {
 
     a.runtime.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
-    expect(b.db.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
+    expect(b.db.peerMail.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
   })
 
   it('takes mail between servers only from a paired computer, not a phone', async () => {

@@ -7,7 +7,11 @@ import {
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
-import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
+import {
+  createRunTerminalRetention,
+  type RunTerminalRetention,
+  type RunTerminalRetentionDeps
+} from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
 import { keptRunOutcome, observeRunSession, recordRunSession } from './runtime-run-session-state'
 import { readTerminalSnapshot } from '../observation/run-terminal-snapshot'
@@ -70,6 +74,17 @@ export function createRuntimeRunTerminalRetention(
           }
         }
       : {}
+  const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
+    if (runTabWasFocused(runtime, run)) {
+      return 'used'
+    }
+    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+  }
+  const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
+    !!run.terminalPaneKey &&
+    runtime
+      .getAgentStatusRowsForPane(run.terminalPaneKey)
+      .some((row) => !row.providerSessionOnly && row.state !== 'done')
   const storedStatus = (run: AutomationRun): AutomationRun['status'] | undefined =>
     store.listAutomationRuns(run.automationId).find(({ id }) => id === run.id)?.status
   // Shared workspaces must close run panes rather than accumulate sleeping tabs.
@@ -81,28 +96,42 @@ export function createRuntimeRunTerminalRetention(
     return provenance?.origin !== 'client' && provenance?.automationRunId === run.id
   }
   /** Sleep only the run's PTY, preserving other live terminals and the agent resume state; false
-   *  if another terminal is live, `stillWanted` fails under the sleep's lock, or sleep fails. */
+   *  if `stillWanted` fails under the sleep's lock or sleep fails. */
   const sleepRunPty = async (run: AutomationRun, stillWanted?: () => boolean): Promise<boolean> => {
     const ptyId = run.terminalPtyId
     if (!run.workspaceId || !ptyId) {
       return false
     }
     try {
-      const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
+      const worktree = `id:${run.workspaceId}`
+      const sleep = await runtime.sleepTerminalsForWorktree(worktree, {
         soleLivePtyId: ptyId,
         stillWanted
       })
-      // A retry may find no live PTYs if an earlier sleep stopped the process before failing;
-      // that is this sleep's close only while its guard still wants it.
-      return sleep.livePtyIds.length === 0
-        ? stillWanted?.() !== false
-        : sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId)
+      if (sleep.livePtyIds.length === 0) {
+        // A retry may find no live PTYs if an earlier sleep stopped the process before failing;
+        // that is this sleep's close only while its guard still wants it.
+        return stillWanted?.() !== false
+      }
+      if (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId)) {
+        return true
+      }
+      // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
+      return (
+        sleep.stoppedPtyIds.length === 0 &&
+        sleep.livePtyIds.includes(ptyId) &&
+        (await runtime.sleepTerminalBesideOthers(
+          worktree,
+          ptyId,
+          stillWanted ?? (() => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run))
+        ))
+      )
     } catch (error) {
       console.error('[automations] could not sleep a run workspace:', error)
       return false
     }
   }
-  /** Preserve the resumable tab; false if another terminal is live or sleep fails. */
+  /** Preserve the resumable tab; false if sleep fails. */
   const sleepRunWorkspace = async (run: AutomationRun): Promise<boolean> => {
     if (!(await sleepRunPty(run))) {
       return false
@@ -186,20 +215,11 @@ export function createRuntimeRunTerminalRetention(
     },
     recordRunSession: (run, session, closed, keepPane) =>
       recordRunSession(service, run, session, closed, keepPane),
-    terminalClientUse: (run) => {
-      if (runTabWasFocused(runtime, run)) {
-        return 'used'
-      }
-      return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
-    },
+    terminalClientUse,
     runTerminalAlive: (run) =>
       isChatRun(run) ? chats.open(run) : runOwnHandle(runtime, run) !== null,
     runPaneKept: (run) => !isChatRun(run) && runPaneKeepsRunPty(runtime, run),
-    runPaneHoldsLiveWork: (run) =>
-      !!run.terminalPaneKey &&
-      runtime
-        .getAgentStatusRowsForPane(run.terminalPaneKey)
-        .some((row) => !row.providerSessionOnly && row.state !== 'done'),
+    runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)

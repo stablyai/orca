@@ -289,11 +289,11 @@ export function useMobileNativeChatDrafts(args: {
       return
     }
     rememberMobileSkillEchoes(settled.current, pending, matches)
-    const landedImagePreviews = findLandedImagePreviewEchoes(messages, pending, matches)
-    const landedImagePendingIds = new Set(landedImagePreviews.map((preview) => preview.pendingId))
-    if (landedImagePreviews.length > 0) {
+    const previews = findLandedImagePreviewEchoes({ messages, echoRows, pending, matches })
+    const landedImagePendingIds = new Set(previews.map((preview) => preview.pendingId))
+    if (previews.length > 0) {
       setImagePreviewsBySession((previous) =>
-        mergeSentImagePreviews(previous, pendingKey, landedImagePreviews)
+        mergeSentImagePreviews(previous, pendingKey, previews)
       )
     }
     setPendingBySession((previous) =>
