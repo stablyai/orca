@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 
 type InternalRendererControl = {
   hasRenderer: () => boolean

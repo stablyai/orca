@@ -22,6 +22,10 @@ import {
 } from './wsl-move-new-host-wiring'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
+import {
+  readUnsettledWslMove,
+  settleWslMoveOnly
+} from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-moved-distro-check'
@@ -111,8 +115,7 @@ function createOrchestrator(
     autoMoveEnabled: () => wslMoveAutoStartsEnabled(store.getSettings()),
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
-    prepareHost: (distro, stillWanted, onTimer) =>
-      prepareWslMoveOrchestratorHost(userDataPath, distro, stillWanted, onTimer),
+    prepareHost: (...request) => prepareWslMoveOrchestratorHost(userDataPath, ...request),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
@@ -144,6 +147,8 @@ function createOrchestrator(
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
+    unsettledMove: (distro) => readUnsettledWslMove(userDataPath, distro),
+    settleMove: (distro) => settleWslMoveOnly(driverDeps(), distro),
     movedDistros: () => movedWslDistros(userDataPath),
     releaseForNewHost: (distro) =>
       releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
@@ -182,17 +187,17 @@ export function registerWslMoveOrchestrator(
     const orchestrator = currentWslMoveOrchestrator()
     return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
   })
-  // The window opened a bridge project of this distro; the orchestrator checks it is running.
+  // The window opened, or restored, a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
-    (event: { sender?: WebContents }, distro: unknown): void => {
+    (event: { sender?: WebContents }, distro: unknown, byUser: unknown): void => {
       // Before construction it is held and replayed: the window sends it once per distro change.
       if (
         wslHostsOptedIn(store.getSettings()) &&
         isMainWindow(event.sender) &&
         typeof distro === 'string'
       ) {
-        noteWslMoveProjectOpened(distro)
+        noteWslMoveProjectOpened(distro, byUser === true)
       }
     }
   )

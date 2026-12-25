@@ -12,7 +12,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
-} from './ssh-workspace-browser-verified-routes'
+} from '@/store/slices/browser/profiles/ssh-workspace-browser-verified-routes'
 import { appStoreActions } from '@/store/actions'
 
 export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'

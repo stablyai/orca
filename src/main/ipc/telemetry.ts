@@ -55,6 +55,8 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'ssh_host_server_conversion',
   'ssh_host_server_deploy_failed',
   'remote_outcomes_daily',
+  'orchestration_outcomes_daily',
+  'automation_runs_daily',
   'agent_share_failed',
   'ssh_host_server_legacy_relay_bridge',
   'wsl_move',
@@ -70,8 +72,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_hook_setup_ended',
   'agent_hook_first_heard',
   'agent_hook_setting_changed',
-  'orchestration_outcomes_daily',
-  'automation_runs_daily'
+  'agent_hook_failed'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */
