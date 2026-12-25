@@ -6,7 +6,6 @@ import { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-p
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { normalizeTaskProviderSettings } from '#shared/work-items/task-providers'
 import { normalizeWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
-import { namedSetting } from '../arguments/args'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from '../arguments/flags'
 import { describeQuoteStrippedJsonFlag } from '../arguments/quote-stripped-json-flag'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -83,14 +82,14 @@ function readSetting(settings: Settings, key: string): unknown {
   return value
 }
 
-function parseValue(key: string, raw: string): unknown {
+function parseValue(raw: string): unknown {
   try {
     return JSON.parse(raw)
   } catch {
     // The value can be a secret, so the error never repeats it.
     return refuse(
       describeQuoteStrippedJsonFlag('value', raw) ??
-        `VALUE${namedSetting([key])} is not valid JSON. Put double quotes around text and single quotes around those, for example '"text"'. Numbers, true, false and null need no quotes.`
+        `VALUE is not valid JSON. Put double quotes around text and single quotes around those, for example '"text"'. Numbers, true, false and null need no quotes.`
     )
   }
 }
@@ -232,7 +231,7 @@ export const HOST_SETTINGS_HANDLERS: Record<string, CommandHandler> = {
   },
   'settings set': async ({ client, flags, json }) => {
     const key = getRequiredStringFlag(flags, 'key')
-    const value = parseValue(key, getRequiredStringFlagAllowingEmpty(flags, 'value'))
+    const value = parseValue(getRequiredStringFlagAllowingEmpty(flags, 'value'))
     const { settings } = (await readSettings(client)).result
     const { method, params } = planWrite(key, value, settings)
     let response: RuntimeRpcSuccess<SettingsReply>

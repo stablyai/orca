@@ -74,6 +74,7 @@ it('never prints an environment value', async () => {
     await run(['set', key, `--${SECRET}`]),
     await run(['set', key, 'two', SECRET]),
     await run(['get', key, `--${SECRET}`]),
+    await run(['set', '--value', `"a agentDefaultEnv.${SECRET}"`, '--key', key, '--typo']),
     await run(['set', key, `--environment=${SECRET}`]),
     await run(['set', SECRET, key]),
     await run(['set', key, `"${SECRET}"`], refused)
@@ -83,8 +84,8 @@ it('never prints an environment value', async () => {
   }
   expect(runs[0]!.output).toContain('"DEMO_TOKEN":"<hidden>"')
   expect(runs[3]!.output).toBe('"<hidden>"\n')
-  for (const { error, writes } of runs.slice(6, 10)) {
-    expect(error).toContain(key)
+  for (const { error, writes } of runs.slice(6, 11)) {
+    expect(error).toBeTruthy()
     expect(writes).toEqual([])
   }
   // Copying what `settings get` printed would replace the real value.
@@ -92,18 +93,23 @@ it('never prints an environment value', async () => {
 })
 
 it('changes one entry without sending the others', async () => {
-  expect((await run(['set', 'agentDefaultArgs.claude', '"--model=opus"'])).writes).toEqual([
-    ['settings.mutateAgentLaunch', { type: 'arguments', agent: 'claude', value: '--model=opus' }]
-  ])
-  expect((await run(['set', 'agentDefaultEnv.claude.MODE', '"a"'])).writes).toEqual([
-    [
-      'settings.mutateAgentLaunch',
-      { type: 'environment-set', agent: 'claude', name: 'MODE', value: 'a' }
+  expect(await run(['set', 'agentDefaultArgs.claude', '"--model=opus"'])).toMatchObject({
+    error: undefined,
+    writes: [
+      ['settings.mutateAgentLaunch', { type: 'arguments', agent: 'claude', value: '--model=opus' }]
     ]
-  ])
-  expect((await run(['set', 'hostNotifications.terminalBell', 'true'])).writes).toEqual([
-    ['settings.update', { hostNotifications: { terminalBell: true } }]
-  ])
+  })
+  const env = { type: 'environment-set', agent: 'claude', name: 'MODE', value: 'a' }
+  expect(await run(['set', 'agentDefaultEnv.claude.MODE', '"a"'])).toMatchObject({
+    error: undefined,
+    writes: [['settings.mutateAgentLaunch', env]]
+  })
+  const bell = { hostNotifications: { terminalBell: true } }
+  const stored = () => ({ ...HOST, ...bell })
+  expect(await run(['set', 'hostNotifications.terminalBell', 'true'], stored)).toMatchObject({
+    error: undefined,
+    writes: [['settings.update', bell]]
+  })
 })
 
 it.each([

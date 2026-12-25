@@ -228,15 +228,9 @@ export function findCommandSpec(
   return specs.find((spec) => specPaths(spec).some((candidate) => matches(candidate, commandPath)))
 }
 
-/** Names the setting in an error only where the word cannot be a mistyped VALUE. */
-export function namedSetting(words: unknown[]): string {
-  const key = /(?:^|\s)(agentDefault(?:Args|Env)\.[\w.-]+)/.exec(words.join(' '))?.[1]
-  return key ? ` for ${key}` : ''
-}
-
 /** A mistyped settings VALUE can be a secret in any place, so this error repeats none of the words. */
 function refuseMistypedSettings(spec: CommandSpec | undefined, parsed: ParsedArgs): void {
-  const { commandPath, flags } = parsed
+  const { flags } = parsed
   const complete = spec?.path[1] !== 'set' || (flags.has('key') && flags.has('value'))
   const allowed = spec && effectiveAllowedFlags(spec)
   if (complete && allowed && [...flags.keys()].every((flag) => allowed.includes(flag))) {
@@ -244,7 +238,7 @@ function refuseMistypedSettings(spec: CommandSpec | undefined, parsed: ParsedArg
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    `Cannot read this settings command${namedSetting([...commandPath, ...flags.values()])}. The words are not shown, because VALUE can be a secret. Use \`orca settings get [KEY]\` or \`orca settings set KEY VALUE\`, and put both quotes around text, for example '"--verbose"' or '"two words"'.`
+    `Cannot read this settings command. The words are not shown, because VALUE can be a secret. Use \`orca settings get [KEY]\` or \`orca settings set KEY VALUE\`, and put both quotes around text, for example '"--verbose"' or '"two words"'.`
   )
 }
 
