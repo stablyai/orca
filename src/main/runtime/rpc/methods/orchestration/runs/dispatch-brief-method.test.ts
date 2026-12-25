@@ -152,7 +152,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     ).rejects.toThrow(`Dispatch ${dispatch.id} does not belong to this caller or Run.`)
 
     // Foreign paired peer coordinating a different Run
-    const peerRun = db.admitPeerRun({
+    const peerRun = db.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_other',
       peerRun: {
         conversationId: 'conv_other',
@@ -243,7 +243,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     expect(coordRead.fetchedAt).toBeNull()
 
     // Same-Run peer coordinator reads without stamping.
-    const samePeerRun = db.admitPeerRun({
+    const samePeerRun = db.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_same',
       peerRun: {
         conversationId: 'conv_same',

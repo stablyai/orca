@@ -78,8 +78,10 @@ let store: BotItemsStore
 let records: Record<string, BotRequestAsker[]>
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add and close read only these of the DB's methods.
 const db = {
-  getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined),
-  getBotRequest: () => undefined,
+  botConversationActsFor: {
+    getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined)
+  },
+  botRequests: { getBotRequest: () => undefined },
   // No mail here is a handover notice.
   db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb

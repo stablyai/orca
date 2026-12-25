@@ -1083,17 +1083,13 @@
 1 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts
 1 src/main/runtime/orchestration/crew/runtime-crew-read-model.ts
-69 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
+54 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
 2 src/main/runtime/orchestration/db/attempt-observation-store.ts
-14 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
-6 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
-5 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
+2 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
+1 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 4 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
-26 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
-5 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
-11 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
-13 src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts
-1 src/main/runtime/orchestration/db/bot-requests/bot-run-resend-store.ts
+11 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+1 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 5 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
 5 src/main/runtime/orchestration/db/coordinator-runs/coordinator-run-store.ts
@@ -1115,7 +1111,6 @@
 10 src/main/runtime/orchestration/db/dispatch-depth.ts
 2 src/main/runtime/orchestration/db/federation/federation-relay-ack.ts
 1 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot transaction carrying over paired_server_allowances to paired_server_access at orchestration DB open
-10 src/main/runtime/orchestration/db/federation/peer-mail-store.ts
 1 src/main/runtime/orchestration/db/legacy/legacy-ask-operation.ts
 2 src/main/runtime/orchestration/db/legacy/legacy-compatibility-candidates.ts
 5 src/main/runtime/orchestration/db/legacy/legacy-compatibility-principals.ts
@@ -1140,7 +1135,6 @@
 3 src/main/runtime/orchestration/db/messages/foreign-direct-mailbox-routing.ts
 1 src/main/runtime/orchestration/db/messages/helper-mailbox-hand-back.ts
 1 src/main/runtime/orchestration/db/messages/inbox-reply-read.ts
-4 src/main/runtime/orchestration/db/messages/mail-wake-attempt-store.ts
 2 src/main/runtime/orchestration/db/messages/mailbox-delivery-finalization.ts
 17 src/main/runtime/orchestration/db/messages/mailbox-pointer-enter-state.ts
 29 src/main/runtime/orchestration/db/messages/message-inbox.ts
@@ -1148,12 +1142,10 @@
 1 src/main/runtime/orchestration/db/messages/message-read-mailboxes.ts
 2 src/main/runtime/orchestration/db/messages/message-sender-dispatch.ts
 18 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
-17 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
+4 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
-10 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
+1 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
 25 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
-6 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
 7 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
@@ -1171,24 +1163,41 @@
 1 src/main/runtime/orchestration/db/runs/retired-coordinator-runs.ts # one savepoint when a deleted chat or an ended coordinator terminal retires its Runs, around orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/db/runs/run-binding.ts
 3 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
-4 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
+2 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
 2 src/main/runtime/orchestration/db/runs/run-create.ts
 2 src/main/runtime/orchestration/db/runs/run-delivery.ts
 10 src/main/runtime/orchestration/db/runs/run-lookup.ts
+4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
-1 src/main/runtime/orchestration/db/schema/adopt-legacy-run.ts
-1 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts
-1 src/main/runtime/orchestration/db/schema/create-tables.ts
-3 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
-1 src/main/runtime/orchestration/db/schema/migrate-v13-v30.ts
-4 src/main/runtime/orchestration/db/schema/migrate-v35.ts
-1 src/main/runtime/orchestration/db/schema/migrate-v40.ts
-1 src/main/runtime/orchestration/db/schema/migrate-v48.ts
+12 src/main/runtime/orchestration/db/schema/create-tables.ts
+10 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
+1 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
+1 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
+19 src/main/runtime/orchestration/db/schema/migrate-v13-v30.ts
+13 src/main/runtime/orchestration/db/schema/migrate-v2-v12.ts
+6 src/main/runtime/orchestration/db/schema/migrate-v35.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v36.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v37.ts
+2 src/main/runtime/orchestration/db/schema/migrate-v40.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v42.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v44.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v45.ts
+3 src/main/runtime/orchestration/db/schema/migrate-v46.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v47.ts
+3 src/main/runtime/orchestration/db/schema/migrate-v48.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v50.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v51.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v52.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v53.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v54.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
 29 src/main/runtime/orchestration/db/schema/migrate.ts
 10 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
-4 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
+16 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
-1 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
+3 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
 4 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
 11 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
 9 src/main/runtime/orchestration/db/tasks/task-store.ts
