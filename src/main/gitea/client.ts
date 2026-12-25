@@ -298,7 +298,7 @@ export async function getGiteaPullRequestForBranch(
     }
     return (await findVisible([exact])) ? review : null
   }
-  if (throwOnFailure && scan && scan.status !== 'complete') {
+  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
     throw new Error('Gitea pull request scan is incomplete')
   }
   return null

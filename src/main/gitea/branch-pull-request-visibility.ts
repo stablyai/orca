@@ -76,6 +76,7 @@ async function readPullRequestCommits(
   throw new Error('Incomplete Gitea pull request commit list')
 }
 
+/** Null means the branch's own PR was found but is history; undefined means none was found. */
 export async function findVisibleBranchPullRequest(
   pulls: readonly RawGiteaPullRequest[],
   args: {
@@ -87,7 +88,7 @@ export async function findVisibleBranchPullRequest(
     connectionId?: string | null
     options: BranchLookupOptions
   }
-): Promise<RawGiteaPullRequest | undefined> {
+): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
   const { current: raw, newerClosed } = await findOwnedBranchPullRequests(pulls, {
@@ -113,7 +114,7 @@ export async function findVisibleBranchPullRequest(
       localGitOptions
     }))
   ) {
-    return undefined
+    return null
   }
   if (state !== 'merged' || linkedPRNumber != null) {
     return raw
@@ -134,5 +135,5 @@ export async function findVisibleBranchPullRequest(
     currentHeadOid: options.currentHeadOid,
     userRefresh: options.userRefresh
   })
-  return stale ? newerClosed : raw
+  return stale ? (newerClosed ?? null) : raw
 }

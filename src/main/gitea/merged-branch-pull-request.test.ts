@@ -61,9 +61,11 @@ function serve(
     fetch: async (input) => {
       const url = new URL(String(input))
       if (url.pathname.endsWith('/pulls')) {
+        const page = Number(url.searchParams.get('page') ?? 1)
+        const limit = Number(url.searchParams.get('limit'))
         return Response.json(
           listed
-            .slice(0, Number(url.searchParams.get('limit')))
+            .slice((page - 1) * limit, page * limit)
             .map(({ number, closed = false, merged = !closed, head }) => ({
               number,
               title: 'Work on this branch name',
@@ -110,6 +112,19 @@ afterEach(() => {
 
 it('ignores a merged PR from an earlier use of the branch name', async () => {
   serveMergedPullRequest(7)
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+})
+
+it('ignores a stale merge found in a list that hits the scan limit', async () => {
+  serve(
+    [
+      { number: 1, head: { ref: 'feature', sha: OLD_HEAD } },
+      ...Array.from({ length: 299 }, (_, i) => ({ number: 300 + i, head: { ref: 'unrelated' } }))
+    ],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
   readHead.mockResolvedValue(NEW_HEAD)
 
   expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
