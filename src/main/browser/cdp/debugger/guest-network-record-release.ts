@@ -1,151 +1,74 @@
-import type { WebContents } from 'electron'
-import { sendGuestCdpCommand } from './guest-cdp-command'
+import { webContents, type WebContents } from 'electron'
 
-/** About 3.5 KB each: Chromium keeps one record per request until the page navigates or Network is disabled. */
-export const MAX_RETAINED_NETWORK_REQUESTS = 20_000
-
-type NetworkSession = { enableParams: Record<string, unknown>; requests: number; pinned: boolean }
-type SendCommand = (
-  method: string,
-  params: Record<string, unknown>,
-  sessionId?: string
-) => Promise<unknown>
+type NetworkUse = {
+  isClientConnected: () => boolean
+  keepsState: boolean
+  emulatesConditions: boolean
+}
 
 // Everything else on the domain may set state (headers, throttling, cache) that Network.disable resets.
 const STATELESS_NETWORK_COMMAND =
-  /^Network\.(get\w+|searchInResponseBody|loadNetworkResource|(clear|delete|set)\w*Cookies?|clearBrowserCache|replayXHR)$/
-
-/** Buffer limits only evict bodies, so a long-lived polling page grows its renderer without bound. */
-export class GuestNetworkRecordRelease {
-  private readonly sessions = new Map<string, NetworkSession>()
-  private readonly unanswered = new Map<string, Set<Promise<unknown>>>()
-
-  constructor(private readonly send: SendCommand) {}
-
-  /** Nothing is released while a command on the session is unanswered. */
-  noteCommand(
-    method: string,
-    params: Record<string, unknown>,
-    sent: Promise<unknown>,
-    sessionId = ''
-  ): void {
-    const unanswered = this.unanswered.get(sessionId) ?? new Set()
-    this.unanswered.set(sessionId, unanswered.add(sent))
-    const settle = (accepted: boolean): void => {
-      unanswered.delete(sent)
-      // Replaced or gone once the session detached.
-      if (this.unanswered.get(sessionId) !== unanswered) {
-        return
-      }
-      if (unanswered.size === 0) {
-        this.unanswered.delete(sessionId)
-      }
-      if (!STATELESS_NETWORK_COMMAND.test(method)) {
-        this.applyCommand(method, params, accepted, sessionId)
-      }
-    }
-    void sent.then(
-      () => settle(true),
-      () => settle(false)
-    )
-  }
-
-  private applyCommand(
-    method: string,
-    params: Record<string, unknown>,
-    accepted: boolean,
-    sessionId: string
-  ): void {
-    const session = this.sessions.get(sessionId)
-    const enabling = method === 'Network.enable'
-    if (enabling || method === 'Network.disable') {
-      if (!accepted) {
-        return
-      }
-      if (!enabling) {
-        // A pin outlives disable: replies can arrive out of order, so it may be the newer of the two.
-        if (!session?.pinned) {
-          this.sessions.delete(sessionId)
-        }
-        return
-      }
-    }
-    // Pinned even when refused: revoked remote access rejects a setting Chromium already applied.
-    this.sessions.set(sessionId, {
-      enableParams: enabling ? params : (session?.enableParams ?? {}),
-      requests: session?.requests ?? 0,
-      pinned: !enabling || (session?.pinned ?? false)
-    })
-  }
-
-  noteEvent(method: string, params: Record<string, unknown> | undefined, sessionId = ''): void {
-    if (method === 'Target.detachedFromTarget' && typeof params?.sessionId === 'string') {
-      this.sessions.delete(params.sessionId)
-      this.unanswered.delete(params.sessionId)
-      return
-    }
-    const session = this.sessions.get(sessionId)
-    if (!session) {
-      return
-    }
-    if (method === 'Page.frameNavigated' && isMainFrame(params?.frame)) {
-      session.requests = 0
-      return
-    }
-    if (
-      method !== 'Network.requestWillBeSent' ||
-      ++session.requests < MAX_RETAINED_NETWORK_REQUESTS ||
-      session.pinned ||
-      this.unanswered.has(sessionId)
-    ) {
-      return
-    }
-    session.requests = 0
-    // Unawaited to keep the gap short: a request ending inside it sends the client no completion event.
-    const target = sessionId || undefined
-    void this.send('Network.disable', {}, target).catch(() => {})
-    void this.send('Network.enable', session.enableParams, target).catch(() => {})
-  }
-}
-
-function isMainFrame(frame: unknown): boolean {
-  return typeof frame === 'object' && frame !== null && !('parentId' in frame && frame.parentId)
-}
+  /^Network\.(enable|disable|get\w+|searchInResponseBody|loadNetworkResource|(clear|delete|set)\w*Cookies?|clearBrowserCache|replayXHR)$/
+const NETWORK_CONDITIONS_COMMAND = /^Network\.\w*Network(Conditions|State)/
 
 // Per native attachment, not per proxy: a screencast can keep the debugger attached across proxies.
-const attachments = new WeakMap<WebContents, GuestNetworkRecordRelease>()
+const attachments = new Map<WebContents, NetworkUse>()
 
-/** Tracks one command an agent sent, on the debugger attachment it was sent through. */
+/**
+ * Chromium keeps a record per request until navigation while Network is on, and the domain outlives
+ * the client that enabled it. The first request nobody is listening to turns it off.
+ */
 export function noteGuestNetworkCommand(
   guest: WebContents,
   method: string,
-  params: Record<string, unknown>,
-  sent: Promise<unknown>,
-  sessionId?: string
+  isClientConnected: () => boolean
 ): void {
   if (!method.startsWith('Network.') || guest.isDestroyed() || !guest.debugger.isAttached()) {
     return
   }
-  const records = attachments.get(guest) ?? trackAttachment(guest)
-  records.noteCommand(method, params, sent, sessionId)
+  const use = attachments.get(guest) ?? watchAttachment(guest, isClientConnected)
+  use.isClientConnected = isClientConnected
+  use.keepsState ||= !STATELESS_NETWORK_COMMAND.test(method)
+  use.emulatesConditions ||= NETWORK_CONDITIONS_COMMAND.test(method)
 }
 
-function trackAttachment(guest: WebContents): GuestNetworkRecordRelease {
+function watchAttachment(guest: WebContents, isClientConnected: () => boolean): NetworkUse {
   const dbg = guest.debugger
-  const records = new GuestNetworkRecordRelease((method, params, sessionId) =>
-    sendGuestCdpCommand(guest, method, params, sessionId, { fromDebugger: true })
-  )
-  const onMessage = (
-    _event: unknown,
-    method: string,
-    params: Record<string, unknown>,
-    sessionId?: string
-  ): void => records.noteEvent(method, params, sessionId)
-  attachments.set(guest, records)
-  dbg.on('message', onMessage)
-  dbg.once('detach', () => {
+  const use: NetworkUse = { isClientConnected, keepsState: false, emulatesConditions: false }
+  const releasing = new Set<string>()
+  const onMessage = (_event: unknown, method: string, _params: unknown, sessionId = '') => {
+    if (
+      method === 'Network.requestWillBeSent' &&
+      !use.isClientConnected() &&
+      !releasing.has(sessionId) &&
+      !use.keepsState &&
+      !hasEmulatedConditions()
+    ) {
+      // Sent synchronously, so it always precedes the Network.enable of a client that connects next.
+      const sent = dbg.sendCommand('Network.disable', {}, sessionId || undefined)
+      const settle = (): void => void releasing.delete(sessionId)
+      releasing.add(sessionId)
+      sent.then(settle, settle)
+    }
+  }
+  const onDetach = (): void => {
     attachments.delete(guest)
     dbg.removeListener('message', onMessage)
-  })
-  return records
+    dbg.removeListener('detach', onDetach)
+  }
+  attachments.set(guest, use)
+  dbg.on('message', onMessage)
+  dbg.on('detach', onDetach)
+  return use
+}
+
+/** Network.disable resets navigator.onLine for the whole renderer process, which tabs can share. */
+function hasEmulatedConditions(): boolean {
+  return (
+    [...attachments.values()].some((use) => use.emulatesConditions) ||
+    // isDevToolsOpened() misses DevTools docked in Orca's own view.
+    webContents
+      .getAllWebContents()
+      .some((other) => other.isDevToolsOpened() || other.devToolsWebContents)
+  )
 }

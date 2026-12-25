@@ -1,64 +1,72 @@
-import { expect, it } from 'vitest'
-import { GuestNetworkRecordRelease } from './guest-network-record-release'
+import { EventEmitter } from 'node:events'
+import type { WebContents } from 'electron'
+import { afterEach, expect, it, vi } from 'vitest'
+import { noteGuestNetworkCommand } from './guest-network-record-release'
 
-type Command = [method: string, params: Record<string, unknown>, answer?: Promise<unknown>]
+type Page = {
+  debugger: EventEmitter
+  isDevToolsOpened: () => boolean
+  devToolsWebContents: object | null
+}
+const pages: Page[] = []
+vi.mock('electron', () => ({ webContents: { getAllWebContents: () => pages } }))
 
-const enable = { maxPostDataSize: 7 }
-const release = [
-  ['Network.disable', {}, undefined],
-  ['Network.enable', enable, undefined]
-]
-
-async function trackCommands(commands: Command[]) {
+function openPage() {
   const sent: unknown[] = []
-  const records = new GuestNetworkRecordRelease(async (...command) => void sent.push(command))
-  for (const [method, params, answer] of commands) {
-    records.noteCommand(method, params, answer ?? Promise.resolve())
-  }
-  await Promise.resolve()
-  const poll = (requests: number) => {
-    for (let request = 0; request < requests; request++) {
-      records.noteEvent('Network.requestWillBeSent', {})
+  const sendCommand = async (...command: unknown[]) => void sent.push(command)
+  const page = {
+    sent,
+    connected: true,
+    devToolsOpen: false,
+    devToolsWebContents: null as object | null,
+    debugger: Object.assign(new EventEmitter(), { isAttached: () => true, sendCommand }),
+    isDestroyed: () => false,
+    isDevToolsOpened: () => page.devToolsOpen,
+    send: (method: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release reads only these members.
+      noteGuestNetworkCommand(page as unknown as WebContents, method, () => page.connected),
+    poll: async (sessionId = '') => {
+      page.debugger.emit('message', {}, 'Network.requestWillBeSent', {}, sessionId)
+      page.debugger.emit('message', {}, 'Network.requestWillBeSent', {}, sessionId)
+      await Promise.resolve()
+      return sent.splice(0)
     }
-    return sent
   }
-  return { records, poll }
+  pages.push(page)
+  return page
 }
 
-it('releases request records every 20,000 requests with the settings Chromium accepted', async () => {
-  const { records, poll } = await trackCommands([
-    ['Network.enable', enable],
-    ['Network.getCookies', {}],
-    ['Network.enable', { maxPostDataSize: 'refused' }, Promise.reject(new Error('refused'))]
-  ])
-  expect(poll(50_000)).toEqual([...release, ...release])
-  records.noteEvent('Page.frameNavigated', { frame: { id: 'child', parentId: 'main' } })
-  expect(poll(10_000)).toEqual([...release, ...release, ...release])
-  poll(19_999)
-  records.noteEvent('Page.frameNavigated', { frame: { id: 'main' } })
-  expect(poll(19_999)).toHaveLength(6)
+afterEach(() => pages.splice(0).forEach((page) => page.debugger.emit('detach')))
+
+it('turns Network off once the client that enabled it is gone', async () => {
+  const page = openPage()
+  page.send('Network.enable')
+  page.send('Network.getResponseBody')
+  expect(await page.poll()).toEqual([])
+  page.connected = false
+  expect(await page.poll()).toEqual([['Network.disable', {}, undefined]])
+  expect(await page.poll('frame')).toEqual([['Network.disable', {}, 'frame']])
+  page.connected = true
+  expect(await page.poll()).toEqual([])
 })
 
-it('never resets network state a client set or is still changing', async () => {
-  const pinned = await trackCommands([
-    ['Network.setExtraHTTPHeaders', { headers: { a: 'b' } }],
-    ['Network.enable', enable]
-  ])
-  expect(pinned.poll(50_000)).toEqual([])
-  const reordered = await trackCommands([
-    ['Network.emulateNetworkConditions', { offline: true }],
-    ['Network.disable', {}],
-    ['Network.enable', enable]
-  ])
-  expect(reordered.poll(50_000)).toEqual([])
-  const revoked = await trackCommands([
-    ['Network.enable', enable],
-    ['Network.setExtraHTTPHeaders', { headers: { a: 'b' } }, Promise.reject(new Error('revoked'))]
-  ])
-  expect(revoked.poll(50_000)).toEqual([])
-  const changing = await trackCommands([
-    ['Network.enable', enable],
-    ['Network.setExtraHTTPHeaders', { headers: { a: 'b' } }, new Promise(() => {})]
-  ])
-  expect(changing.poll(50_000)).toEqual([])
+it('never resets network state that a client or DevTools set', async () => {
+  const page = openPage()
+  const other = openPage()
+  page.send('Network.enable')
+  page.connected = false
+  other.devToolsOpen = true
+  expect(await page.poll()).toEqual([])
+  other.devToolsOpen = false
+  other.devToolsWebContents = {}
+  expect(await page.poll()).toEqual([])
+  other.devToolsWebContents = null
+  other.send('Network.setExtraHTTPHeaders')
+  other.connected = false
+  expect(await other.poll()).toEqual([])
+  expect(await page.poll()).toHaveLength(1)
+  other.send('Network.emulateNetworkConditions')
+  expect(await page.poll()).toEqual([])
+  other.debugger.emit('detach')
+  expect(await page.poll()).toHaveLength(1)
 })
