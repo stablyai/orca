@@ -144,6 +144,41 @@ describe('saving a description others edited meanwhile', () => {
       theirs: '## Bug\nIt fails on logout.\n\n## Fix\n\nnone',
       mine: '## Bug\n\nIt fails on login.\n\n## Fix\n\nnone',
       saved: '## Bug\n\nIt fails on login.\n\n## Fix\n\nnone'
+    },
+    {
+      name: 'keeps the fences of a code block they added when both deleted another one',
+      base: 'Log\n```\npaste\n```\nEnd\nFix\nnone',
+      theirs: 'Log\nEnd\nFix\n```\nnew\n```\nnone',
+      mine: 'Log\nEnd\nFix\nnone',
+      saved: 'Log\nEnd\nFix\n```\nnew\n```\nnone'
+    },
+    {
+      name: 'keeps a code block they moved in one place when we edit it',
+      base: 'Log\n```\nfoo\n```\na\nb\nc\nd',
+      theirs: 'Log\na\nb\nc\nd\n```\nfoo\n```',
+      mine: 'Log\n```\nfoo2\n```\na\nb\nc\nd',
+      saved: 'Log\n```\nfoo2\n```\na\nb\nc\nd'
+    },
+    {
+      name: 'keeps a code block they added closed when we deleted the one after it',
+      base: 'Log\n\n```\nfoo\n```\n\nEnd',
+      theirs: 'Log\n\n```ts\nnew\n```\n\n```\nfoo\n```\n\nEnd',
+      mine: 'Log\n\nEnd',
+      saved: 'Log\n\n```ts\nnew\n```\n\nEnd'
+    },
+    {
+      name: 'keeps a code block they added between two when we deleted the second',
+      base: 'a\n```\n1\n```\n\n```\n2\n```\n\nb',
+      theirs: 'a\n```\n1\n```\n\n```\nnew\n```\n\n```\n2\n```\n\nb',
+      mine: 'a\n```\n1\n```\n\nb',
+      saved: 'a\n```\n1\n```\n\n```\nnew\n```\n\nb'
+    },
+    {
+      name: 'keeps a code block they added after a blank line when we deleted the one before it',
+      base: '```\n1\n```\n\n```\n2\n```',
+      theirs: '```\n1\n```\n\n\n```\nnew\n```\n\n```\n2\n```',
+      mine: '```\n2\n```',
+      saved: '\n```\nnew\n```\n\n```\n2\n```'
     }
   ])('$name', async ({ base, theirs, mine, saved }) => {
     onGitHub = theirs

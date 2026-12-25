@@ -7,27 +7,60 @@ type LineEdit = { start: number; end: number; lines: string[] }
 // Keeps the comparison to a few milliseconds of the main process, whatever the texts are.
 const MAX_CHANGED_LINES = 200
 
-/** The diff can match a repeated line to the wrong copy, splitting one replacement into an addition
- *  and a later deletion; moves that deletion back up. */
-function joinSplitReplacements(from: string[], edits: LineEdit[]): LineEdit[] {
+/** The same addition or deletion made at `start`, or null when that would give another text:
+ *  around a repeated line the diff has several places to choose from. */
+function movedUpTo(from: string[], edit: LineEdit, start: number): LineEdit | null {
+  const isAddition = edit.start === edit.end
+  if (!isAddition && edit.lines.length > 0) {
+    return null
+  }
+  const passed = from.slice(start, edit.start)
+  const lines = [...passed, ...(isAddition ? edit.lines : from.slice(edit.start, edit.end))]
+  const size = lines.length - passed.length
+  if (lines.slice(size).join('\n') !== passed.join('\n')) {
+    return null
+  }
+  return isAddition
+    ? { start, end: start, lines: lines.slice(0, size) }
+    : { start, end: start + size, lines: [] }
+}
+
+/** Rejoins one replacement, addition or deletion that the diff split around a repeated line. */
+function joinSplitEdits(from: string[], edits: LineEdit[]): LineEdit[] {
   const joined: LineEdit[] = []
   for (const edit of edits) {
     const previous = joined.at(-1)
-    const gap = previous ? edit.start - previous.end : 0
-    const isSplit =
-      previous !== undefined &&
-      previous.lines.length > 0 &&
-      edit.lines.length === 0 &&
-      edit.end - edit.start >= gap &&
-      from.slice(previous.end, edit.start).join('\n') ===
-        from.slice(edit.end - gap, edit.end).join('\n')
-    if (isSplit) {
-      previous.end = edit.end - gap
+    const canJoin = edit.lines.length === 0 || previous?.start === previous?.end
+    const rest = previous && canJoin ? movedUpTo(from, edit, previous.end) : null
+    if (previous && rest) {
+      previous.end = rest.end
+      previous.lines.push(...rest.lines)
     } else {
       joined.push(edit)
     }
   }
   return joined
+}
+
+/** Places their additions beside, not inside, lines we deleted, where moving either edit up gives the same text. */
+function separateAdditions(from: string[], ours: LineEdit[], theirs: LineEdit[]): void {
+  for (const [index, addition] of theirs.entries()) {
+    const at = ours.findIndex((edit) => edit.start < addition.start && addition.start < edit.end)
+    if (at === -1 || addition.start !== addition.end) {
+      continue
+    }
+    const edit = ours[at]
+    const theirLimit = theirs[index - 1]?.end ?? 0
+    const ourLimit = Math.max(theirLimit, ours[at - 1]?.end ?? 0)
+    const ourStart = addition.start - (edit.end - edit.start)
+    const higherAddition = edit.start >= theirLimit && movedUpTo(from, addition, edit.start)
+    const higherEdit = ourStart >= ourLimit && movedUpTo(from, edit, ourStart)
+    if (higherAddition) {
+      theirs[index] = higherAddition
+    } else if (higherEdit) {
+      ours[at] = higherEdit
+    }
+  }
 }
 
 async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | null> {
@@ -57,7 +90,7 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
       edit.end = at
     }
   }
-  return joinSplitReplacements(from, edits)
+  return joinSplitEdits(from, edits)
 }
 
 /** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
@@ -70,11 +103,14 @@ function replaces(ours: LineEdit, theirs: LineEdit): boolean {
   )
 }
 
+// Lines such as a code fence or a rule repeat, so finding one elsewhere does not mean it moved.
+const MARKUP_LINE = /^\s*(?:`{3}|~{3}|<\/?\w+>\s*$)|^[^\p{L}\p{N}]*$/u
+
 /** Takes out of `kept` the lines `overridden` removed: a moved line is a removal and an addition. */
 function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdit[]): LineEdit[] {
-  const moved = overridden
-    .flatMap((edit) => from.slice(edit.start, edit.end))
-    .filter((line) => line.trim() !== '')
+  const removed = overridden.flatMap((edit) => from.slice(edit.start, edit.end))
+  const removedMarkup = new Set(removed.filter((line) => MARKUP_LINE.test(line)))
+  const moved = removed.filter((line) => !removedMarkup.has(line))
   return kept.map((edit) => {
     const lines = edit.lines.filter((line) => {
       const at = moved.indexOf(line)
@@ -83,8 +119,10 @@ function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdi
       }
       return at === -1
     })
-    const onlySpacingLeft = lines.length < edit.lines.length && lines.join('').trim() === ''
-    return { ...edit, lines: onlySpacingLeft ? [] : lines }
+    const onlyItsMarkupLeft =
+      lines.length < edit.lines.length &&
+      lines.every((line) => line.trim() === '' || removedMarkup.has(line))
+    return { ...edit, lines: onlyItsMarkupLeft ? [] : lines }
   })
 }
 
@@ -106,6 +144,7 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
   if (!ourEdits || !theirEdits) {
     return mine
   }
+  separateAdditions(from, ourEdits, theirEdits)
   const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
   const edits = [
     ...withoutMovedLines(

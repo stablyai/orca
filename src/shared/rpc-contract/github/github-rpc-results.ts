@@ -22,7 +22,10 @@ import type { GitHubRepositoryIdentity } from '../../github/repositories/reposit
 import type { GitHubPreviewRefused } from '../../github/work-items/work-item-preview-refusal'
 import type { GitHubWorkItem, ListWorkItemsResult } from '../../github/work-items/work-item-types'
 import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
-import type { GitHubCreateIssueResult } from '../../work-items/issue-mutation-types'
+import type {
+  GitHubCreateIssueResult,
+  GitHubIssueUpdateResult
+} from '../../work-items/issue-mutation-types'
 
 type GitHubActionResult = { ok: true } | { ok: false; error: string }
 type GitHubHostWorkItem = Omit<GitHubWorkItem, 'repoId'>
@@ -60,9 +63,7 @@ export type GitHubRpcResults = {
   'github.setPRCommentReaction': boolean
   'github.setPRFileViewed': boolean
   'github.submitPRReview': { ok: true } | CodeHostFailure
-  'github.updateIssue':
-    | { ok: true; bodyImageUrls?: Record<string, string> }
-    | { ok: false; error: string }
+  'github.updateIssue': GitHubIssueUpdateResult
   'github.updatePRState': GitHubActionResult
   'github.updatePRTitle': boolean
   'github.validateAccountBinding': GhAccountBindingValidationResult
