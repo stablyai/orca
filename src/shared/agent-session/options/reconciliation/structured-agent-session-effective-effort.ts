@@ -13,7 +13,8 @@ export const PI_THINKING_LEVELS: readonly string[] = [
   'xhigh',
   'max'
 ] as const
-const rank = (level: string): number => PI_THINKING_LEVELS.indexOf(level === 'none' ? 'off' : level)
+export const rank = (level: string): number =>
+  PI_THINKING_LEVELS.indexOf(level === 'none' ? 'off' : level)
 
 export function catalogEffortLevels(controls: readonly CatalogOption[]): string[] | undefined {
   const effort = controls.find((option) => option.id === 'effort')

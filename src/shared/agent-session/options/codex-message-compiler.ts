@@ -4,7 +4,7 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
-import { effectiveAgentEffort } from './reconciliation/structured-agent-session-effective-effort'
+import { rank } from './reconciliation/structured-agent-session-effective-effort'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
@@ -52,12 +52,31 @@ export function codexServiceTierForFastMode(
   return fastMode ? (fastServiceTier ?? 'fast') : STANDARD_SERVICE_TIER
 }
 
-/** Reconcile an effort against a model's listed levels; unknown listings keep the value. */
+/** Reconcile an effort against a model's listed levels; unknown listings keep the value. Codex
+ *  takes the nearest listed level at or below the saved pick (its floor when the pick sits below
+ *  the whole list), and a pick no listed level can represent is dropped rather than sent
+ *  verbatim for the API to reject again. */
 export function effectiveCodexEffort(
   effort: string | undefined,
   efforts: readonly string[] | undefined
 ): string | undefined {
-  return effort && efforts?.length ? effectiveAgentEffort(effort, efforts) : effort
+  if (!effort || !efforts?.length || efforts.includes(effort)) {
+    return effort
+  }
+  if (rank(effort) === -1) {
+    // An unrankable pick a ranked catalog cannot represent: drop it.
+    return undefined
+  }
+  const ranked = efforts.filter((level) => rank(level) !== -1)
+  if (ranked.length === 0) {
+    // Only unranked names listed: opaque catalogs keep opaque picks.
+    return effort
+  }
+  const below = ranked.filter((level) => rank(level) < rank(effort))
+  if (below.length === 0) {
+    return ranked.sort((a, b) => rank(a) - rank(b))[0]
+  }
+  return below.sort((a, b) => rank(b) - rank(a))[0]
 }
 
 export function normalizeCodexMessageOptions(
@@ -69,6 +88,8 @@ export function normalizeCodexMessageOptions(
   const effort = effectiveCodexEffort(options.effort, model?.efforts)
   if (effort !== undefined) {
     options.effort = effort
+  } else {
+    delete options.effort
   }
   const tier = options.serviceTier
   if (tier && model?.serviceTiers) {

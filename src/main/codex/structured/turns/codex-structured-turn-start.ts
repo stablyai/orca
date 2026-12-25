@@ -229,7 +229,9 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...previousApplied, ...requested }
+  // Applied state records the controls the request actually carried (the reconciled ones), not
+  // the saved intent the fallback revived.
+  host.appliedTurnOptions = { ...previousApplied, ...requestControls }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {

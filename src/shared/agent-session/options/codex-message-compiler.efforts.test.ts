@@ -78,4 +78,45 @@ describe('codex effort validation against live model catalog', () => {
       })
     ).toEqual({ model: 'gpt-6.3-astra', effort: 'low', serviceTier: 'default' })
   })
+
+  test('falls to the nearest listed level below the saved effort, not above it', () => {
+    const input = compilerInputs([{ id: 'gpt-6.3-astra', efforts: ['low', 'high'] }])
+
+    expect(
+      normalizeCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'medium' })
+    ).toEqual({ model: 'gpt-6.3-astra', effort: 'low' })
+    expect(compileCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'medium' })).toEqual(
+      { model: 'gpt-6.3-astra', effort: 'low' }
+    )
+  })
+
+  test('clamps to the lowest listed level when the saved effort is below all of them', () => {
+    const input = compilerInputs([{ id: 'gpt-6.3-astra', efforts: ['medium', 'high'] }])
+
+    expect(
+      normalizeCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'minimal' })
+    ).toEqual({ model: 'gpt-6.3-astra', effort: 'medium' })
+  })
+
+  test('drops a saved effort the ranked catalog cannot represent', () => {
+    const input = compilerInputs([{ id: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high'] }])
+
+    expect(
+      normalizeCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'ultra' })
+    ).toEqual({
+      model: 'gpt-6.3-astra'
+    })
+    expect(compileCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'ultra' })).toEqual({
+      model: 'gpt-6.3-astra'
+    })
+  })
+
+  test('keeps a listed saved effort against a catalog of unranked names', () => {
+    const input = compilerInputs([{ id: 'gpt-6.3-astra', efforts: ['ultra', 'mega'] }])
+
+    expect(normalizeCodexMessageOptions(input, { model: 'gpt-6.3-astra', effort: 'low' })).toEqual({
+      model: 'gpt-6.3-astra',
+      effort: 'low'
+    })
+  })
 })
