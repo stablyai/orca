@@ -181,7 +181,8 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
       return false
     }
     if (pendingChangedFields.size === 0) {
-      return true
+      // A start that could not load the session marks nothing pending, and saves nothing.
+      return shouldPersistWorkspaceSession(deps.store.getState())
     }
     flushPendingWrite()
     if (writing) {
