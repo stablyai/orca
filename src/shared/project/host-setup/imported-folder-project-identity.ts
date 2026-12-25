@@ -10,7 +10,7 @@ import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectProviderIdentity
 } from '../project-types'
-import { githubAvatarIcon } from '../../repository/appearance/repo-icon'
+import { githubAvatarIcon, sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
@@ -65,7 +65,7 @@ export function resolveExplicitFolderLink(
   return args.projectId
 }
 
-/** Supply missing project links: GitHub projects stamp upstream unless origin already names them; remote-keyed projects record matching remotes not yet probed after cloning. */
+/** Supply missing project links: GitHub projects stamp upstream unless origin names them and the folder is known not to be a fork; remote-keyed projects record matching remotes not yet probed after cloning. */
 export function resolveImportedFolderProjectLink(
   folder: Pick<Repo, 'id' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>,
   projectId: string,
@@ -74,19 +74,24 @@ export function resolveImportedFolderProjectLink(
   if (providerIdentity && getProjectIdForProviderIdentity(providerIdentity) === projectId) {
     assertImportedFolderRemoteMatchesProject(folder, providerIdentity)
     const remoteIdentity = getGitRemoteProviderIdentity(folder)
-    // The folder's own origin names the project, so stamping it as upstream would make it a fork of itself.
+    // Only a null upstream rules out a fork; an unknown or saved parent keeps the stamp so its key stays put.
     if (
+      folder.upstream === null &&
       folder.gitRemoteIdentity?.remoteName !== 'upstream' &&
       remoteIdentity &&
       getProjectIdForProviderIdentity(remoteIdentity) === projectId
     ) {
-      return {
+      const originLink = {
         gitRemoteIdentity: folder.gitRemoteIdentity,
         upstream: null,
         // A GitHub avatar outranks the remote in the projection, so a stale one must follow it.
         ...(folder.repoIcon?.type === 'image' && folder.repoIcon.source === 'github'
-          ? { repoIcon: githubAvatarIcon(providerIdentity) }
+          ? { repoIcon: sanitizeRepoIcon(githubAvatarIcon(providerIdentity)) }
           : {})
+      }
+      // The store shortens long avatar labels, which would then name another project.
+      if (getProjectIdentityKey({ ...folder, ...originLink }) === projectId) {
+        return originLink
       }
     }
     return {
