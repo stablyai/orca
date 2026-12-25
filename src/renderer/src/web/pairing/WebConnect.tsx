@@ -14,6 +14,7 @@ import {
 import { parseWebPairingInput } from './web-pairing'
 import { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
 import { webSessionPairingGuidance } from './web-pairing-security-guidance'
@@ -102,7 +103,7 @@ export default function WebConnect({
       })
       onConnected()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       client.close()
       setConnecting(false)

@@ -24,7 +24,7 @@ export type WslMoveFieldDisposition = {
   item: number
   /** The desktop also keeps and rewrites its own copy (worktree ids, owner host). */
   rewriteDesktopCopy?: true
-  /** Not in today's SSH manifest; D1b adds a capability-gated section for it. */
+  /** Not in today's SSH manifest; it needs its own capability-gated section. */
   newManifestSection?: true
   note?: string
 }
@@ -165,8 +165,6 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   terminalLayoutsByTabId: moveDisposition(23),
   localOnlyScrollbackByTabId: moveDisposition(25, { newManifestSection: true }),
   remoteSessionIdsByTabId: { disposition: 'drop-pty-binding', item: 36 },
-  desktopRelayOwnerByTabId: { disposition: 'drop-pty-binding', item: 36 },
-  desktopRelayAdoptionVersion: { disposition: 'drop-pty-binding', item: 36 },
   browserPagesByWorkspace: moveDisposition(29),
   markdownFrontmatterVisible: moveDisposition(28, {
     rewriteDesktopCopy: true,

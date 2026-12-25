@@ -1,0 +1,10 @@
+# callRuntimeRpc<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.
+# Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune
+3 src/renderer/src/components/github/github-work-item-comment-mutations.ts # `repo` may be undefined, which the schema refuses
+2 src/renderer/src/runtime/source-control/git/runtime-git-generation-client.ts # the settings it sends do not match the schema's type
+1 src/renderer/src/runtime/source-control/git/runtime-git-model-discovery.ts # an older host omits catalogOrigin
+1 src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts # leaves out the reply given when a delete stops its caller
+1 src/renderer/src/store/github/pull-requests/pull-request-execution.ts # an older host answers a bare PR
+1 src/renderer/src/store/project-groups/nested-repository-operations.ts # sends `scanId`, which the schema does not list
+1 src/renderer/src/store/project-groups/project-group-update-persistence.ts # sends a readonly array
+1 src/renderer/src/store/projects/project-host-routing.ts # may send no params

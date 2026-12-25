@@ -1,4 +1,4 @@
-// E9: a desktop's browser-host lease on its WSL host stays attached for as long as the app runs, so
+// A desktop's browser-host lease on its WSL host stays attached for as long as the app runs, so
 // it must not hold that host awake; a person's screencast or browser tunnel must, while it is open.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

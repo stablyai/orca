@@ -53,6 +53,14 @@ describe('pr-e2e-source-routing', () => {
     expect(needsLayoutCacheOracleForPrE2e(changed)).toBe(true)
   })
 
+  it('routes the shared PTY input transaction with the terminal pane input it serves', () => {
+    const file = 'src/renderer/src/lib/terminal/input/terminal-pty-input-transaction.ts'
+    expect(existsSync(resolve(REPO_ROOT, file))).toBe(true)
+    expect(selectPrE2eSpecs([file])).toEqual([
+      'tests/layout-owner-e2e/local-new-terminal-first-keys.spec.ts'
+    ])
+  })
+
   it('excludes unit-only test fixtures and tests from every E2E route', () => {
     const unitOnly = [
       'src/renderer/src/runtime/workspace-layout/frames/switchon-one-commit.test-fixture.ts',

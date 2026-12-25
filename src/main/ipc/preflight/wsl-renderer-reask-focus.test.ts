@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const sent = vi.hoisted((): unknown[][] => [])
 vi.mock('../../browser/hidden-helper-window', () => ({ isHiddenHelperContents: () => false }))
 vi.mock('../../window/visibility/main-window-visibility', () => ({
-  hasMainWindowBeenShown: () => true
+  hasMainWindowBeenShown: () => true,
+  isMainWindowVisible: () => true
 }))
 vi.mock('electron', () => ({
+  app: {},
+  BaseWindow: {},
   BrowserWindow: {
     getAllWindows: () => [
       {
@@ -38,6 +41,7 @@ vi.mock('../../wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: (distro: string) => Promise.resolve(unregistered.has(distro))
 }))
 
+await import('../../window/app-window-routing')
 const { broadcastWhenRefusedWslDistroRuns, PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL } =
   await import('./preflight-wsl-refusal-retry')
 const { pruneUnwantedReasks, RENDERER_REASK_POLL_LIFETIME_MS, resetRendererReasksForTests } =

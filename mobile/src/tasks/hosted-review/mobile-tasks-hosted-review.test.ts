@@ -24,15 +24,12 @@ import {
   getLinearPriorityLabel,
   hostedBranchSummary
 } from './mobile-tasks-hosted-review'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../src/shared/validation/plain-record'
 
 function lookup(catalog: Record<string, unknown>, key: string): string | undefined {
   let cursor: unknown = catalog
   for (const part of key.split('.')) {
-    if (!isRecord(cursor)) {
+    if (!isPlainRecord(cursor)) {
       return undefined
     }
     cursor = cursor[part]

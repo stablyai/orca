@@ -1,4 +1,4 @@
-// Window files a server's frames would redraw under the server's own id, dropping their drafts (L310):
+// Window files a server's frames would redraw under the server's own id, dropping their drafts:
 // restored with no owner, or opened on the host's SSH route before it moved to this server.
 
 import type { AppState } from '@/store/types'

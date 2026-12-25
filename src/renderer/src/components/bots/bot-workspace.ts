@@ -2,12 +2,15 @@
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useShallow } from '@/store/shallow'
 import { groupedBy } from '../../../../shared/collections/grouped-by'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
 } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -134,11 +137,13 @@ export function useHostlessChatsAreLocal(
   bots: readonly Bot[],
   workspaceId: string | null
 ): boolean {
-  return useAppStore(
-    (state) =>
-      workspaceId !== null &&
-      findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID) !== null &&
-      workspaceIsProvenLocal(state, workspaceId)
+  const local =
+    workspaceId !== null && findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID) !== null
+  return useAppStoreFieldsWhen(
+    local,
+    workspaceOwnerKeys,
+    (state) => workspaceId !== null && workspaceIsProvenLocal(state, workspaceId),
+    false
   )
 }
 

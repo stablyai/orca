@@ -1,5 +1,5 @@
 /**
- * Local projects a WSL host now owns (owner decision, option C): their existing native chats stay
+ * Local projects a WSL host now owns: their existing native chats stay
  * on this computer, listed under a read-only entry. Their terminals, editors and browser tabs live
  * on the host now, so only `agent-session` tabs of these workspaces survive here.
  *

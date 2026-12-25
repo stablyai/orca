@@ -1,4 +1,4 @@
-// Invariant tests for O1-backed project-window sidebar scoping (§3b: W1, W2, W3, W4, W10, W12, W15, W23).
+// Invariant tests for project-window sidebar scoping from main's window ownership snapshot.
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -205,7 +205,7 @@ function buildProjectWindowRows(args: {
     : rendered
 }
 
-describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
+describe('project-window sidebar scoping from the ownership snapshot', () => {
   const repoA = makeRepo('repo-a', 'Repo A')
   const repoB = makeRepo('repo-b', 'Repo B')
 
@@ -218,7 +218,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     expect(rows).toEqual([])
   })
 
-  it('reads O1 ownerByWorkspace exclusively, keeps compact repo header, ignores main repo/host filters and a folded host, and keeps row filters (W23)', () => {
+  it('reads the snapshot ownerByWorkspace exclusively, keeps compact repo header, ignores main repo/host filters and a folded host, and keeps row filters', () => {
     const wsNormal = makeWorktree('a-normal', 'repo-a')
     const wsDefaultBranch = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
     const wsOwnedByMain = makeWorktree('a-main-owned', 'repo-a')
@@ -405,7 +405,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     ])
   })
 
-  it('W1/W4/W15: includes O1-owned cross-project/cross-machine children with project badges AND nested child workspace windows as markers', () => {
+  it('includes window-owned cross-project/cross-machine children with project badges AND nested child workspace windows as markers', () => {
     const parentA = makeWorktree('a-parent', 'repo-a')
     const childB = makeWorktree('b-child', 'repo-b')
     const remoteChildB = makeWorktree('b-remote-child', 'repo-b', { hostId: SERVER_HOST })
@@ -419,7 +419,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       [getWorktreeHostIdentity(remoteChildB), getWorktreeHostIdentity(parentA)]
     ])
 
-    // O1 placed a-parent into its own nested workspace window (win-3, parentWindowKey: win-2),
+    // Main placed a-parent into its own nested workspace window (win-3, parentWindowKey: win-2),
     // kept b-child and b-remote-child in win-2, and popped b-popout into unrelated win-4.
     const snapshot: WindowOwnershipSnapshot = {
       claims: [
@@ -462,7 +462,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       }
     })
     const itemsInA = rowsInA.filter((r) => r.type === 'item')
-    // Includes nested marker parent (win-3) + O1-owned cross-project & cross-machine children; excludes standaloneB and unrelated win-4.
+    // Includes nested marker parent (win-3) + window-owned cross-project & cross-machine children; excludes standaloneB and unrelated win-4.
     expect(itemsInA[0]?.worktree.id).toBe('a-parent')
     expect(
       itemsInA

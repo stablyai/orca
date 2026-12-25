@@ -1,5 +1,5 @@
-// A paired client's git.status poll must not boot the stopped WSL distro a project's Git runs in
-// (E9), as desktop's git:status refuses it; the client's switch or Retry carries the wake.
+// A paired client's git.status poll must not boot the stopped WSL distro a project's Git runs in,
+// as desktop's git:status refuses it; the client's switch or Retry carries the wake.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'
 import type { RuntimeGitTarget } from '../../../../integrations/git/runtime-git-command-target'

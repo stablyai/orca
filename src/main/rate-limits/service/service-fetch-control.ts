@@ -1,4 +1,8 @@
+import { isCodexFullGateRecent } from './service-window-lifecycle'
+import { failureRetryThrottleMs } from './service-poll-scheduler'
+import type { ActiveRateLimitProvider, InternalRateLimitState } from './service-types'
 import type {
+  ProviderRateLimits,
   AntigravityAccountUsage,
   InactiveAntigravityRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -6,9 +10,34 @@ import type { InactiveAntigravityQueueHost } from './service-inactive-antigravit
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
-import type { InternalRateLimitState } from './service-types'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  /** When a provider's reading was last checked; Claude counts its last completed check. */
+  protected providerCheckedAt(
+    provider: ActiveRateLimitProvider,
+    limits: ProviderRateLimits
+  ): number | null {
+    return provider === 'claude' ? this.lastClaudeCheckCompletedAt : limits.updatedAt
+  }
+
+  /** Whether a failing provider's backoff allows another automatic read now. */
+  protected failureRetryDue(p: ActiveRateLimitProvider, now: number): boolean {
+    const dt = now - this.lastActiveFailureRetryAtByProvider[p]
+    return dt < 0 || dt >= failureRetryThrottleMs(p, this.activeFailureStreakByProvider[p])
+  }
+
+  protected codexGateAt(limits: ProviderRateLimits | null, now: number): number | undefined {
+    return isCodexFullGateRecent(
+      this.lastCodexFullGate,
+      this.codexFetchGeneration,
+      this.codexFetchTarget,
+      limits,
+      now
+    )
+      ? this.lastCodexFullGate?.at
+      : undefined
+  }
+
   protected readonly museWeeklyExpiry = new MuseWeeklyExpiry()
 
   protected override updateState(next: InternalRateLimitState): void {

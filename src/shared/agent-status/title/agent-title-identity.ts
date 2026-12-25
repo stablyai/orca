@@ -134,6 +134,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'
   }
+  if (titleHasAgentName(title, 'opencode2')) {
+    return 'OpenCode 2'
+  }
   if (titleHasAgentName(title, 'opencode')) {
     return 'OpenCode'
   }
