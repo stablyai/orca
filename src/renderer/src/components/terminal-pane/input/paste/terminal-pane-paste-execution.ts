@@ -20,6 +20,7 @@ import {
   formatClipboardImagePasteError,
   formatTerminalPasteExecutionError
 } from './terminal-paste-errors'
+import { pasteWaitsOutsideTheApp } from './terminal-typing-behind-paste'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
@@ -73,6 +74,14 @@ export function createTerminalPanePasteExecution(
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
       source === 'keyboard' || source === 'paste-event' || source === 'app-menu'
+    const isFocusCurrent = (): boolean =>
+      isTerminalPanePasteFocusCurrent({
+        requireSameFocusedElement: keyboardOwnedPaste,
+        activeElementAtDispatch,
+        paneContainer: pane.container
+      })
+    // Moving on during a slow clipboard read must not cost the paste its own pane.
+    const movedOnDuringRead = pasteWaitsOutsideTheApp() && !isFocusCurrent()
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -90,11 +99,7 @@ export function createTerminalPanePasteExecution(
         if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
           return false
         }
-        return isTerminalPanePasteFocusCurrent({
-          requireSameFocusedElement: keyboardOwnedPaste,
-          activeElementAtDispatch,
-          paneContainer: pane.container
-        })
+        return movedOnDuringRead || isFocusCurrent()
       },
       canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
       planOptions: options
@@ -159,6 +164,7 @@ export function createTerminalPanePasteExecution(
     const activeElementAtDispatch = document.activeElement
     void pasteTerminalClipboard({
       terminal: pane.terminal,
+      getPtyId: () => paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
       readClipboardContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),

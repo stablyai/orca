@@ -237,7 +237,8 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       const typedForPtyId = session.transport.getPtyId()
       sendTypingBehindPaste(session.pane.terminal, data, () => {
         // A shell that replaced this one must not receive half a line.
-        if (session.transport.getPtyId() === typedForPtyId) {
+        const samePty = typedForPtyId === null || session.transport.getPtyId() === typedForPtyId
+        if (samePty && !session.disposed) {
           deliver()
         }
       })

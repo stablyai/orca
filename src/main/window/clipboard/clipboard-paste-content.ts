@@ -20,7 +20,7 @@ export async function readClipboardPasteContent(
   textOnly = false
 ): Promise<ClipboardPasteContent> {
   if (options.settleFirst) {
-    await settleMacClipboard('text', ...(textOnly ? [] : (['links'] as const)))
+    await settleMacClipboard(textOnly ? 'text' : 'content')
   }
   const reader = clipboardFormatSnapshot()
   const text = await assertClipboardTextWithinLimitWithYield(

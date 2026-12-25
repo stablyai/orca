@@ -197,6 +197,7 @@ export function registerTerminalPanePasteListeners({
     )
     void pasteTerminalClipboard({
       terminal: pane.terminal,
+      getPtyId: () => paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
       readClipboardContent: window.api.ui.readClipboardPasteContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),

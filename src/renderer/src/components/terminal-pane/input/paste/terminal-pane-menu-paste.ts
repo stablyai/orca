@@ -21,6 +21,8 @@ import {
   protectedPanePasteOptions
 } from './terminal-pane-paste-dispatch'
 import { useAppStore } from '@/store/index'
+import { pasteWaitsOutsideTheApp } from './terminal-typing-behind-paste'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
@@ -88,6 +90,9 @@ export const executeTerminalPaneMenuPasteText = async (
   return true
 }
 
+const focusIsInAnotherInput = (pane: ManagedPane): boolean =>
+  isEditableTarget(document.activeElement) && !pane.container.contains(document.activeElement)
+
 export const pasteTerminalPaneMenuClipboard = async (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane | null,
@@ -110,6 +115,7 @@ export const pasteTerminalPaneMenuClipboard = async (
   )
   const result = await pasteTerminalClipboard({
     terminal: pane.terminal,
+    getPtyId: () => context.paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
     readClipboardContent: window.api.ui.readClipboardPasteContent,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
     copiedFiles: createTerminalClipboardCopiedFiles({
@@ -145,5 +151,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     return
   }
   // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  pane.terminal.focus()
+  if (!pasteWaitsOutsideTheApp() || !focusIsInAnotherInput(pane)) {
+    pane.terminal.focus()
+  }
 }

@@ -5,9 +5,11 @@ import { planTerminalPasteWithYield } from '@/components/terminal-pane/input/pas
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
 import {
   beginTerminalPaste,
+  pasteWaitsOutsideTheApp,
   writePasteAheadOfHeldTyping,
   type TerminalPasteTurn
 } from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
+import { isClipboardUnresponsiveError } from '../../../../../shared/clipboard/clipboard-text'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/input/paste/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
@@ -38,23 +40,32 @@ export function createPreviewClipboardPaster(deps: {
         maxBytes: TERMINAL_PASTE_MAX_BYTES,
         settleFirst: true
       })
-    } catch {
+    } catch (error) {
+      if (isClipboardUnresponsiveError(error)) {
+        turn.drop()
+      }
       return
     }
     const pasteTerminal = deps.getTerminal()
     if (!(await turn.ready()) || !pasteTerminal || !text) {
       return
     }
-    const targetIsCurrent = (): boolean =>
-      !deps.isDisposed() &&
-      deps.getTerminal() === pasteTerminal &&
+    const isFocusCurrent = (): boolean =>
       activeElementAtDispatch !== null &&
       isTerminalPanePasteFocusCurrent({
         requireSameFocusedElement: true,
         activeElementAtDispatch,
         paneContainer: deps.container
       })
+    // Moving on during a slow clipboard read must not cost the paste its own terminal.
+    const movedOnDuringRead =
+      pasteWaitsOutsideTheApp() && activeElementAtDispatch !== null && !isFocusCurrent()
+    const targetIsCurrent = (): boolean =>
+      !deps.isDisposed() &&
+      deps.getTerminal() === pasteTerminal &&
+      (movedOnDuringRead || isFocusCurrent())
     if (!targetIsCurrent()) {
+      turn.drop()
       return
     }
     const terminalInput = deps.getTerminalInput()
@@ -73,7 +84,7 @@ export function createPreviewClipboardPaster(deps: {
       windowsInputRecordNewline: terminalInput?.windowsInputRecordPasteNewline,
       terminalBracketedPasteMode: pasteTerminal.modes.bracketedPasteMode
     })
-    await executeTerminalPastePlan(plan, {
+    const result = await executeTerminalPastePlan(plan, {
       pasteText: (text, options) =>
         writePasteAheadOfHeldTyping(pasteTerminal, () =>
           pasteTerminalText(pasteTerminal, text, options)
@@ -87,6 +98,9 @@ export function createPreviewClipboardPaster(deps: {
       // Why: if focus changes mid-bracketed paste, the closing marker must still reach the live PTY.
       canContinue: () => true
     })
+    if (result.status !== 'pasted') {
+      turn.drop()
+    }
   }
   return async (activeElementAtDispatch, source) => {
     const terminal = deps.getTerminal()

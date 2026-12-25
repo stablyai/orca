@@ -112,77 +112,108 @@ enum SettleExit: Int32 {
 /// A copy landing within a quick read simply wins the race, as it does when Orca reads directly.
 let quickReadSeconds = 0.25
 
-func settlePasteboard(_ parts: Set<String>) -> SettleExit {
-  FileHandle.standardOutput.write(Data([0x72]))
-  let board = NSPasteboard.general
-  // Under pasteboard privacy this process would raise its own prompt; leave the read to Orca.
-  if board.responds(to: NSSelectorFromString("accessBehavior")),
-     (board.value(forKey: "accessBehavior") as? Int) != 2 {
-    return .ready
+final class PasteboardSettler {
+  private let board = NSPasteboard.general
+  private var delivered: [NSPasteboard.PasteboardType: Data] = [:]
+  private var ownerTimedOut = false
+
+  /// Reads what Orca's paste will read, in the same order and no more: asking makes the owner do work.
+  func settle(wholeContent: Bool) -> SettleExit {
+    let started = ProcessInfo.processInfo.systemUptime
+    let generation = board.changeCount
+    let hasText = resolveText()
+    if wholeContent || !hasText {
+      resolve(["public.url", "public.url-name", "public.file-url", "NSFilenamesPboardType"])
+    }
+    if !hasText {
+      if board.availableType(from: [.fileURL, .png, .tiff]) == nil {
+        resolve(["public.plain-text"])
+      } else if wholeContent, !resolve(["public.png"]) {
+        resolve(["public.tiff"])
+      }
+    }
+    if ownerTimedOut {
+      return .ownerTimedOut
+    }
+    let slow = ProcessInfo.processInfo.systemUptime - started > quickReadSeconds
+    return slow && board.changeCount != generation && !stillHoldsWhatWasDelivered()
+      ? .replaced : .ready
   }
-  let started = Date()
-  let generation = board.changeCount
-  exitWhenReplaced()
-  var ownerTimedOut = false
-  func resolve(_ types: [String]) -> Bool {
+
+  private func resolveText() -> Bool {
+    let text = timed { board.string(forType: .string) }
+    delivered[.string] = text.flatMap { $0.data(using: .utf8) }
+    return !(text ?? "").isEmpty
+  }
+
+  @discardableResult
+  private func resolve(_ types: [String]) -> Bool {
     var found = false
     for item in board.pasteboardItems ?? [] {
-      for type in types where item.types.contains(NSPasteboard.PasteboardType(type)) {
-        let asked = Date()
-        if item.data(forType: NSPasteboard.PasteboardType(type)) != nil {
-          found = true
-        } else if Date().timeIntervalSince(asked) > 60 {
-          // AppKit gave up on the owner, and would wait as long again for the next reader.
-          ownerTimedOut = true
+      for type in types.map(NSPasteboard.PasteboardType.init) where item.types.contains(type) {
+        if ownerTimedOut {
           return found
+        }
+        if let data = timed({ item.data(forType: type) }), !data.isEmpty {
+          found = true
+          delivered[type] = delivered[type] ?? data
         }
       }
     }
     return found
   }
-  var hasText = false
-  if parts.contains("text") {
-    let asked = Date()
-    hasText = !(board.string(forType: .string) ?? "").isEmpty
-    ownerTimedOut = !hasText && Date().timeIntervalSince(asked) > 60
+
+  private func timed<Value>(_ read: () -> Value?) -> Value? {
+    let asked = ProcessInfo.processInfo.systemUptime
+    let value = read()
+    // AppKit gave up on the owner, and would wait as long again for the next reader.
+    if value == nil, ProcessInfo.processInfo.systemUptime - asked > 60 {
+      ownerTimedOut = true
+    }
+    return value
   }
-  if !ownerTimedOut, parts.contains("links") || (parts.contains("text") && !hasText) {
-    _ = resolve(["public.url", "public.url-name", "public.file-url", "NSFilenamesPboardType"])
+
+  /// Clipboard sync and history tools can republish the same copy while it is being delivered.
+  private func stillHoldsWhatWasDelivered() -> Bool {
+    !delivered.isEmpty && delivered.allSatisfy { type, data in
+      type == .string
+        ? board.string(forType: type)?.data(using: .utf8) == data : board.data(forType: type) == data
+    }
   }
-  // Orca reads this one only when the copy holds nothing else to paste.
-  if !ownerTimedOut, parts.contains("text"), !hasText,
-     board.availableType(from: [.fileURL, .png, .tiff]) == nil {
-    _ = resolve(["public.plain-text"])
-  }
-  if !ownerTimedOut, parts.contains("image") {
-    _ = resolve(["public.png"]) || resolve(["public.tiff"])
-  }
-  if ownerTimedOut {
-    return .ownerTimedOut
-  }
-  return board.changeCount != generation && Date().timeIntervalSince(started) > quickReadSeconds
-    ? .replaced : .ready
 }
 
-/// The blocked read keeps waiting for the old owner, so a separate Carbon client watches for a newer copy.
+/// A blocked read keeps waiting for the old owner, so a separate Carbon client watches for a newer copy.
 func exitWhenReplaced() {
   Thread.detachNewThread {
     var client: Pasteboard?
+    Thread.sleep(forTimeInterval: 0.05)
     guard PasteboardCreate(kPasteboardClipboard as CFString, &client) == noErr, let client else {
       return
     }
-    Thread.sleep(forTimeInterval: 0.05)
     _ = PasteboardSynchronize(client)
     Thread.sleep(forTimeInterval: quickReadSeconds)
     while !PasteboardSynchronize(client).contains(.modified) {
+      if getppid() == 1 {
+        _exit(0)
+      }
       Thread.sleep(forTimeInterval: 0.1)
     }
-    exit(SettleExit.replaced.rawValue)
+    // The read may be about to finish with a republished copy; only a stuck one is abandoned.
+    Thread.sleep(forTimeInterval: 1)
+    _exit(SettleExit.replaced.rawValue)
   }
 }
 
-if CommandLine.arguments.dropFirst().first == "settle-pasteboard" {
-  exit(settlePasteboard(Set(CommandLine.arguments.dropFirst(2))).rawValue)
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "settle-pasteboard" {
+  var started: UInt8 = 0x72
+  _ = write(STDOUT_FILENO, &started, 1)
+  // Under pasteboard privacy this process would raise its own prompt; leave the read to Orca.
+  if NSPasteboard.general.responds(to: NSSelectorFromString("accessBehavior")),
+     (NSPasteboard.general.value(forKey: "accessBehavior") as? Int) != 2 {
+    exit(SettleExit.ready.rawValue)
+  }
+  exitWhenReplaced()
+  exit(PasteboardSettler().settle(wholeContent: CommandLine.arguments[2] == "content").rawValue)
 }
 
 for _ in 0..<2 {

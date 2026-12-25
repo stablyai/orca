@@ -10,7 +10,7 @@ function slowClipboardTerminal() {
   const pty: string[] = []
   const type = (data: string): void =>
     sendTypingBehindPaste(terminal, data, () => void pty.push(data))
-  const paste = () => {
+  const paste = (accepted = true) => {
     let deliver!: (text: string) => void
     const read = new Promise<string>((resolve) => {
       deliver = resolve
@@ -25,6 +25,9 @@ function slowClipboardTerminal() {
       }),
       saveClipboardImageAsTempFile: async () => null,
       pasteText: (text) => {
+        if (!accepted) {
+          return false
+        }
         // xterm reports a paste through the same data event as typing.
         writePasteAheadOfHeldTyping(terminal, () => type(text))
         return true
@@ -60,4 +63,16 @@ it('lets Ctrl+C through at once and drops the paste it abandoned', async () => {
   abandoned.deliver('LATE')
   await abandoned.done
   expect(pty).toEqual(['\x03', 'c'])
+})
+
+it('never submits typing whose paste was refused', async () => {
+  const { pty, type, paste } = slowClipboardTerminal()
+  const refused = paste(false)
+  type('\r')
+  const next = paste()
+  type('n')
+  refused.deliver('REFUSED')
+  next.deliver('NEXT')
+  await Promise.all([refused.done, next.done])
+  expect(pty).toEqual(['NEXT', 'n'])
 })

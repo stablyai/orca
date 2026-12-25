@@ -9,6 +9,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/terminal-option-shortcut-policy'
 import { sendTypingBehindPaste } from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
+import { isXtermMouseReport } from '@/components/terminal-pane/input/pointer/terminal-pointer-input-sequences'
 import { subscribeToTerminalUserInput } from '@/components/terminal-pane/input/terminal-user-input-signal'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
@@ -90,12 +91,15 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
     if (!args.answersQueries && (userInputDisposable ? !signaledUserInput : replayDepth > 0)) {
       return
     }
-    const send = (): void => void args.sendInput(data)
-    if (signaledUserInput) {
-      sendTypingBehindPaste(terminal, data, send)
-    } else {
-      send()
+    if (!signaledUserInput || isXtermMouseReport(data)) {
+      void args.sendInput(data)
+      return
     }
+    sendTypingBehindPaste(terminal, data, () => {
+      if (!disposed) {
+        void args.sendInput(data)
+      }
+    })
   })
 
   // Why a live getter: kitty state can change between keydown and commit.

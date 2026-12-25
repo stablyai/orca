@@ -17,7 +17,6 @@ import {
 type SaveClipboardImageAsTempFile = (args?: {
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
-  settleFirst?: boolean
 }) => Promise<string | null>
 
 export type TerminalClipboardCopiedFiles = {
@@ -31,6 +30,7 @@ export type TerminalClipboardCopiedFiles = {
 
 type PasteTerminalClipboardDeps = {
   terminal: object
+  getPtyId?: () => string | null
   readClipboardContent: (
     options: ReadClipboardPasteContentOptions
   ) => Promise<ClipboardPasteContent>
@@ -64,7 +64,7 @@ export type TerminalClipboardPasteResult =
 export async function pasteTerminalClipboard(
   deps: PasteTerminalClipboardDeps
 ): Promise<TerminalClipboardPasteResult> {
-  const turn = beginTerminalPaste(deps.terminal)
+  const turn = beginTerminalPaste(deps.terminal, deps.getPtyId)
   try {
     return await pasteClipboardInTurn(deps, turn)
   } finally {
@@ -107,6 +107,7 @@ async function pasteClipboardInTurn(
       return { status: 'skipped', reason: 'text-too-large' }
     }
     if (isClipboardUnresponsiveError(error)) {
+      turn.drop()
       throw error
     }
     // Image-only clipboards can reject text reads; still try the screenshot path.
@@ -134,10 +135,12 @@ async function pasteClipboardInTurn(
         ? pasteText(text, protectedMultilineTextPasteOptions)
         : pasteText(text))
       if (result !== true) {
+        turn.drop()
         return { status: 'skipped', reason: 'text-paste-rejected' }
       }
       return { status: 'pasted', kind: 'text' }
     } catch (error) {
+      turn.drop()
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-paste-failed' }
     }
@@ -145,11 +148,7 @@ async function pasteClipboardInTurn(
 
   turn.end()
   try {
-    const filePath = await saveClipboardImageAsTempFile({
-      connectionId,
-      runtimeEnvironmentId,
-      settleFirst: true
-    })
+    const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }
