@@ -24,7 +24,7 @@ import {
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
-import { STRONG_USAGE_TRACK_CLASS, USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
@@ -387,8 +387,8 @@ export function ProviderSegment({
         <UsageBar
           usedPercent={tightest.window.usedPercent}
           display={display}
-          className="h-[6px] w-[48px] shrink-0"
-          trackClassName={STRONG_USAGE_TRACK_CLASS}
+          trackClassName="bg-foreground/20"
+          className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
         />
       ) : null}
       {template ? (
