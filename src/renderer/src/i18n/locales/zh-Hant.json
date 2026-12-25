@@ -26685,6 +26685,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此開關僅適用於這台電腦。Orca 透過 WSL 或 SSH 設定的伺服器本身不會傳送匿名使用資料。執行 Orca 應用程式的其他電腦有自己的開關。",
+        "diagnosticsThisComputer": "此檔案涵蓋這台電腦上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",

@@ -27896,6 +27896,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Este botão vale apenas para este computador. Os servidores que o Orca configura por WSL ou SSH não enviam dados de uso anônimos por conta própria. Outro computador com o app do Orca tem seu próprio botão.",
+        "diagnosticsThisComputer": "O arquivo abrange o Orca neste computador, não em {{host}}.",
         "loadFailed": "Não foi possível carregar as configurações deste host.",
         "updateHostToChange": "Atualize o Orca em {{host}} para alterar esta configuração lá.",
         "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",

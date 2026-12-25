@@ -26565,6 +26565,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Dieser Schalter gilt nur für diesen Computer. Server, die Orca über WSL oder SSH einrichtet, senden selbst keine anonymen Nutzungsdaten. Ein anderer Computer mit der Orca-App hat seinen eigenen Schalter.",
+        "diagnosticsThisComputer": "Die Datei betrifft Orca auf diesem Computer, nicht auf {{host}}.",
         "loadFailed": "Die Einstellungen für diesen Host konnten nicht geladen werden.",
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",

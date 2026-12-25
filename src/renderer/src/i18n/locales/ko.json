@@ -25445,6 +25445,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "이 스위치는 이 컴퓨터에만 적용됩니다. Orca가 WSL 또는 SSH로 설정한 서버는 익명 사용 데이터를 직접 보내지 않습니다. Orca 앱을 실행하는 다른 컴퓨터에는 자체 스위치가 있습니다.",
+        "diagnosticsThisComputer": "이 파일은 {{host}}이(가) 아닌 이 컴퓨터의 Orca를 다룹니다.",
         "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",

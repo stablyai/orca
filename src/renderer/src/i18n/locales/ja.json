@@ -25197,6 +25197,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "このスイッチはこのコンピューターだけに適用されます。Orca が WSL または SSH 経由でセットアップしたサーバーは、匿名の使用状況データを自分では送信しません。Orca アプリを実行している別のコンピューターには、専用のスイッチがあります。",
+        "diagnosticsThisComputer": "このファイルの対象はこのコンピューターの Orca で、{{host}} の Orca は含まれません。",
         "loadFailed": "このホストの設定を読み込めませんでした。",
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
