@@ -221,7 +221,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     fold.foldableTurnKeys.has(turn.operationId) ||
     ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
-    return null
+    return (
+      agentSwitch && (
+        <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+      )
+    )
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null

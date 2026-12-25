@@ -323,7 +323,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       : null
   const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
   if (quiet) {
-    return null
+    return agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} />
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <BotGroupPeerRequestLine message={line} /> : null
