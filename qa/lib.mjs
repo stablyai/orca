@@ -75,7 +75,9 @@ async function session(port, pick) {
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(8000) })).json(); const t = pick(list); if (!t) throw new Error('no target')
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
   const w = new Map(); let id = 0; ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d) }
-  return { send: (method, params = {}) => new Promise((r, j) => { const i = ++id; w.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => j(new Error(`${method} timed out`)), 300000).unref() }), close: () => ws.close() }
+  // a window that closes answers nothing more; without this node ends with the call still open
+  const lost = new Set(); ws.onclose = () => { for (const j of lost) j(new Error('the window closed')) }
+  return { send: (method, params = {}) => new Promise((r, j) => { if (ws.readyState > 1) return j(new Error('the window closed')); lost.add(j); const i = ++id; w.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => j(new Error(`${method} timed out`)), 300000).unref() }), close: () => ws.close() }
 }
 // the main window, also when a second one is open
 async function page() {
