@@ -65,8 +65,16 @@ describe('stripInheritedAgentSessionEnv parent agent git overrides', () => {
       PAGER: 'cat'
     })
     expect(strip({ ClaudeCode: '1', Git_Editor: 'true' }, 'win32')).toEqual({})
+    expect(
+      strip({ CLAUDECODE: '1', GIT_EDITOR: 'true', git_editor: 'code --wait' }, 'win32', {
+        git_editor: 'code --wait'
+      })
+    ).toEqual({ git_editor: 'code --wait' })
     expect(strip({ CLAUDECODE: '1', GIT_EDITOR: 'true' }, 'linux', { GIT_EDITOR: 'true' })).toEqual(
       { GIT_EDITOR: 'true' }
     )
+    expect(
+      strip({ CLAUDECODE: '1', GIT_EDITOR: 'true' }, 'linux', { GIT_EDITOR: undefined })
+    ).toEqual({})
   })
 })

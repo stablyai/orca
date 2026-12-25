@@ -67,13 +67,19 @@ function stripParentAgentToolOverrides(
       continue
     }
     for (const name of keys) {
-      if (Object.keys(launchEnv).some((key) => matches(key, name))) {
-        continue
-      }
+      const explicitKeys = Object.keys(launchEnv).filter(
+        (key) => matches(key, name) && launchEnv[key] !== undefined
+      )
+      const explicitPresentInEnv = explicitKeys.some((key) => Object.hasOwn(env, key))
       for (const key of Object.keys(env)) {
-        if (matches(key, name) && env[key] === value) {
-          delete env[key]
+        if (!matches(key, name) || env[key] !== value) {
+          continue
         }
+        // Keep an explicit launch override, but still drop a differently cased inherited twin on Windows.
+        if (explicitKeys.length > 0 && (!explicitPresentInEnv || explicitKeys.includes(key))) {
+          continue
+        }
+        delete env[key]
       }
     }
   }
