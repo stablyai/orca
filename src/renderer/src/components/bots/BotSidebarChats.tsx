@@ -360,7 +360,8 @@ function BotSidebarChat({
           className={cn(
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active &&
+              'relative bg-sidebar-accent before:absolute before:inset-y-1 before:-left-0.5 before:w-0.75 before:rounded-full before:bg-foreground'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {

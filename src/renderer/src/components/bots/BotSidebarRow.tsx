@@ -50,6 +50,7 @@ export type BotSidebarRowProps = {
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isActive: boolean
+  hasCurrentChat?: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
@@ -131,6 +132,7 @@ export function BotSidebarRow({
   stopTip = null,
   isUnread,
   isActive,
+  hasCurrentChat,
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
@@ -194,6 +196,7 @@ export function BotSidebarRow({
             BOT_ROW_END_CLASS_NAME.card,
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
             'min-h-12',
+            hasCurrentChat && 'border-foreground/50',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
