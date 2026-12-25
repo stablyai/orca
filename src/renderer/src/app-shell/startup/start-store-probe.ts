@@ -1,6 +1,6 @@
 // Debug branch only: logs the window's open files and texts whenever they change after start. Never merge.
 import { useAppStore } from '../../store/index'
-import { subscribeAppStoreKeys } from '@/'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
