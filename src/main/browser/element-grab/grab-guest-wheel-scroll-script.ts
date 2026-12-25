@@ -8,6 +8,19 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       getComputedStyle(doc.body).contain === 'none' ? doc.body : root;
   }
 
+  var TRANSFORM_PROPERTIES = ['transform', 'translate', 'scale', 'rotate', 'perspective', 'offsetPath'];
+
+  function containsOutOfFlow(style, position) {
+    if (position === 'absolute' && style.position !== 'static') return true;
+    if (style.filter !== 'none' || style.backdropFilter !== 'none') return true;
+    if (style.display === 'inline') return false;
+    return TRANSFORM_PROPERTIES.some(function(property) { return style[property] !== 'none'; }) ||
+      style.transformStyle === 'preserve-3d' ||
+      /(^|, )(transform|translate|scale|rotate|perspective|offset-path|filter|backdrop-filter|contain)(,|$)/.test(style.willChange) ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      style.contentVisibility !== 'visible';
+  }
+
   // Wheel distance a snap point absorbed or added, so a gesture travels as far as its deltas.
   var snapCarry = null;
 
@@ -30,12 +43,15 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       if (!moves('scrollBy', dx, dy)) return false;
       moves('scrollTo', left, top);
     }
+    // Distance past the end is spent, not carried into rows appended there.
+    var rangeX = scroller.scrollWidth - scroller.clientWidth;
+    var rangeY = scroller.scrollHeight - scroller.clientHeight;
     snapCarry = {
       scroller: scroller,
       left: scroller.scrollLeft,
       top: scroller.scrollTop,
-      x: x - scroller.scrollLeft,
-      y: y - scroller.scrollTop,
+      x: Math.max(-rangeX, Math.min(rangeX, x)) - scroller.scrollLeft,
+      y: Math.max(-rangeY, Math.min(rangeY, y)) - scroller.scrollTop,
       dx: dx || carry.dx,
       dy: dy || carry.dy
     };
@@ -59,23 +75,31 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
     var byPage = mode === WheelEvent.DOM_DELTA_PAGE;
     var scrollContainerOverflow = /^(auto|scroll|hidden)$/;
     var lockedOverflow = /^(hidden|clip)$/;
+    var overflowlessDisplay = /^(inline-)?table$|^table-(row|column|header|footer)/;
     var scrollingElement = document.scrollingElement;
     // A hit on a frame's bare page background resolves to the frame element.
     var framed = pickerFrameDom.childDocument(target);
     var start = framed ? framed.body || framed.documentElement : target;
     var frames = pickerFrameDom.framesTo(pickerFrameDom.ownerDocument(start), document) || [];
 
+    // Position of the out-of-flow box being left; native scrolling skips to its containing block.
+    var escaping = '';
+
     // Leave wheel input unhandled when it can still scroll the document natively.
     for (var el = start; el && el !== scrollingElement; el = composedParent(el) || frames.shift()) {
       var doc = pickerFrameDom.ownerDocument(el);
-      if (el === doc.body && viewportStyleSource(doc) === el) continue;
       var isFrameViewport = frames.length > 0 && el === doc.documentElement;
+      var boundary = getComputedStyle(el);
+      if (boundary.display === 'contents') continue;
+      if (escaping && !isFrameViewport && !containsOutOfFlow(boundary, escaping)) continue;
+      escaping = !isFrameViewport && /^(fixed|absolute)$/.test(boundary.position) ? boundary.position : '';
+      if (el === doc.body && viewportStyleSource(doc) === el) continue;
       if (isFrameViewport && /^(no|off|noscroll)$/i.test(frames[0].getAttribute('scrolling'))) continue;
       var scroller = isFrameViewport ? doc.scrollingElement || el : el;
-      var boundary = getComputedStyle(el);
       var style = isFrameViewport ? getComputedStyle(viewportStyleSource(doc)) : boundary;
       var overflowX = dx !== 0 && (isFrameViewport || scrollContainerOverflow.test(style.overflowX));
       var overflowY = dy !== 0 && (isFrameViewport || scrollContainerOverflow.test(style.overflowY));
+      if (!isFrameViewport && overflowlessDisplay.test(boundary.display)) continue;
       if (!overflowX && !overflowY) continue;
       var width = overflowX ? scroller.clientWidth : 0;
       var height = overflowY ? scroller.clientHeight : 0;

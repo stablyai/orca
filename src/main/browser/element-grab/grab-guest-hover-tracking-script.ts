@@ -5,12 +5,11 @@ export const GRAB_GUEST_HOVER_TRACKING_SCRIPT = `  var lastPointer = null;
 
   // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
   function settleHover() {
-    if (navActive && currentEl && isSelectableNavEl(currentEl)) {
-      updateHighlight(currentEl);
+    if (isSelectableNavEl(navEl)) {
+      updateHighlight(navEl);
       return;
     }
     if (!lastPointer) return;
-    resetDomNav();
     var boundsCache = new Map();
     updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
   }
@@ -46,7 +45,7 @@ export const GRAB_GUEST_HOVER_TRACKING_SCRIPT = `  var lastPointer = null;
 
   function onPointerMove(e) {
     lastPointer = { x: e.clientX, y: e.clientY };
-    if (navActive) {
+    if (navEl) {
       if (navPointerAnchor) {
         var dx = e.clientX - navPointerAnchor.x;
         var dy = e.clientY - navPointerAnchor.y;
