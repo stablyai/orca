@@ -177,12 +177,11 @@ export async function getRemoteFileTarget(
       if (commit) {
         return target(onlyRemote, commit)
       }
-      let selected =
-        upstreamRemote !== '.' &&
-        (!upstreamRef || refs.has(upstreamRef)) &&
-        upstreamSource.startsWith('refs/heads/')
+      const upstream =
+        upstreamRemote !== '.' && upstreamSource.startsWith('refs/heads/')
           ? target(upstreamRemote, upstreamSource.slice('refs/heads/'.length), upstreamRef)
           : null
+      let selected = refs.has(upstreamRef) ? upstream : null
       for (const remote of ['origin', ...preference.filter((name) => name !== 'origin')]) {
         checkpoint()
         if (selected) {
@@ -213,6 +212,10 @@ export async function getRemoteFileTarget(
             break
           }
         }
+      }
+      // Without a tracking ref, nothing shows the upstream still exists, so a known default branch wins.
+      if (!upstreamRef) {
+        selected ??= upstream
       }
       // Hosts open their default branch at HEAD. Any other remote may be an unrelated repo, so never guess it.
       const hosted = [upstreamRemote, 'origin', onlyRemote].find((name) => hostedRemotes.has(name))
