@@ -6,21 +6,26 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import { botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
 import { readBotFolders, saveFolders } from './bot-folder-storage'
-import { sessionFoldKeys, type FolderListRow } from './folder-filter-state'
+import {
+  sessionFoldKeys,
+  targetFolds,
+  type FoldWrite,
+  type FolderListRow
+} from './folder-filter-state'
 
-/** The main window's saved layout already sits at `snap` for every folder `snap` names. */
-function foldsMatch(snap: ReadonlyMap<string, boolean>): boolean {
+/** The main window's saved layout already sits at `target` for every folder `target` names. */
+function foldsMatch(target: ReadonlyMap<string, boolean>): boolean {
   return !readBotFolders().some(
-    (folder) => snap.has(folder.id) && snap.get(folder.id) !== folder.folded
+    (folder) => target.has(folder.id) && target.get(folder.id) !== folder.folded
   )
 }
 
-/** Puts this window's own `collapsedGroups` folder folds at `snap`. */
-function restoreOwnFolds(snap: ReadonlyMap<string, boolean>): void {
+/** Puts this window's own `collapsedGroups` folder folds at `target`. */
+function restoreOwnFolds(target: ReadonlyMap<string, boolean>): void {
   const { collapsedGroups: before, setCollapsedGroups } = useAppStore.getState()
   const keys: string[] = []
   const next = new Set(before)
-  for (const [id, folded] of snap) {
+  for (const [id, folded] of target) {
     const key = botFolderFoldKey(id)
     keys.push(key)
     if (folded) {
@@ -34,28 +39,30 @@ function restoreOwnFolds(snap: ReadonlyMap<string, boolean>): void {
   }
 }
 
-/** Back to N: every folder returns to S0. Main writes the shared layout and calls `onSettled` only
- *  once the save landed (a failed save keeps S0 on the state for a retry); a secondary window
- *  writes its own folds and settles at once. `isFilteringNow` guards a stale request. */
+/** Applies a restore in one write: `base` everywhere, then the still-active sources' folders open
+ *  (S-FOLD-2 / S-FOLD-6). Main writes the shared layout and calls `onSettled` only once the save
+ *  landed (a failed save keeps `pending` on the state for a retry); a secondary window writes its
+ *  own folds and settles at once. `isStale` guards a request the state has moved past. */
 export function restoreFoldSnapshot(
-  snap: ReadonlyMap<string, boolean>,
-  isFilteringNow: () => boolean,
+  write: FoldWrite,
+  isStale: () => boolean,
   onSettled: () => void
 ): void {
+  const target = targetFolds(write)
   if (isSecondaryAppWindow()) {
-    if (isFilteringNow()) {
+    if (isStale()) {
       return
     }
-    restoreOwnFolds(snap)
+    restoreOwnFolds(target)
     onSettled()
     return
   }
   void saveFolders((layout) => {
-    if (isFilteringNow()) {
+    if (isStale()) {
       return layout
     }
     const changed = layout.folders.some(
-      (folder) => snap.has(folder.id) && snap.get(folder.id) !== folder.folded
+      (folder) => target.has(folder.id) && target.get(folder.id) !== folder.folded
     )
     if (!changed) {
       return layout
@@ -63,11 +70,11 @@ export function restoreFoldSnapshot(
     return {
       ...layout,
       folders: layout.folders.map((folder) =>
-        snap.has(folder.id) ? { ...folder, folded: snap.get(folder.id) === true } : folder
+        target.has(folder.id) ? { ...folder, folded: target.get(folder.id) === true } : folder
       )
     }
   }).then((saved) => {
-    if (saved || foldsMatch(snap)) {
+    if (saved || foldsMatch(target)) {
       onSettled()
     }
   })
@@ -138,6 +145,40 @@ export function collapseAllFoldWrites(rows: readonly FolderListRow[]): void {
           ...layout,
           folders: layout.folders.map((folder) =>
             folder.folded ? folder : { ...folder, folded: true }
+          )
+        }
+  )
+}
+
+/** Expand all visible folders (R22: folder level only, R23: no snapshot rewrite, no chat folds).
+ *  Main opens the folders its rows show in the shared layout; a secondary window clears them from
+ *  its own `collapsedGroups`. */
+export function expandAllFoldWrites(rows: readonly FolderListRow[]): void {
+  const ids = rows.flatMap((row) => (row.kind === 'folder' ? [row.folder.id] : []))
+  if (!ids.length) {
+    return
+  }
+  if (isSecondaryAppWindow()) {
+    const { collapsedGroups: before, setCollapsedGroups } = useAppStore.getState()
+    const keys = ids.map(botFolderFoldKey).filter((key) => before.has(key))
+    if (!keys.length) {
+      return
+    }
+    const next = new Set(before)
+    for (const key of keys) {
+      next.delete(key)
+    }
+    setCollapsedGroups(recordCollapsedGroupChanges(before, next, keys))
+    return
+  }
+  const open = new Set(ids)
+  void saveFolders((layout) =>
+    layout.folders.every((folder) => !open.has(folder.id) || !folder.folded)
+      ? layout
+      : {
+          ...layout,
+          folders: layout.folders.map((folder) =>
+            open.has(folder.id) && folder.folded ? { ...folder, folded: false } : folder
           )
         }
   )

@@ -121,7 +121,7 @@ export function SidebarBotsSectionContent({
   const { arranged, grouped, rows, facts, layout, visibleRows: shown, visibleBots: entries } = list
   const canReorder = !search.showingResults
   const canDragFolders =
-    canReorder && ((grouped?.rootIds.length ?? 0) > 1 || !!window.api?.ownership?.dropTarget)
+    canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
@@ -159,8 +159,8 @@ export function SidebarBotsSectionContent({
     windowScoped || list.pinned ? allEntries : undefined,
     list.pinned?.listed
   )
-  const folderPointerDown = (id: string) => (event: React.PointerEvent<HTMLElement>) =>
-    drag.onHandlePointerDown(event, id)
+  const folderPointerDown = (id: string) => (e: React.PointerEvent<HTMLElement>) =>
+    drag.onHandlePointerDown(e, id)
   const draggingId = drag.state.draggingGroupId
   const showNoFolder = draggingId && drag.draggedKeys.some((key) => grouped?.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
@@ -245,7 +245,7 @@ export function SidebarBotsSectionContent({
             onNewBot={creation.openNew}
             onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
-            onCollapseAllFolders={list.canCollapseAllFolders ? list.collapseAllFolders : undefined}
+            foldAllFolders={{ expand: list.expandAllFolders, collapse: list.collapseAllFolders }}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (

@@ -7,7 +7,7 @@ import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sid
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotCollapsedPreview } from './rows/BotCollapsedPreview'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
-import { CollapseAllFoldersButton } from './FolderFilterBar'
+import { CollapseAllFoldersButton, ExpandAllFoldersButton } from './FolderFilterBar'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from '../folders/BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
@@ -37,7 +37,7 @@ export function BotSidebarSectionHeader({
   onNewBot,
   onImport,
   onNewGroup,
-  onCollapseAllFolders
+  foldAllFolders
 }: {
   windowScoped: boolean
   flushTop?: boolean
@@ -62,8 +62,8 @@ export function BotSidebarSectionHeader({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
-  /** Collapses every folder the list currently draws (the header's last action). */
-  onCollapseAllFolders?: () => void
+  /** 全部展开 / 全部收起: open or fold every folder the list currently draws (always shown). */
+  foldAllFolders?: { expand: () => void; collapse: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
@@ -132,12 +132,14 @@ export function BotSidebarSectionHeader({
                 folders && !windowScoped ? () => folders.edit({ kind: 'new', keys: [] }) : undefined
               }
             />
-            {onCollapseAllFolders ? (
-              <CollapseAllFoldersButton
-                onCollapse={onCollapseAllFolders}
-                label={t('bots.folders.collapseAll', 'Collapse all folders')}
-              />
-            ) : null}
+            <ExpandAllFoldersButton
+              onExpand={foldAllFolders?.expand ?? (() => {})}
+              label={t('bots.folders.expandAll', 'Expand all folders')}
+            />
+            <CollapseAllFoldersButton
+              onCollapse={foldAllFolders?.collapse ?? (() => {})}
+              label={t('bots.folders.collapseAll', 'Collapse all folders')}
+            />
           </>
         )
       }

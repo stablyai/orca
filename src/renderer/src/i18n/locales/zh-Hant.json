@@ -35431,6 +35431,7 @@
       "filterScopeRunningAll": "只看「執行中」（全部資料夾）",
       "filterScopeFolder": "只看「執行中」· {{name}}",
       "collapseAll": "全部收起",
+      "expandAll": "全部展開",
       "options": "{{name}} 的選項",
       "newChat": "新增群組聊天",
       "createMenu": "新增 bot、群組聊天或資料夾",

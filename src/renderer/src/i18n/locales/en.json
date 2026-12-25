@@ -35581,6 +35581,7 @@
       "filterScopeRunningAll": "Only \"Running\" (all folders)",
       "filterScopeFolder": "Only \"Running\" · {{name}}",
       "collapseAll": "Collapse all folders",
+      "expandAll": "Expand all folders",
       "options": "Options for {{name}}",
       "newChat": "New group chat",
       "createMenu": "New bot, group chat or folder",

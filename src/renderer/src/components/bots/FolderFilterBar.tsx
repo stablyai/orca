@@ -1,4 +1,5 @@
-import { ChevronsUp } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ChevronsDown, ChevronsUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -82,13 +83,18 @@ export function FolderFilterBar({
   )
 }
 
-/** The Bots header's collapse-all-folders icon action, shown only while some visible folder is open. */
-export function CollapseAllFoldersButton({
-  onCollapse,
-  label
+/** One of the Bots header's two always-shown folder-fold icon actions (S-COL-1: pure icon, never
+ *  disabled, no aria-pressed / aria-expanded; clicking is idempotent when nothing can change). */
+function FoldAllFoldersButton({
+  onFold,
+  label,
+  icon,
+  marker
 }: {
-  onCollapse: () => void
+  onFold: () => void
   label: string
+  icon: ReactNode
+  marker: 'expand' | 'collapse'
 }): React.JSX.Element {
   return (
     <Button
@@ -98,10 +104,46 @@ export function CollapseAllFoldersButton({
       className="shrink-0"
       aria-label={label}
       title={label}
-      data-bot-collapse-all=""
-      onClick={onCollapse}
+      data-bot-fold-all={marker}
+      onClick={onFold}
     >
-      <ChevronsUp className="size-3.5" />
+      {icon}
     </Button>
+  )
+}
+
+/** 全部展开: opens every folder the list currently shows (folder level only, R22). */
+export function ExpandAllFoldersButton({
+  onExpand,
+  label
+}: {
+  onExpand: () => void
+  label: string
+}): React.JSX.Element {
+  return (
+    <FoldAllFoldersButton
+      onFold={onExpand}
+      label={label}
+      icon={<ChevronsDown className="size-3.5" />}
+      marker="expand"
+    />
+  )
+}
+
+/** 全部收起: folds every folder the list currently shows and every bot's chats. */
+export function CollapseAllFoldersButton({
+  onCollapse,
+  label
+}: {
+  onCollapse: () => void
+  label: string
+}): React.JSX.Element {
+  return (
+    <FoldAllFoldersButton
+      onFold={onCollapse}
+      label={label}
+      icon={<ChevronsUp className="size-3.5" />}
+      marker="collapse"
+    />
   )
 }

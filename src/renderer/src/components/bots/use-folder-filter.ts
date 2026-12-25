@@ -24,14 +24,22 @@ import type { FolderRow } from './bot-sidebar-folders'
 import { FolderFilterBar } from './FolderFilterBar'
 import { openBotSession } from './bot-session-open'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
-import { collapseAllFoldWrites, restoreFoldSnapshot, unfoldFoldIds } from './folder-filter-folds'
+import {
+  collapseAllFoldWrites,
+  expandAllFoldWrites,
+  restoreFoldSnapshot,
+  unfoldFoldIds
+} from './folder-filter-folds'
 import {
   NO_FILTER,
+  colSnapshot,
   createRowsReader,
   foldSnapshot,
   hitFolderIds,
   isFiltering,
+  leaveSources,
   rowMembers,
+  type FoldSnap,
   type FolderFilterState,
   type FolderKeyIndex,
   type FolderListRow
@@ -88,23 +96,20 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
    *  `collapsedGroups` through the rows, so this is S0 for whichever window it is). */
   const snapshotNow = useCallback((): Map<string, boolean> => foldSnapshot(rows), [rows])
 
-  /** Back to N: restores S0; S0 stays on the state until `restore` reports success (WR-4), unless
-   *  the list is filtering again or holds a newer S0, so a failed save leaves a retryable snapshot. */
-  const restore = useCallback(
-    (snap: ReadonlyMap<string, boolean> | null): void => {
-      if (!snap) {
+  /** Runs the restore write on `state.pending`, settling it once it lands; a failed main-window
+   *  save keeps `pending` on the state (WR-4) so the effect below retries. `isStale` guards a
+   *  write the state has moved past. */
+  const runWrite = useCallback(
+    (write: FolderFilterState['pending'], isStale: () => boolean): void => {
+      if (!write) {
         return
       }
-      restoreFoldSnapshot(
-        snap,
-        () => isFiltering(current.current),
-        () => {
-          const state = current.current
-          if (!isFiltering(state) && state.snap === snap) {
-            commit({ ...state, snap: null })
-          }
+      restoreFoldSnapshot(write, isStale, () => {
+        const state = current.current
+        if (state.pending === write) {
+          commit({ ...state, pending: null })
         }
-      )
+      })
     },
     [commit]
   )
@@ -113,19 +118,21 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     unfoldFoldIds(ids, () => isFiltering(current.current) && stillActive())
   }, [])
 
-  /** Leaves one source; when that was the last, returns to N and restores S0. S0 is kept on the
-   *  state until `restore` succeeds (WR-4) so the `isFiltering` guard inside it is live and a
-   *  failed save leaves a retryable snapshot. */
+  /** Leaves one or more sources: each left source restores its own snapshot, then the sources
+   *  still active replay their entry unfolds (S-FOLD-2); the last source returns to N on S0_N. */
   const drop = useCallback(
     (next: { global: boolean; folders: ReadonlySet<string> }): void => {
       const state = current.current
-      const leaving = { ...state, ...next }
-      commit(leaving)
-      if (!isFiltering(leaving)) {
-        restore(state.snap)
-      }
+      const gReplayIds = next.global ? hitFolderIds(view, rows) : new Set<string>()
+      const left = leaveSources(state, next, gReplayIds)
+      current.current = left.state
+      setFilter(left.state)
+      runWrite(left.write, () => {
+        const now = current.current
+        return now.pending !== left.state.pending && isFiltering(now)
+      })
     },
-    [commit, restore]
+    [runWrite, view, rows]
   )
 
   const toggleGlobal = useCallback((): void => {
@@ -134,8 +141,9 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
       drop({ global: false, folders: state.folders })
       return
     }
-    const snap = isFiltering(state) ? state.snap : snapshotNow()
-    commit({ global: true, folders: state.folders, snap })
+    const now = snapshotNow()
+    const snapN = state.snapN ?? now
+    commit({ ...state, global: true, snapN, snapG: now })
     unfold(hitFolderIds(view, rows), () => current.current.global)
   }, [commit, drop, snapshotNow, unfold, view, rows])
 
@@ -147,13 +155,15 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
         drop({ global: state.global, folders })
         return
       }
-      const snap = isFiltering(state) ? state.snap : snapshotNow()
+      const now = snapshotNow()
+      const snapN = state.snapN ?? now
+      const snapF = new Map(state.snapF ?? new Map<string, FoldSnap>())
+      if (!snapF.has(folderId)) {
+        snapF.set(folderId, now)
+      }
       folders.add(folderId)
-      commit({ global: state.global, folders, snap })
-      unfold(
-        new Set([folderId]),
-        () => current.current.folders.has(folderId) || current.current.global
-      )
+      commit({ ...state, global: state.global, folders, snapN, snapF })
+      unfold(new Set([folderId]), () => current.current.folders.has(folderId))
     },
     [commit, drop, snapshotNow, unfold]
   )
@@ -183,20 +193,21 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     }
   }, [drop])
 
-  /** Folds every folder and every bot's chats. While filtering, S0 becomes COL at once (R11=B). */
+  /** Folds every folder and every bot's chats. While filtering, 全部收起 rewrites S0_N and every
+   *  active source's snapshot to COL at once (R17) and later one-source exits replay nothing (R18). */
   const collapseAll = useCallback((): void => {
     const state = current.current
     if (isFiltering(state)) {
-      const col = new Map<string, boolean>()
-      for (const row of rows) {
-        if (row.kind === 'folder') {
-          col.set(row.folder.id, true)
-        }
+      const snapFNow = state.snapF ?? new Map<string, FoldSnap>()
+      const col = colSnapshot([state.snapN, state.snapG, ...snapFNow.values(), snapshotNow()])
+      const snapF = new Map<string, FoldSnap>()
+      for (const id of state.folders) {
+        snapF.set(id, col)
       }
-      commit({ ...state, snap: col })
+      commit({ ...state, snapN: col, snapG: state.global ? col : null, snapF, col: true })
     }
     collapseAllFoldWrites(rows)
-  }, [commit, rows])
+  }, [commit, snapshotNow, rows])
 
   const jumpDone = useCallback(
     (row: FolderRow<Entry>): void => {
@@ -221,14 +232,14 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
   )
 
   const filtering = isFiltering(filter)
-  // A failed restore keeps S0 on the state; retry whenever the window's folds change under it.
+  // A failed restore keeps its write on the state; retry whenever the window's folds change under it.
   const ownFolds = useAppStore((state) => (isSecondaryAppWindow() ? state.collapsedGroups : null))
   useEffect(() => {
     const state = current.current
-    if (!isFiltering(state) && state.snap) {
-      restore(state.snap)
+    if (state.pending) {
+      runWrite(state.pending, () => current.current.pending !== state.pending)
     }
-  }, [ownFolds, restore])
+  }, [ownFolds, runWrite])
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!filtering) {
@@ -257,6 +268,10 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     [view, rows, filter, grouped]
   )
   const visibleRows = useAppViewExternalStore(subscribe, read)
+  /** Opens every visible folder (folder level only, R22); rewrites no snapshot (R23). */
+  const expandAll = useCallback((): void => {
+    expandAllFoldWrites(visibleRows)
+  }, [visibleRows])
 
   const folderProps = useCallback(
     (row: FolderRow<Entry>) => ({
@@ -289,7 +304,7 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     visibleBots: visibleRows.filter((row) => row.kind !== 'folder'),
     folderProps,
     filterBar,
-    canCollapseAllFolders: visibleRows.some((row) => row.kind === 'folder' && !row.folder.folded),
-    collapseAllFolders: collapseAll
+    collapseAllFolders: collapseAll,
+    expandAllFolders: expandAll
   }
 }

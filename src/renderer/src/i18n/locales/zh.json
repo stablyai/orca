@@ -35481,6 +35481,7 @@
       "filterScopeRunningAll": "只看「运行中」（全部文件夹）",
       "filterScopeFolder": "只看「运行中」· {{name}}",
       "collapseAll": "全部收起",
+      "expandAll": "全部展开",
       "options": "{{name}} 的选项",
       "newChat": "新建群聊",
       "createMenu": "新建 bot、群聊或文件夹",
