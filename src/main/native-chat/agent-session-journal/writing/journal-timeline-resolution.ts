@@ -1,3 +1,5 @@
+import * as replay from '../../../codex/structured/journal/codex-kept-replay'
+import * as helperTool from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
@@ -33,6 +35,7 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
@@ -53,16 +56,14 @@ type TimelineItemResolution =
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
     }
+  | helperTool.CodexHelperToolWrite
+  | replay.KeptSnapshotItem
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
-  | {
-      kind: 'literal-if-absent'
-      identity: AgentJournalItemIdentity
-      body: AgentJournalItemBody
-      absentItemId: string
-    }
+  | ({ kind: 'literal-if-absent'; absentItemId: string } & Omit<JournalResolvedItem, 'turnScope'>)
+  | timeline.MissingMcpAppResolution
   | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
@@ -114,10 +115,10 @@ export type JournalTimelineItemResolution = TimelineItemResolution & {
 }
 
 export type JournalTimelineItemResult = (
-  | { kind: 'resolved'; item: JournalResolvedItem }
+  | ({ kind: 'resolved'; item: JournalResolvedItem } & helperTool.CodexHelperToolResult)
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
-  | { kind: 'dropped'; reason: 'item-settled' }
-  | { kind: 'dropped'; reason: 'request-pending' }
+  | { kind: 'dropped'; reason: 'item-settled' | 'request-pending' }
+  | helperTool.CodexHelperToolDrop
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -155,14 +156,18 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'codex-kept-item':
+      return resolved(replay.resolveKeptSnapshotItem(view, resolution))
+    case 'codex-kept-tool':
+      return helperTool.resolveCodexHelperTool(view, resolution, reservedBytes)
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':
       return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
-      return view.item(resolution.absentItemId)
-        ? nothing
-        : resolved({ identity: resolution.identity, body: resolution.body })
+      return resolved(view.item(resolution.absentItemId) ? null : resolution)
+    case 'missing-mcp-app':
+      return resolved(timeline.resolveMissingMcpApp(view, resolution))
     case 'approval-subject':
       return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
@@ -265,17 +270,16 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
     return resolution
   }
-  const output = body.output ?? saved.output
+  const { outputImagePaths, readImagePaths = outputImagePaths, ...given } = body
   // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
+  const call = { ...given, name: saved.name, input: body.input ?? saved.input }
+  const images = readImagePaths ?? saved.readImagePaths ?? saved.outputImagePaths
+  const output = body.output ?? saved.output
   const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
-    ...body,
-    name: saved.name,
-    input,
+    ...call,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {}),
+    ...nativeChatToolSavedImages(call, images),
     ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }

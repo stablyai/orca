@@ -4,12 +4,12 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { foldLatinAccents } from '../../../shared/text/latin-accent-folding'
 import { pluginDisplayNameFromId } from './plugin-display-name'
-import { PLUGIN_TEMPLATE_NAMES, type PluginTemplateName } from './plugin-template-names'
+import type { PluginTemplateName } from './plugin-template-names'
 import { pluginTemplateKey } from './plugin-template-files'
 import { renderPluginTemplate } from './plugin-templates'
 import { writePluginTypeFiles } from './plugin-type-files'
 
-export type PluginCreateResult = {
+type PluginCreateResult = {
   path: string
   template: PluginTemplateName
   pluginKey: string
@@ -21,7 +21,7 @@ export type PluginCreateResult = {
 export class PluginCreateError extends Error {}
 
 /** A manifest id from a folder name: lowercase words joined by `-`. */
-export function pluginIdFromFolder(folder: string): string {
+function pluginIdFromFolder(folder: string): string {
   return foldLatinAccents(basename(folder))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -72,8 +72,3 @@ export async function createPluginFromTemplate(input: {
   const typeFiles = template.files['tsconfig.json'] ? await writePluginTypeFiles(dir) : []
   return { path: dir, template: input.template, pluginKey, files, typeFiles }
 }
-
-export const PLUGIN_TEMPLATE_LIST = PLUGIN_TEMPLATE_NAMES.map((name) => ({
-  name,
-  description: renderPluginTemplate(name, { id: 'x', name: 'X' }).description
-}))

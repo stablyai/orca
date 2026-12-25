@@ -36,6 +36,134 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ---
 
+## Release health check
+
+Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row is:
+
+| `phase`   | Sent                                                                      | Fields                                                             |
+| --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar)                |
+| `adopted` | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                        |
+| `exited`  | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                      |
+| `busy`    | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                               |
+| `memory`  | Once per helper and session, after 30 minutes. macOS and Linux only       | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback) |
+
+- `busy` is sent once per daemon runtime and session, after five bursts of heavy output (256 KB within 250 ms, at least 10 s apart). `busy_reply_ms` is the median and `busy_reply_max_ms` the slowest time the daemon took to answer an empty request then. Ctrl+C and typing wait about as long.
+- `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
+- Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
+- `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
+- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+
+**Response during heavy output**
+
+```sql
+SELECT properties.platform AS platform, properties.app_version AS version,
+  properties.runtime_mode AS runtime, properties.daemon_build AS build,
+  uniq(distinct_id) AS installs,
+  quantile(0.5)(toFloat(properties.busy_reply_ms)) AS p50,
+  quantile(0.95)(toFloat(properties.busy_reply_ms)) AS p95,
+  quantile(0.95)(toFloat(properties.busy_reply_max_ms)) AS slowest_p95
+FROM events
+WHERE event = 'bun_aot_runtime_health' AND properties.phase = 'busy' AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY platform, version, runtime, build
+ORDER BY platform, version DESC
+```
+
+**Failed starts**
+
+```sql
+SELECT version, platform, helper, daemon_kind,
+  countIf(ok) AS bun_started,
+  countIf(failed) AS bun_failed,
+  round(100 * bun_failed / count(), 2) AS failed_pct,
+  topKIf(3)(why, failed) AS reasons
+FROM (
+  SELECT distinct_id, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
+    countIf(properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) > 0 AS ok,
+    countIf(properties.fallback_reason IS NOT NULL AND (properties.runtime_mode = 'bun_aot' OR properties.enrollment IS NOT NULL)) > 0 AS failed,
+    anyIf(toString(properties.fallback_reason), properties.fallback_reason IS NOT NULL) AS why
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+  GROUP BY distinct_id, version, platform, helper, daemon_kind
+  HAVING ok OR failed
+)
+GROUP BY version, platform, helper, daemon_kind
+ORDER BY version DESC, platform, helper
+```
+
+**Exits after a good start.** Versions up to 1.4.321 never send `exited`, so they always show 100.
+
+```sql
+SELECT version, platform, helper, runtime,
+  round(sum(weight)) AS sessions,
+  round(sumIf(weight, exits > 0)) AS sessions_with_exit,
+  round(100 * (1 - sumIf(weight, exits > 0) / sum(weight)), 3) AS exit_free_pct,
+  sum(sigterms) AS sigterm_exits,
+  topKIf(5)(first_exit, exits > 0) AS how
+FROM (
+  SELECT properties.session_id AS session, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    if(starts > 0, 1, 1 / ifNull(max(toFloat(properties.sample_rate)), 1)) AS weight,
+    countIf(properties.phase = 'exited') AS exits,
+    countIf(properties.phase = 'exited' AND properties.exit_signal = 'SIGTERM') AS sigterms,
+    anyIf(concat(ifNull(toString(properties.exit_signal), ''), ' ', ifNull(toString(properties.exit_code), '')), properties.phase = 'exited') AS first_exit
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+    AND ifNull(properties.daemon_kind, '') != 'provider_relay'
+  GROUP BY session, version, platform, helper, runtime
+  HAVING starts > 0 OR adoptions > 0
+)
+GROUP BY version, platform, helper, runtime
+ORDER BY version DESC, platform, helper, runtime
+```
+
+**What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero. For `electron_node` both `installs_kept` columns count only the 10% sample.
+
+```sql
+SELECT
+  toDate(timestamp) AS day,
+  properties.app_version AS version,
+  properties.platform AS platform,
+  properties.runtime_mode AS runtime,
+  uniqIf(distinct_id, properties.ready_ms IS NOT NULL) AS installs_started,
+  uniqIf(distinct_id, properties.phase = 'adopted') AS installs_kept,
+  uniqIf(distinct_id, properties.phase = 'adopted'
+    AND properties.daemon_app_version_match = 'different') AS installs_kept_from_other_version,
+  topKIf(3)(properties.helper_switch, properties.helper_switch IS NOT NULL) AS switches
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.daemon_kind = 'terminal'
+  AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY day, version, platform, runtime
+ORDER BY day DESC, version DESC, platform, runtime
+```
+
+**Memory after 30 minutes.** Compare runtimes only within one `metric`.
+
+```sql
+SELECT
+  properties.app_version AS version,
+  properties.platform AS platform,
+  properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
+  properties.runtime_mode AS runtime,
+  properties.memory_metric AS metric,
+  count() AS readings,
+  round(quantile(0.5)(toFloat(properties.memory_mb))) AS p50_mb,
+  round(quantile(0.95)(toFloat(properties.memory_mb))) AS p95_mb
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.phase = 'memory'
+  AND timestamp >= now() - INTERVAL 3 DAY
+GROUP BY version, platform, helper, daemon_kind, runtime, metric
+ORDER BY version DESC, platform, helper, runtime
+```
+
+---
+
 ## Ramping macOS
 
 Apps after 1.4.319 read `config/bun-aot-policy/v2/{next,stable}.json`. macOS has two platforms there:
@@ -71,14 +199,18 @@ These events cover helpers that fail to start, including a missing or wrong SQLi
 
 ---
 
-## Ramping the macOS daemon and computer-use sidecar
+## Ramping the terminal daemon and computer-use sidecar
 
-These two have their own switch, in apps after 1.4.320: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.320 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
+These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.321 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
 
-| Helper key               | Runs                                                                 |
-| ------------------------ | -------------------------------------------------------------------- |
-| `macos-daemon`           | The background process that keeps terminals alive, however it starts |
-| `macos-computer-sidecar` | The computer-use sidecar                                             |
+| Helper key               | Runs                                                                  |
+| ------------------------ | --------------------------------------------------------------------- |
+| `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
+| `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
+| `macos-computer-sidecar` | The computer-use sidecar                                              |
+| `linux-daemon-v3`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
+
+For the sidecar, and for a future daemon under a new name:
 
 | To           | Change that helper's entry to                                                              | People who opted in |
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
@@ -89,10 +221,44 @@ These two have their own switch, in apps after 1.4.320: `config/bun-aot-policy/s
 
 Raise `revision` in every file you change. CI rejects a change without it, and a misspelled key.
 
-- **The shared `darwin` percentage is a ceiling.** Both use the same install buckets, so at `darwin` 25 a daemon value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
-- **Missing means 0.** With no file, no key or an unreadable cached file, only people who opted in get Bun. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
+- **The shared `darwin` percentage is a ceiling.** They use the same install buckets, so at `darwin` 25 a value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
+- **Missing means 0, or Node for the daemons.** With no file, no key or an unreadable cached file, only people who opted in get the Bun sidecar, and nobody gets a Bun daemon. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
 - **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
-- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar reports no failures today, so its breaker never trips; it has its own fallback to Electron.
+- **Failures are separate on macOS.** Each of these helpers has its own circuit breaker there. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar moves to Electron for the rest of the session after its first failure, so its breaker never sees a second one; watch its fallback rate too.
+
+### Terminal daemon
+
+`macos-daemon` and `terminal-daemon` keep the daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. Both are killed, and a missing file, key or readable cache also means Node, even for people who opted in. On Linux the provider relay stays on the shared percentage; on macOS it follows `macos-daemon`.
+
+Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v3` or `linux-daemon-v3`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
+
+The `*-daemon-v2` names are retired: 1.4.323 reads them but has an older, slower daemon. CI rejects them too.
+
+### Fast terminal daemon on Linux
+
+`linux-daemon-v3` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
+
+- **It applies to the next daemon.** A running one stays, so the first one after someone is selected is usually still Node.
+- **AppImages run it from their extracted copy.** Until that copy exists they use Node.
+- **One failed start turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`, the role's older name. The other helpers are not affected, and their failures do not affect it. A start that hangs delays the first terminal by about 4 s, once per version.
+- **Killing it or opting out** leaves a running daemon alone. The next one is Node.
+
+```sql
+SELECT properties.app_version AS version,
+  uniqIf(distinct_id, properties.helper_switch = 'on') AS selected,
+  uniqIf(distinct_id, properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) AS started,
+  uniqIf(distinct_id, properties.fallback_reason IS NOT NULL) AS fell_back,
+  uniqIf(distinct_id, properties.runtime_mode = 'bun_aot' AND properties.phase = 'exited') AS exited,
+  topKIf(3)(properties.fallback_reason, properties.fallback_reason IS NOT NULL) AS reasons
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.platform = 'linux'
+  AND properties.child_role = 'daemon'
+  AND properties.daemon_kind = 'terminal'
+  AND timestamp >= now() - INTERVAL 3 DAY
+GROUP BY version
+ORDER BY version DESC
+```
 
 ### Steps
 
@@ -107,7 +273,14 @@ The limits below are starting points, not measured baselines. Set them again fro
 | Macs whose daemon died (`died_respawn`), Bun against Node    | No higher | > 1.25x          | > 2x           |
 | Reports of lost terminals or repeated privacy prompts on Bun | None      | One, unexplained | One, confirmed |
 
-`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. The sidecar sends no health events yet, on any platform, so do not ramp it on telemetry alone.
+`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. For the sidecar, use `child_role = 'sidecar'` in the query below. Its `ready_ms` runs from start to the first answer, so it includes the first request. It starts only when someone uses computer use, so expect far fewer Macs than for the daemon.
+
+| Sidecar `fallback_reason`  | Meaning                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `peer_refused`             | The macOS helper did not accept the Bun sidecar; the request was retried |
+| `exit_before_ready`        | It exited before its first successful answer                             |
+| `startup_timeout`          | A request took over 60 s before its first successful answer              |
+| `spawn_error`, `ipc_error` | It could not be started, or its connection failed                        |
 
 **Starts and fallbacks**
 
@@ -146,7 +319,7 @@ GROUP BY enrollment, reason
 ORDER BY macs DESC
 ```
 
-**Daemons that died while running.** That event does not name the runtime, so this uses the one the Mac last started.
+**Daemons that died while running, up to 1.4.321.** That event does not name the runtime, so this uses the one the Mac last started. For later versions use the exits query above, which does.
 
 ```sql
 SELECT

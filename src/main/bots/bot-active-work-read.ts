@@ -5,15 +5,15 @@ import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   isBotItemStale,
   type BotItem
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { BotAgent } from '../../shared/bot-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
-import type { BotItemRecord } from './bot-items-schema'
-import { type BotItemAccess, botItemListScope } from './bot-item-access'
+import { type BotActiveWorkSection, botActiveWorkSection } from './chats/bot-active-work'
+import type { BotItemRecord } from './items/bot-items-schema'
+import { type BotItemAccess, botItemListScope } from './items/bot-item-access'
 
 const FRESH_MS = 15_000
 const MAX_CACHE_ENTRIES = 128

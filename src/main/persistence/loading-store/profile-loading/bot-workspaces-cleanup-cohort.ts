@@ -2,17 +2,18 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { isTelemetryOnlyProfile } from './new-profile-cohort-seeds'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** Delete finished bot workspaces starts on for new profiles; profiles saved before without a choice keep it off. */
 export function keepBotWorkspacesCleanupOffForExistingProfiles(
   state: PersistedState,
   savedProfile: unknown,
-  runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>
+  runtime: Pick<StoreRuntimeState, 'load'>
 ): PersistedState {
-  if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+  if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
     return state
   }
-  const savedSettings = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+  const savedSettings = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
   const missingGlobalChoice = !hasSavedBotWorkspacesChoice(savedSettings?.workspaceCleanupPolicy)
 
   // normalizeLoadedProfileState leaves repo.workspaceCleanupPolicy raw until read hydration, so each row's own rules carry its exact saved choice with zero cross-host collision or map allocations.
@@ -42,7 +43,7 @@ export function keepBotWorkspacesCleanupOffForExistingProfiles(
   if (!changed) {
     return state
   }
-  runtime.loadNeedsSave = true
+  runtime.load.requestSave()
   return {
     ...state,
     ...(repos !== undefined ? { repos } : {}),
@@ -62,12 +63,8 @@ export function keepBotWorkspacesCleanupOffForExistingProfiles(
 
 function hasSavedBotWorkspacesChoice(policy: unknown): boolean {
   return (
-    isRecord(policy) &&
-    isRecord(policy.botWorkspaces) &&
+    isPlainRecord(policy) &&
+    isPlainRecord(policy.botWorkspaces) &&
     typeof policy.botWorkspaces.enabled === 'boolean'
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

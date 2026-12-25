@@ -43,6 +43,10 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
+import type { LayoutFrameSource } from './layout-frame-stream'
+import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
 
@@ -57,6 +61,10 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
+  draftsOnArrivalOnly?: boolean
+  arrivingFiles?: LayoutFrameSource['arrivingFiles']
+  isShownInAnotherWindow?: (workspaceKey: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -97,6 +105,15 @@ function sliceInput(
   }
 }
 
+/** Only the main window reads the stored texts at start; elsewhere the mirror draws such a file clean. */
+function filesMirroredWithoutText({ openFiles }: AppState): ReadonlySet<string> {
+  return new Set(
+    currentWindowKey() === MAIN_WINDOW_KEY
+      ? []
+      : openFiles.flatMap((file) => (file.mirroredFromRuntimeSession ? [file.id] : []))
+  )
+}
+
 function patchFromSlices(
   state: AppState,
   cache: WorkspaceLayoutCache,
@@ -111,7 +128,16 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.draftsOnArrivalOnly &&
+      arrivingEditorFiles(
+        state.unifiedTabsByWorktree,
+        built.unifiedTabsByWorktree,
+        keys,
+        holds.arrivingFiles,
+        filesMirroredWithoutText(state)
+      ),
+    holds.isShownInAnotherWindow
   )
 }
 
@@ -124,7 +150,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
