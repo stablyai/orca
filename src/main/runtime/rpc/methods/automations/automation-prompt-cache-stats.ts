@@ -13,7 +13,7 @@ import {
 import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage-summary'
 import { recordAndReadWorkerUsage } from './worker-usage-read'
 import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
-import { botTurnUsageRecording } from '../../../../bots/bot-turn-usage-recorder'
+import { botTurnUsageRecording } from '../../../../bots/turns/bot-turn-usage-recorder'
 
 /** This host's prompt cache hit rates per source and agent, and per automation, bot and worker
  *  agent, for Stats & Usage. */
