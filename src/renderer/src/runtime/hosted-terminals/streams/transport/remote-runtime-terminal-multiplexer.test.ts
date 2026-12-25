@@ -54,6 +54,30 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
 })
 
+it('lets a terminal reattach when a relay answers that it lost the host', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge({
+    subscribe: (...args: Parameters<typeof transport.subscribe>) => {
+      const handle = transport.subscribe(...args)
+      transport.respond({ ok: true, result: { type: 'ready' } })
+      return handle
+    }
+  })
+  const closes: unknown[] = []
+  await subscribeToRuntimeTerminalData(
+    toRemoteRuntimePtyId('term_123', 'server'),
+    'observer',
+    () => {},
+    { onTransportClose: (event) => closes.push(event) }
+  )
+  transport.respond({
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+  })
+  expect(closes).toEqual([{ recoverable: true }])
+})
+
 it.each(['end', 'error', 'close'])(
   'refuses a live tail lost to %s in the SnapshotEnd turn',
   async (type) => {

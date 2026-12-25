@@ -174,18 +174,18 @@ export async function createWorkerWorktree(args: {
     params.setup,
     readUnattendedSetupTrustContext(runtime)
   )
+  const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
+  const creating = { dispatchId, stage: 'worktree_creating' }
+  const recordWorktreeLeft = (id: string): void => {
+    db.recordWorkerStage({ ...creating, residualResources: [{ kind: 'worktree', action, id }] })
+  }
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+  db.recordWorkerStage({ ...creating, effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({
-        dispatchId,
-        stage: 'worktree_creating',
-        terminalHandle: terminal.handle,
-        effects
-      })
+      db.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
@@ -203,7 +203,12 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    onUnregisteredCheckoutLeft: recordWorktreeLeft,
+    onWorkspaceCreated: (id) => {
+      // Setup or a terminal can still fail after this, and the workspace stays.
+      recordWorktreeLeft(id)
+      args.onWorkspaceCreated?.(id)
+    },
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
@@ -240,7 +245,7 @@ export async function createWorkerWorktree(args: {
   const terminalHandle = created.startupTerminal?.handle
   effects.push({
     kind: 'worktree',
-    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+    action,
     id: created.worktree.id,
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),

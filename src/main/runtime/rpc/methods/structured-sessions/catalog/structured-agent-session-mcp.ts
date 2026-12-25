@@ -4,7 +4,7 @@ import {
 } from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
 import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
-import { resolveBotMcpWorkspaceKey } from '../../../../../bots/bot-project-session-context'
+import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
   refuseRemovedOrcaReconnect,
