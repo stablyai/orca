@@ -21,6 +21,7 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
@@ -194,7 +195,8 @@ export function projectPluginWorkspaceAgents(
       task:
         taskTitle === undefined
           ? null
-          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) }
+          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) },
+      chatId: chatPaneKeySessionId(row.paneKey)
     }
   })
 }

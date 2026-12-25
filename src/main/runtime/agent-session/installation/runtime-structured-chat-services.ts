@@ -20,6 +20,7 @@ import { StructuredSessionCliWriterGuard } from '../../session-tabs/chat/structu
 import { ConversationInOtherTerminal } from '../../terminal/launch/conversation-in-other-terminal'
 import { SavedTerminalLaunchResults } from '../../terminal/launch/saved-terminal-launch-results'
 import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
+import { structuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { RuntimeStructuredAgentHost } from './runtime-structured-agent-host'
 
 /** What the structured-chat host borrows from this runtime's accounts, terminals and Runs. */
@@ -195,5 +196,12 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     ...args: Parameters<StructuredSessionCliWriterGuard['assertAdoptionWritersExited']>
   ): Promise<void> {
     return this.cliWriterGuard.assertAdoptionWritersExited(...args)
+  }
+
+  /** Selects the chat in the window that shows its workspace, raising no window; false when none took it. */
+  showChatWithoutRaisingWindow(worktreeId: string, sessionId: string): boolean {
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    const notifier = this.windowNotifierFor(worktreeId)
+    return notifier?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true }) === true
   }
 }

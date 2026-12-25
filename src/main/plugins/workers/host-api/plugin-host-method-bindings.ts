@@ -27,6 +27,8 @@ import {
 } from './plugin-host-status-bar-method-bindings'
 import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method-bindings'
 import { PLUGIN_TERMINAL_ACTION_HANDLERS } from './plugin-host-terminal-method-bindings'
+import { PLUGIN_CHAT_AND_HOST_HANDLERS } from './plugin-host-chat-method-bindings'
+import type { PluginChatServices, PluginListedHost } from './plugin-chat-services'
 import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create-bindings'
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
 import { PLUGIN_AGENT_HISTORY_HANDLERS } from './plugin-host-agent-history-bindings'
@@ -118,6 +120,10 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
+  /** Your native chats; absent without a runtime. */
+  chats?: PluginChatServices | null
+  /** The SSH hosts set up here, with no connection details; absent without a runtime. */
+  listSshHosts?: (() => readonly PluginListedHost[]) | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
@@ -276,6 +282,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,
   ...PLUGIN_TERMINAL_ACTION_HANDLERS,
+  ...PLUGIN_CHAT_AND_HOST_HANDLERS,
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,
   ...PLUGIN_AUTOMATION_HANDLERS,
   ...PLUGIN_AGENT_HISTORY_HANDLERS

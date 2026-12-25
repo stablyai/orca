@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
+import { PLUGIN_CHAT_ID_MAX_LENGTH } from './plugin-host-api-chat-methods'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
@@ -66,7 +67,10 @@ const agentsListResult = lazyZodSchema(() =>
           task: z
             .object({ title: z.string().max(PLUGIN_AGENT_TASK_TITLE_MAX) })
             .nullable()
-            .optional()
+            .optional(),
+          /** The chat it runs in, which `chat.open` and `chat.close` take; null for an agent in a
+           *  terminal. Absent before host API 1.11. */
+          chatId: z.string().max(PLUGIN_CHAT_ID_MAX_LENGTH).nullable().optional()
         })
       )
       .max(PLUGIN_AGENT_LIST_LIMIT)

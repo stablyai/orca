@@ -96,6 +96,21 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'chat:open':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.chatOpen',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['chat:open']
+      )
+    case 'chat:close':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.chatClose',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['chat:close']
+      )
+    case 'host:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.hostRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['host:read']
+      )
     default:
       return fallback
   }

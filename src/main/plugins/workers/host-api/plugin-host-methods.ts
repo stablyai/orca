@@ -183,6 +183,9 @@ function summarizeParams(method: string, params: unknown): string {
     case 'terminal.focus':
     case 'terminal.close':
       return `terminal=${String(record.terminalId)}`
+    case 'chat.open':
+    case 'chat.close':
+      return `chat=${String(record.chatId)}`
     case 'workspace.create':
       return `project=${String(record.projectId)} agent=${String(record.agent ?? 'none')} promptChars=${textLength(record.prompt)} setup=${String(record.setup ?? 'default')} open=${record.open === true}`
     case 'project.setHidden':
