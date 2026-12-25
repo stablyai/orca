@@ -21,7 +21,7 @@
 !macroend
 
 ; With an empty or unexpanded InstallLocation, setup and the old uninstaller both miss the real install.
-; Restore it from UninstallString, but only to a folder that updates may delete recursively.
+; Restore it from UninstallString, but only to a folder this setup may delete and can replace.
 !macro ORCA_REPAIR_INSTALL_LOCATION
   ReadRegStr $orcaPreviousInstallDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${if} $orcaPreviousInstallDir == ""
@@ -35,7 +35,10 @@
     ${andIf} ${FileExists} "$orcaTargetDir\${APP_EXECUTABLE_FILENAME}"
       Call orcaInspectTargetDir
       ${if} $orcaIsOrcaDir == "1"
-        WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation $orcaTargetDir
+        Call orcaProbeTargetDir
+        ${if} $orcaTargetDirProblem == ""
+          WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation $orcaTargetDir
+        ${endIf}
       ${endIf}
     ${endIf}
   ${endIf}
