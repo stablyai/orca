@@ -1,3 +1,4 @@
+import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
@@ -138,10 +139,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import {
-  appRailAutoHideToggledSchema,
-  appRailIntroActionSchema
-} from './schemas/telemetry-app-rail-event-schemas'
+import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
 import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
 import {
@@ -207,8 +205,8 @@ export const eventSchemas = {
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
-  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
-  app_rail_intro_action: appRailIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
+  app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
   mobile_session_opened: mobileSessionOpenedSchema,
@@ -295,5 +293,6 @@ export const eventSchemas = {
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   ...automaticAccountSwitchEventSchemas,
-  ...browserExtensionsEventSchemas
+  ...browserExtensionsEventSchemas,
+  ...agentHookLifecycleEventSchemas
 } as const
