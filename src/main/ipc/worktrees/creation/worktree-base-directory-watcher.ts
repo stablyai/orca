@@ -267,7 +267,7 @@ export function setWorktreeBaseDirectoryWatcherSyncContext(
   visibility?: WorktreePollerWindowVisibility
 ): void {
   latestSyncContext = { store, mainWindow, rewatchMountedPaths, visibility }
-  // Real windows release retained sync context when the last full window closes (F6).
+  // Real windows release retained sync context when the last full window closes.
   if (mainWindow && 'once' in mainWindow && typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
       if (

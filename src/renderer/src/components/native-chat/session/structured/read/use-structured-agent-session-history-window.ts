@@ -24,10 +24,12 @@ export function useStructuredAgentSessionHistoryWindow(
 ) {
   const [shown, setShown] = useState<HistoryWindow | null>(null)
   const [pending, setPending] = useState<number | null>(null)
-  const generation = useRef(0)
+  // Only a jump that lands replaces the window: a failed or aborted one leaves it paging.
+  const latestJump = useRef(0)
+  const shownGeneration = useRef(0)
 
   const returnToLive = useCallback(() => {
-    generation.current++
+    shownGeneration.current = ++latestJump.current
     setShown(null)
     setPending(null)
   }, [])
@@ -56,12 +58,12 @@ export function useStructuredAgentSessionHistoryWindow(
       if (!epoch || signal?.aborted) {
         return false
       }
-      const at = ++generation.current
-      setPending(null)
+      const at = ++latestJump.current
       const result = await read({ epoch, sequence: sequence + 1 }, signal).catch(() => null)
-      if (signal?.aborted || at !== generation.current || !result?.ok) {
+      if (signal?.aborted || at !== latestJump.current || !result?.ok) {
         return false
       }
+      shownGeneration.current = at
       setShown({
         generation: at,
         state: reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
@@ -81,7 +83,7 @@ export function useStructuredAgentSessionHistoryWindow(
     }
     setPending(shown.generation)
     const result = await read(cursor).catch(() => null)
-    if (generation.current !== shown.generation) {
+    if (shownGeneration.current !== shown.generation) {
       return 'superseded'
     }
     setPending(null)

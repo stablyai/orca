@@ -1,72 +1,67 @@
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { annotationsStart, previousLineStart } from './hover-annotation-lines'
+import type { LanguageFamilyId } from './language-grammar-registry'
 
 const MAX_DOC_COMMENT_LINES = 12
 const MAX_DOC_COMMENT_CHARS = 1200
 
 /** Reads the doc comment directly above a declaration; `hashComments` is set where `#` starts a comment. */
 export function extractPrecedingDocComment(
-  lines: readonly string[],
-  declIdx: number,
-  hashComments: boolean
+  sourceText: string,
+  declarationStart: number,
+  hashComments: boolean,
+  family: LanguageFamilyId = 'ecmascript'
 ): string | null {
-  let end = declIdx - 1
-  // Skip decorator / attribute lines (`@foo`, `#[derive(...)]`) directly above the declaration.
-  while (end >= 0 && /^\s*(?:@[\w.]+|#\[)/.test(lines[end])) {
-    end -= 1
-  }
-  if (end < 0) {
-    return null
+  let pos = annotationsStart(sourceText, declarationStart, family)
+  function previousLine(): string {
+    const end = pos - 1
+    pos = previousLineStart(sourceText, pos)
+    return sourceText.slice(pos, end).trim()
   }
 
-  const last = lines[end].trim()
+  let last = pos > 0 ? previousLine() : ''
   if (!last) {
     return null
   }
 
-  if (last.endsWith('*/')) {
-    const start = blockCommentStart(lines, end)
-    if (start !== null) {
-      const block = lines.slice(start, end + 1).map((line) => line.trim())
-      return block.length <= MAX_DOC_COMMENT_LINES ? cleanBlockDocComment(block) : null
-    }
-  }
-
-  // Contiguous line comments (`///`, `//`, and `#` where the language uses it).
   const lineComment = hashComments ? /^(?:\/\/|#)/ : /^\/\//
-  if (lineComment.test(last)) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      if (!lineComment.test(text)) {
+  const block = [last]
+  if (last.endsWith('*/')) {
+    if (/^\/\*.*\*\/$/.test(last)) {
+      return cleanBlockDocComment(block)
+    }
+    // A distant opener can distinguish a long block from a literal `// ... */`.
+    while (pos > 0 && (block.length < MAX_DOC_COMMENT_LINES || lineComment.test(last))) {
+      const text = previousLine()
+      const opener = text.indexOf('/*')
+      const closer = text.indexOf('*/')
+      if (closer === -1 && opener === 0) {
+        if (block.length === MAX_DOC_COMMENT_LINES) {
+          return null
+        }
+        block.unshift(text)
+        return cleanBlockDocComment(block)
+      }
+      if (block.length < MAX_DOC_COMMENT_LINES) {
+        block.unshift(text)
+      }
+      if (closer !== -1 && (opener <= 0 || opener > closer)) {
         break
       }
-      block.unshift(text)
-    }
-    return cleanLineDocComment(block)
-  }
-
-  return null
-}
-
-/** The line that opens the block comment closed on `end`; null when `end` closes no block that starts a line. */
-function blockCommentStart(lines: readonly string[], end: number): number | null {
-  if (/^\/\*.*\*\/$/.test(lines[end].trim())) {
-    return end
-  }
-  for (let i = end - 1; i >= 0; i -= 1) {
-    const text = lines[i].trimStart()
-    const opener = text.indexOf('/*')
-    const closer = text.indexOf('*/')
-    if (closer === -1) {
-      if (opener === 0) {
-        return i
-      }
-    } else if (opener <= 0 || opener > closer) {
-      // An earlier comment ended here; only a nested or trailing `x /* y */` line can be passed.
-      return null
     }
   }
-  return null
+
+  if (!lineComment.test(last)) {
+    return null
+  }
+  while (pos > 0 && block.length < MAX_DOC_COMMENT_LINES && lineComment.test(block[0])) {
+    block.unshift(previousLine())
+  }
+  let start = block.length - 1
+  while (start > 0 && lineComment.test(block[start - 1])) {
+    start--
+  }
+  return cleanLineDocComment(block.slice(start))
 }
 
 function cleanLineDocComment(lines: readonly string[]): string | null {

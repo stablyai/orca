@@ -55,3 +55,14 @@ export function withoutResetWindows<T extends ResettableUsageLimits>(limits: T, 
     ...(nextBuckets !== limits.buckets ? { buckets: nextBuckets } : {})
   }
 }
+
+/** Every reset withoutResetWindows acts on, so a clock can wake when one passes. */
+export function usageResetTimes(limits: ResettableUsageLimits): (number | null | undefined)[] {
+  return [
+    limits.session,
+    limits.weekly,
+    limits.fableWeekly,
+    limits.monthly,
+    ...(limits.buckets ?? [])
+  ].map((window) => window?.resetsAt)
+}

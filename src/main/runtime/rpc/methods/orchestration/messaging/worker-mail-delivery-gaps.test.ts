@@ -123,7 +123,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     needle: string,
     subject = 'Queued mail has not reached the worker'
   ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
-  it('Gap 1: refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
+  it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
     const s = harness.setup()
     const notRead = s.db.createDispatchContext({
       taskId: s.db.createTask({ spec: 'coord ctx' }).id,
@@ -186,7 +186,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     })
     expect(mailCount(s, 'term_remote')).toBe(2)
   })
-  it('Gap 3: refuses busy chat worker, succeeds idle, keeps queued mode, and monitors without currentWorkAtRest', async () => {
+  it('refuses busy chat worker, succeeds idle, keeps queued mode, and monitors without currentWorkAtRest', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const s = harness.setup()
@@ -223,7 +223,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     })
     expect(mailCount(s, to)).toBe(3)
   })
-  it('Gap 3: refuses busy/settled terminal workers and invalid immediate parameter combinations', async () => {
+  it('refuses busy/settled terminal workers and invalid immediate parameter combinations', async () => {
     const s = harness.setup()
     const dispatch = makeWorker(s, 'terminal task')
     const to = `dispatch:${dispatch.id}`
@@ -289,7 +289,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(all).toHaveLength(2)
     expect(all.some((m) => m.body.includes('Early guidance'))).toBe(true)
   })
-  it('Gap 4: bounces once when held unread past threshold, stays silent once read, and re-arms on startup', async () => {
+  it('bounces once when held unread past threshold, stays silent once read, and re-arms on startup', async () => {
     vi.useFakeTimers()
     const s = harness.setup()
     const dispatch = makeWorker(s, 'held worker task')
@@ -314,7 +314,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(hasBounce(s, 'Pre-restart mail')).toBe(true)
     disposeStrandedWorkerMailMonitor(s.runtime)
   })
-  it('Gap 4: preserves earliest deadline, deduplicates/aborts in-flight reads, retries failed reads once, and resets consumed batches', async () => {
+  it('preserves earliest deadline, deduplicates/aborts in-flight reads, retries failed reads once, and resets consumed batches', async () => {
     vi.useFakeTimers()
     const s = harness.setup()
     const monitor = new StrandedWorkerMailMonitor(1000)
@@ -398,7 +398,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(hasBounce(s, 'Batch 2 fresh mail')).toBe(true)
     monitor.dispose()
   })
-  it('Gap 4: refuses unreadable group sends, rejects racing immediate sends, and uses indexed per-type SQLite seeks', async () => {
+  it('refuses unreadable group sends, rejects racing immediate sends, and uses indexed per-type SQLite seeks', async () => {
     const s = harness.setup()
     const unreadable = makeWorker(s, 'unreadable worker in run')
     const holdSpy = vi
