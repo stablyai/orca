@@ -301,16 +301,4 @@ export function partitionPersistedBots(
   return { bots, shareRecords, unreadable }
 }
 
-export {
-  LARK_GROUP_REGEX_MAX_RULES,
-  LarkGroupRegexTriggerRuleSchema,
-  LarkGroupRegexTriggerUpdateSchema,
-  larkGroupRegexRulesForApp,
-  findLarkGroupRegexRule,
-  findEnabledLarkGroupRegexRule,
-  matchesBotLarkGroupRegex,
-  type LarkGroupRegexTriggerRule,
-  type LarkGroupRegexTriggerUpdate
-} from './lark/lark-group-regex-rules'
-
 export { botFolderName } from './bots/folders/bot-folder-name'

@@ -7,16 +7,14 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
+import { larkMembersOf, type Bot, type BotLarkApp } from '#shared/bot-types'
+import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
 import {
   LARK_GROUP_REGEX_MAX_RULES,
   larkGroupRegexRulesForApp,
-  larkMembersOf,
-  type Bot,
-  type BotLarkApp,
-  type LarkGroupRegexTriggerRule
-} from '#shared/bot-types'
-import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
-import type { LarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
+  type LarkGroupRegexTriggerRule,
+  type LarkGroupRegexTriggerUpdate
+} from '#shared/lark/lark-group-regex-rules'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotConnectorPaged } from '../connectors/bot-connector-page'
 import { BotConnectorCaption } from '../connectors/bot-connector-people'
