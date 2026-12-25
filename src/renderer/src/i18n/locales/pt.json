@@ -17984,6 +17984,7 @@
           "sharedAgent": "Compartilhado (.agents)"
         },
         "SkillSharedLinksView": {
+          "refreshFailed": "Não foi possível atualizar os links",
           "loading": "Carregando links compartilhados…",
           "noMatches": "Nenhum link corresponde a esta busca."
         },
