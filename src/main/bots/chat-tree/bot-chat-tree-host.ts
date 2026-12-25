@@ -122,6 +122,8 @@ export async function readBotChatTree(
 export type BotChatTreeParts = {
   tree: BotChatHostTree
   unreadWorkerIds?: ReadonlySet<string>
+  /** Chats of finished automation runs that had nothing to report; a page read has none. */
+  quietRunChatIds?: ReadonlySet<string>
   placed: ReturnType<typeof placeBotChatDispatches>
   workerChats: readonly BotChatFacts[]
   rootOf: (sessionId: string) => string
@@ -251,15 +253,17 @@ export async function readBotChatTreeParts(
         )
       }
     : built
+  const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
-    tree: page
-      ? tree
-      : {
+    tree: folded
+      ? {
           ...tree,
-          chats: await withFoldableRuns(tree.chats, inputs, build, store),
+          chats: folded.chats,
           workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
-        },
+        }
+      : tree,
+    quietRunChatIds: folded?.quietRunChatIds,
     placed,
     workerChats,
     rootOf,
