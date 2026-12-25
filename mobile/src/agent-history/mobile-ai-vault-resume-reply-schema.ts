@@ -5,6 +5,7 @@ import { salvagedOptional } from '../../../src/shared/validation/zod-salvage'
 export const aiVaultResumePreparationSchema = z
   .looseObject({
     useRealCodexHome: salvagedOptional('useRealCodexHome', z.boolean()),
-    substituteCodexHome: salvagedOptional('substituteCodexHome', z.string())
+    substituteCodexHome: salvagedOptional('substituteCodexHome', z.string()),
+    installedAgentCommand: salvagedOptional('installedAgentCommand', z.string())
   })
   .nullish()

@@ -97,11 +97,15 @@ export async function deliverPastedAgentPromptSubmit(args: {
       args.assertWritable()
       baseline = args.readActivity()
     }
-    withheldFor = submitGuard.checkNow?.(baseline) ?? null
-    if (withheldFor) {
-      return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
+    // `checkNow` judges the permission signal too, with the screen as proof.
+    if (submitGuard.checkNow) {
+      withheldFor = submitGuard.checkNow(baseline)
+      if (withheldFor) {
+        return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
+      }
+    } else {
+      args.assertSubmitSafe(baseline)
     }
-    args.assertSubmitSafe(baseline)
     if (pasteAttempt < MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES) {
       const composerState = args.classifyAntigravityComposer(baseline, submitGuard.screen)
       if (composerState === 'stale' && !refreshedStale) {

@@ -21,6 +21,7 @@ import {
 import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
+import { readTrackedDiffPath } from './tracked-diff-path'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -40,7 +41,7 @@ import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-w
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'openFile' | 'openDiff'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveRuntimeGitTarget' | 'openFile' | 'openDiff'
 >
 
 // Keep existing anchor-relative callers working while accepting member-qualified task paths.
@@ -115,20 +116,31 @@ export class RuntimeFileAccess {
 
   async openMobileDiff(
     worktreeSelector: string,
-    relativePath: string,
+    requestedPath: string,
     staged: boolean,
     navigation?: RuntimeNavigationTarget,
     oldPath?: string,
-    allowTaskFolderMembers = false
+    allowTaskFolderMembers = false,
+    matchTrackedLetterCase = false
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
-    if (!isSafeMobileRelativePath(relativePath)) {
+    if (!isSafeMobileRelativePath(requestedPath)) {
       throw new Error('invalid_relative_path')
     }
     if (oldPath !== undefined && !isSafeMobileRelativePath(oldPath)) {
       throw new Error('invalid_relative_path')
     }
+    // A staged read finds the tracked spelling itself, and only when both sides are missing.
+    const relativePath =
+      matchTrackedLetterCase && !staged
+        ? await readTrackedDiffPath(
+            this.host,
+            worktreeSelector,
+            editorFilePath(worktree, requestedPath, allowTaskFolderMembers),
+            requestedPath
+          )
+        : requestedPath
     const kind = isMobileBinaryPath(relativePath)
       ? 'binary'
       : isMobileMarkdownPath(relativePath)
@@ -162,7 +174,7 @@ export class RuntimeFileAccess {
   ): Promise<PathExistenceResult[]> {
     validatePathExistenceBatch(relativePaths)
     const targets = await resolveFileExplorerPaths(this.host, worktreeSelector, relativePaths)
-    // Link checks on render and retry timers: never start a stopped WSL distro (E9).
+    // Link checks on render and retry timers: never start a stopped WSL distro.
     if (targets[0]) {
       await assertRuntimeReadWslDistroRunning(targets[0])
     }
@@ -184,7 +196,7 @@ export class RuntimeFileAccess {
       return []
     }
     const wsl = parseWslPath(target.worktree.path)
-    // Link checks on render and retry timers: never start a stopped WSL distro (E9).
+    // Link checks on render and retry timers: never start a stopped WSL distro.
     if (wsl) {
       await assertRuntimeReadWslDistroRunning(target)
     }

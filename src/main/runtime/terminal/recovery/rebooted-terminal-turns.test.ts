@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
@@ -34,7 +34,7 @@ it('only continues the interrupted lead and restores a permission wait without i
       payload
     })
     const next = withBoundPane(session(), { worktreeId, tabId, leafId, ptyId: `old-${tabId}` })
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...next,
       sleepingAgentSessionsByPaneKey: {
         ...next.sleepingAgentSessionsByPaneKey,

@@ -1,7 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -24,7 +24,7 @@ export type MarkdownInlineContext = {
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
-  /** Host-confirmed paths are already links in the tree; draw no others. */
+  /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
   styles: MarkdownStyles

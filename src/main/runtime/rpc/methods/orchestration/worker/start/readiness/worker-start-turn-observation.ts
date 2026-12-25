@@ -42,7 +42,7 @@ export async function observeWorkerTurnStart(args: {
   timeoutMs?: number
 }): Promise<WorkerTurnStartObservation> {
   if (args.db && args.dispatchId) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (dispatch?.brief_fetched_at) {
       if (args.prompt) {
         args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
@@ -78,7 +78,7 @@ export async function observeWorkerTurnStart(args: {
   let fetchedBrief = false
   const unsubscribeBrief =
     args.db && args.dispatchId
-      ? args.db.onDispatchBriefFetched(args.dispatchId, () => {
+      ? args.db.dispatchBriefs.onDispatchBriefFetched(args.dispatchId, () => {
           fetchedBrief = true
           controller.abort()
         })
@@ -87,7 +87,7 @@ export async function observeWorkerTurnStart(args: {
   if (
     args.db &&
     args.dispatchId &&
-    args.db.getDispatchContextById(args.dispatchId)?.brief_fetched_at
+    args.db.dispatches.getDispatchContextById(args.dispatchId)?.brief_fetched_at
   ) {
     unsubscribeBrief?.()
     args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)

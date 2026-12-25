@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import {
   terminalPaneViewport,
   resolveTerminalPaneHandles,
@@ -24,21 +25,18 @@ import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { useMobileTerminalInventoryRecoveryBridge } from './inventory/use-mobile-terminal-inventory-recovery'
 import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/mobile-session-tabs'
 import type { TerminalGestureInputBucket, TerminalGestureInputQueue } from './mobile-terminal-model'
-import type { MobileSessionScreenStateModel } from '../../session/use-mobile-session-screen-state'
 
-export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateModel) {
-  const {
-    hostId,
-    worktreeId,
-    connState,
-    client,
-    clientId,
-    sessionTabs,
-    terminals,
-    setLiveInputCapture,
-    activeHandle,
-    activeSessionTabId
-  } = scope
+export function useMobileSessionTerminalRuntime(
+  scope: Pick<
+    MobileSessionGroups,
+    'route' | 'connection' | 'tabState' | 'terminalState' | 'liveInputDraft'
+  >
+) {
+  const { hostId, worktreeId } = scope.route
+  const { connState, client, clientId } = scope.connection
+  const { sessionTabs, activeHandle, activeSessionTabId } = scope.tabState
+  const { terminals } = scope.terminalState
+  const { setLiveInputCapture } = scope.liveInputDraft
   // Keep pushed terminal modes synchronous for paste without another round trip.
   const ptyModesRef = useRef<Map<string, TerminalModes>>(new Map())
   const terminalGestureInputBucketsRef = useRef<Map<string, TerminalGestureInputBucket>>(new Map())
@@ -62,13 +60,13 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     []
   )
   const [splitTerminalHandles, setSplitTerminalHandles] = useState<readonly string[] | null>(null)
-  const visibleTerminalHandles = resolveTerminalPaneHandles(
+  const paneTerminalHandles = resolveTerminalPaneHandles(
     activeHandle,
     splitTerminalHandles,
     terminals.map((terminal) => terminal.handle)
   )
   // The controller publishes the committed list, once native chat has had its say.
-  const visibleTerminalHandlesRef = useRef<readonly string[]>(visibleTerminalHandles)
+  const visibleTerminalHandlesRef = useRef<readonly string[]>(paneTerminalHandles)
   // False while another screen covers the session: no terminal view, recovery paths included, subscribes until it shows.
   const routeShownRef = useRef(true)
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
@@ -102,7 +100,9 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
-  const handleCreateBrowserRef = useRef<((rawUrl?: string) => Promise<boolean>) | null>(null)
+  const handleCreateBrowserRef = useRef<
+    ((rawUrl?: string, onBusy?: (ready: Promise<boolean>) => void) => Promise<boolean>) | null
+  >(null)
   const terminalInventoryRecoveryScope = JSON.stringify([hostId, worktreeId])
   const { registerTerminalInventoryRecoveryAction, signalTerminalInventoryRecovery } =
     useMobileTerminalInventoryRecoveryBridge(terminalInventoryRecoveryScope)
@@ -151,7 +151,11 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   })
   const canCompose = inputGate.canCompose
   const canSend = inputGate.canSend && clientId !== null
-  const { focusLiveInput, handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
+  const {
+    focusLiveInput,
+    handleTerminalTap: focusTerminalTap,
+    resetLiveInputFocus
+  } = useTerminalLiveInputFocus({
     activeHandleRef,
     canSend,
     inputRef: liveInputRef,
@@ -167,79 +171,96 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     }, [resetLiveInputFocus])
   )
   return {
-    ptyModesRef,
-    terminalGestureInputBucketsRef,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
-    terminalCwdRef,
-    initialModesSeenRef,
-    deviceTokenRef,
-    hostEndpoint,
-    setHostEndpoint,
-    hostName,
-    setHostName,
-    clientRef,
-    connStateRef,
-    viewportRef,
-    viewportMeasuredRef,
-    terminalPaneViewportsRef,
-    getTerminalPaneViewport,
-    splitTerminalHandles,
-    setSplitTerminalHandles,
-    visibleTerminalHandles,
-    visibleTerminalHandlesRef,
-    routeShownRef,
-    terminalRefs,
-    liveInputRef,
-    liveInputHiddenRef,
-    liveInputFocusTimerRef,
-    sendLiveTerminalInputRef,
-    onLiveInputSendFailureRef,
-    sessionTabActionSheetKeyboardHideSubRef,
-    sessionTabActionSheetRequestSeqRef,
-    dictationRouteContextRef,
-    terminalUnsubsRef,
-    subscribingHandlesRef,
-    explicitOpenHandlesRef,
-    leaseOnlyHandlesRef,
-    initializedHandlesRef,
-    terminalDiagnosticsRef,
-    viewportResubscribeBudgetRef,
-    webReadyHandlesRef,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    pendingSelectionRef,
-    pendingBrowserFocusPageIdRef,
-    switchSessionTabRef,
-    pendingTerminalActivationAttemptRef,
-    handleCreateBrowserRef,
-    initialSessionAutoCreateRef,
-    markdownSaveSeqRef,
-    markdownSaveInFlightRef,
-    subscribeSeqRef,
-    delayedActionTimersRef,
-    layoutSeqRef,
-    terminalFrameRef,
-    activeSessionTab,
-    clearPendingLiveInputCommit,
-    flushPendingLiveInputBeforeExternalSend,
-    handleLiveInputAccessoryBytes,
-    handleLiveInputChange,
-    handleLiveInputCompositionEnd,
-    handleLiveInputKeyPress,
-    handleLiveInputSubmit,
-    sendLiveInputClick,
-    canCompose,
-    canSend,
-    focusLiveInput,
-    handleTerminalTap,
-    resetLiveInputFocus,
-    terminalInventoryRecoveryScope,
-    registerTerminalInventoryRecoveryAction,
-    signalTerminalInventoryRecovery,
-    getLiveInteractionGeneration: getLiveInputInteractionGeneration
+    hostDetails: {
+      hostEndpoint,
+      setHostEndpoint,
+      hostName,
+      setHostName
+    },
+    connectionRefs: {
+      deviceTokenRef,
+      clientRef,
+      connStateRef
+    },
+    panes: {
+      viewportRef,
+      viewportMeasuredRef,
+      terminalPaneViewportsRef,
+      getTerminalPaneViewport,
+      splitTerminalHandles,
+      setSplitTerminalHandles,
+      visibleTerminalHandlesRef,
+      routeShownRef,
+      terminalFrameRef
+    },
+    paneTerminalHandles,
+    streams: {
+      ptyModesRef,
+      terminalCwdRef,
+      initialModesSeenRef,
+      terminalRefs,
+      terminalUnsubsRef,
+      subscribingHandlesRef,
+      explicitOpenHandlesRef,
+      leaseOnlyHandlesRef,
+      initializedHandlesRef,
+      terminalDiagnosticsRef,
+      viewportResubscribeBudgetRef,
+      webReadyHandlesRef,
+      subscribeSeqRef,
+      layoutSeqRef
+    },
+    gestureQueues: {
+      terminalGestureInputBucketsRef,
+      terminalGestureInputQueuesRef,
+      terminalGestureInputInFlightRef
+    },
+    selection: {
+      activeHandleRef,
+      activeSessionTabTypeRef,
+      pendingSelectionRef,
+      pendingBrowserFocusPageIdRef,
+      switchSessionTabRef,
+      pendingTerminalActivationAttemptRef,
+      handleCreateBrowserRef,
+      initialSessionAutoCreateRef,
+      activeSessionTab
+    },
+    liveInput: {
+      liveInputRef,
+      liveInputHiddenRef,
+      liveInputFocusTimerRef,
+      sendLiveTerminalInputRef,
+      onLiveInputSendFailureRef,
+      dictationRouteContextRef,
+      clearPendingLiveInputCommit,
+      flushPendingLiveInputBeforeExternalSend,
+      handleLiveInputAccessoryBytes,
+      handleLiveInputChange,
+      handleLiveInputCompositionEnd,
+      handleLiveInputKeyPress,
+      handleLiveInputSubmit,
+      sendLiveInputClick,
+      canCompose,
+      canSend,
+      focusLiveInput,
+      focusTerminalTap,
+      resetLiveInputFocus,
+      getLiveInteractionGeneration: getLiveInputInteractionGeneration
+    },
+    inventoryRecovery: {
+      terminalInventoryRecoveryScope,
+      registerTerminalInventoryRecoveryAction,
+      signalTerminalInventoryRecovery
+    },
+    markdownSaves: {
+      markdownSaveSeqRef,
+      markdownSaveInFlightRef
+    },
+    deferredActions: {
+      sessionTabActionSheetKeyboardHideSubRef,
+      sessionTabActionSheetRequestSeqRef,
+      delayedActionTimersRef
+    }
   }
 }
-
-export type MobileSessionTerminalRuntimeModel = MobileSessionScreenStateModel &
-  ReturnType<typeof useMobileSessionTerminalRuntime>

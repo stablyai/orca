@@ -14,10 +14,8 @@ import {
   staleCachedHostedQueries,
   type TargetedHostedSync
 } from './hosted-stream-cache-diff'
-import {
-  readStreamSnapshotSource,
-  type InvalidateTaskStreamsOptions
-} from './task-stream-cache-sync'
+import { readStreamInFlightSource, readStreamSnapshotSource } from './stream-snapshot-sources'
+import type { InvalidateTaskStreamsOptions } from './task-stream-cache-sync'
 import type { StreamFailureScope } from './task-stream-failures'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
@@ -56,7 +54,6 @@ export function useTaskStreamServerReposSync(
   invalidateTaskStreams: (options?: InvalidateTaskStreamsOptions) => void,
   clearMatchingFailures: (matches: (scope: StreamFailureScope, key: string) => boolean) => void
 ): {
-  effectiveRepoKey: string
   lastServerRepoSyncRef: RefObject<LastServerRepoListSync | null>
 } {
   const {
@@ -95,7 +92,8 @@ export function useTaskStreamServerReposSync(
         queryClient,
         hostId,
         repos,
-        readSnapshotSource: readStreamSnapshotSource
+        readSnapshotSource: readStreamSnapshotSource,
+        readInFlightSource: readStreamInFlightSource
       })
       applyTargetedHostedSync(invalidateTaskStreams, stale)
       if (stale.resetStreamHashes.size > 0) {
@@ -134,6 +132,7 @@ export function useTaskStreamServerReposSync(
       hostId,
       nextIndex: differ.nextIndex,
       readSnapshotSource: readStreamSnapshotSource,
+      readInFlightSource: readStreamInFlightSource,
       diffForRepoKey,
       diffForInbox
     })
@@ -188,7 +187,6 @@ export function useTaskStreamServerReposSync(
     tasksSupported
   ])
   return {
-    effectiveRepoKey: model.effectiveRepoIds ? [...model.effectiveRepoIds].sort().join('\n') : '',
     lastServerRepoSyncRef
   }
 }
@@ -256,6 +254,7 @@ export function useLateServerGitHubListReload(
     const plan = resolveActiveGitHubListReload({
       activeListHash,
       recorded: readStreamSnapshotSource(queryClient, activeListHash),
+      inFlight: readStreamInFlightSource(queryClient, activeListHash),
       repos,
       previousServerRepos: prev.serverRepoList,
       nextServerRepos: serverRepoList,
