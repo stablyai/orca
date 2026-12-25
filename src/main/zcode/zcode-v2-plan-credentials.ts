@@ -3,7 +3,7 @@ import { homedir, platform, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { readNodeFileSyncWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { readSupportedZcodeV2Selection } from './zcode-v2-personal-overlay'
@@ -78,11 +78,11 @@ function openAesGcm(payload: string, key: Buffer): string {
 }
 
 // Read-only enc:v1 and enc:v2:env compatibility with upstream ZCode systemCredentialCipher.ts.
-function decryptCredentialValue(
+async function decryptCredentialValue(
   value: string,
   host: ZcodeCredentialHost,
-  getManagedKey: () => { key: Buffer; fingerprint: string }
-): string {
+  getManagedKey: () => Promise<{ key: Buffer; fingerprint: string }>
+): Promise<string> {
   if (value.startsWith('enc:v2:')) {
     const parts = value.slice(7).split(':')
     if (
@@ -97,7 +97,7 @@ function decryptCredentialValue(
     if (parts[0] === 'os') {
       throw new ZcodeOsKeychainCredentialError('OS keychain credential cannot be read')
     }
-    const { key, fingerprint } = getManagedKey()
+    const { key, fingerprint } = await getManagedKey()
     if (fingerprint !== parts[1]) {
       throw new Error('Credential key mismatch')
     }
@@ -115,9 +115,9 @@ function decryptCredentialValue(
   return value
 }
 
-export function readZcodeV2PlanCredential(
+export async function readZcodeV2PlanCredential(
   host = localZcodeCredentialHost()
-): ZcodeV2PlanCredential {
+): Promise<ZcodeV2PlanCredential> {
   const base = userPath(host.env.ZCODE_DATA_BASE_DIR ?? host.home, host.home)
   const v2Dir = join(base, '.zcode', 'v2')
   const configPath =
@@ -126,9 +126,11 @@ export function readZcodeV2PlanCredential(
       : '') || join(v2Dir, 'provider_config.json')
   let rawConfig: string
   try {
-    rawConfig = readNodeFileSyncWithinLimit(configPath, MAX_V2_FILE_BYTES, {
-      regularFileOnly: true
-    }).buffer.toString('utf8')
+    rawConfig = (
+      await readNodeFileWithinLimit(configPath, MAX_V2_FILE_BYTES, {
+        regularFileOnly: true
+      })
+    ).buffer.toString('utf8')
   } catch (error) {
     return {
       status:
@@ -144,14 +146,14 @@ export function readZcodeV2PlanCredential(
     if (!site) {
       return { status: 'unavailable' }
     }
-    const rawStore = readNodeFileSyncWithinLimit(
-      join(v2Dir, 'credentials.json'),
-      MAX_V2_FILE_BYTES,
-      { regularFileOnly: true }
+    const rawStore = (
+      await readNodeFileWithinLimit(join(v2Dir, 'credentials.json'), MAX_V2_FILE_BYTES, {
+        regularFileOnly: true
+      })
     ).buffer.toString('utf8')
     const store = credentialSchema.parse(JSON.parse(withoutByteOrderMark(rawStore)))
     let cachedManagedKey: { key: Buffer; fingerprint: string } | null = null
-    const getManagedKey = (): { key: Buffer; fingerprint: string } => {
+    const getManagedKey = async (): Promise<{ key: Buffer; fingerprint: string }> => {
       if (cachedManagedKey) {
         return cachedManagedKey
       }
@@ -166,7 +168,7 @@ export function readZcodeV2PlanCredential(
         const secretPath = secretFile
           ? userPath(secretFile, host.home)
           : join(v2Dir, 'credential-secret')
-        const { buffer, stats } = readNodeFileSyncWithinLimit(secretPath, MAX_SECRET_FILE_BYTES, {
+        const { buffer, stats } = await readNodeFileWithinLimit(secretPath, MAX_SECRET_FILE_BYTES, {
           regularFileOnly: true
         })
         if (!explicit && host.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
@@ -185,7 +187,7 @@ export function readZcodeV2PlanCredential(
     if (!rawIdentity) {
       return { status: 'unavailable' }
     }
-    const identity = decryptCredentialValue(rawIdentity, host, getManagedKey).trim()
+    const identity = (await decryptCredentialValue(rawIdentity, host, getManagedKey)).trim()
     if (!identity) {
       return { status: 'unavailable' }
     }
@@ -196,7 +198,7 @@ export function readZcodeV2PlanCredential(
     if (!rawKey) {
       return { status: 'unavailable' }
     }
-    const apiKey = decryptCredentialValue(rawKey, host, getManagedKey).trim()
+    const apiKey = (await decryptCredentialValue(rawKey, host, getManagedKey)).trim()
     if (!apiKey || /[\r\n]/.test(apiKey)) {
       return { status: 'error' }
     }

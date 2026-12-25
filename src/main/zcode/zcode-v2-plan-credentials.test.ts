@@ -18,6 +18,8 @@ import { readZcodeV2PlanCredential, type ZcodeCredentialHost } from './zcode-v2-
 import { readZcodeUsageCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
 import { fetchZcodeRateLimits } from '../rate-limits/providers/zcode/zcode-usage-fetcher'
 
+vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch }) }))
+
 let dir: string
 let host: ZcodeCredentialHost
 const fixtureRoot = join(import.meta.dirname, 'fixtures', 'v2-upstream')
@@ -68,7 +70,7 @@ describe('upstream-written ZCode v2 stores', () => {
     async (name) => {
       install(name)
       const before = readFileSync(join(dir, '.zcode', 'v2', 'credentials.json'))
-      expect(readZcodeV2PlanCredential(host)).toMatchObject({
+      expect(await readZcodeV2PlanCredential(host)).toMatchObject({
         status: 'ok',
         apiKey: `synthetic-${name}-key`,
         baseUrl: name === 'zai' ? 'https://api.z.ai' : 'https://open.bigmodel.cn'
@@ -88,14 +90,14 @@ describe('upstream-written ZCode v2 stores', () => {
     }
   )
 
-  it('reads v2 provider_config.json and credentials.json saved with a UTF-8 BOM', () => {
+  it('reads v2 provider_config.json and credentials.json saved with a UTF-8 BOM', async () => {
     install('zai')
     for (const name of ['provider_config.json', 'credentials.json']) {
       const path = join(dir, '.zcode', 'v2', name)
       writeFileSync(path, `\uFEFF${readFileSync(path, 'utf8')}`)
     }
 
-    expect(readZcodeV2PlanCredential(host)).toMatchObject({
+    expect(await readZcodeV2PlanCredential(host)).toMatchObject({
       status: 'ok',
       apiKey: 'synthetic-zai-key'
     })
@@ -150,11 +152,11 @@ describe('upstream-written ZCode v2 stores', () => {
     expect(JSON.stringify(result)).not.toContain('synthetic-legacy-key')
   })
 
-  it('honors custom secret and does not decrypt another host secret', () => {
+  it('honors custom secret and does not decrypt another host secret', async () => {
     install()
-    expect(readZcodeV2PlanCredential(host).status).toBe('ok')
+    expect((await readZcodeV2PlanCredential(host)).status).toBe('ok')
     expect(
-      readZcodeV2PlanCredential({
+      await readZcodeV2PlanCredential({
         ...host,
         env: { ...host.env, ZCODE_CREDENTIAL_SECRET: 'wrong-secret' }
       })
@@ -171,7 +173,7 @@ describe('upstream-written ZCode v2 stores', () => {
       path,
       JSON.stringify({ [identityKey]: 'synthetic', [apiKey]: 'synthetic-plain-key' })
     )
-    expect(readZcodeV2PlanCredential(host)).toMatchObject({
+    expect(await readZcodeV2PlanCredential(host)).toMatchObject({
       status: 'ok',
       apiKey: 'synthetic-plain-key'
     })
@@ -183,10 +185,10 @@ describe('upstream-written ZCode v2 stores', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('uses execution-host identity, not data-directory identity, for the fallback cipher', () => {
+  it('uses execution-host identity, not data-directory identity, for the fallback cipher', async () => {
     install('fallback-host')
     const fallback = { ...host, home: '/synthetic/home', env: { ZCODE_DATA_BASE_DIR: dir } }
-    expect(readZcodeV2PlanCredential(fallback)).toMatchObject({
+    expect(await readZcodeV2PlanCredential(fallback)).toMatchObject({
       status: 'ok',
       apiKey: 'synthetic-fallback-host-key'
     })
@@ -195,7 +197,9 @@ describe('upstream-written ZCode v2 stores', () => {
       { platform: 'win32' },
       { username: 'other-user' }
     ]) {
-      expect(readZcodeV2PlanCredential({ ...fallback, ...changed })).toEqual({ status: 'error' })
+      expect(await readZcodeV2PlanCredential({ ...fallback, ...changed })).toEqual({
+        status: 'error'
+      })
     }
   })
 
@@ -226,24 +230,27 @@ describe('upstream-written ZCode v2 stores', () => {
 describe('external v2 file boundaries', () => {
   it.each(['provider_config.json', 'credentials.json'])(
     'refuses oversized %s without legacy fallback',
-    (name) => {
+    async (name) => {
       install()
       legacy()
       const path = join(dir, '.zcode', 'v2', name)
       const record = JSON.parse(readFileSync(path, 'utf8'))
       record['unrelated'] = 'x'.repeat(4 * 1024 * 1024)
       writeFileSync(path, JSON.stringify(record))
-      expect(readZcodeUsageCredentials({ credentialHost: host }).status).toBe('error')
+      expect((await readZcodeUsageCredentials({ credentialHost: host })).status).toBe('error')
     }
   )
 
-  it.each(['provider_config.json', 'credentials.json'])('refuses a directory at %s', (name) => {
-    install()
-    const path = join(dir, '.zcode', 'v2', name)
-    rmSync(path)
-    mkdirSync(path)
-    expect(readZcodeV2PlanCredential(host).status).toBe('error')
-  })
+  it.each(['provider_config.json', 'credentials.json'])(
+    'refuses a directory at %s',
+    async (name) => {
+      install()
+      const path = join(dir, '.zcode', 'v2', name)
+      rmSync(path)
+      mkdirSync(path)
+      expect((await readZcodeV2PlanCredential(host)).status).toBe('error')
+    }
+  )
 
   it.skipIf(process.platform === 'win32').each([
     { name: 'provider_config.json', replace: false },
@@ -268,12 +275,12 @@ describe('external v2 file boundaries', () => {
         write: false
       }).outputFiles[0]!.text
       const setup = replace
-        ? `const fs=require('node:fs'),originalStat=fs.statSync;fs.statSync=(path,...args)=>{const evidence=originalStat(path,...args);if(path===${JSON.stringify(path)})fs.renameSync(${JSON.stringify(fifoPath)},path);return evidence};`
+        ? `const fs=require('node:fs/promises'),originalStat=fs.stat;fs.stat=async(path,...args)=>{const evidence=await originalStat(path,...args);if(path===${JSON.stringify(path)})await fs.rename(${JSON.stringify(fifoPath)},path);return evidence};`
         : ''
       const script = join(dir, 'read.cjs')
       writeFileSync(
         script,
-        `${bundle}\n${setup}\nconsole.log(module.exports.readZcodeV2PlanCredential(${JSON.stringify(host)}).status)`
+        `${bundle}\n${setup}\nmodule.exports.readZcodeV2PlanCredential(${JSON.stringify(host)}).then(result=>console.log(result.status))`
       )
       const result = await runProcess({
         program: process.execPath,
@@ -304,7 +311,7 @@ describe('external v2 file boundaries', () => {
       ]
       writeFileSync(path, JSON.stringify(config))
       rmSync(join(dir, '.zcode', 'v2', 'credentials.json'))
-      expect(readZcodeUsageCredentials({ credentialHost: host }).status).toBe('unavailable')
+      expect((await readZcodeUsageCredentials({ credentialHost: host })).status).toBe('unavailable')
       expect((await fetchZcodeRateLimits({ credentialHost: host })).status).toBe('unavailable')
       expect(fetch).not.toHaveBeenCalled()
       expect(readFileSync(path, 'utf8')).toBe(JSON.stringify(config))
@@ -336,7 +343,7 @@ function sealV2(value: string, source: 'env' | 'os', secret: string): string {
 }
 
 describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
-  it('decrypts enc:v2:env credentials from env, explicit secret file, and private credential-secret', () => {
+  it('decrypts enc:v2:env credentials from env, explicit secret file, and private credential-secret', async () => {
     install()
     const secret = '0123456789abcdef0123456789abcdef0123456789abcdef'
     const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
@@ -357,31 +364,36 @@ describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
         env: { ZCODE_DATA_BASE_DIR: dir, ...env }
       })
 
-    expect(readWith({ ZCODE_CREDENTIAL_SECRET: secret })).toMatchObject({
+    expect(await readWith({ ZCODE_CREDENTIAL_SECRET: secret })).toMatchObject({
       status: 'ok',
       apiKey: 'synthetic-v2-key',
       baseUrl: 'https://api.z.ai'
     })
-    expect(readWith({ ZCODE_CREDENTIAL_SECRET: 'wrong-secret-value' })).toEqual({ status: 'error' })
+    expect(await readWith({ ZCODE_CREDENTIAL_SECRET: 'wrong-secret-value' })).toEqual({
+      status: 'error'
+    })
 
     const explicitFile = join(dir, 'explicit-secret')
     writeFileSync(explicitFile, secret)
-    expect(readWith({ ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })).toMatchObject({
+    expect(await readWith({ ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })).toMatchObject({
       status: 'ok',
       apiKey: 'synthetic-v2-key'
     })
     expect(
-      readWith({ ZCODE_CREDENTIAL_SECRET: secret, ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })
+      await readWith({
+        ZCODE_CREDENTIAL_SECRET: secret,
+        ZCODE_CREDENTIAL_SECRET_FILE: explicitFile
+      })
     ).toEqual({ status: 'error' })
 
     const defaultSecretPath = join(dir, '.zcode', 'v2', 'credential-secret')
     writeFileSync(defaultSecretPath, secret, { mode: 0o600 })
     if (process.platform !== 'win32') {
       chmodSync(defaultSecretPath, 0o644)
-      expect(readWith({})).toEqual({ status: 'error' })
+      expect(await readWith({})).toEqual({ status: 'error' })
       chmodSync(defaultSecretPath, 0o600)
     }
-    expect(readWith({})).toMatchObject({ status: 'ok', apiKey: 'synthetic-v2-key' })
+    expect(await readWith({})).toMatchObject({ status: 'ok', apiKey: 'synthetic-v2-key' })
   })
 
   it('reports enc:v2:os and unknown enc prefixes as errors without falling back to plaintext or legacy config', async () => {
@@ -393,14 +405,17 @@ describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
       credsPath,
       JSON.stringify({ [idKey]: sealV2('acct-os', 'os', '0123456789abcdef0123456789abcdef') })
     )
-    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error', reason: 'os-keychain' })
+    expect(await readZcodeV2PlanCredential(host)).toEqual({
+      status: 'error',
+      reason: 'os-keychain'
+    })
     const fetched = await fetchZcodeRateLimits({ credentialHost: host })
     expect(fetched.status).toBe('error')
     expect(fetched.error).toContain('OS keychain')
     expect(fetch).not.toHaveBeenCalled()
 
     writeFileSync(credsPath, JSON.stringify({ [idKey]: 'enc:v3:future:payload' }))
-    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
+    expect(await readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
   })
 
   it('discovers Team Coding Plan scope, preserves cache on 429, invalidates on 401, and advances past 3 projects', async () => {

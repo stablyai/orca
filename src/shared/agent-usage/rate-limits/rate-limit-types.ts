@@ -1,4 +1,5 @@
 import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+import type { ZcodePlanSite } from '../../agent-accounts/usage-credentials/zcode-plan-sites'
 export type * from './claude-reset-grants'
 
 export type RateLimitWindow = {
@@ -286,6 +287,14 @@ export type CopilotAccountStatus = {
   error: string | null
 }
 
+/** One saved GLM Coding Plan and its latest reading. */
+export type ZcodePlanUsage = {
+  planId: string
+  label: string
+  site?: ZcodePlanSite
+  rateLimits: ProviderRateLimits | null
+}
+
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
@@ -317,6 +326,8 @@ export type RateLimitState = {
   copilotAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
+  /** Every saved GLM Coding Plan with its own reading; the first mirrors \zcode\. Absent on older hosts. */
+  zcodePlans?: ZcodePlanUsage[]
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
   deepseekApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget

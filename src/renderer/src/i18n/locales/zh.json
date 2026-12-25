@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "套餐名称",
+      "site": "套餐站点",
+      "keepKey": "留空以保留已保存的 API 密钥",
+      "saveRemote": "保存到 {{host}}",
+      "save": "保存套餐",
+      "cancel": "取消"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",
@@ -14759,6 +14769,20 @@
           "oauthInstructions": "按 Enter 运行登录命令，然后打开 ZCode 输出的授权网址，登录信息保存在此终端的执行主机上"
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "已保存 GLM Coding Plan。",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "编程套餐",
+          "plansDescription": "关联一个或多个 Z.AI 或智谱 BigModel 套餐，分别查看每个账号的用量。状态栏简洁视图显示第一个套餐。",
+          "addPlan": "添加套餐",
+          "multiPlanOutdatedHost": "请更新远程服务器上的 Orca，以添加多个 GLM Coding Plan。",
+          "unreadableBadge": "无法读取",
+          "editPlan": "编辑",
+          "removePlan": "移除",
+          "plansStoredCount_other": "已保存 {{count}} 个 GLM Coding Plan",
+          "siteShort": {
+            "bigmodel": "智谱 · BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "智谱 · BigModel（open.bigmodel.cn）",
             "zai": "Z.AI（z.ai）"
@@ -14769,7 +14793,6 @@
             "mcp": "MCP 月度"
           },
           "resetIn": " — {{value0}}后重置",
-          "keySaved": "GLM Coding Plan API 密钥已保存",
           "keySaveFailed": "GLM Coding Plan 凭据更新失败",
           "title": "GLM Coding Plan",
           "subtitle": "使用 Z.AI 或智谱 API 密钥，在状态栏显示 GLM Coding Plan 用量。无需 ZCode CLI。",
@@ -14785,19 +14808,13 @@
           "siteDescription": "国际套餐选择 Z.AI，中国大陆套餐选择智谱 BigModel。",
           "keyTitle": "API 密钥",
           "keyDescription": "粘贴所选控制台“API Keys”页面中的 API 密钥。密钥保存在本地（系统支持时加密），只会发送到该站点以刷新用量",
-          "saved": "已保存",
-          "notSaved": "未保存",
           "keyPlaceholder": "粘贴你的 GLM Coding Plan API 密钥",
-          "replace": "替换",
-          "save": "保存",
-          "forgetKey": "忘记密钥",
           "keyHelp": "使用编程工具的套餐密钥。切换站点会改变 Orca 发送密钥的目标地址。",
           "usageTitle": "套餐用量",
           "usageDescription": "已关联 Coding Plan 的实时配额窗口，随状态栏用量周期刷新",
           "planLevel": "套餐：{{value0}}",
           "hostOnly": "请在运行 Orca 的电脑上的桌面应用中更改套餐站点和 API 密钥",
           "detailsUnavailable": "计划凭据详细信息只能在运行 Orca 的计算机上读取",
-          "siteUnavailable": "主机计划网站不可用",
           "keyStoredOnHostHelp": "保存在 {{host}}，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
           "usingCliOnHostHelp": "Orca 从 {{host}} 上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
           "notConfiguredOnHostHelp": "在下方保存套餐 API 密钥，或在 {{host}} 上使用 ZCode CLI 登录",

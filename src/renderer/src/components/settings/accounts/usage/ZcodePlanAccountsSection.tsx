@@ -1,108 +1,230 @@
+import { ZcodePlanSummaryText } from './ZcodePlanSummaryText'
 import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
-import { useRequiredField } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { ZCODE_PLAN_SITE_CONSOLE_URLS } from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import {
+  ZCODE_PLAN_SITE_CONSOLE_URLS,
+  type ZcodePlanSite
+} from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import type {
+  ProviderRateLimits,
+  ZcodePlanUsage
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '../../../../lib/window-activity/use-now'
-import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
-import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
-import { ZcodePlanCredentialStatus } from './ZcodePlanCredentialStatus'
-import { ZcodePlanSiteSetting } from './ZcodePlanSiteSetting'
-import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
-import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
-import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import {
-  usageCredentialAccessNotice,
-  usageCredentialSealedElsewhere,
-  usageCredentialUnreadableNotice,
-  zcodePlanKeyDescription,
-  type UsageCredentialHost
-} from './usage-credential-host'
+  collectZcodeUsageWindows,
+  resolveZcodeDisplayPlans,
+  zcodePlanSiteLabel,
+  ZcodeUsageWindowView,
+  type ZcodeDisplayPlan
+} from './zcode-plan-usage-windows'
+import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
+import { ZcodePlanCard } from './ZcodePlanCard'
+import { ZcodePlanForm } from './ZcodePlanForm'
+import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
+import { usageCredentialAccessNotice, type UsageCredentialHost } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
-import { AccountProvider } from '../account-provider'
+import { AccountProvider, useAccountFilter } from '../account-provider'
 import { appStoreActions } from '@/store/actions'
 
+function planSearchText(plan: ZcodeDisplayPlan, siteText: string): string {
+  return [plan.label, plan.site ?? '', siteText, plan.usage?.planType ?? ''].join(' ')
+}
 export function ZcodePlanAccountsSection({
   host,
   hostNamed,
-  usageSettings
+  usageSettings,
+  remoteUsage
 }: {
   host: UsageCredentialHost
   /** False when host.label is the generic remote fallback, which cannot fill a {{host}} slot. */
   hostNamed: boolean
   usageSettings: UsageHostSettingsModel
+  remoteUsage?: {
+    usage: ProviderRateLimits | null
+    plans?: readonly ZcodePlanUsage[]
+    onRefresh?: (isActive: () => boolean) => Promise<void>
+  } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
   const hostLabel = host.label
-  // This computer’s usage poll cannot describe another host’s plan.
-  const zcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
+  const { query, match } = useAccountFilter('GLM Coding Plan ZCode')
+  // This computer's usage poll describes only local plans; remote scopes pass their own snapshot.
+  const localZcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
+  const localZcodePlans = useAppStoreKey('rateLimits', (r) =>
+    hostLabel === null ? r.zcodePlans : undefined
+  )
+  const zcodeUsage = hostLabel === null ? localZcodeUsage : (remoteUsage?.usage ?? null)
+  const zcodePlans = hostLabel === null ? localZcodePlans : remoteUsage?.plans
+
   const credentials = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
-  const { status, access, apiKeyDraft, credentialBusy } = credentials
-  const apiKeyField = useRequiredField(apiKeyDraft)
+  const { status, access, supportsMultiPlan, credentialBusy } = credentials
   const [refreshing, setRefreshing] = useState(false)
+  const [addingPlan, setAddingPlan] = useState(false)
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null)
+  const [selectingPlanId, setSelectingPlanId] = useState<string | null>(null)
+  const mountedRef = useRef(true)
+  const ownerKeyRef = useRef(host.owner.kind === 'environment' ? host.owner.environmentId : 'local')
   const now = useNow(60_000)
+
+  const currentOwnerKey = host.owner.kind === 'environment' ? host.owner.environmentId : 'local'
+  useEffect(() => {
+    ownerKeyRef.current = currentOwnerKey
+  }, [currentOwnerKey])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const webClient = isWebClientLocation()
   const credentialEditable = !webClient && access === 'ready'
   const accessNotice = usageCredentialAccessNotice(host, access, t, hostNamed)
-  const site =
-    usageSettings.settings?.zcodePlanSite ?? (!webClient && hostLabel === null ? 'zai' : undefined)
+  const defaultSite: ZcodePlanSite = usageSettings.settings?.zcodePlanSite ?? 'zai'
   const siteEditable = credentialEditable && usageSettings.settings !== null
-  const unreadableNotice = usageCredentialUnreadableNotice(
-    host,
-    status?.apiKeyUnreadable,
-    t,
-    hostNamed
-  )
-  const keyEditable =
-    credentialEditable && !usageCredentialSealedElsewhere(host, status?.apiKeyUnreadable)
   const detailsUnavailable = webClient || status?.detailsUnavailable === true
-  const consoleUrl = site ? ZCODE_PLAN_SITE_CONSOLE_URLS[site] : undefined
-  const apiKeyConfigured = status?.apiKeyConfigured === true
+  const defaultTitle = t(
+    'auto.components.settings.ZcodePlanAccountsSection.title',
+    'GLM Coding Plan'
+  )
 
-  const handleSiteChange = (value: string): void => {
-    if (!siteEditable || (value !== 'zai' && value !== 'bigmodel') || value === site) {
-      return
-    }
-    // The host refreshes after this setting changes; avoid a duplicate request.
-    void usageSettings.update({ zcodePlanSite: value })
-  }
+  const displayPlans = resolveZcodeDisplayPlans({
+    status,
+    detailsUnavailable,
+    fallbackSite: usageSettings.settings?.zcodePlanSite,
+    fallbackLabel: defaultTitle,
+    primaryUsage: zcodeUsage ?? null,
+    zcodePlans
+  })
+
+  const filteredPlans = query
+    ? displayPlans.filter((plan) =>
+        match(planSearchText(plan, plan.site ? zcodePlanSiteLabel(plan.site, t) : ''))
+      )
+    : displayPlans
+
+  const apiKeyConfigured = displayPlans.length > 0 || status?.apiKeyConfigured === true
+  const primaryConsoleSite = displayPlans[0]?.site ?? defaultSite
+  const consoleUrl = ZCODE_PLAN_SITE_CONSOLE_URLS[primaryConsoleSite]
+  const canRefresh = hostLabel === null || Boolean(remoteUsage?.onRefresh)
 
   const handleRefreshUsage = async (): Promise<void> => {
+    const capturedOwnerKey = currentOwnerKey
     setRefreshing(true)
     try {
-      await refreshZcodeRateLimits()
+      if (hostLabel === null) {
+        await refreshZcodeRateLimits()
+      } else if (remoteUsage?.onRefresh) {
+        await remoteUsage.onRefresh(
+          () => mountedRef.current && ownerKeyRef.current === capturedOwnerKey
+        )
+      }
     } finally {
-      setRefreshing(false)
+      if (mountedRef.current && ownerKeyRef.current === capturedOwnerKey) {
+        setRefreshing(false)
+      }
     }
+  }
+
+  const handleAddPlan = async (values: {
+    label: string
+    site: ZcodePlanSite
+    apiKey?: string
+  }): Promise<boolean> => {
+    if (
+      !supportsMultiPlan &&
+      siteEditable &&
+      values.site !== usageSettings.settings?.zcodePlanSite &&
+      !(await usageSettings.update({ zcodePlanSite: values.site }))
+    ) {
+      return false
+    }
+    const ok = await credentials.savePlan(values)
+    if (ok) {
+      setAddingPlan(false)
+    }
+    return ok
+  }
+
+  const handleEditPlan = async (
+    plan: ZcodeDisplayPlan,
+    values: { label: string; site: ZcodePlanSite; apiKey?: string }
+  ): Promise<boolean> => {
+    if (
+      !supportsMultiPlan &&
+      siteEditable &&
+      values.site !== usageSettings.settings?.zcodePlanSite &&
+      !(await usageSettings.update({ zcodePlanSite: values.site }))
+    ) {
+      return false
+    }
+    const ok = await credentials.savePlan({
+      id: plan.id,
+      label: values.label || plan.label,
+      site: values.site,
+      ...(values.apiKey ? { apiKey: values.apiKey } : {})
+    })
+    if (ok) {
+      setEditingPlanId(null)
+    }
+    return ok
+  }
+
+  const handleRemovePlan = async (planId: string): Promise<void> => {
+    const ok = await credentials.removePlan(planId)
+    if (ok && editingPlanId === planId) {
+      setEditingPlanId(null)
+    }
+  }
+
+  const handleSelectPlan = (planId: string): void => {
+    setSelectingPlanId(planId)
+    void credentials.selectPlan(planId).finally(() => {
+      setSelectingPlanId((current) => (current === planId ? null : current))
+    })
   }
 
   const usage = zcodeUsage ?? null
-  const usageWindows = collectZcodeUsageWindows(usage)
-  const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
+  const cliUsageWindows = displayPlans.length === 0 ? collectZcodeUsageWindows(usage) : []
+  const topLevelError =
+    displayPlans.length === 0 && usage?.status === 'error' && usage.error
+      ? formatRateLimitUserFacingError(usage.error, t)
+      : null
+  const nextPlanPlaceholder =
+    displayPlans.length === 0
+      ? defaultTitle
+      : t(
+          'auto.components.settings.ZcodePlanAccountsSection.numberedPlanLabel',
+          'GLM Coding Plan {{count}}',
+          { count: displayPlans.length + 1 }
+        )
+  const showAddForm = credentialEditable && (displayPlans.length === 0 || addingPlan)
 
   return (
     <AccountProvider
       id={ACCOUNTS_SECTION_IDS.zcode}
       usageOnly
       name="GLM Coding Plan ZCode"
+      count={displayPlans.length > 0 ? displayPlans.length : undefined}
+      matchedCount={query && displayPlans.length > 0 ? filteredPlans.length : undefined}
+      matches={match() || filteredPlans.length > 0}
       limits={usage}
       configured={apiKeyConfigured}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent="zcode" size={16} />
-          {t('auto.components.settings.ZcodePlanAccountsSection.title', 'GLM Coding Plan')}
+          {defaultTitle}
         </span>
       }
       description={t(
@@ -131,27 +253,17 @@ export function ZcodePlanAccountsSection({
           )}
         />
         <div className="min-w-0 flex-1 space-y-0.5">
-          {accessNotice ? (
-            <p className="text-xs font-medium">{accessNotice}</p>
-          ) : detailsUnavailable ? (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.ZcodePlanAccountsSection.detailsUnavailable',
-                'Plan credential details are only readable on the computer running Orca.'
-              )}
-            </p>
-          ) : (
-            <ZcodePlanCredentialStatus
-              hostLabel={hostLabel}
-              hostNamed={hostNamed}
-              apiKeyConfigured={apiKeyConfigured}
-              cliConfigured={status?.zcodeCliConfigured === true}
-              site={site}
-            />
-          )}
-          {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
+          <ZcodePlanSummaryText
+            accessNotice={accessNotice}
+            detailsUnavailable={detailsUnavailable}
+            displayPlans={displayPlans}
+            hostLabel={hostLabel}
+            hostNamed={hostNamed}
+            cliConfigured={status?.zcodeCliConfigured}
+          />
+          {topLevelError ? <p className="text-xs text-destructive">{topLevelError}</p> : null}
         </div>
-        {hostLabel === null ? (
+        {canRefresh ? (
           <Button
             variant="outline"
             size="xs"
@@ -170,7 +282,7 @@ export function ZcodePlanAccountsSection({
       </div>
 
       {webClient ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="py-1 text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
             'Change the plan site and API key in the desktop app on the computer running Orca.'
@@ -178,98 +290,97 @@ export function ZcodePlanAccountsSection({
         </p>
       ) : null}
 
-      <ZcodePlanSiteSetting
-        site={site}
-        disabled={credentialBusy || !siteEditable}
-        onSiteChange={handleSiteChange}
-      />
-
-      <SearchableSetting
-        title={t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
-        description={zcodePlanKeyDescription(host, t, hostNamed)}
-        keywords={ZCODE_SEARCH_KEYWORDS}
-        className="space-y-2 py-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="zcode-plan-api-key">
-              {t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
-            </Label>
-            {!detailsUnavailable ? (
-              <Badge variant={apiKeyConfigured ? 'secondary' : 'outline'}>
-                {apiKeyConfigured ? <Lock className="size-3" /> : <LockOpen className="size-3" />}
-                {apiKeyConfigured
-                  ? t('auto.components.settings.ZcodePlanAccountsSection.saved', 'Saved')
-                  : t('auto.components.settings.ZcodePlanAccountsSection.notSaved', 'Not saved')}
-              </Badge>
-            ) : null}
-          </div>
-        </div>
-        <UnsealedCredentialNotice
-          protection={status?.apiKeyProtection ?? null}
-          credentialName={t(
-            'auto.components.settings.ZcodePlanAccountsSection.title',
-            'GLM Coding Plan'
+      {filteredPlans.length > 0 || credentialEditable ? (
+        <SearchableSetting
+          title={t('auto.components.settings.ZcodePlanAccountsSection.plansTitle', 'Coding Plans')}
+          description={t(
+            'auto.components.settings.ZcodePlanAccountsSection.plansDescription',
+            'Link one or more Z.AI or Zhipu BigModel plans to monitor each account’s quota windows. The first plan drives the compact status bar meter.'
           )}
-        />
-        {unreadableNotice ? (
-          <p className="text-xs text-muted-foreground">{unreadableNotice}</p>
-        ) : null}
-        <div className="flex gap-2">
-          <Input
-            id="zcode-plan-api-key"
-            type="password"
-            disabled={credentialBusy || !keyEditable}
-            {...apiKeyField.props}
-            value={apiKeyDraft}
-            onChange={(e) => credentials.setApiKeyDraft(e.target.value)}
-            placeholder={t(
-              'auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder',
-              'Paste your GLM Coding Plan API key'
-            )}
-            spellCheck={false}
-            className="flex-1"
-          />
-          <Button
-            size="xs"
-            onClick={() => {
-              if (apiKeyField.validate()) {
-                void credentials.saveApiKey()
-              }
-            }}
-            disabled={credentialBusy || !keyEditable}
-            className="shrink-0"
-          >
-            {credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
-            {apiKeyConfigured
-              ? t('auto.components.settings.ZcodePlanAccountsSection.replace', 'Replace')
-              : t('auto.components.settings.ZcodePlanAccountsSection.save', 'Save')}
-          </Button>
-          {apiKeyConfigured ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void credentials.clearApiKey()}
-              disabled={credentialBusy || !credentialEditable}
-              className="shrink-0"
-            >
-              {t('auto.components.settings.ZcodePlanAccountsSection.forgetKey', 'Forget key')}
-            </Button>
+          keywords={ZCODE_SEARCH_KEYWORDS}
+          className="space-y-3 py-3"
+        >
+          {filteredPlans.length > 0 ? (
+            <div className="divide-y divide-border/70">
+              {filteredPlans.map((plan) => (
+                <ZcodePlanCard
+                  key={plan.id}
+                  plan={plan}
+                  isPrimary={displayPlans[0]?.id === plan.id}
+                  editing={editingPlanId === plan.id}
+                  busy={credentialBusy}
+                  selecting={selectingPlanId === plan.id}
+                  credentialEditable={credentialEditable}
+                  supportsMultiPlan={supportsMultiPlan}
+                  siteEditable={siteEditable}
+                  detailsUnavailable={detailsUnavailable}
+                  host={host}
+                  hostNamed={hostNamed}
+                  onStartEdit={() => {
+                    credentials.clearStatusMessage()
+                    setAddingPlan(false)
+                    setEditingPlanId(plan.id)
+                  }}
+                  onCancelEdit={() => setEditingPlanId(null)}
+                  onSaveEdit={(values) => handleEditPlan(plan, values)}
+                  onRemove={() => void handleRemovePlan(plan.id)}
+                  onSelect={() => void handleSelectPlan(plan.id)}
+                  onDraftChange={() => credentials.clearStatusMessage()}
+                />
+              ))}
+            </div>
           ) : null}
-        </div>
-        {apiKeyField.hint}
-        {credentials.statusRegion}
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.ZcodePlanAccountsSection.keyHelp',
-            'Use your coding tool’s plan key. Changing sites changes where Orca sends it.'
-          )}
-        </p>
-      </SearchableSetting>
+
+          {showAddForm ? (
+            <ZcodePlanForm
+              mode="add"
+              idPrefix="zcode-plan-add"
+              initialLabel=""
+              initialSite={defaultSite}
+              defaultLabelPlaceholder={nextPlanPlaceholder}
+              busy={credentialBusy}
+              disabled={!credentialEditable}
+              labelDisabled={!supportsMultiPlan}
+              siteDisabled={!supportsMultiPlan && !siteEditable}
+              host={host}
+              hostNamed={hostNamed}
+              onSubmit={handleAddPlan}
+              onCancel={displayPlans.length > 0 ? () => setAddingPlan(false) : undefined}
+              onDraftChange={() => credentials.clearStatusMessage()}
+            />
+          ) : credentialEditable && supportsMultiPlan ? (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={credentialBusy}
+                onClick={() => {
+                  credentials.clearStatusMessage()
+                  setEditingPlanId(null)
+                  setAddingPlan(true)
+                }}
+              >
+                <Plus className="size-3.5" />
+                {t('auto.components.settings.ZcodePlanAccountsSection.addPlan', 'Add plan')}
+              </Button>
+            </div>
+          ) : credentialEditable && !supportsMultiPlan && displayPlans.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.ZcodePlanAccountsSection.multiPlanOutdatedHost',
+                'Update Orca on the remote server to add multiple GLM Coding Plans.'
+              )}
+            </p>
+          ) : null}
+
+          {credentials.statusRegion}
+        </SearchableSetting>
+      ) : null}
 
       {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 
-      {usageWindows.length > 0 ? (
+      {cliUsageWindows.length > 0 ? (
         <SearchableSetting
           title={t('auto.components.settings.ZcodePlanAccountsSection.usageTitle', 'Plan usage')}
           description={t(
@@ -280,7 +391,7 @@ export function ZcodePlanAccountsSection({
           className="py-3"
         >
           <div className="space-y-1">
-            {usageWindows.map((row) => (
+            {cliUsageWindows.map((row) => (
               <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
             ))}
             {usage?.planType ? (

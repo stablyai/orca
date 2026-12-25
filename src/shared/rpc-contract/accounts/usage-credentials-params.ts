@@ -14,3 +14,24 @@ export const UsageCredentialSessionCookieParams = lazyZodSchema(() =>
     cookie: z.string().trim().min(1).max(65_536)
   })
 )
+
+export const ZcodePlanSaveParams = lazyZodSchema(() =>
+  z.strictObject({
+    id: z.string().min(1).max(128).optional(),
+    label: z.string().max(200).optional(),
+    site: z.enum(['zai', 'bigmodel']).optional(),
+    apiKey: z.string().trim().min(1).max(4_096).optional()
+  })
+)
+
+export const ZcodePlanRemoveParams = lazyZodSchema(() =>
+  z.strictObject({
+    id: z.string().min(1).max(128)
+  })
+)
+
+export const ZcodePlanSelectParams = lazyZodSchema(() =>
+  z.strictObject({
+    id: z.string().min(1).max(128)
+  })
+)

@@ -7,7 +7,11 @@ import type { ZcodePlanCredentialsStatus } from '../../../../../../shared/agent-
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   callZcodePlanCredentials,
-  UsageCredentialsHostOutdatedError
+  removeZcodePlanOnOwner,
+  selectZcodePlanOnOwner,
+  saveZcodePlanOnOwner,
+  UsageCredentialsHostOutdatedError,
+  type ZcodePlanSaveRequest
 } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 import {
   usageCredentialAccessAfterError,
@@ -16,6 +20,16 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
+
+function isValidStatus(
+  next: ZcodePlanCredentialsStatus | null | undefined
+): next is ZcodePlanCredentialsStatus {
+  return Boolean(
+    next &&
+    typeof next.apiKeyConfigured === 'boolean' &&
+    typeof next.zcodeCliConfigured === 'boolean'
+  )
+}
 
 /** Key by owner so switching GLM credential hosts resets drafts. */
 export function useZcodePlanCredentials(
@@ -29,7 +43,6 @@ export function useZcodePlanCredentials(
   const [access, setAccess] = useState<UsageCredentialAccess>(
     owner.kind === 'local' ? 'ready' : 'checking'
   )
-  const [apiKeyDraft, setApiKeyDraft] = useState('')
   const [credentialBusy, setCredentialBusy] = useState(false)
   const readGeneration = useRef(0)
   const mutationPending = useRef(false)
@@ -64,6 +77,11 @@ export function useZcodePlanCredentials(
     }
   }, [updatedAt, credentialBusy, ownerEnvironmentId])
 
+  const supportsMultiPlan =
+    status === null
+      ? owner.kind === 'local'
+      : !status.detailsUnavailable && Array.isArray(status.plans)
+
   const showUpdateFailed = (description: string | undefined): void => {
     toast.error(
       t(
@@ -74,47 +92,44 @@ export function useZcodePlanCredentials(
     )
   }
 
-  const updateCredential = async (action: 'save' | 'clear'): Promise<void> => {
+  const showHostOnlyError = (): void => {
+    showUpdateFailed(
+      t(
+        'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
+        'Change the plan site and API key in the desktop app on the computer running Orca.'
+      )
+    )
+  }
+
+  const runMutation = async (
+    mutate: () => Promise<ZcodePlanCredentialsStatus>,
+    options: { requireConfigured?: boolean; confirmSaved?: boolean }
+  ): Promise<boolean> => {
     if (mutationPending.current) {
-      return
+      return false
     }
     readGeneration.current += 1
     mutationPending.current = true
     saved.clear()
     setCredentialBusy(true)
     try {
-      const next =
-        action === 'save'
-          ? await callZcodePlanCredentials(owner, 'saveApiKey', apiKeyDraft.trim())
-          : await callZcodePlanCredentials(owner, 'clearApiKey')
-      if (
-        !next ||
-        typeof next.apiKeyConfigured !== 'boolean' ||
-        typeof next.zcodeCliConfigured !== 'boolean'
-      ) {
-        showUpdateFailed(
-          t(
-            'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
-            'Change the plan site and API key in the desktop app on the computer running Orca.'
-          )
-        )
-        return
+      const next = await mutate()
+      if (!isValidStatus(next)) {
+        showHostOnlyError()
+        return false
       }
-      if (action === 'save' && !next.apiKeyConfigured) {
+      if (options.requireConfigured && !next.apiKeyConfigured) {
         showUpdateFailed(undefined)
-        return
+        return false
       }
       setStatus(next)
-      setApiKeyDraft('')
       recordFeatureInteraction('usage-tracking')
-      if (action === 'save') {
+      if (options.confirmSaved) {
         saved.confirm(
-          t(
-            'auto.components.settings.ZcodePlanAccountsSection.keySaved',
-            'GLM Coding Plan API key saved.'
-          )
+          t('auto.components.settings.ZcodePlanAccountsSection.planSaved', 'GLM Coding Plan saved.')
         )
       }
+      return true
     } catch (error) {
       if (error instanceof UsageCredentialsHostOutdatedError) {
         setAccess('outdated')
@@ -122,23 +137,55 @@ export function useZcodePlanCredentials(
       showUpdateFailed(
         error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       )
+      return false
     } finally {
       mutationPending.current = false
       setCredentialBusy(false)
     }
   }
 
+  const savePlan = async (plan: ZcodePlanSaveRequest): Promise<boolean> => {
+    const trimmedKey = plan.apiKey?.trim()
+    if (!supportsMultiPlan) {
+      if (!trimmedKey) {
+        return true
+      }
+      return runMutation(() => callZcodePlanCredentials(owner, 'saveApiKey', trimmedKey), {
+        requireConfigured: true,
+        confirmSaved: true
+      })
+    }
+    const payload: ZcodePlanSaveRequest = {
+      ...(plan.id !== undefined ? { id: plan.id } : {}),
+      ...(plan.label !== undefined ? { label: plan.label.trim() } : {}),
+      ...(plan.site !== undefined ? { site: plan.site } : {}),
+      ...(trimmedKey ? { apiKey: trimmedKey } : {})
+    }
+    return runMutation(() => saveZcodePlanOnOwner(owner, payload), {
+      requireConfigured: plan.id === undefined,
+      confirmSaved: true
+    })
+  }
+
+  const removePlan = async (id: string): Promise<boolean> => {
+    if (!supportsMultiPlan) {
+      return runMutation(() => callZcodePlanCredentials(owner, 'clearApiKey'), {})
+    }
+    return runMutation(() => removeZcodePlanOnOwner(owner, id), {})
+  }
+
+  const selectPlan = async (id: string): Promise<boolean> =>
+    runMutation(() => selectZcodePlanOnOwner(owner, id), {})
+
   return {
     status,
     access,
-    apiKeyDraft,
-    statusRegion: saved.statusRegion,
-    setApiKeyDraft: (draft: string) => {
-      saved.clear()
-      setApiKeyDraft(draft)
-    },
+    supportsMultiPlan,
     credentialBusy,
-    saveApiKey: () => updateCredential('save'),
-    clearApiKey: () => updateCredential('clear')
+    statusRegion: saved.statusRegion,
+    clearStatusMessage: () => saved.clear(),
+    savePlan,
+    removePlan,
+    selectPlan
   }
 }

@@ -201,30 +201,33 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
     ])
+    const canApplyZcode = () =>
+      !signal.aborted &&
+      !prepared.zcodeSkipped &&
+      isCurrent('zcode') &&
+      prepared.zcodeGeneration === this.zcodeUsage.generation.current
+    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
+    const credentialChanged =
+      canApplyZcode() && !(await isZcodeUsageCredentialCurrent(settledZcode))
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
     const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
-    const shouldApplyZcode =
-      !prepared.zcodeSkipped &&
-      isCurrent('zcode') &&
-      prepared.zcodeGeneration === this.zcodeUsage.generation.current
+    const shouldApplyZcode = canApplyZcode()
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode =
-      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
-        ? {
-            ...settledZcode,
-            status: 'unavailable' as const,
-            session: null,
-            weekly: null,
-            monthly: null,
-            error: 'ZCode Coding Plan account changed during refresh'
-          }
-        : settledZcode
+    const zcode = credentialChanged
+      ? {
+          ...settledZcode,
+          status: 'unavailable' as const,
+          session: null,
+          weekly: null,
+          monthly: null,
+          error: 'ZCode Coding Plan account changed during refresh'
+        }
+      : settledZcode
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&

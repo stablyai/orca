@@ -13,7 +13,18 @@ export const ZCODE_PLAN_SITE_CONSOLE_URLS: Record<ZcodePlanSite, string> = {
   bigmodel: 'https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys'
 }
 
+/** One saved plan as exposed to clients; the key never leaves the host. */
+export type ZcodePlanSummary = {
+  id: string
+  label: string
+  site: ZcodePlanSite
+  protection: SecretAtRestProtection | null
+  unreadable?: 'sealed-elsewhere' | 'unreadable'
+}
+
 export type ZcodePlanCredentialsStatus = {
+  /** Saved plans in order; the first feeds the primary usage slot. Absent on older hosts. */
+  plans?: ZcodePlanSummary[]
   detailsUnavailable?: boolean
   apiKeyConfigured: boolean
   zcodeCliConfigured: boolean

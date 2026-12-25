@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "Plan name",
+      "site": "Plan site",
+      "keepKey": "Leave blank to keep the saved API key",
+      "saveRemote": "Save on {{host}}",
+      "save": "Save plan",
+      "cancel": "Cancel"
+    }
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -16037,6 +16047,21 @@
           "oauthInstructions": "Press Enter to run the sign-in command, then open the authorization URL printed by ZCode. Sign-in is saved on this terminal’s execution host."
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "GLM Coding Plan saved.",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "Coding Plans",
+          "plansDescription": "Link one or more Z.AI or Zhipu BigModel plans to monitor each account’s quota windows. The first plan drives the compact status bar meter.",
+          "addPlan": "Add plan",
+          "multiPlanOutdatedHost": "Update Orca on the remote server to add multiple GLM Coding Plans.",
+          "unreadableBadge": "Unreadable",
+          "editPlan": "Edit",
+          "removePlan": "Remove",
+          "plansStoredCount_one": "{{count}} GLM Coding Plan saved",
+          "plansStoredCount_other": "{{count}} GLM Coding Plans saved",
+          "siteShort": {
+            "bigmodel": "Zhipu · BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -16047,7 +16072,6 @@
             "mcp": "MCP monthly"
           },
           "resetIn": " — resets in {{value0}}",
-          "keySaved": "GLM Coding Plan API key saved.",
           "keySaveFailed": "GLM Coding Plan credential update failed.",
           "title": "GLM Coding Plan",
           "subtitle": "Show GLM Coding Plan usage in the status bar with a Z.AI or Zhipu API key. No ZCode CLI required.",
@@ -16063,19 +16087,13 @@
           "siteDescription": "Choose Z.AI for international plans or Zhipu BigModel for mainland China.",
           "keyTitle": "API key",
           "keyDescription": "Paste the API key from the selected console’s API Keys page. Stored locally, encrypted when the OS supports it, and sent only to that site for usage refreshes.",
-          "saved": "Saved",
-          "notSaved": "Not saved",
           "keyPlaceholder": "Paste your GLM Coding Plan API key",
-          "replace": "Replace",
-          "save": "Save",
-          "forgetKey": "Forget key",
           "keyHelp": "Use your coding tool’s plan key. Changing sites changes where Orca sends it.",
           "usageTitle": "Plan usage",
           "usageDescription": "Live quota windows for the linked Coding Plan, refreshed with the status bar usage cycle.",
           "planLevel": "Plan: {{value0}}",
           "hostOnly": "Change the plan site and API key in the desktop app on the computer running Orca.",
           "detailsUnavailable": "Plan credential details are only readable on the computer running Orca.",
-          "siteUnavailable": "Host plan site unavailable",
           "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.",
           "usingCliOnHostHelp": "Orca reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.",
           "notConfiguredOnHostHelp": "Save the plan API key below, or sign in with the ZCode CLI on {{host}}.",

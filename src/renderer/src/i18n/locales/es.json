@@ -14860,7 +14860,6 @@
         },
         "ZcodePlanAccountsSection": {
           "title": "Plan de codificación GLM",
-          "forgetKey": "olvidar clave",
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -14871,7 +14870,6 @@
             "mcp": "PCM mensual"
           },
           "resetIn": "— se reinicia en {{value0}}",
-          "keySaved": "Clave API del plan de codificación GLM guardada.",
           "keySaveFailed": "Error al actualizar las credenciales del plan de codificación GLM.",
           "subtitle": "Muestra el uso del plan de codificación GLM en la barra de estado con una clave de API de Z.AI o Zhipu. No requiere ZCode CLI.",
           "consoleLink": "Obtener clave API",
@@ -14884,20 +14882,15 @@
           "refreshUsage": "Actualizar uso",
           "siteTitle": "Sitio del plan",
           "keyTitle": "clave API",
-          "saved": "Guardado",
-          "notSaved": "No guardado",
           "siteDescription": "Elige Z.AI para planes internacionales o Zhipu BigModel para China continental.",
           "keyDescription": "Pegue la clave API de la página Claves API de la consola seleccionada. Almacenado localmente, cifrado cuando el sistema operativo lo admite y enviado únicamente a ese sitio para actualizaciones de uso.",
           "keyPlaceholder": "Pegue la clave API de su plan de codificación GLM",
-          "replace": "Reemplazar",
-          "save": "Guardar",
           "keyHelp": "Usa la clave del plan de tu herramienta de programación. Cambiar de sitio cambia adónde la envía Orca.",
           "usageTitle": "Uso del plan",
           "usageDescription": "Ventanas de cuota activas para el plan de codificación vinculado, actualizadas con el ciclo de uso de la barra de estado.",
           "planLevel": "Plano: {{value0}}",
           "hostOnly": "Cambie el sitio del plan y la clave API en la aplicación de escritorio de la computadora que ejecuta Orca.",
           "detailsUnavailable": "Los detalles de las credenciales del plan solo se pueden leer en la computadora que ejecuta Orca.",
-          "siteUnavailable": "El sitio del plan de host no está disponible",
           "keyStoredOnHostHelp": "Guardada en {{host}} y enviada desde allí solo al sitio seleccionado para actualizar el uso. Tiene prioridad sobre el inicio de sesión de la CLI de ZCode.",
           "usingCliOnHostHelp": "Orca lee el Coding Plan seleccionado del almacén de credenciales de la CLI de ZCode en {{host}}. Guarda una clave de API abajo para vincular el plan allí.",
           "notConfiguredOnHostHelp": "Guarda la clave de API del plan abajo o inicia sesión con la CLI de ZCode en {{host}}.",

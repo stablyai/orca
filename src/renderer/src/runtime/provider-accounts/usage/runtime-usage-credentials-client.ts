@@ -115,6 +115,40 @@ export function callZcodePlanCredentials(
   }
 }
 
+export type ZcodePlanSaveRequest = {
+  id?: string
+  label?: string
+  site?: 'zai' | 'bigmodel'
+  apiKey?: string
+}
+
+export function saveZcodePlanOnOwner(
+  owner: RuntimeClientTarget,
+  plan: ZcodePlanSaveRequest
+): Promise<ZcodePlanCredentialsStatus> {
+  return owner.kind === 'local'
+    ? window.api.zcodePlanCredentials.savePlan(plan)
+    : callHost(owner.environmentId, 'accounts.zcodePlanSave', plan)
+}
+
+export function removeZcodePlanOnOwner(
+  owner: RuntimeClientTarget,
+  id: string
+): Promise<ZcodePlanCredentialsStatus> {
+  return owner.kind === 'local'
+    ? window.api.zcodePlanCredentials.removePlan(id)
+    : callHost(owner.environmentId, 'accounts.zcodePlanRemove', { id })
+}
+
+export function selectZcodePlanOnOwner(
+  owner: RuntimeClientTarget,
+  id: string
+): Promise<ZcodePlanCredentialsStatus> {
+  return owner.kind === 'local'
+    ? window.api.zcodePlanCredentials.selectPlan(id)
+    : callHost(owner.environmentId, 'accounts.zcodePlanSelect', { id })
+}
+
 export type DeepSeekCredentialAction = 'getStatus' | 'saveApiKey' | 'clearApiKey'
 
 export function callDeepSeekCredentials(

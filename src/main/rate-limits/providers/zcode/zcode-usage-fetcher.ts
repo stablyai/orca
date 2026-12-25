@@ -73,21 +73,32 @@ function redactCredential(error: string, apiKey: string): string {
   return error.replaceAll(apiKey, '[redacted]')
 }
 
+export async function fetchSavedZcodePlan(
+  plan: ZcodePlanCredential,
+  signal?: AbortSignal
+): Promise<ProviderRateLimits> {
+  const saved = resolveUsageCredentials(plan.apiKey, plan.baseUrl, ZCODE_PLAN_CREDENTIAL_SOURCE)
+  if (!saved) {
+    return failed('The saved GLM Coding Plan API key is unusable', 'parse', '')
+  }
+  const result = await fetchUsage(saved, ZCODE_PLAN_CREDENTIAL_SOURCE, signal)
+  return {
+    ...result,
+    usageMetadata: { ...result.usageMetadata, credentialSource: ZCODE_PLAN_CREDENTIAL_SOURCE }
+  }
+}
+
 export async function fetchZcodeRateLimits(
   options: ZcodeUsageCredentialOptions & {
     planCredential?: ZcodePlanCredential | null
     signal?: AbortSignal
   } = {}
 ): Promise<ProviderRateLimits> {
-  const plan = options.planCredential
-  const saved = plan
-    ? resolveUsageCredentials(plan.apiKey, plan.baseUrl, ZCODE_PLAN_CREDENTIAL_SOURCE)
-    : null
-  if (plan && !saved) {
-    return failed('The saved GLM Coding Plan API key is unusable', 'parse', '')
+  if (options.planCredential) {
+    return fetchSavedZcodePlan(options.planCredential, options.signal)
   }
-  const cli = saved ? null : readZcodeUsageCredentials(options)
-  if (cli?.status === 'error') {
+  const cli = await readZcodeUsageCredentials(options)
+  if (cli.status === 'error') {
     return failed(
       cli.reason === 'os-keychain'
         ? 'ZCode CLI credentials use OS keychain encryption and cannot be read automatically. Save a GLM Coding Plan API key in Settings.'
@@ -96,22 +107,18 @@ export async function fetchZcodeRateLimits(
       ''
     )
   }
-  const credentials = saved ?? (cli?.status === 'ok' ? cli.credentials : null)
-  if (!credentials) {
+  if (cli.status !== 'ok') {
     return unavailable('ZCode Coding Plan credentials are not configured')
   }
-  const source = saved ? ZCODE_PLAN_CREDENTIAL_SOURCE : cli?.status === 'ok' ? cli.source : ''
-  const result = await fetchUsage(credentials, source, options.signal)
-  if (!saved) {
-    const current = readZcodeUsageCredentials(options)
-    if (
-      current.status !== 'ok' ||
-      current.credentials.authProvenance !== credentials.authProvenance
-    ) {
-      return unavailable('ZCode Coding Plan account changed during refresh')
-    }
+  const result = await fetchUsage(cli.credentials, cli.source, options.signal)
+  const current = await readZcodeUsageCredentials(options)
+  if (
+    current.status !== 'ok' ||
+    current.credentials.authProvenance !== cli.credentials.authProvenance
+  ) {
+    return unavailable('ZCode Coding Plan account changed during refresh')
   }
-  return { ...result, usageMetadata: { ...result.usageMetadata, credentialSource: source } }
+  return { ...result, usageMetadata: { ...result.usageMetadata, credentialSource: cli.source } }
 }
 
 async function requestQuota(

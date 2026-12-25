@@ -258,20 +258,22 @@ function addNotSetUpPlaceholders(
   remote: RateLimitState,
   ownerLabel: string
 ): RateLimitState {
+  const mapped = mapProviders((key) => {
+    if (rawRemote[key] === undefined) {
+      return remote[key]
+    }
+    const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
+    if (!ownerNotSetUp) {
+      return remote[key]
+    }
+    return ownerPlaceholderSnapshot(key, describeOwnerNotSetUp(ownerNotSetUp, translate), {
+      ownerNotSetUp
+    })
+  })
   return {
     ...remote,
-    ...mapProviders((key) => {
-      if (rawRemote[key] === undefined) {
-        return remote[key]
-      }
-      const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
-      if (!ownerNotSetUp) {
-        return remote[key]
-      }
-      return ownerPlaceholderSnapshot(key, describeOwnerNotSetUp(ownerNotSetUp, translate), {
-        ownerNotSetUp
-      })
-    })
+    ...mapped,
+    ...(mapped.zcode?.usageMetadata?.ownerNotSetUp ? { zcodePlans: undefined } : {})
   }
 }
 
@@ -311,6 +313,7 @@ export function resolveOwnerUsageRateLimits(
   }
   return {
     ...base,
+    zcodePlans: undefined,
     ...mapProviders((key) => {
       const provider = base[key]
       // Preserve absent slots, but end loading for real fetching slots when contact is lost.

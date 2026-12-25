@@ -846,6 +846,10 @@
           "import_theme_one": "Import {{value0}} Theme",
           "import_theme_other": "Import {{value0}} Themes"
         },
+        "ZcodePlanAccountsSection": {
+          "plansStoredCount_one": "{{count}} GLM Coding Plan saved",
+          "plansStoredCount_other": "{{count}} GLM Coding Plans saved"
+        },
         "agent-awake-copy": {
           "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow.",
           "modeDescriptionMac": "Agent mode prevents idle sleep while agents work. Keep the lid open.",

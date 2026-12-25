@@ -6,77 +6,33 @@ import {
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
-import { orcaUserDir } from '../credentials/orca-user-directory'
+import {
+  API_KEY_ENVELOPE_PREFIX,
+  decodeZcodePlanApiKeyEnvelope,
+  encodeZcodePlanApiKeyEnvelope,
+  getZcodePlanApiKeyPath,
+  openZcodePlanApiKeyEnvelope,
+  readLegacyZcodePlanApiKeyEnvelope,
+  readZcodePlanApiKeyDecodedEnvelope,
+  sealZcodePlanApiKey,
+  zcodePlanApiKeyEnvelopeProtection
+} from './zcode-plan-api-key-envelope'
+import { hasZcodePlans } from './zcode-plan-list-store'
 
-const ZCODE_PLAN_API_KEY_FILE = 'zcode-plan-api-key.enc'
-export const API_KEY_ENVELOPE_PREFIX = 'orca-zcode-plan-api-key:v1:'
+export {
+  API_KEY_ENVELOPE_PREFIX,
+  getZcodePlanApiKeyPath,
+  openZcodePlanApiKeyEnvelope,
+  readLegacyZcodePlanApiKeyEnvelope,
+  sealZcodePlanApiKey,
+  zcodePlanApiKeyEnvelopeProtection
+}
+
 let cachedZcodePlanApiKey: string | null = null
-let warnedZcodePlanApiKeyStatusHardenFailure = false
-
-type ZcodePlanApiKeyEnvelope = {
-  kind: 'encrypted' | 'plaintext'
-  payload: Buffer
-}
-
-export function getZcodePlanApiKeyPath(): string {
-  return join(orcaUserDir(), ZCODE_PLAN_API_KEY_FILE)
-}
-
-function encodeApiKeyEnvelope(kind: ZcodePlanApiKeyEnvelope['kind'], payload: Buffer): string {
-  return `${API_KEY_ENVELOPE_PREFIX}${kind}:${payload.toString('base64')}`
-}
-
-function decodeApiKeyEnvelope(raw: Buffer): ZcodePlanApiKeyEnvelope {
-  const text = raw.toString('utf8')
-  if (!text.startsWith(API_KEY_ENVELOPE_PREFIX)) {
-    throw new Error('GLM Coding Plan API key could not be decrypted')
-  }
-  const rest = text.slice(API_KEY_ENVELOPE_PREFIX.length)
-  const separator = rest.indexOf(':')
-  if (separator === -1) {
-    throw new Error('GLM Coding Plan API key could not be decrypted')
-  }
-  const kind = rest.slice(0, separator)
-  if (kind !== 'encrypted' && kind !== 'plaintext') {
-    throw new Error('GLM Coding Plan API key could not be decrypted')
-  }
-  return {
-    kind,
-    payload: Buffer.from(rest.slice(separator + 1), 'base64')
-  }
-}
-
-function readEnvelope(envelope: ZcodePlanApiKeyEnvelope): string {
-  if (envelope.kind === 'plaintext') {
-    return envelope.payload.toString('utf8')
-  }
-  if (!getSecretStore().isEncryptionAvailable()) {
-    throw new Error('GLM Coding Plan API key could not be decrypted')
-  }
-  return getSecretStore().decryptString(envelope.payload)
-}
 
 export async function hasZcodePlanApiKey(): Promise<boolean> {
-  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, async () => {
-    const keyPath = getZcodePlanApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
-      return false
-    }
-    try {
-      await hardenCredentialFile(keyPath)
-    } catch (error) {
-      if (!warnedZcodePlanApiKeyStatusHardenFailure) {
-        warnedZcodePlanApiKeyStatusHardenFailure = true
-        console.warn(
-          '[zcode] Failed to harden GLM Coding Plan API key file while checking status',
-          error
-        )
-      }
-    }
-    return true
-  })
+  return hasZcodePlans()
 }
 
 export async function getZcodePlanApiKeyProtection(): Promise<SecretAtRestProtection | null> {
@@ -86,7 +42,7 @@ export async function getZcodePlanApiKeyProtection(): Promise<SecretAtRestProtec
       return null
     }
     try {
-      const envelope = decodeApiKeyEnvelope(await readFile(keyPath))
+      const envelope = decodeZcodePlanApiKeyEnvelope(await readFile(keyPath))
       return envelope.kind === 'plaintext' ? 'plaintext' : 'sealed'
     } catch {
       return null
@@ -137,7 +93,7 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
     if (getSecretStore().isEncryptionAvailable()) {
       await writeSecureFile(
         getZcodePlanApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed))
+        encodeZcodePlanApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed))
       )
       cachedZcodePlanApiKey = trimmed
       return
@@ -146,7 +102,6 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
       '[zcode] safeStorage encryption unavailable — storing GLM Coding Plan API key in plaintext'
     )
     const keyPath = getZcodePlanApiKeyPath()
-    // Capture old bytes before secure publication can replace them yet report restriction failure; rollback must preserve the working key.
     let previousEnvelope: Buffer | null = null
     if (await credentialFileExists(keyPath)) {
       try {
@@ -155,9 +110,11 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
         previousEnvelope = null
       }
     }
-    const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+    const attemptedEnvelope = encodeZcodePlanApiKeyEnvelope(
+      'plaintext',
+      Buffer.from(trimmed, 'utf8')
+    )
     const wroteRestricted = await writeSecureFile(keyPath, attemptedEnvelope)
-    // Unrestricted plaintext must never be acknowledged as saved.
     if (!wroteRestricted) {
       await rollbackPlaintextEnvelope(keyPath, attemptedEnvelope, previousEnvelope)
       throw new Error('GLM Coding Plan API key could not be stored securely on this device')
@@ -175,7 +132,6 @@ export async function readZcodePlanApiKey(): Promise<string | null> {
     if (!(await credentialFileExists(keyPath))) {
       return null
     }
-    // Separate hardening from decryption so ACL/chmod faults cannot masquerade as decrypt failures.
     try {
       await hardenCredentialFile(keyPath)
     } catch (error) {
@@ -183,8 +139,8 @@ export async function readZcodePlanApiKey(): Promise<string | null> {
     }
     try {
       const raw = await readFile(keyPath)
-      const envelope = decodeApiKeyEnvelope(raw)
-      cachedZcodePlanApiKey = readEnvelope(envelope)
+      const envelope = decodeZcodePlanApiKeyEnvelope(raw)
+      cachedZcodePlanApiKey = readZcodePlanApiKeyDecodedEnvelope(envelope)
       return cachedZcodePlanApiKey
     } catch (error) {
       console.error('[zcode] failed to decode/decrypt GLM Coding Plan API key', error)

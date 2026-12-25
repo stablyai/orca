@@ -74,7 +74,11 @@ export function wslOwnerRateLimits(
     ...mapProviders(notShown),
     // Why: this desktop owns the distro's accounts, and a GLM plan key saved here is not tied to a runtime.
     ...(local.zcodePlanApiKeyConfigured
-      ? { zcode: local.zcode, zcodePlanApiKeyConfigured: true }
+      ? {
+          zcode: local.zcode,
+          zcodePlanApiKeyConfigured: true,
+          zcodePlans: local.zcodePlans
+        }
       : {}),
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
