@@ -21,6 +21,29 @@ type ExactRefRow = {
 /** `atBranch` names the branch when `ref` is a commit linked in its place. */
 type RemoteFileTarget = { remote: HostedRemote; ref: string; atBranch?: string }
 
+const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
+
+function trackingRefPatterns(fetchSpecs: Iterable<string[]>, checkpoint: () => void): Set<string> {
+  const destinations = new Set<string>()
+  for (const specs of fetchSpecs) {
+    for (const spec of specs) {
+      checkpoint()
+      const destination = spec.replace(/^\+/, '').split(':')[1]
+      if (!destination?.startsWith('refs/')) {
+        continue
+      }
+      const star = destination.indexOf('*')
+      // Refspec captures may cross slashes; Git's query wildcards cannot.
+      destinations.add(
+        star === -1
+          ? exactPattern(destination)
+          : destination.slice(0, destination.lastIndexOf('/', star) + 1)
+      )
+    }
+  }
+  return destinations
+}
+
 /** Links HEAD once a remote has it, else the upstream or default branch. A given `commit` never falls back to a branch. */
 export async function getRemoteFileTarget(
   repoPath: string,
@@ -69,23 +92,22 @@ export async function getRemoteFileTarget(
         hostedRemotes.set(remote, hosted)
       }
     }
-    const namesPublicForge = hostedRemotes.size > 0
-    checkpoint()
-    await waitForPromiseWithSignal(
-      Promise.all(
-        [...urls].map(async ([remote, url]) => {
-          const hosted = hostedRemotes.has(remote)
-            ? null
-            : await resolveSshAliasRemote(repoPath, url, options)
-          if (hosted) {
-            hostedRemotes.set(remote, hosted)
-          }
-        })
-      ),
-      controller.signal
-    )
+    const resolveAliases = (remotes: string[]) =>
+      waitForPromiseWithSignal(
+        Promise.all(
+          remotes.map(async (remote) => {
+            const hosted = await resolveSshAliasRemote(repoPath, urls.get(remote) ?? '', options)
+            if (hosted) {
+              hostedRemotes.set(remote, hosted)
+            }
+          })
+        ),
+        controller.signal
+      )
     // Public forges never pay for the gh sign-in probe; an alias of one can sit beside an Enterprise remote.
-    if (!namesPublicForge) {
+    if (hostedRemotes.size === 0) {
+      checkpoint()
+      await resolveAliases([...urls.keys()])
       const authBatch: GitHubHostAuthBatch = new Map()
       for (const [remote, url] of urls) {
         checkpoint()
@@ -150,7 +172,6 @@ export async function getRemoteFileTarget(
     }
     const sha = (await run(['rev-parse', '--verify', `${commit ?? 'HEAD'}^{commit}`])).trim()
     const branch = (await run(['symbolic-ref', '--quiet', 'HEAD'])).trim()
-    const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
     const readExact = async (candidates: string[]) => {
       const requested = new Set(candidates.filter((ref) => ref && !refs.has(ref)))
       const patterns: string[] = []
@@ -176,7 +197,7 @@ export async function getRemoteFileTarget(
       }
     }
     const defaults: string[] = []
-    for (const remote of hostedRemotes.keys()) {
+    for (const remote of urls.keys()) {
       checkpoint()
       defaults.push(`refs/remotes/${remote}/HEAD`)
     }
@@ -243,32 +264,16 @@ export async function getRemoteFileTarget(
     fallback = prepareFallback()
     await readExact([upstreamRef, ...defaults.map((ref) => refs.get(ref)?.symref ?? '')])
     fallback = prepareFallback()
-    const destinations = new Set<string>()
-    for (const specs of mappings.values()) {
-      for (const spec of specs) {
-        checkpoint()
-        const destination = spec.replace(/^\+/, '').split(':')[1]
-        if (!destination?.startsWith('refs/')) {
-          continue
-        }
-        const star = destination.indexOf('*')
-        // Refspec captures may cross slashes; Git's query wildcards cannot.
-        destinations.add(
-          star === -1
-            ? exactPattern(destination)
-            : destination.slice(0, destination.lastIndexOf('/', star) + 1)
-        )
-      }
-    }
-    if (!sha || !destinations.size) {
-      return fallback
-    }
-    const containing = await run([
-      'for-each-ref',
-      `--contains=${sha}`,
-      '--format=%(refname)%00%(symref)',
-      ...destinations
-    ])
+    const destinations = trackingRefPatterns(mappings.values(), checkpoint)
+    const containing =
+      sha && destinations.size
+        ? await run([
+            'for-each-ref',
+            `--contains=${sha}`,
+            '--format=%(refname)%00%(symref)',
+            ...destinations
+          ])
+        : ''
     const published = new Set<string>()
     for (const row of containing.trimEnd().split('\n')) {
       checkpoint()
@@ -277,12 +282,30 @@ export async function getRemoteFileTarget(
         continue
       }
       const matches = owners(ref)
-      if (matches.length === 1 && target(matches[0].remote, sha)) {
+      if (matches.length === 1) {
         published.add(matches[0].remote)
       }
     }
-    const remote = preference.find((name) => published.has(name))
-    return remote ? target(remote, sha) : fallback
+    const publishedRemote = () =>
+      preference.find((name) => published.has(name) && hostedRemotes.has(name))
+    const select = () => {
+      const remote = publishedRemote()
+      return remote ? target(remote, sha) : prepareFallback()
+    }
+    fallback = select()
+    const known = publishedRemote()
+    // A stalled ssh lookup must not cost a link that needs no alias, so ask only where the answer could change it.
+    const aliases = preference
+      .slice(0, known ? preference.indexOf(known) : undefined)
+      .filter(
+        (name) =>
+          urls.has(name) &&
+          !hostedRemotes.has(name) &&
+          (published.has(name) ||
+            (!known && (!fallback || name === upstreamRemote || name === 'origin')))
+      )
+    await resolveAliases(aliases)
+    return select()
   } catch {
     return fallback
   } finally {
