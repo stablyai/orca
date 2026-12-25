@@ -21,6 +21,7 @@ import {
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { isRecord } from '#shared/validation/record'
 
 type RecordedRequest = { type: string; payload: unknown }
 type RpcReply = { ok: true; payload: unknown } | { ok: false; error: string } | 'drop'
@@ -44,9 +45,6 @@ const attachReply = (pid: number): RpcReply => ({
   ok: true,
   payload: { isNew: false, snapshot: null, pid, shellState: 'ready' }
 })
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const makeIdentity = (n: number): DaemonEndpointIdentity => ({
   pid: 1000 * n + n,

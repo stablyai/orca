@@ -17,7 +17,7 @@ import { readCodexGoneRunRollout } from '../../../foreign-sqlite-readers/readers
 import * as relays from '../../../provider-relay/app-provider-relays'
 import * as testDb from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import SyncDatabase from '../../../sqlite/sync-database'
-import * as journalFactory from '../../agent-session-journal/journal-store-factory'
+import * as journalFactory from '../../agent-session-journal/store/journal-store-factory'
 import { JournalDamageError } from '../../agent-session-journal/replay/journal-open-failure'
 import * as resolver from '../../session-file-resolver'
 import { openStructuredAgentSessionConversationJournal as openJournal } from '../host/structured-agent-session-conversation-open'
@@ -30,7 +30,7 @@ import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-se
 import { rebindKeptStructuredAgentSessionAgent as rebindKept } from '../startup/structured-agent-session-kept-agent'
 import { createStructuredAgentSessionPendingGoneRunRepairs as createRepairs } from './structured-agent-session-pending-gone-run-repair'
 
-vi.mock('../../agent-session-journal/journal-store-factory', { spy: true })
+vi.mock('../../agent-session-journal/store/journal-store-factory', { spy: true })
 vi.mock('../../../provider-relay/app-provider-relays', { spy: true })
 
 const { NOW } = fx

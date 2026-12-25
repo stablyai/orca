@@ -24,7 +24,7 @@ import {
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'

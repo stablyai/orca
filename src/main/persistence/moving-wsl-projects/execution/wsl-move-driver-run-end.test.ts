@@ -43,7 +43,7 @@ describe("a move's end after its pause", () => {
     isWslDistroRunningForBackgroundWork.mockResolvedValue(true)
   })
 
-  it('gives nothing back when the distro stopped mid-move, so nothing wakes it (E9)', async () => {
+  it('gives nothing back when the distro stopped mid-move, so nothing wakes it', async () => {
     isWslDistroRunningForBackgroundWork.mockResolvedValue(false)
     const event = await lastEvent({ outcome: 'refused', code: 'wsl_move_pause_failed' })
     expect(event).toMatchObject({ result: { outcome: 'refused' } })

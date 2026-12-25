@@ -51,6 +51,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     daemon: state.isDaemonHostSpawn,
     reattach: result.isReattach ?? false
   })
+  const settings = deps.getSettings?.()
   recordCodexPaneAccountForSpawn({
     ptyId: result.id,
     isDaemonHostSpawn: state.isDaemonHostSpawn,
@@ -58,7 +59,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     pinnedByResume: state.codexResumeHomeSelected,
     launchCodexHomePath: state.selectedCodexHomePath,
     target: state.codexSelectionTarget,
-    settings: deps.getSettings?.()
+    settings
   })
   publishSpawnAccount(
     state,
@@ -111,16 +112,26 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   if (!state.stablePaneOwner) {
     runtime?.noteTerminalSpawnCommand?.(result.id, state.launchCommand ?? null)
   }
-  // Emit agent_started only after confirmed spawn, with field validation at the telemetry boundary.
-  if (args.telemetry && !state.stablePaneOwner) {
-    recordAgentStartTelemetry(args.telemetry)
-  }
   // Publish reverse pane lookup for hook titles and provider cleanup.
   const rememberedPaneKey = rememberPaneKeyForPty(
     result.id,
     input.paneKey,
     result.isReattach || result.agentSessionEnsure?.disposition === 'adopted'
   )
+  // Emit agent_started only after confirmed spawn, with field validation at the telemetry boundary.
+  if (args.telemetry && !state.stablePaneOwner) {
+    recordAgentStartTelemetry(args.telemetry, 'pty', {
+      settings,
+      host: args.connectionId
+        ? 'ssh'
+        : state.codexSelectionTarget.runtime === 'wsl'
+          ? 'wsl'
+          : 'local',
+      launchAgent: args.launchAgent,
+      paneKey: rememberedPaneKey,
+      freshStart: !result.isReattach && result.agentSessionEnsure?.disposition !== 'adopted'
+    })
+  }
   if (
     rememberedPaneKey &&
     !result.isReattach &&

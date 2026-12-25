@@ -156,6 +156,31 @@ describe('which Android emulators Orca powers off', () => {
     expect(host.instances).toEqual([other])
   })
 
+  it('powers off only its own live emulator when no emulator answers its name query', async () => {
+    const own = { serial: 'emulator-5554', state: 'device', isEmulator: true }
+    const sdk = { sdkRoot: '/sdk', adb: 'adb', emulator: 'emulator' }
+    const unnamed: typeof runner = async (program, args) => {
+      const result = await runner(program, args)
+      return args.includes('name') ? { code: 1, stdout: '', stderr: '' } : result
+    }
+    for (const quit of [false, true]) {
+      host.instances = []
+      start('Pixel')
+      const other = start('Tablet', true, 'emulator-5556')
+      const ownership = new AndroidBootOwnership()
+      ownership.record('Pixel', () => 'running').connectedAs(own)
+      ownership.record('Tablet', () => 'running')
+      if (quit) {
+        await ownership.powerOffOwned(unnamed, () => sdk)
+      } else {
+        for (const serial of [other.serial, own.serial]) {
+          await ownership.powerOff(unnamed, sdk, serial, { onlyIfBootedByOrca: true })
+        }
+      }
+      expect(host.instances).toEqual([other])
+    }
+  })
+
   it('requires fresh successful inventory after a partial adb failure', async () => {
     const ownership = new AndroidBootOwnership()
     const serial = 'emulator-5554'

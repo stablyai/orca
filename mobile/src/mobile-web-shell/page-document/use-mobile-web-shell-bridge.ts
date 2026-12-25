@@ -126,7 +126,7 @@ export type MobileWebShellBridgeArgs = {
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.
   onPageBackClaim: (claimed: boolean) => void
-  onPageLocation: (href: string) => void
+  onPageLocation: (href: string, trail?: string[]) => void
   onPageSwapSafe: (safe: boolean, round: number) => void
   /** The page shows a terminal with its key row, or stopped; false again on each new document. */
   onTerminalKeyRailClaim: (

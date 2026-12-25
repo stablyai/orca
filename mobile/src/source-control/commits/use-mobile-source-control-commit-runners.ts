@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { UnconfirmedCommitError } from './unconfirmed-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
@@ -20,7 +21,7 @@ type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
   runGitSyncSteps: () => Promise<void>
   runGitWorkflow: RunGitWorkflow
@@ -70,14 +71,16 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          recordCommitFailure({
-            error:
-              err instanceof Error
-                ? err.message
-                : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
-            commitMessage: message,
-            stagedEntries
-          })
+          if (!(err instanceof UnconfirmedCommitError)) {
+            recordCommitFailure({
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
+              commitMessage: message,
+              stagedEntries
+            })
+          }
           throw err
         }
       },
@@ -101,11 +104,14 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       triggerSelection()
       let didCommit = false
       try {
-        await sendCommitRequest(message)
+        const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
         setCommitMessage((current) => (current.trim() === message ? '' : current))
-        await afterCommit()
+        // Minutes later another branch may be checked out, so a push or sync waits for a new tap.
+        if (!recovered) {
+          await afterCommit()
+        }
         if (!mountedRef.current) {
           return false
         }
@@ -120,10 +126,11 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           err instanceof Error
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
-        if (!didCommit) {
+        const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
+        if (!mayHaveCommitted) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
-        if (didCommit) {
+        if (mayHaveCommitted) {
           await loadStatus({
             clearActionErrorOnSuccess: false,
             force: true

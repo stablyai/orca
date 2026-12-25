@@ -70,7 +70,17 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   /** Set only for the direct applyNormalizedStatus call of applyRestatedStatus. */
   protected restatingStatus = false
   /** Set only while restating a person's Yes on a Claude permission dialog, which the hold would refuse. */
-  protected settlingClaudePermission = false
+  private settlingClaudePermission = false
+
+  protected whileSettlingClaudePermission<T>(settles: boolean, restate: () => T): T {
+    this.settlingClaudePermission = settles
+    try {
+      return restate()
+    } finally {
+      // A refused restatement never reaches the update that consumes the flag; never let it reach a real hook.
+      this.settlingClaudePermission = false
+    }
+  }
 
   /** Read and clear the one-shot restatement flags so nested updates never inherit them. */
   protected takeRestatement(): { restated: boolean; settlesClaudePermission: boolean } {

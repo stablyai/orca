@@ -3,7 +3,7 @@ import { createHookListenerState } from '../../../../../../shared/agent-hook-lis
 import { normalizeHookPayload } from '../../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { buildRelayHookEnvelope } from '../../../../../../wsl-guest/agent-hooks/publication/agent-hook-envelope-build'
 import { AgentHookServer } from '../../../agent-hook-server'
-import { TERMINAL_MODEL_WAIT_MS, type TerminalModelWait } from '../../../server-model-wait'
+import { TERMINAL_MODEL_WAIT_MS, type TerminalModelWait } from '../../../terminal-model-waits'
 import { buildBody } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop', async () => {
+it('routes WSL-relayed Claude hooks through the terminal model waits and clears on Stop', async () => {
   const host = createHookListenerState()
   const server = new AgentHookServer()
   const observed: TerminalModelWait[] = []

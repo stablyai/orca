@@ -512,6 +512,15 @@ describe('paired server layout frames lifecycle', () => {
     )
     expect(holds.bindsRows).toBe(true)
     expect(holds.hidesHosted).toBe('desktopOnly')
+    const splitWsKey = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WT)
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: { [splitWsKey]: [{ windowKey: 'tab-1', tabIds: ['host-tab-1'] }] }
+    })
+    expect(holds.isSplitAcrossWindows?.(WT)).toBe(true)
+    expect(holds.isSplitAcrossWindows?.('wt-empty')).toBe(false)
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
 
     // Brand-new empty workspaces owned by this window are NOT blocked (initial terminal seeder must still run),
     // while workspaces owned by another window ARE blocked from mirror resurrection.

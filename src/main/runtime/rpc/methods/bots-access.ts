@@ -5,7 +5,7 @@ import {
   decideHostAccessRequest,
   listHostAccessRequests,
   redeemHostAccessRequest
-} from '../../../bots/bot-access-host'
+} from '../../../bots/access/bot-access-host'
 import { defineMethod } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 

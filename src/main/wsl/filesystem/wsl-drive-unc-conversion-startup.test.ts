@@ -126,7 +126,7 @@ function writeJournal(
   })
 }
 
-describe("a D1c conversion's worktree links at startup", () => {
+describe("a drive-path conversion's worktree links at startup", () => {
   it('rewrites both links of a pair, only after the profile commit', async () => {
     await run()
     expect(drive.atCommit).toEqual([`${RECORD_FROM}\n`])

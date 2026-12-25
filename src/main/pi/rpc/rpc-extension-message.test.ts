@@ -8,7 +8,7 @@ import {
   previewHistoryJournal,
   previewJournalDatabase,
   previewJournalReads
-} from '../../native-chat/agent-session-journal/journal-preview-rows.test-support'
+} from '../../native-chat/agent-session-journal/items/journal-preview-rows.test-support'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type Database from '../../sqlite/sync-database'

@@ -165,14 +165,6 @@ export class RuntimeOrchestrationFederation {
     return { runtimeId, supportsSendInterrupt }
   }
 
-  async sync(runId?: string): Promise<void> {
-    if (!this.transport) {
-      return
-    }
-    const dispatches = this.runtime.getOrchestrationDb().listActiveFederatedDispatches(runId)
-    await Promise.allSettled(dispatches.map((dispatch) => this.syncDispatch(dispatch.dispatch_id)))
-  }
-
   syncDispatch(dispatchId: string): Promise<FederatedSyncResult> {
     const db = this.runtime.getOrchestrationDb()
     const current = this.syncs.get(dispatchId)

@@ -11,16 +11,53 @@ export function noteClipboardWrite(): void {
   validatedWebWrite = ++webWrite
 }
 
+let nativeCopy: { event: Event; copy: number; write: number; validated: number } | null = null
+
 // Keyboard and context-menu copies can bypass the bridge entirely.
 function onNativeCopy(event: ClipboardEvent): void {
   if (event.isTrusted && !servingWebCopy) {
+    nativeCopy = { event, copy: latestCopy, write: webWrite, validated: validatedWebWrite }
     noteClipboardWrite()
   }
+}
+
+// Why: Ctrl+C also fires copy when it only interrupts a program, and that must not cancel a pending copy.
+function onNativeCopyHandled(event: ClipboardEvent): void {
+  const before = nativeCopy
+  nativeCopy = null
+  if (
+    before?.event === event &&
+    latestCopy === before.copy + 1 &&
+    webWrite === before.write + 1 &&
+    copiedNothing(event)
+  ) {
+    latestCopy = before.copy
+    webWrite = before.write
+    validatedWebWrite = before.validated
+  }
+}
+
+function copiedNothing(event: ClipboardEvent): boolean {
+  const origin = event.composedPath()[0]
+  // The document cannot see a selection inside a shadow root, so assume one was copied.
+  if (event.defaultPrevented || !(origin instanceof Node) || origin.getRootNode() !== document) {
+    return false
+  }
+  const field = document.activeElement
+  if (
+    (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+    (field.selectionStart === null || field.selectionStart !== field.selectionEnd)
+  ) {
+    return false
+  }
+  return window.getSelection()?.isCollapsed ?? true
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener?.('copy', onNativeCopy, true)
   window.addEventListener?.('cut', onNativeCopy, true)
+  window.addEventListener?.('copy', onNativeCopyHandled)
+  window.addEventListener?.('cut', onNativeCopyHandled)
   window.addEventListener?.(
     'ipc-message',
     (event) => {
