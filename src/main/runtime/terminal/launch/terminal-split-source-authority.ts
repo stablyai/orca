@@ -13,12 +13,7 @@ import {
 } from './claude-agent-teams-shim-env'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { splitPanePendingError } from './terminal-split-retry'
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
-import {
-  SPLIT_PANE_APPEAR_TIMEOUT_MS,
-  SPLIT_PANE_START_TIMEOUT_MS
-} from './terminal-split-wait-timeout'
 
 export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends OrcaRuntimeWithSplitPaneInMain {
   abstract getTerminalHandleForPaneKey(
@@ -136,7 +131,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
         allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
         readTerminal: (handle, opts) => this.readTerminal(handle, opts),
         sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
-        focusTerminal: (handle) => this.focusTerminal(handle),
+        focusTerminal: (handle) => this.terminalFocus.focus(handle),
         closeTerminal: (handle) => this.closeTerminal(handle),
         showTerminal: (handle) => this.showTerminal(handle),
         probeTerminalSource: (handle) => {
@@ -237,57 +232,5 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
   // or close path to evict its team, so the abandoning caller must release it.
   releaseClaudeAgentTeamsLeaderForHandle(handle: string): void {
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-  }
-
-  /** Give panes one deadline to appear and a longer deadline to bind once starting; never infer closure from absence. */
-  protected waitForLeafInTab(
-    tabId: string,
-    leafId: string,
-    timeouts: { appearMs?: number; startMs?: number } = {}
-  ): Promise<string> {
-    const appearMs = timeouts.appearMs ?? SPLIT_PANE_APPEAR_TIMEOUT_MS
-    const startMs = Math.max(appearMs, timeouts.startMs ?? SPLIT_PANE_START_TIMEOUT_MS)
-    const listedLeaf = () => this.leaves.get(this.getLeafKey(tabId, leafId))
-    const tryResolve = (): string | null => {
-      const leaf = listedLeaf()
-      return leaf?.ptyId !== null && leaf?.ptyId !== undefined ? this.issueHandle(leaf) : null
-    }
-
-    const existing = tryResolve()
-    if (existing) {
-      return Promise.resolve(existing)
-    }
-
-    return new Promise<string>((resolve, reject) => {
-      const stopWatching = (): void => {
-        clearTimeout(timer)
-        const idx = this.graphSyncCallbacks.indexOf(check)
-        if (idx !== -1) {
-          this.graphSyncCallbacks.splice(idx, 1)
-        }
-      }
-      // Absence never proves a close: an unbound pane leaves the graph while it remounts.
-      const giveUp = (): void => {
-        stopWatching()
-        reject(splitPanePendingError(tabId, leafId))
-      }
-      let timer = setTimeout(() => {
-        if (listedLeaf()) {
-          timer = setTimeout(giveUp, startMs - appearMs)
-        } else {
-          giveUp()
-        }
-      }, appearMs)
-
-      const check = (): void => {
-        const handle = tryResolve()
-        if (handle) {
-          stopWatching()
-          resolve(handle)
-        }
-      }
-      this.graphSyncCallbacks.push(check)
-      check()
-    })
   }
 }

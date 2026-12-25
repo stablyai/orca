@@ -1,3 +1,11 @@
+## Linked Issue
+
+**Required for outside contributors: a PR with no linked issue will not be reviewed.** Use `Fixes #123`; `Refs #123` does not count. No issue yet? [Open one first](https://github.com/stablyai/orca/issues/new/choose).
+
+<!-- SPECIAL CASE: If you are a maintainer (member of stablyai org) AVOID opening needless issues. Only attach pre-existing ones -->
+
+Fixes #
+
 ## ELI5
 
 <!-- Simple high-level explanation, in plain language. No jargon. -->
@@ -13,14 +21,6 @@
 ## Why
 
 <!-- What problem does this solve, and why is this approach better than the alternatives you considered? -->
-
-## Linked Issue
-
-_If you do not have one and are an outside contributor, your PR **will** be ignored. Refs is not sufficient. Link an actual issue_
-<!-- Link the issue this PR addresses, there should ALWAYS be one (for outside contributors) -->
-<!-- SPECIAL CASE: If you are a maintainer (member of stablyai org) AVOID opening needless issues. Only attach pre-existing ones -->
-
-Fixes #
 
 ## Visual Proof
 

@@ -70,14 +70,6 @@ function currentWakeRead(
   return undefined
 }
 
-/** The outcome of this tree's in-flight user-act read of `dirPath`, for a background read to await. */
-export function pendingFileExplorerWakeRead(
-  tracker: FileExplorerDirLoadTracker,
-  dirPath: string
-): Promise<FileExplorerWakeReadOutcome> | null {
-  return currentWakeRead(dirPath, tracker)?.outcome ?? null
-}
-
 function abandonWakeRead(dirPath: string, read: WakeRead): void {
   const reads = wakeReadsByPath.get(dirPath)
   reads?.delete(read)

@@ -39,7 +39,11 @@ const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
-const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
+// In order: a glued closer, a url given as a value (`?next=(https://`), a paren, a scheme, what ends a url.
+const PAREN_OR_SCHEME = new RegExp(
+  String.raw`(${GLUED_CLOSER_SOURCE})|=(\(*)https?:\/\/|[()]|:\/\/|[\s"'<>\x60]+`,
+  'gu'
+)
 
 const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
 const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
@@ -153,19 +157,28 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   const pieces: string[] = []
   let start = 0
   let depth = 0
+  let inUrl = false
   let urlEnded = false
   for (const match of text.matchAll(PAREN_OR_SCHEME)) {
     if (match[0] === '(') {
       depth++
-    } else if (match[0] === '://') {
+    } else if (match[2] !== undefined && inUrl) {
+      depth += match[2].length
+    } else if (match[0].endsWith('://')) {
       depth = 0
+      inUrl = true
       urlEnded = false
+    } else if (match[0] !== ')') {
+      inUrl = false
     } else if (depth > 0) {
       depth--
-    } else if (match[1] && !urlEnded) {
-      pieces.push(text.slice(start, match.index + 1), '')
-      start = match.index + 1
-      urlEnded = true
+    } else {
+      inUrl = false
+      if (match[1] && !urlEnded) {
+        pieces.push(text.slice(start, match.index + 1), '')
+        start = match.index + 1
+        urlEnded = true
+      }
     }
   }
   pieces.push(text.slice(start))

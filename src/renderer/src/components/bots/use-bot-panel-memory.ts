@@ -9,7 +9,7 @@ import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/work
 import { useBotForWorkspace } from './bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
-import { useResetOtherBotConnectorPage } from './bot-connector-page'
+import { useResetOtherBotConnectorPage } from './connectors/bot-connector-page'
 
 const CLOSED_KEY = 'orca.bots.panelClosed'
 

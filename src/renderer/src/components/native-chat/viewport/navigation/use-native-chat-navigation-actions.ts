@@ -26,7 +26,7 @@ export function useNativeChatNavigationActions({
     (id: string, onFailed?: () => void) => {
       beginNavigation()
       readerLeavesEnd()
-      startHistoryJump({ kind: 'item', id, budget: { pages: 0 } }, (result) => {
+      startHistoryJump({ kind: 'item', id, budget: { pages: 0 }, unfold: true }, (result) => {
         if (result !== 'landed') {
           onFailed?.()
         }

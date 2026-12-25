@@ -1,4 +1,3 @@
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -58,7 +57,7 @@ import { NativeChatPullRequestChangeContext } from './tools/pull-requests/Native
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
-import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
+import { useNativeChatQuestionOwner } from './viewport/navigation/use-native-chat-question-owner'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -88,7 +87,7 @@ export function NativeChatMessageList({
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
-  const visualOwner = useNativeChatVisualOwner()
+  const questionOwner = useNativeChatQuestionOwner()
   const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
@@ -98,7 +97,8 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expandedTurnIds, toggleExpandedTurn, expandTurn] =
+    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -163,6 +163,7 @@ export function NativeChatMessageList({
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const {
     slots: allSlots,
+    foldedTurnOf,
     liveLine,
     forkPoint,
     botChat,
@@ -280,8 +281,7 @@ export function NativeChatMessageList({
     subagentId,
     transcriptKey,
     session,
-    hostId: visualOwner ? getRuntimeTargetHostId(visualOwner.target) : undefined,
-    workspaceId: visualOwner?.worktreeId,
+    ...questionOwner,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     offerManualPaging: olderHistory.offerManualPaging,
@@ -292,7 +292,15 @@ export function NativeChatMessageList({
     scrollMessageToTop,
     readerLeavesEnd,
     readerAtEnd,
-    scrollToBottom
+    scrollToBottom,
+    expandFoldedItem: (itemId) => {
+      const turnKey = foldedTurnOf(itemId)
+      if (turnKey === undefined) {
+        return false
+      }
+      expandTurn(turnKey)
+      return true
+    }
   })
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()

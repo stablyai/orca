@@ -17,6 +17,7 @@ type ItemOptions = Pick<
   | 'readerLeavesEnd'
   | 'scrollMessageToTop'
   | 'holdHistory'
+  | 'expandFoldedItem'
 >
 
 export function nativeChatItemHistoryStep(
@@ -30,9 +31,13 @@ export function nativeChatItemHistoryStep(
     scrollRef,
     readerLeavesEnd,
     scrollMessageToTop,
-    holdHistory
+    holdHistory,
+    expandFoldedItem
   }: ItemOptions
 ): ReturnType<NativeChatHistoryJumpStep> {
+  if (target.unfold && expandFoldedItem?.(target.id)) {
+    return 'unfolding'
+  }
   const { issue, nextRequestId } = request
   const pending = journalItems?.find((item) => item.itemId === target.id)?.body
   if (

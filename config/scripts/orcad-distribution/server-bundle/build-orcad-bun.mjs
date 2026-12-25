@@ -36,14 +36,17 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
-  orcadRipgrepArtifact
+  orcadRipgrepArtifact,
+  orcadTargetShipsWorktreeCowClone
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
+import { buildWorktreeCowClone } from '../../native-build/build-worktree-cow-clone.mjs'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { detectBunAotSupport, detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
+import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
@@ -55,6 +58,7 @@ import { resolveBuildSourceCommit } from '../../build-identity/build-source-comm
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -141,52 +145,14 @@ const formatOptions = targetLibc ? { libc: targetLibc } : {}
 const exeSuffix = isWindowsTarget ? '.exe' : ''
 const orcadBinPath = join(outDir, `orcad${exeSuffix}`)
 
-function resolveRustBinary(crateName, binName) {
-  const filename = `${binName}${exeSuffix}`
-  const explicitDir = process.env.ORCAD_RUST_BIN_DIR
-  const targetQualified = [
-    ...(explicitDir
-      ? [join(explicitDir, serverTarget, filename), join(explicitDir, buildTargetKey, filename)]
-      : []),
-    join(ROOT, 'native', crateName, '.build', serverTarget, filename),
-    join(ROOT, 'native', crateName, '.build', buildTargetKey, filename),
-    ...(crateName === 'provider-exec'
-      ? [
-          ...(serverTarget === 'linux-x64-glibc'
-            ? [
-                join(
-                  ROOT,
-                  'out',
-                  'orcad-prebuilds',
-                  'linux-x64-glibc217',
-                  'provider-exec',
-                  filename
-                )
-              ]
-            : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)
-        ]
-      : []),
-    ...(crateName === 'journal-file-lock'
-      ? [
-          ...(serverTarget === 'linux-x64-glibc'
-            ? [join(ROOT, 'out', 'orcad-prebuilds', 'linux-x64-glibc217', filename)]
-            : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)
-        ]
-      : [])
-  ]
-  const hostFallbacks = isHostTarget
-    ? [
-        ...(explicitDir ? [join(explicitDir, filename)] : []),
-        join(ROOT, 'native', crateName, '.build', targetArch, filename),
-        join(ROOT, 'native', crateName, '.build', filename),
-        join(ROOT, 'native', crateName, 'target', 'release', filename),
-        join(ROOT, 'native', crateName, 'target', 'debug', filename)
-      ]
-    : []
-  return [...targetQualified, ...hostFallbacks].find((candidate) => existsSync(candidate)) ?? null
-}
+const resolveRustBinary = (crateName, binName) =>
+  findOrcadNativeHelper(crateName, `${binName}${exeSuffix}`, {
+    root: ROOT,
+    serverTarget,
+    buildTargetKey,
+    targetArch,
+    isHostTarget
+  })
 
 const allowUnsafeOutDir =
   argv.includes('--allow-unsafe-out-dir') || process.env.ORCAD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
@@ -216,6 +182,7 @@ const baseBunArgs = [
   ...(enableAot
     ? [
         '--aot',
+        ...BUN_AOT_TYPED_SOURCE_ARGS,
         ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
         ...(enableTrim ? ['--trim'] : []),
         ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
@@ -267,6 +234,9 @@ for (const [crateName, binName, required] of [
   ['orca-sidecar', 'orca-sidecar', true],
   ['journal-file-lock', 'journal-file-lock', true],
   ['provider-exec', 'orca-provider-exec', !isWindowsTarget],
+  ...(orcadTargetShipsWorktreeCowClone(serverTarget)
+    ? [['worktree-cow-clone', 'orca-worktree-cow-clone', true]]
+    : []),
   ...(targetPlatform === 'darwin' ? [['process-query-macos', 'orca-process-query', true]] : [])
 ]) {
   let source = resolveRustBinary(crateName, binName)
@@ -279,6 +249,13 @@ for (const [crateName, binName, required] of [
     if (buildLock.status === 0) {
       source = resolveRustBinary(crateName, binName)
     }
+  }
+  if (!source && crateName === 'worktree-cow-clone' && isHostTarget) {
+    source = buildWorktreeCowClone(
+      join(ROOT, 'native', crateName, '.build', serverTarget, binName),
+      targetArch,
+      { glibcFloor: 'server' }
+    )
   }
   if (!source && crateName === 'process-query-macos' && process.platform === 'darwin') {
     const buildQuery = spawnSync(

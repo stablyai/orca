@@ -12,7 +12,15 @@ export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   | { kind: 'bot-question'; itemUid: string; questionId: string; requestId: number }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
-  | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      sequence?: number
+      budget?: { pages: number }
+      /** Open the closed turn that hides the message. */
+      unfold?: true
+    }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
@@ -26,7 +34,7 @@ export type HistoryJumpResult =
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'stop' | 'unfolding'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -109,6 +117,7 @@ export function useNativeChatHistoryJump({
         target.kind === 'subagent' ||
         target.kind === 'bot-question' ||
         (target.kind === 'item' && !budget)
+      let unfolded = false
       let pages = 0
       for (;;) {
         if (signal.aborted) {
@@ -117,6 +126,14 @@ export function useNativeChatHistoryJump({
         const next = committedRef.current.step(target)
         if (next === 'landed') {
           return 'landed'
+        }
+        if (next === 'unfolding') {
+          if (unfolded) {
+            return 'missing'
+          }
+          unfolded = true
+          await nextCommit(signal)
+          continue
         }
         // A linked message may be newer than the warm tail, even when older history is exhausted.
         if (

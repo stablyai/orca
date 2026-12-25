@@ -70,6 +70,8 @@ export type NativeChatNavigationOptions = {
   readerLeavesEnd: () => void
   readerAtEnd: () => boolean
   scrollToBottom: () => void
+  /** Opens the closed turn that hides this message; false when none does. */
+  expandFoldedItem?: (itemId: string) => boolean
 }
 
 export function useNativeChatNavigation(options: NativeChatNavigationOptions) {

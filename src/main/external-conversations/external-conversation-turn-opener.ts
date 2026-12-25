@@ -169,12 +169,11 @@ export function stampedRequests(
     .flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])])
 }
 
-/** Whether a request of this Lark chat opened its session's running turn. */
-export function opensLarkRequest(
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
-  turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+/** Whether `opener` is this conversation's own request, whose answer the reply outbox sends it. */
+export function opensRequest(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'>,
+  opener: AgentJournalRenderItem | null
 ): boolean {
-  const opener = link.source === 'lark' ? turnOpener(link.sessionId) : null
   return !!opener && stampedRequests(connectorReplyStampsOf(opener, [opener]), link).length > 0
 }
 
