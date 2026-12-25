@@ -75,7 +75,7 @@ function settledMark(request: StructuredAgentSessionLatestRequest | null): Reque
 export class StructuredAgentSessionTurnCompletionFeed {
   private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
-  private readonly promptHoldGate = new PromptHoldGate()
+  private readonly promptHoldGate = new PromptHoldGate(this.subscribers.approvalHolds)
   /** Hears each commit; an observation may cover several. */
   readonly replyEnds = new TurnReplyEnds(this.subscribers, () => this.deps.now())
 
@@ -204,7 +204,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
                 )
               : null,
           broadcastPromptAware: (event, heard) =>
-            this.subscribers.broadcast(event, 'prompt-aware', heard)
+            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
         })
       }
       this.baselines.set(sessionId, next)
