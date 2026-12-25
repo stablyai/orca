@@ -53,7 +53,7 @@ const restart = vi.hoisted(() => {
   const alerts: string[] = []
   return { alerts }
 })
-vi.mock('../bots/bot-could-not-finish', async (actual) => ({
+vi.mock('../bots/automations/bot-could-not-finish', async (actual) => ({
   ...(await actual<object>()),
   runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
     restart.alerts.push(automation.name)
@@ -122,6 +122,7 @@ describe('a launch step that timed out is withdrawn', () => {
       createChat: async () => {},
       showTab: async () => {},
       closeChat: async () => ({ stopped: true }),
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     const { dispatcher, results } = agentIdentityDispatcher(chats)
@@ -164,6 +165,7 @@ describe('a launch step that timed out is withdrawn', () => {
         createChat: async () => {},
         showTab: async () => {},
         closeChat: async () => ({ stopped: true }),
+        moveRunChat: async () => {},
         dropUnreadMail: async () => {}
       }),
       groups

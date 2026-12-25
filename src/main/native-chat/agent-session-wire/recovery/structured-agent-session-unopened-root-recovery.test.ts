@@ -13,8 +13,8 @@ import {
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import { SqlJournalAppends } from '../../agent-session-journal/journal-sql-appends'
+import { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import { SqlJournalAppends } from '../../agent-session-journal/store/journal-sql-appends'
 import { openStructuredAgentSessionConversationJournal } from '../host/structured-agent-session-conversation-open'
 import { recordingStructuredAgentSessionLogger } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'

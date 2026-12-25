@@ -165,7 +165,8 @@ function drag(
     const runtime = useWorktreeDragRuntime({
       worktreeDragSessionRef: session.worktreeDragSessionRef,
       statusDropAnchorsRef: session.statusDropAnchorsRef,
-      onWorkspaceBoardDragPreviewCancel: () => {}
+      onWorkspaceBoardDragPreviewCancel: () => {},
+      setWorktreeLift: () => {}
     })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
@@ -183,6 +184,7 @@ function drag(
       ctx,
       session,
       runtime,
+      worktreeLift: null,
       scrollRef,
       markScrollMovement: () => {},
       selectedWorktreeIds: new Set(),
@@ -306,7 +308,6 @@ describe('getReorderUnnestRows', () => {
       [getWorktreeHostIdentity(left), 'parent-b']
     ])
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [kept, left],
       sourceGroupIdentities: [...parentOf.keys()],
       folderParentOf: () => undefined,

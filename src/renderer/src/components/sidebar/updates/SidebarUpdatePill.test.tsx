@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type * as cliDef from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import { SidebarUpdatePill } from './SidebarUpdatePill'
 import { SidebarUpdatePillGate } from './SidebarUpdatePillGate'
 import * as model from './sidebar-update-pill-model'
 
@@ -35,34 +36,27 @@ const err = (o: Partial<Extract<UpdateStatus, { state: 'error' }>>): UpdateStatu
   ...o
 })
 const btn = (name: string) => screen.getByRole('button', { name })
-const fBtn = (name: string) => screen.findByRole('button', { name }, { timeout: 5_000 })
+const fBtn = (name: string) => screen.findByRole('button', { name })
 
 function chk(
   exp: Record<string, unknown> | null,
   s: UpdateStatus = IDLE,
-  o: { dis?: string; web?: boolean; localCliBusy?: boolean; cardVisible?: boolean } = {}
+  o: { dis?: string; web?: boolean; localCliBusy?: boolean } = {}
 ) {
-  const { dis = null, web = false, localCliBusy = false, cardVisible = false } = o
+  const { dis = null, web = false, localCliBusy = false } = o
   const st = {
     updateStatus: s,
     dismissedUpdateVersion: dis,
     updateUserInitiatedCycle: false,
-    updateCardVisible: cardVisible
+    updateSettingsRun: null
   }
-  const classified = Boolean(model.classifyAppKind(s, dis, false, web))
-  if (!cardVisible) {
-    expect(classified).toBe(Boolean(exp))
-  }
+  expect(Boolean(model.classifyAppKind(s, dis, false, web))).toBe(!!exp)
   expect(model.deriveSidebarUpdatePillView(st, { isWeb: web, localCliBusy })).toEqual(
-    !cardVisible && exp ? expect.objectContaining(exp) : null
+    exp ? expect.objectContaining(exp) : null
   )
 }
 
 describe('SidebarUpdatePill', () => {
-  beforeEach(() => {
-    act(() => useAppStore.setState({ updateCardVisible: false }))
-  })
-
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
@@ -83,10 +77,6 @@ describe('SidebarUpdatePill', () => {
     chk({ label: 'Downloading 43%' }, dl(42.6))
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
     chk({ phase: 'failed', label: 'Orca failed' }, err({ userInitiated: true }))
-    chk(null, READY, { cardVisible: true })
-    chk(null, dl(42.6), { cardVisible: true })
-    chk(null, { ...READY, installing: true }, { cardVisible: true })
-    chk(null, err({ userInitiated: true }), { cardVisible: true })
     chk(
       { canDismiss: false, dismissAppVer: null },
       { ...READY, requiredByTeam: true },
@@ -104,6 +94,37 @@ describe('SidebarUpdatePill', () => {
       READY,
       { localCliBusy: true }
     )
+  })
+
+  it('leaves failures of Settings-started runs to Settings, and only those', () => {
+    const fails = (...steps: (UpdateStatus | 'settings' | 'sidebar')[]) => {
+      const st = useAppStore.getState()
+      for (const step of steps) {
+        if (typeof step === 'string') {
+          st.setUpdateStartedInSettings(step === 'settings')
+        } else {
+          st.setUpdateStatus(step)
+        }
+      }
+      const view = model.deriveSidebarUpdatePillView(useAppStore.getState(), { isWeb: false })
+      useAppStore.setState(init, true)
+      return view?.appKind === 'fail'
+    }
+    const check: UpdateStatus = { state: 'checking', userInitiated: true }
+    const autoCheck: UpdateStatus = { state: 'checking' }
+    const dlErr = err({ version: '1.5.0', failurePhase: 'download' })
+    const dl: UpdateStatus = { state: 'downloading', version: '1.5.0', percent: 0 }
+    expect(fails(check, err({ userInitiated: true }))).toBe(true)
+    expect(fails('settings', check, err({ userInitiated: true }))).toBe(false)
+    expect(fails(AVAIL, 'settings', dl, dlErr)).toBe(false)
+    expect(fails('settings', check, AVAIL, 'sidebar', dl, dlErr)).toBe(true)
+    expect(fails('settings', check, AVAIL, 'settings', dl, dlErr, 'sidebar', dl, dlErr)).toBe(true)
+    expect(fails('settings', check, AVAIL, dl, dlErr)).toBe(true)
+    expect(
+      fails('settings', check, err({ userInitiated: true }), autoCheck, AVAIL, dl, dlErr)
+    ).toBe(true)
+    expect(fails('settings', check, AVAIL, check, err({ userInitiated: true }))).toBe(true)
+    expect(fails('settings', check, err({ requiredByTeam: true }))).toBe(true)
   })
 
   it('never renders a sidebar banner for CLI updates or CLI failures', async () => {
@@ -135,7 +156,7 @@ describe('SidebarUpdatePill', () => {
       ui: { ...window.api?.ui, set: noop, writeClipboardText: noop }
     } as unknown as typeof window.api
 
-    const { unmount } = render(<SidebarUpdatePillGate />)
+    const { unmount } = render(<SidebarUpdatePill />)
     expect(document.querySelector('[data-sidebar-update-pill]')).toBeNull()
 
     setSt({ updateStatus: AVAIL, agentCliUpdates: H([X], runX) })
@@ -154,7 +175,7 @@ describe('SidebarUpdatePill', () => {
     fireEvent.click(await fBtn('Later'))
     expect(useAppStore.getState().dismissedUpdateVersion).toBe('1.5.0')
     unmount()
-    render(<SidebarUpdatePillGate />)
+    render(<SidebarUpdatePill />)
     expect(document.querySelector('[data-sidebar-update-pill]')).toBeNull()
   })
 })

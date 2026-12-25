@@ -1,3 +1,4 @@
+import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -65,6 +66,12 @@ export function NativeChatStructuredSessionStatus(props: {
     props.isVisible && props.backgroundTasks.show && Boolean(props.backgroundTasks.children?.length)
   )
   const { backgroundTasks, stop } = props
+  const { children, finishedRuns } = backgroundTasks
+  // Ended runs are listed to be read; they are not part of the running roster anywhere else.
+  const childViews = useMemo(
+    () => (finishedRuns ? [...(children ?? []), ...finishedRuns] : children),
+    [children, finishedRuns]
+  )
 
   const target = props.target ?? LOCAL
   // A paired host takes Clear and Stop from a client it counts as a person once it says it does; an
@@ -230,9 +237,7 @@ export function NativeChatStructuredSessionStatus(props: {
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
+        {...(childViews ? { childViews, childRowContext } : {})}
         indicatorActive={backgroundTasks.isMonitoring}
         supportsTaskStop={backgroundTasks.supportsStop}
         offersStopAll={backgroundTasks.offersStopAll}
@@ -248,6 +253,9 @@ export function NativeChatStructuredSessionStatus(props: {
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
+        onShowWorkflowAgent={(agentId) =>
+          openNativeChatSubagent(props.paneKey, workflowAgentViewId(agentId))
+        }
         onShowProviderDetails={(row, opener) =>
           setProviderDetails({
             row,

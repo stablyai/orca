@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown, X } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -26,6 +26,7 @@ export function MobileNativeChatPromptCardTitle({
   trailing,
   flush = false,
   onFold,
+  onCancel,
   foldDisabled = false
 }: {
   icon?: ReactNode
@@ -36,6 +37,8 @@ export function MobileNativeChatPromptCardTitle({
   flush?: boolean
   /** Folds the card into its strip; absent on cards that cannot fold. */
   onFold?: () => void
+  /** Skips an async question, which Not now only folds. */
+  onCancel?: () => void
   foldDisabled?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
@@ -48,13 +51,25 @@ export function MobileNativeChatPromptCardTitle({
         {icon !== undefined && icon !== null ? <View style={styles.titleMark}>{icon}</View> : null}
         <View style={styles.titleText}>{children}</View>
         {trailing}
+        {onCancel ? (
+          <MobilePendingButton
+            testID="prompt-card-cancel"
+            label={t('common.cancel', 'Cancel')}
+            iconOnly
+            icon={<X size={16} color={colors.textMuted} />}
+            disabled={foldDisabled}
+            onPress={onCancel}
+            style={[styles.foldButton, styles.cancelButton]}
+            spinnerColor={colors.textMuted}
+          />
+        ) : null}
         {onFold ? (
           <Pressable
             testID="prompt-card-fold"
             accessibilityRole="button"
             accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
             accessibilityState={{ expanded: true, disabled: foldDisabled }}
-            aria-expanded={true}
+            aria-expanded
             disabled={foldDisabled}
             onPress={onFold}
             style={({ pressed }) => [
@@ -113,19 +128,16 @@ function PromptCardAskerLine({ flush }: { flush: boolean }): React.JSX.Element |
   )
 }
 
-/** The card's way out: Not now folds it for later (or skips a question nobody waits on); a card that
- *  can't fold offers its cancel as Stop, since that ends the agent's turn. */
+/** The card's way out: Not now folds it for later; a card that can't fold offers its cancel as Stop,
+ *  since that ends the agent's turn. */
 export function MobileNativeChatPromptCardNotNow({
   onFold,
   onCancel,
-  cancelStops,
   pending,
   disabled
 }: {
   onFold?: () => void
   onCancel?: () => void
-  /** The cancel ends the turn, rather than skipping a question the agent isn't waiting on. */
-  cancelStops: boolean
   pending: boolean
   disabled: boolean
 }): React.JSX.Element | null {
@@ -136,7 +148,7 @@ export function MobileNativeChatPromptCardNotNow({
   if (!press) {
     return null
   }
-  const stops = !onFold && cancelStops
+  const stops = !onFold
   return (
     <MobilePendingButton
       label={stops ? t('chat.promptCard.stop', 'Stop') : t('chat.ask.notNow', 'Not now')}

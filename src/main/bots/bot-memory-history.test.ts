@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { HELD_BOT_RULES } from './bot-turn-rules.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryFactLine } from '../../shared/bot-memory-fact-line'
 import {
   addBotMemoryFact,
   botMemoryChange,
@@ -188,6 +189,24 @@ describe("a bot's memory history", () => {
     expect(await stored()).not.toMatch(/hunter2|ghp_/)
   })
 
+  it('keeps Undo for a fact whose further copy sits under a secret, or holds one', async () => {
+    const SECRET = '- password=hunter2hunter2'
+    const under = bot(`# Memory\n- 2026-02-01 fact\n${SECRET}\n- 2026-01-01 fact\n`)
+    expect(await under.forget('fact')).toBe(true)
+    expect(await under.stored()).not.toContain('hunter2')
+    expect(await under.undo((await under.rows())[0].id)).toBe(true)
+    // The copy can't name the secret it followed, so it comes back under the one before it.
+    expect(under.read()).toBe(`# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact\n${SECRET}\n`)
+
+    const holding = bot(
+      '# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact · from: token=hunter2hunter2\n'
+    )
+    expect(await holding.forget('fact')).toBe(true)
+    expect(await holding.stored()).not.toContain('hunter2')
+    expect(await holding.undo((await holding.rows())[0].id)).toBe(true)
+    expect(holding.read()).toBe('# Memory\n- 2026-02-01 fact\n')
+  })
+
   it('leaves an edit alone once its new words were changed again or forgotten', async () => {
     const reworded = bot('# Memory\n- releases on Monday\n')
     await reworded.reword('Monday', 'Tuesday')
@@ -200,6 +219,62 @@ describe("a bot's memory history", () => {
     await forgotten.forget('releases on Tuesday')
     expect(await forgotten.undo((await forgotten.rows())[1].id)).toBe(false)
     expect(forgotten.read()).toBe('# Memory\n')
+  })
+
+  describe('with a line dated twice beside its once-dated twin', () => {
+    const TWICE = '- 2026-11-04 2026-11-02 deploys at noon'
+    const ONCE = '- 2026-11-02 deploys at noon'
+    const BOTH = `${OLD}${TWICE}\n${ONCE}\n`
+    /** What Settings and the phone send for the twice-dated row of the list they show. */
+    const trashed = (): string => {
+      const fact = parseBotMemoryFacts(BOTH).find(({ date }) => date === '2026-11-04')
+      return botMemoryFactLine(BOTH, fact!)
+    }
+
+    it('forgets the row trashed and undoes it, and a line given by its words stays that line', async () => {
+      const { forget, read, rows, undo } = bot(BOTH)
+      expect(await forget(trashed())).toBe(true)
+      expect(read()).toBe(`${OLD}${ONCE}\n`)
+      expect(await undo((await rows())[0].id)).toBe(true)
+      expect(read()).toBe(BOTH)
+      // As a bot or the CLI names the once-dated line.
+      expect(await forget('2026-11-02 deploys at noon')).toBe(true)
+      expect(read()).toBe(`${OLD}${TWICE}\n`)
+    })
+
+    it('forgets the row trashed when only the file or only the record still has it', async () => {
+      const recorded = bot(BOTH)
+      recorded.write(`${OLD}${ONCE}\n`)
+      expect(await recorded.forget(trashed())).toBe(true)
+      expect(recorded.read()).toBe(`${OLD}${ONCE}\n`)
+      // The record let go of it too, so the turn end puts nothing back.
+      await recorded.turnEnded()
+      expect(recorded.read()).toBe(`${OLD}${ONCE}\n`)
+
+      const written = bot(`${OLD}${ONCE}\n`)
+      written.write(BOTH)
+      expect(await written.forget(trashed())).toBe(true)
+      expect(written.read()).toBe(`${OLD}${ONCE}\n`)
+    })
+  })
+
+  it('puts back every line of a fact, spaced or dated apart, on Undo and at a turn end', async () => {
+    const LINES =
+      '# Memory\n- use token "a  b"\n- 2026-11-01 owner fact\n- use token "a b"\n- 2026-11-02 use token "a b"\n'
+    const { forget, read, rows, turnEnded, undo, write } = bot(LINES)
+    expect(await forget('use token "a b"')).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+    // Undoing that Undo takes them all out again, and it too can be undone.
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+
+    write(OLD)
+    await turnEnded()
+    expect(read()).toBe(LINES)
   })
 
   it('undoes a Forget or a rewording whose old line a stale rewrite brought back and Orca kept out', async () => {

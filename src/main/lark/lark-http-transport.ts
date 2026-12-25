@@ -10,6 +10,7 @@ import {
   type LarkRawRecord
 } from './lark-http-response'
 
+import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
@@ -24,7 +25,7 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
-const MAX_RATE_LIMIT_WAIT_SEC = 30
+export const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
@@ -38,6 +39,7 @@ export type LarkApiErrorRecord = {
 export class LarkApiError extends Error {
   readonly httpStatus: number
   readonly code: number | null
+  /** Lark's own words, `HTTP <status>` without them, and empty only for a response without a body. */
   readonly apiMessage: string
   readonly path: string
   readonly retryAfterSec: number | null
@@ -64,8 +66,10 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
-const isLarkRateLimitError = (error: LarkApiError): boolean =>
-  !isLarkQuotaExceededError(error) && (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
+export const isLarkRateLimitError = (error: unknown): error is LarkApiError =>
+  error instanceof LarkApiError &&
+  !isLarkQuotaExceededError(error) &&
+  (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
 
 /** Network failures, timeouts, 5xx, rate limits, and quota exhaustion; other API refusals won't improve on retry. */
 export const isLarkTransientError = (error: unknown): boolean =>
@@ -128,10 +132,10 @@ export class LarkHttpTransport {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
-    this.baseUrl = (options.baseUrl ?? larkEndpoints(options.region).openApiBaseUrl).replace(
-      /\/+$/,
-      ''
-    )
+    this.baseUrl = resolveLarkEndpoints(
+      larkEndpoints(options.region).openApiBaseUrl,
+      options.baseUrl
+    ).apiBaseUrl
     this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
@@ -216,12 +220,8 @@ export class LarkHttpTransport {
         async (response) => {
           const result = await readLarkBinaryResponse(response, options.maxBytes)
           if (!result.ok) {
-            throw this.recordError(
-              path,
-              response.status,
-              result.error,
-              parseResetSeconds(response.headers)
-            )
+            const resetSec = parseResetSeconds(response.headers)
+            throw this.recordError(path, response.status, result.error, resetSec)
           }
           return { bytes: result.bytes, contentType: result.contentType }
         },
@@ -263,11 +263,7 @@ export class LarkHttpTransport {
           rateAttempt -= 1
           continue
         }
-        if (
-          error instanceof LarkApiError &&
-          isLarkRateLimitError(error) &&
-          rateAttempt < maxRateLimitRetries
-        ) {
+        if (isLarkRateLimitError(error) && rateAttempt < maxRateLimitRetries) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)
           await this.sleep(Math.max(10, waitSec * 1_000))
@@ -279,10 +275,12 @@ export class LarkHttpTransport {
   }
 
   private async readJsonResponse(path: string, response: Response): Promise<LarkRawRecord> {
-    const parsed = tryParseRecord(await response.text())
+    const text = await response.text()
+    const parsed = tryParseRecord(text)
     const code = asLarkNumber(parsed?.code) ?? null
     if (!response.ok || (code !== null && code !== 0)) {
-      throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
+      const resetSec = parseResetSeconds(response.headers)
+      throw this.recordError(path, response.status, parsed, resetSec, text ? undefined : '')
     }
     return parsed ?? {}
   }
@@ -291,7 +289,8 @@ export class LarkHttpTransport {
     path: string,
     httpStatus: number,
     parsed: LarkRawRecord | null,
-    retryAfterSec: number | null = null
+    retryAfterSec: number | null = null,
+    fallback = `HTTP ${httpStatus}`
   ): LarkApiError {
     const code = asLarkNumber(parsed?.code) ?? null
     const cleanPath = path.split('?')[0] ?? path
@@ -302,7 +301,7 @@ export class LarkHttpTransport {
     return new LarkApiError({
       httpStatus,
       code,
-      apiMessage: asLarkString(parsed?.msg) ?? `HTTP ${httpStatus}`,
+      apiMessage: asLarkString(parsed?.msg) ?? fallback,
       path: cleanPath,
       retryAfterSec
     })
@@ -322,7 +321,7 @@ export class LarkHttpTransport {
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal
     try {
-      const url = `${this.baseUrl}${path}`
+      const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
       return await read(await this.fetchImpl(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)

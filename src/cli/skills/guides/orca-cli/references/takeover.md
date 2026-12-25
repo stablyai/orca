@@ -64,7 +64,7 @@ Write it to a new file outside the repository and send the whole file back with 
   ORCA orchestration send --to bot:<name> --type handoff|question --subject '<topic>' --body-file <file>
   ```
   When your owner's message `@`-mentions another bot, choose `question` or `handoff` from their words.
-- **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.
+- **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with spaces between words, numbers and labels, as in “All 12 CLI checks passed.”
 - **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone.
 - **Status never wakes**:
   - Put where your work stands on your item (`ORCA bot item comment <n> --text '...'`) or task (worker); read another bot's status with `ORCA bot item show <n>`.
@@ -75,6 +75,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Other chats (`bot chats` & `--chat new`)
 
 - **List chats**: `ORCA bot chats [--bot <name>]` lists your other chats (or another bot's) with each chat's title, last ask, and last answer.
+- **Close finished chats**: `ORCA bot chats close <chat-id>... [--bot <name>]` closes your own or another of your owner's bots' chats; no need to ask first, `ORCA bot chats open <chat-id>` brings one back. For "close all my old chats", take the ids of `ORCA bot chats --bot <name> --json` with an old `lastActivityAt` and pass up to 100 at a time: what is still in use stays open.
 - **Ask another chat**: when asked about another chat ("ask my other chat about X", "what did the PR chat decide"), pick it by title and last ask, then read its last answer there or ask it with:
   ```text
   ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>
