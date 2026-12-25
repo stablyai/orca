@@ -13,11 +13,11 @@ import {
   resolveDshHomeForEnv,
   resolvePatchRow
 } from './dsh-configured-model'
+import { dshRouteCheck, PI_AI_ADAPTER, type DshRouteCheck } from './dsh-provider-route-schema'
 
-const PI_AI_ADAPTER = 'llm-pi-ai'
-
+/** The field is DSH's own marker, so its schema accepts an expression as it is. */
 class DshExpression {
-  constructor(readonly source: string) {}
+  constructor(readonly __jsExpr: string) {}
 }
 
 // DSH evaluates `!!js` values itself, so they must reach the patch still tagged.
@@ -25,7 +25,7 @@ const EXPRESSION_TAG: ScalarTag = {
   tag: 'tag:yaml.org,2002:js',
   resolve: (source) => new DshExpression(source),
   identify: (value) => value instanceof DshExpression,
-  stringify: ({ value }) => JSON.stringify(value instanceof DshExpression ? value.source : value)
+  stringify: ({ value }) => JSON.stringify(value instanceof DshExpression ? value.__jsExpr : value)
 }
 
 const isDictionary = (value: unknown): value is Record<string, unknown> =>
@@ -45,7 +45,8 @@ function piAiProviders(
 
 async function composeProviderPatch(
   desktop: readonly [string, unknown][],
-  dumpConfig: () => Promise<string>
+  dumpConfig: () => Promise<string>,
+  routeCheck: () => Promise<DshRouteCheck>
 ): Promise<string | undefined> {
   const dump = await dumpConfig()
   const { parse, stringify } = await import('yaml')
@@ -63,8 +64,13 @@ async function composeProviderPatch(
   if (!effective || missing.length === 0) {
     return undefined
   }
+  const accepts = await routeCheck()
+  const added = missing.filter(([route, profile]) => accepts(route, profile))
+  if (added.length === 0) {
+    return undefined
+  }
   // A patch replaces the row's whole config, so it restates what ACP already has.
-  const providers = { ...effective.providers, ...Object.fromEntries(missing) }
+  const providers = { ...effective.providers, ...Object.fromEntries(added) }
   return stringify([{ id: PI_AI_ADAPTER, config: { ...effective.config, providers } }], {
     customTags: [EXPRESSION_TAG],
     // DSH's YAML reads a bare 2024-10-21 as a date.
@@ -97,33 +103,36 @@ async function desktopProviderPatch(
     return undefined
   }
   const { command, prefixArgs, envToDelete } = program
-  const key = await agentModelCatalogInputStamp({
-    command,
-    prefixArgs,
-    cwd: dshHome,
-    // The dump evaluates nothing, so a listing and a chat share it whatever else their env holds.
-    env: { PATH: readEnvironmentVariable(env, 'PATH') },
-    configFiles: [
-      desktopPatch,
-      homePatch,
-      join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
-      join(dshHome, 'profiles', 'acp', 'package.json')
-    ],
-    inspectInstallPackage: true
-  })
+  const acpProfile = join(dshHome, 'profiles', 'acp')
+  const stamp = (configFiles: readonly string[]): Promise<string> =>
+    agentModelCatalogInputStamp({
+      command,
+      prefixArgs,
+      cwd: dshHome,
+      // The dumps evaluate nothing, so a listing and a chat share them whatever else their env holds.
+      env: { PATH: readEnvironmentVariable(env, 'PATH') },
+      configFiles: [...configFiles, join(acpProfile, 'package.json')],
+      inspectInstallPackage: true
+    })
+  const dump = (flag: string, site: string): Promise<string> =>
+    runAgentModelCatalogListing(
+      {
+        command,
+        args: [...prefixArgs, ...acpArgs, flag],
+        cwd: dshHome,
+        env: { ...env },
+        envToDelete
+      },
+      { site }
+    )
+  const key = await stamp([desktopPatch, homePatch, join(acpProfile, 'cordis.patch.yml')])
   let patch = composedPatches.get(key)
   if (!patch) {
-    patch = composeProviderPatch(providers, () =>
-      runAgentModelCatalogListing(
-        {
-          command,
-          args: [...prefixArgs, ...acpArgs, '--dump-config'],
-          cwd: dshHome,
-          env: { ...env },
-          envToDelete
-        },
-        { site: 'dsh-config-dump' }
-      )
+    patch = composeProviderPatch(
+      providers,
+      () => dump('--dump-config', 'dsh-config-dump'),
+      async () =>
+        dshRouteCheck(await stamp([]), () => dump('--dump-config-schema', 'dsh-schema-dump'))
     )
     composedPatches.set(key, patch)
     patch.catch(() => composedPatches.delete(key))
