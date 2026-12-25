@@ -220,8 +220,10 @@ export class ClaudeRunningPaneMoves {
     const record = this.panes.savedSessionOf(pty, recorded)
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
-    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
-    if (rowSession && !row?.providerSessionOnly) {
+    const restarted = this.restartedPanes.get(pty.ptyId)
+    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new
+    // folder. One naming another conversation means a newer resume replaced the restarted one.
+    if (rowSession && (!row?.providerSessionOnly || restarted?.session.id !== rowSession.id)) {
       this.restartedPanes.delete(pty.ptyId)
     }
     const session =
@@ -292,7 +294,7 @@ export class ClaudeRunningPaneMoves {
       let heldForUnsentText = false
       const result = await this.restarts.restart(
         restarting,
-        { agent: 'claude', providerSession: session },
+        { agent: 'claude', providerSession: session, useSelectedAccount: true },
         async () => {
           const moves = await this.stillMoves(restarting, session, attempt > 0)
           // The switch already said this restarts, so only text surely typed since holds it.

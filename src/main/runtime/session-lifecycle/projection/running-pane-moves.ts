@@ -6,8 +6,9 @@ import type {
 } from './antigravity-running-pane-move-types'
 import { ClaudeAccountSwitchNotices } from './claude-account-switch-window-notice'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
+import { ClaudeSessionAccountMoves } from './claude-session-account-move'
 import { McpStaleTerminals } from './mcp-stale-terminal-restart'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { readAgentPaneForeground, readPaneFront } from './agent-pane-foreground-read'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { ClaudeHostSelectionChange } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
@@ -52,6 +53,18 @@ export abstract class OrcaRuntimeWithRunningPaneMoves extends OrcaRuntimeWithRes
       getAccounts: () => this.accounts.getClaudeAccountsSnapshot(),
       tellWindowPaneHeld: (ptyId, worktreeId) =>
         this.notifier?.agentHeldForUnsentText?.(ptyId, { agent: 'claude', worktreeId })
+    }
+  )
+
+  readonly claudeSessionMoves = new ClaudeSessionAccountMoves(
+    this.runningAgentPanes,
+    this.agentPaneRestarts,
+    this.claudePaneMoves,
+    {
+      getSettings: () => this.store?.getSettings(),
+      getAccounts: () => this.accounts.getClaudeAccountsSnapshot(),
+      ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+      readFront: (ptyId) => readPaneFront(this.ptyController, ptyId, 'claude')
     }
   )
 

@@ -22,6 +22,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import type { AgentPaneRestartResult, PaneRestartSession } from './restart-agent-pane-types'
+import { withAgentPaneRestartEnv } from './restart-agent-pane-launch-env'
 
 export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWithMobileSessionTabActivation {
   protected abstract createRuntimeOwnedMobileSessionTerminal(
@@ -289,7 +290,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
             return null
           }
         }
-        return resume
+        return resume && withAgentPaneRestartEnv(resume, session)
       })
       .catch(() => null)
   }

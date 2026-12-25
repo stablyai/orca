@@ -1,4 +1,9 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import {
+  appliesHostClaudePin,
+  prepareClaudeAuthBesidePin
+} from '../host-env/claude-account-pin-spawn'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -109,9 +114,17 @@ export async function prepareRuntimePtySpawn(
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  const pinsHostClaude = await appliesHostClaudePin(args.env, {
+    connectionId: args.connectionId,
+    runtime: ctx.codexSelectionTarget.runtime
+  })
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
-      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+      ? await prepareClaudeAuthBesidePin(
+          ctx.deps.prepareClaudeAuth,
+          ctx.codexSelectionTarget,
+          pinsHostClaude
+        )
       : null
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true
@@ -136,6 +149,12 @@ export async function prepareRuntimePtySpawn(
     }
   }
   ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
+  // After the selection's patch: a pinned terminal keeps its own Claude folder over it.
+  const pinned = applyClaudeAccountPinEnv(ctx.env, pinsHostClaude, process.env)
+  ctx.env = pinned.env
+  if (pinned.envToDelete.length > 0) {
+    args.envToDelete = [...(args.envToDelete ?? []), ...pinned.envToDelete]
+  }
   ctx.requestedAgentTeamsPath = ctx.env?.ORCA_AGENT_TEAMS_TEAM_ID
     ? ctx.env[resolvePathEnvKey(ctx.env, process.platform)]
     : undefined

@@ -1,4 +1,8 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  appliesHostClaudePin,
+  prepareClaudeAuthBesidePin
+} from '../host-env/claude-account-pin-spawn'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
@@ -121,9 +125,18 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.codexSelectionTarget = target.codexSelectionTarget
   ctx.spawnTiming.mark('preflight')
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  // A restored pane replays its recorded recipe, which keeps a moved terminal's account pin.
+  ctx.pinsHostClaude = await appliesHostClaudePin(args.env, {
+    connectionId: args.connectionId,
+    runtime: ctx.codexSelectionTarget.runtime
+  })
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
-      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+      ? await prepareClaudeAuthBesidePin(
+          ctx.deps.prepareClaudeAuth,
+          ctx.codexSelectionTarget,
+          ctx.pinsHostClaude
+        )
       : null
   ctx.spawnTiming.mark('auth')
 }
