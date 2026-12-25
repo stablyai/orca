@@ -1,5 +1,5 @@
 /**
- * The profile state of UNC Windows-drive projects converted to their drive paths (D1c): each field
+ * The profile state of UNC Windows-drive projects converted to their drive paths: each field
  * that can name one is re-keyed by wsl-drive-unc-identity-rewrite.ts, and the projects switch to
  * Git for Windows with their terminals still in the distro. Pure; the caller writes the result.
  */

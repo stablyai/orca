@@ -5,6 +5,8 @@ import {
   buildNativeChatTranscript,
   buildNativeChatTranscriptSlots
 } from './native-chat-transcript-slots'
+import { parentQueueSendsNext } from './native-chat-transcript-input'
+import { transcriptTailRow } from './native-chat-transcript-tail-row'
 import { withStreamedRows } from './native-chat-transcript-streamed-slots'
 import { DEFAULT_ROW_TYPOGRAPHY } from '../../viewport/virtualization/native-chat-row-height-estimate'
 
@@ -249,8 +251,50 @@ it('shows changed files on a tool-only tail when lifecycle work clears without a
   })
 })
 
-it('reveals the previous edits when the queued prompt takes ownership and keeps them during new edits', () => {
+it('keeps the settled diff and its height while the queue starts the next send', () => {
   const input = editedTurn()
+  const settled = buildNativeChatTranscriptSlots({ ...input, isWorking: false }).at(-1)
+  const gap = { ...input, queueSendsNext: parentQueueSendsNext(null, true) }
+  const { slots, forkPoint } = buildNativeChatTranscript({
+    ...gap,
+    forkOffer: {
+      chat: {
+        support: { kind: 'known', fork: 'checkpoint' },
+        contextFloorSequence: 0,
+        forkableItemIds: new Set(['change'])
+      },
+      latestTurnKey: 'ask'
+    }
+  })
+  expect(slots.at(-1)).toMatchObject({
+    turnDiff: { added: 1 },
+    estimatedHeight: settled?.estimatedHeight,
+    activeTurnIsWorking: true
+  })
+  expect(forkPoint).toEqual({ kind: 'reply-running' })
+  expect(
+    transcriptTailRow(gap.isWorking, null, {
+      rows: gap.messages,
+      liveTurnAnswered: true,
+      liveTurnKey: gap.liveTurnKey,
+      deliveryNotices: undefined,
+      inSubagent: false,
+      agent: 'codex'
+    }).tailRow
+  ).toBe('activity')
+})
+
+it('keeps a working subagent independent of the parent queue', () => {
+  const sheet = buildNativeChatTranscriptSlots({
+    ...editedTurn(),
+    inSubagentSheet: true,
+    queueSendsNext: parentQueueSendsNext('child', true)
+  })
+  expect(sheet.at(-1)).toMatchObject({ activeTurnIsWorking: true, turnDiff: undefined })
+})
+
+it('reveals the previous edits when the queued prompt takes ownership and keeps them during new edits', () => {
+  const input = { ...editedTurn(), queueSendsNext: false }
   input.messages.push(say('next', 'user', 'Update it again.'))
   input.turnKeys.push('next')
   const summaries = () =>

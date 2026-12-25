@@ -198,3 +198,17 @@ it('skips root attribute writes when starting from a fitting current level and s
   expect(root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(false)
   observer.disconnect()
 })
+
+it('steps past queue and composer when a scrollable clip overflows before level card', () => {
+  const { root, dock } = dockOf(() => 700)
+  const card = dock.querySelector<HTMLElement>('#card')!
+  card.style.overflowY = 'auto'
+  vi.spyOn(card, 'clientHeight', 'get').mockReturnValue(120)
+  vi.spyOn(card, 'scrollHeight', 'get').mockReturnValue(240)
+  // Overflowing clip cannot settle at level 0..2; it steps up to level 3 ("card") where scrolling is allowed.
+  expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
+  // An overflow-hidden clip keeps stepping up instead of clipping content at level 3.
+  card.style.overflowY = 'hidden'
+  expect(runNativeChatDockFit(root, dock)).toBe(6)
+})

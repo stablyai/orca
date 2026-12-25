@@ -9,7 +9,7 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../../providers/accounts/automatic-switch-adapter'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   hostTestAttachParams,
   HOST_TEST_NOW as NOW,

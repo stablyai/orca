@@ -25,7 +25,9 @@ import {
 } from './core'
 import { defineLayoutWriteMethod } from './layout-write-method'
 import { LAYOUT_APPLY_METHODS } from './methods/workspace-layout/workspace-layout'
-import { ALL_RPC_METHODS } from './methods/rpc-method-registry'
+import { loadAllRpcMethods } from './methods/rpc-method-registry'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const WS = WORKTREE_ID
 const OTHER_LEAF = '33333333-3333-4333-8333-333333333333'
@@ -475,7 +477,8 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',
   'agentSession.toolCaller',
-  'agentSession.unsubscribe'
+  'agentSession.unsubscribe',
+  'agentSession.workflowAgentTranscript'
 ])
 
 describe('RPC methods on the layout surfaces', () => {

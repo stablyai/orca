@@ -59,8 +59,11 @@ export type WslMoveApi = {
     /** For `added-on-host`: the projects' kind:id keys. */
     projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
-  /** The window opened a bridge project of this distro; main never boots it. */
-  orchestratorProjectOpened: (distro: string) => Promise<void>
+  /**
+   * The window opened a bridge project of this distro; main never boots it. `byUser` is false for
+   * one the window restored itself, which leaves a host set not to connect at launch alone.
+   */
+  orchestratorProjectOpened: (distro: string, byUser: boolean) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
   onOrchestratorStatus: (
     listener: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
@@ -92,8 +95,8 @@ export const wslMoveApi: WslMoveApi = {
   listOrchestrator: () => ipcRenderer.invoke('wslMoveOrchestrator:list'),
   orchestratorUserAction: (request) =>
     ipcRenderer.invoke('wslMoveOrchestrator:userAction', request),
-  orchestratorProjectOpened: (distro) =>
-    ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro),
+  orchestratorProjectOpened: (distro, byUser) =>
+    ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro, byUser),
   onOrchestratorStatus: (listener) => {
     const handler = (
       _event: Electron.IpcRendererEvent,

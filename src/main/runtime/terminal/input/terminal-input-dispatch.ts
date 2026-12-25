@@ -21,25 +21,18 @@ import {
   buildAgentPromptPasteBytes
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { isShellInFront } from './terminal-command-paint-record'
+import type { AgentPromptWritability } from './agent-prompt-writability'
+import type { AgentPromptSubmissions } from './agent-prompt-submissions'
+import { TerminalResumeScopes } from './terminal-resume-scopes'
+import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
+import type { ResumeCommandScope } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { createTerminalWriteGuards } from './terminal-input-admission'
 
 export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntimeWithResolveTerminalPane {
-  protected abstract writeTerminalAction(
-    ptyId: string,
-    action: { text?: string; enter?: boolean; interrupt?: boolean },
-    payload: string,
-    options: RuntimeTerminalWriteOptions
-  ): Promise<WriteSettlement | undefined>
   protected abstract getLiveLeafForHandle(handle: string): {
     record: TerminalHandleRecord
     leaf: RuntimeLeafRecord
   }
-  protected abstract serializeAgentPromptSubmission<T>(
-    ptyId: string,
-    generation: number,
-    signal: AbortSignal | undefined,
-    submit: () => Promise<T>
-  ): Promise<T>
-  protected abstract assertAgentPromptGeneration(ptyId: string, expected: number): void
   protected abstract writeTerminalAgentPrompt(
     handle: string,
     ptyId: string,
@@ -47,16 +40,11 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
   ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }>
-  /** The opt-in path (`onPermission: 'wait'`, `expectedBinding`), pinned to `ptyId`. */
-  protected abstract submitTerminalAgentPrompt(
-    handle: string,
-    ptyId: string,
-    prompt: string,
-    payload: string,
-    options: RuntimeAgentPromptWriteOptions
-  ): Promise<RuntimeTerminalSend>
 
-  private readonly leafPtyAbsence = new LeafPtyAbsence(() => this.ptyController)
+  protected abstract readonly agentPromptWritability: AgentPromptWritability
+  protected abstract readonly agentPromptSubmissions: AgentPromptSubmissions
+
+  protected readonly leafPtyAbsence = new LeafPtyAbsence(() => this.ptyController)
 
   readonly terminalPaneRecovery = new TerminalPaneRecovery({
     getPaneKeyForHandle: (handle) => this.getPaneKeyForTerminalHandle(handle),
@@ -71,14 +59,6 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     createTerminal: (selector, options) => this.createTerminal(selector, options)
   })
 
-  protected controllerKnowsPtyIsLive(ptyId: string): boolean {
-    return this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId)
-  }
-
-  protected isLeafPtyProvenAbsent(ptyId: string): Promise<boolean> {
-    return this.leafPtyAbsence.isProvenAbsent(ptyId)
-  }
-
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   private handlePtyId(handle: string): string | undefined {
     return (
@@ -86,7 +66,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     )
   }
 
-  /** sendTerminal once plugin hooks decided (terminal-plugin-hooked-input.ts). */
+  /** sendTerminal once plugin hooks decided. */
   protected async sendTerminalAfterPluginHooks(
     handle: string,
     action: { text?: string; enter?: boolean; interrupt?: boolean },
@@ -95,7 +75,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     // An idle agent ignores a bare interrupt; a slept one is not woken for it, nor for a terminal's
     // query reply, which answers the stopped process and is refused as on a disconnected pane.
     const queryReply = options.inputKind === 'query-reply'
-    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgentHandle(handle)) {
+    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgents.find(handle)) {
       return { handle, accepted: !queryReply, bytesWritten: 0 }
     }
     // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
@@ -132,7 +112,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     }
     await assertTerminalInputWithinLimitWithYield(action.text)
     // Graph writability can be stale and unknown-id writes no-op; refuse only controller-proven absence, permitting unknown restored-daemon liveness.
-    if (await this.isLeafPtyProvenAbsent(leaf.ptyId)) {
+    if (await this.leafPtyAbsence.isProvenAbsent(leaf.ptyId)) {
       throw new Error('terminal_not_writable')
     }
     if (!(await this.launchComposerAdmitsSubmit(leaf.ptyId, action, options))) {
@@ -232,20 +212,20 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     const payload = payloadFor(ptyId)
     await assertTerminalInputWithinLimitWithYield(payload)
     // Use the same absence gate as sendTerminal; unknown liveness still permits the prompt.
-    if (!pty && (await this.isLeafPtyProvenAbsent(ptyId))) {
+    if (!pty && (await this.leafPtyAbsence.isProvenAbsent(ptyId))) {
       throw new Error('terminal_not_writable')
     }
     if (agentPromptWriteOptsIn(options)) {
-      return await this.submitTerminalAgentPrompt(handle, ptyId, prompt, payload, options)
+      return await this.agentPromptSubmissions.submit(handle, ptyId, prompt, payload, options)
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    const delivery = await this.serializeAgentPromptSubmission(
+    const delivery = await this.agentPromptSubmissions.serialize(
       ptyId,
       generation,
       signal,
       async () => {
         this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-        this.assertAgentPromptGeneration(ptyId, generation)
+        this.agentPromptWritability.assertGeneration(ptyId, generation)
         return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
           ...options,
           promptForSchedule: prompt
@@ -258,6 +238,87 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       bytesWritten: delivery.bytesWritten,
       ...(delivery.prompt ? { prompt: delivery.prompt } : {})
     }
+  }
+
+  protected readonly terminalResumeScopes = new TerminalResumeScopes({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
+    getPtyId: (handle) => this.handlePtyId(handle),
+    ensureStructuredSessionHost: () => this.ensureStructuredAgentSessionHost()
+  })
+
+  private readonly pluginHookedInput = new PluginHookedTerminalInput(
+    {
+      getPty: (ptyId) => this.ptysById.get(ptyId),
+      getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
+      getPtyId: (handle) => this.handlePtyId(handle),
+      issueHandle: (pty) => this.issuePtyHandle(pty),
+      send: (handle, action, options) => this.sendTerminalAfterPluginHooks(handle, action, options),
+      sendAgentPrompt: (handle, prompt, options) =>
+        this.sendAgentPromptAfterPluginHooks(handle, prompt, options)
+    },
+    this.terminalResumeScopes
+  )
+
+  sendTerminal(
+    ...args: Parameters<PluginHookedTerminalInput['send']>
+  ): Promise<RuntimeTerminalSend> {
+    return this.pluginHookedInput.send(...args)
+  }
+
+  sendTerminalAgentPrompt(
+    ...args: Parameters<PluginHookedTerminalInput['sendAgentPrompt']>
+  ): Promise<RuntimeTerminalSend> {
+    return this.pluginHookedInput.sendAgentPrompt(...args)
+  }
+
+  evaluateLaunchDraftPluginHook(
+    ...args: Parameters<PluginHookedTerminalInput['evaluateLaunchDraft']>
+  ): ReturnType<PluginHookedTerminalInput['evaluateLaunchDraft']> {
+    return this.pluginHookedInput.evaluateLaunchDraft(...args)
+  }
+
+  resolveTerminalResumeScopeForHandle(handle: string): ResumeCommandScope | undefined {
+    return this.terminalResumeScopes.forHandle(handle)
+  }
+
+  resolveTerminalResumeScopeByPtyId(
+    ptyId: string,
+    trustedCwd?: string | null
+  ): ResumeCommandScope | undefined {
+    return this.terminalResumeScopes.byPtyId(ptyId, trustedCwd)
+  }
+
+  private writeTerminalAction(
+    ptyId: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    payload: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    return this.terminalWriter.writeAction(
+      ptyId,
+      action,
+      payload,
+      this.withInputGuards(options, payload)
+    )
+  }
+
+  protected writeTerminalInputChunks(
+    ptyId: string,
+    text: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options, text))
+  }
+
+  private withInputGuards(options: RuntimeTerminalWriteOptions, payload: string) {
+    return createTerminalWriteGuards(
+      this,
+      options,
+      (id) => this.ptyController?.prepareInput?.(id),
+      (id) => this.getPtyLifecycleGeneration(id),
+      payload
+    )
   }
 }
 

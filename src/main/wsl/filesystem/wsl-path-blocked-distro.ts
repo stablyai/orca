@@ -23,7 +23,7 @@ import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-runn
 export const WSL_UNC_RUNNING_LEASE_MS = 15_000
 
 /**
- * `offline`: a local bridge project once the bridge is offline (slice 10). Not a running state: no
+ * `offline`: a local bridge project once the bridge is offline. Not a running state: no
  * act lifts it and nothing should wait for the distro, so callers must not offer to start it.
  */
 export type BlockedWslDistro = {
