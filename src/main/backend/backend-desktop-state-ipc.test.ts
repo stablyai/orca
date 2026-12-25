@@ -279,6 +279,7 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
     const mainWin = makeWindow(10, 'main', MAIN_WINDOW_KEY)
     const peerWin = makeWindow(20, 'workspace', 'ws-peer')
     try {
+      await vi.waitFor(() => expect(mocks.setMainUiLanguage).toHaveBeenCalledWith('system'))
       await expect(h.invoke('session:get', mainWin.event)).resolves.toMatchObject({
         activeWorktreeId: 'wt-1'
       })

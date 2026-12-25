@@ -9,7 +9,9 @@ vi.mock('electron', () => ({
     getVersion: () => '1.2.3',
     getPath: () => '/user-data',
     getAppPath: () => '/app',
-    isPackaged: false
+    isPackaged: false,
+    getPreferredSystemLanguages: () =>
+      Array.from({ length: 40 }, (_, i) => (i === 0 ? 'ja-JP' : `en-${i}`))
   }
 }))
 vi.mock('../backend/backend-desktop-owner-watch', () => ({
@@ -47,11 +49,16 @@ async function sentConfig(role: 'runtime' | 'usage') {
   return BackendBootstrapSchema.parse(postMessage.mock.calls[0][0].config)
 }
 
-it("sends a runtime backend main's resolved gate, which survives the bootstrap schema", async () => {
-  expect((await sentConfig('runtime')).wslHostsGate).toEqual({
+it("sends a runtime backend main's resolved gate and capped system languages, which survive the bootstrap schema", async () => {
+  const runtime = await sentConfig('runtime')
+  expect(runtime.wslHostsGate).toEqual({
     state: 'serve-only',
     policy: 'block',
     movedProjects: 'bring-back'
   })
-  expect((await sentConfig('usage')).wslHostsGate).toBeUndefined()
+  expect(runtime.preferredSystemLanguages).toHaveLength(32)
+  expect(runtime.preferredSystemLanguages?.[0]).toBe('ja-JP')
+  const usage = await sentConfig('usage')
+  expect(usage.wslHostsGate).toBeUndefined()
+  expect(usage.preferredSystemLanguages).toBeUndefined()
 })

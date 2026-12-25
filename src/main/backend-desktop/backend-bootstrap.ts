@@ -70,7 +70,7 @@ export function sendBackendBootstrap(
     const req = role ? backendBootstrapRequirements(role) : undefined
     const preferredSystemLanguages =
       role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
-        ? app.getPreferredSystemLanguages()
+        ? app.getPreferredSystemLanguages().slice(0, 32)
         : undefined
     child.postMessage(
       {

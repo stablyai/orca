@@ -1,4 +1,6 @@
 import { app, dialog } from 'electron'
+import { hasAppEnvironment, setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { ElectronAppEnvironment } from '../host/electron-app-environment'
 import { prepareEarlyMainUiLanguage, translateMain } from '../i18n/main-i18n'
 import { formatProfileStateStartupFailure } from '../persistence/profile-state/startup/profile-state-startup-failure'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
@@ -52,6 +54,9 @@ export function handleMainProcessPreflightFailure(error: unknown, exitCode = 1):
   }
   if (process.platform === 'linux' && shouldShowDialog) {
     try {
+      if (!hasAppEnvironment()) {
+        setAppEnvironment(new ElectronAppEnvironment())
+      }
       void app
         .whenReady()
         .then(prepareEarlyMainUiLanguage)
