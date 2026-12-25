@@ -95,12 +95,10 @@ it('keeps a waiting quit when staging is reported as stuck meanwhile', async () 
   expect(app.quit).toHaveBeenCalledTimes(1)
 })
 
-it('ends the waiting restart when Squirrel fails', async () => {
+it('ends the waiting restart when Squirrel fails, so it cannot block the next one', () => {
+  expect(updater.getInstallReadiness()).toEqual({ ok: false, reason: 'busy' })
   autoUpdater.emit('error', new Error('could not prepare'))
-
-  squirrelIsReady()
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
+  expect(updater.getInstallReadiness()).not.toMatchObject({ reason: 'busy' })
 })
 
 it('never restarts by surprise once staging was reported as stuck', async () => {
