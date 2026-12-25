@@ -4,7 +4,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { Bot } from '../../../../shared/bot-types'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from './BotRow'
-import { startAvatarRequest } from './avatar-generation-requests'
+import { startAvatarRequest } from './avatars/avatar-generation-requests'
 
 function bot(id: string, name: string, avatar: string): Bot {
   return {

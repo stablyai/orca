@@ -16,10 +16,11 @@ export function useCoveredTerminalFocusHandoff(
     }
     const ownerDocument = cover.ownerDocument
     // Focus first: making a focused element inert drops focus to <body>.
-    if (terminalElement.contains(ownerDocument.activeElement)) {
-      if (!focusNativeChatPromptCard(cover, null)) {
-        cover.focus({ preventScroll: true })
-      }
+    if (
+      terminalElement.contains(ownerDocument.activeElement) &&
+      !focusNativeChatPromptCard(cover, null)
+    ) {
+      cover.focus({ preventScroll: true })
     }
     terminalElement.inert = true
     const resumeDomRows = deferCoveredDomRows(terminal)

@@ -1,5 +1,6 @@
+import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
+import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -22,17 +23,12 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
-export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
+export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   protected abstract pruneDisconnectedPtyRecords(): void
 
   protected abstract pruneDisconnectedPtyTranscript(pty: RuntimePtyWorktreeRecord): void
 
   protected abstract resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
-
-  protected abstract cancelPendingDriverMutations(ptyId: string): void
-
-  protected abstract flushRetainedPaneGrid(ptyId: string): Promise<void> | undefined
-  protected abstract dropLayoutQueue(ptyId: string): void
 
   protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
 
@@ -48,7 +44,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       cause?: TerminalExitCause
       /** Physical provider exit differs from hostExitConfirmed: node-pty can report a real exit as -1, indistinguishable numerically from failed stops. */
       providerExitObserved?: boolean
-      /** A window's view of the pane was showing when it ended (layout-owner build). */
+      /** A window's view of the pane was showing when it ended. */
       viewShown?: boolean
       /** Its host went away (a WSL bridge pane's distro stopped): keep the pane to cold-restore, as after a daemon crash. */
       hostLost?: boolean
@@ -56,6 +52,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       paneRespawning?: boolean
     } = {}
   ): Promise<void> {
+    const facts = this.ptyExitFacts
     const pty = this.ptysById.get(ptyId)
     const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
@@ -74,10 +71,11 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     const exitCause: TerminalExitCause =
       stopRequested && !stopNeverConfirmed ? OPERATOR_CLOSE_EXIT_CAUSE : observedCause
     this.stopRequestedPtyIds.delete(ptyId)
+    const exitView = { ...options, stopRequested, cause: exitCause }
     // Read before the transcript prune below empties it: a worker gone without reporting is told with it.
     const lastOutput = this.readPtyLastOutput(ptyId)
     const preservesAbnormalSshSurface =
-      this.isSshOwnedPtyId(ptyId) &&
+      isSshOwnedPtyId(ptyId) &&
       pty?.connectionId != null &&
       exitCode < 0 &&
       options.hostExitConfirmed !== true
@@ -85,7 +83,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     // Why: collect before retirePtyAgentLaunchAuthority, which deletes the restored-authority
     // receipt a receipt-only pane's key comes from.
     const exitPaneKeys = this.collectAgentStatusPaneKeysForPty(ptyId)
-    const closedPane = this.closedPaneOfExit(pty, exitIncarnationId)
+    const closedPane = facts.closedPane(pty, exitIncarnationId)
     if (closedPane) {
       exitPaneKeys.add(closedPane.paneKey)
     }
@@ -111,11 +109,11 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       )
     if (processDeathCertified) {
       // An unverifiable exit keeps the facet tracked until a certified exit or prune.
-      this.clearLiveProgramStatusFacet(ptyId)
+      this.agentStatusPublisher.clearLiveFacet(ptyId)
       void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     for (const paneKey of exitPaneKeys) {
-      if (this.paneHasSuccessorProcess(paneKey, ptyId, exitIncarnationId)) {
+      if (facts.paneHasSuccessorProcess(paneKey, ptyId, exitIncarnationId)) {
         exitPaneKeys.delete(paneKey)
       }
     }
@@ -170,17 +168,16 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
       }
       advertisedUrlWatcher.unbindPty(ptyId)
-      this.mobileSubscribers.delete(ptyId)
+      this.terminalSizes.phones.subscribers.delete(ptyId)
       this.terminalViewSubscribers.clearSubscribers(ptyId)
       this.mainDaemonAttachments.forget(ptyId)
-      this.mobileDisplayModes.delete(ptyId)
-      this.mobileDisplayModeChoices.delete(ptyId)
-      this.resizeListeners.delete(ptyId)
-      this.lastRendererSizes.delete(ptyId)
-      this.releaseRecentPtyOutput(ptyId, pty)
+      this.mobileDisplayModes.forget(ptyId)
+      this.terminalSizes.events.forgetResizeListeners(ptyId)
+      this.terminalSizes.records.rendererSizes.delete(ptyId)
+      this.recentPtyOutputs.release(ptyId, pty)
       this.launchComposerReadyByPtyId.delete(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
-      this.clearWaitBlockedCheckState(ptyId)
+      this.waitBlockedChecks.forget(ptyId)
       this.ptyOutputSequenceById.delete(ptyId)
       this.providerSequenceInitializedPtys.delete(ptyId)
       this.providerSequenceOffsetByPtyId.delete(ptyId)
@@ -188,34 +185,31 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.reattachedProviderSequenceByPtyId.delete(ptyId)
       this.providerSnapshotPreferredPtys.delete(ptyId)
       this.providerModeTrackersByPtyId.delete(ptyId)
-      this.providerModeSnapshotScansByPtyId.delete(ptyId)
-      this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+      this.providerBuffers.forget(ptyId)
       this.forgetProviderVisibleState(ptyId)
-      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
       this.ptyLifecycleGenerationById.delete(ptyId)
       this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-      this.liveProgramStatusFacetPtyIds.delete(ptyId)
+      this.agentStatusPublisher.forgetLiveFacet(ptyId)
       this.terminalSpawnCommandsByPtyId.delete(ptyId)
       this.disposePtyTitleTracker(ptyId)
       this.oscTitleScanTailByPtyId.delete(ptyId)
       this.clearPtyEscapeTail(ptyId)
-      this.osc7ScanTailByPtyId.delete(ptyId)
-      this.terminalCwdByPtyId.delete(ptyId)
-      this.terminalFileUriHostnameByPtyId.delete(ptyId)
+      this.terminalCwds.forget(ptyId)
       this.wslDistroByPtyId.delete(ptyId)
       // Natural exits must release Claude leader teams too; explicit-close-only cleanup leaked teams for the runtime lifetime.
       const exitedTeamLeaderHandle = this.handleByPtyId.get(ptyId)
       if (exitedTeamLeaderHandle) {
         this.claudeAgentTeams.removeTeamForLeaderHandle(exitedTeamLeaderHandle)
       }
-      this.layouts.delete(ptyId)
+      this.terminalSizes.records.layouts.delete(ptyId)
       // Capture the sleeping pane's binding before cleanup. Replacements must discard the pending grid.
       if (retainsPane && !isReplacedIntentionalStop(intentionalStops)) {
-        retirement = this.flushRetainedPaneGrid(ptyId)
+        retirement = this.terminalSizes.phoneFits.flushPane(ptyId)
       }
-      this.dropLayoutQueue(ptyId)
-      this.freshSubscribeGuard.clear(ptyId)
-      this.cancelPendingDriverMutations(ptyId)
+      this.terminalSizes.dropLayouts(ptyId)
+      this.terminalSizes.records.freshLayouts.clear(ptyId)
+      this.terminalSizes.phones.cancelPendingChanges(ptyId)
       // Cold restore can reuse ids during delayed Enter; revoke it before it injects into a replacement.
       this.orchestrationMailboxNotifications.retirePty(ptyId)
       this.clearDeferredWorkerAgentExit(ptyId)
@@ -233,16 +227,16 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         }
       }
 
-      if (this.terminalFitOverrides.delete(ptyId)) {
+      if (this.terminalSizes.records.fitOverrides.delete(ptyId)) {
         if (isOwnerPty(ptyId, pty)) {
           this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
         }
-        this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
+        this.terminalSizes.events.notifyFit(ptyId, 'desktop-fit', 0, 0)
       }
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
       this.terminalDrivers.clear(ptyId)
       this.remoteDesktopFloor.clearPty(ptyId)
-      this.disposeHeadlessTerminalOnExit(ptyId)
+      this.headlessRetention.disposeOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
         processDeathCertified &&
@@ -260,11 +254,11 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         const prior = newlyExited ? undefined : mainPaneRecordFacts(pty)
         this.terminalIdentity.setPtyConnected(pty, false)
         pty.runtimeSessionOwned = false
-        this.setPairedRendererSessionOwnership(pty.ptyId, false)
+        this.pairedRendererTerminals.setOwned(pty.ptyId, false)
         pty.disconnectedAt = Date.now()
         pty.lastExitCode = exitCode
         pty.lastExitCause = exitCause
-        pty.lastExitUnasked = this.stoppedUnasked(intentionalStops, pty)
+        pty.lastExitUnasked = facts.stoppedUnasked(intentionalStops, pty)
         // Same-id replacements must earn live idle evidence before delivery; retain status only for display.
         pty.lastAgentStatusObservedLive = false
         this.resolvePtyExitWaiters(pty, ptyId)
@@ -278,12 +272,12 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         // Why: permanent process exit is absence, not a starting/sleeping tab.
         // Retire before publishing so paired clients never persist a ghost.
         try {
-          retirement = this.retireMobileSessionSurfacesForPty(
+          retirement = this.terminalSurfaceRetirements.retireForPty(
             ptyId,
             incarnationId,
             [...exactSurfaceByKey.values()],
             // Main decides an exited split pane's close.
-            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
+            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, exitView),
             closedPane ?? undefined
           )
         } catch (error) {
@@ -293,7 +287,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     } finally {
       // Why last: a stream end cues clients to re-activate the pane it ended, so the retirement
       // must precede it; a cleanup fault must still end the stream.
-      this.notifyPtyExitListeners(ptyId)
+      this.ptyExitListeners.notify(ptyId)
     }
 
     const exitedSurfaces: { handle: string; paneKey: string | null }[] = []
@@ -315,7 +309,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
     }
     const isLocalPty = pty?.connectionId == null
-    const cause = this.workerExitCause(pty, intentionalStops, exitCause, observedCause, exitCode)
+    const cause = facts.workerExitCause(pty, intentionalStops, exitCause, observedCause, exitCode)
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
       this.failActiveDispatchOnExit(surface.handle, surface.paneKey, cause, lastOutput, {
         paneRespawning: options.paneRespawning === true && isLocalPty,
@@ -326,7 +320,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       })
     }
     if (!retainsPane && !options.paneRespawning) {
-      this.retireExitedCoordinatorRuns(
+      this.coordinatorPanes.retireExited(
         new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)]),
         ptyId,
         exitIncarnationId

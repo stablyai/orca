@@ -64,7 +64,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { botErrorMessage } from './bot-presentation'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useBotPurposes } from './use-bot-purposes'
+import { useBotPurposes } from './create/use-bot-purposes'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
 const PALETTE_BOT_VIEW = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' } as const

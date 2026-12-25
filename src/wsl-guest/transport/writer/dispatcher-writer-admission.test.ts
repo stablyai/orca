@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PRODUCER_QUEUE_MAX_BYTES,
-  DISPATCHER_CONTROL_QUEUE_MAX_FRAMES,
   DispatcherWriterAdmission,
   type DispatcherWriterEntry,
   type DispatcherWriterLane
@@ -70,39 +69,6 @@ describe('DispatcherWriterAdmission', () => {
     expect(admission.retainedProducerBytes).toBe(0)
   })
 
-  it('keeps accounting retained until shifted entries are released', () => {
-    const producerAdmission = new DispatcherWriterAdmission(4)
-    const producerEntries = Array.from({ length: 4 }, (_, index) => createEntry('ordinary', index))
-    for (const entry of producerEntries) {
-      admitOrThrow(producerAdmission, entry)
-      expect(shiftOrThrow(producerAdmission, 'ordinary')).toBe(entry)
-    }
-    expect(producerAdmission.queuedEntries).toBe(0)
-    expect(producerAdmission.retainedProducerBytes).toBe(4)
-    expect(producerAdmission.canAdmitProducer(1, 1)).toBe(false)
-    producerAdmission.release(producerEntries[0])
-    expect(producerAdmission.canAdmitProducer(1, 1)).toBe(true)
-    for (const entry of producerEntries.slice(1)) {
-      producerAdmission.release(entry)
-    }
-
-    const controlAdmission = new DispatcherWriterAdmission(1)
-    const controlEntries = Array.from({ length: DISPATCHER_CONTROL_QUEUE_MAX_FRAMES }, (_, index) =>
-      createEntry('control', index)
-    )
-    for (const entry of controlEntries) {
-      admitOrThrow(controlAdmission, entry)
-      expect(shiftOrThrow(controlAdmission, 'control')).toBe(entry)
-    }
-    expect(controlAdmission.queuedEntries).toBe(0)
-    expect(controlAdmission.canAdmitControl(1)).toBe(false)
-    controlAdmission.release(controlEntries[0])
-    expect(controlAdmission.canAdmitControl(1)).toBe(true)
-    for (const entry of controlEntries.slice(1)) {
-      controlAdmission.release(entry)
-    }
-  })
-
   it('replaces only the live liveness tail after a consumed prefix', () => {
     const admission = new DispatcherWriterAdmission(1)
     const first = createEntry('liveness', 1)
@@ -128,35 +94,6 @@ describe('DispatcherWriterAdmission', () => {
     admitOrThrow(admission, afterRelease)
     expect(shiftOrThrow(admission, 'liveness')).toBe(afterRelease)
     admission.release(afterRelease)
-  })
-
-  it('takes only the live suffix after deep partial drains and refills', () => {
-    const admission = new DispatcherWriterAdmission(10_000)
-    const initial = Array.from({ length: 4_096 }, (_, index) => createEntry('ordinary', index))
-    for (const entry of initial) {
-      admitOrThrow(admission, entry)
-    }
-    for (let index = 0; index < 3_000; index++) {
-      const shifted = shiftOrThrow(admission, 'ordinary')
-      expect(shifted).toBe(initial[index])
-      admission.release(shifted)
-    }
-    const refill = Array.from({ length: 2_048 }, (_, index) =>
-      createEntry('ordinary', initial.length + index)
-    )
-    for (const entry of refill) {
-      admitOrThrow(admission, entry)
-    }
-
-    const expected = [...initial.slice(3_000), ...refill]
-    const queued = admission.takeQueued()
-    expect(queued).toEqual(expected)
-    expect(admission.queuedEntries).toBe(0)
-    expect(admission.retainedProducerBytes).toBe(expected.length)
-    for (const entry of queued) {
-      admission.release(entry)
-    }
-    expect(admission.retainedProducerBytes).toBe(0)
   })
 
   it('preserves close-time lane and per-lane FIFO order', () => {

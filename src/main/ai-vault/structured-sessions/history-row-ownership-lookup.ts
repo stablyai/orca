@@ -1,11 +1,4 @@
-import {
-  sessionHistoryBinaryNames,
-  type StructuredAgentResumeInvocation,
-  type StructuredAgentSessionHistory
-} from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import { ORCA_CLI_BASENAME } from '../../../shared/cli/orca-cli-invocations'
-import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
+import type { ResumeInvocation } from './resume-invocations'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -15,7 +8,6 @@ import {
   splitOrcaJournalSessionPath
 } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { agentArgTerminatorIndex } from '../../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
@@ -213,15 +205,6 @@ export function ownershipMatchesResumePath(
   )
 }
 
-export type ResumeInvocation = StructuredAgentResumeInvocation & {
-  provider: StructuredAgentId
-  history: StructuredAgentSessionHistory
-  /** Command index within a compound shell line (0 for the first command or argv array). */
-  commandIndex: number
-  /** Launcher prefix words before the agent binary, used to detect cwd-changing wrappers. */
-  launcherWords: readonly string[]
-}
-
 /** Exact CLI targets can share History's index. Titles, prefixes and paths may need every row. */
 export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
   const store = getStructuredAgentSessionHost()?.deps.store
@@ -255,45 +238,4 @@ export function resumesOwnedSession(
 
 function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
-}
-
-export function parseResumeInvocations(command: string | readonly string[]): ResumeInvocation[] {
-  // One binary can run the chats of several agents; a resume of it is checked against each.
-  const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
-  for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
-    for (const name of sessionHistoryBinaryNames(registration.sessionHistory)) {
-      binaries.set(name, [...(binaries.get(name) ?? []), registration])
-    }
-  }
-  // Match programs only; agent names in arguments and prompts cannot resume sessions.
-  const invocations: ResumeInvocation[] = []
-  let commandIndex = 0
-  for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
-    const index = commandIndex++
-    const program = commandProgramIndex(words, process.platform === 'win32')
-    if (program < 0) {
-      continue
-    }
-    const binary = commandName(words[program] ?? '')
-    const teams = words[program + 1] === 'claude-teams' && ORCA_CLI_BASENAME.test(binary)
-    const args = words.slice(program + (teams ? 2 : 1))
-    const launcherWords = words.slice(0, program)
-    for (const registration of binaries.get(teams ? 'claude' : binary) ?? []) {
-      const history = registration.sessionHistory
-      const resumeArgs = history.parseResumeAfterTerminator
-        ? args
-        : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
-      const invocation = history.parseResumeArgs(resumeArgs)
-      if (invocation) {
-        invocations.push({
-          ...invocation,
-          provider: registration.definition.agent,
-          history,
-          commandIndex: index,
-          launcherWords
-        })
-      }
-    }
-  }
-  return invocations
 }

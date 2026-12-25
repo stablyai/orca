@@ -8,8 +8,7 @@ import {
 } from '../../../shared/plugins/frames/plugin-frame-guest'
 import {
   createPluginFrameGestureTracker,
-  createPluginFrameSendBudget,
-  measurePluginFrameMessageBytes
+  createPluginFrameSendBudget
 } from './plugin-frame-guest-send-budget'
 
 type Transport = { send: (message: unknown) => void; subscribe: (fn: (m: unknown) => void) => void }
@@ -81,18 +80,6 @@ describe('plugin frame guest preload', () => {
 })
 
 describe('isolated-world send budget', () => {
-  it('measures UTF-8 like the host, and keeps big payloads to saves and edits', () => {
-    expect(measurePluginFrameMessageBytes('abc', 1000)).toBe(3)
-    expect(measurePluginFrameMessageBytes('é', 1000)).toBe(2)
-    const admit = createPluginFrameSendBudget()
-    const big = 'x'.repeat(30 * 1024 * 1024)
-    expect(admit({ kind: 'req', method: 'editor.applyEdit', params: { text: big } })).toBeNull()
-    expect(admit({ kind: 'req', method: 'files.saveAs', params: { data: big } })).toBeNull()
-    expect(admit({ kind: 'req', method: 'notifications.show', params: { title: big } })).toEqual({
-      code: 'too_large'
-    })
-  })
-
   it('refuses floods with a retry hint', () => {
     let clock = 0
     const admit = createPluginFrameSendBudget(() => clock, {

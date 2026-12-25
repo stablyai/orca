@@ -6,13 +6,11 @@ import {
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+import type { TerminalBufferSelection } from '../output/terminal-buffer-selection'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { addListenerToMap } from './terminal-listener-map'
-import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
@@ -28,15 +26,7 @@ const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
 export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRespawn: boolean }
 
 export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends OrcaRuntimeWithRecordAgentPromptLifecycleState {
-  protected abstract serializeTerminalBufferFromAvailableState(
-    ptyId: string,
-    opts?: { scrollbackRows?: number }
-  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null>
-  protected abstract serializeProviderTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
-  ): Promise<PtyProviderBufferSnapshot | null>
+  protected abstract readonly bufferSelection: TerminalBufferSelection
   protected abstract writeTerminalInputChunks(
     ptyId: string,
     text: string,
@@ -63,11 +53,11 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
           void this.ptyController?.reportFocusLost?.(ptyId)
         }
       }
-      const soft = this.pendingSoftLeavers.get(ptyId)
+      const soft = this.terminalSizes.phones.softLeavers.get(ptyId)
       const driver = this.getDriver(ptyId)
       const draining =
         driver.kind === 'mobile'
-          ? this.mobileSubscribers.get(ptyId)?.get(driver.clientId)
+          ? this.terminalSizes.phones.subscribers.get(ptyId)?.get(driver.clientId)
           : undefined
       // Subscription grace still authorizes queued mobile input; blur when that grace ends.
       if (draining && getTerminalInputSequenceLedger(this).isClosing(ptyId, draining.clientId)) {
@@ -264,7 +254,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     if (this.getDriver(ptyId).kind !== 'mobile') {
       return false
     }
-    const subscribers = this.mobileSubscribers.get(ptyId)
+    const subscribers = this.terminalSizes.phones.subscribers.get(ptyId)
     if (!subscribers) {
       return false
     }
@@ -283,17 +273,6 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return earliest?.clientId === clientId
   }
 
-  subscribeToFitOverrideChanges(
-    ptyId: string,
-    listener: (event: {
-      mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
-      cols: number
-      rows: number
-    }) => void
-  ): () => void {
-    return addListenerToMap(this.fitOverrideListeners, ptyId, listener)
-  }
-
   subscribeToDriverChanges(
     ptyId: string,
     listener: (driver: RuntimeTerminalDriverState) => void
@@ -301,38 +280,25 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.terminalDrivers.subscribe(ptyId, listener)
   }
 
-  protected notifyFitOverrideListeners(
-    ptyId: string,
-    mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit',
-    cols: number,
-    rows: number
-  ): void {
-    const listeners = this.fitOverrideListeners.get(ptyId)
-    if (!listeners) {
-      return
-    }
-    notifyRuntimeListeners(listeners, (listener) => listener({ mode, cols, rows }), 'fit-override')
-  }
-
   serializeTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return this.bufferSelection.serialize(ptyId, opts)
   }
 
   async serializeAuthoritativeTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    const providerSnapshot = await this.serializeProviderTerminalBuffer(ptyId, opts, {
+    const providerSnapshot = await this.providerBuffers.serialize(ptyId, opts, {
       timeoutMs: AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
       retireOnTimeout: true
     })
     if (providerSnapshot) {
       return providerSnapshot
     }
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return this.bufferSelection.serialize(ptyId, opts)
   }
 
   /** Raw keystroke pass-through for the pop-out dashboard's terminal preview.

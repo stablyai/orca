@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
 import { BotRowChevron, BotRowMarkGlyph, type BotRowMark } from '@/components/bots/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
@@ -50,12 +51,27 @@ export function WorktreeCardLineEnd({
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
       : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
   // Open in another window: only its state shows, before the window icon.
   if (card.windowMarkerOwnerKey && !mark) {
     return null
   }
+  const hasState = Boolean(mark || (status.vmState && status.showStatus) || status.offline)
+  const stateShown = hasState && display.status
+  // Empty, the slot keeps marks and the fold arrow lined up.
+  const time =
+    !card.windowMarkerOwnerKey && (display.timestamp || display.status || fold) ? (
+      <LiveTitleTime exceptions={status.exceptions} at={display.timestamp ? status.at : null} />
+    ) : null
+  const slotClassName = cn('inline-flex', fold && 'row-end-active:opacity-0')
   return (
-    <span className="relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7">
+    <span
+      className={
+        stateShown || time
+          ? 'relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7'
+          : 'contents'
+      }
+    >
       {showCount ? (
         <span className="text-3xs leading-none text-muted-foreground tabular-nums">
           <span aria-hidden="true">{lineageChildCount}</span>
@@ -64,7 +80,7 @@ export function WorktreeCardLineEnd({
           </span>
         </span>
       ) : null}
-      <span className={cn('inline-flex', fold && 'row-end-active:opacity-0')}>
+      <span className={stateShown ? slotClassName : 'sr-only'}>
         {mark && label ? (
           <span
             id={markId}
@@ -92,10 +108,13 @@ export function WorktreeCardLineEnd({
           />
         ) : status.offline ? (
           <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-        ) : (
-          <LiveTitleTime exceptions={status.exceptions} at={status.at} />
-        )}
+        ) : null}
       </span>
+      {!stateShown && time ? <span className={slotClassName}>{time}</span> : null}
+      {!stateShown && !time && card.showDeleteQuickAction && !card.windowMarkerOwnerKey ? (
+        // Room for the delete button, on the same hover and focus that show it.
+        <span className="hidden w-5.5 group-focus-within/worktree-card:block group-hover/worktree-card:block" />
+      ) : null}
       {fold ? (
         <span className="absolute right-0 flex can-hover:opacity-0 row-end-active:opacity-100">
           <BotRowChevron

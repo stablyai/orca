@@ -41,7 +41,10 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
-import { stopBotPictureGeneration, useBotPictureGenerating } from './avatar-generation-requests'
+import {
+  stopBotPictureGeneration,
+  useBotPictureGenerating
+} from './avatars/avatar-generation-requests'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'

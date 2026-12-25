@@ -1,72 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import {
-  WSL_HOST_ADD_REFUSAL_COPY as ADD,
   WSL_HOST_STATUS_DETAIL_COPY as DETAIL,
-  WSL_LIST_DISTROS_COMMAND,
-  wslSetVersion2Command,
-  type WslHostAddRefusalCode,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
-  getWslHostsPausedLabel,
-  getWslHostServerFilesMissingLabel,
-  getWslHostsTurnedOffLabel
-} from './wsl-host-row-status'
-
-type Values = { text: (name: string) => string | null; count: (name: string) => number | null }
-
-// null = required params missing; the caller shows the host's English text.
-const ADD_COPY: Record<WslHostAddRefusalCode, (values: Values) => string | null> = {
-  turnedOff: () => getWslHostsTurnedOffLabel(),
-  newWorkPaused: () => getWslHostsPausedLabel(),
-  serverFilesMissing: () => getWslHostServerFilesMissingLabel(),
-  alreadyAdded: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.alreadyAdded', ADD.alreadyAdded, { distro })
-  },
-  distroStopped: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.distroStopped', ADD.distroStopped, { distro })
-  },
-  distroUnverifiable: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.distroUnverifiable', ADD.distroUnverifiable, {
-          distro
-        })
-  },
-  wsl1: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.wsl1', ADD.wsl1, {
-          distro,
-          command: wslSetVersion2Command(distro)
-        })
-  },
-  notRegistered: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.notRegistered', ADD.notRegistered, {
-          distro,
-          command: WSL_LIST_DISTROS_COMMAND
-        })
-  },
-  sshManaged: ({ text }) => {
-    const distro = text('distro')
-    const server = text('server')
-    return distro === null || server === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.sshManaged', ADD.sshManaged, { distro, server })
-  }
-}
+  WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
+  type WslHostCopyValues as Values
+} from './wsl-host-add-refusal-translations'
 
 const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | null> = {
   runningListUnavailable: () =>
@@ -143,7 +84,120 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
     translate(
       'sidebar.wslHosts.statusDetails.installLockWaitHolderGone',
       DETAIL.installLockWaitHolderGone
-    )
+    ),
+  setAsideServerRunning: ({ text, count }) => {
+    const distro = text('distro')
+    const pid = count('pid')
+    return distro === null || pid === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.setAsideServerRunning',
+          DETAIL.setAsideServerRunning,
+          { distro, pid }
+        )
+  },
+  setAsidePortHere: ({ text, count }) => {
+    const distro = text('distro')
+    const port = count('port')
+    return distro === null || port === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsidePortHere', DETAIL.setAsidePortHere, {
+          distro,
+          port
+        })
+  },
+  setAsidePortOtherDistro: ({ count }) => {
+    const port = count('port')
+    return port === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.setAsidePortOtherDistro',
+          DETAIL.setAsidePortOtherDistro,
+          { port }
+        )
+  },
+  setAsidePortInUse: ({ text, count }) => {
+    const distro = text('distro')
+    const port = count('port')
+    return distro === null || port === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsidePortInUse', DETAIL.setAsidePortInUse, {
+          distro,
+          port
+        })
+  },
+  setAsideHolderUnproven: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.setAsideHolderUnproven',
+          DETAIL.setAsideHolderUnproven,
+          { distro }
+        )
+  },
+  setAsideOtherDisk: ({ text }) => {
+    const distro = text('distro')
+    const folder = text('folder')
+    return distro === null || folder === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsideOtherDisk', DETAIL.setAsideOtherDisk, {
+          distro,
+          folder
+        })
+  },
+  setAsideNoNetworkList: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.setAsideNoNetworkList',
+          DETAIL.setAsideNoNetworkList,
+          { distro }
+        )
+  },
+  setAsideNoProcessList: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.setAsideNoProcessList',
+          DETAIL.setAsideNoProcessList,
+          { distro }
+        )
+  },
+  setAsideContainer: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsideContainer', DETAIL.setAsideContainer, {
+          distro
+        })
+  },
+  setAsideUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsideUnanswered', DETAIL.setAsideUnanswered, {
+          distro
+        })
+  },
+  setAsideMoveFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsideMoveFailed', DETAIL.setAsideMoveFailed, {
+          distro
+        })
+  },
+  setAsideUnfinished: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.setAsideUnfinished', DETAIL.setAsideUnfinished, {
+          distro
+        })
+  }
 }
 
 function isCopyCode<Code extends string>(copy: Record<Code, unknown>, code: unknown): code is Code {
@@ -172,7 +226,11 @@ export function wslHostAddRefusalMessage(refusal: {
   errorCode?: string
   errorParams?: WslHostCopyParams
 }): string {
-  return codedText(ADD_COPY, refusal.message, refusal.errorCode, refusal.errorParams)
+  const { message, errorCode, errorParams } = refusal
+  // A set-aside Add refuses in the host row's words.
+  return isCopyCode(DETAIL_COPY, errorCode)
+    ? codedText(DETAIL_COPY, message, errorCode, errorParams)
+    : codedText(ADD_COPY, message, errorCode, errorParams)
 }
 
 export function wslHostStatusDetailMessage(status: {
