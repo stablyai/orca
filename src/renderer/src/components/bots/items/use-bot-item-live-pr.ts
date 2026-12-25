@@ -11,8 +11,8 @@ import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
   BotItemLinkRow
-} from '../../../../../shared/bots/bot-item-link-rows'
-import { isOpenBotItemPrRow } from '../../../../../shared/bots/bot-item-link-order'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
+import { isOpenBotItemPrRow } from '../../../../../shared/bots/items/bot-item-link-order'
 import { appStoreActions } from '@/store/actions'
 
 type PrRead = {

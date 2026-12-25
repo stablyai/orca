@@ -13,15 +13,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   sameBotItemSearchMatch,
   type BotItemSearchMatch
-} from '../../../../../shared/bots/bot-items-search'
+} from '../../../../../shared/bots/items/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { BotRowHoverCard } from '../BotPanelRow'
-import { BotSearchMarkedText } from '../BotSearchResultRow'
+import { BotRowHoverCard } from '../panel/BotPanelRow'
+import { BotSearchMarkedText } from '../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'

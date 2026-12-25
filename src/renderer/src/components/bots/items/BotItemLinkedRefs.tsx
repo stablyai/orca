@@ -6,13 +6,13 @@ import { Fragment } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
-import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemGitHubRow } from '../../../../../shared/bots/items/bot-item-link-rows'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemLinkedRef,
   botItemWorkLinks,
   type BotItemLinkedRef
-} from '../../../../../shared/bots/bot-item-work-links'
+} from '../../../../../shared/bots/items/bot-item-work-links'
 import { gitHubIcon, useOpenWeb } from './BotItemLinks'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 

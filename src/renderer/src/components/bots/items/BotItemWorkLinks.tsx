@@ -5,11 +5,11 @@ import { useSectionOnScreen } from '@/components/right-sidebar/source-control/pa
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_WORK_LINKS_SHOWN,
   botItemWorkLinks
-} from '../../../../../shared/bots/bot-item-work-links'
+} from '../../../../../shared/bots/items/bot-item-work-links'
 import { BotItemGitHubChip } from './BotItemGitHubChip'
 import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemOpenPrsFirst } from './use-bot-item-live-pr'

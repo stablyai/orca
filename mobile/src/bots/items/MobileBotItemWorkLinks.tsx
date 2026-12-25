@@ -10,12 +10,12 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOT_ITEM_WORK_LINKS_SHOWN,
   botItemLinkedRef,
   botItemWorkLinks
-} from '../../../../src/shared/bots/bot-item-work-links'
+} from '../../../../src/shared/bots/items/bot-item-work-links'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
