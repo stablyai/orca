@@ -7,6 +7,8 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
   repoNotFound: 'Repo not found: {{repoId}}',
   remoteRepoUnsupported: 'Ephemeral VM recipes run on the local desktop host in v1.',
   recipeNotFound: 'Recipe not found: {{recipeId}}',
+  recipeTrustMismatch:
+    'Recipe {{recipeId}} changed in orca.yaml and needs approval before running.',
   runtimeNotFound: 'Unknown ephemeral VM runtime: {{runtimeId}}',
   runtimeRepoMissing: 'Ephemeral VM runtime has no repo id: {{runtimeId}}',
   provisionCancelled: 'Provisioning cancelled.',
