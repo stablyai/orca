@@ -4,7 +4,7 @@ import { AppState } from 'react-native'
 import {
   webhookAdapterName,
   webhookStatusFact
-} from '../../../../../../src/shared/bots/webhook-card-view'
+} from '../../../../../../src/shared/bots/connectors/webhook-card-view'
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {

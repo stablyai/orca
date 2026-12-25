@@ -59,8 +59,12 @@ export function GHCommentComposer({
     el.style.height = 'auto'
     el.style.height = `${Math.max(80, Math.min(el.scrollHeight, 240))}px`
   }, [])
-  // Restored text opens at its height.
-  useEffect(autoGrow, [autoGrow])
+  // Restored text opens at its height; an empty box keeps its resting one.
+  useEffect(() => {
+    if (textareaRef.current?.value) {
+      autoGrow()
+    }
+  }, [autoGrow])
 
   const handleSubmit = useCallback(async () => {
     if (images.pendingRef.current) {

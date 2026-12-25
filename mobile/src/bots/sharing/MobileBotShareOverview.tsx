@@ -17,11 +17,11 @@ import {
   TriangleAlert,
   Wrench
 } from 'lucide-react-native'
-import { allMemory, pickedOf } from '../../../../src/shared/bots/bot-share-pick-lists'
+import { allMemory, pickedOf } from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
 import {
   pickedSkillNames,
   unpackableSkills
-} from '../../../../src/shared/bots/bot-share-skill-picks'
+} from '../../../../src/shared/bots/sharing/bot-share-skill-picks'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'

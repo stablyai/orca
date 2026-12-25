@@ -6,6 +6,7 @@ import {
   pureClientDraftTabKey,
   type PureClientDesktopBrowserTabMeta,
   type PureClientDesktopOverlayPatch,
+  type PureClientDraft,
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
@@ -126,7 +127,7 @@ export function recoveredDraftPatches(
         draftsRemove.push(key)
       }
     }
-    patches.set(environmentId, { draftsSet, draftsRemove })
+    patches.set(environmentId, { draftsSet, draftsRemove, draftsEnded: draftsRemove })
   }
   return patches
 }
@@ -135,9 +136,11 @@ export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  isInitialSync: boolean
-): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
-  const draftsSet: Record<string, PersistedOpenFile> = {}
+  forgetsCleanFiles: boolean,
+  ended: ReadonlySet<string>,
+  started: Set<string>
+): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
+  const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
   const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {
@@ -147,7 +150,7 @@ export function diffDraftOverlayEntries(
       continue
     }
     sentDrafts.set(tabKey, { draft, entry })
-    draftsSet[tabKey] = entry
+    draftsSet[tabKey] = started.has(tabKey) ? { ...entry, startedHere: true } : entry
   }
   for (const tabKey of sentDrafts.keys()) {
     if (!drafts.has(tabKey)) {
@@ -155,14 +158,22 @@ export function diffDraftOverlayEntries(
       draftsRemove.push(tabKey)
     }
   }
-  for (const tabKey of isInitialSync ? cleanKeys : []) {
-    if (!drafts.has(tabKey) && !draftsRemove.includes(tabKey)) {
+  // One that ended before it was sent may still be the text main handed this window, unless it started here.
+  for (const tabKey of [...ended, ...(forgetsCleanFiles ? cleanKeys : [])]) {
+    if (!drafts.has(tabKey) && !started.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }
   }
+  for (const tabKey of started) {
+    if (!drafts.has(tabKey)) {
+      started.delete(tabKey)
+    }
+  }
+  const draftsEnded = draftsRemove.filter((tabKey) => ended.has(tabKey))
   return {
     ...(Object.keys(draftsSet).length > 0 ? { draftsSet } : {}),
-    ...(draftsRemove.length > 0 ? { draftsRemove } : {})
+    ...(draftsRemove.length > 0 ? { draftsRemove } : {}),
+    ...(draftsEnded.length > 0 ? { draftsEnded } : {})
   }
 }
 

@@ -1,5 +1,5 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { handedAgentRows } from '../../../shared/bots/bot-activity-handed-agents'
+import type { handedAgentRows } from '../../../shared/bots/work/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -7,8 +7,8 @@ import {
   type BotChatFacts,
   type BotChatHostTree,
   type BotChatTreeExtra
-} from '../../../shared/bots/bot-chat-tree-model'
-import { botWorkspaceTasks } from '../../../shared/bots/bot-worker-title'
+} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../../shared/bots/work/bot-worker-title'
 import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'

@@ -14,7 +14,7 @@ import {
 } from '../../../../../../src/shared/connectors/connector-message-asker-view'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../src/shared/connectors/external-conversation-link'
 import { MobileConnectorSourceIcon } from '../../../../bots/connectors/MobileConnectorSourceIcon'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
