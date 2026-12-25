@@ -1,10 +1,12 @@
 # callRuntimeRpc<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.
 # Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune
-3 src/renderer/src/components/github/github-work-item-comment-mutations.ts # `repo` may be undefined, which the schema refuses
-2 src/renderer/src/runtime/source-control/git/runtime-git-generation-client.ts # the settings it sends do not match the schema's type
+1 src/renderer/src/components/native-chat/composer/pickers/use-native-chat-skills.ts # never asks for the short replies the host can give
+1 src/renderer/src/components/right-sidebar/file-explorer/panel/LinkedFolderList.tsx # never asks for a page, which the host can also answer
+1 src/renderer/src/lib/bot-connector-host-calls.ts # its reply type is in cloud/, outside the CLI build's src/shared
+1 src/renderer/src/runtime/files/reads/runtime-directory-read.ts # never asks for a page, which the host can also answer
+2 src/renderer/src/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client.ts # builds the method name from an action, whose params differ
+1 src/renderer/src/runtime/skills/configuration/runtime-skills-client.ts # never asks for the short replies the host can give
 1 src/renderer/src/runtime/source-control/git/runtime-git-model-discovery.ts # an older host omits catalogOrigin
 1 src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts # leaves out the reply given when a delete stops its caller
 1 src/renderer/src/store/github/pull-requests/pull-request-execution.ts # an older host answers a bare PR
-1 src/renderer/src/store/project-groups/nested-repository-operations.ts # sends `scanId`, which the schema does not list
-1 src/renderer/src/store/project-groups/project-group-update-persistence.ts # sends a readonly array
-1 src/renderer/src/store/projects/project-host-routing.ts # may send no params
+1 src/renderer/src/store/repos/repo-catalog-merge.ts # never sends the snapshot id that gets an `unchanged` reply
