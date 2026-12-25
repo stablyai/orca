@@ -18,15 +18,12 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from './removal-unsaved-files'
-import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
-import { resolveDeleteTargetGitContext } from './use-delete-worktree-status-hydration'
 import { findDestructibleProjectVm } from '@/store/repos/recipe-vm-project-removal'
 import { toastProjectRemovalFailure } from '@/store/repos/repo-removal-failure-toast'
 import {
@@ -44,14 +41,13 @@ const NAME_TOKEN = '\u0000'
 
 type VmRemovalReview = {
   modal: Record<string, unknown>
-  risk?: string
   runtimeId?: string
 }
 
 async function confirmProjectRemoval({
   repoId,
   hostId,
-  root,
+  rootWorkspaceId,
   modalData,
   reviewedRuntimeId,
   unsavedTargets,
@@ -60,7 +56,7 @@ async function confirmProjectRemoval({
 }: {
   repoId: string
   hostId: ExecutionHostId | null
-  root: Worktree | undefined
+  rootWorkspaceId?: string
   modalData: Record<string, unknown>
   reviewedRuntimeId?: string
   unsavedTargets: ReturnType<typeof projectRemovalTargets>
@@ -72,15 +68,14 @@ async function confirmProjectRemoval({
   if (!matchesModal(useAppStore.getState())) {
     return
   }
-  let confirmedVmRuntimeId = reviewedRuntimeId
-  if (root && hostId && !confirmedVmRuntimeId) {
+  if (rootWorkspaceId && hostId && !reviewedRuntimeId) {
     setVmReview({ modal: modalData })
     let isCurrent = true
     const unsubscribe = useAppStore.subscribe((state) => {
       isCurrent = isCurrent && matchesModal(state)
     })
     try {
-      const owner = await findDestructibleProjectVm(hostId, root.id)
+      const owner = await findDestructibleProjectVm(hostId, rootWorkspaceId)
       if (!isCurrent) {
         return
       }
@@ -93,44 +88,8 @@ async function confirmProjectRemoval({
         )
       }
       if (owner) {
-        const context = resolveDeleteTargetGitContext(root, useAppStore.getState().repos)
-        const status = context
-          ? await getRuntimeGitStatus(context, {
-              includeLineStats: false,
-              includeIgnored: true
-            }).catch(() => null)
-          : null
-        if (!isCurrent) {
-          return
-        }
-        const dirty =
-          status &&
-          (status.entries.length > 0 ||
-            status.ignoredPaths?.length ||
-            (status.upstreamStatus?.ahead ?? 0) > 0)
-        const verified =
-          status?.head &&
-          !status.readError &&
-          !status.didHitLimit &&
-          status.upstreamStatus?.hasUpstream &&
-          Number.isInteger(status.upstreamStatus.ahead)
-        if (dirty || !verified) {
-          setVmReview({
-            modal: modalData,
-            runtimeId: owner.id,
-            risk: dirty
-              ? t(
-                  'auto.components.sidebar.RemoveFolderDialog.vmWorkAtRisk',
-                  'This VM has local changes, ignored files or commits ahead of its upstream. Deleting it can permanently lose that work.'
-                )
-              : t(
-                  'auto.components.sidebar.RemoveFolderDialog.vmWorkUnverified',
-                  'Orca couldn’t verify that all VM work is backed up. Deleting it can permanently lose local files and commits.'
-                )
-          })
-          return
-        }
-        confirmedVmRuntimeId = owner.id
+        setVmReview({ modal: modalData, runtimeId: owner.id })
+        return
       }
     } catch (error) {
       if (isCurrent) {
@@ -146,7 +105,7 @@ async function confirmProjectRemoval({
   if (repoId && hostId) {
     void appStoreActions.removeProject(repoId, {
       hostId,
-      confirmedVmRuntimeId,
+      confirmedVmRuntimeId: reviewedRuntimeId,
       errorFeedback: 'toast',
       confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
     })
@@ -254,8 +213,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description =
-    onRecipeVmServer || root || isRuntimeOwnedSshTargetId(sshConnectionId)
+  const description = review?.runtimeId
+    ? t(
+        'auto.components.sidebar.RemoveFolderDialog.confirmVmDeletion',
+        'This permanently deletes the VM for {{name}} and its disk. All guest files and projects will be lost, including anything created or changed before shutdown, even after you confirm. Orca hasn’t checked for local files, unpushed commits on any branch, or stashes.',
+        { name: NAME_TOKEN }
+      )
+    : onRecipeVmServer || root || isRuntimeOwnedSshTargetId(sshConnectionId)
       ? t(
           'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
           'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
@@ -289,9 +253,14 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+            {review?.runtimeId
+              ? t(
+                  'auto.components.sidebar.RemoveFolderDialog.deleteVmTitle',
+                  'Permanently delete VM?'
+                )
+              : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription className="text-xs" aria-live="polite">
             {descriptionBeforeName}
             <span className="break-all font-medium text-foreground">{displayName}</span>
             {descriptionAfterName}
@@ -314,23 +283,19 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ) : null}
         </DialogHeader>
         <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={isOpen} />
-        {review?.risk ? (
-          <p role="alert" className="text-sm text-destructive">
-            {review.risk}
-          </p>
-        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             {t('auto.components.sidebar.RemoveFolderDialog.d36883e046', 'Cancel')}
           </Button>
           <Button
+            key={review?.runtimeId}
             variant="destructive"
-            disabled={Boolean(review && !review.risk)}
+            disabled={Boolean(review && !review.runtimeId)}
             onClick={() =>
               void confirmProjectRemoval({
                 repoId,
                 hostId,
-                root,
+                rootWorkspaceId: root?.id,
                 modalData,
                 reviewedRuntimeId: review?.runtimeId,
                 unsavedTargets,
@@ -339,9 +304,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
               })
             }
           >
-            {review && !review.risk
+            {review && !review.runtimeId
               ? t('auto.components.sidebar.RemoveFolderDialog.checkingVm', 'Checking VM…')
-              : review?.risk
+              : review?.runtimeId
                 ? t('auto.components.sidebar.RemoveFolderDialog.deleteVmAnyway', 'Delete VM anyway')
                 : t('auto.components.sidebar.RemoveFolderDialog.4dc5b5065b', 'Remove')}
           </Button>
