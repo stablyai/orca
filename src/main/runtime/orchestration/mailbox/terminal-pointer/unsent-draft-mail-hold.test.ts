@@ -32,10 +32,10 @@ afterEach(() => {
 const RULE = '─'.repeat(80)
 const MINUTE = 60_000
 
-function claudeComposer(beforeCursor = '', afterCursor = '', footer = '? for shortcuts'): string {
+function claudeComposer(beforeCursor = '', afterCursor = ''): string {
   return (
     `\x1b[H\x1b[2J\x1b]0;✳ Claude Code\x07\x1b[21;1H${RULE}\r\n❯ ${beforeCursor}${afterCursor}\r\n` +
-    `${RULE}\r\n  ${footer}\x1b[22;${beforeCursor.length + 3}H`
+    `${RULE}\r\n  ? for shortcuts\x1b[22;${beforeCursor.length + 3}H`
   )
 }
 
@@ -91,24 +91,6 @@ it('never submits a draft the user left unsent, however old, and delivers once i
     await claude.paint(claudeComposer())
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(claude.write)).toBe(1)
-    expect(deliveredAt()).toEqual(expect.any(String))
-  } finally {
-    claude.db.close()
-  }
-})
-
-it('holds mail while Claude records tap-mode dictation into an empty composer', async () => {
-  const claude = await claudeWithMail()
-  try {
-    claude.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', ' ')
-    await claude.paint(claudeComposer('', '', '● REC · tap to send'))
-    const deliveredAt = claude.sendMail()
-
-    await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(claude.write).not.toHaveBeenCalled()
-
-    await claude.paint(claudeComposer())
-    await vi.advanceTimersByTimeAsync(10_000)
     expect(deliveredAt()).toEqual(expect.any(String))
   } finally {
     claude.db.close()
