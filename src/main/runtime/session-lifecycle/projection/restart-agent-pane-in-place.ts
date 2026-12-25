@@ -17,7 +17,6 @@ import type {
   AgentPaneRestartRefusal,
   AgentPaneRestartResult
 } from './restart-agent-pane-types'
-import { withAgentPaneRestartEnv } from './restart-agent-pane-launch-env'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
@@ -73,8 +72,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         : manual
           ? session.worker
           : undefined
-      const resolved = await this.resolvePaneRestart(pty, session)
-      const resume = resolved && withAgentPaneRestartEnv(resolved, session)
+      const resume = await this.resolvePaneRestart(pty, session)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
@@ -120,11 +118,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
-      if (await liveElsewhere()) {
+      if ((await liveElsewhere()) || (await session.lastCheck?.().catch(() => false)) === false) {
         return refuse(manual ? 'shared_session' : 'busy')
-      }
-      if (session.lastCheck && !(await session.lastCheck().catch(() => false))) {
-        return refuse('busy')
       }
       const checkBeforeStop = (): AgentPaneRestartRefusal | null => {
         if (isHostStoppingOrShuttingDown() || this.ptyController !== ptyController) {
