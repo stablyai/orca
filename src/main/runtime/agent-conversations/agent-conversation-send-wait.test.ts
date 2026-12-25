@@ -272,16 +272,24 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
 })
 
-it('--now joins the running Codex turn after the chat was set to another effort for its next one', async () => {
-  const { send, rig: current } = await start('codex', 'xhigh')
-  await liveTurn(current, 'turn-running')
+/** Picks settings for the chat's next turn while one runs. */
+async function chooseForNextTurn(
+  current: QueuedMessageTestRig,
+  options: Readonly<Record<string, string>>
+): Promise<void> {
   const record = current.store.getRecord(CHAT)!
   await current.store.replaceSessionOptions({
     sessionId: CHAT,
     fence: record.lease.runtimeFence,
-    options: { ...record.options, effort: 'high' },
+    options: { ...record.options, ...options },
     now: HOST_TEST_NOW
   })
+}
+
+it('--now joins the running Codex turn after the chat was set to another effort for its next one', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  await liveTurn(current, 'turn-running')
+  await chooseForNextTurn(current, { effort: 'high' })
 
   const now = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
   const behind = receiptOf(await send(REQUEST_B, 'run me next'))
@@ -301,19 +309,36 @@ it('--now joins the running Codex turn after the chat was set to another effort 
 it('--now waits for its own turn when the chat was set to Plan during a normal Codex turn', async () => {
   const { send, rig: current } = await start('codex', 'xhigh')
   await liveTurn(current, 'turn-running')
-  const record = current.store.getRecord(CHAT)!
-  await current.store.replaceSessionOptions({
-    sessionId: CHAT,
-    fence: record.lease.runtimeFence,
-    options: { ...record.options, effort: 'high', interactionMode: 'plan' },
-    now: HOST_TEST_NOW
-  })
+  await chooseForNextTurn(current, { effort: 'high', interactionMode: 'plan' })
 
   const now = receiptOf(await send(REQUEST_A, 'plan this', { now: true }))
 
   expect(await current.journal().queuedMessages.get(now.chat.operationId)).toMatchObject({
     state: 'waiting',
+    deliveryMode: 'queue',
     options: { effort: 'high', interactionMode: 'plan' }
+  })
+})
+
+it('--now that could not join before the Codex turn ended runs on the effort the chat was set to', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  const person = await liveTurn(current, 'turn-running')
+  await chooseForNextTurn(current, { effort: 'high' })
+  const joined = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const joinedHandoff = await handoffOf(current, joined.chat.operationId)
+  // Held: the agent has not taken in the first one yet.
+  const held = receiptOf(await send(REQUEST_B, 'me too', { now: true }))
+  expect(await current.journal().queuedMessages.get(held.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'steer'
+  })
+
+  await writeTurn(current, person, 'turn-running', 'completed', 'success')
+  await current.settleAccepted(joinedHandoff, 'steer-echo')
+
+  await handoffOf(current, held.chat.operationId)
+  expect(await current.handoff(held.chat.operationId)).toMatchObject({
+    options: { effort: 'high' }
   })
 })
 

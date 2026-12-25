@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type {
-  JournalContinuationLaunch,
+  JournalSendAdmission,
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -46,9 +46,6 @@ import {
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
-  steerIntoTurnItemId?: string
-  /** The sender chose no settings, so a steer takes the running turn's instead of the chat's saved ones. */
-  steerWithRunningTurnOptions?: true
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -61,11 +58,14 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
-  expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
-} & Pick<StructuredAgentSessionCaller, 'readsAgent'>
+} & Pick<StructuredAgentSessionCaller, 'readsAgent'> &
+  Pick<
+    JournalSendAdmission,
+    'steerIntoTurnItemId' | 'steerWithRunningTurnOptions' | 'expectedContinuationLaunch'
+  >
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
@@ -200,7 +200,7 @@ export async function admitStructuredAgentSessionSend(
   })
   const host = { store: context.deps.store, sessions: context.sessions }
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
-  const { deliveryMode, joinedOptions } =
+  const deliveryMode =
     requested === 'steer' && record?.provider === 'codex'
       ? await codexSteerDelivery(
           record,
@@ -214,7 +214,7 @@ export async function admitStructuredAgentSessionSend(
           context.deps.adapter,
           params.steerWithRunningTurnOptions
         )
-      : { deliveryMode: requested }
+      : requested
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
@@ -233,14 +233,14 @@ export async function admitStructuredAgentSessionSend(
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),
           ...(source ? { source } : {}),
-          options: joinedOptions ? { ...captured.options, ...joinedOptions } : captured.options,
-          // A staged same-agent pick would bring back the settings this steer sets aside.
-          ...(targetSelection && !joinedOptions ? { targetSelection } : {})
+          options: captured.options,
+          ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
         fromAgent,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined

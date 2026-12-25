@@ -102,6 +102,22 @@ export function codexMessageInputOptions(
   return next
 }
 
+/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode
+ *  differs: it decides what the agent may do, so it is never set aside. */
+export function codexRunningTurnOptions(
+  input: StructuredMessageSteeringInputs,
+  options: AgentSessionExecutionOptions | undefined
+): AgentSessionExecutionOptions | null {
+  if (input.kind !== 'codex') {
+    return null
+  }
+  const { activeInput, defaults } = input.compiler
+  return ((options ?? defaults).interactionMode ?? 'default') ===
+    (activeInput.interactionMode ?? 'default')
+    ? { ...options, ...activeInput }
+    : null
+}
+
 export function structuredMessageSteeringOptionsDiffer(
   input: StructuredMessageSteeringInputs,
   options: AgentSessionExecutionOptions | undefined

@@ -2,6 +2,7 @@ import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   codexMessageInputOptions,
+  codexRunningTurnOptions,
   structuredMessageSteeringOptionsDiffer
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -70,8 +71,8 @@ export async function codexSteerNeedsNewTurn(
   return ((await readWork())?.activeTurnId() ?? null) !== null
 }
 
-/** How a steer lands: queued when it chose other settings than the running turn's. One whose sender
- *  chose none joins on the running turn's own, unless the Plan mode differs. */
+/** A steer choosing other settings than the running turn's is queued; one whose sender chose none
+ *  still joins, unless Plan mode differs. */
 export async function codexSteerDelivery(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   options: AgentSessionExecutionOptions | undefined,
@@ -79,12 +80,9 @@ export async function codexSteerDelivery(
   readWork: Parameters<typeof codexSteerNeedsNewTurn>[3],
   adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>,
   withRunningTurnOptions: boolean | undefined
-): Promise<{
-  deliveryMode: 'queue' | 'steer'
-  joinedOptions?: AgentSessionExecutionOptions
-}> {
+): Promise<'queue' | 'steer'> {
   if (!child || !(await codexSteerNeedsNewTurn(record, options, child, readWork, adapter))) {
-    return { deliveryMode: 'steer' }
+    return 'steer'
   }
   const input = withRunningTurnOptions
     ? adapter.captureMessageSteeringInputs?.({
@@ -93,15 +91,7 @@ export async function codexSteerDelivery(
         acquisitionGeneration: child.generation
       })
     : undefined
-  if (input?.kind !== 'codex') {
-    return { deliveryMode: 'queue' }
-  }
-  const { activeInput, defaults } = input.compiler
-  // A Plan pick decides what the agent may do, so it is never set aside.
-  return ((options ?? defaults).interactionMode ?? 'default') ===
-    (activeInput.interactionMode ?? 'default')
-    ? { deliveryMode: 'steer', joinedOptions: activeInput }
-    : { deliveryMode: 'queue' }
+  return input && codexRunningTurnOptions(input, options) ? 'steer' : 'queue'
 }
 
 /** Whether a card's Codex choices differ from any send still opening a turn, which it would join
