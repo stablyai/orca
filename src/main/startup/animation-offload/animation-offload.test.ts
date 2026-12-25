@@ -125,6 +125,29 @@ describe('animation offload', () => {
     expect((await launch()).animationOffloadChromiumFeatures()).toEqual([])
   })
 
+  it('turns off for profiles that are not open with the kill switch', async () => {
+    const orca = await launch()
+    await orca.syncAnimationOffloadMarker('home', ON)
+    await orca.syncAnimationOffloadMarker('work', ON)
+    killSwitched = true
+    await orca.syncAnimationOffloadMarker('work', ON)
+    switchToProfile('home')
+    expect((await launch()).animationOffloadChromiumFeatures()).toEqual([])
+  })
+
+  it('saves a pause at the next crash if the first try failed', async () => {
+    let orca = await launch()
+    await orca.syncAnimationOffloadMarker('work', ON)
+    orca = await launch()
+    orca.animationOffloadChromiumFeatures()
+    const { userData } = electron
+    electron.userData = join(userData, 'orca-profile-index.json', 'not-a-folder')
+    expect(await orca.pauseAnimationOffloadForGpuCrashBurst()).toBe(false)
+    electron.userData = userData
+    expect(await orca.pauseAnimationOffloadForGpuCrashBurst()).toBe(true)
+    expect((await launch()).animationOffloadChromiumFeatures()).toEqual([])
+  })
+
   it('stays off when the saved choice is unreadable', async () => {
     writeFileSync(
       join(electron.userData, 'animation-offload.json'),

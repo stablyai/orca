@@ -30,17 +30,18 @@ let gpuCrashes = 0
 /** Read once per launch, as this process is the only writer. */
 let marker: AnimationOffloadMarker | undefined
 let markerWrites = Promise.resolve(true)
+let markerSaved = true
 
 /** Resolves to whether the next launch will see it. */
 function updateMarker(next: AnimationOffloadMarker): Promise<boolean> {
-  if (JSON.stringify(marker) !== JSON.stringify(next)) {
+  if (!markerSaved || JSON.stringify(marker) !== JSON.stringify(next)) {
     marker = next
-    // Best effort: after a failed write, the next launch keeps the previous choice.
+    // Best effort: until a write succeeds, the next launch keeps the previous choice.
     markerWrites = markerWrites
       .then(() => writeAnimationOffloadMarker(app.getPath('userData'), next))
       .then(
-        () => true,
-        () => false
+        () => (markerSaved = true),
+        () => (markerSaved = false)
       )
   }
   return markerWrites
@@ -106,8 +107,10 @@ export async function syncAnimationOffloadMarker(
     gpuCrashes = 0
   }
   const { enabledProfiles, pausedVersion } = marker
-  const others = enabledProfiles.filter((id) => id !== profileId)
-  const enabled = settings.experimentalAnimationOffload === true && !isKillSwitched()
+  const killSwitched = isKillSwitched()
+  // A launch can't check the switch, so it empties the list; each profile puts itself back once it's lifted.
+  const others = killSwitched ? [] : enabledProfiles.filter((id) => id !== profileId)
+  const enabled = settings.experimentalAnimationOffload === true && !killSwitched
   await updateMarker({
     enabledProfiles: enabled ? [...others, profileId] : others,
     ...(pausedVersion !== undefined && !options.clearPause ? { pausedVersion } : {})

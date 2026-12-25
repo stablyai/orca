@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { cpuPercentagesBetween, snapshotCpu } from './app-cpu-usage'
 
 const MINUTE = 60_000
-const metric = (pid: number, type: string, seconds?: number) => ({
+const metric = (pid: number, type: string, seconds?: number, creationTime = 0) => ({
   pid,
   type,
+  creationTime,
   cpu: { percentCPUUsage: 0, cumulativeCPUUsage: seconds }
 })
 const NONE = new Set<number>()
@@ -44,8 +45,8 @@ describe('cpuPercentagesBetween', () => {
 
   it('counts a restarted GPU process that got the same pid from zero', () => {
     const start = snapshotCpu([metric(3, 'GPU', 500)], NONE, 0)
-    const end = snapshotCpu([metric(3, 'GPU', 6)], NONE, 10 * MINUTE)
-    expect(cpuPercentagesBetween(start, end)?.gpu).toBe(1)
+    const end = snapshotCpu([metric(3, 'GPU', 600, MINUTE)], NONE, 10 * MINUTE)
+    expect(cpuPercentagesBetween(start, end)?.gpu).toBe(100)
   })
 
   it('has no answer without CPU times or time', () => {

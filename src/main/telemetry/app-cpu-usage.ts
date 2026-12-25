@@ -1,9 +1,11 @@
 import type { AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
 
+/** `createdAt` tells processes apart that got the same pid. */
+type ProcessCpu = { role: CpuRole; seconds: number; createdAt?: number }
 export type CpuSnapshot = {
   /** Monotonic, in milliseconds. */
   at: number
-  secondsByPid: ReadonlyMap<number, { role: CpuRole; seconds: number }>
+  secondsByPid: ReadonlyMap<number, ProcessCpu>
 }
 export type CpuRole = 'main' | 'renderer' | 'gpu'
 export type CpuPercentages = { windowMinutes: number } & Record<CpuRole, number>
@@ -26,12 +28,12 @@ export function snapshotCpu(
   browserPagePids: ReadonlySet<number>,
   at: number
 ): CpuSnapshot {
-  const secondsByPid = new Map<number, { role: CpuRole; seconds: number }>()
+  const secondsByPid = new Map<number, ProcessCpu>()
   for (const metric of metrics) {
     const role = ROLES[metric.type?.toLowerCase() ?? '']
     const seconds = cumulativeCpuSeconds(metric)
     if (role && seconds !== null && !browserPagePids.has(metric.pid)) {
-      secondsByPid.set(metric.pid, { role, seconds })
+      secondsByPid.set(metric.pid, { role, seconds, createdAt: metric.creationTime })
     }
   }
   return { at, secondsByPid }
@@ -47,12 +49,8 @@ export function cpuPercentagesBetween(start: CpuSnapshot, end: CpuSnapshot): Cpu
   const seconds = { main: 0, renderer: 0, gpu: 0 }
   for (const [pid, current] of end.secondsByPid) {
     const before = start.secondsByPid.get(pid)
-    // A lower count means that the pid was reused.
-    const used =
-      before && before.seconds <= current.seconds
-        ? current.seconds - before.seconds
-        : current.seconds
-    seconds[current.role] += used
+    const sameProcess = before !== undefined && before.createdAt === current.createdAt
+    seconds[current.role] += sameProcess ? current.seconds - before.seconds : current.seconds
   }
   const percent = (value: number): number => Math.round((value / elapsedSeconds) * 1000) / 10
   return {

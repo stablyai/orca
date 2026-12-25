@@ -28,6 +28,7 @@ export type AppEnvironment = {
 export type AppProcessMetric = {
   pid: number
   type?: string
+  creationTime?: number
   cpu?: { percentCPUUsage?: number; cumulativeCPUUsage?: number }
   memory?: { workingSetSize?: number; privateBytes?: number }
   [key: string]: unknown

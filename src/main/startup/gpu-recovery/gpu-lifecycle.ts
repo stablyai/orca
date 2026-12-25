@@ -264,6 +264,17 @@ export async function handleGpuChildCrash(
   }
   // Try without the experiment first; another burst then falls back to software rendering.
   const offloadPaused = await pauseAnimationOffloadForGpuCrashBurst()
+  const clearMarker = (): void => clearGpuFallbackMarker(userDataPath)
+  if (offloadPaused) {
+    // The ACL wait may have written one, which would turn off hardware acceleration right away.
+    clearMarker()
+  }
+  const persistMarker = (
+    { engagedAt, crashesInWindow }: { engagedAt: number; crashesInWindow: number },
+    userConfirmed: boolean
+  ): boolean =>
+    offloadPaused ||
+    persistGpuFallbackMarker(userDataPath, { engagedAt, crashesInWindow, userConfirmed })
   // Recheck after verdict wait so a quit begun meanwhile cannot trigger a modal/relaunch.
   if (state.isQuitting) {
     return
@@ -279,24 +290,9 @@ export async function handleGpuChildCrash(
           crashesInWindow: engagement.crashesInWindow,
           animationOffloadPaused: offloadPaused
         }),
-      persistMarker: (engagement) =>
-        offloadPaused ||
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
-          crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: false
-        }),
-      confirmMarker: (engagement) => {
-        if (offloadPaused) {
-          return
-        }
-        persistGpuFallbackMarker(userDataPath, {
-          engagedAt: engagement.engagedAt,
-          crashesInWindow: engagement.crashesInWindow,
-          userConfirmed: true
-        })
-      },
-      clearMarker: () => clearGpuFallbackMarker(userDataPath),
+      persistMarker: (engagement) => persistMarker(engagement, false),
+      confirmMarker: (engagement) => void persistMarker(engagement, true),
+      clearMarker,
       promptForRestart: () => {
         const targetWindow = mainWindow()
         return promptForGpuFallbackRestart(

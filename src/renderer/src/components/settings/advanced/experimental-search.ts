@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
+import { isAnimationOffloadSupported } from '@/app-shell/appearance/animation-offload-document'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
@@ -206,7 +207,6 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
         (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
-        (key !== 'animationOffload' || animationOffloadSettingAvailable()) &&
         (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
     )
 )
@@ -215,6 +215,10 @@ export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
   return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+    (isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key]) ||
+    // Not in the cached list above, as it's only known once the main process has answered.
+    (key === 'animationOffload' && !isAnimationOffloadSupported())
+      ? []
+      : [entry]
   )
 }
