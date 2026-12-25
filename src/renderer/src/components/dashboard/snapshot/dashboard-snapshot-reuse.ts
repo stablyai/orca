@@ -9,12 +9,13 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import type { DashboardCardContext } from './dashboard-card-context'
 import { getTranslationScope } from '@/i18n/i18n'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
-import type { ActiveDashboardWorkspace } from './dashboard-snapshot-workspaces'
+import type { ShownTabTitles } from './dashboard-card-labels'
+import type { ActiveDashboardWorkspace } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 
 export type DashboardWorkspaceBuild = {
   start: number
@@ -39,6 +40,7 @@ export type DashboardSnapshotReuse = {
   workspaces: Map<ActiveDashboardWorkspace, DashboardWorkspaceBuild>
   workspacesById: Map<string, ActiveDashboardWorkspace[]>
   owners: Map<string, Set<string>>
+  shownTabTitles: ShownTabTitles
   filterOptions: DashboardSnapshot['filterOptions']
   snapshot?: DashboardSnapshot
 }
@@ -51,11 +53,40 @@ export function createDashboardSnapshotReuse(): DashboardSnapshotReuse {
     workspaces: new Map(),
     workspacesById: new Map(),
     owners: new Map(),
+    shownTabTitles: new Map(),
     filterOptions: undefined
   }
 }
 
-/** Every non-status input invalidates host, review, title and workspace context together. */
+/** Whether a card shows a live tab title that has since changed; `tabIds` narrows the check. */
+export function shownTabTitlesChanged(
+  { shownTabTitles }: DashboardSnapshotReuse,
+  tabIds: Iterable<string> = shownTabTitles.keys()
+): boolean {
+  const liveTitles = getAppLiveTabTitleStore()?.terminalTitles
+  for (const tabId of tabIds) {
+    if (shownTabTitles.has(tabId) && shownTabTitles.get(tabId) !== liveTitles?.get(tabId)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** The agents that changed since the last build, or null when it cannot be reused. */
+export function reusableChangedKeys(
+  reuse: DashboardSnapshotReuse,
+  inputs: readonly unknown[],
+  projection: AgentStatusProjection
+): ReadonlySet<string> | null {
+  const statusOnly =
+    reuse.projection === projection &&
+    inputs.length === reuse.inputs.length &&
+    inputs.every((value, index) => value === reuse.inputs[index]) &&
+    !shownTabTitlesChanged(reuse)
+  return statusOnly ? projection.changesSince(reuse.cursor) : null
+}
+
+/** Every non-status input invalidates host, review and workspace context together; live tab titles are checked by `shownTabTitlesChanged`. */
 export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unknown[] {
   return [
     getTranslationScope(),
@@ -70,7 +101,6 @@ export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unk
     state.terminalLayoutsByTabId,
     state.ptyIdsByTabId,
     state.runtimePaneTitlesByTabId,
-    getAppLiveTabTitleStore()?.getVersion() ?? 0,
     state.acknowledgedAgentsByPaneKey,
     state.settings,
     state.hostedReviewCache,

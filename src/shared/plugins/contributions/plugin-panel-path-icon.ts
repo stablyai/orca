@@ -55,8 +55,6 @@ export const pluginPanelPathIconSchema = z
   })
   .meta({ 'x-orca-since': PLUGIN_PANEL_PATH_ICON_SINCE })
 
-export type PluginPanelPathIcon = z.infer<typeof pluginPanelPathIconSchema>
-
 /** A path icon with its defaults applied, as main sends it to clients. */
 export type ResolvedPluginPanelPathIcon = {
   path: string

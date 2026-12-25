@@ -119,14 +119,16 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        input: { prompt: string; images?: readonly string[]; asker?: ConnectorAsker }
+        input: { prompt: string; images?: readonly string[]; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker>
       ) => {
+        const asker = await prepare?.()
         linked.add(key.externalId)
         deliveries.push({
           externalId: key.externalId,
           text: input.prompt,
           images: input.images,
-          asker: input.asker
+          asker
         })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       },
@@ -134,13 +136,15 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        msg: { text: string; images?: readonly string[]; asker?: ConnectorAsker }
+        msg: { text: string; images?: readonly string[]; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker>
       ) => {
+        const asker = await prepare?.()
         deliveries.push({
           externalId: key.externalId,
           text: msg.text,
           images: msg.images,
-          asker: msg.asker
+          asker
         })
         return { outcome: 'accepted' as const }
       }

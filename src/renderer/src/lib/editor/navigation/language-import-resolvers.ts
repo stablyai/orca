@@ -45,9 +45,11 @@ export function clearComposerPsr4Cache(): void {
 }
 
 const RUST_USE_PATTERN =
-  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+((?:crate|super|self)(?:::[A-Za-z_]\w*)*)(?:::\{([^;]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
+  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)(?:::\{([^;]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
 const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*::)*)\{([\s\S]*)\}$/
 const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
+
+const RUST_PATH_KEYWORDS: ReadonlySet<string> = new Set(['crate', 'super', 'self'])
 
 type RustUseLeaf = { prefix: readonly string[]; item: string }
 
@@ -86,8 +88,17 @@ export function findRustLocalSymbolImport(
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
+  const declaredModules = new Set(
+    Array.from(importText.matchAll(RUST_MOD_PATTERN), (match) => match[1])
+  )
   for (const match of importText.matchAll(RUST_USE_PATTERN)) {
-    const basePath = match[1]
+    const root = match[1].split('::', 1)[0]
+    const isBareModulePath = declaredModules.has(root)
+    // Without a `mod` declaration, a bare first segment names an external crate.
+    if (!isBareModulePath && !RUST_PATH_KEYWORDS.has(root)) {
+      continue
+    }
+    const basePath = isBareModulePath ? `self::${match[1]}` : match[1]
     const braceList = match[2]
     const alias = match[3]
     if (braceList !== undefined) {
@@ -133,21 +144,23 @@ export function findRustLocalSymbolImport(
     const segments = basePath.split('::')
     const tail = segments.at(-1)
     if ((alias ?? tail) === symbolName && tail) {
-      const candidates = buildRustModuleCandidates(currentRelativePath, segments)
+      // `use module as m;` binds the module itself; `use module::Item` binds an item inside it.
+      const isModuleTarget = isBareModulePath && match[1] === root
+      const candidates = buildRustModuleCandidates(currentRelativePath, segments, {
+        childModuleOnly: isModuleTarget
+      })
       if (candidates.length > 0) {
-        return { candidates, importedName: tail }
+        return { candidates, importedName: tail, isModuleTarget }
       }
     }
   }
 
-  for (const match of importText.matchAll(RUST_MOD_PATTERN)) {
-    if (match[1] === symbolName) {
-      const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
-        childModuleOnly: true
-      })
-      if (candidates.length > 0) {
-        return { candidates, importedName: symbolName, isModuleTarget: true }
-      }
+  if (declaredModules.has(symbolName)) {
+    const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
+      childModuleOnly: true
+    })
+    if (candidates.length > 0) {
+      return { candidates, importedName: symbolName, isModuleTarget: true }
     }
   }
   return selfModuleMatch

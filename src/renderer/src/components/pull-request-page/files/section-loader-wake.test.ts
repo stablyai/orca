@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Expanding a loaded or loading section starts no load, so it must leave no wake for a later passive one (E9).
+// Expanding a loaded or loading section starts no load, so it must leave no wake for a later passive one.
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'

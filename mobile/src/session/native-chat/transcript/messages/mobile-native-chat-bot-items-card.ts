@@ -106,11 +106,13 @@ export function botItemsCardRows(note: BotItemNoteView, t: Translate): BotItemsC
   return rows
 }
 
+export type BotItemsCardChat = Omit<BotItemNoteLineChat, 'after'>
+
 /** Who made the changes, when it isn't this chat's bot: another chat (openable), another agent, you. */
 function botItemsCardActor(
   note: BotItemNoteView,
   t: Translate
-): { label: string; chat?: Omit<BotItemNoteLineChat, 'after'> } | null {
+): { label: string; chat?: BotItemsCardChat } | null {
   const { by } = note
   if (note.run || by === 'owner') {
     return { label: t('bots.items.chat.card.byYou', 'by you') }
@@ -150,20 +152,26 @@ function botItemsCardAct(row: BotItemsCardRow, status: string, t: Translate): st
   return status
 }
 
+/** Another chat of this bot that made the note's changes, when it can be opened. */
+export function botItemsCardChat(note: BotItemNoteView, t: Translate): BotItemsCardChat | null {
+  return botItemsCardActor(note, t)?.chat ?? null
+}
+
 /** A row's state line: where the item ended ("New · " when the note made it), then whose it is and
  *  which chat changed it; `chat` when that chat can be opened. */
 export function botItemsCardState(
   row: BotItemsCardRow,
   note: BotItemNoteView,
-  t: Translate
-): { text: string; chat?: Omit<BotItemNoteLineChat, 'after'> } {
+  t: Translate,
+  options?: { omitChat?: boolean }
+): { text: string; chat?: BotItemsCardChat } {
   const status = botItemStatusName(row.item.status, t)
   let text = botItemsCardAct(row, status, t)
   const ownerName = resolveBotItemOwnerName(note.owner)
   const actor = botItemsCardActor(note, t)
   const context = [
     ownerName ? t('bots.items.chat.card.forOwner', 'for {{name}}', { name: ownerName }) : null,
-    actor?.label,
+    options?.omitChat && actor?.chat ? null : actor?.label,
     row.detail
   ]
   for (const part of context) {
@@ -177,21 +185,30 @@ export function botItemsCardState(
   return actor?.chat ? { text, chat: actor.chat } : { text }
 }
 
-/** What a question is about: its item, then whose it is and which chat asked. */
+/** A question card's heading, its item context (title when distinct from the question, and owning bot),
+ *  and the originating chat when another of the bot's chats asked. */
 export function botItemsCardFrom(
   row: BotItemsCardRow,
   note: BotItemNoteView,
   t: Translate
-): { text: string; chat?: Omit<BotItemNoteLineChat, 'after'> } {
+): {
+  question: string
+  itemTitle: string | null
+  itemContext: string | null
+  chat?: Omit<BotItemNoteLineChat, 'after'>
+} {
+  const title = row.item.title.trim()
+  const question = row.askPreview?.question.trim() || title
+  // With no question to show (or one matching the title), the item's title already is the card's heading.
+  const itemTitle = title && title !== question ? title : null
   const ownerName = resolveBotItemOwnerName(note.owner)
   const actor = botItemsCardActor(note, t)
-  const text = [
-    // With no question to show, the item's title stands in for it.
-    row.askPreview?.question ? row.item.title : null,
-    ownerName ? t('bots.items.chat.card.forOwner', 'for {{name}}', { name: ownerName }) : null,
-    actor?.chat?.name ?? actor?.label
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return actor?.chat ? { text, chat: actor.chat } : { text }
+  const itemParts = [
+    itemTitle,
+    ownerName ? t('bots.items.chat.card.forOwner', 'for {{name}}', { name: ownerName }) : null
+  ].filter(Boolean)
+  const itemContext = itemParts.length > 0 ? itemParts.join(' · ') : null
+  return actor?.chat
+    ? { question, itemTitle, itemContext, chat: actor.chat }
+    : { question, itemTitle, itemContext }
 }

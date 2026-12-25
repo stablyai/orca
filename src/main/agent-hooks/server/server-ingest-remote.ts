@@ -5,12 +5,7 @@ import {
   MAX_PANE_KEY_LEN,
   warnOnHookEnvOrVersionMismatch
 } from '../../../shared/agent-hook-listener/listener-limits'
-import {
-  canAcceptClaudeCompactCompletion,
-  isClaudeCompactCompletionConsumed,
-  markClaudeCompactCompletionConsumed,
-  resolveLegacyCompactTrigger
-} from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-compact-completion'
+import * as claudeCompact from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-compact-completion'
 import { launchTokenHash } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { IncomingAgentHookEvent } from './server-types'
@@ -22,6 +17,7 @@ import {
 import { isValidPiProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
+  observeLiveWslHook,
   resolveRemoteEvidenceObservedAt,
   resolveStatedPayload,
   type RemoteAgentStatusEnvelope
@@ -110,7 +106,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       providerSession,
       agentPresence
     } = envelopeFields
-    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    const worktreeId = this.rowFiling.workspaceFor(paneKey, reportedWorktreeId, trimmedConnectionId)
     if (worktreeId === null) {
       return
     }
@@ -214,18 +210,21 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         return
       }
       // Older relays omit the trigger; their state supplies it without bypassing ownership.
-      const effectiveTrigger = resolveLegacyCompactTrigger(compactTrigger, normalizedPayload.state)
+      const effectiveTrigger = claudeCompact.resolveLegacyCompactTrigger(
+        compactTrigger,
+        normalizedPayload.state
+      )
       // Older relays map auto-compaction to working; it resumes the existing turn and must not mint new work.
       if (effectiveTrigger !== 'manual' || normalizedPayload.agentType !== source) {
         return
       }
       if (
-        isClaudeCompactCompletionConsumed(
+        claudeCompact.isClaudeCompactCompletionConsumed(
           this.state.claudeConsumedCompactPromptIdByPaneKey,
           paneKey,
           providerPromptId
         ) ||
-        !canAcceptClaudeCompactCompletion(previousStatus, {
+        !claudeCompact.canAcceptClaudeCompactCompletion(previousStatus, {
           source,
           connectionId: trimmedConnectionId,
           providerPromptId,
@@ -234,7 +233,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       ) {
         return
       }
-      markClaudeCompactCompletionConsumed(
+      claudeCompact.markClaudeCompactCompletionConsumed(
         this.state.claudeConsumedCompactPromptIdByPaneKey,
         paneKey,
         providerPromptId
@@ -296,7 +295,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     }
     this.recordCurrentAuthorityObservation(event)
     const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
-    this.applyNormalizedStatus(
+    const applied = this.applyNormalizedStatus(
       event,
       () => {
         if (applyClaudeBackgroundWork) {
@@ -311,5 +310,6 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       'hook',
       evidenceObservedAt
     )
+    observeLiveWslHook(applied, previousStatus, event.isReplay, trimmedConnectionId)
   }
 }
