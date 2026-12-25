@@ -84,8 +84,9 @@ export function useArtifactPaginationAnnouncement(
   const announcementVersion = useRef(0)
   function speak(text: string) {
     const version = ++announcementVersion.current
-    void announce(text).then((spoken) => {
-      if (!spoken && announcementVersion.current === version) {
+    const spoken = text ? announce(text) : Promise.resolve(false)
+    void spoken.then((didSpeak) => {
+      if (!didSpeak && announcementVersion.current === version) {
         setMessage(text)
       }
     })
@@ -93,11 +94,8 @@ export function useArtifactPaginationAnnouncement(
   const finish = useEffectEvent(() => {
     const started = startedOn.current
     startedOn.current = undefined
-    if (started && started === firstPage && result) {
-      speak(result)
-    } else if (started) {
-      announcementVersion.current++
-      setMessage('')
+    if (started) {
+      speak(started === firstPage ? (result ?? '') : '')
     }
   })
   useEffect(() => {
