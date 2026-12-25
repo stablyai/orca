@@ -232,6 +232,22 @@ it('sets the edit apart once a window that never showed it ends its own edit of 
   expect(readRows()).toEqual([])
 })
 
+it('leaves the edit on its file when the tab with a newer text goes to another window', async () => {
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsSet: { [TAB_KEY]: file('typed on the server') }
+  })
+  partitions.applyDesktopOverlayPatch(
+    ENV,
+    'main',
+    { draftsRemove: [TAB_KEY] },
+    { draft: (tabKey) => tabKey === TAB_KEY }
+  )
+  expect(readRows().map((row) => row.filePath)).toEqual([FILE])
+  expect(readTexts()).toEqual(['typed on the server', 'typed over SSH'])
+})
+
 it.each([
   ['a read that draws only moved-in workspaces', { deferHydrationConfirm: true }, true],
   ['a read of named workspaces', { workspaceKeys: [WORKTREE] }, true],

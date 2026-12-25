@@ -10,6 +10,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   applyOverlayPatchToEntry,
+  isDraftHandedOver,
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
   removeWorkspacesFromOverlayEntry,
@@ -161,7 +162,8 @@ export class RemoteServerDesktopOverlayStore {
     }
     const hasNotReadMoved = this.isWindowWithoutMovedDrafts(environmentId, windowKey)
     if (hasNotReadMoved) {
-      setMovedDraftsApart(entry, windowKey, patch.draftsRemove)
+      const ended = patch.draftsRemove?.filter((key) => !isDraftHandedOver(patch, key, heldOutside))
+      setMovedDraftsApart(entry, windowKey, ended)
     }
     const changed = applyOverlayPatchToEntry(
       entry,

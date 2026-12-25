@@ -86,24 +86,6 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
-  const noteDraftChanges = (state: AppState): void => {
-    if (
-      lastSeenOpenFiles &&
-      lastSeenDrafts &&
-      (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
-    ) {
-      trackDraftChanges(
-        lastSeenOpenFiles,
-        lastSeenDrafts,
-        state,
-        environmentId,
-        endedDrafts,
-        startedDrafts
-      )
-    }
-  }
-
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
@@ -165,6 +147,27 @@ export function createPureClientDesktopOverlaySync(
       return
     }
     sendPatch(environmentId, patch)
+  }
+
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
+  const noteDraftChanges = (state: AppState): void => {
+    if (
+      lastSeenOpenFiles &&
+      lastSeenDrafts &&
+      (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
+    ) {
+      if (pendingState && endsUnsentEdit(pendingState, state)) {
+        flushState(pendingState)
+      }
+      trackDraftChanges(
+        lastSeenOpenFiles,
+        lastSeenDrafts,
+        state,
+        environmentId,
+        endedDrafts,
+        startedDrafts
+      )
+    }
   }
 
   const flush = (state: AppState): void => {
@@ -238,9 +241,6 @@ export function createPureClientDesktopOverlaySync(
       if (force || debounceMs <= 0 || endedDrafts.size > 0) {
         flushState(state)
         return
-      }
-      if (pendingState && endsUnsentEdit(pendingState, state)) {
-        flushState(pendingState)
       }
       pendingState = state
       clearTimer()

@@ -98,6 +98,13 @@ export type OverlayHeldOutsideWindow = {
   readonly draft?: (draftTabKey: string) => boolean
 }
 
+/** The tab went on in another window, so its text was neither saved nor discarded. */
+export const isDraftHandedOver = (
+  patch: PureClientDesktopOverlayPatch,
+  tabKey: string,
+  heldOutside?: OverlayHeldOutsideWindow
+): boolean => !patch.draftsEnded?.includes(tabKey) && heldOutside?.draft?.(tabKey) === true
+
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
@@ -176,7 +183,7 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const tabKey of patch.draftsRemove ?? []) {
-    if (!patch.draftsEnded?.includes(tabKey) && heldOutside?.draft?.(tabKey)) {
+    if (isDraftHandedOver(patch, tabKey, heldOutside)) {
       handOffToMigrated('drafts', tabKey)
       continue
     }
