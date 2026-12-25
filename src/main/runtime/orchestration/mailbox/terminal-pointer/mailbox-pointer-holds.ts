@@ -1,5 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageType } from '../../db/orchestration-records'
+import { isAgentInterruptKeyPress } from '../../../../../shared/terminal/input/agent-interrupt-key'
+import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import { foldsWhileWorking } from '../structured-mail/structured-mail-coalesce'
 
 /** One mailbox's submitted pointer, whose mail its agent has not read yet. */
@@ -21,6 +23,7 @@ type PointerHoldDependencies = {
   /** When the agent's running turn began; null while it rests or nothing reports its turns. */
   getRunningTurnStart: (ptyId: string) => number | null
   resolveSubmitTarget: (ptyId: string) => { processIncarnation: string } | null
+  onTerminalInput: TerminalRunFactsRegister['onInput']
 }
 
 /** While an agent works with a pointer's mail unread, that pointer's `check` reads later mail too, so
@@ -31,7 +34,13 @@ export class OrchestrationMailboxPointerHolds {
   constructor(
     private readonly deps: PointerHoldDependencies,
     private readonly redrive: (mailboxHandle: string, force: boolean) => void
-  ) {}
+  ) {
+    deps.onTerminalInput((ptyId, _now, data) => {
+      if (this.hasAny() && isAgentInterruptKeyPress(data)) {
+        this.turnInterrupted(ptyId)
+      }
+    })
+  }
 
   hasAny(): boolean {
     return this.byPtyId.size > 0
@@ -124,6 +133,15 @@ export class OrchestrationMailboxPointerHolds {
   /** The agent exited, or Orca pressed its Stop: nothing will run the queued check. */
   forgetPty(ptyId: string): void {
     this.byPtyId.delete(ptyId)
+  }
+
+  /** An interrupted turn drops the check its pointer queued, and its hook may never report the end. */
+  private turnInterrupted(ptyId: string): void {
+    const holds = this.byPtyId.get(ptyId)
+    this.byPtyId.delete(ptyId)
+    for (const [mailboxHandle, hold] of holds ?? []) {
+      this.redriveHeldMail(mailboxHandle, hold)
+    }
   }
 
   private redriveHeldMail(mailboxHandle: string, hold: PointerHold): void {

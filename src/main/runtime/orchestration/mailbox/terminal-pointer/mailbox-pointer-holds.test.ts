@@ -111,7 +111,22 @@ async function setUp() {
     runtime.onPtyData(PTY_ID, 'thinking', 1)
     await vi.advanceTimersByTimeAsync(3_100)
   }
-  return { db, mailbox, title, titleGoesStale, hookTurn, send, check, restartAgent, pointers }
+  const press = async (key: string) => {
+    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', key)
+    await vi.advanceTimersByTimeAsync(5_000)
+  }
+  return {
+    db,
+    mailbox,
+    title,
+    titleGoesStale,
+    hookTurn,
+    send,
+    check,
+    restartAgent,
+    press,
+    pointers
+  }
 }
 
 it('types one pointer per turn and one for the rest when the turn ends', async () => {
@@ -251,6 +266,24 @@ it('takes a real idle title for a rest whatever title came before it', async () 
     expect(pointers()).toEqual(['1', '1', '1'])
     await title(IDLE)
     expect(pointers()).toEqual(['1', '1', '1', '2'])
+  } finally {
+    db.close()
+  }
+})
+
+it('releases held mail at an interrupt key when nothing reports the cancelled turn', async () => {
+  const { db, mailbox, title, hookTurn, send, press, pointers } = await setUp()
+  try {
+    await title(IDLE)
+    await hookTurn('working', 1_000)
+    await send()
+    await send()
+    await press('\x1b[A')
+    expect(pointers()).toEqual(['1'])
+
+    await press('\x1b')
+    expect(pointers()).toEqual(['1', '1'])
+    expect(db.getUndeliveredUnreadMessages(mailbox)).toEqual([])
   } finally {
     db.close()
   }

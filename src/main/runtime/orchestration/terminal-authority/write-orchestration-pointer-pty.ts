@@ -41,6 +41,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getRunningTurnStart: (ptyId) => this.getRunningAgentTurnStart(ptyId),
+      onTerminalInput: (listener) => this.terminalRunFacts.onInput(listener),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
