@@ -1,5 +1,4 @@
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
-import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import { readClaudeBatchSettledRequests } from '../../../claude-settled-permission-requests'
 import {
   claudeHasOpenElicitation,
@@ -14,6 +13,10 @@ import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
 import { setClaudeMainAgentTurnState } from './claude-roster-state'
 import { buildClaudeStatusPayload } from './claude-status-build'
 import { isClaudePluginToolUseId, isClaudeToolResult } from './claude-tool-events'
+import {
+  isLeadAwaitingQuestionAnswer,
+  isParallelClaudeToolCompletion
+} from './claude-turn-boundary'
 
 /** A batch end proves its listed requests ended, not that the owner's current prompt did or that work began. */
 export function settleClaudeToolBatch(
@@ -74,14 +77,15 @@ export function isResultOfAnotherClaudeCall(
   { waitingToolUseId }: ClaudeLeadTurnState
 ): boolean {
   const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  if (!isClaudeToolResult(eventName) || toolUseId === undefined || toolUseId === waitingToolUseId) {
-    return false
+  if (waitingToolUseId !== undefined) {
+    return isParallelClaudeToolCompletion(eventName, toolUseId, waitingToolUseId)
   }
   // Only an MCP call can own a dialog, so another tool's result never answers it.
   return (
-    waitingToolUseId !== undefined ||
-    (claudeHasOpenElicitation(state, paneKey) &&
-      readString(hookPayload, 'tool_name')?.startsWith('mcp__') !== true)
+    toolUseId !== undefined &&
+    isClaudeToolResult(eventName) &&
+    claudeHasOpenElicitation(state, paneKey) &&
+    readString(hookPayload, 'tool_name')?.startsWith('mcp__') !== true
   )
 }
 
@@ -101,8 +105,7 @@ export function restateWaitOnAnotherClaudeCall(
     return null
   }
   const waitsOnPermission =
-    lead.waitingToolUseId !== undefined &&
-    !isAskUserQuestionTool(state.lastToolByPaneKey.get(paneKey)?.toolName)
+    lead.waitingToolUseId !== undefined && !isLeadAwaitingQuestionAnswer(state, paneKey, lead)
   if (waitsOnPermission) {
     // Receivers hold a permission row only against a working one.
     return {
