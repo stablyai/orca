@@ -85,7 +85,7 @@ export function restartContinuationEnvelope(
 }
 
 /** The envelope a continuation sends: claiming, for its marker's cut, the connector requests that
- *  cut owes (Phase 1). */
+ *  cut owes. */
 export async function continuationEnvelopeOf(
   sessionId: string,
   fence: number,

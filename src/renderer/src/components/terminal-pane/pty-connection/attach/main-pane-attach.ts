@@ -108,6 +108,7 @@ export function restartMainStartedPane(
     null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
+  session.userRestart = false
   const today = asToday
     ? () => {
         if (session.disposed) {

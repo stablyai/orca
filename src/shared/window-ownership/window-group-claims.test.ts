@@ -120,7 +120,7 @@ class World {
     this.windows = result.windows
     this.closed.push(...result.windowsToClose)
   }
-  /** §6.1: pop tabs out into a new tab window. */
+  /** Pop tabs out into a new tab window. */
   popOut(windowKey: string, tabIds: readonly string[]): string {
     const popped = popOutTabs(this.model, WS, tabIds, this.context)
     if (!popped.ok) {
@@ -132,7 +132,7 @@ class World {
     )
     return popped.groupId
   }
-  /** §6.2: a tab window closes; its tabs go back to the workspace's owner at that moment. */
+  /** A tab window closes; its tabs go back to the workspace's owner at that moment. */
   closeTabWindow(windowKey: string) {
     const claims = (
       this.windows.find((entry) => entry.windowKey === windowKey)?.claims ?? []
@@ -165,7 +165,7 @@ class World {
     }
     this.mutate(released)
   }
-  /** S5 after a layout change: claims on gone or emptied groups drop. */
+  /** After a layout change, claims on gone or emptied groups drop. */
   prune() {
     this.mutate(pruneGroupClaimsForLayouts(this.windows, this.layoutGroups()))
   }
@@ -190,7 +190,7 @@ class World {
     const layout = this.projections().find((entry) => entry.windowKey === windowKey)?.layout
     return layout ? layout.groups.flatMap((group) => group.tabIds) : []
   }
-  /** J1 no tab lost, J2 no tab duplicated (by tab, group, editor file, browser tab), J6 tab windows hold
+  /** No tab lost, no tab duplicated (by tab, group, editor file, browser tab), and tab windows hold
    * live groups of one workspace (an empty one only until its first tab). */
   assertInvariants() {
     const shown = this.projections().flatMap(({ layout }) => (layout ? [layout] : []))
@@ -600,7 +600,7 @@ describe('group claims: no tab lost or duplicated across windows', () => {
     world.assertInvariants()
   })
 
-  it('S6: every tab-moving command between groups of different windows is a cross-owner move', () => {
+  it('every tab-moving command between groups of different windows is a cross-owner move', () => {
     const { world, a, b } = threeTabs()
     const popped = world.popOut('tab-1', [b])
     const origin = world.workspace.groups.find((group) => group.id !== popped)!.id

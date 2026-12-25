@@ -69,11 +69,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
+  // Read with the card in this one transaction, never captured before it: a pick lands wholly
+  // before the claim, which runs on it, or after, for the next message.
   const effectiveCardOptions = card
-    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
-        provider: selection.provider ?? selection.picks?.owner,
-        providerSwitchedAtFence: selection.providerSwitchedAtFence
-      })
+    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, selected.chat ?? undefined)
     : undefined
   if (
     !card ||
