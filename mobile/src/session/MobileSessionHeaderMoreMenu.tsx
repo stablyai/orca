@@ -51,6 +51,7 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   MobileSessionGroups,
   | 'route'
   | 'connection'
+  | 'feedback'
   | 'tabState'
   | 'terminalState'
   | 'documents'
@@ -138,9 +139,9 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       : null
   // Asked only while the menu shows; absent where the host's worker fleet is off.
   const chatMove = useMobileChatMove({
-    client: controller.client,
+    client: controller.connection.client,
     source: mobileTabChatMoveSource(menu.visible ? menu.tab : null),
-    showToast: controller.showToast
+    showToast: controller.feedback.showToast
   })
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
