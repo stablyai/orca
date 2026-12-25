@@ -42,9 +42,11 @@ export function withOpenedEntry(
   // Listed again only once it no longer waits on you, so it is no to-do now.
   const { todo: _wasToDo, running: wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
   const kind = activityInboxKind(thread)
-  // Still running after Show all chats turns off in another window: a progress row, with nothing to read yet.
-  const stillRunning =
-    wasRunning === true && kind === null && isRunningActivityState(thread.currentAgentState)
+  // A row opened as progress follows its pane as Show all chats would list it, even once the option turns off in
+  // another window; a row opened as news stays news.
+  const progress = (wasRunning === true || wasLiveOnly === true) && kind === null
+  const running = progress && isRunningActivityState(thread.currentAgentState)
+  const liveOnly = progress && !running && thread.events.length === 0
   return [
     ...entries,
     {
@@ -54,10 +56,9 @@ export function withOpenedEntry(
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,
       ask: kind === 'ask',
-      read: stillRunning || !thread.unread,
-      ...(stillRunning ? { running: true as const } : {}),
-      // Still nothing to read or clear, even after Show all chats turns off in another window.
-      ...(wasLiveOnly && thread.events.length === 0 ? { liveOnly: true as const } : {})
+      read: running || !thread.unread,
+      ...(running ? { running: true as const } : {}),
+      ...(liveOnly ? { liveOnly: true as const } : {})
     }
   ]
 }
