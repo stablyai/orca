@@ -111,9 +111,14 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'bot-share-admission-'))
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   runtime = new OrcaRuntimeService()
-  Object.assign(runtime, { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db })
+  Object.assign(runtime.parts.orchestration, {
+    getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db
+  })
   // The guard opens the chat host first; this one is already installed below.
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(new Error('installed'))
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+    new Error('installed')
+  )
   const linkedBot = (bot: typeof SHARED): Bot =>
     makeTestBot({
       ...bot,
@@ -136,7 +141,7 @@ beforeEach(() => {
           }
         : {})
     })
-  vi.spyOn(runtime, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
@@ -149,16 +154,18 @@ beforeEach(() => {
     [folderWorkspaceKey(SHARED.folderWorkspaceId), homes.shared],
     [folderWorkspaceKey(OTHER.folderWorkspaceId), homes.other]
   ])
-  vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
-    const path = homeOf.get(selector.replace(/^id:/, ''))
-    if (!path) {
-      throw new Error('selector_not_found')
+  vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
+    async (selector) => {
+      const path = homeOf.get(selector.replace(/^id:/, ''))
+      if (!path) {
+        throw new Error('selector_not_found')
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
+      return { worktree: { path }, executionHostId: 'local' } as Awaited<
+        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+      >
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
-    return { worktree: { path }, executionHostId: 'local' } as Awaited<
-      ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
-    >
-  })
+  )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
   vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
@@ -529,16 +536,18 @@ describe('the share guard', () => {
       ['33333333-3333-4333-8333-333333333333', [ids.alicesOtherBotChat]]
     ])
     // As on a cold start: the store comes with the chat host, which the first call opens.
-    vi.mocked(runtime.ensureStructuredAgentSessionHost).mockImplementation(async () => {
-      setAgentSessionAttachmentStore(
-        new AgentSessionAttachmentStore(root, {
-          hasSession: () => true,
-          claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
-        }),
-        async () => {}
-      )
-      throw new Error('installed')
-    })
+    vi.mocked(runtime.parts.chatHost.ensureStructuredAgentSessionHost).mockImplementation(
+      async () => {
+        setAgentSessionAttachmentStore(
+          new AgentSessionAttachmentStore(root, {
+            hasSession: () => true,
+            claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
+          }),
+          async () => {}
+        )
+        throw new Error('installed')
+      }
+    )
     const read = (path: string) => call('agentSessionAttachment.read', { path })
     expect(errorCode(await read(theirs))).toBeNull()
     expect(errorCode(await read(owners))).toBeNull()

@@ -9,15 +9,14 @@ export function forwardParts(service: object, parts: RuntimeParts): void {
   }
 }
 
-/** A method is bound; a field stays the part's own, so assigning it here changes the part. */
+/** A field stays the part's own, so assigning it here changes the part. */
 function forward(service: object, part: object, names: readonly string[]): void {
   for (const name of names) {
-    const method = prototypeMethod(part, name)
     Object.defineProperty(
       service,
       name,
-      method
-        ? { configurable: true, writable: true, value: method.bind(part) }
+      isMethod(part, name)
+        ? { configurable: true, writable: true, value: callThrough(part, name) }
         : {
             configurable: true,
             enumerable: true,
@@ -28,9 +27,14 @@ function forward(service: object, part: object, names: readonly string[]): void 
   }
 }
 
+/** Looked up at each call, so a method replaced on the part is replaced for every caller. */
+function callThrough(part: object, name: string): (...args: unknown[]) => unknown {
+  return (...args) => Reflect.apply(Reflect.get(part, name), part, args)
+}
+
 /** Looks at descriptors only: reading a getter here would run it while the runtime is being built. */
-function prototypeMethod(part: object, name: PropertyKey): ((...args: never[]) => unknown) | null {
+function isMethod(part: object, name: string): boolean {
   const own = Object.getOwnPropertyDescriptor(part, name)
   const inherited = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(part), name)
-  return !own && typeof inherited?.value === 'function' ? inherited.value : null
+  return !own && typeof inherited?.value === 'function'
 }

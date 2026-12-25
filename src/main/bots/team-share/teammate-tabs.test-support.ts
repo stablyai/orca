@@ -178,7 +178,7 @@ export async function rig(
     }
   }
   profile = opened.profile
-  opened.runtime.botShareDevices = shareDevices()
+  opened.runtime.parts.host.botShareDevices = shareDevices()
   const dispatcher = new RpcDispatcher({ runtime: opened.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   /** `clientKind`: a desktop's by default; `mobile` as a phone's app calls. */
   const context = (deviceId: string, clientKind: 'runtime' | 'mobile' = 'runtime') => ({
@@ -292,7 +292,7 @@ export async function rig(
     ...teammateOwnWorkspaceReads(opened, homeFolder, TEAMMATE),
     /** A teammate's Home Chat, once opened. */
     homeOf: (teammate: { botId: string; accountId: string } = TEAMMATE) => {
-      const bot = opened.runtime['store']?.getBots?.().find((entry) => entry.id === teammate.botId)
+      const bot = opened.profile.getBots().find((entry) => entry.id === teammate.botId)
       return bot ? botHome(bot, { accountId: teammate.accountId }) : null
     },
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
