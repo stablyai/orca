@@ -17,7 +17,6 @@ const RESCAN_OVERLAP_BYTES = 64 * 1024
 const FORK_HEAD_SCAN_BYTES = 256 * 1024
 const MAX_CONTINUATION_HOPS = 8
 const MAX_REMEMBERED_ENTRIES = 256
-// Claude Code skips tagged text (commands, reminders) and interrupt markers when finding prompts.
 
 /**
  * Follows the `continued-in` record Claude Code writes when it forks a pane's session into a

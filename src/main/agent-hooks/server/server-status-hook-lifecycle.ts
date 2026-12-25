@@ -157,9 +157,9 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     // A `done` report leaves the row marked ended by the previous client; this one runs.
     const { agentPresence, ...unowned } = row
     const ended = agentPresence?.ended === true
-    if (ended) {
-      this.forgetAgentExit(paneKey)
-    }
+    // The earlier session lives on in the job, so its own end keeps no resume for the pane.
+    this.forgetAgentExit(paneKey)
+    const { resumeKept: _kept, ...endedPresence } = endedPresenceOf(previous)
     this.applyNormalizedStatus(
       {
         ...(ended ? unowned : row),
@@ -168,7 +168,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         executionHost: 'shared',
         attachedFrom: {
           providerSession: previous.providerSession,
-          agentPresence: endedPresenceOf(previous)
+          agentPresence: endedPresence
         },
         isReplay: true,
         hookEventName: undefined,

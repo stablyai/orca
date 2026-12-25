@@ -178,10 +178,9 @@ it.each(REPORTS.flatMap((attach) => REPORTS.map((next) => [attach, next])))(
     report(`state=${attach}:app=claude-code`)
     await vi.waitFor(() => expect(boundSession()).toBe(JOB))
     detach()
-    expect(server.paneAgentIdentity(PANE)).toMatchObject({
-      ended: true,
-      status: { providerSession: { id: OLD } }
-    })
+    const left = server.paneAgentIdentity(PANE)
+    expect(left).toMatchObject({ ended: true, status: { providerSession: { id: OLD } } })
+    expect(refusesPaneResume(left)).toBe(true)
 
     readForegroundCommandLine.mockClear().mockResolvedValue('claude agents')
     for (const state of [next, 'working']) {
