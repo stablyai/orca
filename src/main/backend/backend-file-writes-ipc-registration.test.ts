@@ -250,8 +250,8 @@ it('refuses outside-root paths, escaping symlinks, and untrusted drops over real
   const insideFile = join(f.repoDir, 'ok.txt')
   const outsideDir = join(f.dir, 'outside')
   const outsideFile = join(outsideDir, 'secret.txt')
+  await fs.mkdir(outsideDir, { recursive: true })
   await Promise.all([
-    fs.mkdir(outsideDir, { recursive: true }),
     fs.writeFile(insideFile, 'v0\n', 'utf8'),
     fs.writeFile(outsideFile, 'nope\n', 'utf8'),
     fs.symlink(outsideDir, join(f.repoDir, 'escape'), LINK_TYPE)
