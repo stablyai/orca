@@ -48,7 +48,7 @@ export function withNativeChatMarkdownExtensions(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
-      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY, 'dataGithubRef'],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),

@@ -245,6 +245,7 @@ function createNativeChatImageExtension(
           return documentVariant ? (
             <NativeChatLinkPeek
               href={props.href}
+              markdownLink={props.node}
               imageShown={renderImages && 'data-native-chat-image-previewed' in props}
             >
               {anchor}
@@ -333,7 +334,9 @@ export function NativeChatMarkdown({
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
   const fileLinkRootName = useNativeChatFileLinkRootName()
-  const { githubRepo } = useContext(NativeChatLinkPeekContext)
+  const { githubRepo: chatRepo } = useContext(NativeChatLinkPeekContext)
+  // Only the document variant's links can peek; bare #123 links follow it.
+  const githubRepo = variant === 'document' ? chatRepo : null
   const contentGrowing = growing || streaming
   const cardContent = streaming ? withoutPendingCodexAutomationCard(content) : content
   const shownContent =
@@ -354,11 +357,8 @@ export function NativeChatMarkdown({
           {...props}
           variant={variant}
           growing={contentGrowing}
-          // Only the document variant's links can peek; bare #123 links follow it.
-          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-          linkQualifiedGitHubReferences={
-            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
-          }
+          githubRepo={githubRepo?.referenceRepo}
+          linkQualifiedGitHubReferences={githubRepo?.linkQualifiedGitHubReferences}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={shown.content}

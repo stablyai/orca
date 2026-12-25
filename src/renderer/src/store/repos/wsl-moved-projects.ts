@@ -1,5 +1,5 @@
 /**
- * Local projects a WSL host now owns (owner decision, option C): their existing native chats stay
+ * Local projects a WSL host now owns: their existing native chats stay
  * on this computer, listed under a read-only entry. Their terminals, editors and browser tabs live
  * on the host now, so only `agent-session` tabs of these workspaces survive here.
  *
@@ -140,11 +140,11 @@ export function selectWslMovedChatWorkspaces(
   state: MovedCatalog & Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
   // Narrower callers pass just the moved workspaces' tabs.
   tabsByWorkspace: Readonly<Record<string, Tab[]>> = state.unifiedTabsByWorktree ?? {}
-): { project: WslMovedProject; workspaces: { key: string; chats: Tab[] }[] }[] {
+): { project: WslMovedProject; workspaces: WslMovedChatWorkspace[] }[] {
   if (state.wslMovedProjects.length === 0) {
     return []
   }
-  const byProject = new Map<WslMovedProject, { key: string; chats: Tab[] }[]>()
+  const byProject = new Map<WslMovedProject, WslMovedChatWorkspace[]>()
   for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
     const chats = tabs.filter(isWslMovedChatTab)
     const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
@@ -154,8 +154,32 @@ export function selectWslMovedChatWorkspaces(
   }
   return state.wslMovedProjects.map((project) => ({
     project,
-    workspaces: byProject.get(project) ?? []
+    workspaces: withEachChatOnce(byProject.get(project) ?? [])
   }))
+}
+
+type WslMovedChatWorkspace = { key: string; chats: Tab[] }
+
+/** A folder saved as both `\\wsl.localhost\…` and `//wsl.localhost/…` holds its chat under each; the first is the listed one. */
+function withEachChatOnce(workspaces: WslMovedChatWorkspace[]): WslMovedChatWorkspace[] {
+  if (workspaces.length < 2) {
+    return workspaces
+  }
+  const isSlashShare = ({ key }: WslMovedChatWorkspace): boolean =>
+    splitWorktreeIdForFilesystem(key)?.worktreePath.startsWith('//') === true
+  const keyByChat = new Map<string, string>()
+  for (const { key, chats } of [
+    ...workspaces.filter((workspace) => !isSlashShare(workspace)),
+    ...workspaces.filter(isSlashShare)
+  ]) {
+    for (const { entityId } of chats) {
+      keyByChat.set(entityId, keyByChat.get(entityId) ?? key)
+    }
+  }
+  return workspaces.flatMap(({ key, chats }) => {
+    const own = chats.filter(({ entityId }) => keyByChat.get(entityId) === key)
+    return own.length > 0 ? [{ key, chats: own }] : []
+  })
 }
 
 type WslMovedEntry = ReturnType<typeof selectWslMovedChatWorkspaces>[number]

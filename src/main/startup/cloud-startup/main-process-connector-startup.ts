@@ -54,7 +54,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   installGoogleSetupHostWatch(runtime, {
     setStandingDownloadClaim: (resolver) =>
       whenBrowserHubLoaded(({ browserManager }) =>
-        browserManager.setStandingDownloadClaim(resolver)
+        browserManager.downloadClaims.setStandingClaim(resolver)
       ),
     getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
     isRemoteHostedPage: (id) =>

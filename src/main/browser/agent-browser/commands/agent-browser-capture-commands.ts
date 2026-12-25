@@ -159,7 +159,7 @@ export class AgentBrowserCaptureCommands {
           releaseDebugger()
         }
       },
-      { ensureSession: false }
+      { ensureSession: false, pageAction: true, signal }
     )
   }
 

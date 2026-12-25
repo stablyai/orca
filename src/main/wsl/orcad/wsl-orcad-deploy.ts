@@ -57,6 +57,7 @@ import {
   wslOrcadDeferralFailure,
   wslOrcadDeployPolicy
 } from './wsl-orcad-update-admission'
+import { withLeftoversSetAside } from './wsl-orcad-set-aside-leftovers'
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
 
@@ -75,7 +76,7 @@ export async function deployAndLaunchWslOrcad(
   const target = wslOrcadHostTarget(name, options)
   const conn = options.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
   try {
-    return await launchOverTransport(name, target, conn, options)
+    return await launchOverTransport(name, target, withLeftoversSetAside(conn, options), options)
   } finally {
     conn.dispose?.()
   }

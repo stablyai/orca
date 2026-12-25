@@ -1,7 +1,7 @@
 import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
 import { useAppStore } from '@/store'
-import { toEditorModelUri } from '@/components/editor/model-lifetime/identity/editor-model-uri'
-import { getEditorModelOwnerKey } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
