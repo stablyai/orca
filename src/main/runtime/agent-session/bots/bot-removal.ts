@@ -22,7 +22,7 @@ export type BotMessagingHosts = {
 }
 
 /** Everything the runtime keeps for a bot outside its record. */
-export type BotLeftovers = {
+type BotLeftovers = {
   bots: BotController
   shares: LazyBotShareServices
   lookAround: BotLookAroundStore

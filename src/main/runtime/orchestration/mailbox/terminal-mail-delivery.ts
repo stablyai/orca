@@ -20,7 +20,7 @@ import type { DeferredReservedTypesByMailbox } from './terminal-pointer/mailbox-
 
 type Reserved = DeferredReservedTypesByMailbox
 
-export type TerminalMailRoutes = {
+type TerminalMailRoutes = {
   recipients: MailRecipients
   pointers: OrchestrationMailboxPointerDelivery<RuntimeMessageWaiter>
   notifications: OrchestrationMailboxNotificationCoordinator<RuntimeMessageWaiter>

@@ -5,7 +5,7 @@ import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
 import { sendRestartContinuePrompt } from './restart-continue-prompt'
 import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-resume'
 
-export type ReopenedWorkerRuntime = Pick<
+type ReopenedWorkerRuntime = Pick<
   OrcaRuntimeService,
   | 'resumeAgentSessionInWorkspace'
   | 'getOrchestrationDispatchAuthority'
