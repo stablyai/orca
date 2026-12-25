@@ -172,6 +172,8 @@
    clamping to 0 in tight panes, bot group chats, and standalone fixtures so borders never clip. */
 .native-chat-turn-diff-card {
   --turn-diff-bleed: 0px;
+  --git-decoration-added: var(--chat-diff-added);
+  --git-decoration-deleted: var(--chat-diff-removed);
   margin-inline: calc(var(--turn-diff-bleed) * -1);
 }
 

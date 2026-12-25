@@ -38,9 +38,7 @@ export function NativeChatDiffCard({
   revealSignal,
   onReveal,
   disclosureKey,
-  initialOpen = false,
-  compactHeader = false,
-  displayPath
+  initialOpen = false
 }: {
   file: NativeChatEditFile
   revealSignal?: number
@@ -48,8 +46,6 @@ export function NativeChatDiffCard({
   /** Identity this card's open state is remembered under while it is unmounted. */
   disclosureKey?: string
   initialOpen?: boolean
-  compactHeader?: boolean
-  displayPath?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(
@@ -67,68 +63,6 @@ export function NativeChatDiffCard({
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const hasBody = file.lines.length > 0
   const warm = hasBody ? () => warmNativeChatDiffCard(file.path) : undefined
-
-  const body = hasBody ? (
-    <RecoverableRenderErrorBoundary
-      boundaryId="native-chat.diff-card-body"
-      surface="terminal-workbench"
-      resetKey={file.path}
-      fallback={() => (
-        <div
-          className={cn(!compactHeader && 'ml-6', 'mt-1 max-h-72 overflow-auto scrollbar-sleek')}
-        >
-          <NativeChatDiffView
-            lines={file.lines.map((line) =>
-              line.kind === 'gap'
-                ? { kind: 'meta', text: '⋯' }
-                : { kind: line.kind, text: line.text }
-            )}
-          />
-        </div>
-      )}
-    >
-      <Suspense
-        fallback={
-          compactHeader ? (
-            <div className="mt-1 rounded-lg border border-chat-code-border bg-chat-canvas px-2.5 py-2 text-xs text-muted-foreground">
-              {t('common.loading', 'Loading…')}
-            </div>
-          ) : null
-        }
-      >
-        <NativeChatDiffCardBody file={file} flush={compactHeader} />
-      </Suspense>
-    </RecoverableRenderErrorBoundary>
-  ) : null
-
-  if (compactHeader) {
-    return (
-      <div ref={cardRef} className="min-w-0">
-        <div className="flex min-w-0 items-center justify-between gap-2 px-1">
-          <span
-            className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-            title={file.path}
-          >
-            {file.oldPath ? `${file.oldPath} → ` : ''}
-            {displayPath ?? file.path}
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {file.truncated ? (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
-              </span>
-            ) : null}
-            <NativeChatCopyButton
-              text={copyText}
-              label={t('components.native-chat.tool.copyDiff', 'Copy diff')}
-              className="shrink-0"
-            />
-          </span>
-        </div>
-        {body}
-      </div>
-    )
-  }
 
   return (
     <div ref={cardRef} className="my-1 min-w-0">
@@ -189,7 +123,83 @@ export function NativeChatDiffCard({
           className="ml-auto shrink-0"
         />
       </div>
-      {hasBody ? <NativeChatExpandable open={expanded}>{body}</NativeChatExpandable> : null}
+      {hasBody ? (
+        <NativeChatExpandable open={expanded}>
+          <RecoverableRenderErrorBoundary
+            boundaryId="native-chat.diff-card-body"
+            surface="terminal-workbench"
+            resetKey={file.path}
+            fallback={() => (
+              <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
+                <NativeChatDiffView
+                  lines={file.lines.map((line) =>
+                    line.kind === 'gap'
+                      ? { kind: 'meta', text: '⋯' }
+                      : { kind: line.kind, text: line.text }
+                  )}
+                />
+              </div>
+            )}
+          >
+            <Suspense fallback={null}>
+              <NativeChatDiffCardBody file={file} />
+            </Suspense>
+          </RecoverableRenderErrorBoundary>
+        </NativeChatExpandable>
+      ) : null}
+    </div>
+  )
+}
+
+type CompactProps = { file: NativeChatEditFile; displayPath: string }
+const COMPACT_LOAD_CLS =
+  'mt-1 rounded-lg border border-chat-code-border bg-chat-canvas px-2.5 py-2 text-xs text-muted-foreground'
+
+/** Single-edit rollup patch: compact path + Copy bar and flush body without duplicate row chrome. */
+export function NativeChatCompactDiffCard({ file, displayPath }: CompactProps) {
+  const t = useTranslate()
+  const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
+  const label = file.oldPath ? `${file.oldPath} → ${displayPath}` : displayPath
+  const trunc = t('components.native-chat.tool.diffTruncated', 'Diff truncated')
+  const copyLabel = t('components.native-chat.tool.copyDiff', 'Copy diff')
+  const load = <div className={COMPACT_LOAD_CLS}>{t('common.loading', 'Loading…')}</div>
+  const fallback = () => (
+    <div className="mt-1 max-h-72 overflow-auto scrollbar-sleek">
+      <NativeChatDiffView
+        lines={file.lines.map((l) =>
+          l.kind === 'gap' ? { kind: 'meta', text: '⋯' } : { kind: l.kind, text: l.text }
+        )}
+      />
+    </div>
+  )
+  return (
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-1">
+        <span
+          className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+          title={file.path}
+        >
+          {label}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {file.truncated && (
+            <span className="shrink-0 text-xs text-muted-foreground">{trunc}</span>
+          )}
+          <NativeChatCopyButton text={copyText} label={copyLabel} className="shrink-0" />
+        </span>
+      </div>
+      {file.lines.length > 0 && (
+        <RecoverableRenderErrorBoundary
+          boundaryId="native-chat.diff-card-body"
+          surface="terminal-workbench"
+          resetKey={file.path}
+          fallback={fallback}
+        >
+          <Suspense fallback={load}>
+            <NativeChatDiffCardBody file={file} flush />
+          </Suspense>
+        </RecoverableRenderErrorBoundary>
+      )}
     </div>
   )
 }

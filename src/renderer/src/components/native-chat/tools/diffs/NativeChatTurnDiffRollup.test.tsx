@@ -13,8 +13,7 @@ import {
   DEFAULT_ROW_TYPOGRAPHY,
   estimateNativeChatRowHeight
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
-import { computeTurnDiffDisplayPaths } from './native-chat-turn-diff-paths'
-import { NativeChatTurnDiffRollup } from './NativeChatTurnDiffRollup'
+import { computeTurnDiffDisplayPaths, NativeChatTurnDiffRollup } from './NativeChatTurnDiffRollup'
 
 function makeEditMessage(id: string, path: string, patch: string): NativeChatMessage {
   return {
@@ -69,6 +68,7 @@ describe('computeTurnDiffDisplayPaths', () => {
       [
         { path: '/repo/packages/server/src/auth/index.ts' },
         { path: '/repo/packages/web/src/auth/index.ts' },
+        { path: '/repo/src/auth/index.ts' },
         { path: '/Users/alex/Library/Application Support/orca/chat-scratch/sess-1/report.md' },
         { path: '/repo/src/renderer/src/components/native-chat/tools/diffs/Rollup.tsx' }
       ],
@@ -85,11 +85,16 @@ describe('computeTurnDiffDisplayPaths', () => {
       isDuplicate: true
     })
     expect(result[2]).toMatchObject({
+      name: 'index.ts',
+      compactDir: 'src/auth',
+      isDuplicate: true
+    })
+    expect(result[3]).toMatchObject({
       name: 'report.md',
       compactDir: 'chat-scratch',
       isDuplicate: false
     })
-    expect(result[3]).toMatchObject({
+    expect(result[4]).toMatchObject({
       name: 'Rollup.tsx',
       compactDir: '…/tools/diffs',
       isDuplicate: false
@@ -113,6 +118,8 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     const diffBtn = container.querySelector<HTMLButtonElement>('button[data-turn-diff-col="diff"]')!
     expect(openBtn).toBeTruthy()
     expect(diffBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(diffBtn.textContent).toContain('Show diff: /repo/src/app.ts')
+    expect(diffBtn.textContent).toContain('1 lines added, 1 lines deleted')
     expect(container.querySelector('[data-turn-diff-patch]')).toBeNull()
 
     fireEvent.click(openBtn)
