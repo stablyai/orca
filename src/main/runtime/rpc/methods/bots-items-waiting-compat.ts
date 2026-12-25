@@ -7,9 +7,13 @@ import {
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
+import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import type { RpcContext } from '../core'
 
-type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'caller'>
+type WaitingReader = Pick<
+  RpcContext,
+  'clientKind' | 'clientCapabilities' | 'caller' | 'callerScope'
+>
 
 function readsWaiting(ctx: WaitingReader): boolean {
   // An in-process or local-socket caller is this build; only a negotiated client can predate it.
@@ -21,14 +25,22 @@ function readsWaiting(ctx: WaitingReader): boolean {
 
 const shown = (status: unknown): unknown => (status === 'waiting' ? 'working' : status)
 
-export function botItemsForClient<T extends Pick<BotItem, 'status'>>(
+export function botItemsForClient<T extends Pick<BotItem, 'status'> & Partial<BotItem>>(
   items: readonly T[],
   ctx: WaitingReader
 ): T[] {
+  const readable = actingTeammateOf(ctx)
+    ? items.map((item) =>
+        item.origin?.request ? { ...item, origin: withoutRequest(item.origin) } : item
+      )
+    : [...items]
   return readsWaiting(ctx)
-    ? [...items]
-    : items.map((item) => (item.status === 'waiting' ? { ...item, status: 'working' } : item))
+    ? readable
+    : readable.map((item) => (item.status === 'waiting' ? { ...item, status: 'working' } : item))
 }
+
+/** The owner's own words, typed to the bot in their chat, are never a teammate's to read. */
+const withoutRequest = <T extends object>(origin: T) => ({ ...origin, request: null })
 
 export function botItemCountsForClient(
   counts: Partial<Record<BotItemStatus, number>>,
@@ -57,7 +69,15 @@ export function botItemEventsForClient(
     !ctx.clientKind ||
     ctx.caller?.kind === 'desktop' ||
     (ctx.clientKind !== 'mobile' && readsCap(ctx, BOTS_ITEM_REASSIGN_CAPABILITY))
-  const events = withReassign ? withWaitEnded : withWaitEnded.filter((e) => e.kind !== 'reassigned')
+  const known = withReassign ? withWaitEnded : withWaitEnded.filter((e) => e.kind !== 'reassigned')
+  const events = actingTeammateOf(ctx)
+    ? known.map((event) => {
+        const { origin } = event.data
+        return typeof origin === 'object' && origin
+          ? { ...event, data: { ...event.data, origin: withoutRequest(origin) } }
+          : event
+      })
+    : known
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

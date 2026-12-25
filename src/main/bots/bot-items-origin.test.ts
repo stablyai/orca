@@ -1,4 +1,10 @@
 // Persistence: an item's origin round-trips on its `made` event, and `--root-key` lists by it.
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
+import type { BotItemEvent } from '../../shared/bots/bot-items'
+import {
+  botItemEventsForClient,
+  botItemsForClient
+} from '../runtime/rpc/methods/bots-items-waiting-compat'
 import { afterEach, expect, it } from 'vitest'
 import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import type { BotItemBotActor } from './bot-items-input'
@@ -60,4 +66,22 @@ it("keeps an item's origin on its made event and lists a request's items by its 
   expect(
     store.list({ botId: BOT.botId, statuses: ['planned'], limit: 10 }).items.map((i) => i.uid)
   ).toContain(old)
+})
+
+it('keeps the owner’s words from a teammate the bot is shared with, in the item and its made event', () => {
+  const origin = { rootKey: 'home:u1', kind: 'owner' as const, at: 1, request: 'Private words' }
+  const item = makeTestBotItem(4, { origin })
+  const made: BotItemEvent = {
+    id: 'e1',
+    kind: 'made',
+    actor: { kind: 'bot', botId: 'b', chatId: 'c' },
+    data: { title: 'T', origin },
+    at: 1
+  }
+  const share = { kind: 'bot-share' as const, botId: 'b', accountId: 'acct-1' }
+  const kept = { ...origin, request: null }
+  expect(botItemsForClient([item], { callerScope: share })[0]!.origin).toEqual(kept)
+  expect(botItemEventsForClient([made], { callerScope: share })[0]!.data.origin).toEqual(kept)
+  expect(botItemsForClient([item], {})[0]!.origin).toEqual(origin)
+  expect(botItemEventsForClient([made], {})[0]!.data.origin).toEqual(origin)
 })
