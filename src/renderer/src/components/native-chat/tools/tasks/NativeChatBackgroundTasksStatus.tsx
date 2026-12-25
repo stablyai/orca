@@ -6,6 +6,7 @@ import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
 import {
   workflowRunFailureCount,
+  workflowRunReason,
   workflowRunView,
   type WorkflowRunView
 } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
@@ -263,7 +264,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             startedAt: (view?.invocation.generation ?? 1) > 1 ? null : row.firstObservedAt || null,
             // A run's own message is its failure only when the run itself failed.
             reason: (run ? run.state === 'failed' : state === 'failed' || state === 'unexpected')
-              ? (view?.lastMessage ?? null)
+              ? run && view?.lastMessage
+                ? workflowRunReason(view.lastMessage)
+                : (view?.lastMessage ?? null)
               : null,
             ...(run ? { workflow: run } : {}),
             ...agentLine(row, view, t),

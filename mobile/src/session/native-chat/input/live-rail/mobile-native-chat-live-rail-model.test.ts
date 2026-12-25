@@ -11,7 +11,7 @@ function workflow(state: 'unknown' | 'failed', ended: boolean): LiveRailWorkflow
   return {
     id: `${state}-${ended}`,
     title: 'run',
-    run: { state, done: 0, total: 1, failed: state === 'failed' ? 1 : 0, phases: [] },
+    run: { state, done: 0, running: 0, total: 1, failed: state === 'failed' ? 1 : 0, phases: [] },
     error: null,
     startedAt: 1,
     waiting: false,
