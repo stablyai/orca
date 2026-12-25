@@ -1,6 +1,7 @@
 // Public types for the Feishu/Lark router.
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { LarkCardText } from './lark-card-words'
+import type { LarkChatModeClient, LarkNormalGroupCheck } from './lark-chat-mode'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkStateStore } from './lark-state-store'
@@ -50,11 +51,12 @@ export type LarkRouterDeps = {
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
+  /** REST client accessor for live normal-group chat-mode verification on regex matches. */
+  getClient?: (appId: string) => LarkChatModeClient | null
   /** Confirms a group chat is a normal group (not a topic group) before firing a regex trigger. */
-  isNormalGroup?: (
-    appId: string,
-    chatId: string
-  ) => Promise<boolean | 'normal' | 'not_normal' | 'transient_error'>
+  isNormalGroup?: (appId: string, chatId: string) => Promise<boolean | LarkNormalGroupCheck>
+  /** Bounded backoff delays (ms) for transient chat-mode lookup failures; defaults to [500, 1500]. */
+  chatModeRetryDelaysMs?: readonly number[]
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,

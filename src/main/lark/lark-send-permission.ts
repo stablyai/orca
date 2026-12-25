@@ -1,6 +1,6 @@
 // Checks Feishu/Lark send-as-bot permission (GET /open-apis/application/v6/scopes) and classifies
 // permanent outbound send refusals so the reply drainer stops retrying instead of looping forever.
-import type { LarkGroupMsgStatus } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMsgStatus } from '#shared/connector-bot-lark-contract'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   asLarkNumber,

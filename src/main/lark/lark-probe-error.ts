@@ -126,6 +126,11 @@ export async function probeLarkAccess(client: {
       return failed
     }
   }
+  // Without a verified chat read, keep status='connected' (never block @mention setup) and never claim 'active'.
+  const fallbackGroupMsgStatus: LarkAccessProbeResult['groupMsgStatus'] =
+    scopeGroupMsgStatus === 'missing' || scopeGroupMsgStatus === 'pending_admin'
+      ? scopeGroupMsgStatus
+      : 'unknown'
   let result: LarkAccessProbeResult
   let sampleChat: { chatId: string } | undefined
   try {
@@ -137,9 +142,9 @@ export async function probeLarkAccess(client: {
       classified?.status === 'pending_admin'
         ? { ...classified, appEnabled: true }
         : (classified ?? {
-            status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+            status: 'connected',
             ...id,
-            groupMsgStatus: scopeGroupMsgStatus,
+            groupMsgStatus: fallbackGroupMsgStatus,
             appEnabled: true
           })
     return result.status !== 'auth_error' && canSendReplies !== undefined
@@ -147,15 +152,10 @@ export async function probeLarkAccess(client: {
       : result
   }
   if (!sampleChat) {
-    // No chat to sample yet: keep base 'unknown' when scope is active/unknown, but surface missing/pending_admin.
-    const noChatGroupStatus =
-      scopeGroupMsgStatus === 'missing' || scopeGroupMsgStatus === 'pending_admin'
-        ? scopeGroupMsgStatus
-        : 'unknown'
     result = {
-      status: noChatGroupStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+      status: 'connected',
       ...id,
-      groupMsgStatus: noChatGroupStatus,
+      groupMsgStatus: fallbackGroupMsgStatus,
       appEnabled: true
     }
   } else {
@@ -174,9 +174,9 @@ export async function probeLarkAccess(client: {
               appEnabled: true
             }
           : (classified ?? {
-              status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+              status: 'connected',
               ...id,
-              groupMsgStatus: scopeGroupMsgStatus,
+              groupMsgStatus: fallbackGroupMsgStatus,
               appEnabled: true
             })
     }

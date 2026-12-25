@@ -1,5 +1,5 @@
-// Bounded TTL cache confirming whether a Feishu/Lark group is a normal group (not a topic group),
-// plus the pure eligibility helper for main-chat regex triggers.
+// Connection-scoped normal-group verification (live positive checks, bounded negative cache)
+// and bounded-retry eligibility helper for Feishu/Lark main-chat regex triggers.
 import type { Bot } from '#shared/bot-types'
 import { matchesBotLarkGroupRegex } from '#shared/lark/lark-group-regex-rules'
 import type { InboundMessage } from '../local-connectors/admission'
@@ -17,16 +17,12 @@ import type { LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-// Short freshness window so in-place normal -> topic group conversions take effect quickly.
-const CHAT_MODE_TTL_MS = 30_000
-const MAX_CACHE_ENTRIES = 500
+// Negative-only cache TTL: positive normal-group checks always query live to eliminate stale-conversion wakes.
+const NEGATIVE_CACHE_TTL_MS = 30_000
+const MAX_NEGATIVE_ENTRIES_PER_CLIENT = 500
+const DEFAULT_CHAT_MODE_RETRY_DELAYS_MS: readonly number[] = [500, 1_500]
 
-export type LarkNormalGroupCheck = 'normal' | 'not_normal' | 'transient_error'
-
-type CachedChatMode = {
-  normalGroup: boolean
-  cachedAt: number
-}
+export type LarkNormalGroupCheck = 'normal' | 'not_normal' | 'transient_error' | 'invalidated'
 
 export type LarkChatModeClient = {
   authedGet: (path: string) => Promise<LarkRawRecord>
@@ -53,8 +49,15 @@ function isConfirmedNonNormalMetadata(meta: LarkChatModeMeta): boolean {
   return mode === 'topic' || mode === 'p2p' || messageType === 'thread'
 }
 
+function sleepUnref(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms))
+    timer.unref?.()
+  })
+}
+
 export type LarkGroupRegexResolveInput = {
-  deps: Pick<LarkRouterDeps, 'stateStore' | 'getApp' | 'getBot' | 'isNormalGroup'>
+  deps: Pick<LarkRouterDeps, 'getApp' | 'getBot' | 'isNormalGroup' | 'chatModeRetryDelaysMs'>
   receivedBy: LarkAppCredential
   event: LarkInboundMessageEvent
   author: { id: string; fromBot: boolean }
@@ -62,6 +65,67 @@ export type LarkGroupRegexResolveInput = {
   hasAttachment: boolean
   isGroup: boolean
   thread: LarkThreadRecord | null
+}
+
+function isEligibleRegexState(
+  app: LarkAppCredential,
+  bot: Bot,
+  event: LarkInboundMessageEvent,
+  authorId: string,
+  text: string
+): boolean {
+  const mentionedBot = Boolean(
+    app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+  )
+  if (mentionedBot || bot.paused) {
+    return false
+  }
+  const authorized =
+    localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, authorId) !== null ||
+    localGroupAllowed(bot, 'lark', app.appId, event.chatId)
+  return authorized && matchesBotLarkGroupRegex(bot, app.appId, event.chatId, text)
+}
+
+/** Checks normal-group mode with bounded in-process retries on transient REST errors, re-verifying auth/rule/connection each attempt. */
+async function confirmNormalGroupWithRetries(
+  deps: LarkGroupRegexResolveInput['deps'],
+  receivedBy: LarkAppCredential,
+  event: LarkInboundMessageEvent,
+  authorId: string,
+  text: string
+): Promise<{ app: LarkAppCredential; bot: Bot } | null> {
+  const delays = deps.chatModeRetryDelaysMs ?? DEFAULT_CHAT_MODE_RETRY_DELAYS_MS
+  const check = deps.isNormalGroup
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    if (attempt > 0) {
+      await sleepUnref(delays[attempt - 1]!)
+    }
+    const current = larkConnectionNow(deps, receivedBy)
+    if (!current || !isEligibleRegexState(current.app, current.bot, event, authorId, text)) {
+      return null
+    }
+    if (!check) {
+      return current
+    }
+    const result = await check(current.app.appId, event.chatId)
+    if (result === true || result === 'normal') {
+      const latest = larkConnectionNow(deps, receivedBy)
+      return latest && isEligibleRegexState(latest.app, latest.bot, event, authorId, text)
+        ? latest
+        : null
+    }
+    if (result !== 'transient_error') {
+      return null
+    }
+  }
+  console.warn(
+    '[lark] chat mode lookup failed transiently after bounded retries; skipping regex trigger',
+    {
+      appId: receivedBy.appId,
+      chatId: event.chatId
+    }
+  )
+  return null
 }
 
 /** Resolves connection, mention/regex trigger state, and admission input for one inbound Lark event. */
@@ -91,37 +155,15 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
     !event.writtenFor &&
     (event.msgType === 'text' || event.msgType === 'post') &&
     Boolean(text) &&
-    !bot.paused
+    isEligibleRegexState(app, bot, event, author.id, text!)
   ) {
-    const authorized =
-      localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, author.id) !== null ||
-      localGroupAllowed(bot, 'lark', app.appId, event.chatId)
-    if (authorized && matchesBotLarkGroupRegex(bot, app.appId, event.chatId, text!)) {
-      if (deps.isNormalGroup) {
-        const modeCheck = await deps.isNormalGroup(app.appId, event.chatId)
-        if (modeCheck === 'transient_error') {
-          // Release seen mark before any side effects so a later redelivery can be retried after REST recovers.
-          deps.stateStore.forgetSeenMessage(app.appId, event.messageId)
-          return null
-        }
-        if (modeCheck === false || modeCheck === 'not_normal') {
-          return null
-        }
-      }
-      // Re-read after awaiting chat mode in case the rule, pause state, or connection changed.
-      const latest = larkConnectionNow(deps, receivedBy)
-      if (!latest) {
-        return null
-      }
-      ;({ app, bot } = latest)
-      mentionedBot = Boolean(
-        app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-      )
-      regexTriggered =
-        !mentionedBot &&
-        !bot.paused &&
-        matchesBotLarkGroupRegex(bot, app.appId, event.chatId, text!)
+    const confirmed = await confirmNormalGroupWithRetries(deps, receivedBy, event, author.id, text!)
+    if (!confirmed) {
+      return null
     }
+    ;({ app, bot } = confirmed)
+    mentionedBot = false
+    regexTriggered = true
   }
   const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
   return {
@@ -151,9 +193,19 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
   }
 }
 
+type ClientChatModeState = {
+  notNormalAt: Map<string, number>
+  inFlight: Map<string, Promise<LarkNormalGroupCheck>>
+}
+
+/**
+ * Verifies normal-group chat mode per live LarkRestClient instance:
+ * - Positive (`normal`) results are NEVER cached so in-place normal -> topic conversions block immediately.
+ * - Confirmed non-normal chats (`topic` / `p2p` / `thread`) are negative-cached briefly (30s) per client.
+ * - Concurrent checks on the same live client and chat coalesce; client replacement or clearApp isolates epochs.
+ */
 export class LarkChatModeCache {
-  private readonly entries = new Map<string, CachedChatMode>()
-  private readonly inFlight = new Map<string, Promise<LarkNormalGroupCheck>>()
+  private readonly byClient = new WeakMap<LarkChatModeClient, ClientChatModeState>()
   private readonly appEpochs = new Map<string, number>()
   private globalEpoch = 0
 
@@ -163,29 +215,34 @@ export class LarkChatModeCache {
     chatId: string,
     nowFn: () => number = Date.now
   ): Promise<LarkNormalGroupCheck> {
-    const key = `${appId}:${chatId}`
-    const cached = this.entries.get(key)
-    const now = nowFn()
-    if (cached && now - cached.cachedAt < CHAT_MODE_TTL_MS) {
-      return cached.normalGroup ? 'normal' : 'not_normal'
-    }
-    const active = this.inFlight.get(key)
-    if (active) {
-      return active
-    }
     const client = getClient(appId)
     if (!client) {
       return 'transient_error'
     }
+    const state = this.stateFor(client)
+    const deniedAt = state.notNormalAt.get(chatId)
+    const now = nowFn()
+    if (deniedAt !== undefined && now - deniedAt < NEGATIVE_CACHE_TTL_MS) {
+      return 'not_normal'
+    }
+    if (deniedAt !== undefined) {
+      state.notNormalAt.delete(chatId)
+    }
+    const active = state.inFlight.get(chatId)
+    if (active) {
+      return active
+    }
     const startGlobal = this.globalEpoch
     const startApp = this.appEpochs.get(appId) ?? 0
     const isStillCurrent = (): boolean =>
-      this.globalEpoch === startGlobal && (this.appEpochs.get(appId) ?? 0) === startApp
+      this.globalEpoch === startGlobal &&
+      (this.appEpochs.get(appId) ?? 0) === startApp &&
+      getClient(appId) === client
     const request = client
       .authedGet(`/open-apis/im/v1/chats/${encodeURIComponent(chatId)}`)
       .then((res): LarkNormalGroupCheck => {
         if (!isStillCurrent()) {
-          return 'transient_error'
+          return 'invalidated'
         }
         const data = asLarkRecord(res.data)
         if (!data) {
@@ -196,26 +253,26 @@ export class LarkChatModeCache {
           groupMessageType: asLarkString(data.group_message_type)
         }
         if (isNormalLarkGroupMetadata(meta)) {
-          this.remember(key, { normalGroup: true, cachedAt: nowFn() })
+          state.notNormalAt.delete(chatId)
           return 'normal'
         }
         if (isConfirmedNonNormalMetadata(meta)) {
-          this.remember(key, { normalGroup: false, cachedAt: nowFn() })
+          this.rememberNotNormal(state, chatId, nowFn())
         }
         return 'not_normal'
       })
       .catch((error: unknown): LarkNormalGroupCheck => {
-        if (!isStillCurrent() || isLarkTransientError(error)) {
-          return 'transient_error'
+        if (!isStillCurrent()) {
+          return 'invalidated'
         }
-        return 'not_normal'
+        return isLarkTransientError(error) ? 'transient_error' : 'not_normal'
       })
       .finally(() => {
-        if (this.inFlight.get(key) === request) {
-          this.inFlight.delete(key)
+        if (state.inFlight.get(chatId) === request) {
+          state.inFlight.delete(chatId)
         }
       })
-    this.inFlight.set(key, request)
+    state.inFlight.set(chatId, request)
     return request
   }
 
@@ -230,34 +287,30 @@ export class LarkChatModeCache {
 
   clearApp(appId: string): void {
     this.appEpochs.set(appId, (this.appEpochs.get(appId) ?? 0) + 1)
-    const prefix = `${appId}:`
-    for (const key of this.entries.keys()) {
-      if (key.startsWith(prefix)) {
-        this.entries.delete(key)
-      }
-    }
-    for (const key of this.inFlight.keys()) {
-      if (key.startsWith(prefix)) {
-        this.inFlight.delete(key)
-      }
-    }
   }
 
   clear(): void {
     this.globalEpoch += 1
-    this.entries.clear()
-    this.inFlight.clear()
   }
 
-  private remember(key: string, value: CachedChatMode): void {
-    this.entries.delete(key)
-    this.entries.set(key, value)
-    while (this.entries.size > MAX_CACHE_ENTRIES) {
-      const oldest = this.entries.keys().next().value
+  private stateFor(client: LarkChatModeClient): ClientChatModeState {
+    let state = this.byClient.get(client)
+    if (!state) {
+      state = { notNormalAt: new Map(), inFlight: new Map() }
+      this.byClient.set(client, state)
+    }
+    return state
+  }
+
+  private rememberNotNormal(state: ClientChatModeState, chatId: string, cachedAt: number): void {
+    state.notNormalAt.delete(chatId)
+    state.notNormalAt.set(chatId, cachedAt)
+    while (state.notNormalAt.size > MAX_NEGATIVE_ENTRIES_PER_CLIENT) {
+      const oldest = state.notNormalAt.keys().next().value
       if (oldest === undefined) {
         break
       }
-      this.entries.delete(oldest)
+      state.notNormalAt.delete(oldest)
     }
   }
 }

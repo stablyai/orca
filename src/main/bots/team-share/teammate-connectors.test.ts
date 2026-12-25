@@ -305,7 +305,7 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
     const patch = typeof edit === 'function' ? edit(savedBot) : edit
     if (patch) {
-      const { applyBotUpdates } = await import('../../../shared/rpc-contract/bots-params')
+      const { applyBotUpdates } = await import('#shared/rpc-contract/bots-params')
       savedBot = applyBotUpdates(savedBot, patch)
     }
     return savedBot

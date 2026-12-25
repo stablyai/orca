@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import {
+  beginRegexRuleSave,
+  closeRegexEditor,
+  finishRegexRuleSave,
+  INITIAL_REGEX_EDITOR_STATE,
+  isRegexEditorLocked,
+  openRegexEditor,
+  updateRegexEditorDraft
+} from './lark-group-regex-editor-state'
+
+describe('lark-group-regex-editor-state concurrent save lock and draft preservation', () => {
+  it('blocks editor A saves and draft edits while group B save is pending, and ignores stale save completions', () => {
+    // 1) Owner opens editor A and types an unsaved draft.
+    let state = openRegexEditor(
+      INITIAL_REGEX_EDITOR_STATE,
+      { chatId: 'oc_a', chatName: 'Group A' },
+      { appId: 'cli_a1b2c3d4e5f60001', chatId: 'oc_a', enabled: true, pattern: '^old' }
+    )
+    const sessionA = state.editing!.sessionId
+    state = updateRegexEditorDraft(state, sessionA, '^告警|故障')
+    expect(state.editing?.draft).toBe('^告警|故障')
+    expect(isRegexEditorLocked(state)).toBe(false)
+
+    // 2) Owner toggles group B: both editors lock immediately via isRegexEditorLocked.
+    const saveB = beginRegexRuleSave(state, 'oc_b')
+    expect(saveB.accepted).toBe(true)
+    if (!saveB.accepted) {
+      return
+    }
+    state = saveB.state
+    expect(isRegexEditorLocked(state)).toBe(true)
+    expect(state.busyChatId).toBe('oc_b')
+
+    // 3) Overlapping save from editor A, switching editor to B, editing draft A, or closing editor A are all blocked.
+    const overlappingSaveA = beginRegexRuleSave(state, 'oc_a')
+    expect(overlappingSaveA.accepted).toBe(false)
+    expect(overlappingSaveA.state.busyChatId).toBe('oc_b')
+    expect(openRegexEditor(state, { chatId: 'oc_b' }, undefined)).toBe(state)
+    expect(updateRegexEditorDraft(state, sessionA, '^mutated')).toBe(state)
+    expect(closeRegexEditor(state)).toBe(state)
+
+    // 4) Stale/mismatched saveId cannot prematurely unlock group B's active save.
+    expect(finishRegexRuleSave(state, saveB.saveId + 99, { ok: true })).toBe(state)
+    expect(isRegexEditorLocked(state)).toBe(true)
+
+    // 5) Group B finishes cleanly: editor A stays open with its exact unsaved draft intact.
+    state = finishRegexRuleSave(state, saveB.saveId, { ok: true })
+    expect(isRegexEditorLocked(state)).toBe(false)
+    expect(state.editing?.sessionId).toBe(sessionA)
+    expect(state.editing?.draft).toBe('^告警|故障')
+  })
+
+  it('preserves unsaved drafts on failed save and only closes the exact matching session and submitted draft', () => {
+    // New-rule editor: draft lives in section state so optimistic list insertion cannot reset it on failure.
+    let state = openRegexEditor(
+      INITIAL_REGEX_EDITOR_STATE,
+      { chatId: 'oc_new', chatName: 'On-call' },
+      undefined
+    )
+    const session1 = state.editing!.sessionId
+    state = updateRegexEditorDraft(state, session1, '^oncall\\b')
+
+    const failedSave = beginRegexRuleSave(state, 'oc_new')
+    expect(failedSave.accepted).toBe(true)
+    if (!failedSave.accepted) {
+      return
+    }
+    state = finishRegexRuleSave(failedSave.state, failedSave.saveId, {
+      ok: false,
+      errorText: 'RPC failed'
+    })
+    expect(isRegexEditorLocked(state)).toBe(false)
+    expect(state.errorText).toBe('RPC failed')
+    expect(state.editing?.sessionId).toBe(session1)
+    expect(state.editing?.draft).toBe('^oncall\\b')
+
+    // Successful completion with a different submittedDraft (or different session) never closes newer draft.
+    const save2 = beginRegexRuleSave(state, 'oc_new')
+    expect(save2.accepted).toBe(true)
+    if (!save2.accepted) {
+      return
+    }
+    const keptOnDraftMismatch = finishRegexRuleSave(save2.state, save2.saveId, {
+      ok: true,
+      closeTarget: { sessionId: session1, submittedDraft: '^older' }
+    })
+    expect(keptOnDraftMismatch.editing?.draft).toBe('^oncall\\b')
+
+    const keptOnSessionMismatch = finishRegexRuleSave(save2.state, save2.saveId, {
+      ok: true,
+      closeTarget: { sessionId: session1 + 1, submittedDraft: '^oncall\\b' }
+    })
+    expect(keptOnSessionMismatch.editing?.draft).toBe('^oncall\\b')
+
+    // Exact sessionId + submittedDraft closes the editor cleanly.
+    const closed = finishRegexRuleSave(save2.state, save2.saveId, {
+      ok: true,
+      closeTarget: { sessionId: session1, submittedDraft: '^oncall\\b' }
+    })
+    expect(closed.editing).toBeNull()
+    expect(isRegexEditorLocked(closed)).toBe(false)
+  })
+})

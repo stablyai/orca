@@ -5,7 +5,6 @@ import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
-import { LarkChatModeCache } from './lark-chat-mode'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
@@ -45,7 +44,6 @@ export class LarkHostService {
   private readonly replies = createLocalReplyBinding('lark', () => this.deps.replyJournal)
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
-  private readonly chatModes = new LarkChatModeCache()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
@@ -96,19 +94,17 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
+      getClient: this.getRestClient,
       asAsker: (event) => this.bridge.asAsker(event),
       isMessageGone: (event) =>
         isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
-      isNormalGroup: (id, chatId) =>
-        this.chatModes.checkNormalGroup(this.getRestClient, id, chatId, deps.now),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
       },
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
-      sendNote: (app, event, text) =>
-        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, ev, text) => replyLarkNote(this.clients.get(app.appId), ev.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
@@ -130,10 +126,7 @@ export class LarkHostService {
         },
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event),
-        onBotChat: (event) => {
-          invalidateLarkDirectory(event.appId)
-          this.chatModes.clearApp(event.appId)
-        }
+        onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
     })
   }
@@ -159,7 +152,11 @@ export class LarkHostService {
   }
 
   /** Wakes the outbox drainer after the shared journal fills Lark reply rows. */
-  repliesFilled = (): void => void (this.isEnabled() && this.bridge.drainReplies())
+  repliesFilled(): void {
+    if (this.isEnabled()) {
+      void this.bridge.drainReplies()
+    }
+  }
 
   ownerPlace = (botId: string) =>
     this.closed || !this.isEnabled()
@@ -206,14 +203,15 @@ export class LarkHostService {
       return false
     }
     const { appId, appSecret, region } = credential
-    const login = { appId, appSecret, region }
     const baseUrl = this.deps.domainOverride
+    const login = { appId, appSecret, region }
     const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
-    this.chatModes.clearApp(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)
-    void (!credential.ownerOpenId && this.router.ensurePairingCode(appId))
+    if (!credential.ownerOpenId) {
+      this.router.ensurePairingCode(appId)
+    }
     this.clients.set(appId, client)
     this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({ ...login, domainOverride: baseUrl })
@@ -256,8 +254,6 @@ export class LarkHostService {
     return this.deps.domainOverride
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
-  listAppStates = (botId?: string): Promise<LarkAppRuntimeState[]> =>
-    listLarkAppStates(this, this.clients, botId)
 
   async updateAppMetadata(
     appId: string,
@@ -267,18 +263,23 @@ export class LarkHostService {
     const updated = await this.credentialStore.updateApp(appId, patch, expected)
     if (updated) {
       const cached = this.appsCache.get(appId)
-      void (cached && (!expected || expected(cached)) && this.appsCache.set(appId, updated))
+      if (cached && (!expected || expected(cached))) {
+        this.appsCache.set(appId, updated)
+      }
       this.deps.onStateChanged?.()
     }
     return updated
   }
 
-  private recheck = (app: LarkAppCredential): void => {
+  listAppStates = (botId?: string): Promise<LarkAppRuntimeState[]> =>
+    listLarkAppStates(this, this.clients, botId)
+
+  private recheck(app: LarkAppCredential): void {
     const opts = { lastCheckedAt: this.approvalRecheckAt, now: this.deps.now?.() }
     void recheckLarkApproval(this, app, opts)
   }
 
-  private clearRetryTimer = (appId: string): void => {
+  private clearRetryTimer(appId: string): void {
     clearTimeout(this.connectRetryTimers.get(appId))
     this.connectRetryTimers.delete(appId)
   }
@@ -289,9 +290,10 @@ export class LarkHostService {
       m.delete(appId)
     )
     this.wsManager.disconnectApp(appId)
-    ;[this.chatModes, this.placeNames, this.bridge].forEach((c) => c.clearApp(appId))
+    this.placeNames.clearApp(appId)
     invalidateLarkDirectory(appId)
     this.router.clearAppMemory(appId)
+    this.bridge.clearApp(appId)
   }
 
   private scheduleConnectRetry(app: LarkAppCredential): void {
@@ -311,10 +313,11 @@ export class LarkHostService {
   }
 
   private pauseAll(): void {
-    this.connectRetryTimers.forEach(clearTimeout)
+    this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
+    this.connectRetryTimers.clear()
+    this.connectAttempts.clear()
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
-    ;[this.connectRetryTimers, this.connectAttempts, this.appsCache].forEach((m) => m.clear())
-    ;[this.clients, this.placeNames, this.chatModes].forEach((m) => m.clear())
+    ;[this.appsCache, this.clients, this.placeNames].forEach((m) => m.clear())
   }
 }

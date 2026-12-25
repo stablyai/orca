@@ -1,7 +1,7 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { resolveLarkGroupRegexTrigger } from './lark-chat-mode'
+import { LarkChatModeCache, resolveLarkGroupRegexTrigger } from './lark-chat-mode'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -45,6 +45,7 @@ export class LarkRouter {
   private readonly deps: LarkRouterDeps
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
+  private readonly chatModes = new LarkChatModeCache()
   private readonly topicQueues = new Map<string, Promise<void>>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
@@ -67,12 +68,13 @@ export class LarkRouter {
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
-    this.promptCards.clear(prefix)
+    this.chatModes.clearApp(appId)
     for (const key of this.topicQueues.keys()) {
       if (key.startsWith(prefix)) {
         this.topicQueues.delete(key)
       }
     }
+    this.promptCards.clear(prefix)
   }
 
   async handleMessage(event: LarkInboundMessageEvent): Promise<void> {
@@ -154,8 +156,14 @@ export class LarkRouter {
     const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
+    const isNormalGroup =
+      this.deps.isNormalGroup ??
+      (this.deps.getClient
+        ? (appId: string, chatId: string) =>
+            this.chatModes.checkNormalGroup(this.deps.getClient!, appId, chatId, this.now)
+        : undefined)
     const resolved = await resolveLarkGroupRegexTrigger({
-      deps: this.deps,
+      deps: { ...this.deps, isNormalGroup },
       receivedBy,
       event,
       author,

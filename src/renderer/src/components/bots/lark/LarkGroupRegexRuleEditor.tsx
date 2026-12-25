@@ -54,7 +54,7 @@ export function LarkGroupRegexRuleEditor(props: {
       data-inset-row=""
       className="space-y-2 bg-accent/25 px-3 py-2.5 text-xs"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !saving) {
           event.stopPropagation()
           onCancel()
         }

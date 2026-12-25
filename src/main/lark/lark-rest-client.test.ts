@@ -174,7 +174,8 @@ describe('LarkRestClient', () => {
       appId,
       appSecret: 'sec_probe',
       region: 'feishu',
-      baseUrl: server.baseUrl
+      baseUrl: server.baseUrl,
+      sleep: async () => {}
     })
 
     // im:message alone does NOT satisfy im:message.group_msg.
@@ -184,13 +185,13 @@ describe('LarkRestClient', () => {
       groupMsgStatus: 'missing'
     })
 
-    // Pending im:message.group_msg stays pending_admin.
+    // Pending optional im:message.group_msg does NOT block @mention-only setup when no chat is sampled.
     server.registerApp({
       ...base,
       scopes: [{ scope_name: 'im:message.group_msg', grant_status: 2 }]
     })
     expect(await client.probeAccess()).toMatchObject({
-      status: 'pending_admin',
+      status: 'connected',
       groupMsgStatus: 'pending_admin'
     })
 
@@ -211,6 +212,36 @@ describe('LarkRestClient', () => {
     expect(await client.probeAccess()).toMatchObject({
       status: 'connected',
       groupMsgStatus: 'active'
+    })
+
+    // Unclassified non-permission errors keep status='connected' without falsely reporting 'active'.
+    server.registerApp({
+      ...base,
+      scopes: [{ scope_name: 'im:message.group_msg', grant_status: 1 }],
+      listChatsError: { httpStatus: 500, code: 99991400, msg: 'temporary server error' }
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'unknown'
+    })
+    server.registerApp({
+      ...base,
+      chats: sampleChat,
+      scopes: [{ scope_name: 'im:message.group_msg', grant_status: 1 }],
+      listMessagesError: { httpStatus: 500, code: 99991400, msg: 'temporary server error' }
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'unknown'
+    })
+    server.registerApp({
+      ...base,
+      scopes: [{ scope_name: 'im:message:send_as_bot', grant_status: 1 }],
+      listChatsError: { httpStatus: 500, code: 99991400, msg: 'temporary server error' }
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'missing'
     })
 
     // Unrelated listChats permission failure (e.g. im:chat:readonly) stays pending_admin even if group_msg is missing.
