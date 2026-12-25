@@ -1,8 +1,25 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as JsonlLineOffsets from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import { scanCopilotUsageFiles } from './scanner'
+
+function errnoError(code: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(code), { code })
+}
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return { ...actual, stat: vi.fn(actual.stat) }
+})
+
+vi.mock('../usage/source-input/jsonl/jsonl-line-offsets', async (importOriginal) => {
+  const actual = await importOriginal<typeof JsonlLineOffsets>()
+  return { ...actual, visitJsonlLinesFromOffset: vi.fn(actual.visitJsonlLinesFromOffset) }
+})
 
 let sessionStateDir: string
 
@@ -13,6 +30,13 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(sessionStateDir, { recursive: true, force: true })
 })
+
+// Local wall-clock times, so the scanner's local-day grouping lands on the literal day in any timezone.
+function at(day: string, time: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  const [hours, minutes, seconds] = time.split(':').map(Number)
+  return new Date(year, month - 1, date, hours, minutes, seconds).toISOString()
+}
 
 function line(type: string, timestamp: string, data: Record<string, unknown>, extra = {}): string {
   return JSON.stringify({ type, timestamp, data, ...extra })
@@ -69,13 +93,13 @@ it('counts each per-call usage record once and ignores shutdown totals and damag
   await writeFile(
     join(dir, 'events.jsonl'),
     [
-      line('session.start', '2026-03-02T11:59:00.000Z', {
+      line('session.start', at('2026-03-02', '11:59:00'), {
         sessionId: 'session-calls',
         context: { cwd: '/work/demo-app' }
       }),
-      line('session.model_change', '2026-03-02T11:59:30.000Z', { newModel: 'model-a' }),
-      line('user.message', '2026-03-02T11:59:40.000Z', { content: 'prompt text is not read' }),
-      usageRecord('2026-03-02T12:00:00.000Z', 'call-1', {
+      line('session.model_change', at('2026-03-02', '11:59:30'), { newModel: 'model-a' }),
+      line('user.message', at('2026-03-02', '11:59:40'), { content: 'prompt text is not read' }),
+      usageRecord(at('2026-03-02', '12:00:00'), 'call-1', {
         model: 'model-a',
         inputTokens: 1000,
         cacheReadTokens: 400,
@@ -84,25 +108,25 @@ it('counts each per-call usage record once and ignores shutdown totals and damag
         reasoningTokens: 50
       }),
       // A resumed session can repeat an earlier call's record.
-      usageRecord('2026-03-02T12:00:00.000Z', 'call-1', {
+      usageRecord(at('2026-03-02', '12:00:00'), 'call-1', {
         model: 'model-a',
         inputTokens: 1000,
         outputTokens: 200
       }),
-      usageRecord('2026-03-02T12:05:00.000Z', 'call-2', {
+      usageRecord(at('2026-03-02', '12:05:00'), 'call-2', {
         model: 'model-b',
         inputTokens: 300,
         outputTokens: 30
       }),
       '{"type":"session.usage_record","data":{"usage":',
       // No model on the record: the session's current model stands in. Subsets clamp to totals.
-      usageRecord('2026-03-03T12:00:00.000Z', 'call-3', {
+      usageRecord(at('2026-03-03', '12:00:00'), 'call-3', {
         inputTokens: 500,
         cacheReadTokens: 600,
         outputTokens: 100,
         reasoningTokens: 150
       }),
-      shutdown('2026-03-03T12:30:00.000Z', { 'model-a': [99_999, 9_999] }, true),
+      shutdown(at('2026-03-03', '12:30:00'), { 'model-a': [99_999, 9_999] }, true),
       '{"type":"session.usage_record","timestamp":"2026-03-03T13:00:00.000Z","data":{"usage":{"inputTokens":7'
     ].join('\n')
   )
@@ -153,13 +177,17 @@ it('dates shutdown-only usage per run, counting only the growth of cumulative to
   await writeFile(
     join(sessionStateDir, 'session-legacy.jsonl'),
     [
-      shutdown('2026-03-04T12:00:00.000Z', { 'model-a': [900, 60] }, false),
-      shutdown('2026-03-05T12:00:00.000Z', { 'model-a': [1000, 10] }, true),
-      shutdown('2026-03-06T12:00:00.000Z', { 'model-a': [1000, 10], 'model-b': [2000, 20] }, true),
+      shutdown(at('2026-03-04', '12:00:00'), { 'model-a': [900, 60] }, false),
+      shutdown(at('2026-03-05', '12:00:00'), { 'model-a': [1000, 10] }, true),
+      shutdown(
+        at('2026-03-06', '12:00:00'),
+        { 'model-a': [1000, 10], 'model-b': [2000, 20] },
+        true
+      ),
       // A subagent's shutdown repeats usage its parent session reports.
       line(
         'session.shutdown',
-        '2026-03-06T12:10:00.000Z',
+        at('2026-03-06', '12:10:00'),
         { modelMetrics: { 'model-c': { usage: { inputTokens: 5000, outputTokens: 50 } } } },
         { agentId: 'subagent-1' }
       ),
@@ -214,15 +242,15 @@ it('keeps an older-CLI run when the session is resumed on a CLI that writes per-
   await writeFile(
     join(dir, 'events.jsonl'),
     [
-      shutdown('2026-03-07T12:00:00.000Z', { 'model-a': [900, 60] }, false),
-      line('session.resume', '2026-03-08T11:00:00.000Z', {}),
-      usageRecord('2026-03-08T12:00:00.000Z', 'call-1', {
+      shutdown(at('2026-03-07', '12:00:00'), { 'model-a': [900, 60] }, false),
+      line('session.resume', at('2026-03-08', '11:00:00'), {}),
+      usageRecord(at('2026-03-08', '12:00:00'), 'call-1', {
         model: 'model-b',
         inputTokens: 300,
         outputTokens: 30
       }),
       // The newer CLI's own shutdown restores the earlier run's totals; its calls are already counted.
-      shutdown('2026-03-08T12:30:00.000Z', { 'model-a': [900, 60], 'model-b': [300, 30] }, true),
+      shutdown(at('2026-03-08', '12:30:00'), { 'model-a': [900, 60], 'model-b': [300, 30] }, true),
       ''
     ].join('\n')
   )
@@ -261,9 +289,9 @@ it('keeps each model cumulative baseline when one snapshot leaves it out', async
   await writeFile(
     join(sessionStateDir, 'session-gap.jsonl'),
     [
-      shutdown('2026-03-09T12:00:00.000Z', { 'model-a': [1000, 10] }, true),
-      shutdown('2026-03-10T12:00:00.000Z', { 'model-b': [500, 5] }, true),
-      shutdown('2026-03-11T12:00:00.000Z', { 'model-a': [1500, 15], 'model-b': [500, 5] }, true),
+      shutdown(at('2026-03-09', '12:00:00'), { 'model-a': [1000, 10] }, true),
+      shutdown(at('2026-03-10', '12:00:00'), { 'model-b': [500, 5] }, true),
+      shutdown(at('2026-03-11', '12:00:00'), { 'model-a': [1500, 15], 'model-b': [500, 5] }, true),
       ''
     ].join('\n')
   )
@@ -306,4 +334,32 @@ it('keeps each model cumulative baseline when one snapshot leaves it out', async
       total: 505
     }
   ])
+})
+
+it('keeps counted usage while its log is unreadable and drops it once the log is gone', async () => {
+  const path = join(sessionStateDir, 'session-locked.jsonl')
+  await writeFile(
+    path,
+    `${shutdown(at('2026-03-12', '12:00:00'), { 'model-a': [100, 10] }, false)}\n`
+  )
+  const first = await scanCopilotUsageFiles([], [], undefined, sessionStateDir)
+  expect(first.sessions.map((session) => session.totalTokens)).toEqual([110])
+
+  vi.mocked(stat).mockRejectedValueOnce(errnoError('EACCES'))
+  await expect(
+    scanCopilotUsageFiles([], first.processedFiles, undefined, sessionStateDir)
+  ).rejects.toMatchObject({ code: 'EACCES' })
+
+  vi.mocked(visitJsonlLinesFromOffset).mockRejectedValueOnce(errnoError('EIO'))
+  await writeFile(
+    path,
+    `${shutdown(at('2026-03-12', '12:00:00'), { 'model-a': [200, 20] }, false)}\n`
+  )
+  await expect(
+    scanCopilotUsageFiles([], first.processedFiles, undefined, sessionStateDir)
+  ).rejects.toMatchObject({ code: 'EIO' })
+
+  await rm(path)
+  const gone = await scanCopilotUsageFiles([], first.processedFiles, undefined, sessionStateDir)
+  expect(gone.processedFiles).toEqual([])
 })

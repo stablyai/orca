@@ -2,6 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { copilotSessionsHostDirs } from '../ai-vault/discovery/session-scanner-roots'
 import { isFileMissing } from '../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
@@ -43,7 +44,10 @@ async function yieldToEventLoop(): Promise<void> {
 }
 
 /** Current CLIs write <id>/events.jsonl; early ones wrote <id>.jsonl in the same folder. */
-async function listCopilotLogs(sessionStateDir: string): Promise<CopilotLogInfo[]> {
+async function listCopilotLogs(
+  sessionStateDir: string,
+  countedPaths: ReadonlySet<string>
+): Promise<CopilotLogInfo[]> {
   let entries
   try {
     entries = await readdir(sessionStateDir, { withFileTypes: true })
@@ -79,9 +83,13 @@ async function listCopilotLogs(sessionStateDir: string): Promise<CopilotLogInfo[
           return fileStat.isFile()
             ? { ...ref, mtimeMs: fileStat.mtimeMs, size: fileStat.size }
             : null
-        } catch {
-          // A session folder can exist before its first event is written.
-          return null
+        } catch (error) {
+          // A session folder can exist before its first event is written. A counted log that
+          // can't be read fails the scan, so the last good totals stay instead of shrinking.
+          if (isDefinitiveAbsence(error) || !countedPaths.has(ref.path)) {
+            return null
+          }
+          throw error
         }
       })
     )
@@ -137,8 +145,8 @@ export async function scanCopilotUsageFiles(
   sessions: CopilotUsageSession[]
   dailyAggregates: CopilotUsageDailyAggregate[]
 }> {
-  const logs = await listCopilotLogs(sessionStateDir)
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
+  const logs = await listCopilotLogs(sessionStateDir, new Set(previousByPath.keys()))
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
 
   const processedFiles: CopilotUsagePersistedFile[] = []
@@ -151,8 +159,12 @@ export async function scanCopilotUsageFiles(
     }
     try {
       processedFiles.push(await parseCopilotUsageFile(log, resolveWorktree))
-    } catch {
-      // Retry vanished or unreadable logs on the next scan.
+    } catch (error) {
+      // Retry vanished or never-counted logs on the next scan; a counted log that can't be read
+      // fails the scan so its earlier usage is kept.
+      if (previous && !isDefinitiveAbsence(error)) {
+        throw error
+      }
     }
     onFilesScanned?.(1)
     parsedCount++
