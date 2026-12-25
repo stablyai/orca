@@ -18,6 +18,7 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
+import { quotesLarkAssistant } from './lark-group-stream'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
@@ -87,6 +88,7 @@ export class LarkHostService {
         ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      quietMs: deps.quietMs,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({
@@ -94,6 +96,7 @@ export class LarkHostService {
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       asAsker: (event) => this.bridge.asAsker(event),
+      quotesAssistant: (app, event) => quotesLarkAssistant(this.clients.get(app.appId), app, event),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)

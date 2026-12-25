@@ -40,6 +40,7 @@ export type LarkHostServiceDeps = {
   connectRetryBaseMs?: number
   failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
+  quietMs?: number
   topicHistoryTimeoutMs?: number
   onOwnerPaired?: (
     botId: string,

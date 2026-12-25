@@ -35723,7 +35723,7 @@
         "removeTitle": "¿Quitar {{name}} de {{place}}?",
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde {{service}} y se borran sus credenciales de {{host}}. No elimina la aplicación en {{service}}.",
         "removeConfirm": "Quitar",
-        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo para iniciar un hilo. Responde dentro del hilo para continuar.",
+        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo. Responde a sus mensajes para continuar.",
         "appSettings": "Configuración de la app de {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escucha mientras {{host}} está despierto.",

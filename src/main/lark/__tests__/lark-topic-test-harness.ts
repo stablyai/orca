@@ -100,6 +100,7 @@ export function topicMentionEvent(input: {
   id: string
   threadId?: string
   rootId?: string
+  parentId?: string
   createTime?: string
   text: string
   botOpenId?: string
@@ -115,6 +116,7 @@ export function topicMentionEvent(input: {
       chat_type: 'group',
       ...(input.threadId ? { thread_id: input.threadId } : {}),
       ...(input.rootId ? { root_id: input.rootId } : {}),
+      ...(input.parentId ? { parent_id: input.parentId } : {}),
       ...(input.createTime ? { create_time: input.createTime } : {}),
       message_type: 'text',
       content: JSON.stringify({ text: input.text }),
@@ -212,7 +214,7 @@ export async function createTopicHarness(
     chatMembersError?: { httpStatus: number; code: number; msg: string }
     extraMembers?: { openId: string; name: string }[]
     scout?: Partial<Parameters<FakeLarkServer['registerApp']>[0]>
-    topicHistoryTimeoutMs?: number
+    timing?: { topicHistoryTimeoutMs?: number; quietMs?: number }
     stateFile?: string
     preLinked?: string[]
   } = {}
@@ -301,7 +303,7 @@ export async function createTopicHarness(
     isEnabled: () => true,
     domainOverride: server.baseUrl,
     outboxRetryBaseMs: 20,
-    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
+    ...options.timing
   })
   tracker.services.push(service)
   await service.start()

@@ -34871,7 +34871,7 @@
         "removeTitle": "{{name}}, {{place}} üzerinden kaldırılsın mı?",
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
-        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
+        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için mesajlarını yanıtlayın.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",

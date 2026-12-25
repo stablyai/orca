@@ -91,9 +91,10 @@ export async function findKeptCard(
   if (!card.unsent) {
     return card.messageId
   }
-  const target = resolveLarkDeliveryTarget(stateStore, () => '', card.appId, card.externalId)
+  const { appId, externalId, deliveryIds } = card
+  const target = resolveLarkDeliveryTarget(stateStore, () => '', appId, externalId, deliveryIds)
   if (!target || isRequestOver(card)) {
-    stateStore.removePendingStatusCard(card.appId, card.messageId)
+    stateStore.removePendingStatusCard(appId, card.messageId)
     return null
   }
   return sendKeptCard(client, stateStore, card, target, buildSettledStatusCard({ kind: 'done' }))

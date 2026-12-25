@@ -1,5 +1,7 @@
 // What the Feishu/Lark reply drainer reads and calls.
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type { LarkBackgroundWork } from './lark-group-stream'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
@@ -36,5 +38,9 @@ export type LarkReplyDrainerDeps = {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   onQuotaResume?: () => void
   isBusy?: (externalId: string) => boolean
+  /** Whether a silent turn's end is still to be told, and with it whether it left work running. */
+  awaitsEnd?: (row: JournalConnectorReplyRow) => boolean
+  /** Whether the conversation's work goes on without a word about it yet. */
+  work?: Pick<LarkBackgroundWork, 'isUntold' | 'told'>
   retryBaseMs?: number
 }

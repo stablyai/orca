@@ -7,6 +7,7 @@ import {
 } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
+  isLocalDirectDeliveryId,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -125,6 +126,7 @@ export class LarkReplyDrainer {
         page,
         async (first, ids) =>
           !(client.quotaPause?.() || this.deps.isBusy?.(first.conversation.externalId)) &&
+          !this.deps.awaitsEnd?.(first) &&
           this.drainTokens.get(appId) === token &&
           (leaveLineOutdated(
             { source: 'lark', externalId: first.conversation.externalId },
@@ -200,7 +202,10 @@ export class LarkReplyDrainer {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    const requests = larkRequests(row, deliveryIds)
+    // A later word on a request names no message itself, and more may have joined its turn since.
+    const asked = deliveryIds.some(isLocalDirectDeliveryId) ? requests.slice(0, 1) : deliveryIds
+    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId, asked)
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
@@ -219,10 +224,13 @@ export class LarkReplyDrainer {
         target,
         fill: row.fill,
         markdown,
+        worksOn:
+          target.inStream && row.fill.outcome === 'quiet' && this.deps.work?.isUntold(externalId),
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
-        requests: larkRequests(row, deliveryIds)
+        requests
       })
+      this.deps.work?.told(externalId)
       return markdown !== null
     } finally {
       claimed?.release()

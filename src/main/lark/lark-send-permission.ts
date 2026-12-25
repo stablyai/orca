@@ -43,6 +43,8 @@ const PERMANENT_SEND_CODES = new Set([
   230111, // message about to self-destruct
   232009 // chat dissolved
 ])
+// Of these, the ones about the quoted message alone: the same words still go to the group unquoted.
+const QUOTE_REFUSED_CODES = new Set([230011, 230019, 230050, 230054, 230072, 230111])
 // Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
 const PASSING_SEND_CODES = new Set([230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
@@ -63,6 +65,9 @@ const hasLarkRefusalCode = (error: unknown): error is LarkApiError & { code: num
   !isLarkTransientError(error) &&
   !isLarkAuthError(error) &&
   !isLarkTokenExpiredError(error)
+
+export const isLarkQuoteRefusal = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) && QUOTE_REFUSED_CODES.has(error.code)
 
 export const isLarkPermanentSendFailure = (error: unknown): boolean =>
   hasLarkRefusalCode(error) &&

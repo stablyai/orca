@@ -143,7 +143,7 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
     return { server, service, appConfig, deliveries, outbox }
   }
 
-  it('ignores unmentioned quotes of a tracked thread root, opens a new thread with quoted context on mention, and keeps in-thread and fallback follow-ups working', async () => {
+  it('ignores unmentioned quotes of a tracked thread root, starts a chain with quoted context on mention, and keeps in-thread and fallback follow-ups working', async () => {
     const {
       server: srv,
       service: svc,
@@ -204,8 +204,10 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
         }
       })
 
-    // 1) Initial top-level @mention opens a real Lark thread omt_om_tracked_root.
-    await pushMsg('om_tracked_root', '@_user_1 Check release checklist')
+    // 1) The first @mention is in a real Lark thread.
+    await pushMsg('om_tracked_root', '@_user_1 Check release checklist', {
+      thread_id: 'omt_om_tracked_root'
+    })
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     const trackedExtId = larkConversationExternalId(APP_ID, 'omt_om_tracked_root')
     expect(deliveries[0]!.externalId).toBe(trackedExtId)
@@ -219,13 +221,13 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
       false
     )
 
-    // 3) Mentioned main-timeline quote opens a new thread with om_tracked_root as quoted context.
+    // 3) Mentioned main-timeline quote starts a chain of its own with om_tracked_root as quoted context.
     await pushMsg('om_quote_mentioned', '@_user_1 Also check Windows', {
       parent_id: 'om_tracked_root',
       root_id: 'om_tracked_root'
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(2))
-    const quotedExtId = larkConversationExternalId(APP_ID, 'omt_om_quote_mentioned')
+    const quotedExtId = larkConversationExternalId(APP_ID, 'om_quote_mentioned')
     expect(deliveries[1]!.externalId).toBe(quotedExtId)
     expect(deliveries[1]!.text).toBe('Also check Windows')
     expect(deliveries[1]!.asker?.context).toEqual([
@@ -260,7 +262,7 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
         (op) =>
           op.kind === 'reply' &&
           op.targetId === 'om_quote_mentioned' &&
-          op.replyInThread === true &&
+          op.replyInThread === false &&
           op.content?.includes('Windows checked.')
       )
     ).toBe(true)
@@ -355,7 +357,7 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
     const quotedFbExtId = larkConversationExternalId(APP_ID, 'om_fb_quoted')
     expect(deliveries.slice(7, 9).map((d) => d.externalId)).toEqual([quotedFbExtId, quotedFbExtId])
 
-    // 7) Fallback sharing root_id with an earlier omt_* thread is not hidden by the native record.
+    // 7) A later quote of the same root goes on in its chain, not hidden by the omt_* thread's record.
     await pushMsg('om_fb_same_root', '@_user_1 fallback on tracked root', {
       parent_id: 'om_tracked_root',
       root_id: 'om_tracked_root'
@@ -368,10 +370,6 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
       false
     )
     await vi.waitFor(() => expect(deliveries).toHaveLength(11))
-    const sharedRootFbExtId = larkConversationExternalId(APP_ID, 'om_fb_same_root')
-    expect(deliveries.slice(9, 11).map((d) => d.externalId)).toEqual([
-      sharedRootFbExtId,
-      sharedRootFbExtId
-    ])
+    expect(deliveries.slice(9, 11).map((d) => d.externalId)).toEqual([quotedExtId, quotedExtId])
   })
 })

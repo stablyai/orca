@@ -3,7 +3,9 @@ import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
+import table from './lark-card-word-table.json'
 import { clearLarkChatMembers, larkChatMembersWithin } from './lark-chat-members'
+import { isLarkStreamMessage } from './lark-group-stream'
 import { formatLarkListedMessage } from './lark-message-text'
 import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
@@ -17,6 +19,11 @@ export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
 const EXTRA_READS_MARGIN_MS = 200
 const PAGE_SIZE = 50
 const MAX_SENT_REPLIES = 500
+
+const { background, done, failed, stopped, working } = table.en_us
+const STATUS_CARD = new RegExp(
+  `^(?:${working}|${background}|(?:${done}|${failed}|${stopped})(?: · .*)?)(?:\\s*Stop)?$`
+)
 
 const sentReplies = new Map<string, string>()
 
@@ -114,9 +121,10 @@ async function fetchHistory(
   const { app, bot, event } = routed
   const extraReadsEnd =
     Date.now() + (deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS) - EXTRA_READS_MARGIN_MS
+  const inStream = isLarkStreamMessage(routed)
   const reqOpts = {
-    containerId: event.threadId!,
-    containerIdType: 'thread' as const,
+    containerId: event.threadId ?? event.chatId,
+    containerIdType: inStream ? ('chat' as const) : ('thread' as const),
     maxRateLimitRetries: 0
   }
   const wmMs = parseMs(watermarkCreateTime)
@@ -126,7 +134,7 @@ async function fetchHistory(
   const oldest = { ...reqOpts, sortType: 'ByCreateTimeAsc' as const, pageSize: 2 }
   const page = await client.listMessages(newest)
   let fetchedRoot: LarkListedMessage | undefined
-  if (wmMs === undefined && page.hasMore) {
+  if (!inStream && wmMs === undefined && page.hasMore) {
     const asc = await client.listMessages(oldest)
     fetchedRoot =
       (event.rootId ? asc.items.find((m) => m.messageId === event.rootId) : undefined) ??
@@ -143,11 +151,16 @@ async function fetchHistory(
             m.messageId !== event.messageId &&
             (currentMs === undefined || (parseMs(m.createTime) ?? -Infinity) <= currentMs)
         )
+  const isOwnSender = (id?: string) =>
+    Boolean(id && (id === app.appId || (app.botOpenId && id === app.botOpenId)))
   const prepare = (msg: LarkListedMessage) => {
-    const own =
-      msg.senderId &&
-      (msg.senderId === app.appId || (app.botOpenId && msg.senderId === app.botOpenId))
-    if (msg.deleted || msg.messageId === event.messageId || own) {
+    const { messageId } = msg
+    // The chat of a new chain knows nothing the assistant said before; its quote is handed over apart.
+    // So does that of a new thread, except of the answer it was opened on.
+    const known = inStream
+      ? messageId === event.parentId
+      : isOwnSender(msg.senderId) && (messageId !== event.rootId || wmMs !== undefined)
+    if (msg.deleted || messageId === event.messageId || known) {
       return null
     }
     const formatted = formatHistoryMessage(msg, routed)
@@ -170,10 +183,11 @@ async function fetchHistory(
       (page.hasMore && (parseMs(chrono[0]?.createTime) ?? Infinity) > wmMs)
   } else {
     const eligible = toEntries(beforeCur)
-    const rootMsg =
-      fetchedRoot ??
-      (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
-      beforeCur[0]
+    const rootMsg = inStream
+      ? undefined
+      : (fetchedRoot ??
+        (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
+        beforeCur[0])
     const rootEntry = rootMsg ? prepare(rootMsg) : null
     if (!page.hasMore && eligible.length <= TOPIC_HISTORY_MAX_MESSAGES) {
       selected = eligible
@@ -231,13 +245,18 @@ async function fetchHistory(
   await addLarkCardNames(names, cards, client, event.chatId, extraReadsEnd - Date.now())
   const cardById = new Map(cards.map((msg) => [msg.messageId, msg]))
 
-  const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
-  const baseTexts: string[] = leadMore ? [''] : []
+  // A group always holds more.
+  const cut = leadMore && !inStream
+  const items: ConnectorContextItem[] = cut ? [{ kind: 'more' }] : []
+  const baseTexts: string[] = cut ? [''] : []
   selected.forEach((entry, idx) => {
     const { msg } = entry
     const { text, baseText } =
       formatHistoryMessage(cardById.get(msg.messageId) ?? msg, routed, names) ?? entry
     const id = msg.senderId ?? ''
+    if (isOwnSender(id) && STATUS_CARD.test(baseText)) {
+      return
+    }
     if (msg.senderType !== 'user') {
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
       items.push({ kind: 'bot', ...(botName && botName !== id ? { name: botName } : {}), text })

@@ -19,6 +19,8 @@ export type LarkThreadRecord = {
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
+  /** Answers of a chain that Lark sent without their quote: a quote of one goes on in it. */
+  unquotedIds?: string[]
 }
 
 export type LarkSeenPerson = {
@@ -53,7 +55,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
     direct: z.boolean().optional(),
-    latestMessageId: z.string().optional()
+    latestMessageId: z.string().optional(),
+    unquotedIds: z.array(z.string()).optional()
   })
 )
 

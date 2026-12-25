@@ -178,7 +178,7 @@ export function BotLarkCard(p: {
       )
     : t(
         'bots.lark.connection.howToAsk',
-        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
 

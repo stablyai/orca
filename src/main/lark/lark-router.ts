@@ -14,6 +14,7 @@ import {
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
+import { isLarkStopWord } from './lark-group-stream'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
@@ -67,9 +68,7 @@ export class LarkRouter {
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
     for (const key of this.topicQueues.keys()) {
-      if (key.startsWith(prefix)) {
-        this.topicQueues.delete(key)
-      }
+      void (key.startsWith(prefix) && this.topicQueues.delete(key))
     }
     this.promptCards.clear(prefix)
   }
@@ -147,16 +146,23 @@ export class LarkRouter {
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
-    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
     if (isGroup && !thread && event.rootId) {
-      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
-      if (byRoot) {
-        thread = !byRoot.threadId.startsWith('omt_')
-          ? byRoot
-          : (this.deps.stateStore
-              .listThreadsForApp(app.appId)
-              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
-            null)
+      const chain = this.deps.stateStore.findChain(app.appId, event.rootId)
+      // A thread belongs to the chain it was opened on, not to one that only quoted its first post.
+      const own = chain && [chain.threadId, ...(chain.unquotedIds ?? [])].includes(event.rootId)
+      thread = own || !event.threadId ? chain : null
+    }
+    const inChain = event.threadId ? null : thread
+    // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
+    // in a thread, which never wakes a chat that was left nor answers a stranger.
+    const quotedBot =
+      inChain && !mentionedBot ? await this.deps.quotesAssistant?.(app, event) : undefined
+    const asker = { app, bot, event, isGroup, mentionedBot: true }
+    if (inChain && isLarkStopWord(text ?? '') && larkRoleNow(this.deps, asker)) {
+      const id = larkConversationExternalId(app.appId, inChain.threadId)
+      // To a colleague the word is no question, so it only stops.
+      if ((await this.deps.onStopRequested?.(app.appId, id)) || !(mentionedBot || quotedBot)) {
+        return
       }
     }
     const attachments =
@@ -174,8 +180,9 @@ export class LarkRouter {
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
-      mentioned: mentionedBot,
-      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
+      mentioned: mentionedBot || quotedBot === true,
+      addressedToOther:
+        isGroup && (quotedBot === false || isLarkAddressedToOther(event.mentions, app.botOpenId)),
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
@@ -215,6 +222,7 @@ export class LarkRouter {
         role: decision.role,
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
+        ...(quotedBot ? { quotedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),

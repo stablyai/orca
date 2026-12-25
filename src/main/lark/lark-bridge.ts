@@ -15,7 +15,7 @@ import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
+import { asLarkAsker, noteLarkRequest } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
@@ -35,10 +35,7 @@ import {
   openOrReuseLarkContainer
 } from './lark-topic-turn'
 
-const DEFAULT_PATCH_THROTTLE_MS = 3_000
-
 export class LarkBridge {
-  private readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
@@ -48,10 +45,9 @@ export class LarkBridge {
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
-  constructor(deps: LarkBridgeDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkBridgeDeps) {
     this.now = deps.now ?? Date.now
-    this.patchThrottleMs = deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
+    this.patchThrottleMs = deps.patchThrottleMs ?? 3_000
     this.turnUi = createLarkTurnUi({
       stateStore: deps.stateStore,
       getClient: deps.getClient,
@@ -72,6 +68,8 @@ export class LarkBridge {
       replyInThreadDisabled: this.replyInThreadDisabled,
       ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
       isBusy: this.turns.busy,
+      awaitsEnd: this.turns.awaitsEnd,
+      work: this.turns.work,
       clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
       onQuotaResume: () => void (this.unwatch && this.startWatching(true)),
       retryBaseMs: deps.outboxRetryBaseMs
@@ -178,8 +176,8 @@ export class LarkBridge {
       })
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
-    // Taking a card back leaves a line in a group, so people talking to each other get none.
-    const mentioned = !routed.isGroup || routed.mentionedBot === true
+    // Taking a card back leaves a line in a group, so only a mention outside the stream gets one now.
+    const mentioned = !routed.isGroup || Boolean(routed.event.threadId && routed.mentionedBot)
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
       this.turns.run(
@@ -199,7 +197,7 @@ export class LarkBridge {
     const card = mentioned ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     const refused = async () => turn && this.turns.refused(turn, messageId)
-    const { delivery, markAccepted } = await deliverLarkTopicTurn({
+    const delivering = deliverLarkTopicTurn({
       ...this.deps,
       client,
       host: this.deps.host(),
@@ -211,13 +209,17 @@ export class LarkBridge {
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
-    }).catch(async (error: unknown) => {
-      await refused()
-      throw error
     })
+    const { delivery, markAccepted } = await this.turns
+      .whileStarting(externalId, delivering)
+      .catch(async (error: unknown) => {
+        await refused()
+        throw error
+      })
     if (delivery.outcome === 'accepted') {
       markAccepted()
       noteLarkRequest(externalId, messageId)
+      this.turns.quiet.arm(externalId, mentioned ? [] : [messageId])
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
@@ -236,14 +238,16 @@ export class LarkBridge {
       seam: this.deps.seam(),
       client: this.deps.getClient(prompt.appId),
       router: this.deps.getRouter(),
+      onAccepted: () => this.turns.quiet.answered(prompt.externalId, prompt.promptId),
       prompt,
       optionId,
       actorOpenId: actor
     })
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
-  }
+  /** By its button, or without `msgId` by its word, which stops only what is still open. */
+  cancelConversation = async (appId: string, extId: string, msgId?: string, turnId?: number) =>
+    (msgId !== undefined || (await this.turns.hasOpen(extId))) &&
+    cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {
@@ -271,11 +275,8 @@ export class LarkBridge {
 
   private async applyInOrder(appId: string, event: ConversationEvent, run: LarkRun): Promise<void> {
     const { externalId } = event.conversation
-    if (event.kind === 'turn-started' && !event.adopted) {
-      const requests = event.answers ?? (event.deliveryId ? [event.deliveryId] : [])
-      this.turns.started(run, event.at, requests)
-      noteLarkTurn(externalId, event.at, requests)
-    } else if (event.kind === 'prompt' && !event.answered && !event.closed) {
+    this.turns.note(run, event)
+    if (event.kind === 'prompt' && !event.answered && !event.closed) {
       await this.turns.show(run, event)
     }
     const client = this.deps.getClient(appId)
@@ -298,23 +299,23 @@ export class LarkBridge {
       await closeLarkCards(this.deps, appId, externalId, 'stopped')
       await this.ackReactions.clearConversation(appId, externalId)
     } else if (event.kind === 'activity') {
-      const { stateStore } = this.deps
       const slot = await this.turns.show(run, event)
-      if (!slot) {
-        return
-      }
       // Not awaited: an update waits only for the one before it, and holds nothing else up.
-      void dispatchLarkActivityPatch({
-        ...this.deps,
-        turns: this.turnUi.turns,
-        externalId,
-        slot,
-        event,
-        now: this.now,
-        patchThrottleMs: this.patchThrottleMs,
-        isWatching: () => this.unwatch !== null,
-        patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
-      })
+      void (
+        slot &&
+        dispatchLarkActivityPatch({
+          ...this.deps,
+          turns: this.turnUi.turns,
+          externalId,
+          slot,
+          event,
+          now: this.now,
+          patchThrottleMs: this.patchThrottleMs,
+          isWatching: () => this.unwatch !== null,
+          patchCard: (c, id, msgId, card) =>
+            patchLiveStatusCard(c, this.deps.stateStore, id, msgId, card)
+        })
+      )
     }
   }
 }

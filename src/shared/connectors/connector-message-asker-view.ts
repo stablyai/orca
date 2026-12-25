@@ -46,9 +46,12 @@ export function connectorAskerPlaceLabel(asker: ConnectorMessageAsker, t: Transl
     case 'direct_message':
       return t('components.native-chat.connectorAsker.directMessage', '{{source}} DM', { source })
     case 'group_message':
-      return t('components.native-chat.connectorAsker.groupMessage', '{{source}} group DM', {
-        source
-      })
+      // Feishu/Lark's is any group.
+      return asker.source === 'lark'
+        ? source
+        : t('components.native-chat.connectorAsker.groupMessage', '{{source}} group DM', {
+            source
+          })
     case 'public_channel':
     case 'private_channel':
     case 'channel':

@@ -691,7 +691,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     ])
   })
 
-  it('delivers final answers and follow-ups into the new thread for a main-timeline quote while keeping rootId inside existing threads', async () => {
+  it('quotes the asked message in the stream for a main-timeline quote, and keeps rootId in a thread inside existing threads', async () => {
     const {
       server: srv,
       service: svc,
@@ -758,51 +758,29 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       root_id: 'om_bot_post'
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    const newExtId = larkConversationExternalId(APP_ID, 'omt_om_quoted_ask')
+    const newExtId = larkConversationExternalId(APP_ID, 'om_quoted_ask')
     expect(deliveries[0]!.externalId).toBe(newExtId)
-    const statusOp = srv.ops.find(
-      (op) => op.kind === 'reply' && op.targetId === 'om_quoted_ask' && op.replyInThread
-    )
-    expect(statusOp).toBeDefined()
-
     await drainAnswer('om_quoted_ask', newExtId, 'OK')
     expect(
       srv.ops.some(
         (op) =>
           op.kind === 'reply' &&
           op.targetId === 'om_quoted_ask' &&
-          op.replyInThread === true &&
-          op.messageId !== statusOp!.messageId &&
+          op.replyInThread === false &&
           op.content?.includes('OK')
       )
     ).toBe(true)
     expect(srv.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_bot_post')).toBe(false)
 
-    // Follow-up inside the new thread and a second quote of A stay in their own threads.
-    const repliesBeforeFollowup = srv.ops.filter((op) => op.kind === 'reply').length
-    await pushMsg(
-      'om_quoted_followup',
-      'follow up',
-      { thread_id: 'omt_om_quoted_ask', parent_id: 'om_quoted_ask', root_id: 'om_quoted_ask' },
-      false
-    )
+    // A second quote of A goes on in the same chain, with its own quote as context.
     await pushMsg('om_quoted_ask_2', '@_user_1 second question', {
       parent_id: 'om_bot_post',
       root_id: 'om_bot_post'
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+    expect(deliveries[1]!.asker?.note).toBe(MENTIONED_NOTE)
     expect(deliveries[1]!.externalId).toBe(newExtId)
-    expect(deliveries[1]!.asker?.note).toBeUndefined()
-    expect(deliveries[2]!.asker?.note).toBe(MENTIONED_NOTE)
-    expect(deliveries[2]!.externalId).toBe(
-      larkConversationExternalId(APP_ID, 'omt_om_quoted_ask_2')
-    )
-    expect(
-      srv.ops
-        .filter((op) => op.kind === 'reply')
-        .slice(repliesBeforeFollowup)
-        .map((op) => op.targetId)
-    ).toEqual(['om_quoted_ask_2'])
+    expect(deliveries[1]!.asker?.context).toMatchObject([{ kind: 'quoted' }])
 
     // 2) First @mention inside an already-existing thread keeps its rootId for outbox delivery.
     await pushMsg('om_in_topic_ask', '@_user_1 help in topic', {
@@ -810,9 +788,9 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       parent_id: 'om_existing_topic_root',
       root_id: 'om_existing_topic_root'
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
     const topicExtId = larkConversationExternalId(APP_ID, 'omt_existing_topic')
-    expect(deliveries[3]!.externalId).toBe(topicExtId)
+    expect(deliveries[2]!.externalId).toBe(topicExtId)
 
     await drainAnswer('om_in_topic_ask', topicExtId, 'Kept existing thread.')
     expect(
@@ -828,10 +806,10 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     // 3) Plain-reply fallback keeps the quoted rootId so main-timeline follow-ups still match.
     appConfig.replyInThreadUnsupported = true
     await pushMsg('om_fb', '@_user_1 hi', { parent_id: 'om_note', root_id: 'om_note' })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
     await pushMsg('om_fb_followup', 'again', { parent_id: 'om_fb', root_id: 'om_note' }, false)
-    await vi.waitFor(() => expect(deliveries).toHaveLength(6))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
     const fallbackExtId = larkConversationExternalId(APP_ID, 'om_fb')
-    expect(deliveries.slice(4).map((d) => d.externalId)).toEqual([fallbackExtId, fallbackExtId])
+    expect(deliveries.slice(3).map((d) => d.externalId)).toEqual([fallbackExtId, fallbackExtId])
   })
 })
