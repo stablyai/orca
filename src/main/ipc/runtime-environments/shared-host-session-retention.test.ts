@@ -74,7 +74,10 @@ async function restartWith(
   )
   const before = createStore()
   for (const environmentId of [entry.environmentId, PAIRED, GONE]) {
-    before.setWorkspaceSession(savedSelection(), toRuntimeExecutionHostId(environmentId))
+    before.parts.sessionSnapshots.setWorkspaceSession(
+      savedSelection(),
+      toRuntimeExecutionHostId(environmentId)
+    )
   }
   before.flush()
   await closeTestStores()

@@ -111,6 +111,7 @@ export function patchHostSlice(
   slice: WorkspaceSessionPatch,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
+  onSkipped?: () => void,
   prepareDiffPatch?: (patch: WorkspaceSessionEntriesPatch) => void
 ): Promise<void> {
   if (!acknowledged || !api.patchEntries) {
@@ -139,7 +140,7 @@ export function patchHostSlice(
     hostId,
     acknowledged,
     view,
-    undefined,
+    onSkipped,
     isWholeView
   )
 }

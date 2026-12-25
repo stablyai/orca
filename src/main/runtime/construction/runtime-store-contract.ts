@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -6,7 +7,27 @@ import type { RuntimeNativeChatSettings } from './runtime-store-native-chat-sett
 
 type RuntimeSharedSettings = RuntimeNativeChatSettings & Partial<Pick<GlobalSettings, 'uiLanguage'>>
 
+type StorePart<Name extends keyof StoreParts> = Partial<
+  Pick<StoreParts[Name], keyof StoreParts[Name]>
+>
+
+export type RuntimeStoreParts = {
+  sessionSnapshots?: StorePart<'sessionSnapshots'>
+  ptyBindings?: StorePart<'ptyBindings'>
+  remoteLayoutSnapshots?: StorePart<'remoteLayoutSnapshots'>
+  sessions?: StorePart<'sessions'>
+  orcadCatalogImports?: StorePart<'orcadCatalogImports'>
+  orcadBlobInstalls?: StorePart<'orcadBlobInstalls'>
+  layoutCommands?: StorePart<'layoutCommands'>
+  sparsePresets?: StorePart<'sparsePresets'>
+  bots?: StorePart<'bots'>
+  metadata?: StorePart<'metadata'>
+  projects?: StorePart<'projects'>
+  mobileTabSelections?: StorePart<'mobileTabSelections'>
+}
+
 export type RuntimeStore = {
+  parts?: RuntimeStoreParts
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
   getSshTarget?: Store['getSshTarget']
@@ -78,46 +99,14 @@ export type RuntimeStore = {
   onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
   onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
-  setWorkspaceSession?: Store['setWorkspaceSession']
-  patchWorkspaceSession?: Store['patchWorkspaceSession']
-  retireSleepingAgentSession?: Store['retireSleepingAgentSession']
-  retireTerminalSurfaceRows?: Store['retireTerminalSurfaceRows']
-  getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']
-  readTerminalScrollbackSnapshotAsync?: Store['readTerminalScrollbackSnapshotAsync']
-  statTerminalScrollbackSnapshotSize?: Store['statTerminalScrollbackSnapshotSize']
-  getTerminalScrollbackSnapshotReadPaths?: Store['getTerminalScrollbackSnapshotReadPaths']
   runDurableMutation?: Store['runDurableMutation']
   flushOrThrow?: Store['flushOrThrow']
   flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
-  stageOrcadMigrationCatalog?: Store['stageOrcadMigrationCatalog']
-  commitStagedOrcadMigrationCatalog?: Store['commitStagedOrcadMigrationCatalog']
-  stageOrcadMigrationSnapshotChunk?: Store['stageOrcadMigrationSnapshotChunk']
-  stageOrcadMigrationBlobChunk?: Store['stageOrcadMigrationBlobChunk']
-  abortStagedOrcadMigrationCatalog?: Store['abortStagedOrcadMigrationCatalog']
-  abortStagedOrcadMigrationCatalogByReference?: Store['abortStagedOrcadMigrationCatalogByReference']
-  getOrcadMigrationCatalogState?: Store['getOrcadMigrationCatalogState']
-  installOrcadMigrationReceivedBlobs?: Store['installOrcadMigrationReceivedBlobs']
-  installPendingOrcadMigrationReceivedBlobs?: Store['installPendingOrcadMigrationReceivedBlobs']
-  installDeferredOrcadMigrationShellHistory?: Store['installDeferredOrcadMigrationShellHistory']
-  hasPendingOrcadMigrationShellHistory?: Store['hasPendingOrcadMigrationShellHistory']
-  whenOrcadMigrationTerminalHistoryInstalled?: Store['whenOrcadMigrationTerminalHistoryInstalled']
-  peekOrcadMigrationTerminalRestoreHint?: Store['peekOrcadMigrationTerminalRestoreHint']
-  consumeOrcadMigrationTerminalRestoreHint?: Store['consumeOrcadMigrationTerminalRestoreHint']
-  persistPtyBinding?: Store['persistPtyBinding']
-  retirePtyBinding?: Store['retirePtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
   getPtyBindingGenerations?: Store['getPtyBindingGenerations']
   getPtyBindingGenerationVersion?: Store['getPtyBindingGenerationVersion']
   getHeldLayouts?: Store['getHeldLayouts']
-  admitTerminalPane?: Store['admitTerminalPane']
-  withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']
-  applyTabRenames?: Store['applyTabRenames']
-  applyChatTabBatch?: Store['applyChatTabBatch']
-  getLoadValidRepoIds?: Store['getLoadValidRepoIds']
-  moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
-  moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
-  applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
   getUI?: Store['getUI']
   getActivityMarkRecords?: Store['getActivityMarkRecords']
@@ -138,18 +127,11 @@ export type RuntimeStore = {
   updateAutomation?: Store['updateAutomation']
   updateAutomations?: Store['updateAutomations']
   deleteAutomation?: Store['deleteAutomation']
-  getSparsePresets?: Store['getSparsePresets']
-  saveSparsePreset?: Store['saveSparsePreset']
   getBots?: Store['getBots']
   getBotsIncludingPending?: Store['getBotsIncludingPending']
   saveBot?: Store['saveBot']
   removeBot?: Store['removeBot']
-  getBotOfferRow?: Store['getBotOfferRow']
-  saveBotOfferRow?: Store['saveBotOfferRow']
   saveBotOfferDraft?: Store['saveBotOfferDraft']
-  removeSparsePreset?: Store['removeSparsePreset']
-  getMobileClientTabSelections?: Store['getMobileClientTabSelections']
-  setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): RuntimeSharedSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
