@@ -18,7 +18,7 @@ import {
   reportingSharedBotsCloud,
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
-import { setSharedHostsOwner } from './runtime-environments/requests/runtime-environment-shared-hosts'
+import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
 import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
@@ -159,7 +159,7 @@ export function registerSharedBotHostsHandlers(args: {
   setSharedHosts(
     keptSharedHostRegistry(
       hosts.store,
-      () => hosts.listed(),
+      (among) => hosts.listed(among),
       () => hosts.ready(),
       teamSharingOn
     )

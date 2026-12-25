@@ -47,7 +47,8 @@ const NOT_WITH_BOT_FLAGS = [
   'workspace-mode',
   'base-branch',
   'reuse-session',
-  'fresh-session'
+  'fresh-session',
+  'setup'
 ]
 
 const NOT_WITH_BOT_REFUSALS: Record<string, string> = {

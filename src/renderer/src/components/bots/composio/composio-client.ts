@@ -1,17 +1,14 @@
 // A bot's Composio apps as its cards, Add connector and Tools read them: the key's state and the bot's
 // sign-ins, read once per bot however many show them, and again on the host's bots-changed notice.
 import { useEffect, useSyncExternalStore } from 'react'
-import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotSettings } from '../bot-settings-open'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '@/store'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { retryBotToolCheck } from '../bot-tools-revision'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { retryBotToolCheck } from '../tools/bot-tools-revision'
 import type {
   ComposioApp,
   ComposioAppPage,
@@ -19,7 +16,6 @@ import type {
   ComposioStatus
 } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
-import type { COMPOSIO_SETUP_STARTED_FROM } from '../../../../../shared/rpc-contract/bots-composio-params'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type ComposioBotView = {
@@ -224,24 +220,6 @@ export function readComposioApps(
   options: { search?: string; cursor?: string }
 ): Promise<ComposioAppPage> {
   return callBotRpc(bot, 'bots.composio.apps', { botId: bot.id, ...options })
-}
-
-/** Opens the bot's chat and starts Composio setup there, with no message in the owner's name. */
-export async function startComposioSetupInChat(
-  bot: Bot,
-  from: (typeof COMPOSIO_SETUP_STARTED_FROM)[number],
-  app?: ComposioSetupApp
-): Promise<void> {
-  await callBotRpc(bot, 'bots.composio.startSetup', {
-    botId: bot.id,
-    from,
-    ...(app ? { app } : {})
-  })
-  const { activeView, closeSettingsPage } = useAppStore.getState()
-  if (activeView === 'settings') {
-    closeSettingsPage()
-  }
-  await openBotHomeTab(bot)
 }
 
 export type ComposioEventsStatus = {

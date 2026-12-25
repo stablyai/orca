@@ -9,6 +9,7 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 export {
   claudeGlobalConfigCandidates,
@@ -65,11 +66,6 @@ export function applyClaudeFolderTrust(
   return { kind: 'changed', config: { ...config, projects } }
 }
 
-function isMissingFileError(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 type ConfigTarget = { kind: 'file'; path: string } | { kind: 'missing' } | { kind: 'unreadable' }
 
 /** Resolve symlinks before replacement so the rename preserves the link. */
@@ -79,7 +75,7 @@ async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
     const path = entry.isSymbolicLink() ? await realpath(configFile) : configFile
     return (await stat(path)).isFile() ? { kind: 'file', path } : { kind: 'unreadable' }
   } catch (error) {
-    return { kind: isMissingFileError(error) ? 'missing' : 'unreadable' }
+    return { kind: isDefinitiveAbsence(error) ? 'missing' : 'unreadable' }
   }
 }
 
