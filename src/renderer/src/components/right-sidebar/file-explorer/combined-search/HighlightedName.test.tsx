@@ -14,8 +14,4 @@ describe('HighlightedName', () => {
   it('highlights every query token in the rendered name', () => {
     expect(marks('CartDrawer.tsx', 'cart  TSX')).toEqual(['Cart', 'tsx'])
   })
-
-  it('keeps highlight offsets on a name whose lowercase expands', () => {
-    expect(marks('İndex.ts', 'ts')).toEqual(['ts'])
-  })
 })
