@@ -6,6 +6,7 @@ import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairi
 import { isExchangeDeviceToken } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
+import { readSavedLiveActivities } from '../../../../../shared/notifications/live-activity-contract'
 import { isPairingTokenHash } from './device-token-hash'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -111,6 +112,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
         : 'network',
     // Bad push metadata must not fail registry load and strand all devices.
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
+    liveActivities: readSavedLiveActivities(device.liveActivities),
     hasRegisteredOwnPush: device.hasRegisteredOwnPush === true ? true : undefined,
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
     delegatedBrowser: device.delegatedBrowser === true ? true : undefined,

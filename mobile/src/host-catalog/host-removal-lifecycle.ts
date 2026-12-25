@@ -1,3 +1,4 @@
+import { forgetHostLiveActivities } from '../live-activities/live-activity-sync'
 import { forgetHostInstallation } from '../host-descriptors/direct-pairing-installations'
 import type { QueryClient } from '@tanstack/react-query'
 import { discardConnectionLogs } from '../diagnostics/connection/persisted-connection-log-store'
@@ -31,6 +32,9 @@ export async function removeHostAndCloseClient(
     restorePushRegistration()
     throw error
   }
+  await forgetHostLiveActivities(hostId).catch(() => {
+    console.warn('[live-activities] Host removed; activity cleanup remains pending')
+  })
   forgetHostClient(hostId)
   forgetHostDescriptor(hostId)
   forgetHostInstallation(hostId)

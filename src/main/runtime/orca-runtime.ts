@@ -13,7 +13,7 @@ import { watchManualAccountSwitches } from './agent-session/installation/manual-
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
+import { RuntimeAgentOverviewProjection } from './push/live-activities/runtime-agent-overview-projection'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
@@ -63,7 +63,7 @@ import { watchPairedServerAskListening } from './orchestration/federation/paired
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
+class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
   protected assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId)
   }
@@ -184,7 +184,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
+  constructor(...args: ConstructorParameters<typeof RuntimeAgentOverviewProjection>) {
     super(...args)
     // Bot hosts install with the bot subsystems: at once for a profile that loaded them.
     const withBotHosts = BotHosts.botHostInstaller(this)

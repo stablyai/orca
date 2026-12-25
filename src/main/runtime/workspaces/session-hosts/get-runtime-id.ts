@@ -94,9 +94,10 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery
   // Why by tab: one worktree's tabs can be split across local and runtime partitions (#18202).
   protected getWorkspaceSessionHostIdsForTab(
     worktreeId: string,
-    tabId: string
+    tabId: string,
+    options?: { requireExactTab?: true }
   ): WorkspaceSessionPartitionId[] {
-    return this.workspaceSessions.getHostIdsForTab(worktreeId, tabId)
+    return this.workspaceSessions.getHostIdsForTab(worktreeId, tabId, options)
   }
 
   protected getWorkspaceSessionHostIdForTab(

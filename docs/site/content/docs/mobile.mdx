@@ -171,6 +171,28 @@ The mobile terminal has a dedicated **Terminal settings** screen (Settings → T
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.
 
+## iPhone Live Activities
+
+In a native iOS build with Live Activities support, enable **Settings → Notifications →
+Live Activities** and open a working session to start one overview across paired
+computers and known relayed servers. The Dynamic Island shows working/attention counts;
+expanded and Lock Screen views show up to three prioritized sessions with elapsed time.
+Tap a session row to open it, including sessions on remote servers. Unavailable sources
+make the counts partial rather than zero.
+
+Names are hidden by default. **Show session names** separately enables their display
+on the Lock Screen and sends those titles through Orca's push service and Apple. Prompts,
+commands, terminal output and error details are not included. Changing either setting
+replaces or removes the overview. iOS's Live Activities setting
+must also allow Orca to use this feature.
+
+Updates after the app is suspended require the source hosts to stay running and the push
+service to consolidate their states through ActivityKit/APNs. If updates stop, the card
+becomes unavailable. An existing overview can follow new tasks from enrolled hosts while
+the app is suspended; creating the overview or enrolling new hosts requires the foreground
+app. iOS limits its duration to eight hours. Devices without Dynamic Island can
+still show the Lock Screen card. Expo Go and older native builds do not support it.
+
 ## Troubleshooting
 
 ### Firewalls and Orca Relay
