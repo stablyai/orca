@@ -6,8 +6,8 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -17,7 +17,7 @@ import type { ReportFollowUpAction } from '../../../../../shared/orchestration/m
 import type {
   JournalMailAttempt,
   JournalMailObservation
-} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 
 export type StructuredPointerSendOutcome =
   /** The chat's queue took it, as it takes a person's message sent while the agent works. */
@@ -69,6 +69,8 @@ export type StructuredMailboxPointerHost = {
   mailHeld?: StructuredMailOwner['mailHeld']
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
+  /** Restored mail may go to this chat now: its agent runs, or recovery may start it. */
+  takesRestoredMail?: (sessionId: string, mailboxHandle: string) => boolean
   /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
   chatGone?: (sessionId: string) => boolean
 }
