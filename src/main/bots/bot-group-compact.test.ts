@@ -15,7 +15,7 @@ import { room, setup } from './bot-group-recovery.test-fixture'
 import { assertBotGroupQueuedMessageAllowed } from './bot-group-runtime'
 
 const holder: { host?: () => StructuredAgentSessionHost } = vi.hoisted(() => ({}))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => holder.host!()
 }))

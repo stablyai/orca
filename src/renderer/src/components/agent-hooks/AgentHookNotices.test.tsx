@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { Toaster } from 'sonner'
@@ -339,4 +340,85 @@ it('drops an agent whose hooks another window turned off from an open failure', 
     useAppStore.setState({ settings: { ...settings, disabledTuiAgents: ['claude'] } })
   )
   await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
+})
+
+it('counts the on-notice shown once on first visible display, skipping hidden notices dismissed unseen', async () => {
+  const originalVisibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')
+  let visibility: DocumentVisibilityState = 'hidden'
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility
+  })
+  const setVisibility = (next: DocumentVisibilityState) =>
+    act(async () => {
+      visibility = next
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+  let notify: (notice: AgentHookNotice) => void = () => {}
+  const tracked: { name: string; props: Record<string, unknown> }[] = []
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: true }
+  })
+  Object.defineProperty(window, 'api', {
+    value: {
+      ...originalApi,
+      telemetryTrack: async (name: string, props: Record<string, unknown>) => {
+        tracked.push({ name, props })
+        return true
+      },
+      settings: {
+        ...originalApi?.settings,
+        onAgentHookNotice: (callback: typeof notify) => {
+          notify = callback
+          return () => {}
+        }
+      }
+    },
+    configurable: true,
+    writable: true
+  })
+
+  try {
+    render(
+      <StrictMode>
+        <TooltipProvider>
+          <AgentHookNotices />
+          <Toaster />
+        </TooltipProvider>
+      </StrictMode>
+    )
+
+    // Hidden notice dismissed unseen never counts, even if the window wakes before the toast unmounts.
+    await act(async () => notify({ kind: 'on', source: 'first_launch', agent: 'claude' }))
+    await screen.findByText('Live agent status is on')
+    expect(tracked).toEqual([])
+    await act(async () => {
+      useAppStore.setState({
+        settings: { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: false }
+      })
+      visibility = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(tracked).toEqual([])
+    await waitFor(() => expect(screen.queryByText('Live agent status is on')).toBeNull())
+
+    // Hidden notice that stays open until the window wakes counts once across visibility changes.
+    visibility = 'hidden'
+    await act(async () => notify({ kind: 'on', source: 'switched_to_terminal' }))
+    await screen.findByText('Live agent status is on')
+    expect(tracked).toEqual([])
+    await setVisibility('visible')
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    expect(tracked).toEqual([
+      { name: 'agent_hook_notice', props: { action: 'shown', source: 'switched_to_terminal' } }
+    ])
+  } finally {
+    if (originalVisibility) {
+      Object.defineProperty(document, 'visibilityState', originalVisibility)
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState')
+    }
+  }
 })
