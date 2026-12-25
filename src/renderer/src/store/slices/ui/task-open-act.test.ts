@@ -1,4 +1,4 @@
-// Entering Tasks records the source it shows; that source's first list pass may wake its distro (E9).
+// Entering Tasks records the source it shows; that source's first list pass may wake its distro.
 import { beforeEach, expect, it } from 'vitest'
 
 import { useAppStore } from '@/store/index'
@@ -119,6 +119,25 @@ it.each([
     back()
     expect(useAppStore.getState().activeView).toBe('tasks')
     expect(consume()).toBeNull()
+  }
+)
+
+it.each([
+  ['passively', () => useAppStore.getState().setActiveView('tasks'), null],
+  ['with a new entry', () => open('github'), 'github']
+])(
+  'spends only the entry left behind when an observer returns to Tasks mid-write %s',
+  (_label, back, expected) => {
+    open('jira')
+    const unsubscribe = useAppStore.subscribe((state) => {
+      if (state.activeView === 'terminal') {
+        unsubscribe()
+        back()
+      }
+    })
+    useAppStore.getState().setActiveView('terminal')
+    expect(useAppStore.getState().activeView).toBe('tasks')
+    expect(consume()).toBe(expected)
   }
 )
 

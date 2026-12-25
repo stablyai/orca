@@ -23,6 +23,7 @@ import {
   type IncomingAgentHookEvent,
   type NormalizedLocalHook
 } from './server-types'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
@@ -79,8 +80,11 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       return undefined
     }
     // A refused hook must not retry onto, or end the read of, the row it lost to.
-    if (enriched !== rowBefore && !normalized.stopTranscriptPath) {
-      this.scheduleAssistantMessageRetry(source, body, enriched)
+    if (enriched !== rowBefore) {
+      firstHookHeardObserver.onHook?.(enriched.payload.agentType, 'local', enriched.paneKey)
+      if (!normalized.stopTranscriptPath) {
+        this.scheduleAssistantMessageRetry(source, body, enriched)
+      }
     }
     this.followStopReply(source, body, rowBefore, enriched, normalized)
     return enriched

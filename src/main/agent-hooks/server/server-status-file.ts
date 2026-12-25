@@ -69,6 +69,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         agentIdentity: _agentIdentity,
         // Hydration restamps restoredUnconfirmed.
         restoredUnconfirmed: _restoredUnconfirmed,
+        relaunched: _relaunched,
         // Observation sequences belong to this runtime.
         observation: _observation,
         // Replay provenance is runtime-only and must not survive another restart.

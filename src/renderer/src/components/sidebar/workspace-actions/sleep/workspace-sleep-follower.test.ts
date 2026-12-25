@@ -105,6 +105,30 @@ it('keeps a tab window on its slept workspace, with the terminals remounted but 
   expect(hasWorktreeSleepIntent(WT)).toBe(true)
 })
 
+it('revives in a tab window only the terminals a failed sleep did stop', async () => {
+  vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
+  const stoppedTab = makeTab('tab-stopped', 'pty-stopped', 0)
+  const keptTab = makeTab('tab-kept', 'pty-kept', 1)
+  useAppStore.setState({
+    activeWorktreeId: WT,
+    tabsByWorktree: { [WT]: [stoppedTab, keptTab] },
+    ptyIdsByTabId: { [stoppedTab.id]: ['pty-stopped'], [keptTab.id]: ['pty-kept'] }
+  })
+
+  followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+  await followWorkspaceSleep({
+    worktreeId: WT,
+    phase: 'ended',
+    slept: false,
+    stoppedPtyIds: ['pty-stopped'],
+    records: null
+  })
+
+  const generations = useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
+  expect(generations).toEqual([1, 0])
+  expect(hasWorktreeSleepIntent(WT)).toBe(false)
+})
+
 describe('followWorkspaceSleep notes who slept a workspace', () => {
   it("tells the user's Sleep from a project move's pause", () => {
     followWorkspaceSleep({ worktreeId: WT, phase: 'started' })

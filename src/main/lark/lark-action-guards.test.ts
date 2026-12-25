@@ -45,7 +45,10 @@ function makeRig(options?: {
       items: [],
       hasMore: false
     })),
-    sendMessage: vi.fn(async () => ({ messageId: 'om_sent', chatId: CHAT_ID })),
+    sendMessage: vi.fn(async (_input?: Parameters<LarkRestClient['sendMessage']>[0]) => ({
+      messageId: 'om_sent',
+      chatId: CHAT_ID
+    })),
     replyMessage: vi.fn(async () => ({
       messageId: 'om_reply',
       chatId: CHAT_ID,
@@ -55,7 +58,9 @@ function makeRig(options?: {
     deleteMessage: vi.fn(async () => undefined),
     addReaction: vi.fn(async () => ({ reactionId: 'rx_1' })),
     deleteReaction: vi.fn(async () => undefined),
-    uploadFile: vi.fn(async () => ({ fileKey: 'file_k1' })),
+    uploadFile: vi.fn(async (_input?: Parameters<LarkRestClient['uploadFile']>[0]) => ({
+      fileKey: 'file_k1'
+    })),
     uploadImage: vi.fn(async () => ({ imageKey: 'img_k1' })),
     authedGet: vi.fn(async (): Promise<Record<string, unknown>> => ({ data: { items: [] } })),
     authedPut: vi.fn(async () => ({}))
@@ -591,5 +596,105 @@ describe('lark action review guards', () => {
       message: expect.stringContaining('The full reply file was already sent; do not resend it.')
     })
     expect(client.sendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('delivers an oversized attach comment via reply.md and summary card before the file, and never says Nothing sent after reply.md went out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-long-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.txt')
+    writeFileSync(filePath, 'attached body')
+    const big = 'B'.repeat(32_000)
+
+    const { client, context } = makeRig()
+    const sent: { msgType: string; content: unknown; uuid?: string }[] = []
+    client.sendMessage.mockImplementation(async (input) => {
+      sent.push({ msgType: input?.msgType ?? '', content: input?.content, uuid: input?.uuid })
+      return { messageId: `om_att_${sent.length}`, chatId: CHAT_ID }
+    })
+
+    const attached = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath, text: big, postId: 'p-att-long-1' }
+      },
+      context
+    )
+    expect(attached).toMatchObject({ ok: true })
+    expect(client.uploadFile.mock.calls.map((call) => call[0]?.fileName)).toEqual([
+      'reply.md',
+      'report.txt'
+    ])
+    expect(client.uploadFile.mock.calls[0]?.[0]?.bytes).toEqual(Buffer.from(big))
+    expect(sent.map((entry) => entry.msgType)).toEqual(['file', 'interactive', 'file'])
+    expect(Buffer.byteLength(JSON.stringify(sent[1]?.content), 'utf-8')).toBeLessThanOrEqual(
+      24 * 1024
+    )
+    expect(new Set(sent.map((entry) => entry.uuid)).size).toBe(3)
+
+    // Summary card failure after reply.md went out never claims "Nothing sent" and stops before uploading the attached file.
+    const partialRig = makeRig()
+    const partialOrder: string[] = []
+    partialRig.client.sendMessage.mockImplementation(async (input) => {
+      partialOrder.push(input?.msgType ?? '')
+      if (input?.msgType === 'interactive') {
+        throw new LarkApiError({
+          httpStatus: 400,
+          code: 999,
+          apiMessage: 'card failed',
+          path: '/open-apis/im/v1/messages'
+        })
+      }
+      return { messageId: 'om_att_file_1', chatId: CHAT_ID }
+    })
+    const partial = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath, text: big, postId: 'p-att-long-2' }
+      },
+      partialRig.context
+    )
+    expect(partialOrder).toEqual(['file', 'interactive'])
+    expect(partialRig.client.uploadFile).toHaveBeenCalledTimes(1)
+    expect(partial).toMatchObject({ ok: false })
+    if (!partial.ok) {
+      expect(partial.message).not.toContain('Nothing sent')
+      expect(partial.message).toContain('full comment file was already sent')
+    }
+  })
+
+  it('aborts before uploading the attachment when signal aborts during the oversized attach summary card', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-abort-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.txt')
+    writeFileSync(filePath, 'attached body')
+    const controller = new AbortController()
+    const { client, context } = makeRig({ signal: controller.signal })
+    client.sendMessage.mockImplementation(async (input) => {
+      if (input?.msgType === 'interactive') {
+        controller.abort()
+      }
+      return { messageId: `om_${input?.msgType ?? 'msg'}`, chatId: CHAT_ID }
+    })
+
+    const res = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath, text: 'B'.repeat(32_000), postId: 'p-att-abort-1' }
+      },
+      context
+    )
+    expect(res).toMatchObject({
+      ok: false,
+      refusal: 'request_aborted',
+      message: expect.stringContaining('The comment text was already posted; send only the file.')
+    })
+    if (!res.ok) {
+      expect(res.message).not.toContain('Nothing sent')
+    }
+    expect(client.uploadFile.mock.calls.map((call) => call[0]?.fileName)).toEqual(['reply.md'])
+    expect(client.sendMessage).toHaveBeenCalledTimes(2)
   })
 })

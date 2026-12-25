@@ -42,6 +42,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
   const deleteHostId = controller.actions.deleteFailure?.item.hostId
+  const failedDeleteName =
+    controller.actions.deleteFailure?.item.displayName ||
+    controller.actions.deleteFailure?.item.repo
   const deleteServerName =
     deleteHostId && isRemoteExecutionHostId(deleteHostId)
       ? controller.state.hostLabelById.get(deleteHostId)
@@ -214,9 +217,15 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           visible={
             !controller.hidden && actions.deleteFailure != null && !actions.deleteFailure.hostUpdate
           }
-          title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
-            name: actions.deleteFailure?.item.displayName || actions.deleteFailure?.item.repo
-          })}
+          title={
+            actions.deleteFailure?.kept
+              ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', {
+                  name: failedDeleteName
+                })
+              : t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
+                  name: failedDeleteName
+                })
+          }
           message={actions.deleteFailure?.message}
           confirmLabel={t('common.ok', 'OK')}
           cancelLabel={null}

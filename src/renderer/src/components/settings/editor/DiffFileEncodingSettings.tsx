@@ -5,7 +5,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 const diffEncodingGroups = [
@@ -26,14 +26,16 @@ const diffEncodingGroups = [
 ]
 
 export function getDiffEncodingSearchEntries(t: Translate = translate) {
-  const translateSearchKeyword = searchKeywordTranslator(t)
-  const keywords = [
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordDiff', 'diff'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordEncoding', 'encoding'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordCharset', 'charset'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordGbk', 'GBK'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordGb18030', 'GB18030')
-  ]
+  const keywords = searchKeywords(
+    [
+      ['settings.general.diffEncodingKeywordDiff', 'diff'],
+      ['settings.general.diffEncodingKeywordEncoding', 'encoding'],
+      ['settings.general.diffEncodingKeywordCharset', 'charset'],
+      ['settings.general.diffEncodingKeywordGbk', 'GBK'],
+      ['settings.general.diffEncodingKeywordGb18030', 'GB18030']
+    ],
+    t
+  )
   return {
     selected: {
       title: t('settings.general.diffFileEncoding', 'File encoding'),

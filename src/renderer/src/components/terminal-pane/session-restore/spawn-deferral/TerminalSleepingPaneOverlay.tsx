@@ -2,7 +2,7 @@ import { Moon, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { PaneSleepReason } from './pane-spawn-deferral-registry'
+import type { PaneSleepReason } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 
 function sleepingReasonDetail(reason: PaneSleepReason, t: Translate = translate): string | null {
   switch (reason) {

@@ -105,8 +105,9 @@ export function followWorkspaceSleep(
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
     const reopened = !staysShown && state.activeWorktreeId === worktreeId
-    if (notice.slept && (reopened || staysShown)) {
+    if (staysShown || (notice.slept && reopened)) {
       // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
+      // A tab window does so after a failed sleep too: no reselection revives the terminals that did stop.
       useAppStore.setState((current) => {
         const isWakeable = (tab: { id: string }): boolean =>
           !tabHasLivePty(current.ptyIdsByTabId, tab.id)
