@@ -17,7 +17,7 @@ import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
-import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { NativeChatCommandTooltip } from '../lines/NativeChatCommandTooltip'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
@@ -189,66 +189,70 @@ export function NativeChatToolRun({
       {!showsHeader ? null : (
         <div className="flex items-start gap-1">
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!open && !live) {
-                transcriptScroll?.readerLeavesEnd()
-              }
-              setOpen(!open)
-            }}
-            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            aria-expanded={open}
-            // Hover text, which screen readers read after the row's words.
-            title={loneCommand ? truncateToolDetail(loneCommand.command) : undefined}
-            aria-live="polite"
-            data-native-chat-tool-run-state={live ? 'live' : 'settled'}
+          <NativeChatCommandTooltip
+            command={loneCommand?.command ?? null}
+            disabled={open}
+            canExpand
           >
-            {settledHeaderIcon ? (
-              <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <NativeChatToolRunIcon
-                  iconName={settledHeaderIcon}
-                  className="text-chat-foreground-faint"
-                />
-              </span>
-            ) : null}
-            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
-            <span
-              ref={live ? observeOffscreenAnimation : undefined}
-              dir={commandWords ? 'auto' : undefined}
-              onAnimationStart={live ? handlePulseAnimationStart : undefined}
-              className={cn(
-                'min-w-0 text-sm leading-relaxed transition-colors',
-                commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
-                !commandWords && 'line-clamp-2',
-                live
-                  ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
-                  : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
-              )}
+            <button
+              type="button"
+              onClick={() => {
+                if (!open && !live) {
+                  transcriptScroll?.readerLeavesEnd()
+                }
+                setOpen(!open)
+              }}
+              className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              aria-expanded={open}
+              aria-live="polite"
+              data-native-chat-tool-run-state={live ? 'live' : 'settled'}
             >
-              {(commandWords && found) || commandWords || (runSentence ?? fallbackLabel)}
-            </span>
-            <NativeChatToolRunCallCounts
-              failed={failedCallCount}
-              interrupted={interruptedCallCount}
-            />
-            {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
-            {!live && runSucceeded ? (
-              <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
-              </span>
-            ) : null}
-            {latestCallLabel ? (
+              {settledHeaderIcon ? (
+                <span className="flex h-[1lh] shrink-0 items-center self-start">
+                  <NativeChatToolRunIcon
+                    iconName={settledHeaderIcon}
+                    className="text-chat-foreground-faint"
+                  />
+                </span>
+              ) : null}
+              {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
               <span
+                ref={live ? observeOffscreenAnimation : undefined}
+                dir={commandWords ? 'auto' : undefined}
+                onAnimationStart={live ? handlePulseAnimationStart : undefined}
                 className={cn(
-                  'min-w-0 font-sans text-xs text-chat-foreground-faint',
-                  found === null ? 'truncate' : 'break-words'
+                  'min-w-0 text-sm leading-relaxed transition-colors',
+                  commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
+                  !commandWords && 'line-clamp-2',
+                  live
+                    ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
+                    : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
                 )}
               >
-                {found ?? latestCallLabel}
+                {(commandWords && found) || commandWords || (runSentence ?? fallbackLabel)}
               </span>
-            ) : null}
-          </button>
+              <NativeChatToolRunCallCounts
+                failed={failedCallCount}
+                interrupted={interruptedCallCount}
+              />
+              {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
+              {!live && runSucceeded ? (
+                <span className="flex h-[1lh] shrink-0 items-center self-start">
+                  <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+                </span>
+              ) : null}
+              {latestCallLabel ? (
+                <span
+                  className={cn(
+                    'min-w-0 font-sans text-xs text-chat-foreground-faint',
+                    found === null ? 'truncate' : 'break-words'
+                  )}
+                >
+                  {found ?? latestCallLabel}
+                </span>
+              ) : null}
+            </button>
+          </NativeChatCommandTooltip>
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
         </div>
       )}
