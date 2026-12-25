@@ -2,7 +2,11 @@ import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { describe, expect, it } from 'vitest'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { groupWorkspaceSpaceDecisionInputs } from './workspace-space-decision-inputs'
+import {
+  getWorkspaceSpaceWindowStateOwners,
+  groupWorkspaceSpaceDecisionInputs,
+  type WindowStateOwnerHints
+} from './workspace-space-decision-inputs'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -30,7 +34,7 @@ const base = {
 }
 
 describe('groupWorkspaceSpaceDecisionInputs', () => {
-  it('gives same-ID rows on two hosts separate buckets and the window state to the active host', () => {
+  it('gives same-ID rows on two hosts separate buckets and the window state to the host the catalog lists', () => {
     const files = [
       { id: 'f1', worktreeId: local.worktreeId, isDirty: true },
       {
@@ -44,11 +48,36 @@ describe('groupWorkspaceSpaceDecisionInputs', () => {
       [local, paired],
       tabs,
       { ...base, openFiles: files },
-      box
+      {
+        activeWorktreeId: null,
+        activeExecutionHostId: null,
+        hasCatalogRecord: (row) => row === paired
+      }
     )
     const ids = (row: Row) =>
       grouped.get(getWorkspaceSpaceWorktreeIdentity(row))?.openFiles.map((file) => file.id)
     expect(ids(paired)).toEqual(['f1'])
     expect(ids(local)).toEqual(['f2'])
+  })
+
+  it('gives terminal and browser tabs to the active workspace, then the catalog host, then the first row', () => {
+    const rows = [local, paired]
+    const own = (hints: Partial<WindowStateOwnerHints>) =>
+      getWorkspaceSpaceWindowStateOwners(rows, {
+        activeWorktreeId: null,
+        activeExecutionHostId: null,
+        hasCatalogRecord: () => false,
+        ...hints
+      }).get(local.worktreeId)
+    const pairedIdentity = getWorkspaceSpaceWorktreeIdentity(paired)
+    expect(own({})).toBe(getWorkspaceSpaceWorktreeIdentity(local))
+    expect(own({ hasCatalogRecord: (row) => row === paired })).toBe(pairedIdentity)
+    expect(
+      own({
+        activeWorktreeId: local.worktreeId,
+        activeExecutionHostId: box,
+        hasCatalogRecord: (row) => row === local
+      })
+    ).toBe(pairedIdentity)
   })
 })

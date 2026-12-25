@@ -52,9 +52,19 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     }
     return counts
   }, [sourceRows])
+  const ownerHints = useMemo(
+    () => ({
+      activeWorktreeId,
+      activeExecutionHostId: activeWorkspaceExecutionHostId,
+      hasCatalogRecord: (row: Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>) =>
+        getWorktreeOnHostFromState({ worktreesByRepo }, row.worktreeId, row.executionHostId) !==
+        undefined
+    }),
+    [activeWorktreeId, activeWorkspaceExecutionHostId, worktreesByRepo]
+  )
   const windowStateOwners = useMemo(
-    () => getWorkspaceSpaceWindowStateOwners(sourceRows, activeWorkspaceExecutionHostId),
-    [sourceRows, activeWorkspaceExecutionHostId]
+    () => getWorkspaceSpaceWindowStateOwners(sourceRows, ownerHints),
+    [sourceRows, ownerHints]
   )
   const groupedInputs = useMemo(
     () =>
@@ -62,7 +72,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
         sourceRows,
         tabsByWorktree,
         { agentStatusByPaneKey, migrationUnsupportedByPtyId, openFiles },
-        activeWorkspaceExecutionHostId
+        ownerHints
       ),
     [
       sourceRows,
@@ -70,7 +80,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
       agentStatusByPaneKey,
       migrationUnsupportedByPtyId,
       openFiles,
-      activeWorkspaceExecutionHostId
+      ownerHints
     ]
   )
   const decisionDetailsByWorktreeId = useMemo(() => {

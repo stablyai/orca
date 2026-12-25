@@ -20,38 +20,57 @@ type Bucket = {
 
 type OwnerRow = Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>
 
+export type WindowStateOwnerHints = {
+  activeWorktreeId: string | null
+  activeExecutionHostId: string | null
+  /** Whether this window's catalog lists the workspace on the row's host. */
+  hasCatalogRecord: (row: OwnerRow) => boolean
+}
+
 /**
- * This window's tabs, agents and browser tabs are keyed by bare worktree ID, so a same-ID row on
- * another host cannot be told apart: the active host's row owns them, else the first row.
+ * This window's terminal tabs, agents and browser tabs are keyed by bare worktree ID and record no
+ * host, so a same-ID row on another host cannot be told apart by them. The row that owns them is the
+ * active workspace's, else the one this window's catalog lists, else the first.
  */
 export function getWorkspaceSpaceWindowStateOwners(
   rows: readonly OwnerRow[],
-  activeExecutionHostId: string | null
+  hints: WindowStateOwnerHints
 ): Map<string, string> {
-  const owners = new Map<string, string>()
+  const rank = (row: OwnerRow): number =>
+    hints.activeWorktreeId === row.worktreeId &&
+    hints.activeExecutionHostId !== null &&
+    row.executionHostId === hints.activeExecutionHostId
+      ? 0
+      : hints.hasCatalogRecord(row)
+        ? 1
+        : 2
+  const best = new Map<string, { rank: number; row: OwnerRow }>()
   for (const row of rows) {
-    const current = owners.get(row.worktreeId)
-    if (
-      current === undefined ||
-      (activeExecutionHostId !== null && row.executionHostId === activeExecutionHostId)
-    ) {
-      owners.set(row.worktreeId, getWorkspaceSpaceWorktreeIdentity(row))
+    const current = best.get(row.worktreeId)
+    const next = rank(row)
+    if (!current || next < current.rank) {
+      best.set(row.worktreeId, { rank: next, row })
     }
   }
-  return owners
+  return new Map(
+    Array.from(best, ([worktreeId, { row }]) => [
+      worktreeId,
+      getWorkspaceSpaceWorktreeIdentity(row)
+    ])
+  )
 }
 
 export function groupWorkspaceSpaceDecisionInputs(
   rows: readonly OwnerRow[],
   tabsByWorktree: Record<string, readonly TerminalTab[]>,
   inputs: GroupedInputs,
-  activeExecutionHostId: string | null = null
+  hints: WindowStateOwnerHints
 ): Map<string, GroupedInputs> {
   const result = new Map<string, GroupedInputs>()
   if (rows.length === 0) {
     return result
   }
-  const owners = getWorkspaceSpaceWindowStateOwners(rows, activeExecutionHostId)
+  const owners = getWorkspaceSpaceWindowStateOwners(rows, hints)
   const buckets = new Map<string, Bucket>()
   const tabOwners = new Map<string, Set<string>>()
   for (const row of rows) {
