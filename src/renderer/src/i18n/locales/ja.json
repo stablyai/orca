@@ -28072,6 +28072,10 @@
     "fullShort": "フル"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} は新しいアカウントに移動されませんでした",
+      "description": "{{workspace}} のプロンプトに未送信のテキストがある可能性があります。"
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",
       "description": "WSL 内の Orca が更新されるまで、そのディストリビューションの Agent は既定の Claude と Codex アカウントを使用します。"
@@ -28308,6 +28312,9 @@
         "sharedOther": "別のペインで同じ会話が開いているため、{{count}} 件の Claude セッションは {{previous}} のままです。再起動すると別のペインの会話が再び開く可能性があります。",
         "strandedOne": "1 件の Claude セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "strandedOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
+        "switchedElsewhere": "コマンドラインまたは別のデバイスで {{previous}} から {{next}} に切り替えられました。",
+        "heldUnsentOne": "1 件のセッションは未送信のテキストがある可能性があるため、{{previous}} のままです。",
+        "heldUnsentOther": "{{count}} 件のセッションは未送信のテキストがある可能性があるため、{{previous}} のままです。",
         "hostAskOne": "1 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskDescription": "再起動すると進行中の作業は停止します。",
@@ -28479,6 +28486,9 @@
         "keyring": "Vibe がシステムのキーリングに保存した API キー",
         "oidc": "ブラウザーでの Vibe へのサインイン"
       }
+    },
+    "switchSessions": {
+      "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
     }
   },
   "osDocumentOpen": {
