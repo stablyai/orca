@@ -39,6 +39,10 @@ export function findLarkThread(
     }
   }
   if (lookup.rootMessageId) {
+    const quoted = threads.get(pairKey(appId, lookup.rootMessageId))
+    if (quoted?.quoteReply && quoted.rootMessageId === lookup.rootMessageId) {
+      return { ...quoted }
+    }
     for (const entry of threads.values()) {
       if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
         return { ...entry }

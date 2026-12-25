@@ -71,7 +71,10 @@ export async function resolveLarkDeliveryTarget(
     ) {
       const message = await getLarkMessage(client, dest.messageId).catch(() => null)
       if (message?.messageId === dest.messageId) {
-        threadId = message.threadId || (direct ? dest.messageId : message.rootId || dest.messageId)
+        threadId =
+          message.threadId ||
+          dest.threadId ||
+          (direct ? dest.messageId : message.rootId || dest.messageId)
       }
     }
     return {

@@ -96,6 +96,9 @@ describe('lark action review guards', () => {
     client.authedGet.mockResolvedValueOnce({
       data: { items: [{ message_id: 'om_child', root_id: 'om_root_woke', chat_id: CHAT_ID }] }
     })
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_root_woke', chat_id: CHAT_ID }] }
+    })
     for (const [thread, messageId] of [
       ['', 'om_root_woke'],
       ['', 'om_child'],

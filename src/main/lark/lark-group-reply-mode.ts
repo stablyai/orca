@@ -9,13 +9,16 @@ export async function handleGroupReplyMode(
   text: string,
   isOwner: boolean
 ): Promise<boolean | void> {
-  const current = deps.getApp(app.appId)
-  if (
-    !current ||
-    current.installationId !== app.installationId ||
-    current.botId !== app.botId ||
-    current.ownerOpenId !== app.ownerOpenId
-  ) {
+  const isCurrent = () => {
+    const current = deps.getApp(app.appId)
+    return (
+      current &&
+      current.installationId === app.installationId &&
+      current.botId === app.botId &&
+      current.ownerOpenId === app.ownerOpenId
+    )
+  }
+  if (!isCurrent()) {
     return
   }
   if (!isOwner || event.senderOpenId !== app.ownerOpenId) {
@@ -32,6 +35,9 @@ export async function handleGroupReplyMode(
     )
   } catch {
     return deps.sendNotice(app, event, 'Could not save the reply mode. Please retry.')
+  }
+  if (!isCurrent()) {
+    return
   }
   return deps.sendNotice(
     app,

@@ -40,6 +40,17 @@ describe('LarkStateStore', () => {
     )
   })
 
+  it('resolves Stop by quoted root even when the native topic was recorded first', () => {
+    const store = makeStore()
+    const root = { appId: 'cli_a', rootMessageId: 'om_root', chatId: 'oc_group', botId: 'bot' }
+    store.upsertThread({ ...root, threadId: 'omt_native' })
+    store.upsertThread({ ...root, threadId: 'om_root', quoteReply: true })
+    expect(store.findThread('cli_a', { rootMessageId: 'om_root' })?.threadId).toBe('om_root')
+    expect(
+      store.findThread('cli_a', { threadId: 'omt_native', rootMessageId: 'om_root' })?.threadId
+    ).toBe('omt_native')
+  })
+
   it('stores and looks up threads by threadId or rootMessageId and tracks seen people', () => {
     const store = makeStore()
 

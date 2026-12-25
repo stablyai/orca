@@ -358,25 +358,42 @@ describe('LarkRouter', () => {
     vi.restoreAllMocks()
   })
 
-  it('rejects a pending owner command when the app is reinstalled during admission', async () => {
-    const apps = [makeApp({ installationId: 'original' })]
-    const { router, stateStore, notices } = setup(apps)
-    const pending = router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_pending',
-      chatId: 'oc_grp_1',
-      chatType: 'group',
-      msgType: 'text',
-      content: JSON.stringify({ text: '@_user_1 /replymode thread' }),
-      senderOpenId: 'ou_owner_ada',
-      senderType: 'user',
-      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
-    })
-    apps[0] = makeApp({ installationId: 'replacement' })
-    await pending
-    expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'original')).toBe(false)
-    expect(notices).toHaveLength(0)
-  })
+  it.each(['admission', 'save'])(
+    'does not confirm a command after reinstall during %s',
+    async (phase) => {
+      const apps = [makeApp({ installationId: 'original' })]
+      const { router, stateStore, notices } = setup(apps)
+      const replaceApp = () => {
+        apps[0] = makeApp({ installationId: 'replacement' })
+      }
+      if (phase === 'save') {
+        const save = stateStore.setGroupReplyMode.bind(stateStore)
+        vi.spyOn(stateStore, 'setGroupReplyMode').mockImplementationOnce((group, mode) => {
+          const writing = save(group, mode)
+          replaceApp()
+          return writing
+        })
+      }
+      const pending = router.handleMessage({
+        appId: APP_A,
+        messageId: 'om_pending',
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        msgType: 'text',
+        content: JSON.stringify({ text: '@_user_1 /replymode thread' }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+      })
+      if (phase === 'admission') {
+        replaceApp()
+      }
+      await pending
+      expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'original')).toBe(phase === 'save')
+      expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'replacement')).toBe(false)
+      expect(notices).toHaveLength(0)
+    }
+  )
 
   it('preserves quoted teammate context through a reply mode change', async () => {
     const { router, stateStore, routed } = setup([makeApp({})])

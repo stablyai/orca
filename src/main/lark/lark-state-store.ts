@@ -27,8 +27,6 @@ const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
-type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
-
 export class LarkStateStore {
   private readonly preferences = new LarkGroupPreferences()
   private readonly threads = new Map<string, LarkThreadRecord>()
