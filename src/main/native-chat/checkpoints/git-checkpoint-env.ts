@@ -28,8 +28,10 @@ export type CheckpointGitTarget = {
   signal?: AbortSignal
   timeoutMs?: number
   admissionTier?: GitAdmissionTier
-  /** Set while capturing; a restore writes the working tree and must not set it. */
+  /** Background pass only: a branch switch during a real capture could mix two branches in one checkpoint. */
   privateIndexOnly?: boolean
+  /** Settle only once each Git child has exited, so stopping also frees the folder on Windows. */
+  terminationBarrier?: boolean
 }
 
 export type CheckpointGitResult = {
@@ -81,7 +83,7 @@ export async function runCheckpointGit(
       ...(target.privateIndexOnly ? { privateIndexOnly: true } : {}),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
-      ...(options.terminationBarrier
+      ...((options.terminationBarrier ?? target.terminationBarrier)
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
         : {}),
       admissionTier: target.admissionTier ?? 'interactive'
@@ -104,12 +106,22 @@ export async function runCheckpointGit(
   }
 }
 
-export function quoteGitAlternatePath(value: string): string {
+function quoteGitAlternatePath(value: string): string {
   if (!/["\\\n\r\t:;]/.test(value)) {
     return value
   }
   const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
   return `"${escaped}"`
+}
+
+/** Git writes new objects to `privateObjects` and still reads those in `sharedObjects`. */
+export function privateObjectsEnv(privateObjects: string, sharedObjects: string) {
+  const alternate = quoteGitAlternatePath(sharedObjects)
+  return {
+    GIT_OBJECT_DIRECTORY: privateObjects,
+    GIT_QUARANTINE_PATH: privateObjects,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: alternate.startsWith('"') ? alternate : `"${alternate}"`
+  }
 }
 
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {

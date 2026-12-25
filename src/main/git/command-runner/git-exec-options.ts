@@ -88,6 +88,8 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
+  /** Settle only once the child has exited, also after a cancel or an early stop. */
+  terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */
   onStdout: (chunk: string) => boolean | void
 }

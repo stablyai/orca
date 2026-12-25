@@ -9,9 +9,9 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isGitAutocrlfActive, lastGitConfigValue } from './git-checkpoint-capture-config'
-import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { hasFlaggedIndexEntries } from './git-checkpoint-repo-probe'
+import { commitCheckpointTree } from './git-checkpoint-tree'
 
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024
 
@@ -62,6 +62,7 @@ export async function resolveCleanHead(
         ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
         env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),
         admissionTier: target.admissionTier ?? 'interactive',
+        terminationBarrier: target.terminationBarrier,
         onStdout: (chunk) => {
           buffer += chunk
           let nl = buffer.indexOf('\n')
@@ -174,6 +175,7 @@ export async function seedFromUserIndex(input: {
         ...(input.target.signal ? { signal: input.target.signal } : {}),
         ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
         admissionTier: input.target.admissionTier ?? 'interactive',
+        terminationBarrier: input.target.terminationBarrier,
         onStdout: (chunk) => {
           buffer += chunk
           let nul = buffer.indexOf('\0')
@@ -268,46 +270,4 @@ export async function seedFromHead(input: {
     ],
     { env: input.env }
   )
-}
-
-export async function commitCheckpointTree(input: {
-  target: CheckpointGitTarget
-  checkpointRef: string
-  tree: string
-  parent: string | undefined
-  lfsFilters: readonly string[]
-  env: NodeJS.ProcessEnv
-}): Promise<string> {
-  const commit = await runCheckpointGit(
-    input.target,
-    ['commit-tree', input.tree, ...(input.parent ? ['-p', input.parent] : [])],
-    {
-      env: input.env,
-      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters)}\n`
-    }
-  )
-  const commitOid = commit.stdout.trim()
-  if (!commitOid) {
-    throw new Error('git commit-tree returned an empty commit oid')
-  }
-  return commitOid
-}
-
-export async function writeCheckpointTree(input: {
-  target: CheckpointGitTarget
-  lfsStorageConfig: readonly string[]
-  lfsFilters: readonly string[]
-  env: NodeJS.ProcessEnv
-}): Promise<string> {
-  const args = [
-    ...CHECKPOINT_INDEX_CONFIG,
-    ...input.lfsStorageConfig,
-    ...disableLfsFilterConfigArgs(input.lfsFilters),
-    'write-tree'
-  ]
-  const treeOid = (await runCheckpointGit(input.target, args, { env: input.env })).stdout.trim()
-  if (!treeOid) {
-    throw new Error('git write-tree returned an empty tree oid')
-  }
-  return treeOid
 }

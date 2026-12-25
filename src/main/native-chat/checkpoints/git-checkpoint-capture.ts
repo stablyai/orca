@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { link, mkdtemp, rm, stat } from 'node:fs/promises'
+import { link, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,
   checkpointLongPathsArgs,
   checkpointWslDistro,
-  quoteGitAlternatePath,
+  privateObjectsEnv,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -33,19 +33,19 @@ import {
   StaleCaptureIndexError,
   type CaptureIndexLocation
 } from './git-checkpoint-capture-index'
+import { CheckpointDiskSpaceError, diskSpaceCheck } from './git-checkpoint-disk-space'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
-import { publishPrivateGitObjects } from './git-checkpoint-objects'
+import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import {
   captureHeadCheckpoint,
-  commitCheckpointTree,
   resolveCleanHead,
   seedFromHead,
-  seedFromUserIndex,
-  writeCheckpointTree
+  seedFromUserIndex
 } from './git-checkpoint-seed'
+import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
@@ -71,17 +71,13 @@ async function capturePopulatedSubmodules(
   if (options.includeSubmodules === false) {
     return
   }
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro) {
+  if (!checkpointWslDistro(target.cwd, target.wslDistro)) {
     const modulesRoot = topLevel ?? (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
-    try {
-      await stat(path.join(modulesRoot, '.gitmodules'))
-    } catch {
+    if (!(await exists(path.join(modulesRoot, '.gitmodules')))) {
       return
     }
   }
-  const submodules = await listPopulatedSubmodules(target)
-  for (const subCwd of submodules) {
+  for (const subCwd of await listPopulatedSubmodules(target)) {
     await captureWorkingTree({ ...target, cwd: subCwd }, checkpointRef, {
       ...options,
       includeSubmodules: false
@@ -104,16 +100,11 @@ async function captureOnce(
   const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
-  const quotedObjects = quoteGitAlternatePath(sharedObjects)
   const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
     GIT_INDEX_FILE: tempIndexPath,
-    GIT_OBJECT_DIRECTORY: privateObjects,
-    GIT_QUARANTINE_PATH: privateObjects,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: quotedObjects.startsWith('"')
-      ? quotedObjects
-      : `"${quotedObjects}"`
+    ...privateObjectsEnv(privateObjects, sharedObjects)
   })
   const longPaths = checkpointLongPathsArgs(target.wslDistro)
   let claimed: CaptureIndexLocation | undefined
@@ -184,11 +175,18 @@ async function captureOnce(
         updateOnly: workspaceIgnored,
         exclusions,
         lfsFilters,
-        env: commitEnv
+        env: commitEnv,
+        // Only a pass without the short capture budget can write enough to fill the disk.
+        ...(options.indexOnly
+          ? { beforeHashing: diskSpaceCheck(sharedObjects, topLevel ?? target.cwd, target.signal) }
+          : {})
       })
     try {
       await stageFiles([])
     } catch (error) {
+      if (error instanceof CheckpointDiskSpaceError) {
+        throw error
+      }
       if (previousTree !== undefined) {
         throw new StaleCaptureIndexError()
       }
@@ -246,8 +244,8 @@ async function captureOnce(
     await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
     return commitOid === null ? null : { commitOid, gitCommonDir }
   } catch (error) {
-    // Running out of time says nothing about the kept index; any other failure may come from it.
-    if (claimed && !target.signal?.aborted) {
+    // Running out of time or space says nothing about the kept index; any other failure may come from it.
+    if (claimed && !target.signal?.aborted && !(error instanceof CheckpointDiskSpaceError)) {
       await dropCaptureIndex(claimed).catch(() => {})
     }
     throw error
@@ -263,11 +261,10 @@ async function captureOnce(
 
 /** Null when `indexOnly` published no checkpoint. */
 async function captureWorkingTree(
-  captureTarget: CheckpointGitTarget,
+  target: CheckpointGitTarget,
   checkpointRef: string,
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
-  const target = { ...captureTarget, privateIndexOnly: true }
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   if (wslDistro) {
     const captured = await captureWslCheckpoint(target, checkpointRef, wslDistro)
@@ -310,5 +307,9 @@ export async function warmGitCheckpointIndex(
   target: CheckpointGitTarget,
   checkpointRef: string
 ): Promise<void> {
-  await captureWorkingTree(target, checkpointRef, { indexOnly: true })
+  await captureWorkingTree(
+    { ...target, privateIndexOnly: true, terminationBarrier: true },
+    checkpointRef,
+    { indexOnly: true }
+  )
 }

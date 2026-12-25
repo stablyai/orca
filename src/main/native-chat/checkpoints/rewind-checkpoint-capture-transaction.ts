@@ -204,7 +204,7 @@ export async function executeRewindCheckpointCapture(input: {
     ))
   ) {
     timeouts.clear(lockKey)
-    input.indexWarmer.noteCaptured(lockKey)
+    input.indexWarmer.noteCaptured(sessionId, lockKey)
     await saveRow(
       {
         ...baseRow,
@@ -228,7 +228,7 @@ export async function executeRewindCheckpointCapture(input: {
     throw error
   }
   timeouts.clear(lockKey)
-  input.indexWarmer.noteCaptured(lockKey)
+  input.indexWarmer.noteCaptured(sessionId, lockKey)
   await saveRow(
     {
       ...baseRow,

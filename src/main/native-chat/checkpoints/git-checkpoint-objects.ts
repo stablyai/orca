@@ -2,7 +2,7 @@ import { chmod, link, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { hasErrorCode } from '../../../shared/errors/errno-code'
 
-async function exists(filePath: string): Promise<boolean> {
+export async function exists(filePath: string): Promise<boolean> {
   try {
     await stat(filePath)
     return true

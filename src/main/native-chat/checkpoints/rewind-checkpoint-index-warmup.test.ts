@@ -5,12 +5,11 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
 import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { isGitWorktreeMutationInFlight } from '../../git/command-runner/git-worktree-mutation-state'
 import Database from '../../sqlite/sync-database'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
+import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
+import { readJournalSqlDatabase } from '../agent-session-journal/chat-reads/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
 import { checkpointScopeRefPrefix, CheckpointTimeoutTracker } from './rewind-checkpoint-budget'
 import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
@@ -116,10 +115,11 @@ async function setUp() {
       await capturing
       await hashedMoreThan(before + 1)
     },
-    keptIndex: () =>
+    keptIndex: (count = 1) =>
       vi.waitFor(
         async () => {
-          const [kept] = await readdir(indexes)
+          const [kept, ...others] = await readdir(indexes)
+          expect(others).toHaveLength(count - 1)
           const meta: { scope: string; tree: string } = JSON.parse(
             await readFile(path.join(indexes, kept!, 'meta.json'), 'utf8')
           )
@@ -135,10 +135,10 @@ async function setUp() {
         },
         { timeout: 20_000 }
       ),
-    canRestore: async (itemId: string) =>
+    canRestore: async (itemId: string, sessionId = 'chat') =>
       (
         await service.checkRewindCheckpoint({
-          sessionId: 'chat',
+          sessionId,
           itemId,
           isWorkspaceBusy: async () => false
         })
@@ -189,6 +189,35 @@ it('recovers file rewind each time new files made a capture run out of time', as
   expect(await readFile(path.join(t.repo, 'big.slow'), 'utf8')).toBe('large\n')
 })
 
+it('keeps the finished hashing when a file vanishes during the background pass', async () => {
+  const t = await setUp()
+  const vanishing = path.join(t.repo, 'vanishing.txt')
+  await writeFile(vanishing, 'temporary\n')
+  await t.hold()
+  await t.captureUntilTimeout('turn-1')
+  await rm(vanishing)
+  await t.release()
+  expect((await t.keptIndex()).files).toContain('big.slow')
+
+  await t.capture('turn-2')
+  expect(await t.canRestore('turn-2')).toBe(true)
+})
+
+it('recovers file rewind for every chat of a workspace', async () => {
+  const t = await setUp()
+  const chats = ['chat-a', 'chat-b', 'chat-c']
+  for (const [index, chat] of chats.entries()) {
+    await t.hold()
+    await t.captureUntilTimeout('turn-1', chat)
+    await t.release()
+    await t.keptIndex(index + 1)
+  }
+  for (const chat of chats) {
+    await t.capture('turn-2', chat)
+    expect(await t.canRestore('turn-2', chat)).toBe(true)
+  }
+})
+
 it('stops hashing for a chat that is deleted during a slow capture', async () => {
   const t = await setUp()
   await t.hold()
@@ -225,20 +254,21 @@ it('stops hashing a workspace over and over when no capture ever succeeds', asyn
   expect(await ranAfterChange('22')).toBe(true)
   expect(await ranAfterChange('333')).toBe(false)
   expect(await ranAfterChange('4444')).toBe(false)
-  warmer.noteCaptured('repo')
+  warmer.noteCaptured('chat', 'repo')
   expect(await ranAfterChange('55555')).toBe(true)
 })
 
-it('leaves the checkout free for other Git actions while a capture hashes', async () => {
+it('refuses other Git actions during a capture, but not during the background pass', async () => {
   const t = await setUp()
   await t.hold()
   const capturing = t.capture('turn-1')
   await t.hashedMoreThan(0)
-  expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(false)
-
-  const adding = gitExecFileAsync(['add', 'big.slow'], { cwd: t.repo })
-  await t.hashedMoreThan(1)
   expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(true)
+  t.expireBudget()
+  await capturing
+
+  await t.hashedMoreThan(1)
+  await vi.waitFor(async () => expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(false))
   await t.release()
-  await Promise.all([capturing, adding])
+  expect((await t.keptIndex()).files).toContain('big.slow')
 })

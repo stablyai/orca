@@ -300,7 +300,11 @@ export class RewindCheckpointService {
 
   // Under the workspace lock no capture of this chat is left that could start another pass.
   deleteSessionCheckpoints = (sessionId: string) =>
-    this.cleaner.deleteSessionCheckpoints(sessionId, () => this.indexWarmer.stopSession(sessionId))
+    this.cleaner.deleteSessionCheckpoints(sessionId, () =>
+      this.indexWarmer.stopSessions([sessionId])
+    )
+
+  stopIndexPasses = (sessionIds: readonly string[]) => this.indexWarmer.stopSessions(sessionIds)
 
   drainDeletingCheckpoints = () => this.cleaner.drainDeletingCheckpoints()
 }
