@@ -25757,6 +25757,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Este interruptor solo se aplica a este equipo. Los servidores que Orca configura mediante WSL o SSH no envían por sí mismos datos de uso anónimos. Otro equipo con la app de Orca tiene su propio interruptor.",
+        "diagnosticsThisComputer": "El archivo se refiere a Orca en este equipo, no en {{host}}.",
         "loadFailed": "No se pudieron cargar los ajustes de este host.",
         "updateHostToChange": "Actualiza Orca en {{host}} para cambiar este ajuste allí.",
         "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
@@ -28106,6 +28108,7 @@
         "alreadyAdded": "{{distro}} ya es un host.",
         "distroStopped": "{{distro}} se detuvo después de que se leyera la lista. Elige «Iniciar y agregar» para iniciarla.",
         "distroUnverifiable": "WSL no respondió si {{distro}} está en ejecución. Actualiza la lista o añádela desde el diálogo, que la inicia si hace falta.",
+        "distroListUnavailable": "Windows no le dio a Orca la lista de distribuciones WSL instaladas. Vuelve a intentarlo en un momento.",
         "wsl1": "{{distro}} usa WSL 1, que Orca ya no admite. Conviértela a WSL 2 en una terminal de Windows con: {{command}}",
         "notRegistered": "{{distro}} no es una distro WSL instalada. Ejecuta {{command}} en una terminal de Windows para ver las instaladas, o reinstálala e inténtalo de nuevo.",
         "sshManaged": "{{distro}} ya ejecuta el servidor Orca de «{{server}}», al que este equipo accede por SSH. Elimina primero ese servidor; aún no se admite moverlo a un host WSL."
@@ -35429,6 +35432,7 @@
         "step2Title": "Agregar a Discord",
         "step2Desc": "Instala la aplicación de Orca en un servidor o comparte una invitación de un solo uso con un administrador del servidor.",
         "existingServers": "Ya instalado en",
+        "newServers": "Nuevos desde tu invitación",
         "addToServer": "Agregar",
         "step2InviteHint": "Solo instala la aplicación de Orca: nunca vincula la cuenta de Discord de nadie. Apruébala tú mismo o envía esta invitación de un solo uso a un administrador del servidor.",
         "preparingLink": "Preparando enlace de invitación…",
@@ -36357,6 +36361,7 @@
     "toolsLabel": "Herramientas de la app",
     "workspaces": "Espacios de trabajo",
     "more": "Más",
+    "resources": "Recursos",
     "customize": "Personalizar",
     "pageRegion": "Página",
     "account": "Cuenta",
@@ -36432,7 +36437,7 @@
     "accessRequest": "{{name}} solicitó acceso",
     "accessContext": "Solicitud de acceso · {{source}}",
     "caughtUp": "Estás al día",
-    "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
+    "caughtUpDetail": "Las notificaciones de agentes aparecen aquí.",
     "itemNeedsYou": "Te necesita",
     "itemNoLongerNeedsYou": "Ya no te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
