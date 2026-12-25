@@ -35,6 +35,7 @@ export type WorkspaceCleanupFailureReasonCode =
   | 'workspace-missing'
   | 'force-needs-approval'
   | 'host-owner-unclear'
+  | 'paired-server-update-required'
   | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
@@ -58,6 +59,7 @@ export type WorkspaceCleanupKeptReplacementFolder = {
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
+  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
   keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
@@ -180,20 +182,12 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
+    if (result.ok && result.preservedBranch) {
+      preservedBranches.push(result.preservedBranch.cleanup)
+    }
     if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
-      if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
-      }
     } else if (
       result.ok &&
       result.replacementCheckoutAtPath &&
@@ -214,6 +208,7 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.branch ? { branch: candidate.branch } : {}),
         ...(!result.ok
           ? {
+              ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
               message: result.error,
               rawError: result.error
             }
@@ -292,6 +287,7 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
+    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})

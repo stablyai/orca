@@ -4,19 +4,19 @@ import {
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import {
-  applyFolderReorderDrop,
-  moveToFolder,
-  snapshotVisibleOrder,
-  type FolderLayout
-} from './bot-sidebar-folders'
+import { isBotPin, moveBotPin, stillDrops, type PinRelease } from './bot-pins'
+import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
+import { planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
-  savedEntries: readonly Entry[]
+  /** The entries a drop may place, also those in other windows, so it keeps their places. */
+  order: readonly string[]
   visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
@@ -31,8 +31,11 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
   if (rootTarget && !folderDrag) {
     return { element: rootTarget, folder: null }
   }
+  const pinned = isBotPin(dragId)
+  // A pin passes a pinned folder whole, as a dragged folder passes any.
+  const whole = folderDrag || pinned
   const element = el?.closest<HTMLElement>(
-    folderDrag
+    whole
       ? '[data-bot-folder],[data-bot-parent-folder],[data-bot-sidebar-entry]'
       : '[data-bot-folder],[data-bot-sidebar-entry]'
   )
@@ -46,30 +49,45 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
   const center = fraction >= 0.25 && fraction <= 0.75
   const parent = element.closest<HTMLElement>('[data-bot-parent-folder]')?.dataset.botParentFolder
   const source =
-    folderDrag &&
-    (center || parent) &&
-    list.querySelector(`[data-bot-folder="${CSS.escape(dragId.slice(7))}"]`)
+    whole && (center || parent) && list.querySelector(`[data-bot-row="${CSS.escape(dragId)}"]`)
   const after = source
     ? Boolean(source.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)
     : fraction > 0.5
   const targetFolder = folder ?? parent
-  if (targetFolder && (folderDrag || folder)) {
+  if (targetFolder && (whole || folder)) {
     const relativeTo = `folder:${targetFolder}`
-    if (relativeTo === dragId) {
+    // The members of a pin's own folder are no place for it.
+    const row = !folderDrag && parent && source && source.querySelector('[data-bot-sidebar-entry]')
+    if (relativeTo === dragId || (row && row.getAttribute('data-bot-filed-in') === parent)) {
       return null
     }
-    if (!folderDrag && (!manual || center || fraction > 1)) {
+    const beside = isBotPin(relativeTo) === pinned
+    const files = !manual || center || fraction > 1 || (!beside && !pinned)
+    if (!folderDrag && folder && files) {
       return { element, folder: targetFolder }
+    }
+    if (!beside) {
+      return null
     }
     // Crossing a folder moves past its expanded members too.
     const key = CSS.escape(targetFolder)
     const rows = list.querySelectorAll<HTMLElement>(
       `[data-bot-folder="${key}"],[data-bot-parent-folder="${key}"]`
     )
-    return { element: rows[after ? rows.length - 1 : 0] ?? element, relativeTo, after }
+    const end = rows[after ? rows.length - 1 : 0] ?? element
+    if (!after) {
+      return { element: end, relativeTo, after }
+    }
+    // Overscan can mount the folder's end beyond the visible edge.
+    const last = list.lastElementChild
+    const tray =
+      last instanceof HTMLElement && last.hasAttribute('data-bot-no-folder') ? last : null
+    const edge = tray ? tray.getBoundingClientRect().top : list.getBoundingClientRect().bottom
+    const hidden = end.getBoundingClientRect().bottom > edge
+    return { element: hidden ? (tray ?? list) : end, relativeTo, after }
   }
   const relativeTo = element.dataset.botSidebarEntry
-  if (!relativeTo || relativeTo === dragId) {
+  if (!relativeTo || relativeTo === dragId || isBotPin(relativeTo) !== pinned) {
     return null
   }
   if (!manual) {
@@ -148,10 +166,6 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
-function folderOf(layout: FolderLayout, key: string): string | null {
-  return layout.folders.find((folder) => folder.keys.includes(key))?.id ?? null
-}
-
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
   const afterSignature = JSON.stringify(after)
   return async () => {
@@ -167,14 +181,25 @@ function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => P
   }
 }
 
+function dropOrder({ layout, order, visibleEntries }: FolderDrag): DropOrder {
+  const partial = isSecondaryAppWindow()
+  const folders = partial ? layout.folders.map(({ id }) => `folder:${id}`) : []
+  return {
+    savedOrder: order,
+    visibleOrder: [...folders, ...visibleEntries.map(({ id }) => id)],
+    partial
+  }
+}
+
 export function dropInBotFolders(
   event: PointerEvent,
   id: string,
   list: HTMLElement | null,
-  drag: FolderDrag,
+  drag: FolderDrag | undefined,
   keys: readonly string[],
   canReorder: boolean,
-  manual: boolean
+  manual: boolean,
+  pins: readonly string[] = []
 ): void {
   if (!list) {
     return
@@ -183,8 +208,14 @@ export function dropInBotFolders(
   if (!target) {
     return
   }
-  const savedIds = drag.savedEntries.map((e) => e.id)
-  const visibleIds = drag.visibleEntries.map((e) => e.id)
+  if (target.relativeTo && isBotPin(id)) {
+    const rest = pins.filter((key) => key !== id)
+    moveBotPin(pins, id, rest.indexOf(target.relativeTo) + Number(target.after))
+    return
+  }
+  if (!drag) {
+    return
+  }
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
@@ -193,10 +224,12 @@ export function dropInBotFolders(
       let beforeLayout: FolderLayout | null = null
       let afterLayout: FolderLayout | null = null
       void saveFolders((layout) => {
+        if (isBotPin(id) || isBotPin(relativeTo)) {
+          return layout
+        }
         const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
           manual,
-          savedOrder: savedIds,
-          visibleOrder: visibleIds
+          ...dropOrder(drag)
         })
         switched = result.switchesToManual
         beforeLayout = layout
@@ -217,29 +250,33 @@ export function dropInBotFolders(
     }
     return
   }
-  const { relativeTo, after } = target
-  if (relativeTo && keys.includes(relativeTo)) {
+  if (target.relativeTo && keys.includes(target.relativeTo)) {
     return
   }
+  saveFolderDrop(target, drag, keys, manual)
+}
+
+export function saveFolderDrop(
+  target: Parameters<typeof planFolderDrop>[1],
+  drag: FolderDrag,
+  keys: readonly string[],
+  manual: boolean,
+  release: PinRelease = { target, keys, grabbedId: keys[0]!, direct: true }
+): void {
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
   let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
-    const destFolder =
-      target.folder ??
-      layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
-      null
-    // Moving agents into or out of a folder keeps the active sort; only same-container positional drops switch to Manual.
-    const changesMembership = keys.some((key) => folderOf(layout, key) !== destFolder)
-    switchesToManual =
-      !manual && !changesMembership && relativeTo !== undefined && after !== undefined
-    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const placement =
-      !manual && changesMembership
-        ? { folder: destFolder }
-        : { folder: destFolder, relativeTo, after }
-    const moved = moveToFolder(base, keys, placement, switchesToManual ? visibleIds : savedIds)
+    if (!stillDrops(release, { target, keys })) {
+      return layout
+    }
+    const plan = planFolderDrop(layout, target, keys, manual)
+    switchesToManual = plan.switchesToManual
+    const { base, order } = switchesToManual
+      ? manualDropBase(layout, dropOrder(drag))
+      : { base: layout, order: drag.order }
+    const moved = moveToFolder(base, keys, plan.place, order)
     if (moved === base) {
       switchesToManual = false
       return layout

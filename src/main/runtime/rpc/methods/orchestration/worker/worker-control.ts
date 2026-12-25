@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import { workerAbandonWarning } from './worker-abandon-warning'
 import { exposeDispatchContext } from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -199,6 +200,12 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         )
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
+      // A later worker may have taken over this terminal: never name it for closing then.
+      const agentMayRun =
+        abandoned.disposition === 'abandoned' ||
+        (abandoned.disposition === 'already_abandoned' &&
+          worker.agent_terminal_handle !== null &&
+          db.getLatestDispatchForTerminal(worker.agent_terminal_handle)?.id === params.dispatch)
       return {
         dispatchId: params.dispatch,
         state: worker.state,
@@ -206,10 +213,17 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Kept for --json readers: this attempt was no longer current, as main reported it.
         stale: abandoned.superseded || abandoned.disposition === 'already_settled',
         processAction: 'none',
-        warning:
-          abandoned.disposition === 'abandoned'
-            ? 'Possibly-live resources were retained; no process was stopped or deleted.'
-            : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
+        agentTerminalHandle: agentMayRun ? (worker.agent_terminal_handle ?? undefined) : undefined,
+        warning: agentMayRun
+          ? workerAbandonWarning({
+              dispatchId: params.dispatch,
+              agentHandle: worker.agent_terminal_handle,
+              environment:
+                orchestrationCaller?.kind === 'peer'
+                  ? '<its server>'
+                  : db.getFederatedDispatch(params.dispatch)?.environment_id
+            })
+          : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }
     }

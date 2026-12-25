@@ -1,8 +1,8 @@
+import type { TerminalSizeControl } from '../layout/terminal-size-control'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
-import type { PendingSoftLeaverEntry } from '../layout/terminal-layout-state'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -10,32 +10,31 @@ import type {
 } from '../query/terminal-identity-read-context'
 import type { CrewRuntimeReaders } from '../../orchestration/crew/crew-runtime-watch'
 import { createCrewNotifiedTerminalIdentity } from '../identity/terminal-identity-crew-notice'
-import type { WaitBlockedCheckState } from '../wait/wait-blocked-check-state'
 import { OrcaRuntimeWithStopRequestedPtyIds } from '../../construction/runtime-service-state'
 import { RuntimeSubscriptionRegistry } from '../../client/runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../push/notifications/runtime-mobile-notification-controller'
 import type {
-  ProviderBufferAcquisition,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
-  RuntimePtyWorktreeRecord,
-  RuntimeVisibleTerminalState
+  RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { isOwnerPty, isTeammatePty, ptysVisibleTo, teammateOfPtyId } from '../records/pty-audience'
 import type { PersonWorkspaceRef } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
 import { RuntimeTerminalViewSubscribers } from '../view/runtime-terminal-view-subscribers'
+import { ProviderTerminalBuffers } from '../output/provider-terminal-buffers'
+import { TerminalScreens } from '../output/terminal-screens'
+import { TerminalCwdTracker } from '../output/terminal-cwd-tracker'
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import {
   advancePartialEscapeTailWithState,
-  GROUND_PARTIAL_ESCAPE_TAIL_STATE,
-  type PartialEscapeTailState
+  GROUND_PARTIAL_ESCAPE_TAIL_STATE
 } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import type { PartialEscapeTailState } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
@@ -131,23 +130,11 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected abstract notifyRemoteTerminalViewPresenceChanged(ptyId: string): void
 
-  // Notify mobile when desktop restores fit, including disconnect and exit paths.
-  protected fitOverrideListeners = new Map<
-    string,
-    Set<
-      (event: {
-        mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
-        cols: number
-        rows: number
-      }) => void
-    >
-  >()
+  protected abstract readonly terminalSizes: TerminalSizeControl
 
   protected readonly subscriptions = new RuntimeSubscriptionRegistry()
 
   protected readonly mobileNotifications = new RuntimeMobileNotificationController()
-
-  protected readonly pairedRendererSessionOwnedPtyIds = new Set<string>()
 
   protected wslDistroByPtyId = new Map<string, string>()
 
@@ -171,52 +158,56 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
 
-  protected providerModeSnapshotScansByPtyId = new Map<
-    string,
-    { tracker: TerminalKittyKeyboardModeTracker; pendingCaptures: number }
-  >()
+  protected abstract getPtyLifecycleGeneration(ptyId: string): number
+  protected abstract translateProviderSnapshotSequence(
+    ptyId: string,
+    snapshot: { value: number }
+  ): number
+  abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
-  protected providerBufferAcquisitionsByPtyId = new Map<
-    string,
-    { ansi?: ProviderBufferAcquisition; visible?: ProviderBufferAcquisition }
-  >()
+  protected readonly providerBuffers = new ProviderTerminalBuffers({
+    getController: () => this.ptyController,
+    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+    isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+    adoptModeTracker: (ptyId, tracker) => this.providerModeTrackersByPtyId.set(ptyId, tracker),
+    translateSequence: (ptyId, value) => this.translateProviderSnapshotSequence(ptyId, { value }),
+    preferTrackedLastTitle: (ptyId, snapshot) =>
+      this.terminalTitles.preferForSnapshot(ptyId, snapshot)
+  })
 
-  protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()
+  protected readonly terminalScreens = new TerminalScreens(
+    {
+      getModel: (ptyId) => this.headlessTerminals.get(ptyId),
+      prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
+      isHydrating: (ptyId) => this.headlessHydrationState.get(ptyId) === 'pending',
+      getTrackedMode: (ptyId) => this.providerModeTrackersByPtyId.get(ptyId),
+      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      getSize: (ptyId) => this.getTerminalSize(ptyId)
+    },
+    this.providerBuffers
+  )
 
-  protected providerVisibleStateReadsByPtyId = new Map<
-    string,
-    { generation: number; promise: Promise<RuntimeVisibleTerminalState | null> }
-  >()
-
-  protected providerVisibleRetryAtByPtyId = new Map<string, number>()
-
-  /** PTYs whose screen has shown no agent dialog since this runtime attached; their restored permission waits are spent. */
-  protected restoredAgentDialogRuledOutPtys = new Set<string>()
-
-  protected providerSnapshotsWithLiveModeTransition = new WeakSet<PtyProviderBufferSnapshot>()
+  protected isCurrentGeneration(ptyId: string, generation: number): boolean {
+    return this.ptyLifecycleGenerationById.get(ptyId) === generation
+  }
 
   /** Forgets the provider frame facts of a PTY whose screen restarts or ends. */
   protected forgetProviderVisibleState(ptyId: string): void {
-    this.providerVisibleStateByPtyId.delete(ptyId)
-    this.providerVisibleRetryAtByPtyId.delete(ptyId)
-    this.restoredAgentDialogRuledOutPtys.delete(ptyId)
+    this.terminalScreens.forgetProviderFrame(ptyId)
+    this.restoredAgentDialogs.forget(ptyId)
   }
 
   protected ptyLifecycleGenerationById = new Map<string, number>()
 
   protected nextPtyLifecycleGeneration = 1
 
-  // Coalesce tail scans without losing the final chunk in a burst.
-  protected waitBlockedCheckStateByPtyId = new Map<string, WaitBlockedCheckState>()
-
   // OSC 9999 status frames can span PTY chunks.
   protected agentStatusOscProcessorsByPtyId = new Map<
     string,
     ReturnType<typeof createAgentStatusOscProcessor>
   >()
-
-  // PTYs whose last OSC 7501 facet dies with the program; their exit must clear it.
-  protected liveProgramStatusFacetPtyIds = new Set<string>()
 
   // Track every title in order so coalesced working-to-idle transitions and stale-working timers match renderer behavior (#1083).
   protected ptyTitleTrackersByPtyId = new Map<string, RuntimePtyTitleTrackerEntry>()
@@ -274,34 +265,13 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   }
 
   // OSC 7 carries live host cwd for relative mobile file taps.
-  protected osc7ScanTailByPtyId = new Map<string, string>()
+  protected readonly terminalCwds = new TerminalCwdTracker({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId)
+  })
 
-  protected terminalCwdByPtyId = new Map<string, string>()
-
-  protected terminalFileUriHostnameByPtyId = new Map<string, string>()
-
-  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts (docs/mobile-prefer-renderer-scrollback.md).
+  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts.
   protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
-
-  // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
-  protected terminalFitOverrides = new Map<
-    string,
-    {
-      mode: 'mobile-fit'
-      cols: number
-      rows: number
-      previousCols: number | null
-      previousRows: number | null
-      updatedAt: number
-      clientId: string
-    }
-  >()
-
-  // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
-  protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
-
-  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
-  protected mobileSubscribers = new Map<string, Map<string, PendingSoftLeaverEntry['record']>>()
 
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
@@ -320,6 +290,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getController: () => this.ptyController,
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
+    releaseScreenIdle: (ptyId, inFront) => this.releaseScreenIdle(ptyId, inFront),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
@@ -331,10 +302,10 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   })
 
-  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace (terminal-query-authority.md).
+  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace.
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
-    hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
+    hasMobileSubscribers: (ptyId) => this.terminalSizes.phones.isActive(ptyId),
     ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
 

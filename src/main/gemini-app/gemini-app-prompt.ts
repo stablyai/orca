@@ -1,4 +1,4 @@
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionPrependedContext } from '../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 
 export function geminiAppPrompt(

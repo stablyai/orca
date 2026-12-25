@@ -1,3 +1,4 @@
+import type { BotHostDown } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import {
@@ -61,7 +62,7 @@ export type ResolveTabWindowSidebarScopeInput = {
   readonly botHostListed: boolean
   /** True when the bot host's catalog read failed (host not marked down, list temporarily unavailable). */
   readonly botHostListFailed?: boolean
-  readonly botHostDown: 'offline' | 'connecting' | null
+  readonly botHostDown: BotHostDown
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
   readonly worktrees: readonly Worktree[]
