@@ -2384,7 +2384,6 @@
         "ranTimes": "已執行 {{count}} 次",
         "didNotFinish": "{{count}} 次未完成",
         "messages": "{{count}} 則訊息",
-        "since": "自 {{time}} 起",
         "count": "{{count}} 則更新",
         "memoryUpdated": "記憶已更新",
         "toolAdded": "已新增工具",

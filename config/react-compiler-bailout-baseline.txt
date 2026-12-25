@@ -137,9 +137,7 @@
 6 src/renderer/src/components/floating-terminal/state/use-floating-terminal-panel-local-state.ts
 1 src/renderer/src/components/floating-terminal/trigger/FloatingTerminalIconContextMenu.tsx
 3 src/renderer/src/components/floating-terminal/trigger/FloatingTerminalToggleButton.tsx
-1 src/renderer/src/components/github-item-dialog/discuss-item/comment-reply-form.tsx
 1 src/renderer/src/components/github-item-dialog/discuss-item/conversation-tab.tsx
-1 src/renderer/src/components/github-item-dialog/discuss-item/gh-comment-composer.tsx
 1 src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section.tsx
 3 src/renderer/src/components/github-item-dialog/inspect-pull-request/checks-tab.tsx
 1 src/renderer/src/components/github-item-dialog/inspect-pull-request/pr-files-combined-diff-viewer.tsx
@@ -242,7 +240,6 @@
 1 src/renderer/src/components/plugins/state/use-plugin-settings-writes.ts
 1 src/renderer/src/components/pull-request-page/checks/tab.tsx
 1 src/renderer/src/components/pull-request-page/comments/composer.tsx
-1 src/renderer/src/components/pull-request-page/comments/reply-form.tsx
 1 src/renderer/src/components/pull-request-page/conversation/tab.tsx
 1 src/renderer/src/components/pull-request-page/files/combined-diff-viewer.tsx
 1 src/renderer/src/components/pull-request-page/mentions/textarea.tsx
