@@ -4,10 +4,7 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
-import {
-  DiffLineCounts,
-  formatDiffLineCountsLabel
-} from '../../../right-sidebar/source-control/listing/diff-line-counts'
+import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatCompactDiffCard, NativeChatDiffCard } from './NativeChatDiffCard'
 import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
@@ -134,7 +131,6 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
     ? t('components.native-chat.turnDiff.hideDiff', 'Hide diff: {{path}}', { path: file.path })
     : t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', { path: file.path })
   const hasCounts = file.added > 0 || file.removed > 0
-  const countText = hasCounts ? formatDiffLineCountsLabel(file.added, file.removed, t) : undefined
   const nameCls = cn(
     'min-w-0 shrink truncate text-sm font-medium text-chat-foreground',
     openAction && 'underline-offset-2 group-hover/open:underline'
@@ -191,25 +187,20 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
             {inner}
           </div>
         )}
-        {countText && (
-          <span id={descId} className="sr-only">
-            {countText}
-          </span>
-        )}
         <button
           ref={diffRef}
           type="button"
           data-turn-diff-col="diff"
           aria-expanded={open}
           aria-controls={open ? patchId : undefined}
-          aria-describedby={countText ? descId : undefined}
+          aria-describedby={hasCounts ? descId : undefined}
           aria-label={diffLabel}
           onClick={() => setOpen(!open)}
           onPointerEnter={() => warmNativeChatDiffCard(file.path)}
           onFocus={() => warmNativeChatDiffCard(file.path)}
           className={cn(DIFF_CLS, open && 'bg-accent/40 text-chat-foreground')}
         >
-          <span className="font-mono font-medium">
+          <span id={hasCounts ? descId : undefined} className="font-mono font-medium">
             <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
           </span>
           <ChevronRight aria-hidden className={cn('size-3.5 shrink-0', open && 'rotate-90')} />

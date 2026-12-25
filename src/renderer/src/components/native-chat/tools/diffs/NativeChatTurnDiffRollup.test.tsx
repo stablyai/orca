@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
@@ -132,9 +132,14 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     const diffBtn = container.querySelector<HTMLButtonElement>('button[data-turn-diff-col="diff"]')!
     expect(openBtn).toBeTruthy()
     expect(diffBtn.getAttribute('aria-expanded')).toBe('false')
-    expect(diffBtn.getAttribute('aria-label')).toBe('Show diff: /repo/src/app.ts')
-    const descId = diffBtn.getAttribute('aria-describedby')!
-    expect(document.getElementById(descId)?.textContent).toBe('1 lines added, 1 lines deleted')
+    // Computed accessible name + description via DiffLineCounts wrapper (visual digits aria-hidden, no duplicate sr-only).
+    expect(
+      within(container).getByRole('button', {
+        name: 'Show diff: /repo/src/app.ts',
+        description: '1 lines added, 1 lines deleted'
+      })
+    ).toBe(diffBtn)
+    expect(container.querySelectorAll('[data-turn-diff-row] .sr-only').length).toBe(2)
     expect(container.querySelector('[data-turn-diff-patch]')).toBeNull()
 
     fireEvent.click(openBtn)
@@ -147,6 +152,21 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     expect(patchEl).toBeTruthy()
     // Single-edit file uses compactHeader: no duplicate inner disclosure button inside the patch.
     expect(patchEl?.querySelectorAll('button[aria-expanded]').length).toBe(0)
+
+    // Zero-count file omits aria-describedby so there is no dangling or empty description reference.
+    const zeroCount = {
+      ...single,
+      added: 0,
+      removed: 0,
+      files: [{ ...single.files[0], added: 0, removed: 0 }]
+    }
+    const zeroView = renderRollup(zeroCount)
+    const zeroDiffBtn = within(zeroView.container).getByRole('button', {
+      name: 'Show diff: /repo/src/app.ts',
+      description: ''
+    })
+    expect(zeroDiffBtn.getAttribute('aria-describedby')).toBeNull()
+    zeroView.unmount()
   })
 
   it('offers truthful Expand all only for 2..5 files, keeps deleted Open inert, and supports Arrow/Escape keyboard flow', () => {
