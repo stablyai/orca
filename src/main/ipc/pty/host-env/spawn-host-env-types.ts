@@ -10,7 +10,7 @@ import type {
   PrepareCodexResumeHomeArgs,
   PreparedCodexResumeHome
 } from './codex-resume'
-import type { GetSelectedCodexHomePath } from './types'
+import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 
 export type PtySpawnCodexResumeDeps = {
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
