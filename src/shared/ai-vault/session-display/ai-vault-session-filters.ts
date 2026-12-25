@@ -246,6 +246,7 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
     const lower = [
       session.title,
       session.sessionId,
+      session.structuredSession?.sessionId,
       session.agent,
       session.branch,
       session.model,

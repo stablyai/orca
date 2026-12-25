@@ -19,6 +19,8 @@ import { useWorktreeJumpPaletteBotScope } from './use-worktree-jump-palette-bot-
 import { useWorktreeJumpPaletteBotScopeEntries } from './worktree-jump-palette-bot-scope-entries'
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
+import { useTabReferenceHistoryPaletteSource } from '@/components/cmd-j/tab-reference-history-palette-source'
+import { encodePaletteIdentity } from '../../../../shared/palette-match/palette-ranking'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useMemo, useState } from 'react'
@@ -116,6 +118,50 @@ export function useWorktreeJumpPaletteController({
     ...extraResults,
     ...evaluation
   })
+  const historyTerminalLookup = useMemo(
+    () => ({
+      tabsByWorktree: storeState.tabsByWorktree,
+      terminalLayoutsByTabId: storeState.terminalLayoutsByTabId,
+      agentStatusByPaneKey: storeState.agentStatusByPaneKey,
+      agentConversationsByPaneKey: storeState.agentConversationsByPaneKey,
+      sleepingAgentSessionsByPaneKey: storeState.sleepingAgentSessionsByPaneKey
+    }),
+    [
+      storeState.agentConversationsByPaneKey,
+      storeState.agentStatusByPaneKey,
+      storeState.sleepingAgentSessionsByPaneKey,
+      storeState.tabsByWorktree,
+      storeState.terminalLayoutsByTabId
+    ]
+  )
+  const tabReferenceHistorySource = useTabReferenceHistoryPaletteSource({
+    query: othersLocal.paletteSearchQuery,
+    visible,
+    scoped,
+    otherWindowOverview: openTabs.otherWindowOverview,
+    unifiedTabsByWorktree: storeState.unifiedTabsByWorktree,
+    terminalLookup: historyTerminalLookup
+  })
+  const combinedExtraResults = useMemo(() => {
+    if (!tabReferenceHistorySource || tabReferenceHistorySource.results.length === 0) {
+      return extraResults
+    }
+    return {
+      ...extraResults,
+      extraSections: [
+        ...extraResults.extraSections,
+        {
+          source: tabReferenceHistorySource,
+          items: tabReferenceHistorySource.results.map((result) => ({
+            id: encodePaletteIdentity(['extra', tabReferenceHistorySource.id, result.id]),
+            type: 'extra' as const,
+            sourceId: tabReferenceHistorySource.id,
+            result
+          }))
+        }
+      ]
+    }
+  }, [extraResults, tabReferenceHistorySource])
   const recentTabs = useWorktreeJumpPaletteRecentTabs({
     ...storeState,
     ...othersLocal,
@@ -144,7 +190,7 @@ export function useWorktreeJumpPaletteController({
     ...recentTabs,
     ...projectTargets,
     ...quickActions,
-    ...extraResults,
+    ...combinedExtraResults,
     ...taskUrl,
     scoped
   })
@@ -196,7 +242,8 @@ export function useWorktreeJumpPaletteController({
     inputRef: localState.inputRef,
     onValueChange: selectionLifecycle.handleQueryChange,
     pendingShortcodes,
-    value: localState.query
+    value: localState.query,
+    disabled: localState.parsedTabReference !== null
   })
   const handleOpenAutoFocus = useWorktreeJumpPaletteTypedQuery({
     inputRef: localState.inputRef,
@@ -231,7 +278,7 @@ export function useWorktreeJumpPaletteController({
     ...recentTabs,
     ...projectTargets,
     ...quickActions,
-    ...extraResults,
+    ...combinedExtraResults,
     ...sections,
     ...listEntries,
     ...selectionLifecycle,

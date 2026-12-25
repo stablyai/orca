@@ -7,6 +7,7 @@ import { EMPTY_PALETTE_FILTER, type PaletteFilterState } from '@/components/cmd-
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
+import { parseTabReferenceQuery } from '../../../../../shared/tab-reference/parsed-tab-reference'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -52,13 +53,19 @@ export function useWorktreeJumpPaletteLocalState({
       ? deferredSearch.query
       : query
   const paletteSearchQuery = deferredQuery.trim()
+  const parsedTabReference = useMemo(
+    () => (scoped ? null : parseTabReferenceQuery(deferredQuery)),
+    [deferredQuery, scoped]
+  )
   const deferredCreateAction = useMemo(
     () => getWorktreePaletteCreateActionState({ query: deferredQuery }),
     [deferredQuery]
   )
   const createWorktreeName = taskSourceUrl ? query.trim() : deferredCreateAction.createWorktreeName
   const showCreateAction =
-    !scoped && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
+    !scoped &&
+    !parsedTabReference?.hasExplicitPrefix &&
+    (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
   const [selectedItemId, setSelectedItemId] = useState('')
   const latestQueryRef = useRef('')
   const autoSelectedItemIdRef = useRef<string | null>(null)
@@ -113,6 +120,7 @@ export function useWorktreeJumpPaletteLocalState({
     liveQueryRef,
     taskSourceUrl,
     paletteSearchQuery,
+    parsedTabReference,
     createWorktreeName,
     showCreateAction,
     selectedItemId,

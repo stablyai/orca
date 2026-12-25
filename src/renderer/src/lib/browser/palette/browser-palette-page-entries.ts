@@ -125,6 +125,7 @@ export function buildSearchableBrowserPages({
           repoName,
           worktreeSortIndex,
           executionHostId: getUnifiedTabPaletteExecutionHostId(unifiedTab, worktree),
+          ...(unifiedTab ? { unifiedTabId: unifiedTab.id } : {}),
           isCurrentPage:
             isPaletteCurrentWorktree(worktree, activeWorktreeId, activeWorkspaceExecutionHostId) &&
             activeTabType === 'browser' &&

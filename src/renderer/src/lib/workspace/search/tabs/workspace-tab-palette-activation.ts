@@ -1,4 +1,5 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
@@ -33,7 +34,7 @@ export type WorkspaceTabPaletteActivationResult =
 export type WorkspaceTabPaletteActivationTarget = Pick<
   WorkspaceTabPaletteSearchResult,
   'contentType' | 'entityId' | 'groupId' | 'tabId' | 'worktreeId'
-> & { executionHostId?: ExecutionHostId }
+> & { executionHostId?: ExecutionHostId; matchedLeafId?: string | null }
 
 type WorkspaceTabPaletteActivationState = Pick<
   AppState,
@@ -138,18 +139,23 @@ export function activateWorkspaceTabPaletteResult(
 
   if (result.contentType === 'terminal') {
     // Why: the palette already took focus, so a tab-wide focus or host activation picks the first split pane.
-    const activeLeafId = state.terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
+    const targetLeafId =
+      result.matchedLeafId ?? state.terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
     if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
       void activateWebRuntimeSessionTab({
         worktreeId: result.worktreeId,
         tabId: result.entityId,
         environmentId: runtimeEnvironmentId,
-        leafId: activeLeafId
+        leafId: targetLeafId
       })
     }
     state.setActiveTab(result.entityId)
     state.setActiveTabType('terminal', result.worktreeId)
-    focusTerminalTabSurface(result.entityId, activeLeafId)
+    if (result.matchedLeafId) {
+      activateTabAndFocusPane(result.entityId, result.matchedLeafId, { flashFocusedPane: true })
+    } else {
+      focusTerminalTabSurface(result.entityId, targetLeafId)
+    }
     return { status: 'activated' }
   }
 

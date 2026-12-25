@@ -36,6 +36,9 @@ export type PaletteExtraResult = {
 /** The Bots source's id: the @ scope lists it alone. */
 export const BOT_PALETTE_SOURCE_ID = 'bots'
 
+/** Historical tab/session restore source for copied tab references and session IDs. */
+export const TAB_REFERENCE_HISTORY_PALETTE_SOURCE_ID = 'tab-reference-history'
+
 /** One section a source contributes, with its rows for the current query. */
 export type PaletteExtraSource = {
   id: string
