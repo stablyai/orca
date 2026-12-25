@@ -1,0 +1,120 @@
+// Closing a moved project's kept chat is saved; everything else the move left in its session stays.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import {
+  closeTrackedTopologyStores,
+  emptyTerminalSessionProfile,
+  openTopologyStore,
+  reopenTopologyStore
+} from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import { createRuntimeChatTabLayoutQueue } from './startup-chat-tab-batch'
+
+const KEY = 'folder:folder-1'
+const TABS = ['term-1', 'chat-1', 'chat-2', 'chat-3']
+
+function profileWithMovedFolder(): string {
+  const profile = JSON.parse(emptyTerminalSessionProfile())
+  const tab = (id: string, sortOrder: number) => ({
+    id,
+    entityId: id.replace('chat-', 'session-'),
+    groupId: 'group-1',
+    worktreeId: KEY,
+    contentType: id.startsWith('chat-') ? 'agent-session' : 'terminal',
+    label: id,
+    customLabel: null,
+    color: null,
+    sortOrder,
+    createdAt: 0,
+    executionHostId: 'local'
+  })
+  return JSON.stringify({
+    ...profile,
+    projectGroups: [{ id: 'g', name: 'notes', parentGroupId: null }],
+    folderWorkspaces: [
+      { id: 'folder-1', projectGroupId: 'g', name: 'notes', folderPath: '/home/dev/notes' }
+    ],
+    workspaceSession: {
+      ...profile.workspaceSession,
+      tabsByWorktree: {
+        [KEY]: [
+          {
+            id: 'term-1',
+            ptyId: null,
+            worktreeId: KEY,
+            title: 'Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
+        ]
+      },
+      unifiedTabs: { [KEY]: TABS.map(tab) },
+      tabGroups: {
+        [KEY]: [{ id: 'group-1', worktreeId: KEY, activeTabId: 'term-1', tabOrder: TABS }]
+      },
+      tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: 'group-1' } }
+    }
+  })
+}
+
+const cleanups: (() => void)[] = []
+afterEach(async () => {
+  await closeTrackedTopologyStores()
+  cleanups.splice(0).forEach((cleanup) => cleanup())
+  vi.restoreAllMocks()
+})
+
+it('saves the close of a kept chat, one or several, and refuses to close a tab the move left', async () => {
+  const seeded = await seedRecordedWslMove({
+    kind: 'folder',
+    id: 'folder-1',
+    displayName: 'notes',
+    path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
+    distro: 'Ubuntu'
+  })
+  const directory = mkdtempSync(join(tmpdir(), 'orca-moved-chat-close-'))
+  cleanups.push(seeded.cleanup, () => rmSync(directory, { recursive: true, force: true }))
+  let store = await openTopologyStore(directory, profileWithMovedFolder())
+  const local = (): [typeof LOCAL_EXECUTION_HOST_ID] => [LOCAL_EXECUTION_HOST_ID]
+  const savedOrder = () =>
+    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabGroups?.[KEY]?.map((g) => g.tabOrder)
+  const queue = createRuntimeChatTabLayoutQueue({
+    store: () => store,
+    sessionOf: () => store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
+    hostIdOf: () => LOCAL_EXECUTION_HOST_ID,
+    hostIdsForTab: local,
+    tryHostIdForWorktree: () => LOCAL_EXECUTION_HOST_ID,
+    ownerPlacementVisibilityFor: () => undefined,
+    apply: (command, run) => applyWindowLayoutCommand(store, local, command, {}, run),
+    answerLayoutWrite: async (request) => ({ ...(await request()), frameSeq: 1 })
+  })
+  const close = (n: number) => ({
+    worktreeId: KEY,
+    change: { close: `session-${n}`, tabId: `chat-${n}` }
+  })
+  expect(savedOrder()).toEqual([TABS])
+
+  await queue([close(1)])
+  expect(savedOrder()).toEqual([['term-1', 'chat-2', 'chat-3']])
+
+  await expect(
+    applyWindowLayoutCommand(store, local, {
+      type: 'closeTabs',
+      workspace: KEY,
+      tabIds: ['term-1']
+    })
+  ).resolves.toEqual({ ok: false, code: 'wsl_move_in_progress' })
+
+  await queue([close(2), close(3)])
+  store = await reopenTopologyStore(store, directory)
+  expect(savedOrder()).toEqual([['term-1']])
+  expect(
+    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[KEY]?.map(({ id }) => id)
+  ).toEqual(['term-1'])
+})

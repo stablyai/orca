@@ -60,6 +60,7 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import {
   readMovedInWslHostSession,
   showMovedInWslFolderChats,
+  wslMovedFoldersUnsavedOnHost,
   wslMovedSessionReadApi
 } from './wsl-moved-local-session-rows'
 import {
@@ -128,6 +129,30 @@ const hostLayout = (...chats: string[]) => ({
   ...serverLayout(chats.map(hostChat)),
   worktreeId: KEY
 })
+const splitHostLayout = () => ({
+  ...hostLayout('host-1', 'host-2'),
+  groups: [
+    { id: 'group-a', tabIds: ['tab-host-1'] },
+    { id: 'group-b', tabIds: ['tab-host-2'] }
+  ],
+  groupLayout: {
+    type: 'split' as const,
+    direction: 'horizontal' as const,
+    first: { type: 'leaf' as const, groupId: 'group-a' },
+    second: { type: 'leaf' as const, groupId: 'group-b' }
+  }
+})
+/** This computer's saved rows: the kept chat and a terminal the move left behind. */
+function localRowsWithTerminal(): WorkspaceSessionState {
+  const local = partition('local', ['old', 'kept'])
+  local.unifiedTabs![KEY]![0]!.contentType = 'terminal'
+  return local
+}
+const ownedBy = (windowKey: string) =>
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey }
+  })
 /** Each group's tab order. */
 const chatsHere = () =>
   (useAppStore.getState().groupsByWorktree[KEY] ?? []).map(({ tabOrder }) => tabOrder)
@@ -287,6 +312,9 @@ describe('a moved folder workspace', () => {
     ).toEqual(['tab-kept'])
     expect(activateWslMovedWorkspace(KEY, 'tab-kept')).toBe(true)
     expect(useAppStore.getState().groupsByWorktree[KEY]?.[0]?.activeTabId).toBe('tab-kept')
+    const chat = partition('local', ['kept']).unifiedTabs![KEY]![0]!
+    useAppStore.setState({ unifiedTabsByWorktree: { 'folder:other': [chat] } })
+    expect(activateWslMovedWorkspace('folder:other', 'tab-kept')).toBe(false)
   })
 
   it('closes the kept chat on this computer only', async () => {
@@ -321,47 +349,105 @@ describe('a moved folder workspace', () => {
     )
   })
 
+  const hostTabs = ['tab-host-1', 'tab-host-2']
   it.each([
-    ['saved', () => partition(HOST, ['host-1', 'host-2'])],
-    ['no saved', getDefaultWorkspaceSession]
-  ])('moves the kept chat to another window and back with %s host tabs', async (_name, onHost) => {
+    ['its saved tabs', () => partition(HOST, ['host-1', 'host-2']), [[...hostTabs, 'tab-kept']]],
+    [
+      'its saved tabs and a dead copy of the chat',
+      () => partition(HOST, ['kept', 'host-1', 'host-2']),
+      [[...hostTabs, 'tab-kept']]
+    ],
+    ['nothing saved', getDefaultWorkspaceSession, [['tab-host-1'], ['tab-host-2', 'tab-kept']]],
+    [
+      'only another workspace saved',
+      () => ({ ...getDefaultWorkspaceSession(), tabsByWorktree: { 'folder:other': [] } }),
+      [['tab-host-1'], ['tab-host-2', 'tab-kept']]
+    ]
+  ])(
+    'moves the kept chat to another window and back, the host having %s',
+    async (_name, onHost, back) => {
+      await hydrate()
+      await connect()
+      mocks.server!.change(KEY, splitHostLayout())
+      await settle()
+      useAppStore.getState().focusGroup(KEY, 'group-b')
+      useAppStore.setState({ workspaceSessionReady: true })
+      const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
+      const read = {
+        get: async (id?: ExecutionHostId) => (id === HOST ? onHost() : localRowsWithTerminal())
+      }
+      const rehydrator = createWindowOwnershipMoveInRehydrator({
+        store: useAppStore,
+        getSession: (hostId, options) => readMovedInWslHostSession([moved], hostId, options, read),
+        unsaved: {
+          among: (session, keys) => wslMovedFoldersUnsavedOnHost([moved], session, keys),
+          show: (hostId, keys) =>
+            showMovedInWslFolderChats(useAppStore.getState, hostId, keys, read)
+        },
+        acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+        onResumeAfterHold: () => {},
+        runHydration: (apply) => apply()
+      })
+      try {
+        ownedBy('window-2')
+        await settle()
+        expect(chatsHere()).toEqual([['tab-host-1'], ['tab-host-2']])
+        expect(useAppStore.getState().activeGroupIdByWorktree[KEY]).toBe('group-b')
+        ownedBy('main')
+        await rehydrator.waitForWriteHold()
+        await settle()
+        expect(chatsHere()).toEqual(back)
+        expect(useAppStore.getState().activeGroupIdByWorktree[KEY]).toBe(
+          back.length > 1 ? 'group-b' : `group-${HOST}`
+        )
+        useAppStore.getState().closeUnifiedTab('tab-kept')
+        await settle()
+        expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
+      } finally {
+        rehydrator.dispose()
+        stopDeparture()
+        ownedBy('main')
+      }
+    }
+  )
+
+  it('leaves a kept chat it already draws in place, and adds none once another window has the folder', async () => {
     await hydrate()
     await connect()
-    useAppStore.setState({ workspaceSessionReady: true })
-    const ownedBy = (windowKey: string) =>
-      setWindowOwnershipSnapshot({
-        claims: [],
-        ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey }
-      })
+    const show = (read: () => Promise<WorkspaceSessionState>) =>
+      showMovedInWslFolderChats(useAppStore.getState, HOST, [KEY], { get: read })
+    mocks.server!.change(KEY, splitHostLayout())
+    await settle()
+    const drawn = chatsHere()
+    const beside = drawn[0]!.includes('tab-kept') ? 'group-b' : 'group-a'
+    useAppStore.getState().focusGroup(KEY, beside)
+    useAppStore.getState().setTabCustomLabel('tab-kept', 'Renamed')
+    await show(async () => partition('local', ['kept']))
+    expect(chatsHere()).toEqual(drawn)
+    expect(
+      useAppStore.getState().unifiedTabsByWorktree[KEY]?.find(({ id }) => id === 'tab-kept')
+    ).toMatchObject({ customLabel: 'Renamed' })
+
     const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
-    const read = {
-      get: async (id?: ExecutionHostId) => (id === HOST ? onHost() : partition('local', ['kept']))
-    }
-    const rehydrator = createWindowOwnershipMoveInRehydrator({
-      store: useAppStore,
-      getSession: (hostId, options) => readMovedInWslHostSession([moved], hostId, options, read),
-      onEmptyRead: (hostId, keys) =>
-        showMovedInWslFolderChats(useAppStore.getState, hostId, keys, read),
-      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
-      onResumeAfterHold: () => {},
-      runHydration: (apply) => apply()
-    })
     try {
-      ownedBy('window-2')
-      await settle()
-      expect(chatsHere().flat()).not.toContain('tab-kept')
-      ownedBy('main')
-      await rehydrator.waitForWriteHold()
-      await settle()
-      expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
-      useAppStore.getState().closeUnifiedTab('tab-kept')
-      await settle()
-      expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
+      await show(async () => {
+        ownedBy('window-2')
+        return partition('local', ['kept'])
+      })
+      expect(chatsHere()).toEqual([['tab-host-1'], ['tab-host-2']])
     } finally {
-      rehydrator.dispose()
       stopDeparture()
-      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      ownedBy('main')
     }
+  })
+
+  it('shows a kept chat once when the host lists its own copy', async () => {
+    await hydrate()
+    // A chat this computer could not list as kept here.
+    useAppStore.setState({ wslMovedProjects: [{ ...moved, localChatIds: undefined }] })
+    mocks.server = createFakeServerMain(mocks.streams!, { [KEY]: hostLayout('host-1', 'kept') })
+    await connect()
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-kept']])
   })
 
   it('keeps the chat when the host’s workspace is deleted', async () => {

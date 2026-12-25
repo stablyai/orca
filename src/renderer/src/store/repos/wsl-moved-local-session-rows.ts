@@ -17,7 +17,6 @@ import {
   isWorkspaceKey,
   normalizeWorkspaceSessionKeyToWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
@@ -27,7 +26,7 @@ import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-proj
 import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
 import type { AppState } from '../types'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { drawnTabsSession, holdsWslMovedFolderChat } from './wsl-moved-folder-chats'
+import { drawnTabsSession } from './wsl-moved-folder-chats'
 import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
 import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
 
@@ -211,11 +210,7 @@ export async function showMovedInWslFolderChats(
   for (const key of folderKeys) {
     const state = getState()
     const chats = local.unifiedTabs?.[key] ?? []
-    if (
-      chats.length === 0 ||
-      holdsWslMovedFolderChat(state, key) ||
-      !isWorkspaceOwnedByThisWindow(key, hostId)
-    ) {
+    if (chats.length === 0 || !isWorkspaceOwnedByThisWindow(key, hostId)) {
       continue
     }
     state.hydrateTabsSession(withChatsInTabBar(drawnTabsSession(state, key), local, key, chats), {
@@ -223,6 +218,26 @@ export async function showMovedInWslFolderChats(
       additionalValidWorkspaceKeys: [key]
     })
   }
+}
+
+function hasSavedTabs(session: WorkspaceSessionState, key: string): boolean {
+  return [
+    session.unifiedTabs,
+    session.tabsByWorktree,
+    session.openFilesByWorktree,
+    session.browserTabsByWorktree
+  ].some((rows) => rows !== undefined && Object.hasOwn(rows, key))
+}
+
+/** The moved folders among `keys` that a host's partition has no tabs saved for. */
+export function wslMovedFoldersUnsavedOnHost(
+  projects: readonly WslMovedProject[],
+  session: WorkspaceSessionState,
+  keys: readonly string[]
+): string[] {
+  return keys.filter(
+    (key) => movedProjectForKey(projects, key)?.kind === 'folder' && !hasSavedTabs(session, key)
+  )
 }
 
 /** A host's partition read for workspaces that just moved into this window, with their kept chats. */
@@ -233,15 +248,14 @@ export async function readMovedInWslHostSession(
   api: SessionRead = window.api.session
 ): Promise<WorkspaceSessionState> {
   const session = await api.get(hostId, options)
-  const folderKeys = projects.flatMap(({ kind, id }) =>
-    kind === 'folder' ? [folderWorkspaceKey(id)] : []
-  )
-  // An empty read means nothing was saved yet, and must stay recognizable as one.
-  if (
-    folderKeys.length === 0 ||
-    parseExecutionHostId(hostId)?.kind !== 'runtime' ||
-    isEmptyDefaultWorkspaceSession(session)
-  ) {
+  if (projects.length === 0 || parseExecutionHostId(hostId)?.kind !== 'runtime') {
+    return session
+  }
+  // Added to a read without the folder's tabs, the chats would replace the ones the window draws there.
+  const folderKeys = projects
+    .flatMap(({ kind, id }) => (kind === 'folder' ? [folderWorkspaceKey(id)] : []))
+    .filter((key) => hasSavedTabs(session, key))
+  if (folderKeys.length === 0) {
     return session
   }
   const local = await readMovedFolderChats(projects, folderKeys, api)

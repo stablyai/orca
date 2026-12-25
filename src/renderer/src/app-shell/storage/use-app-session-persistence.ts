@@ -5,7 +5,8 @@ import { useAppStore } from '../../store/index'
 import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
 import {
   readMovedInWslHostSession,
-  showMovedInWslFolderChats
+  showMovedInWslFolderChats,
+  wslMovedFoldersUnsavedOnHost
 } from '../../store/repos/wsl-moved-local-session-rows'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
 import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
@@ -65,8 +66,16 @@ export function useAppSessionPersistence(): void {
       store: useAppStore,
       getSession: (hostId, options) =>
         readMovedInWslHostSession(useAppStore.getState().wslMovedProjects, hostId, options),
-      onEmptyRead: (hostId, workspaceKeys) =>
-        showMovedInWslFolderChats(useAppStore.getState, hostId, workspaceKeys),
+      unsaved: {
+        among: (session, workspaceKeys) =>
+          wslMovedFoldersUnsavedOnHost(
+            useAppStore.getState().wslMovedProjects,
+            session,
+            workspaceKeys
+          ),
+        show: (hostId, workspaceKeys) =>
+          showMovedInWslFolderChats(useAppStore.getState, hostId, workspaceKeys)
+      },
       confirmRehydration: (hostId, workspaceKeys) =>
         window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
       releaseRehydrationBarrier: (hostId) =>

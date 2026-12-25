@@ -86,7 +86,10 @@ export function dropWslMovedFolderChats(
   )
 }
 
-type DrawnTabs = Pick<AppState, 'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'>
+type DrawnTabs = Pick<
+  AppState,
+  'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
+>
 
 /** The workspace's tab bar as this window draws it now, in the form a hydration takes. */
 export function drawnTabsSession(state: DrawnTabs, workspaceKey: string): WorkspaceSessionState {
@@ -95,7 +98,8 @@ export function drawnTabsSession(state: DrawnTabs, workspaceKey: string): Worksp
     ...getDefaultWorkspaceSession(),
     unifiedTabs: { [workspaceKey]: state.unifiedTabsByWorktree[workspaceKey] ?? [] },
     tabGroups: { [workspaceKey]: state.groupsByWorktree[workspaceKey] ?? [] },
-    ...(layout ? { tabGroupLayouts: { [workspaceKey]: layout } } : {})
+    ...(layout ? { tabGroupLayouts: { [workspaceKey]: layout } } : {}),
+    activeGroupIdByWorktree: state.activeGroupIdByWorktree
   }
 }
 
