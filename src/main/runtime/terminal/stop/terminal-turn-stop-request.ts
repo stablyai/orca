@@ -1,5 +1,7 @@
-import { OrcaRuntimeWithWorkerStopQueue } from './worker-stop-input-queue'
-import type { DeliveryRefusal } from '../wait/terminal-wait-settlements'
+import {
+  OrcaRuntimeWithResolveExitWaiters,
+  type DeliveryRefusal
+} from '../wait/terminal-wait-settlements'
 import {
   TerminalTurnStops,
   type TerminalTurnStopLease,
@@ -31,7 +33,7 @@ type ArmedTurnStop = {
   lease: TerminalTurnStopLease
 }
 
-export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithWorkerStopQueue {
+export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithResolveExitWaiters {
   protected readonly terminalTurnStops = new TerminalTurnStops({
     observeTurn: (target) => this.observeTerminalTurn(target),
     redeliver: (target) => this.redeliverAfterTurnStop(target),
@@ -278,16 +280,13 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithWo
     const startedAt = hookOnlyAgy
       ? target.hookStartedAt
       : (pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+    const lastInputAt = this.terminalRunFacts.readLastInputAt(target.ptyId)
     return (
       !!pty &&
       (hookOnlyAgy || !pty.lastAgentStatusEndedTurn) &&
       agentTurnStopWrite(this.getPaneTerminalAgent(target.ptyId)) !== null &&
       startedAt !== null &&
-      this.isInputQueueEmpty(
-        target.ptyId,
-        startedAt,
-        this.terminalRunFacts.readLastInputAt(target.ptyId)
-      ) &&
+      this.workerStopInput.isEmpty(target.ptyId, startedAt, lastInputAt) &&
       !this.refusesTurnStop(target.ptyId, requireCaughtUpScreen)
     )
   }

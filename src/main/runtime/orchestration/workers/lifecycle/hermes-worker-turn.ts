@@ -8,11 +8,10 @@ const TURN_END_WAIT_MS = 10_000
 type HermesTurnRuntime = Pick<
   OrcaRuntimeService,
   | 'getTerminalPaneKey'
-  | 'hasNoInputQueuedSince'
-  | 'holdMailForWorkerStop'
   | 'readAgentStatusOfPanes'
   | 'sendTerminal'
   | 'subscribeAgentStatusRowChanges'
+  | 'workerStopInput'
 >
 
 export type HermesWorkerTurn = {
@@ -31,7 +30,7 @@ export async function withHermesWorkerTurn<T>(
     return stopWorker(null)
   }
   const { handle } = terminal
-  const resumeMail = runtime.holdMailForWorkerStop(handle)
+  const resumeMail = runtime.workerStopInput.holdMail(handle)
   try {
     return await stopWorker({ stop: () => stopHermesTurn(runtime, handle) })
   } finally {
@@ -54,7 +53,7 @@ async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promi
     })
   const row = readRow()
   // Read before Ctrl+C, which counts as input. An ended turn took its own input, such as an approval answer.
-  const nothingQueued = runtime.hasNoInputQueuedSince(
+  const nothingQueued = runtime.workerStopInput.isEmptySince(
     handle,
     row?.state === 'done' ? row.receivedAt : row?.turnStartedAt
   )
