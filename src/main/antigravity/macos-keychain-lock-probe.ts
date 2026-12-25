@@ -1,6 +1,8 @@
 import { runProcess } from '@orca/process-host'
 import { runProcessSpecOnPosixWorkerStrict } from '../git/command-runner/process-capture/strict-posix-worker-run'
 
+// Attribute reads raise no dialog, so they answer quickly or not at all.
+export const ATTRIBUTE_READ_WAIT_MS = 3_000
 // osascript JXA teardown can stall ~5.5s on macOS hosts with mounted SMB/NFS volumes (#74116).
 export const KEYCHAIN_LOCK_CHECK_TIMEOUT_MS = 8_000
 
@@ -17,10 +19,16 @@ export async function readMacOSKeychainLock(options: {
   keychainPath?: string
   signal?: AbortSignal
   strict?: boolean
-  timeoutMs: number
-  delayedThresholdMs: number
+  timeoutMs?: number
+  delayedThresholdMs?: number
 }): Promise<MacOSKeychainLockResult> {
-  const { keychainPath, signal, strict = false, timeoutMs, delayedThresholdMs } = options
+  const {
+    keychainPath,
+    signal,
+    strict = false,
+    timeoutMs = ATTRIBUTE_READ_WAIT_MS,
+    delayedThresholdMs = ATTRIBUTE_READ_WAIT_MS
+  } = options
   const startedAt = Date.now()
   try {
     const result = await (strict ? runProcessSpecOnPosixWorkerStrict : runProcess)({

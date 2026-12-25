@@ -97,6 +97,11 @@ const CASES: Case[] = [
     'Muse usage is unavailable. Muse did not report a subscription allowance.'
   ],
   [
+    MUSE,
+    'museUsageNotReported',
+    'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
+  ],
+  [
     OC_API,
     'opencodeGoFailedStatus',
     'OpenCode Go usage request failed (502)',
@@ -204,6 +209,11 @@ const CASES: Case[] = [
     AG_GATE,
     'antigravityKeyringProbeTimedOut',
     'Antigravity usage could not check the system keyring in time. Try refreshing usage again.'
+  ],
+  [
+    '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage.ts',
+    'antigravityAccountUnconfirmed',
+    `${NA} Orca could not confirm which account it belongs to. Refresh usage to try again.`
   ],
   [
     AG_CMD,

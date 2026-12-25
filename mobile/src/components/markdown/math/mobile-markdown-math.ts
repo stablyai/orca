@@ -9,8 +9,9 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../src/shared/markdown/markdown-math-rules'
+import { UNCLOSED_MATH } from './mobile-markdown-math-nodes'
 
-// Desktop chat's math grammar (src/renderer/src/components/comment-markdown/chat-markdown-math.ts) for markdown-it.
+// Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
 
 /** markdown-it's env for every parse of one document. */
 export type MathEnv = {
@@ -32,6 +33,8 @@ type InlineMathIndex = {
   closers: Map<string, number[]>
   newlines: number[]
   backticks: number[]
+  /** An opener with no closer was found; the text after the first one is all its. */
+  unclosed: boolean
 }
 
 const inlineIndexes = new WeakMap<StateInline, InlineMathIndex>()
@@ -73,7 +76,8 @@ function indexInlineSource(src: string): InlineMathIndex {
     dollarStarts: [],
     closers: new Map(),
     newlines: [],
-    backticks: []
+    backticks: [],
+    unclosed: false
   }
   for (let at = 0; at < src.length; at += 1) {
     const char = src[at]
@@ -160,6 +164,18 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     opener === '\\(' ? nextAtOrAfter(index.newlines, bodyStart) : Infinity
   )
   if (close >= stop || close + closer.length > state.posMax) {
+    // After an unmatched backtick this is code still arriving; a finished link's label ends before `src`.
+    const inOpenCode = 'backticksScanned' in state && state.backticksScanned === true
+    if (
+      !silent &&
+      !index.unclosed &&
+      opener[0] === '\\' &&
+      !inOpenCode &&
+      state.posMax === src.length
+    ) {
+      state.push(UNCLOSED_MATH, '', 0).content = src.slice(pos)
+      index.unclosed = true
+    }
     return false
   }
   const body = src.slice(bodyStart, close)
