@@ -8,7 +8,6 @@ import {
   applyTerminalQuickCommandMutation,
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -21,16 +20,14 @@ import { nativeChatLinksBareGitHubReferences } from '../../../../shared/native-c
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
-  agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../shared/agent-launch/choices/agent-launch-settings'
+import { commitAgentLaunchMutation } from './runtime-agent-launch-mutation'
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
@@ -222,39 +219,8 @@ export class RuntimeClientSettingsController {
   }
 
   async mutateAgentLaunch(mutation: AgentLaunchSettingsMutation): Promise<AgentLaunchSettings> {
-    const store = this.store
-    if (!store?.getSettings || !store.updateSettings || !store.runDurableMutation) {
-      throw new Error('runtime_unavailable')
-    }
-    const applySettings = store.updateSettings.bind(store)
     const heldProof = hookReconcile.pendingBirthProof()
-    const committed = await store.runDurableMutation(() => {
-      const before = store.getSettings()
-      const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
-      applySettings(updates, { notifyListeners: true })
-      const applied = store.getSettings()
-      return {
-        value: {
-          settings: projectAgentLaunchSettings(applied, process.platform),
-          reconcileHooks:
-            updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
-          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
-        },
-        writtenHostIds: [],
-        rollback: () => {
-          const rollback = agentLaunchSettingsRollbackUpdates(
-            before,
-            applied,
-            store.getSettings(),
-            updates
-          )
-          if (Object.keys(rollback).length > 0) {
-            applySettings(rollback, { notifyListeners: true })
-          }
-        }
-      }
-    })
+    const committed = await commitAgentLaunchMutation(this.store, mutation)
     if (committed.reconcileHooks || committed.reconcileHermesHooks) {
       void this.reconcileManagedAgentHooks({
         hermesOnly: !committed.reconcileHooks,
