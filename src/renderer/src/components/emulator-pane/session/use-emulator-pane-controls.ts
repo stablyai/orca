@@ -79,6 +79,15 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [onRotateSettled, worktreeId]
   )
 
+  /** The device's real shape; a matching one keeps the exact quarter turn last requested. */
+  const syncVisualOrientation = useCallback((shape: EmulatorDeviceVisualOrientation) => {
+    if (isLandscapeOrientation(orientationRef.current) === (shape === 'landscape')) {
+      return
+    }
+    orientationRef.current = shape === 'landscape' ? 'landscape_left' : 'portrait'
+    setVisualOrientation(shape)
+  }, [])
+
   /** Returns an undo for a device switch the host refuses. */
   const resetVisualOrientation = useCallback(() => {
     const previous = orientationRef.current
@@ -91,5 +100,13 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     }
   }, [])
 
-  return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }
+  return {
+    sendTap,
+    sendButton,
+    sendGesture,
+    sendRotate,
+    visualOrientation,
+    syncVisualOrientation,
+    resetVisualOrientation
+  }
 }
