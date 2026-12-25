@@ -1,0 +1,100 @@
+// The unsaved texts of a paired server whose connection was retired: by Disconnect or a new pairing,
+// neither of which says anything about them.
+
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
+import { EDITOR_DRAFT_FIELDS } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { omitStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import {
+  emptyOverlayBucket,
+  isOverlayBucketEmpty,
+  MOVED_KEY_PREFIX,
+  orderedWindowKeys,
+  type PersistedServerOverlay
+} from './remote-server-desktop-overlay-parse'
+import { readableDraft } from './remote-server-draft-origins'
+import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
+import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
+import type { PureClientPartitionsHooks } from './remote-server-layout-types'
+
+type Drafts = NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
+
+/** Read like a moved text: beside what the saved session holds, and recovered when no tab takes it. */
+const RETIRED_KEY = `${MOVED_KEY_PREFIX}retired`
+
+const addDraft = (
+  drafts: Record<string, PersistedOpenFile>,
+  tabKey: string,
+  file: PersistedOpenFile
+): void => {
+  const held = drafts[tabKey]
+  drafts[tabKey] = held ? foldRepeatedEditorFile(held, file) : file
+}
+
+/**
+ * Leaves in `entry` the texts no open window's tab shows. The others are returned for the saved
+ * session, where windows save theirs until they settle on the server again.
+ */
+export function splitRetiredTexts(
+  entry: PersistedServerOverlay,
+  isWindowLive: (windowKey: string) => boolean
+): Drafts {
+  const shown: Record<string, PersistedOpenFile> = {}
+  const kept = emptyOverlayBucket()
+  for (const windowKey of orderedWindowKeys(entry.byWindow).toReversed()) {
+    for (const [tabKey, draft] of Object.entries(entry.byWindow[windowKey]!.drafts)) {
+      const isShown = isWindowLive(windowKey) && !draft.waiting
+      addDraft(isShown ? shown : kept.drafts, tabKey, readableDraft(draft, undefined))
+    }
+    delete entry.byWindow[windowKey]
+  }
+  for (const [tabKey, file] of Object.entries(entry.byWindow[RETIRED_KEY]?.drafts ?? {})) {
+    addDraft(kept.drafts, tabKey, file)
+  }
+  if (!isOverlayBucketEmpty(kept)) {
+    entry.byWindow[RETIRED_KEY] = kept
+  }
+  entry.draftsInitialized = false
+  const byWorkspace: Record<string, PersistedOpenFile[]> = {}
+  for (const file of Object.values(shown)) {
+    ;(byWorkspace[file.worktreeId] ??= []).push(file)
+  }
+  return byWorkspace
+}
+
+/** `saved` was frozen while the windows used the server, so any text in it is an old copy. */
+function savedSessionWithTexts(
+  environmentId: string,
+  saved: WorkspaceSessionState,
+  texts: Drafts
+): WorkspaceSessionState {
+  const openFilesByWorktree = Object.fromEntries(
+    Object.entries(saved.openFilesByWorktree ?? {}).map(([key, files]) => [
+      key,
+      files.map((file) => omitStoredFields(file, EDITOR_DRAFT_FIELDS))
+    ])
+  )
+  return mergeDesktopOverlayIntoSession(
+    environmentId,
+    { ...saved, openFilesByWorktree },
+    { openFilesWithDrafts: texts }
+  )
+}
+
+export function handBackRetiredTexts(
+  environmentId: string,
+  overlay: RemoteServerDesktopOverlayStore,
+  hooks: PureClientPartitionsHooks
+): void {
+  const texts = overlay.retire(environmentId)
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  const saved = texts && hooks.readStoredSession?.(hostId)
+  if (saved) {
+    hooks.onHandBackToStore?.(hostId, savedSessionWithTexts(environmentId, saved, texts))
+  }
+}

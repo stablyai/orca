@@ -17,20 +17,18 @@ import {
   disposePartitionStores,
   handBackOnDowngrade
 } from './remote-server-pure-client-downgrade'
+import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
-  mergeDesktopOverlayIntoSession,
-  projectLastSeenWorkspaceSessionResult,
   RemoteServerLastSeenStore,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-store'
+import { handBackRetiredTexts } from './remote-server-retired-texts'
 import {
   snapshotMapFromRemoteCache,
   type PureClientPartitionsHooks,
   type ReadableRemoteLayoutCache,
   type RemoteLayoutStructuralDelta
 } from './remote-server-layout-types'
-
-export type { PureClientPartitionsHooks }
 
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
@@ -92,7 +90,7 @@ export class RemoteServerPureClientPartitions {
     this.downgrades.enqueueOrApply(
       environmentId,
       stillApplies,
-      () => this.clearEnvironment(environmentId, null, true),
+      () => this.clearEnvironment(environmentId, null, 'all'),
       () => this.applyPureClientDowngrade(environmentId)
     )
   }
@@ -105,10 +103,14 @@ export class RemoteServerPureClientPartitions {
     }
   }
 
-  onEnvironmentRemoved = (environmentId: string): void => {
+  onEnvironmentRemoved = (environmentId: string, keeps?: 'texts' | 'all'): void => {
     this.downgrades.delete(environmentId, true)
-    this.clearEnvironment(environmentId, false)
+    this.clearEnvironment(environmentId, false, keeps)
   }
+
+  /** Disconnected by the user or paired anew: its tabs go, its unsaved texts stay. */
+  onConnectionRetired = (environmentId: string): void =>
+    this.onEnvironmentRemoved(environmentId, this.downgrades.isLoaded ? 'texts' : 'all')
 
   setHandoverSettled(
     environmentId: string,
@@ -229,16 +231,11 @@ export class RemoteServerPureClientPartitions {
     if (!envId) {
       return null
     }
-    const workspaces = this.lastSeen.get(envId)
-    if (!workspaces) {
-      const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
-      const overlay = base && this.overlay.getMergedBeforeSettle(envId, base)
-      return overlay && base
-        ? { session: mergeDesktopOverlayIntoSession(envId, base, overlay), incomplete: false }
-        : null
-    }
-    this.ensureOverlayMigrated(envId, storedSession)
-    return projectLastSeenWorkspaceSessionResult(envId, workspaces, this.overlay.getMerged(envId))
+    const readSaved = () =>
+      storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
+    return readLastSeenSessionOf(envId, this.lastSeen, this.overlay, readSaved, () =>
+      this.ensureOverlayMigrated(envId, storedSession)
+    )
   }
 
   listLastSeenHostIds = (): ExecutionHostId[] =>
@@ -268,7 +265,7 @@ export class RemoteServerPureClientPartitions {
       hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,
       onHandBackToStore: this.hooks.onHandBackToStore
     })
-    this.clearEnvironment(environmentId, true, !handedBack)
+    this.clearEnvironment(environmentId, true, handedBack ? 'nothing' : 'all')
   }
 
   private ensureOverlayMigrated(envId: string, stored?: WorkspaceSessionState | null): void {
@@ -282,7 +279,7 @@ export class RemoteServerPureClientPartitions {
   private clearEnvironment(
     envId: string,
     markVerifiedNonPure: boolean | null,
-    preserveSaved = false
+    keeps: 'nothing' | 'texts' | 'all' = 'nothing'
   ): void {
     const wasFrozen = this.isKnownPureOrFrozen(envId)
     const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
@@ -293,8 +290,12 @@ export class RemoteServerPureClientPartitions {
     } else if (markVerifiedNonPure === false) {
       this.verifiedNonPureEnvs.delete(envId)
     }
-    if (!preserveSaved) {
+    if (keeps !== 'all') {
       this.lastSeen.remove(envId)
+    }
+    if (keeps === 'texts') {
+      handBackRetiredTexts(envId, this.overlay, this.hooks)
+    } else if (keeps === 'nothing') {
       this.overlay.remove(envId)
     }
     if (wasExcluded) {

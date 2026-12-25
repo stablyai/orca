@@ -33,6 +33,7 @@ import {
   withoutRecoveredTexts,
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
+import { splitRetiredTexts } from './remote-server-retired-texts'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
@@ -288,6 +289,25 @@ export class RemoteServerDesktopOverlayStore {
     } catch {
       this.file.scheduleSave()
     }
+  }
+
+  /** Keeps the texts of a retired connection; returns those for the saved session, null without any use of it. */
+  retire(environmentId: string): PureClientDesktopOverlay['openFilesWithDrafts'] | null {
+    this.recoveredTexts.delete(environmentId)
+    this.mergedCache.delete(environmentId)
+    this.tabSelection.remove(environmentId)
+    const entry = this.entries.get(environmentId)
+    if (!entry?.draftsInitialized) {
+      return null
+    }
+    const live = this.hooks.getLiveWindowKeys?.() ?? []
+    const shown = splitRetiredTexts(entry, (key) => live.includes(key))
+    this.file.markMutated(environmentId)
+    if (isOverlayEntryEmpty(entry)) {
+      this.entries.delete(environmentId)
+    }
+    this.file.scheduleSave()
+    return shown
   }
 
   remove(environmentId: string): void {
