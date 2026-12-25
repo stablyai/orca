@@ -12,6 +12,9 @@ const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
 const BOT_ITEM_FORCE_HELP =
   '--force                Close the item even if an open or draft PR, live worker or active wait is linked'
 
+const SLACK_RECIPIENT_REF_HELP =
+  '--ref <ref>            Slack place, message or @person; also accepted positionally'
+
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"
 
@@ -37,7 +40,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'bot create': {
     name: '--name <name>          Name for the new bot',
-    agent: '--agent <agent>        Agent the new bot runs on (default: the agent you run on)'
+    agent:
+      "--agent <agent>        Agent the new bot runs on (default: the proposing bot's own agent)"
   },
   'bot set': { agent: "--agent <agent>        The bot's new default agent" },
   'bot connectors': {
@@ -48,10 +52,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'bot composio setup': {
     app: '--app <slug>           Composio app slug',
-    name: '--name <app name>      Name of the Composio app'
+    name: '--name <app name>      App name to show on the card, with --app'
   },
   'bot google-setup start': {
-    mode: '--mode <mode>          Who does the setup, and where: do-it-for-me, guide-here, or guide-browser'
+    mode: '--mode <mode>          Where the owner clicks through setup: guide-here (default) or guide-browser; only the owner can pick do-it-for-me, on the card'
   },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
@@ -177,17 +181,20 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
   'serve service install': {
-    command: '--command <path>       Path to the orca command the service runs (see Notes)'
+    command: '--command <path>       Absolute path to the orca command the service runs (see Notes)'
   },
   'emulator exec': {
-    command: '--command <cmd>        Emulator command and arguments, e.g. "tap 0.5 0.7"'
+    command:
+      '--command <cmd>        serve-sim command on iOS (e.g. "tap 0.5 0.7"), adb shell command on Android'
   },
   'plugin catalog add': {
     ref: '--ref <branch>         Catalog branch to use (default main)'
   },
   'automations runs': {
-    cursor: '--cursor <cursor>      Page cursor copied from nextCursor'
+    cursor: '--cursor <cursor>      Cursor printed by the previous page (nextCursor in --json)'
   },
+  'slack post': { ref: SLACK_RECIPIENT_REF_HELP },
+  'slack attach': { ref: SLACK_RECIPIENT_REF_HELP },
   'slack canvas': { title: "--title <title>        The canvas's title" },
   'slack list': { title: "--title <title>        The Slack list's title" },
   'emulator attach': {
@@ -224,7 +231,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force: SKILLS_FORCE_FLAG_HELP
   },
   'skills update': {
-    agent: '--agent <names>        Comma-separated agents whose skill copies to update',
+    agent:
+      '--agent <names>        Comma-separated agents to update besides the shared copy; default is detected agents',
     force: SKILLS_FORCE_FLAG_HELP
   },
   'terminal wait': {

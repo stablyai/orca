@@ -6,7 +6,7 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
   },
   'browser cookie delete': {
     name: '--name <name>          Name of the cookie to delete',
-    url: '--url <url>            URL the cookie belongs to'
+    url: "--url <url>            URL whose host the cookie is sent to (default: the tab's URL)"
   },
   'browser identity set': {
     mode: '--mode <clean|native>  Browser identity to use'
