@@ -46,6 +46,7 @@ import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
+import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -82,14 +83,15 @@ export function BotItemView(
     onShown?: (item: BotItem) => void
     onLoading?: () => (() => void) | undefined
     onGone?: (uid: string) => void
+    onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
   }
 ): React.JSX.Element {
-  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading, onGone } = p
+  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
   const offline = useBotItemOffline()
-  const view = useBotItemView(bot, uid, listed)
+  const raw = useBotItemView(bot, uid, listed)
+  const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
-  useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {
