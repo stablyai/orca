@@ -1,3 +1,5 @@
+import { sourceRefsForTarget } from '../../../../shared/git/branches/git-branch-cleanup-fetch'
+
 // Narrow fork fetches to known branch prefixes instead of importing every branch.
 // A trailing * permits zero-match fetches after deletion; prefix-sharing sibling branches may also match.
 export type GitExecFn = (
@@ -104,7 +106,11 @@ export async function ensureRemoteAlsoTracksBranch(
 ): Promise<void> {
   const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
   const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
-  if (!existing.includes(desired) && !existing.includes(wildcardForkFetchRefspec(remoteName))) {
+  const covered = sourceRefsForTarget(
+    existing,
+    `refs/remotes/${remoteName}/${branchName}`
+  ).includes(`refs/heads/${branchName}`)
+  if (!covered && !existing.includes(desired)) {
     await execGit(['config', '--add', `remote.${remoteName}.fetch`, desired], repoPath)
   }
 }

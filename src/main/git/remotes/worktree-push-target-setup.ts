@@ -148,11 +148,13 @@ export async function trackReusedForkBranch(
   execGit: GitRemoteExec,
   repoPath: string,
   remoteName: string,
-  branchName: string
+  branchName: string,
+  createdByKnownWorktree = false
 ): Promise<void> {
-  const track = (await remoteHasOrcaProvenance(execGit, repoPath, remoteName))
-    ? ensureRemoteTracksBranchNarrowly
-    : ensureRemoteAlsoTracksBranch
+  const track =
+    createdByKnownWorktree || (await remoteHasOrcaProvenance(execGit, repoPath, remoteName))
+      ? ensureRemoteTracksBranchNarrowly
+      : ensureRemoteAlsoTracksBranch
   await track(execGit, repoPath, remoteName, branchName)
 }
 
@@ -178,7 +180,8 @@ export async function prepareWorktreePushTargetWithExec(
       remoteName = existingRemote
       // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
       remoteCreated = isRemoteCreatedByKnownWorktree(existingRemote)
-      await trackReusedForkBranch(execGit, repoPath, remoteName, target.branchName)
+      // The migration sweep may drop a wide rule before this branch is stored, so narrow owned remotes now.
+      await trackReusedForkBranch(execGit, repoPath, remoteName, target.branchName, remoteCreated)
     } else {
       let checkedAuth = false
       const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {
