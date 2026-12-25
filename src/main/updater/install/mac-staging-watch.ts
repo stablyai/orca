@@ -21,9 +21,9 @@ export class MacStagingWatch {
     this.stagingVersion = version
     this.timer = setTimeout(() => {
       this.timer = null
+      abandonDeferredMacInstall()
       const { current } = this.status
       if (current.state === 'downloading' && current.version === version) {
-        abandonDeferredMacInstall()
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.
         this.status.send({
           state: 'error',

@@ -159,7 +159,8 @@ function shouldBypassMacInstallGuard(): boolean {
 /** Drops a restart still waiting for Squirrel, so a late result cannot restart the app by surprise. */
 export function abandonDeferredMacInstall(): void {
   if (requestedActionAfterSquirrelReady === 'install') {
-    requestedActionAfterSquirrelReady = null
+    // A quit asked for during the wait still has its own time limit running.
+    requestedActionAfterSquirrelReady = pendingQuitTimeout ? 'quit' : null
   }
 }
 

@@ -86,6 +86,23 @@ it('still lets the user quit while a restart waits', async () => {
   expect(quit.preventDefault).toHaveBeenCalledTimes(1)
 })
 
+it('keeps a waiting quit when staging is reported as stuck meanwhile', async () => {
+  await vi.advanceTimersByTimeAsync(110_000)
+  app.emit('before-quit', { preventDefault: vi.fn() })
+
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(updater.getUpdateStatus().state).toBe('error')
+  expect(app.quit).toHaveBeenCalledTimes(1)
+})
+
+it('ends the waiting restart when Squirrel fails', async () => {
+  autoUpdater.emit('error', new Error('could not prepare'))
+
+  squirrelIsReady()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
+})
+
 it('never restarts by surprise once staging was reported as stuck', async () => {
   await vi.advanceTimersByTimeAsync(120_000)
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', retryable: false })
