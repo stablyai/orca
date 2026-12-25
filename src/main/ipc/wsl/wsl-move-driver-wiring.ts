@@ -55,6 +55,7 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
+import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -89,6 +90,12 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   )
   registerWslMoveWorktreeRepairHandler(
     store,
+    (senderId) => mainWindowWebContents()?.id === senderId
+  )
+  registerWslMoveKeptEditsHandler(
+    store,
+    runtime,
+    () => app.getPath('userData'),
     (senderId) => mainWindowWebContents()?.id === senderId
   )
   registerWslMoveOrchestrator(store, () =>

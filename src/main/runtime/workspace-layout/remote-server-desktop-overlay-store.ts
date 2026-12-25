@@ -18,6 +18,7 @@ import {
   isOverlayEntryEmpty,
   OVERLAY_VERSION,
   parsePersistedOverlayFile,
+  STAGED_KEY_PREFIX,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import {
@@ -200,6 +201,15 @@ export class RemoteServerDesktopOverlayStore {
       takeBack()
       throw error
     }
+  }
+
+  /** Whether a move's edits reached the windows of its host, or will at their next read. */
+  isMoveHandedOver(environmentId: string, migrationId: string): boolean {
+    const entry = this.entries.get(environmentId)
+    return Boolean(
+      entry?.movesWithEditsHandled?.includes(migrationId) ||
+      entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+    )
   }
 
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
