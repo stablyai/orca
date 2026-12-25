@@ -222,7 +222,9 @@ export function buildLayoutFrameStorePatch(
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
   const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
-    state,
+    state: patch.strandedEditorDrafts
+      ? { ...state, strandedEditorDrafts: patch.strandedEditorDrafts }
+      : state,
     built,
     keptFiles,
     addedFiles,

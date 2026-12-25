@@ -322,6 +322,7 @@ export async function savedRunningCodexRows(
 ): Promise<{
   helpers: string[]
   commands: string[][]
+  running: ReadonlySet<string>
   historyRows: Map<string, AgentJournalItemIdentity>
 }> {
   const helpers = new Set<string>()
@@ -353,7 +354,8 @@ export async function savedRunningCodexRows(
       .filter(([at]) => !live.has(at))
       .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
   )
-  return { helpers: [...helpers], commands, historyRows }
+  history.forEach(([at]) => live.add(at))
+  return { helpers: [...helpers], commands, historyRows, running: live }
 }
 
 /** The saved running commands still open: on a thread Codex just read (an older row it can't
