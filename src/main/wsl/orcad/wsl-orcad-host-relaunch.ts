@@ -13,6 +13,7 @@ import {
   type WslHostDeferredUpdate
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import { stopIdleOrcadForRestart } from '../../managed-server/lifecycle/orcad-idle-restart-stop'
@@ -68,7 +69,7 @@ type WslHostRelaunchArgs = {
   fullVersion: string
   paired: PairingOffer | null
   /** A project move to this distro runs here: a restart would cut it off, as an update would. */
-  moveRunning: boolean
+  moveRunning: () => boolean
   readIncumbent?: typeof readWslOrcadIncumbent
   /** Reads the restarted server again: its readiness, and how it was started. */
   reprobe: () => Promise<{ readiness: ServeReadiness; launch: WslOrcadLaunchFacts }>
@@ -126,13 +127,18 @@ async function relaunchAsWslHost(
   if (restartedThisSession.has(args.environmentId)) {
     return deferred(cause.lost)
   }
-  if (args.moveRunning) {
+  if (args.moveRunning()) {
     return deferred(
       'A project is moving to this host; its server restarts as a WSL host once the move finishes.'
     )
   }
+  // The connect read its record before its own install or update activated this server.
+  const activationRecord = await readOrcadActivationRecord(args.slot).catch(() => null)
+  if (!activationRecord) {
+    return deferred(terminalsRunning(cause.started, null))
+  }
   const incumbent = await (args.readIncumbent ?? readWslOrcadIncumbent)({
-    context: args.context,
+    context: { ...args.context, activationRecord },
     slot: args.slot,
     paired: args.paired
   })

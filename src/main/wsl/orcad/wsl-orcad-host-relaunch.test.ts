@@ -83,7 +83,7 @@ function relaunch(
     slot: {} as OrcadSlotOptions,
     fullVersion: '1.4.269',
     paired: null,
-    moveRunning: false,
+    moveRunning: () => false,
     readIncumbent: async () => incumbent,
     launch,
     connectDistroId,
@@ -164,6 +164,13 @@ describe('relaunchUnlessMoveReady', () => {
       const result = await relaunch(IDLE, IDLE, oldId, DISTRO_ID, { connectDistroId: DISTRO_ID })
       expect(result).toMatchObject({ ready: true, deferredUpdate: null })
       expect(stopIncumbent).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves one with the current id alone when only this connect read an old one', async () => {
+      const current = { ...noId, distroGuid: DISTRO_ID }
+      const stale = { connectDistroId: '99999999-2222-3333-4444-555555555555' }
+      expect(await relaunch(IDLE, IDLE, current, DISTRO_ID, stale)).toBeNull()
+      expect(stopIncumbent).not.toHaveBeenCalled()
     })
 
     it('offers the restart again when the restarted server still has no id', async () => {

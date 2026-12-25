@@ -269,7 +269,7 @@ async function launchOverTransport(
     slot,
     fullVersion: deployed.fullVersion,
     paired: options.pairedOffer ?? null,
-    moveRunning: isWslMoveUnderwayOnHost(userDataPath(), name),
+    moveRunning: () => isWslMoveUnderwayOnHost(userDataPath(), name),
     readIncumbent: options.readIncumbent,
     launch: served.launch,
     connectDistroId: await distroId,
