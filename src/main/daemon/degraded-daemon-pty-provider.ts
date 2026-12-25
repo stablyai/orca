@@ -51,10 +51,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       opts.current,
       opts.fallback,
       this.sessionProviders,
-      opts.probeCurrentDaemonSpawn ?? null,
-      typeof opts.current.replaceIdleDaemonForFreshSpawns === 'function'
-        ? () => opts.current.replaceIdleDaemonForFreshSpawns()
-        : null
+      opts.probeCurrentDaemonSpawn ?? null
     )
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
       this.allProviders(),

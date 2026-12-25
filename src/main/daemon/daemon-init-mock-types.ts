@@ -18,12 +18,7 @@ export type MockAdapter = {
     historyPath?: string
     packagedAppVersion?: string | null
     respawn?: (
-      reason:
-        | 'daemon_died'
-        | 'unhealthy_resolver'
-        | 'stale_bundle'
-        | 'severed_tcc_attribution'
-        | 'failed_health_check'
+      reason: 'daemon_died' | 'unhealthy_resolver' | 'stale_bundle' | 'severed_tcc_attribution'
     ) => Promise<void>
     protocolVersion?: number
   }
