@@ -109,6 +109,9 @@ enum SettleExit: Int32 {
   case ownerTimedOut = 4
 }
 
+/// A copy landing within a quick read simply wins the race, as it does when Orca reads directly.
+let quickReadSeconds = 0.25
+
 func settlePasteboard(_ parts: Set<String>) -> SettleExit {
   FileHandle.standardOutput.write(Data([0x72]))
   let board = NSPasteboard.general
@@ -157,7 +160,8 @@ func settlePasteboard(_ parts: Set<String>) -> SettleExit {
   if ownerTimedOut {
     return .ownerTimedOut
   }
-  return board.changeCount != generation && Date().timeIntervalSince(started) > 1 ? .replaced : .ready
+  return board.changeCount != generation && Date().timeIntervalSince(started) > quickReadSeconds
+    ? .replaced : .ready
 }
 
 /// The blocked read keeps waiting for the old owner, so a separate Carbon client watches for a newer copy.
@@ -169,8 +173,7 @@ func exitWhenReplaced() {
     }
     Thread.sleep(forTimeInterval: 0.05)
     _ = PasteboardSynchronize(client)
-    // Under a second, a new copy just wins, as it always has.
-    Thread.sleep(forTimeInterval: 1)
+    Thread.sleep(forTimeInterval: quickReadSeconds)
     while !PasteboardSynchronize(client).contains(.modified) {
       Thread.sleep(forTimeInterval: 0.1)
     }
