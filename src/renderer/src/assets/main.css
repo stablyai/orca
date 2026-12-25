@@ -3365,15 +3365,12 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
       [data-worktree-card-slot='offline']
-    ),
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-end]
-    > :last-child:not(
-      [data-worktree-title-inline-rename],
-      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-      :focus-visible
     ) {
     visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:hover [data-worktree-card-delete-covers-end] {
+    --worktree-card-end-visibility: hidden;
   }
 
   [data-worktree-card-hover-trigger]:hover
@@ -3390,15 +3387,25 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
     [data-worktree-card-slot='offline']
-  ),
-[data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-end]
-  > :last-child:not(
-    [data-worktree-title-inline-rename],
-    [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-    :focus-visible
   ) {
   visibility: hidden;
+}
+
+[data-worktree-card-hover-trigger]:focus-within [data-worktree-card-delete-covers-end] {
+  --worktree-card-end-visibility: hidden;
+}
+
+/* Why: this subject has no tag, class or attribute, so under the card's :hover it would restyle every card on each crossing.
+   Base layer: at rest the property is unset, and a badge's own `invisible` must still win. */
+@layer base {
+  [data-worktree-card-delete-covers-end]
+    > :last-child:not(
+      [data-worktree-title-inline-rename],
+      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+      :focus-visible
+    ) {
+    visibility: var(--worktree-card-end-visibility);
+  }
 }
 
 [data-worktree-card-hover-trigger]:focus-within
