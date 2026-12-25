@@ -9,10 +9,13 @@ export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+const SAFE_SCHEME = '(?:https?:|mailto:|tg:)'
+const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
 // `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
-// An escaped or titled outer link stays text, so its image keeps a link of its own.
-const LINKED_IMAGE_OPEN = /(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\((?=[^\s)]+\))/g
+// An outer link that is escaped, titled or not one Telegram can open stays text, so its image keeps a
+// link of its own.
+const LINKED_IMAGE = String.raw`(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(`
+const LINKED_IMAGE_OPEN = new RegExp(String.raw`${LINKED_IMAGE}(?=<?${SAFE_SCHEME}[^\s)]+\))`, 'gi')
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
