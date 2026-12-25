@@ -404,6 +404,11 @@ it('proves external advance when a peer SendMessage arrives after an unanswered 
   })
   expect(apply).toBeTypeOf('function')
   expect(await apply?.(new AbortController().signal)).toBe(true)
+  await reconciler.reconcile(input(interleaved))
+  const interleavedTexts = await readTexts(interleaved.journal)
+  expect(interleavedTexts.filter((text) => text === 'Peer reply')).toHaveLength(1)
+  expect(interleavedTexts.some((text) => text.includes('cross-session-message'))).toBe(false)
+  expect(await countStatuses(interleaved.journal)).toBe(1)
 
   const unanswered = await setup({
     sessionId: 'peer-interleaved-unanswered',
