@@ -317,5 +317,6 @@ async function main() {
 
 main().catch(async (error) => {
   console.error(`[fixtures] server failed: ${error?.stack ?? error}`)
-  await exitAfterBrowser(1)
+  // Why 0 when stopping: clients retry after exit 0 but report exit 1 as a failed start.
+  await exitAfterBrowser(stopping ? 0 : 1)
 })
