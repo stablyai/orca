@@ -171,9 +171,10 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const db = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor } = opened.runtime.getOrchestrationDb()
+    const actsFor = [botShareAsker(SHARED, SCOPE)]
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
-      db.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
+      botConversationActsFor.recordBotConversationActsFor(sessionId, { actsFor })
     }
   }
   profile = opened.profile

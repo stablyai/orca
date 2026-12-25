@@ -114,6 +114,6 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       }),
       'device-1'
     )
-    expect(h.db.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
+    expect(h.db.botRequests.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
   })
 })

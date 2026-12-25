@@ -52,7 +52,7 @@ function room(question = 'q-1') {
     replyMode: { kind: 'mentions' }
   }
   groups.store.put(group)
-  const conversation = orchestration.openHomePeerMailConversation({
+  const conversation = orchestration.peerMail.openHomePeerMailConversation({
     environmentId: ATLAS.environmentId,
     peerFingerprint: 'fp-s',
     localParty: botGroupRoomMailAddress(group.id),
@@ -73,7 +73,7 @@ function room(question = 'q-1') {
   }
   /** What the relay leaves here: the bot's answer, threaded on the question's id. */
   const arrive = (requestId: string, answer: string) =>
-    orchestration.insertPeerMailMessage({
+    orchestration.peerMail.insertPeerMailMessage({
       conversationId: conversation.conversation_id,
       remoteParty: 'orca_session_id:atlas',
       message: {

@@ -33,7 +33,7 @@ const RecordedBotRequest = lazyZodSchema(() =>
 )
 
 function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
-  const row = peerMail?.getBotRequest(msg.id)
+  const row = peerMail?.botRequests.getBotRequest(msg.id)
   if (!row) {
     return null
   }
@@ -55,7 +55,10 @@ function pairedSenderOf(
     return pairedSenderName(paired, msg.from_handle)
   }
   const computer = pairedLabelComputer(msg.from_handle)
-  if (!computer || peerMail?.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle) {
+  if (
+    !computer ||
+    peerMail?.peerMail.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle
+  ) {
     return null
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
@@ -80,8 +83,8 @@ export type MessageFormattingOptions = {
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */
   peerMail?: {
-    getPeerMailMessage(id: string): { sender_label: string } | undefined
-    getBotRequest(id: string): { record: string } | undefined
+    peerMail: { getPeerMailMessage(id: string): { sender_label: string } | undefined }
+    botRequests: { getBotRequest(id: string): { record: string } | undefined }
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */

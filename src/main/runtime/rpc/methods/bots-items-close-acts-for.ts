@@ -29,7 +29,7 @@ export async function closingChatActsFor(
     }
     const db = context.runtime.getOrchestrationDb()
     const root = writer.actor.chatId
-    const recorded = db.getBotConversationActsFor(root)?.actsFor
+    const recorded = db.botConversationActsFor.getBotConversationActsFor(root)?.actsFor
     const host = getStructuredAgentSessionHost()
     // Started in the same tick as the check, so it takes the open handle and can't reopen one.
     const reads = !recorded && host?.hasSession(root) ? host.journalReads(root) : null

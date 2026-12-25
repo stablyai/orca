@@ -68,7 +68,7 @@ export function hasDeliverableFollowUpMail(
     if (ids.length === 0) {
       continue
     }
-    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+    if (ids.some((id) => db.botRequests.getBotRequest(id) !== undefined)) {
       return false
     }
     hasFollowUp = true

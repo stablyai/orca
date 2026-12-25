@@ -39,9 +39,11 @@ beforeEach(() => {
   writeFileSync(join(directory, 'SOUL.md'), '# Bot\n')
   writeFileSync(join(directory, 'MEMORY.md'), '# Memory\n')
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
-  db.recordBotConversationActsFor(OWNER_CHAT, { actsFor: [...OWNER_ACTS_FOR] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWNER_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
   // As a teammate's New chat records it (startBotShareSession).
-  db.recordBotConversationActsFor(TEAMMATE_CHAT, {
+  db.botConversationActsFor.recordBotConversationActsFor(TEAMMATE_CHAT, {
     actsFor: [
       botShareAsker({ shares: [KIM_SHARE] }, { kind: 'bot-share', botId: BOT, accountId: 'acct-2' })
     ]
@@ -191,7 +193,7 @@ it.each([
 ] as const)("$who hears the owner's other chats: $hearsOwnerChats", async (row) => {
   const chat = '33333333-3333-4333-8333-333333333333'
   const viaAccount = 'viaAccount' in row ? row.viaAccount : undefined
-  db.recordBotConversationActsFor(chat, {
+  db.botConversationActsFor.recordBotConversationActsFor(chat, {
     actsFor: [
       {
         kind: 'person',

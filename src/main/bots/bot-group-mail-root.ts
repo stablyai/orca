@@ -133,8 +133,9 @@ export function mailRoot(
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
   const db = groups.runtime.getOrchestrationDb()
-  const direct = db.getBotRequest(mail.id)
-  const request = direct ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
+  const direct = db.botRequests.getBotRequest(mail.id)
+  const request =
+    direct ?? (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
   if (request) {
     const scope = requestScope(request)
     if (scope) {
@@ -177,7 +178,9 @@ export function mailAnswererSession(
 ): string | null {
   // A question sent inside an older thread keeps that thread, so only `reply_to` names it.
   const repliedTo = mail.reply_to ?? mail.thread_id
-  const request = repliedTo ? groups.runtime.getOrchestrationDb().getBotRequest(repliedTo) : null
+  const request = repliedTo
+    ? groups.runtime.getOrchestrationDb().botRequests.getBotRequest(repliedTo)
+    : null
   if (!repliedTo || !request) {
     return root.targetSessionId
   }

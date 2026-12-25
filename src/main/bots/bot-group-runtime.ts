@@ -286,7 +286,7 @@ export class BotGroupRuntime {
       if (this.pendingHomes.has(message.groupId)) {
         continue
       }
-      const group = this.db.readBotGroupRecord(message.groupId)
+      const group = this.db.botGroups.records.readBotGroupRecord(message.groupId)
       if (group === 'missing') {
         this.store.delivered([turn.operationId])
       } else if (group !== 'unreadable') {

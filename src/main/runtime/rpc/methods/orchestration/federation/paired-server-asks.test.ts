@@ -195,7 +195,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       const sent = await ask()
 
       await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
-      const record = JSON.parse(rig.computer.db.getBotRequest(sent.message.id)!.record)
+      const record = JSON.parse(rig.computer.db.botRequests.getBotRequest(sent.message.id)!.record)
       expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
       expect(turnActsForOwner({ askers: record.askers })).toBe(false)
     } finally {
@@ -231,7 +231,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     expect(rig.computer.db.getMessageById('forged_1')).toBeFalsy()
     expect(rig.computer.db.getMessageById('forged_2')).toBeFalsy()
-    expect(rig.computer.db.getPeerMailConversation('conversation_never_opened')).toBeFalsy()
+    expect(
+      rig.computer.db.peerMail.getPeerMailConversation('conversation_never_opened')
+    ).toBeFalsy()
   })
 
   it('keeps the switch by the server key: another server claiming the same installation id gets nothing', async () => {

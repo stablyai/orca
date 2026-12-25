@@ -210,12 +210,14 @@ export async function deliverRemoteAsks(
             }
             return
           }
-          const conversation = groups.runtime.getOrchestrationDb().openHomePeerMailConversation({
-            environmentId: server.environmentId,
-            peerFingerprint: peerMailPairing(server),
-            localParty: botGroupRoomMailAddress(message.groupId),
-            localPaneKey: null
-          })
+          const conversation = groups.runtime
+            .getOrchestrationDb()
+            .peerMail.openHomePeerMailConversation({
+              environmentId: server.environmentId,
+              peerFingerprint: peerMailPairing(server),
+              localParty: botGroupRoomMailAddress(message.groupId),
+              localPaneKey: null
+            })
           try {
             for (const ask of computerAsks) {
               try {

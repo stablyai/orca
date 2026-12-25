@@ -292,7 +292,7 @@ it.each<Case>([
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
   if (scenario.actsFor) {
-    db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
   const agent = scenario.worker ?? 'antigravity'
   const record = {
@@ -365,7 +365,7 @@ it.each<Case>([
   setStructuredAgentSessionHost(host as never)
   const peer = scenario.caller?.startsWith('peer')
     ? peerCoordinatorCaller(
-        db.admitPeerRun({
+        db.peerRuns.admitPeerRun({
           peerFingerprint: 'peer_fp_1',
           peerRun: { runId: 'remote-run-1', conversationId: 'remote-chat-1', label: 'remote' }
         })

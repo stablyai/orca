@@ -62,7 +62,7 @@ export async function readBotTurn(
       people.personName
     )
     if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
+      db.botConversationActsFor.recordBotConversationActsFor(root, { actsFor: first })
       recorded = { actsFor: first }
     }
   }

@@ -21,11 +21,11 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     if (onClient) {
       return readClientAskOutcome(db, messageId)
     }
-    const botRequest = db.getBotRequest(messageId)
+    const botRequest = db.botRequests.getBotRequest(messageId)
     if (!botRequest) {
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
-    const outcome = db.getBotRequestOutcome(messageId)
+    const outcome = db.botRequestOutcomes.getBotRequestOutcome(messageId)
     const request = db.getMessageById(messageId)
     // Retiring a Run or resetting messages deletes the mail but keeps the request and its outcome.
     if (!request) {

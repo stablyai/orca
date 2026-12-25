@@ -129,7 +129,7 @@ class Harness {
       request: null,
       conversation: null
     }
-    const admitted = this.db.admitBotRequest({
+    const admitted = this.db.botRequests.admitBotRequest({
       rootKey: `root:${subject}`,
       fromBotId: 'agent_alpha',
       toBotId: 'agent_bravo',
@@ -186,7 +186,7 @@ class Harness {
       ...linked
     }
     const forwardId = `msg_pass_${questionId}`
-    const admitted = this.db.admitBotRequest({
+    const admitted = this.db.botRequests.admitBotRequest({
       rootKey: `root:${questionId}`,
       fromBotId: 'agent_bravo',
       toBotId: 'agent_bravo',
@@ -267,7 +267,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toBe('Reviewed and approved.')
@@ -283,7 +283,7 @@ describe('question passed to another chat of the same agent', () => {
     await harness.quiesce()
 
     expect(harness.askerMessages()).toEqual([])
-    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBeNull()
 
     harness.setRunning(OTHER_SESSION, true)
     harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
@@ -293,7 +293,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('unanswered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toContain("couldn't take it")

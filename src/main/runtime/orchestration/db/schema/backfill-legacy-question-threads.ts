@@ -2,8 +2,9 @@ import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../sha
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import type { OrchestrationDb } from '../orchestration-db'
 
-export function backfillLegacyQuestionThreads(this: OrchestrationDb): void {
-  const messages = this.db
+export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): void {
+  const { db } = orchestration
+  const messages = db
     .prepare(
       `SELECT id, run_id, from_handle, to_handle, payload, created_at, sequence
        FROM messages
@@ -20,10 +21,10 @@ export function backfillLegacyQuestionThreads(this: OrchestrationDb): void {
     created_at: string
     sequence: number
   }[]
-  const getDispatch = this.db.prepare(
+  const getDispatch = db.prepare(
     'SELECT id, run_id, task_id FROM dispatch_contexts WHERE id = ? AND contract_version = ?'
   )
-  const getDispatchesForLegacyQuestion = this.db.prepare(
+  const getDispatchesForLegacyQuestion = db.prepare(
     `SELECT id, run_id, task_id
      FROM dispatch_contexts
      WHERE contract_version = ? AND assignee_handle = ?
@@ -33,7 +34,7 @@ export function backfillLegacyQuestionThreads(this: OrchestrationDb): void {
      ORDER BY rowid
      LIMIT 2`
   )
-  const getAnswer = this.db.prepare(
+  const getAnswer = db.prepare(
     `SELECT id, body, created_at
      FROM messages
      WHERE run_id = ?
@@ -45,7 +46,7 @@ export function backfillLegacyQuestionThreads(this: OrchestrationDb): void {
      ORDER BY sequence
      LIMIT 1`
   )
-  const insert = this.db.prepare(
+  const insert = db.prepare(
     `INSERT OR IGNORE INTO question_threads (
        message_id, run_id, dispatch_id, asker_handle, status,
        answer_message_id, answer_body, created_at, answered_at
@@ -107,24 +108,14 @@ export function backfillLegacyQuestionThreads(this: OrchestrationDb): void {
       answer?.created_at ?? null
     )
   }
-  const adoption = this.getLegacyAdoption()
+  const adoption = orchestration.getLegacyAdoption()
   const coordinator = adoption
-    ? this.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
+    ? orchestration.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
     : undefined
   if (adoption && coordinator?.status === 'revoked') {
-    this.promoteLegacyCoordinatorMailForTakeover(
+    orchestration.promoteLegacyCoordinatorMailForTakeover(
       adoption.adopted_run_id,
       coordinator.terminal_handle
     )
   }
-}
-
-export type BackfillLegacyQuestionThreadsMethods = {
-  backfillLegacyQuestionThreads: typeof backfillLegacyQuestionThreads
-}
-
-export function attachBackfillLegacyQuestionThreads(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    backfillLegacyQuestionThreads
-  })
 }
