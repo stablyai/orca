@@ -37,8 +37,8 @@ function hashRow(s: string): bigint {
   return ((h ^ (h >> 30n)) * 0xbf58476d1ce4e5b9n) & M64
 }
 type BotStore = { getBots?: () => readonly unknown[] }
-export const hasBotCleanupScope = (s: BotStore, rules: () => Iterable<string>) =>
-  Boolean(s.getBots?.().length) && [...rules()].some((k) => k.includes(':botWorkspaces:{'))
+export const hasBotCleanupScope = (s: BotStore, rules: Iterable<string>) =>
+  Boolean(s.getBots?.().length) && [...rules].some((k) => k.includes(':botWorkspaces:{'))
 type R = readonly { reason: string }[]
 export function createBotWorkspaceCleanupTracker() {
   let last: { gen: number; count: number; hXor: bigint; hSum: bigint } | null = null

@@ -143,14 +143,11 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
   const pol = { ...def, botWorkspaces: { enabled: botRule }, merged: { enabled: !botRule } }
   const repo = { id: 'r1', path: tmp, displayName: 'r1', badgeColor: '#0', addedAt: 0 }
   const s = { ...getDefaultSettings('/home'), workspaceCleanupPolicy: pol }
-  const bots = hasBot ? [makeTestBot({ id: 'b1' })] : []
-  const st = O(
-    { getRepos: () => [repo], getProjects: () => [] },
-    { getBots: () => bots, getSettings: () => s }
-  )
+  const [bots, getRepos] = [hasBot ? [makeTestBot({ id: 'b1' })] : [], vi.fn(() => [repo])]
+  const st = O({ getRepos, getProjects: () => [] }, { getBots: () => bots, getSettings: () => s })
   const rt = O(
     { onClientEvent: () => () => {}, notifyWorkspaceCleanupRunFinished: () => {} },
-    { getWorktreePs: rej('scan broke') }
+    { getWorktreePs: () => (getRepos.mockClear(), rej('scan broke')()) }
   )
   const rnr = new WorkspaceCleanupRunner({
     runtime: asStub(rt),
@@ -160,6 +157,7 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
   rnr.start()
   try {
     await asStub<{ execute: (t: 'hourly') => Promise<unknown> }>(rnr).execute('hourly')
+    expect(getRepos).toHaveBeenCalledTimes(0)
   } finally {
     rnr.stop()
   }

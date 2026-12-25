@@ -296,7 +296,7 @@ export class WorkspaceCleanupRunner {
       passAutomationIndex.dispose()
     }
     const stopped = this.abort.signal.aborted
-    const scope = () => bo.hasBotCleanupScope(store, () => listEnabledWorkspaceCleanupRules(store))
+    const scope = () => bo.hasBotCleanupScope(store, this.enabledRules)
     this.trackBotCleanup(trigger, only, trRem, trRes, !!error, stopped, trKept, scope)
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
     const sweep = stopped || only ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
