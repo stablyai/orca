@@ -7,7 +7,7 @@ import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-map
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
 import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
 
-/** A clicked Retry is a user act (E9): the scan may start the repo's stopped distro. Callers re-list after. */
+/** A clicked Retry is a user act: the scan may start the repo's stopped distro. Callers re-list after. */
 export async function scanWorktreesStartingWslDistro(store: Store, repoId: string): Promise<void> {
   const repo = findExactRepoOwner(store, repoId)
   if (!repo || isFolderRepo(repo) || getRepoDialableSshTargetId(repo)) {

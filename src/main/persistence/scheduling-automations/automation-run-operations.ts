@@ -27,12 +27,11 @@ import {
   compareAutomationRunsNewestFirst,
   paginateAutomationRuns
 } from '../../../shared/automations/history/automation-run-cursor'
-import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { touchAutomation } from './automation-run-occurrence-folding'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import * as cm from './automation-context-migration'
 import * as runTracker from '../loading-store/automation-state/automation-runs-change-tracker'
+export { snapshotAutomationRunWorkspaceDisplayName } from './automation-run-workspace-name-snapshot'
 
 export type AutomationRunOperations = {
   state: PersistedState
@@ -47,13 +46,12 @@ export type AutomationRunOperations = {
   getWorkspaceDisplayName: (workspaceId: string | null | undefined) => string | null
 }
 
+function normalizeRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
+  return { ...run, precheckResult: cm.normalizeAutomationPrecheckResult(run.precheckResult) }
+}
+
 function normalizedNewestFirst(runs: readonly AutomationRun[]): readonly ReadonlyAutomationRun[] {
-  return runs
-    .map((run) => ({
-      ...run,
-      precheckResult: cm.normalizeAutomationPrecheckResult(run.precheckResult)
-    }))
-    .sort(compareAutomationRunsNewestFirst)
+  return runs.map(normalizeRun).sort(compareAutomationRunsNewestFirst)
 }
 
 export function listAutomationRuns(state: PersistedState, automationId?: string) {
@@ -95,7 +93,15 @@ export function listAutomationRunsPage(
   limit = 100,
   cursor?: string
 ) {
-  return paginateAutomationRuns(listAutomationRuns(state, automationId), limit, cursor)
+  // Paging uses only createdAt and id. Normalize only the rows the caller receives.
+  const runs = state.automationRuns ?? []
+  const selected = automationId ? runs.filter((r) => r.automationId === automationId) : runs.slice()
+  const page = paginateAutomationRuns(
+    selected.sort(compareAutomationRunsNewestFirst),
+    limit,
+    cursor
+  )
+  return { ...page, runs: page.runs.map(normalizeRun) }
 }
 
 export function createAutomationRun(
@@ -106,26 +112,33 @@ export function createAutomationRun(
   event?: AutomationRunEvent,
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID(),
-  startedBy?: AutomationRunStarter
+  startedBy?: AutomationRunStarter,
+  rerunOf?: ReadonlyAutomationRun
 ): AutomationRun {
+  const rerun = rerunOf && {
+    sourceRunId: rerunOf.id,
+    originalRunId: rerunOf.rerun?.originalRunId ?? rerunOf.id
+  }
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       run.trigger === trigger &&
-      !(automation.once && onceRunAllowsRetryRow(run)) &&
-      (trigger === 'event'
-        ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' &&
-          (run.scheduledFor === scheduledFor ||
-            (trigger === 'scheduled' &&
-              run.trigger === 'scheduled' &&
-              scheduledFor > run.scheduledFor &&
-              scheduledFor <= (run.lastOccurrenceAt ?? run.scheduledFor))))
+      (rerun
+        ? run.rerun?.originalRunId === rerun.originalRunId &&
+          !isFinalAutomationRunStatus(run.status)
+        : !(automation.once && onceRunAllowsRetryRow(run)) &&
+          (trigger === 'event'
+            ? event !== undefined && runHasEvent(run, event.key)
+            : run.scheduledFor === scheduledFor ||
+              (trigger === 'scheduled' &&
+                scheduledFor > run.scheduledFor &&
+                scheduledFor <= (run.lastOccurrenceAt ?? run.scheduledFor))))
   )
   if (existing) {
     return existing
   }
   const now = Date.now()
+  const scheduledTimezone = rerunOf ? rerunOf.scheduledTimezone : automation.timezone
   // Retention prunes history, so derive the next ordinal from the newest survivor rather than count.
   const runNumber = nextAutomationRunNumber(
     (operations.state.automationRuns ?? []).filter((run) => run.automationId === automation.id)
@@ -138,6 +151,8 @@ export function createAutomationRun(
     sourceContext: automation.sourceContext ?? null,
     title: `${automation.name} run ${runNumber}`,
     scheduledFor,
+    ...(scheduledTimezone ? { scheduledTimezone } : {}),
+    ...(rerun ? { rerun } : {}),
     status: 'pending',
     trigger,
     workspaceId: automation.workspaceId,
@@ -274,41 +289,4 @@ export function updateAutomationRun(
   const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
   operations.flush({ touchedAutomations })
   return updated
-}
-
-export function snapshotAutomationRunWorkspaceDisplayName(
-  operations: AutomationRunOperations,
-  target: HostWorktreeTarget,
-  displayName: string
-): number {
-  const normalizedDisplayName = cm.normalizeAutomationRunWorkspaceDisplayName(displayName)
-  if (!normalizedDisplayName) {
-    return 0
-  }
-  // Folder UUIDs are globally unique even when the run's project host differs.
-  const hostScoped = parseWorkspaceKey(target.id)?.type !== 'folder'
-  const prev = operations.state.automationRuns
-  const updatedRuns: AutomationRun[] = []
-  const next = (prev ?? []).map((run) => {
-    const same =
-      run.workspaceId !== target.id ||
-      (hostScoped && run.runContext && run.runContext.hostId !== target.hostId) ||
-      run.workspaceDisplayName === normalizedDisplayName
-    if (same) {
-      return run
-    }
-    const nextRun = { ...run, workspaceDisplayName: normalizedDisplayName }
-    updatedRuns.push(nextRun)
-    return nextRun
-  })
-  operations.state.automationRuns = next
-  operations.recordAutomationRunsDelta?.(
-    runTracker.computeUpdatedRunsDelta(updatedRuns),
-    prev,
-    next
-  )
-  if (updatedRuns.length > 0) {
-    operations.flush({ touchedAutomations: false })
-  }
-  return updatedRuns.length
 }

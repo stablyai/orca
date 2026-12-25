@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, vi } from 'vitest'
+import { beforeAll, expect, vi } from 'vitest'
 import { z } from 'zod'
 import {
   B,
@@ -34,17 +34,12 @@ import { botHome } from '../../../shared/bots/bot-home-of'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
-import { loadOrchestrationDbClass } from '../../runtime/orchestration/db/orchestration-db-class'
-import { loadBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
+import { loadTeammateRigModules } from './teammate-rig-modules.test-support'
 
 export { B, C }
 
 export const TEAMMATE = { botId: 'bot-1', accountId: 'usr_mate' }
-export const SCOPE: BotShareCallerScope = {
-  kind: 'bot-share',
-  ...TEAMMATE,
-  workspaceTier: true
-}
+export const SCOPE: BotShareCallerScope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true }
 export const OTHER = { botId: 'bot-1', accountId: 'usr_other' }
 // The owner's own chat in the agent's Home.
 export const O = 'chat-o-0005'
@@ -63,6 +58,9 @@ export const sessions = (tabs: Tabs) => tabs.tabs.flatMap((tab) => tab.sessionId
 // The open profile: a restart closes the one before it.
 let profile: AuthorityRig['profile'] | null = null
 let userData: string | null = null
+// A cold load can take most of a test's own time limit on a busy machine.
+beforeAll(loadTeammateRigModules, 120_000)
+
 export async function settleTeammateRig(): Promise<void> {
   await teammateHomeFirstSettled()
   // Every write lands before the shared teardown removes the profile's folder (#50219's CI flake).
@@ -102,12 +100,18 @@ function shareDevices(): BotShareDevices {
   return {
     teammateOfDevice: (deviceId) =>
       deviceId.startsWith('mate-') ? TEAMMATE : deviceId.startsWith('other-') ? OTHER : null,
+    isPairingGone: () => false,
     isOwnerDevice: (deviceId) => deviceId.startsWith('owner-'),
     mintBotShareOffer: vi.fn(),
     revokeBotShareDevices: vi.fn(),
     provisionBotSharePhone: vi.fn(),
     revokeBotSharePhone: vi.fn(),
     getE2EEPublicKey: () => null,
+    createAccountPhoneOffer: vi.fn(),
+    endAccountPhones: vi.fn(),
+    endTeammatePhones: vi.fn(),
+    forgetAccountPhones: vi.fn(),
+    discardPendingMobilePairingDevice: vi.fn(),
     reachedAccounts: () => new Map(),
     deliverBotShareHeldMessage: vi.fn()
   }
@@ -133,7 +137,7 @@ export async function rig(
 ) {
   const chats = options.chats ?? {}
   // A profile with a saved agent loads the bot subsystems and database before its runtime.
-  await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
+  await loadTeammateRigModules()
   // A first tab-list call opens that teammate's Home, whose agent home is made under the app's data folder.
   stubUserData()
   const opened =
@@ -168,9 +172,9 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const db = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor: store } = opened.runtime.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
-      db.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
+      store.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
   }
   profile = opened.profile
@@ -264,7 +268,7 @@ export async function rig(
       },
       context(deviceId, clientKind)
     )
-    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0), { timeout: 10_000 })
     return frames
   }
   /** A device's stream of any method, open while the test runs; its raw replies. */

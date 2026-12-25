@@ -5,6 +5,8 @@ import {
 } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
+// Why: a polling precheck records a skipped row every tick; this share of the limit keeps those from evicting real runs.
+const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
@@ -45,18 +47,29 @@ export function pruneAutomationRuns(
     if (remaining === 0) {
       continue
     }
-    const evictable = automationRuns.filter((run) => !protectedIds.has(run.id))
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
-    if (evictable.length > remaining) {
-      evictable.sort(
+    const newestFirst = automationRuns
+      .filter((run) => !protectedIds.has(run.id))
+      .sort(
         (a, b) =>
           Number(isRecoveringAutomationRun(b)) - Number(isRecoveringAutomationRun(a)) ||
           b.createdAt - a.createdAt ||
           b.scheduledFor - a.scheduledFor
       )
-    }
-    for (const run of evictable.slice(0, remaining)) {
+    let nonProtectedKept = 0
+    let skippedKept = 0
+    for (const run of newestFirst) {
+      if (nonProtectedKept >= remaining) {
+        break
+      }
+      if (run.status === 'skipped_precheck') {
+        if (skippedKept >= MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION) {
+          continue
+        }
+        skippedKept += 1
+      }
       kept.add(run.id)
+      nonProtectedKept += 1
     }
   }
 

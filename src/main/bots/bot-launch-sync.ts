@@ -1,4 +1,4 @@
-// Propagate updated bot launch settings to the bot's existing home-workspace chats.
+// Propagate updated bot launch settings to the bot's existing home-workspace chats and group seats.
 import type { Bot } from '../../shared/bot-types'
 import {
   isExternalStagedTarget,
@@ -6,16 +6,22 @@ import {
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
+import { botLaunchSeedOptions } from '../../shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
-import { requireStructuredHost } from './bot-structured-host'
+import { requireStructuredHost } from './hosts/bot-structured-host'
 
+const SEAT_BATCH = 200
+export type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
@@ -46,7 +52,47 @@ function excludedNonHomeRoots(
       }
     }
   }
+  const own = new Set(ownIds)
+  const recorded = own.size
+    ? runtime.getOrchestrationDb().botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
+    : []
+  for (const [root, { automationId }] of recorded) {
+    if (automationId && own.has(automationId)) {
+      excluded.add(root)
+    }
+  }
   return excluded
+}
+
+/** Room and thread seats take each key the save edited over a value picked in the room; a model edit brings the whole launch. */
+async function syncGroupSeats(
+  runtime: OrcaRuntimeService,
+  host: StructuredAgentSessionHost,
+  botId: string,
+  committed: Pick<Bot, 'agent' | 'launch'>,
+  previousSetup: Pick<Bot, 'agent' | 'launch'> | undefined,
+  changedBy: AgentSessionChangeOrigin | undefined
+): Promise<void> {
+  const next = botLaunchSeedOptions(committed.launch)
+  const previous = botLaunchSeedOptions(previousSetup?.launch)
+  // A seat of this agent missed the saves made while the bot was on another one.
+  const editedKeys = STRUCTURED_LAUNCH_SEED_OPTION_IDS.filter(
+    (key) => previousSetup?.agent !== committed.agent || previous?.[key] !== next?.[key]
+  )
+  if (editedKeys.length === 0) {
+    return
+  }
+  const seatIds = readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? []
+  const options = botEffectiveLaunchOptions(runtime.requireStore().getSettings(), committed)
+  // Batched so writing thousands of seats never holds the main process for a frame.
+  for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
+    await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
+      provider: committed.agent,
+      options,
+      editedKeys,
+      ...(changedBy ? { changedBy } : {})
+    })
+  }
 }
 
 export function syncBotLaunchOptions(
@@ -55,13 +101,16 @@ export function syncBotLaunchOptions(
   committed: Pick<Bot, 'agent' | 'launch'>,
   previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
-): Promise<void> {
+): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
-      const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== committed.agent) {
-        return
+      if (!host) {
+        return 'host_unavailable'
+      }
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (!bot || bot.agent !== committed.agent) {
+        return 'superseded'
       }
       const settings = runtime.requireStore().getSettings()
       const options = botEffectiveLaunchOptions(settings, committed)
@@ -129,8 +178,11 @@ export function syncBotLaunchOptions(
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
+      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy)
+      return 'synced'
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)
+      return 'failed'
     }
   })
 }

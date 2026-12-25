@@ -37,13 +37,20 @@ export function structuredAgentSessionInteractionDescriptor(
   }
 }
 
+/** Agents whose chat classifies a typed /default as a host mode command. */
+export const INTERACTION_MODE_COMMAND_AGENTS: ReadonlySet<string> = new Set([
+  'codex',
+  'opencode',
+  'opencode2'
+])
+
 export type AgentSessionInteractionCommand = {
   mode: AgentSessionInteractionMode
   token: '/plan' | '/default'
   prompt: string
 }
 
-/** Line-leading `/plan` (and Codex `/default`) with optional prompt text. */
+/** Line-leading `/plan` (and `/default` on mode-command agents) with optional prompt text. */
 export function parseAgentSessionInteractionCommand(
   agent: string,
   draft: string
@@ -59,7 +66,11 @@ export function parseAgentSessionInteractionCommand(
   }
   const command = match[1]!.toLowerCase()
   const mode: AgentSessionInteractionMode | null =
-    command === 'plan' ? 'plan' : command === 'default' && agent === 'codex' ? 'default' : null
+    command === 'plan'
+      ? 'plan'
+      : command === 'default' && INTERACTION_MODE_COMMAND_AGENTS.has(agent)
+        ? 'default'
+        : null
   if (mode === null) {
     return null
   }

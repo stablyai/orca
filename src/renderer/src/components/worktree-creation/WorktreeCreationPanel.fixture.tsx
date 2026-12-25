@@ -51,3 +51,31 @@ export const longGitDirectoryError = defineFixture({
     }
   }
 })
+
+const checkout: PendingWorktreeCreation = {
+  ...entry,
+  status: 'creating',
+  phaseLog: [
+    { phase: 'fetching', at: entry.startedAt },
+    { phase: 'creating', at: entry.startedAt + 1_000 }
+  ],
+  error: undefined,
+  checkoutProgress: { percent: 42, completed: 840, total: 2_000 },
+  request: {
+    ...entry.request,
+    name: 'fix-login-redirect',
+    agent: 'claude',
+    agentLaunchRoute: 'terminal-tui',
+    canSwitchToChat: true
+  }
+}
+
+export const terminalWithChat = defineFixture({
+  width: 720,
+  store: { pendingWorktreeCreations: { [CREATION_ID]: checkout } },
+  render: () => (
+    <div className="relative h-[460px] w-full bg-background">
+      <WorktreeCreationPanel creationId={CREATION_ID} />
+    </div>
+  )
+})

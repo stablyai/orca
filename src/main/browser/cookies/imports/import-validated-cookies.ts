@@ -11,6 +11,7 @@ import { normalizeCookieImportDomain } from '../policy/cookie-domain'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
+import { isTeamBrowserCookieImportBlocked } from '../../browser-team-policy'
 import {
   emptyImportWritePhase,
   isExpiredImportRow,
@@ -102,6 +103,9 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
       if (options.shouldWrite && !options.shouldWrite()) {
         return browserCookieImportFailure('noRefreshSource')
       }
