@@ -16,11 +16,13 @@ import type { IncrementalConversion } from './maintenance/orchestration-db-incre
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
-import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
+import {
+  chatMayHoldMailbox,
+  structuredMailboxCustody
+} from '../mailbox/routing/structured-session-mail-target'
 import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
@@ -164,7 +166,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     hasDb: () => this._orchestrationDb !== null,
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
-    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
+    deliver: (handle, ordinary) =>
+      this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle, ordinary)
   })
 
   stopRestoredMailRedrive(): void {
@@ -172,7 +175,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here.
+   *  open yet redrives when it opens, with chats resolvable, so it is neither opened nor redriven here.
    *  `onlyChat` limits a later pass to the chats it names. */
   redriveRestoredStructuredMail(onlyChat?: (sessionId: string | undefined) => boolean): void {
     const db = this._orchestrationDb
@@ -193,10 +196,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.restoredMailRedrive.start(
         [...handles].filter(
           (handle) =>
-            (handle.startsWith('dispatch:') ||
-              handle.startsWith('run:') ||
-              handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
-              isStructuredWorkerHandle(handle)) &&
+            chatMayHoldMailbox(handle) &&
             (!onlyChat || onlyChat(this.resolveStructuredMailboxTarget(handle)?.sessionId))
         )
       )
