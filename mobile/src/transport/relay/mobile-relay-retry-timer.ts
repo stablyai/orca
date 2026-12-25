@@ -48,6 +48,15 @@ export class RelayRetryTimer {
     }
   }
 
+  // A cooldown may finish before a new network's direct head start expires.
+  whenHeld(fire: () => void): void {
+    if (this.held) {
+      fire()
+    } else {
+      this.scheduleRetry(0, fire)
+    }
+  }
+
   scheduleRetry(delay: number, fire: () => void): void {
     if (this.timer) {
       return

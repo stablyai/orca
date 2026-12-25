@@ -59,6 +59,8 @@ export type SharedControlLogicalSubscription<TResult = unknown> = {
   channelCapabilities?: readonly RuntimeCapability[]
   /** Background traffic, as the stream's own socket marked its opening request. */
   idlePassive?: boolean
+  /** A person opened it (RuntimeOrchestrationEnvelope.personAsked). */
+  personAsked?: boolean
   /** The paired machine's own host it is relayed to, with every call on its channel. */
   executionHost?: `runtime:${string}`
 }
@@ -76,7 +78,8 @@ export type RemoteRuntimeSharedSubscription = {
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 

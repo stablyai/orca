@@ -25,7 +25,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
 
   // Picks the least-busy slot of this host's splice pool for a new phone connection, so concurrent
   // phones land in different objects. Ties go to a random slot. Not a reservation: a slot can still
-  // hold several splices, and the 8-connection budget is enforced in authorizePhone.
+  // hold several splices, and the connection budget is enforced in authorizePhone.
   // Object backend: null for a host the director has not pushed (never, or wiped since), so the
   // Worker answers the phone without this object or a splice object writing any storage.
   async allocateConnId(relayHostId: string): Promise<string | null> {

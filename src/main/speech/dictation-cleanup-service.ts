@@ -8,6 +8,7 @@ import {
   type DictationCleanupResult
 } from '../../shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '../../shared/speech/dictation/dictation-dictionary'
+import type { UiLanguage } from '../../shared/i18n/ui-language'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
 import { getCommitMessageModel } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
@@ -17,11 +18,17 @@ import {
 import { resolveCommitMessageSettings as resolveTextGenerationParams } from '../text-generation/commit-message-text-generation'
 import { generateDictationCleanup } from '../text-generation/requests/dictation-cleanup-generation-request'
 import { textGenerationFailureCodeFields } from '../../shared/text-generation/text-generation-failure-copy'
+import { errorMessage } from '../../shared/errors/error-message'
 import { isCloudVoiceBlockedByTeam } from './voice-team-policy'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import { dictationConverterFor } from './dictation-traditional-chinese'
+import { getCatalogModel } from './model-catalog'
 
 export type DictationCleanupDeps = {
-  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & { voice?: VoiceSettings }
+  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & {
+    voice?: VoiceSettings
+    uiLanguage?: UiLanguage
+  }
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
 }
 
@@ -36,7 +43,8 @@ const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
 
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
 export async function cleanUpDictatedText(
-  input: { text: string; terms: readonly DictationTerm[]; requestId?: string },
+  /** `modelId`: the model the text was dictated with, when it isn't the stored one. */
+  input: { text: string; terms: readonly DictationTerm[]; requestId?: string; modelId?: string },
   deps: DictationCleanupDeps
 ): Promise<DictationCleanupResult> {
   const settings = deps.getSettings()
@@ -86,11 +94,19 @@ export async function cleanUpDictatedText(
       target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
       shouldExecute: () => !isCloudVoiceBlockedByTeam()
     })
-    const outcome = await Promise.race([generation, stop.promise])
-    if (typeof outcome === 'string') {
+    // Cleanup can return Simplified even when the original transcript was Traditional.
+    const converter =
+      settings.voice &&
+      dictationConverterFor(getCatalogModel(input.modelId || settings.voice.sttModel), {
+        ...settings.voice,
+        uiLanguage: settings.uiLanguage
+      })
+    const result = await Promise.race([Promise.all([generation, converter]), stop.promise])
+    if (typeof result === 'string') {
       stopped = true
-      return { status: outcome }
+      return { status: result }
     }
+    const [outcome, convert] = result
     if (!outcome.success) {
       return outcome.canceled
         ? { status: 'canceled' }
@@ -98,7 +114,7 @@ export async function cleanUpDictatedText(
     }
     return {
       status: 'cleaned',
-      text: outcome.text,
+      text: convert ? convert(outcome.text) : outcome.text,
       agentLabel: outcome.agentLabel ?? params.agentId,
       model:
         (params.agentId !== 'custom' &&
@@ -107,7 +123,7 @@ export async function cleanUpDictatedText(
       elapsedMs: Date.now() - startedAt
     }
   } catch (error) {
-    return { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    return { status: 'failed', reason: errorMessage(error) }
   } finally {
     clearTimeout(timer)
     if (input.requestId) {
