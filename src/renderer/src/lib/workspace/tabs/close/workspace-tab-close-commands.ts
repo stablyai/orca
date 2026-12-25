@@ -5,7 +5,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { useAppStore } from '../../../../store/index'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
 import { requestEditorFileClose } from '../../../../components/editor/autosave/editor-autosave'
-import { runAfterEditorFramesFlush } from '../../../../components/editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -17,7 +17,7 @@ import {
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,

@@ -12,11 +12,8 @@ import type {
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import {
-  wslMoveLeftOutReasonProps,
-  wslMovePauseReasonProps,
-  wslMoveResetReason
-} from './wsl-move-telemetry'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { wslMoveLeftOutReasonProps, wslMovePauseReasonProps } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -69,7 +66,8 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
   'notice-seen': 'notice_seen',
-  'host-unverified': 'host_unverified'
+  'host-unverified': 'host_unverified',
+  'backoff-over-a-day': 'backoff_over_24h'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {
@@ -93,8 +91,10 @@ export function wslMoveOrchestratorEventProps(
       ? (WSL_MOVE_REFUSAL_VALUES.find((value) => value === cause.code.replace(/^wsl_move_/u, '')) ??
         'other')
       : 'none'
-  const resetDetail =
-    cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host' ? cause.detail : null
+  const resetReason =
+    cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host'
+      ? wslMoveResetReason(cause.detail, cause.errorCode)
+      : 'none'
   return {
     trigger:
       trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
@@ -103,7 +103,7 @@ export function wslMoveOrchestratorEventProps(
       ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }
       : {}),
     refusal,
-    reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+    reset_reason: resetReason,
     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
     ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',

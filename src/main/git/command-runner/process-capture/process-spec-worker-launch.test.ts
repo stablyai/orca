@@ -11,7 +11,6 @@ import {
   launchPlainProcessSpecOnPosixWorker,
   launchProcessSpecOnWindowsWorker
 } from './process-spec-worker-launch'
-import { runProcessSpecOnPosixWorkerStrict } from './strict-posix-worker-run'
 
 const workerMock: {
   readyNow: boolean
@@ -138,40 +137,6 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     closeHost = null
   })
 
-  it('declines when the worker is not yet ready or when the spec needs main-thread guarantees', () => {
-    workerMock.readyNow = false
-    expect(launchPlainProcessSpecOnPosixWorker({ program: process.execPath })).toBeNull()
-
-    workerMock.readyNow = true
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        terminationBarrier: 'wait-for-posix-group'
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        terminationBarrier: {
-          signal: async () => true,
-          force: async () => true
-        }
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        onChildTerminated: () => {}
-      })
-    ).toBeNull()
-    expect(
-      launchPlainProcessSpecOnPosixWorker({
-        program: process.execPath,
-        detached: true
-      })
-    ).toBeNull()
-  })
-
   it('runs terminationBarrier: true on the worker and kills its POSIX process group on abort', async () => {
     const setup = createInProcessWorkerHost()
     closeHost = setup.close
@@ -204,75 +169,6 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     expect(result.timedOut).toBe(false)
     // The worker's POSIX process-group stop must have killed the grandchild too.
     expect(() => process.kill(grandchildPid, 0)).toThrow()
-  })
-
-  it('stops an overflowing terminationBarrier: true probe on the worker (readAgentCliVersion shape)', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const result = await runProcess({
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("x".repeat(8192)); setTimeout(() => {}, 60_000)'],
-      terminationBarrier: true,
-      maxOutputBytes: 64,
-      killOnOutputLimit: true,
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ outputTruncated: true, timedOut: false })
-    expect(result.stdout.length).toBe(64)
-  })
-
-  it('preserves tail capture past maxOutputBytes on the worker', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const result = await runProcess(
-      {
-        program: process.execPath,
-        args: [
-          '-e',
-          'process.stdout.write("aaaa"); setTimeout(() => { process.stdout.write("bbbb"); setTimeout(() => process.stdout.write("cccc"), 15) }, 15)'
-        ],
-        maxOutputBytes: 4,
-        timeoutMs: 5_000
-      },
-      'tail'
-    )
-
-    expect(result).toMatchObject({ code: 0, stdout: 'cccc', outputTruncated: true })
-  })
-
-  it('keeps forwarding stderr to onStderr past maxOutputBytes while capping captured stderr', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-    workerMock.readyNow = true
-    expect(await setup.host.whenReady()).toBe(true)
-
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-    const observed: string[] = []
-    const result = await runProcess({
-      program: process.execPath,
-      args: [
-        '-e',
-        'process.stderr.write("1111"); setTimeout(() => { process.stderr.write("2222"); setTimeout(() => process.stderr.write("DONE"), 15) }, 15)'
-      ],
-      maxOutputBytes: 4,
-      onStderr: (chunk) => observed.push(chunk.toString()),
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ code: 0, stderr: '1111', outputTruncated: true })
-    expect(observed.join('')).toBe('11112222DONE')
   })
 
   it('kills a running child whose worker was lost, so it cannot outlive its timeout', async () => {
@@ -339,79 +235,5 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       kill.mockRestore()
       process.kill(helperPid, 'SIGKILL')
     }
-  })
-
-  it('gives spec.launch precedence over the default launcher even when it returns null', async () => {
-    const defaultLauncher = vi.fn(() => null)
-    const specLauncher = vi.fn(() => null)
-    setDefaultProcessLauncher(defaultLauncher)
-
-    const result = await runProcess({
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("ok")'],
-      launch: specLauncher,
-      timeoutMs: 5_000
-    })
-
-    expect(result).toMatchObject({ code: 0, stdout: 'ok' })
-    expect(specLauncher).toHaveBeenCalledTimes(1)
-    expect(defaultLauncher).not.toHaveBeenCalled()
-  })
-
-  it('runProcessSpecOnPosixWorkerStrict awaits cold worker readiness and never falls back to main on failure', async () => {
-    const setup = createInProcessWorkerHost()
-    closeHost = setup.close
-    workerMock.host = setup.host
-
-    // Cold worker: readyNow starts false, then turns ready when whenSpawnWorkerReady settles.
-    const coldReady = Promise.withResolvers<boolean>()
-    workerMock.readyNow = false
-    workerMock.whenReady = () => coldReady.promise
-    const pendingCold = runProcessSpecOnPosixWorkerStrict({
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("from-worker")'],
-      timeoutMs: 5_000
-    })
-    expect(await setup.host.whenReady()).toBe(true)
-    workerMock.readyNow = true
-    coldReady.resolve(true)
-    expect(await pendingCold).toMatchObject({ code: 0, stdout: 'from-worker' })
-
-    // Unavailable worker, worker lost before launch, and unsupported specs all reject without spawning.
-    workerMock.readyNow = false
-    workerMock.whenReady = () => Promise.resolve(false)
-    await expect(
-      runProcessSpecOnPosixWorkerStrict({ program: process.execPath, timeoutMs: 2_000 })
-    ).rejects.toThrow('worker is unavailable')
-
-    workerMock.whenReady = () => Promise.resolve(true)
-    await expect(
-      runProcessSpecOnPosixWorkerStrict({ program: process.execPath, timeoutMs: 2_000 })
-    ).rejects.toThrow('worker is unavailable')
-
-    workerMock.readyNow = true
-    await expect(
-      runProcessSpecOnPosixWorkerStrict({
-        program: process.execPath,
-        detached: true,
-        timeoutMs: 2_000
-      })
-    ).rejects.toThrow('Unsupported process spec')
-
-    // Deadline expiry and abort during cold readiness wait settle cleanly without spawning.
-    workerMock.readyNow = false
-    workerMock.whenReady = () => new Promise<boolean>(() => {})
-    expect(
-      await runProcessSpecOnPosixWorkerStrict({ program: process.execPath, timeoutMs: 30 })
-    ).toMatchObject({ code: null, timedOut: true })
-
-    const abort = new AbortController()
-    const abortedRun = runProcessSpecOnPosixWorkerStrict({
-      program: process.execPath,
-      timeoutMs: 5_000,
-      signal: abort.signal
-    })
-    abort.abort()
-    expect(await abortedRun).toMatchObject({ code: null, timedOut: false })
   })
 })

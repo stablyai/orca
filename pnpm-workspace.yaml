@@ -160,6 +160,7 @@ patchedDependencies:
   tar@8.0.2: config/patches/tar@8.0.2.patch
   marked@17.0.6: config/patches/marked@17.0.6.patch
   micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
+  micromark-extension-gfm-footnote@2.1.0: config/patches/micromark-extension-gfm-footnote@2.1.0.patch
 permissions:
   agent-browser:
     skills: false

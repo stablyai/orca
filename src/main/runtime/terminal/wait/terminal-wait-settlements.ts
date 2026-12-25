@@ -1,5 +1,6 @@
-import { OrcaRuntimeWithBindPtyIncarnationHandle } from '../identity/terminal-handle-bindings'
+import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
 import { TerminalDeliveryRecheck } from './terminal-delivery-recheck'
+import { WorkerStopInputQueue } from '../stop/worker-stop-input-queue'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   buildPtyTerminalWaitBlockedResult,
@@ -33,17 +34,27 @@ import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/deliver
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
-export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
+export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBuildPtyTerminalSummary {
   protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
     readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
-    readOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
+    readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
     subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
-    requestRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
-    requestProviderScreen: (ptyId, onScreen) => this.requestDeliveryProviderScreen(ptyId, onScreen),
+    requestRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+    requestProviderScreen: (ptyId, onScreen) =>
+      this.trustedScreens.requestForDelivery(ptyId, onScreen),
     hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMailForPty(ptyId, reserved),
     getHold: (ptyId) => this.ptyDeliveryHold(ptyId),
     deliver: (ptyId, reserved) => this.deliverPendingMessagesForPty(ptyId, reserved)
   })
+  readonly workerStopInput = new WorkerStopInputQueue({
+    getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle),
+    inputHolds: () => this.terminalInputHolds,
+    runFacts: () => this.terminalRunFacts,
+    pointerDelivery: () => this.orchestrationMailboxPointerDelivery,
+    hasPendingPointer: (ptyId) => this._orchestrationDb?.hasPendingMailboxPointerForPty(ptyId),
+    deliverMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+  })
+
   private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
@@ -215,8 +226,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const pty = t ? this.ptysById.get(t.ptyId) : undefined
     const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
     let refusal = t ? this.deliveryRefusal(t.ptyId) : null
-    if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
-      refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    if (!refusal && pty && this.mailForeground.hasUnprovenHookOwner(pty)) {
+      refusal = this.mailForeground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
     }
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
@@ -235,7 +246,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         waking: true
       }
     }
-    const agent = this.getMailRecipientAgent(ptyId)
+    const agent = this.mailForeground.getRecipientAgent(ptyId)
     const hold = this.ptyDeliveryHold(ptyId, agent)
     if (hold) {
       return { kind: hold }
@@ -246,23 +257,31 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const recognized =
       paneAgent !== null ||
       (agent !== null &&
-        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        !this.mailForeground.isHookOwnerStillUnproven(ptyId) &&
         isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
     return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized, paneAgent)
   }
 
   protected ptyDeliveryHold(
     ptyId: string,
-    agent = this.getMailRecipientAgent(ptyId)
+    agent = this.mailForeground.getRecipientAgent(ptyId)
   ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
+      screenHold: this.terminalInputHolds.readForDelivery(ptyId, agent),
       facts: this.terminalRunFacts,
       state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent),
+      providerHoldsTypedText: () => this.unsentComposerText.isHeld(ptyId),
+      showsOwnMailNotice: () => {
+        const notice = this.terminalRunFacts.readTypedMailNotice(ptyId)
+        return (
+          notice !== null &&
+          this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, notice) === 'matched'
+        )
+      }
     })
   }
 
