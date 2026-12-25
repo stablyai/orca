@@ -734,7 +734,7 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          (cd native && rustup target add "$(uname -m)-unknown-linux-musl") || true
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl") || true
       - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
         run: |
           pnpm build:orcad-prebuilds

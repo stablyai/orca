@@ -60,7 +60,7 @@ jobs:
         shell: bash
         working-directory: native
         run: |
-          rustup component add clippy
+          rustup toolchain install
           # Later steps run cargo from the repository root.
           echo "RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "id=$(rustc -Vv | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
