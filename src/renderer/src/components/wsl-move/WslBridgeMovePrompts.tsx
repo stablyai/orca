@@ -10,7 +10,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeChoiceRecorded,
-  wslBridgeDistros,
+  wslBridgeDistroProjects,
   wslBridgeMovePrompts,
   type WslBridgeMovePrompt,
   type WslBridgeMovePromptInput
@@ -142,7 +142,9 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
   const [mountedAt] = useState(() => Date.now())
   // Without a project in a distro no drive changes the answer, so main isn't asked.
   const asksDrives = useMemo(
-    () => enabled && wslBridgeDistros({ repos, folders: folders ?? [], settings: null }).size > 0,
+    () =>
+      enabled &&
+      wslBridgeDistroProjects({ repos, folders: folders ?? [], settings: null }).size > 0,
     [enabled, repos, folders]
   )
   const mappedDrives = useWslMoveProjectDrives(

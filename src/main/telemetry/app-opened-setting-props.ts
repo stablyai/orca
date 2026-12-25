@@ -1,5 +1,6 @@
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { isHealthSampled } from './event-sampling'
 
 /** Setting states main stamps on app_opened: one row per session gives adoption without an extra event. */
 export function appOpenedSettingProps(settings: GlobalSettings) {
@@ -10,6 +11,7 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
     automatic_account_switching: settings.automaticAccountSwitching === true,
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,
-    app_rail_auto_hide: appRail && settings.appRailAutoHide === true
+    app_rail_auto_hide: appRail && settings.appRailAutoHide === true,
+    ...(isHealthSampled(settings.telemetry?.installId) ? { health_sampled: true as const } : {})
   }
 }
