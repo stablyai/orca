@@ -38,6 +38,15 @@ type AgentHookHandlerDependencies = {
   ) => AgentStatusIpcPayload[]
 }
 
+/** A moved pane's row is under its owner's key; a row holding only a resume id is no status. */
+function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload[] {
+  const keys = paneKeys.filter((key) => typeof key === 'string')
+  const owners = new Set(keys.map((key) => agentHookServer.resolvePaneAuthorityOwner(key)))
+  return [...owners]
+    .flatMap((key) => agentHookServer.getStatusRowsForPaneOrHandle(key))
+    .filter((row) => row.providerSessionOnly !== true)
+}
+
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   ipc: AgentHookIpcRegistrar,
@@ -64,10 +73,12 @@ export function registerAgentHookHandlers(
     },
     ipc
   )
-  ipc.handle('agentStatus:getSnapshot', (event): AgentStatusIpcPayload[] => {
+  ipc.handle('agentStatus:getSnapshot', (event, paneKeys?: unknown): AgentStatusIpcPayload[] => {
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
-    const entries = agentHookServer
-      .getStatusSnapshot({ excludeEndedProviderSessions: true })
+    const rows = Array.isArray(paneKeys)
+      ? statusRowsForPanes(paneKeys)
+      : agentHookServer.getStatusSnapshot({ excludeEndedProviderSessions: true })
+    const entries = rows
       // Same rule as the live push: the renderer's feed bridge owns structured rows for now.
       // The snapshot the owner's window pulls on load follows the rule its live pushes do.
       .filter(
