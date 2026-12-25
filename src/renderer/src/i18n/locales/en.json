@@ -2473,8 +2473,6 @@
         "undoTip": "Puts MEMORY.md back as it was before this tidy-up. Copies in topic files and the archive stay.",
         "undoAction": "Undo",
         "showAll": "Show all ({{count}})",
-        "everyDayAfterLine": "Every day after {{time}}",
-        "everySevenDaysAfterLine": "Every 7 days after {{time}}",
         "everyDay": "Every day",
         "everySevenDays": "Every 7 days",
         "subtitle": "Tidies memory when there are new chats.",
@@ -8896,7 +8894,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
-          "noMatches": "No links match this search."
+          "noMatches": "No links match this search.",
+          "refreshFailed": "Couldn't refresh links"
         },
         "managedInstall": {
           "versionLabel": "Version",
@@ -25922,6 +25921,8 @@
         "unsavedEdits": {
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
           "discarded_other": "Unsaved edits in {{count}} files will be discarded:",
+          "discardedWithServer_one": "Unsaved edits in {{count}} file on this host will be discarded.",
+          "discardedWithServer_other": "Unsaved edits in {{count}} files on this host will be discarded.",
           "moreFiles": "and {{value}} more",
           "blocked_one": "Save or close {{count}} unsaved file in {{name}} first",
           "blocked_other": "Save or close {{count}} unsaved files in {{name}} first",
@@ -35499,6 +35500,7 @@
     },
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
+      "titleWithModel": "Switch {{name}} to {{agent}} · {{model}}?",
       "action": "Switch to {{agent}}",
       "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
