@@ -8,11 +8,15 @@ import {
   parseLinuxStartTicks,
   readBootIdentity
 } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../shared/desktop-distribution/appimage/appimage-node-runtime'
 import {
   resolveAppImageGenerationOfExecutable,
   type AppImageGenerationLocation,
   isAppImageCacheKey
 } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 const LEASE_DIRECTORY_NAME = 'leases'
 const LEASE_SUFFIX = '.json'
@@ -70,6 +74,12 @@ if (process.platform === 'linux') {
   })
 }
 
+/** The JIT daemon's own file is outside the copy whose resources it uses, so it names that copy's Node. */
+function ownExecPath(): string {
+  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null
+  return resourcesPath ? join(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath
+}
+
 /** Records a lease for this process when it runs from an extracted generation; Linux only. */
 export async function leaseAppImageGenerationForCurrentProcess(
   options: {
@@ -82,7 +92,7 @@ export async function leaseAppImageGenerationForCurrentProcess(
   if ((options.platform ?? process.platform) !== 'linux') {
     return null
   }
-  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? process.execPath)
+  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath())
   if (!location) {
     return null
   }
@@ -134,7 +144,7 @@ export async function inspectAppImageGenerationLeases(
   try {
     names = await readdir(directory)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
       ? { status: 'exited' }
       : { status: 'unverifiable', reason: 'lease directory unreadable' }
   }
@@ -199,17 +209,13 @@ async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
   }
 }
 
-function hasErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
 export const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
   async readStartTicks(pid) {
     try {
       const startTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))
       return startTicks ? { status: 'present', startTicks } : { status: 'unavailable' }
     } catch (error) {
-      return hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ESRCH')
+      return isFileMissing(error) || hasErrorCode(error, 'ESRCH')
         ? { status: 'missing' }
         : { status: 'unavailable' }
     }

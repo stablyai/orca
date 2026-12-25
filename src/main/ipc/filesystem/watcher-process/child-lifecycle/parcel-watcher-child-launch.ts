@@ -17,7 +17,7 @@ import {
 } from '../../../../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../../shared/runtime/orcad-internal-child'
-import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import type { WatcherToHostMessage } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
   awaitRustSidecarProbe,

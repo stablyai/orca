@@ -4,6 +4,7 @@ import type {
   GitLabRateLimitSnapshot,
   GitLabViewer
 } from '../../../shared/gitlab/gitlab-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, glabApiWithHeaders, release } from './glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
@@ -71,7 +72,7 @@ export async function diagnoseAuth(): Promise<GitLabAuthDiagnostic> {
       error: null
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return {
       glabAvailable: !/ENOENT|not found|spawn/i.test(message),
       authenticated: false,
@@ -177,7 +178,7 @@ export async function getRateLimit(options?: {
     rememberGitLabRateLimitSnapshot(cacheKey, snapshot)
     return { ok: true, snapshot }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     return { ok: false, error: message }
   } finally {
     release()

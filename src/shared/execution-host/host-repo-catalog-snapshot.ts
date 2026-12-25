@@ -27,6 +27,9 @@ export type HostRepoCatalogSnapshot = {
   folderWorkspacesAnswered?: HostCatalogAnswerStamp
 }
 
+/** What a window seeds a stopped host's rows from. */
+export type HostRepoCatalogSeed = Pick<HostRepoCatalogSnapshot, 'repos'>
+
 function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
   if (
     !isPlainRecord(value) ||
@@ -50,9 +53,7 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
 }
 
 /** Null when the payload is not a whole catalog: a partial answer must not erase cached projects. */
-export function hostRepoCatalogSnapshotFromRepoList(
-  result: unknown
-): HostRepoCatalogSnapshot | null {
+export function hostRepoCatalogSnapshotFromRepoList(result: unknown): HostRepoCatalogSeed | null {
   if (!isPlainRecord(result) || !Array.isArray(result.repos)) {
     return null
   }
