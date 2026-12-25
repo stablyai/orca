@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type {
   CreateWorktreeResult,
   SetupTrustMismatch
@@ -17,7 +18,7 @@ export class CreatedWorkspaceModelRefusal extends OrchestrationError {
   ) {
     super(
       'agent_session_operation_unknown',
-      `Workspace created at ${worktree.path}. Agent startup refused. ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Workspace created at ${worktree.path}. Agent startup refused. ${errorMessage(cause)}`,
       {
         launchOutcome: CREATED_WORKSPACE_MODEL_REFUSAL,
         effectsApplied: true,

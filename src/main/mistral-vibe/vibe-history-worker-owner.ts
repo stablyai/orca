@@ -1,4 +1,5 @@
 import { MessagePort } from 'node:worker_threads'
+import { errorMessage } from '../../shared/errors/error-message'
 import { VibeHistoryLease } from './vibe-history-lease'
 import type { VibeLeaseResponse } from './vibe-history-worker-lease'
 
@@ -21,7 +22,7 @@ export function createVibeHistoryWorkerOwner() {
       leases.add(lease)
       const error = (cause: unknown) =>
         port.postMessage({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
           code: cause instanceof Error && 'code' in cause ? String(cause.code) : undefined
         } satisfies VibeLeaseResponse)
       void lease.home.then(
@@ -56,7 +57,7 @@ export function createVibeHistoryWorkerOwner() {
           }
         } catch (cause) {
           if (request.type === 'read' || request.type === 'write') {
-            port.postMessage({ failed: cause instanceof Error ? cause.message : String(cause) })
+            port.postMessage({ failed: errorMessage(cause) })
           } else {
             error(cause)
           }

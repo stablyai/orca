@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import { VibeTerminalStartupRefusal } from '../mistral-vibe/vibe-worktree-startup'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
@@ -88,7 +89,7 @@ export function managedAccountLaunchEnvironment(
     try {
       return service.environmentForAccount(provider, requestedAccountId)
     } catch (error) {
-      throw new VibeTerminalStartupRefusal(error instanceof Error ? error.message : String(error))
+      throw new VibeTerminalStartupRefusal(errorMessage(error))
     }
   }
   if (requestedAccountId) {

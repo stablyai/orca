@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import type { VibeTerminalCatalogSelection } from './vibe-terminal-model'
 
@@ -54,7 +55,7 @@ export async function verifyVibeWorktreeSpawn(
     })
   } catch (error) {
     signal?.throwIfAborted()
-    throw new VibeTerminalStartupRefusal(error instanceof Error ? error.message : String(error))
+    throw new VibeTerminalStartupRefusal(errorMessage(error))
   }
   return agentEnv
 }

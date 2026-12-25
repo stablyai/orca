@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import type { LegacyImportOptions } from '../native-chat/agent-session-journal/history-import/journal-legacy-import'
 import type { JournalPayloadLimits } from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { JournalReplacementItem } from '../native-chat/agent-session-journal/context-epochs/journal-epoch-replacement'
@@ -95,7 +96,7 @@ export async function prepareVibeImport(
   } catch (error) {
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       cause: error
     }
   }
