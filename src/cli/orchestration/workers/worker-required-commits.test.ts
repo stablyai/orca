@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -19,8 +20,13 @@ describe('CLI orchestration worker-start --require-commit', () => {
 
   it('refuses a start on the transport socket when the recipient lacks commit verification', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-req-commit-'))
-    await chmod(dir, 0o700)
-    const endpoint = join(dir, 'runtime.sock')
+    const windows = process.platform === 'win32'
+    if (!windows) {
+      await chmod(dir, 0o700)
+    }
+    const endpoint = windows
+      ? `\\\\.\\pipe\\orca-req-commit-${randomUUID()}`
+      : join(dir, 'runtime.sock')
     const received: string[] = []
     const server = createServer((socket) => {
       let buffer = ''
@@ -68,7 +74,7 @@ describe('CLI orchestration worker-start --require-commit', () => {
               pid: 1,
               startedAt: 0,
               authToken: 'tok',
-              transports: [{ kind: 'unix', endpoint }]
+              transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
             },
             method,
             params,
