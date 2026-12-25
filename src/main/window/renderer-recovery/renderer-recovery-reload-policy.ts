@@ -51,6 +51,21 @@ export function shouldWaitForMacExit(
   )
 }
 
+export function adoptNavigation(reload: RecoveryReload): void {
+  if (reload.macRecovery === 'retry' || reload.macRecovery === 'replacement') {
+    reload.macRecovery = 'replacement'
+    reload.protectReplacementPtys = true
+  }
+  reload.superseded = true
+}
+
+// Resume can renew a load's budget, but the same veto only gets one wait.
+export function remainingMacVetoTime(reload: RecoveryReload, timeoutMs: number): number {
+  const now = performance.now()
+  reload.macVetoUntil ??= now + timeoutMs
+  return reload.macVetoUntil - now
+}
+
 // A blank retry or its replacement must not consume the grace for a committed failure.
 export function deferredCommittedLoad(latest: RecoveryReload | null): boolean {
   return latest?.macRecovery === 'waiting' || latest?.macRecovery === 'followup'

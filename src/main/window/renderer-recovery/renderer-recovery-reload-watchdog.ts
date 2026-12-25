@@ -187,10 +187,7 @@ export function createRendererRecoveryReloadWatchdog(
     if (!event.isMainFrame || event.isSameDocument || inFlight || !latest) {
       return
     }
-    if (latest.macRecovery === 'retry') {
-      latest.macRecovery = 'replacement'
-    }
-    latest.superseded = true
+    policy.adoptNavigation(latest)
     inFlight = latest
     armTimer(latest)
   }
@@ -204,7 +201,6 @@ export function createRendererRecoveryReloadWatchdog(
   const waitForMacRecovery = (reload: RecoveryReload): void => {
     reload.macRecovery = policy.macWaitState(reload)
     rendererWebContents.on('did-start-navigation', onRetryNavigation)
-    let vetoUntil: number | undefined
     const check = (): void => {
       if (latest !== reload || isRecoveryTargetGone() || prompt) {
         clearTimer()
@@ -221,9 +217,7 @@ export function createRendererRecoveryReloadWatchdog(
           return
         }
         // A manual reload can veto the retry, then expire without starting navigation.
-        const now = performance.now()
-        vetoUntil ??= now + timeoutMs()
-        const remaining = vetoUntil - now
+        const remaining = policy.remainingMacVetoTime(reload, timeoutMs())
         if (remaining > 0) {
           armMacCheck(check, Math.min(remaining, policy.MAC_RECOVERY_RECHECK_MS))
           return
@@ -319,6 +313,11 @@ export function createRendererRecoveryReloadWatchdog(
       start({ attempt: 1, details, recentRecoveryCount }, trigger),
     escalate,
     notifyDocumentLoaded: () => {
+      // The PTY finish listener runs next. A native load can outlast the 10 s mark.
+      if (latest?.protectReplacementPtys) {
+        latest.protectReplacementPtys = false
+        opts?.onBeforeRecoveryReload?.(rendererWebContentsId, 'pending-retry')
+      }
       // Timed-out replacements can still recover beneath the prompt.
       if (latest?.superseded) {
         settleLoaded(latest)
