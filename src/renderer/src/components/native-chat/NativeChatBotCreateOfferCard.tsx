@@ -12,7 +12,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { cn } from '@/lib/class-names'
 import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'

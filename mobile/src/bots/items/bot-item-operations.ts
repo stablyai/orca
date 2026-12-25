@@ -8,7 +8,7 @@ import {
   BotItemsListReadSchema,
   type BotItemShowRead,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import type {
   BotItem,
   BotItemCommentSkill,

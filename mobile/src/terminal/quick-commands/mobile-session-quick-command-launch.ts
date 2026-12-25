@@ -17,7 +17,8 @@ export function launchMobileSessionQuickCommand(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }
   ) => Promise<unknown>,
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform: NodeJS.Platform | undefined
 ): boolean {
   if (
     !scope.connection.client ||
@@ -28,7 +29,7 @@ export function launchMobileSessionQuickCommand(
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command)
+  const launch = buildMobileQuickCommandLaunch(command, hostPlatform)
   if (!launch) {
     triggerError()
     scope.feedback.showToast(
