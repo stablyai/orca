@@ -1,9 +1,6 @@
-import {
-  programStatusFacetsEqual,
-  type ProgramStatusFacet
-} from '../../../../shared/program-status/facet'
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { EnrichedAgentHookEventPayload } from '../server-types'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { type ProgramStatusFacet, programStatusFacetsEqual } from '#shared/program-status/facet'
+import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import { isOpenCodeHookRow } from './hook-precedence'
 
 // Bound retained facets across long sessions; evict the least recently changed first.

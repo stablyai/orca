@@ -1,14 +1,14 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
+import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import {
   failureHeldChat,
   heldChatSentNext,
   type HeldChat
-} from '../../../../../bots/bot-held-chat-request'
+} from '../../../../../bots/chats/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
@@ -200,7 +200,7 @@ async function admitBotRequestMail(
   const blockedReceipt = (
     blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
   ): { sent: false; receipt: unknown } => {
-    const earlier = db.getMessageById(blocked.messageId)
+    const earlier = db.inbox.getMessageById(blocked.messageId)
     return {
       sent: false,
       receipt: {
@@ -241,7 +241,7 @@ async function admitBotRequestMail(
             db,
             handle: address,
             senderRunId: args.senderRunId,
-            senderCoordinates: (runId) => db.getCoordinatedRun(args.sender, runId) !== undefined
+            senderCoordinates: (id) => db.runs.getCoordinatedRun(args.sender, id) !== undefined
           })
     if (!recipient.ok) {
       throw new OrchestrationError(recipient.code, recipient.message)

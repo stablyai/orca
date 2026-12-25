@@ -19,9 +19,9 @@
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
-1 src/main/agent-hooks/server/server-runtime-env.ts
-1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+4 src/main/agent-hooks/server/exits/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+1 src/main/agent-hooks/server/transport/hook-server-runtime-env.ts
+1 src/main/agent-hooks/server/transport/status-hook-owner.ts
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
@@ -82,38 +82,38 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-1 src/main/bots/bot-chat-close-request.ts
-4 src/main/bots/bot-chat-replacement.ts
-2 src/main/bots/bot-chat-search-host.ts
+1 src/main/bots/chats/bot-chat-close-request.ts
+4 src/main/bots/chats/bot-chat-replacement.ts
+2 src/main/bots/chats/bot-chat-search-host.ts
 2 src/main/bots/bot-chat-session.ts
-4 src/main/bots/bot-finished-chat-close.ts
-4 src/main/bots/bot-finished-chat-sweeps.ts
-1 src/main/bots/bot-group-mail-root.ts
+4 src/main/bots/chats/bot-finished-chat-close.ts
+4 src/main/bots/chats/bot-finished-chat-sweeps.ts
+1 src/main/bots/groups/bot-group-mail-root.ts
 2 src/main/bots/bot-group-peer-requests.ts
-1 src/main/bots/bot-items-linked-worker-print-reads.ts
-1 src/main/bots/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
-5 src/main/bots/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
-1 src/main/bots/bot-launch-sync.ts
-1 src/main/bots/bot-look-around-store.ts
-1 src/main/bots/bot-mail-chat.ts
-1 src/main/bots/bot-memory-history.ts
-1 src/main/bots/bot-own-chat-panes.ts
+1 src/main/bots/items/bot-items-linked-worker-print-reads.ts
+1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+1 src/main/bots/chats/bot-launch-sync.ts
+1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/chats/bot-mail-chat.ts
+1 src/main/bots/soul-memory/bot-memory-history.ts
+1 src/main/bots/chats/bot-own-chat-panes.ts
 1 src/main/bots/bot-recent-chats.ts
-13 src/main/bots/bot-replaced-home-requests.ts
-2 src/main/bots/bot-side-chat-active-runs.ts
-13 src/main/bots/bot-side-chat-handover.ts
+13 src/main/bots/requests/bot-replaced-home-requests.ts
+2 src/main/bots/runs/bot-side-chat-active-runs.ts
+13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
-14 src/main/bots/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
+14 src/main/bots/tools/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
 5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
-2 src/main/bots/bot-tool-secret-scrub.ts
-21 src/main/bots/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
+2 src/main/bots/tools/bot-tool-secret-scrub.ts
+21 src/main/bots/tools/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
 6 src/main/bots/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
-4 src/main/bots/bot-tools-removal.ts
-4 src/main/bots/bot-tools-sign-in.ts
-1 src/main/bots/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
+4 src/main/bots/tools/bot-tools-removal.ts
+4 src/main/bots/tools/bot-tools-sign-in.ts
+1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/bot-turn-ended.ts
-1 src/main/bots/bot-turn-for.ts
-1 src/main/bots/bot-work-runtime.ts
+1 src/main/bots/turns/bot-turn-for.ts
+1 src/main/bots/work/bot-work-runtime.ts
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/sharing/bot-package-apply.ts
@@ -135,10 +135,8 @@
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
 1 src/main/browser-passwords/browser-password-vault-file.ts
-2 src/main/browser/agent-browser/helper-process/agent-browser-bridge-execution.ts
-1 src/main/browser/agent-browser/session-lifecycle/agent-browser-bridge-lifecycle.ts
+4 src/main/browser/agent-browser/helper-process/agent-browser-helper-process.ts # moved from agent-browser-bridge-execution.ts, -lifecycle.ts and -state.ts
 2 src/main/browser/agent-browser/session-lifecycle/agent-browser-session-reset.ts
-2 src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
 3 src/main/browser/cookies/browser-cookie-import.ts
@@ -866,10 +864,9 @@
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
 1 src/main/persistence/loading-store/user-data-path.ts
-2 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
-5 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
+3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
 10 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 26 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
 6 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file.ts
@@ -1084,8 +1081,6 @@
 1 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts
 1 src/main/runtime/orchestration/crew/runtime-crew-read-model.ts
-54 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
-2 src/main/runtime/orchestration/db/attempt-observation-store.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
 1 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 4 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
@@ -1093,36 +1088,23 @@
 1 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 5 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
-5 src/main/runtime/orchestration/db/coordinator-runs/coordinator-run-store.ts
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
-7 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts
+2 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts
 11 src/main/runtime/orchestration/db/dispatch-context/attempt-task-settlement.ts
-2 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
-22 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
-11 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
-1 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
-11 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
+17 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
+5 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+4 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
-2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
+1 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 8 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
 1 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts # scoped revision lookup replaces database-wide data_version invalidation
 4 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-lineage.ts
-14 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
-10 src/main/runtime/orchestration/db/dispatch-depth.ts
-2 src/main/runtime/orchestration/db/federation/federation-relay-ack.ts
+13 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
+6 src/main/runtime/orchestration/db/dispatch-depth.ts
 1 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot transaction carrying over paired_server_allowances to paired_server_access at orchestration DB open
-1 src/main/runtime/orchestration/db/legacy/legacy-ask-operation.ts
-2 src/main/runtime/orchestration/db/legacy/legacy-compatibility-candidates.ts
-5 src/main/runtime/orchestration/db/legacy/legacy-compatibility-principals.ts
-1 src/main/runtime/orchestration/db/legacy/legacy-lifecycle-operation.ts
-1 src/main/runtime/orchestration/db/legacy/legacy-mail-acknowledge.ts
-1 src/main/runtime/orchestration/db/legacy/legacy-question-acknowledge.ts
-4 src/main/runtime/orchestration/db/legacy/legacy-question-lookup.ts
-3 src/main/runtime/orchestration/db/legacy/legacy-recovery-cohort.ts
-2 src/main/runtime/orchestration/db/legacy/legacy-reply-operation.ts
-4 src/main/runtime/orchestration/db/legacy/legacy-worker-completion.ts
-2 src/main/runtime/orchestration/db/lifecycle-transition.ts
+2 src/main/runtime/orchestration/db/legacy/legacy-question-lookup.ts
+1 src/main/runtime/orchestration/db/lifecycle-transition.ts
 3 src/main/runtime/orchestration/db/lifecycle-write-transaction-runner.ts
 3 src/main/runtime/orchestration/db/maintenance/orchestration-db-maintenance.ts
 1 src/main/runtime/orchestration/db/maintenance/run-retirement-write-watch.ts
@@ -1130,25 +1112,25 @@
 1 src/main/runtime/orchestration/db/maintenance/settled-run-retirement-holds.ts
 4 src/main/runtime/orchestration/db/maintenance/settled-run-retirement-scan.ts
 17 src/main/runtime/orchestration/db/maintenance/settled-run-retirement.ts
-5 src/main/runtime/orchestration/db/messages/direct-mailbox-routing.ts
 6 src/main/runtime/orchestration/db/messages/dispatch-outbound-coordinator-report.ts
 6 src/main/runtime/orchestration/db/messages/dispatch-read-mail.ts
-3 src/main/runtime/orchestration/db/messages/foreign-direct-mailbox-routing.ts
 1 src/main/runtime/orchestration/db/messages/helper-mailbox-hand-back.ts
 1 src/main/runtime/orchestration/db/messages/inbox-reply-read.ts
 2 src/main/runtime/orchestration/db/messages/mailbox-delivery-finalization.ts
-17 src/main/runtime/orchestration/db/messages/mailbox-pointer-enter-state.ts
-29 src/main/runtime/orchestration/db/messages/message-inbox.ts
-5 src/main/runtime/orchestration/db/messages/message-insert.ts
+7 src/main/runtime/orchestration/db/messages/mailbox-pointer-enter-state.ts
+14 src/main/runtime/orchestration/db/messages/message-inbox.ts
+3 src/main/runtime/orchestration/db/messages/message-insert.ts
 1 src/main/runtime/orchestration/db/messages/message-read-mailboxes.ts
 2 src/main/runtime/orchestration/db/messages/message-sender-dispatch.ts
-18 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
+9 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
 4 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 1 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-25 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
+1 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
+4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
+24 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
-7 src/main/runtime/orchestration/db/questions/question-threads.ts
+1 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
 18 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
@@ -1158,17 +1140,12 @@
 38 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
 1 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts
-4 src/main/runtime/orchestration/db/reset/orchestration-reset.ts
+2 src/main/runtime/orchestration/db/reset/orchestration-reset.ts
 3 src/main/runtime/orchestration/db/reset/removed-orchestration-work-read.ts
-2 src/main/runtime/orchestration/db/runs/legacy-coordinator-mail-takeover.ts
 1 src/main/runtime/orchestration/db/runs/retired-coordinator-runs.ts # one savepoint when a deleted chat or an ended coordinator terminal retires its Runs, around orchestration DB writes that were already synchronous
-3 src/main/runtime/orchestration/db/runs/run-binding.ts
+2 src/main/runtime/orchestration/db/runs/run-binding.ts
 3 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
-2 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
-2 src/main/runtime/orchestration/db/runs/run-create.ts
-2 src/main/runtime/orchestration/db/runs/run-delivery.ts
-10 src/main/runtime/orchestration/db/runs/run-lookup.ts
-4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
+1 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
 1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
 12 src/main/runtime/orchestration/db/schema/create-tables.ts
 10 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
@@ -1200,36 +1177,34 @@
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
 3 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
 4 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
-11 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
-9 src/main/runtime/orchestration/db/tasks/task-store.ts
+10 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
+4 src/main/runtime/orchestration/db/tasks/task-store.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
-6 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts
-2 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-authority.ts
-22 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
+5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts
+17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
-4 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
-10 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
-25 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
+2 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
+9 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
+19 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
-6 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
+4 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
 4 src/main/runtime/orchestration/db/worker-presence/worker-presence-store.ts
 1 src/main/runtime/orchestration/db/worker-terminal/session-party-rows.ts
 3 src/main/runtime/orchestration/db/worker-terminal/worker-bound-terminals.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-report-wait-rows-read.ts
-13 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-archive.ts
+3 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-archive.ts
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-attention-query.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-auto-release.ts
+7 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-auto-release.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-list-page-read.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-listing.ts
+13 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-listing.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
-11 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
-11 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
+9 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-still-owned-listing.ts
-4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-transfer.ts
+1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-transfer.ts
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-user-keep.ts
 1 src/main/runtime/orchestration/dock/worker-dock-acknowledgment.ts # only on the user's Clear, Clear all or Show in dock again click; no passive caller
 1 src/main/runtime/orchestration/dock/worker-dock-activity.ts
@@ -1266,34 +1241,28 @@
 9 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
 6 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
 8 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous
-9 src/main/runtime/orchestration/legacy-remote-home/federated-dispatch-store.ts
+1 src/main/runtime/orchestration/legacy-remote-home/federated-dispatch-store.ts
 1 src/main/runtime/orchestration/legacy-remote-home/federated-fleet-observation-cache.ts
 4 src/main/runtime/orchestration/legacy-remote-home/federated-fleet-snapshot.ts
-4 src/main/runtime/orchestration/legacy-remote-home/federated-home-auto-release-store.ts
 1 src/main/runtime/orchestration/legacy-remote-home/federated-worker-home-auto-release.ts
 1 src/main/runtime/orchestration/legacy-remote-home/federated-worker-release.ts
 2 src/main/runtime/orchestration/legacy-remote-home/federated-worker-show.ts
-15 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
+14 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 2 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start.ts
-2 src/main/runtime/orchestration/legacy-remote-home/federation-relay-import.ts
-4 src/main/runtime/orchestration/legacy-remote-home/legacy-remote-home-db-methods.ts
+1 src/main/runtime/orchestration/legacy-remote-home/federation-relay-import.ts
 1 src/main/runtime/orchestration/legacy-remote/ask-remote.ts
-7 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
+1 src/main/runtime/orchestration/legacy-remote/dead-remote-attachment-release.ts # moved from remote-dispatch-attachment-release.ts
+4 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
 4 src/main/runtime/orchestration/legacy-remote/federated-worker-release-host.ts
 3 src/main/runtime/orchestration/legacy-remote/federated-worker-stop-host.ts
 7 src/main/runtime/orchestration/legacy-remote/federation-control.ts
-2 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts # its own transaction became savepoint-aware so a worker report and its record commit together; no new statements
-2 src/main/runtime/orchestration/legacy-remote/federation-relay-item.ts
-3 src/main/runtime/orchestration/legacy-remote/federation-relay-report-acknowledgment.ts
+1 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts # its own transaction became savepoint-aware so a worker report and its record commit together; no new statements
 3 src/main/runtime/orchestration/legacy-remote/federation-relay.ts
 2 src/main/runtime/orchestration/legacy-remote/federation.ts
-9 src/main/runtime/orchestration/legacy-remote/legacy-remote-db-methods.ts
 4 src/main/runtime/orchestration/legacy-remote/remote-attachment-proven-exit-release.ts
-4 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-authority.ts
-7 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
-4 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-release.ts
-9 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-stop.ts
-4 src/main/runtime/orchestration/legacy-remote/remote-question-store.ts
+2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
+2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-release.ts
+2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-stop.ts
 1 src/main/runtime/orchestration/mailbox/notifications/helper-mail-hand-back.ts
 5 src/main/runtime/orchestration/mailbox/notifications/run-coordinator-bind-redrive.ts
 2 src/main/runtime/orchestration/mailbox/questions/question-answer-delivery.ts
@@ -1498,14 +1467,14 @@
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/pairing/pairing-parts.ts # moved from runtime-rpc-mobile-devices.ts
+1 src/main/runtime/rpc/server/runtime-metadata-publication.ts # moved from runtime-rpc-request-admission.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
-2 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts
-8 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
-1 src/main/runtime/rpc/server/runtime-rpc-mobile-devices.ts
-1 src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts
-1 src/main/runtime/rpc/server/runtime-rpc-request-admission.ts
-1 src/main/runtime/rpc/server/runtime-rpc-share-dispatch.ts
+4 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/runtime-rpc-parts.ts # moved from runtime-rpc-share-dispatch.ts
 1 src/main/runtime/rpc/server/serve-network-source-policy.ts
+5 src/main/runtime/rpc/server/websocket-listener.ts # moved from runtime-rpc-lifecycle.ts and runtime-rpc-network-exposure.ts
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts

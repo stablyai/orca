@@ -7,12 +7,12 @@ import {
   type BotToolSecretInput,
   type BotToolServer
 } from '../../shared/bot-tools'
-import { readBotToolsSnapshot } from './bot-tools-file'
+import { readBotToolsSnapshot } from './tools/bot-tools-file'
 import {
   botToolCredentialHeaderNames,
   readBotToolCredential,
   readBotToolOAuth
-} from './bot-tool-credentials'
+} from './tools/bot-tool-credentials'
 
 export async function readBotToolDetails(folder: string, name: string): Promise<BotToolDetails> {
   const { servers, version } = await readBotToolsSnapshot(folder)
