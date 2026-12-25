@@ -49,7 +49,7 @@ export function shouldConfirmPinnedTabClose(state: AppState): boolean {
   return state.settings?.confirmClosePinnedTab ?? true
 }
 
-/** Centralize close confirmation across keyboard/native/menu/CLI paths: unsent browser notes always ask; pins ask unless turned off. */
+/** Centralize close confirmation across keyboard/native/menu/CLI paths: unsent browser notes and mandatory worktree chat pins always ask; other pins ask unless turned off. */
 export function guardPinnedTabClose(params: {
   isPinned: boolean
   tabLabel: string
@@ -57,10 +57,12 @@ export function guardPinnedTabClose(params: {
   onCancel?: () => void
   /** The tab holds browser notes the user has not sent; closing discards them. */
   unsentNotes?: boolean
+  /** Always require confirmation regardless of `confirmClosePinnedTab` and hide "Don't ask again". */
+  requireConfirm?: boolean
 }): (() => void) | undefined {
-  const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
+  const { isPinned, tabLabel, onClose, onCancel, unsentNotes, requireConfirm } = params
   const state = useAppStore.getState()
-  if (!unsentNotes && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
+  if (!unsentNotes && !requireConfirm && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
     onClose()
     return undefined
   }
@@ -69,7 +71,8 @@ export function guardPinnedTabClose(params: {
     tabLabel,
     onConfirm: onClose,
     ...(onCancel ? { onCancel } : {}),
-    ...(unsentNotes ? { unsentNotes: true as const } : {})
+    ...(unsentNotes ? { unsentNotes: true as const } : {}),
+    ...(requireConfirm ? { hideDontAskAgain: true as const } : {})
   }
   state.requestPinnedTabCloseConfirm(request)
   return () => state.cancelPinnedTabCloseRequest(request)

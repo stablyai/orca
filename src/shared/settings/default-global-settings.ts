@@ -269,6 +269,7 @@ export function buildDefaultSettings(args: {
     codexSharedServerWarning: true,
     tabAutoGenerateTitle: false,
     confirmClosePinnedTab: true,
+    autoPinWorktreeChatTabs: false,
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
     keepScreenOn: false,

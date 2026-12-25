@@ -8,6 +8,7 @@ import {
   guardPinnedTabClose,
   resolvePinnedTabLabel
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
+import { isAutoPinnedWorktreeChatCloseProtected } from '@/store/slices/tabs/worktree-chat-auto-pin-policy'
 import { createWorkspaceTabCloseCommands } from '@/lib/workspace/tabs/close/workspace-tab-close-commands'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
@@ -241,11 +242,13 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {
+      const requireConfirm = isAutoPinnedWorktreeChatCloseProtected(state, tab)
       guardPinnedTabClose({
         isPinned: tab.isPinned === true,
         tabLabel: resolvePinnedTabLabel(state, target.worktreeId, tab.id),
         onClose: close,
-        unsentNotes
+        unsentNotes,
+        ...(requireConfirm ? { requireConfirm: true } : {})
       })
     }
     return true

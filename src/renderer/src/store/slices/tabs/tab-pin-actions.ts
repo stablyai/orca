@@ -8,6 +8,7 @@ import { mirrorTabPinnedToHost, patchTerminalTabRow } from './tabs-host-mirrorin
 import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
+import { nextAutoPinUnpinnedSessionIdsForManualPinChange } from './worktree-chat-auto-pin-policy'
 // oxfmt-ignore
 import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -87,9 +88,35 @@ export function createTabPinActions(
     )
   }
 
+  function recordManualPinOverrideIfNeeded(tabId: string, nextIsPinned: boolean): void {
+    const stateBefore = get()
+    const found = findTabAndWorktree(stateBefore.unifiedTabsByWorktree, tabId)
+    if (!found) {
+      return
+    }
+    const nextIds = nextAutoPinUnpinnedSessionIdsForManualPinChange(
+      stateBefore,
+      found.tab,
+      nextIsPinned
+    )
+    if (nextIds === null) {
+      return
+    }
+    // Update optimistically before unpinning so the auto-pin subscriber sees the opt-out synchronously.
+    set((state) =>
+      state.settings
+        ? { settings: { ...state.settings, autoPinWorktreeChatUnpinnedSessionIds: nextIds } }
+        : state
+    )
+    void get().updateSettings?.({ autoPinWorktreeChatUnpinnedSessionIds: nextIds })
+  }
+
   return {
     pinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
+      if (opts?.recordInteraction !== false) {
+        recordManualPinOverrideIfNeeded(tabId, true)
+      }
       // Main pins its copy and its frame draws it, else this window's copy is all there is.
       if (opts?.layoutOwnerHandled || !sendPinned(tabId, true)) {
         pinTabHere(tabId)
@@ -101,6 +128,9 @@ export function createTabPinActions(
 
     unpinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
+      if (opts?.recordInteraction !== false) {
+        recordManualPinOverrideIfNeeded(tabId, false)
+      }
       if (opts?.layoutOwnerHandled || !sendPinned(tabId, false)) {
         unpinTabHere(tabId)
       }

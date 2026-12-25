@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+import { findTabAndWorktree } from '@/store/slices/tabs/tab-group-state'
+import { nextAutoPinUnpinnedSessionIdsForManualPinChange } from '@/store/slices/tabs/worktree-chat-auto-pin-policy'
 
 type PinnableItem = {
   unifiedTabId: string
@@ -20,6 +22,27 @@ export function withLayoutOwnerTabProps<Item extends PinnableItem>(
 ): Pick<TabPinActions<Item>, 'togglePinned'> {
   return {
     togglePinned: (item) => {
+      const nextIsPinned = !item.isPinned
+      // Record manual unpin/re-pin before main's frame arrives so worktree chat auto-pin respects it.
+      const stateBefore = useAppStore.getState()
+      const found = findTabAndWorktree(stateBefore.unifiedTabsByWorktree, item.unifiedTabId)
+      if (found) {
+        const nextIds = nextAutoPinUnpinnedSessionIdsForManualPinChange(
+          stateBefore,
+          found.tab,
+          nextIsPinned
+        )
+        if (nextIds !== null) {
+          useAppStore.setState((state) =>
+            state.settings
+              ? { settings: { ...state.settings, autoPinWorktreeChatUnpinnedSessionIds: nextIds } }
+              : state
+          )
+          void useAppStore.getState().updateSettings?.({
+            autoPinWorktreeChatUnpinnedSessionIds: nextIds
+          })
+        }
+      }
       // Main answered as today: this window pins its own copy, without asking main again.
       const today = (): void => {
         if (!item.isPinned && item.type === 'editor' && item.data) {
@@ -30,7 +53,7 @@ export function withLayoutOwnerTabProps<Item extends PinnableItem>(
       const command = {
         type: 'setTabProps' as const,
         tabId: item.unifiedTabId,
-        isPinned: !item.isPinned
+        isPinned: nextIsPinned
       }
       const shown = (): void => {
         // Pinning must make preview files permanent while file-open ownership remains in the window.

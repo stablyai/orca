@@ -17,6 +17,7 @@ import { useWorkspaceDirSetting } from './RemoteWorkspaceDirectorySetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
+  getGeneralAutoPinWorktreeChatsSearchEntry,
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
@@ -307,6 +308,31 @@ function GeneralRootSettings({
               onChange={() =>
                 updateSettings({
                   editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
+                })
+              }
+            />
+          </SearchableSetting>
+          <SearchableSetting
+            title={t('settings.general.autoPinWorktreeChats.title', 'Auto-pin chats in worktrees')}
+            description={t(
+              'settings.general.autoPinWorktreeChats.description',
+              'Pin chat tabs in Orca worktrees and always ask before closing them.'
+            )}
+            keywords={getGeneralAutoPinWorktreeChatsSearchEntry().keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.autoPinWorktreeChats.title',
+                'Auto-pin chats in worktrees'
+              )}
+              description={t(
+                'settings.general.autoPinWorktreeChats.description',
+                'Pin chat tabs in Orca worktrees and always ask before closing them.'
+              )}
+              checked={settings.autoPinWorktreeChatTabs === true}
+              onChange={() =>
+                updateSettings({
+                  autoPinWorktreeChatTabs: !(settings.autoPinWorktreeChatTabs === true)
                 })
               }
             />

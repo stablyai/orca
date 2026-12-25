@@ -2064,6 +2064,10 @@
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
       },
+      "autoPinWorktreeChats": {
+        "title": "Auto-pin chats in worktrees",
+        "description": "Pin chat tabs in Orca worktrees and always ask before closing them."
+      },
       "autoSave": {
         "title": "Auto save",
         "description": "Save edits after a short pause."

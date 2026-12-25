@@ -26,6 +26,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
 
   const tabLabel = request?.tabLabel.trim()
   const unsentNotes = request?.unsentNotes === true
+  const hideDontAskAgain = unsentNotes || request?.hideDontAskAgain === true
 
   // Reset new requests before paint without reviving a cancelled request’s checkbox state.
   if (request !== previousRequest) {
@@ -36,7 +37,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   }
 
   const handleConfirm = (): void => {
-    if (dontAskAgain) {
+    if (dontAskAgain && !hideDontAskAgain) {
       void updateSettings({ confirmClosePinnedTab: false })
     }
     confirmPinnedTabClose()
@@ -81,7 +82,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
             {tabLabel}
           </p>
         ) : null}
-        {unsentNotes ? null : (
+        {hideDontAskAgain ? null : (
           <div className="flex items-center gap-2">
             <Checkbox
               id={checkboxId}

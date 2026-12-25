@@ -122,9 +122,12 @@ export async function runKnownSshWorktreeFetch(
     admitted = true
     const setup = getProjectHostSetupForRepoHost(state, repoId, executionHostId)
     const matchOptions = worktreeHostMatchOptions(state, repoId, executionHostId)
-    const incomingDetected = known.worktrees.map((worktree) =>
-      withRepoHostOwnership(worktree, executionHostId, setup)
-    )
+    const incomingDetected = known.worktrees.map((worktree) => {
+      const owned = withRepoHostOwnership(worktree, executionHostId, setup)
+      return owned.listingSource === known.source
+        ? owned
+        : { ...owned, listingSource: known.source }
+    })
     const priorDetected = state.detectedWorktreesByRepo[repoId]
     // Merge only fallback rows; repo-wide authority/source may belong to a sibling host and must not be demoted.
     const detected = {

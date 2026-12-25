@@ -275,6 +275,8 @@ export type DetectedWorktree = Worktree & {
   ownership: WorktreeOwnership
   selectedCheckout: boolean
   visible: boolean
+  /** Listing source that produced this row, preserved across multi-host merges. */
+  listingSource?: DetectedWorktreeListSource
   /** Optional additive source identity; older hosts omit it. */
   visibilitySource?:
     | { kind: 'built-in'; id: BuiltInWorktreeVisibilitySourceId }
