@@ -145,6 +145,13 @@ export function NativeChatQueuedMessageList({
   // Refocus only if focus stayed on the queue; an active prompt card takes priority over the composer.
   const refocusAfter = (action: Promise<unknown>): void =>
     refocusAfterQueueAction(action, queueRef.current ?? regionRef.current, focusComposer)
+  const restoreQueueFocus = (): void => {
+    if (foldRef.current) {
+      foldRef.current.focus({ preventScroll: true })
+    } else {
+      refocusAfter(Promise.resolve())
+    }
+  }
   const editingId = controller.editor?.messageId
   const wasEditing = useRef(editingId)
   useEffect(() => {
@@ -276,7 +283,7 @@ export function NativeChatQueuedMessageList({
                         controller.queueCapable &&
                         !pause &&
                         switchRecovery
-                          ? { ...switchRecovery, fallbackFocus: foldRef }
+                          ? { ...switchRecovery, fallbackFocus: restoreQueueFocus }
                           : undefined
                       }
                       drag={drag}

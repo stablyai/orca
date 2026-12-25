@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,7 +21,7 @@ export type QueuedSwitchRecovery = {
   fence: number
   tasks: StructuredSessionBackgroundTasksView
   stop: StructuredSessionTaskStop
-  fallbackFocus?: RefObject<HTMLButtonElement | null>
+  fallbackFocus?: () => void
 }
 
 export function NativeChatQueuedSwitchCommands({
@@ -57,7 +57,7 @@ export function NativeChatQueuedSwitchCommands({
         onCloseAutoFocus={() => {
           queueMicrotask(() => {
             if (document.activeElement === document.body) {
-              fallbackFocus?.current?.focus({ preventScroll: true })
+              fallbackFocus?.()
             }
           })
         }}
