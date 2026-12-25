@@ -42,6 +42,13 @@ async function write(path: string, content: unknown[] | Record<string, unknown>)
   await writeFile(path, /\.zstd?$/.test(path) ? zstdCompressSync(text) : text)
 }
 
+/** DeepSeek Harness appends one frame per record; a crash leaves the last one unfinished. */
+async function writeTornFrames(path: string, records: unknown[]): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  const frames = records.map((record) => zstdCompressSync(`${JSON.stringify(record)}\n`))
+  await writeFile(path, Buffer.concat([...frames, frames[0].subarray(0, -6)]))
+}
+
 it('names a file holding the conversation when a row names metadata or a compressed log', async () => {
   const roots = hostScanRoots()
   const text = (value: string) => [{ type: 'text', text: value }]
@@ -96,7 +103,7 @@ it('names a file holding the conversation when a row names metadata or a compres
         }
       }
     ]),
-    write(join(roots.dshSessionsDir, '--work--', 'd', 'session.v4.jsonl.zstd'), [
+    writeTornFrames(join(roots.dshSessionsDir, '--work--', 'd', 'session.v4.jsonl.zstd'), [
       { type: 'session', version: 4, id: 'd', createdAt: 1780000000000, cwd: '/work' },
       {
         type: 'user/message',

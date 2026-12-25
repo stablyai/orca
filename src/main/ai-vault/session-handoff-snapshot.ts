@@ -113,7 +113,16 @@ async function findKimiTranscript(statePath: string, signal: AbortSignal): Promi
 /** Streamed, so a huge log keeps memory flat; capped, so a tiny archive cannot fill the disk. */
 async function* unpackTranscript(path: string, signal: AbortSignal): AsyncGenerator<string> {
   const archive = openTranscriptReadStream(path, {}, 'exact', signal)
-  yield* zstdTranscriptStream(archive, SNAPSHOT_FOLDER_MAX_BYTES).setEncoding('utf-8')
+  // A session still being written, or cut off by a crash, ends in an unfinished frame.
+  const log = zstdTranscriptStream(archive, SNAPSHOT_FOLDER_MAX_BYTES, { allowTornEnd: true })
+  let empty = true
+  for await (const text of log.setEncoding('utf-8')) {
+    empty &&= !text.trim()
+    yield text
+  }
+  if (empty) {
+    throw new Error('Session log holds no text')
+  }
 }
 
 async function prepareTranscriptFile(
