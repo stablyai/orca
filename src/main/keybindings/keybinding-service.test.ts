@@ -143,3 +143,37 @@ describe('KeybindingService with hidden Settings rows', () => {
     expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
   })
 })
+
+it('keeps a saved chord that a built-in default claims later, and the default loses only that chord', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  homes.push(homePath)
+  const service = new KeybindingService({
+    homePath,
+    platform: 'linux',
+    getLegacyOverrides: () => ({
+      'worktree.navigateDown': ['Mod+Shift+ArrowDown', 'Mod+Alt+ArrowDown'],
+      'view.tasks': ['Mod+Alt+Minus'],
+      'sidebar.checks.toggle': ['Mod+Alt+Shift+Y'],
+      'dashboard.toggle': ['Mod+Alt+Shift+Y']
+    })
+  })
+  const written = readFileSync(service.getPath(), 'utf8')
+
+  const { overrides, diagnostics } = service.getSnapshot()
+
+  expect(overrides).toEqual({
+    'worktree.navigateDown': ['Mod+Shift+ArrowDown', 'Mod+Alt+ArrowDown'],
+    'botItem.next': [],
+    'view.tasks': ['Mod+Alt+Minus'],
+    'worktree.history.back': ['Mod+Alt+ArrowLeft']
+  })
+  expect(diagnostics.map(({ actionIds }) => actionIds?.toSorted())).toEqual([
+    ['dashboard.toggle', 'sidebar.checks.toggle']
+  ])
+  expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
+
+  service.setActionBindings('worktree.navigateDown', ['Mod+Alt+ArrowDown'])
+  expect(() => service.setActionBindings('worktree.navigateUp', ['Mod+Alt+ArrowUp'])).toThrow(
+    'Ctrl+Alt+↑ conflicts with another shortcut (Previous item).'
+  )
+})

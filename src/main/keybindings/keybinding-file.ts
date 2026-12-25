@@ -7,6 +7,7 @@ import {
 import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
@@ -247,7 +248,9 @@ export function writeKeybindingOverride(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
     { includeMainProcessInterception: true, ignoredActionIds }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+  )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))
   }

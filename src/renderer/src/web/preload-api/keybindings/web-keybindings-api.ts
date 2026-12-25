@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
@@ -184,7 +185,9 @@ export function writeWebKeybindingAction(
       WEB_INACTIVE_ACTION_IDS
     ),
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+  )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
