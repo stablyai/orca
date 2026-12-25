@@ -603,9 +603,11 @@ async function performLocalWorktreeCreate(
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
       : undefined
-  const create = openLocalWorktreeCreate(request)
+  const opened = openLocalWorktreeCreate(request)
 
-  const { username, chosenBase, taskFolderWorkspaceRoot } = await chooseLocalCreateBase(create)
+  const { username, settings, chosenBase, taskFolderWorkspaceRoot } =
+    await chooseLocalCreateBase(opened)
+  const create = { ...opened, settings }
   const startedBase = await startLocalCreateBase(create, chosenBase)
   const workspaceRoot =
     taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, create.pathSettings))

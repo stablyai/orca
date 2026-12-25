@@ -285,4 +285,18 @@ describe('derived branch namespace conflicts with real Git', () => {
       'refs/heads/nwparker/adhoc-hourly-build-linux-2'
     )
   })
+
+  it('spells the prefix like the stored ref folder only on case-insensitive repos', async () => {
+    const f = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'Team/Foo' })
+    await git(f.repoPath, 'branch', 'team/foo/old')
+    const request = { branchNameOverride: undefined, branchIntent: 'create-new' as const }
+    await git(f.repoPath, 'config', 'core.ignorecase', 'false')
+    expect((await f.candidate({ ...request, name: 'one' })).branchName).toBe('Team/Foo/one')
+    await git(f.repoPath, 'config', 'core.ignorecase', 'true')
+    const created = await f.create({ ...request, name: 'two' })
+    expect(await git(created.worktreePath, 'symbolic-ref', 'HEAD')).toBe('refs/heads/team/foo/two')
+    expect(await git(f.repoPath, 'for-each-ref', '--format=%(refname)', 'refs/heads/team')).toBe(
+      'refs/heads/team/foo/old\nrefs/heads/team/foo/two'
+    )
+  })
 })

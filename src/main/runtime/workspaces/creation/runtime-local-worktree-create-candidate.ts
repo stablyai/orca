@@ -1,4 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
@@ -65,6 +67,13 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const gitPlatform = getWorktreeNameGitPlatform(args.repo.path, args.localWorktreeGitOptions)
   const sanitizedName = sanitizeWorktreeName(args.request.name, gitPlatform)
   const branchSafeName = sanitizeWorktreeBranchName(args.request.name, gitPlatform)
+  const branchSettings = args.request.branchNameOverride
+    ? args.settings
+    : await withStoredBranchPrefixCase(
+        (argv) => gitExecFileAsync(argv, { cwd: args.repo.path, ...args.localWorktreeGitOptions }),
+        args.settings,
+        args.username
+      )
   let effectiveRequestedName = args.request.name
   let effectiveSanitizedName = sanitizedName
   let branchName = ''
@@ -103,7 +112,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
           args.repo.path,
           undefined,
           branchSafeName,
-          args.settings,
+          branchSettings,
           args.username,
           args.localWorktreeGitOptions
         ))
@@ -177,7 +186,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       shouldRetireGeneratedName
         ? effectiveSanitizedName
         : getWorktreeCreateCandidate(branchSafeName, suffix),
-      args.settings,
+      branchSettings,
       args.username,
       args.localWorktreeGitOptions
     )
