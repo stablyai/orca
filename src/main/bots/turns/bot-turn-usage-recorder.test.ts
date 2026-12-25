@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotTurnPromptCache } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
-import { recordChatResponseUsage } from '../usage/agent-window/chat-response-usage-ledger'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readBotTurnPromptCache } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
+import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 import { recordBotTurnUsage } from './bot-turn-usage-recorder'
 
-vi.mock('../runtime/orchestration/addressing/session-lineage/structured-session-lineage', () => ({
-  readAgentSessionRecordStore: vi.fn()
-}))
-vi.mock('./chats/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  () => ({
+    readAgentSessionRecordStore: vi.fn()
+  })
+)
+vi.mock('../chats/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
 
 const dbs: OrchestrationDb[] = []
 afterEach(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
 
 // The bot's standing block goes to each agent's system-prompt slot (Claude's append, Codex's
