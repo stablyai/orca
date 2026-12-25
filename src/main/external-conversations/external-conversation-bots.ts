@@ -65,17 +65,19 @@ export async function botChatFor(
   key: ConversationKey,
   bot: ExternalConversationBot,
   message: Pick<ConversationOpener, 'asker' | 'memorySource'> &
-    Pick<ConnectorMessage, 'choice'> & { deliveryId?: string },
+    Pick<ConnectorMessage, 'choice' | 'answerAsyncQuestionId'> & { deliveryId?: string },
   signal?: AbortSignal
 ): Promise<LinkableChat | Delivery> {
   if (!bots) {
     return refused('bot_not_found')
   }
   // Every start and send asks with where it is, so a repository taken off the bot ends its threads there
-  // too. Built field by field: a delivery never brings `admitted`, which only an answer's check sets.
+  // too. Built field by field: a delivery never brings `admitted`; only this host marks a send as the
+  // answer to a question the bot asked there.
   const refusal = bots.refusal(bot.botId, {
     key,
-    ...(message.asker ? { asker: message.asker } : {})
+    ...(message.asker ? { asker: message.asker } : {}),
+    ...(message.answerAsyncQuestionId ? { admitted: true as const } : {})
   })
   if (refusal) {
     return refused(refusal)

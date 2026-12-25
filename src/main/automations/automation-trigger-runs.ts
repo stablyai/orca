@@ -285,10 +285,11 @@ async function recordRunInTurn(
   })
 }
 
-/** Run now on an event automation replays its latest event, so it does what the next event would. */
+/** Run now on an event automation replays the latest event it still `takes`, so it does what the next event would. */
 export function latestAutomationEvent(
   store: Pick<Store, 'listAutomationRuns'>,
-  automation: Automation
+  automation: Automation,
+  takes: (event: AutomationRunEvent) => boolean
 ): AutomationRunEvent | undefined {
   if (!automation.on) {
     return undefined
@@ -299,7 +300,7 @@ export function latestAutomationEvent(
     .map((run) => run.event)
     .reduce<AutomationRunEvent | undefined>(
       (latest, event) =>
-        event && (!latest || event.occurredAt > latest.occurredAt) ? event : latest,
+        event && (!latest || event.occurredAt > latest.occurredAt) && takes(event) ? event : latest,
       undefined
     )
 }

@@ -11,6 +11,8 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+import { makeTestBot } from '../bots/bot.test-fixture'
+import { botConversations } from '../bots/bot-conversations'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'
@@ -447,6 +449,37 @@ afterEach(() => {
 })
 
 describe('non-blocking async question state rule', () => {
+  it('takes a GitHub answer it cannot place, but never one from a repository the bot does not listen to', async () => {
+    const conversation = { source: 'github' as const, externalId: 'github:1:777:5' }
+    const r = (active = createRig({ conversation }))
+    await r.startTurn()
+    r.ask('ask-repo-1', [{ title: 'Merge it?', options: ['Yes', 'No'] }])
+    await r.flush()
+    const limited = makeTestBot({ id: 'bot-demo-1', github: { repos: [{ fullName: 'acme/web' }] } })
+    r.host.bots!.refusal = botConversations({
+      bots: { enabled: () => true, list: () => [limited] },
+      ensureChat: async () => 'chat',
+      startSession: async () => 'chat',
+      botWork: { pullRequests: async () => [] },
+      launchOptions: () => ({})
+    }).refusal
+    const asker = {
+      userId: '100',
+      name: 'Alex',
+      role: 'owner' as const,
+      place: { kind: 'issue' as const, id: 'acme/api#5' },
+      text: 'Yes',
+      context: []
+    }
+    expect(await r.seam.answer(r.host, conversation, 'ask-repo-1', '1', { asker })).toEqual({
+      outcome: 'refused',
+      reason: 'github_repo_not_chosen'
+    })
+    expect(await r.seam.answer(r.host, conversation, 'ask-repo-1', '1')).toEqual({
+      outcome: 'accepted'
+    })
+  })
+
   it('survives turn end, omits duplicate turn-end text, answers via button and refuses second press', async () => {
     const r = (active = createRig())
     await r.startTurn()

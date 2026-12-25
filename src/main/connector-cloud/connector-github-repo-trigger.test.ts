@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { triggerRunEvent } from './connector-triggers'
+import { manualRunOccurrence } from '../automations/automation-rerun'
 import { botConversations } from '../bots/bot-conversations'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { botChatFor } from '../external-conversations/external-conversation-bots'
@@ -37,6 +39,39 @@ describe('GitHub work for a bot limited to some repositories', () => {
   it("never starts its automation on another repository's event", () => {
     expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/web'))).not.toBeNull()
     expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/api'))).toBeNull()
+  })
+
+  it("never starts it again on a saved event from a repository it doesn't listen to", () => {
+    const ranOn = (repo: string, occurredAt: number) => ({
+      id: repo,
+      status: 'completed',
+      trigger: 'event',
+      scheduledFor: occurredAt,
+      event: {
+        triggerId: 'rule-1',
+        source: 'github',
+        event: 'comment',
+        key: repo,
+        subject: `${repo}#5`,
+        occurredAt
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these run fields are read.
+    const runs = [ranOn('acme/web', 1), ranOn('acme/api', 2)] as unknown as AutomationRun[]
+    const start = (bot: typeof limited, rerunRunId?: string) =>
+      manualRunOccurrence(
+        { listAutomationRuns: () => runs, getBots: () => [bot] },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `id`, `bot` and `on` are read.
+        AUTOMATION as Automation,
+        undefined,
+        rerunRunId
+      )[2]?.subject
+
+    expect(start(makeTestBot({ github: {} }), 'acme/api')).toBe('acme/api#5')
+    expect(() => start(limited, 'acme/api')).toThrow('acme/api')
+    expect(start(limited, 'acme/web')).toBe('acme/web#5')
+    // Run now replays the latest event the bot still takes.
+    expect(start(limited)).toBe('acme/web#5')
   })
 
   it("refuses a mention or reply in another repository's thread", () => {
