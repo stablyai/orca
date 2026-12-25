@@ -350,6 +350,11 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n',
     '/repo/z.ts': 'export const isDisposed = false\n'
   }
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
+  }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
       const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
@@ -407,4 +412,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     )
     expect(definitions).toMatchObject([{ relativePath, line }])
   }
+
+  // Below the cap, more files declare a longer name than are parsed.
+  const [nested] = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'indexFor' }, host)
+  expect(nested).toMatchObject({ name: 'indexFor', relativePath: 'nested.ts', line: 2 })
 })

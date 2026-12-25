@@ -163,8 +163,11 @@ async function findSymbolsInFiles(
   request: SearchWorkspaceSymbolsRequest,
   host: WorkspaceSymbolSearchHost
 ): Promise<ScoredSymbolHit[]> {
+  const name = `[\\w$]*${escapeRegex(query)}[\\w$]*`
+  // Parsing keeps an indented variable only when its value is a function or class.
+  const nestedFunctionVariable = `^\\s*(?:const|let|var)\\s+(${name})\\s*(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)`
   const declarationPattern = new RegExp(
-    buildDeclarationPattern(`[\\w$]*${escapeRegex(query)}[\\w$]*`),
+    `${nestedFunctionVariable}|${buildDeclarationPattern(name)}`,
     'i'
   )
 
