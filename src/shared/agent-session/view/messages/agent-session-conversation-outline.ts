@@ -107,7 +107,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the cap: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
-    const line = raw.trim().slice(0, REPLY_LINE_SCAN_MAX_CHARS)
+    const line = raw.trim()
     const continues = inParagraph
     inParagraph = false
     if (fences.consume(line) || fences.insideFence) {
@@ -116,13 +116,14 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
     if (isNativeChatDirectiveLine(raw)) {
       continue
     }
-    const text = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    const unmarked = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    const text = unmarked.slice(0, REPLY_LINE_SCAN_MAX_CHARS)
     const plain = plainLine(text)
     if (!/[\p{L}\p{N}]/u.test(plain)) {
       continue
     }
     // Bold can wrap onto the next line, so a paragraph's marks are paired over all its lines.
-    paragraphs.push(continues && text === line ? `${paragraphs.pop()}\n${text}` : text)
+    paragraphs.push(continues && unmarked === line ? `${paragraphs.pop()}\n${text}` : text)
     inParagraph = true
     length += plain.length + 1
     if (length > AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS) {
