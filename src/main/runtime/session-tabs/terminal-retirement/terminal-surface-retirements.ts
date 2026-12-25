@@ -1,11 +1,13 @@
-import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../../terminal/identity/terminal-handle-bindings'
-import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../restoration/mobile-session-membership'
 import type { RetiredTerminalSurface } from '../../terminal/surface/mobile-session-terminal-retirement'
-import type { RuntimeMobileSessionRetiredTerminalSurface } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionRetiredTerminalSurface,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { keepsExitedPane } from '../../terminal/lifecycle/exited-split-pane-layout-close'
 import type { ExitedSplitPaneFacts } from '../../terminal/lifecycle/exited-split-pane-rule'
 import {
@@ -18,15 +20,27 @@ import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
-export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
-  protected abstract findHandleForPtyRecord(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
+export type TerminalSurfaceRetirementsHost = {
+  getStore(): RuntimeStore | null
+  getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
+  getTerminalHandle(ptyId: string): string | undefined
+  getSnapshots(): Map<string, RuntimeMobileSessionTabsSnapshot>
+  getTopologyRevisions(): Map<string, number>
+  storeSnapshot(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  notifyTabsChanged(worktreeId: string): void
+  notePaneExited(paneKey: string, exitCode: number, ptyId: string): void
+}
+
+/** Takes an exited terminal's panes out of saved layouts and session tab lists. */
+export class TerminalSurfaceRetirements {
+  constructor(private readonly host: TerminalSurfaceRetirementsHost) {}
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
-  protected stageTerminalSurfaceRetirements(
+  private stage(
     retiredSurfaces: readonly RetiredTerminalSurface[],
     exit?: ExitedSplitPaneFacts,
     closedPane?: ClosedPaneOfExit
@@ -39,9 +53,8 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     const unpersisted: RetiredTerminalSurface[] = []
     const kept: RetiredTerminalSurface[] = []
     for (const surface of retiredSurfaces) {
-      const hostId =
-        this.tryGetWorkspaceSessionHostIdForWorktree(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
-      const current = this.store?.getWorkspaceSession?.(hostId)
+      const hostId = this.host.getSessionHostId(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
+      const current = this.host.getStore()?.getWorkspaceSession?.(hostId)
       if (!current) {
         unpersisted.push(surface)
         continue
@@ -53,6 +66,13 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         keepsExitedPane(current, surface, exit)
       ) {
         kept.push(surface)
+        if (isProvenProcessExit(exit.exitCode)) {
+          this.host.notePaneExited(
+            `${surface.parentTabId}:${surface.leafId}`,
+            exit.exitCode,
+            surface.ptyId
+          )
+        }
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
@@ -69,7 +89,13 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       }
       try {
         // The existing catch handles a missing store setter.
-        if (!this.store!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+        if (
+          !this.host.getStore()!.parts!.sessionSnapshots!.retireTerminalSurfaceRows!(
+            retire,
+            written,
+            hostId
+          )
+        ) {
           continue
         }
         accepted.push(surface)
@@ -86,14 +112,15 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
   }
 
   // No rollback: failed writes retry retirement later, but the process is already gone.
-  protected async persistStagedTerminalSurfaceRetirements(): Promise<void> {
-    if (!this.store?.runDurableMutation) {
+  private async persistStaged(): Promise<void> {
+    const store = this.host.getStore()
+    if (!store?.runDurableMutation) {
       return
     }
     try {
       // Write only if dirty; earlier/concurrent exits may already have persisted retirement.
       // The staged writes published their own workspaces; this only makes them durable.
-      await this.store.runDurableMutation(() => ({
+      await store.runDurableMutation(() => ({
         value: undefined,
         persist: 'if-dirty',
         writtenHostIds: []
@@ -104,15 +131,14 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
   }
 
   // Retire synchronously before stream end prompts client reactivation.
-  protected retireMobileSessionSurfacesForPty(
+  retireForPty(
     ptyId: string,
     incarnationId: string,
     exactSurfaces: readonly Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>[],
     exit?: ExitedSplitPaneFacts,
     closedPane?: ClosedPaneOfExit
   ): Promise<void> | undefined {
-    const terminalHandle =
-      this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId) ?? undefined
+    const terminalHandle = this.host.getTerminalHandle(ptyId)
     const retiredSurfaceByKey = new Map<string, RetiredTerminalSurface>()
     for (const surface of exactSurfaces) {
       retiredSurfaceByKey.set(`${surface.worktreeId}\0${surface.parentTabId}\0${surface.leafId}`, {
@@ -121,7 +147,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         incarnationId
       })
     }
-    for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
+    for (const [worktreeId, snapshot] of this.host.getSnapshots()) {
       const retired = retireTerminalSurfacesFromSnapshot({
         snapshot,
         ptyId,
@@ -142,13 +168,12 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     if (retiredSurfaces.length === 0) {
       return undefined
     }
-    const staged = this.stageTerminalSurfaceRetirements(retiredSurfaces, exit, closedPane)
+    const staged = this.stage(retiredSurfaces, exit, closedPane)
     for (const surface of staged.unpersisted) {
       const repoId = getRepoIdFromWorktreeId(surface.worktreeId)
-      this.terminalTopologyRevisionByRepoId.set(
-        repoId,
-        (this.terminalTopologyRevisionByRepoId.get(repoId) ?? 0) + 1
-      )
+      this.host
+        .getTopologyRevisions()
+        .set(repoId, (this.host.getTopologyRevisions().get(repoId) ?? 0) + 1)
     }
     // One repo epoch may cover many exits; preserve surfaces rebound to other PTYs/incarnations.
     const removableRetiredSurfaces = [...staged.accepted, ...staged.unpersisted]
@@ -160,7 +185,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         )
       )
     }
-    for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
+    for (const [worktreeId, snapshot] of this.host.getSnapshots()) {
       // Exit itself attests retirement even if the renderer already removed persistence; withholding proof strands mirrors on quiet workspaces.
       const retirementProofs = terminalHandle
         ? retiredSurfaces
@@ -190,21 +215,21 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
             })
           : null
       if (retired) {
-        this.storeMobileSessionSnapshot(worktreeId, retired.snapshot)
-        this.notifyMobileSessionTabsChanged(worktreeId)
+        this.host.storeSnapshot(worktreeId, retired.snapshot)
+        this.host.notifyTabsChanged(worktreeId)
         continue
       }
-      this.publishRetiredTerminalSurfaceProofs(worktreeId, retirementProofs)
+      this.publishProofs(worktreeId, retirementProofs)
     }
-    return staged.accepted.length > 0 ? this.persistStagedTerminalSurfaceRetirements() : undefined
+    return staged.accepted.length > 0 ? this.persistStaged() : undefined
   }
 
   /** Ships durable retirement proofs on their own frame when no surface removal carries them. */
-  protected publishRetiredTerminalSurfaceProofs(
+  private publishProofs(
     worktreeId: string,
     proofs: readonly RuntimeMobileSessionRetiredTerminalSurface[]
   ): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const snapshot = this.host.getSnapshots().get(worktreeId)
     if (!snapshot) {
       return
     }
@@ -212,7 +237,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     if (!next) {
       return
     }
-    this.storeMobileSessionSnapshot(worktreeId, next)
-    this.notifyMobileSessionTabsChanged(worktreeId)
+    this.host.storeSnapshot(worktreeId, next)
+    this.host.notifyTabsChanged(worktreeId)
   }
 }

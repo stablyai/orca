@@ -7,7 +7,6 @@ import React, {
   useSyncExternalStore
 } from 'react'
 import { flushSync } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
@@ -85,7 +84,6 @@ export function RichMarkdownCodeBlock({
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const language = (node.attrs.language as string) || ''
   const [copied, setCopied] = useState(false)
   // ProseMirror mounts every node view; defer full language options so large documents avoid per-block DOM cost on each keystroke.

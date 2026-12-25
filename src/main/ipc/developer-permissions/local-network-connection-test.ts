@@ -81,8 +81,7 @@ function normalizeTargetHost(rawHost: unknown): string | null {
   if (isIP(addressWithoutZone) === 0) {
     return kind === 'loopback' ? null : host
   }
-  const isLinkLocalIpv4 = addressWithoutZone.startsWith('169.254.')
-  return kind === 'lan' || isLinkLocalIpv4 ? host : null
+  return kind === 'lan' ? host : null
 }
 
 function normalizeTargetPort(rawPort: unknown): number | null {

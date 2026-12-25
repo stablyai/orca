@@ -3,11 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  getProviderAccountScope,
-  getProviderRateLimitScope,
-  type ProviderHostScope
-} from './provider-account-scope'
+import { getProviderAccountScope, type ProviderHostScope } from './provider-account-scope'
 
 function createEnvironmentNameSelector(environmentId: string | null) {
   let source: AppState['runtimeEnvironments'] | undefined
@@ -37,12 +33,4 @@ export function useScopeServerName(target: RuntimeClientTarget): string | null {
 export function useProviderAccountScope(target: RuntimeClientTarget): ProviderHostScope {
   const t = useTranslate()
   return getProviderAccountScope(target, useScopeServerName(target), t)
-}
-
-export function useProviderRateLimitScope(
-  target: RuntimeClientTarget,
-  providerLabel: string
-): ProviderHostScope {
-  const t = useTranslate()
-  return getProviderRateLimitScope(target, useScopeServerName(target), providerLabel, t)
 }

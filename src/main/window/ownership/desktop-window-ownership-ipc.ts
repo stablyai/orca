@@ -1,10 +1,7 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type WindowWorkspaceRef,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
+import * as claims from '../../../shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -13,48 +10,48 @@ import {
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import {
-  settleHeldPtyInput,
-  type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
 import {
   parseOwnershipReleaseResponse,
   settleAllHeldInput
 } from './ownership-release-response-parser'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
-import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
+import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
-import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { safelyRevealWindow } from '../activation/focus-existing-window'
+import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
 type PendingRelease = {
   readonly webContentsId: number
-  readonly workspaces: ReadonlySet<WorkspaceIdentity>
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
   readonly cleanup: () => void
 }
 
 type FollowUpRelease = {
   readonly webContentsId: number
-  readonly workspaces: ReadonlySet<WorkspaceIdentity>
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly timer: ReturnType<typeof setTimeout>
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+export type DesktopWindowOwnershipIpcCore = Pick<
+  DesktopWindowOwnershipCore,
+  | 'ownerOf'
+  | 'isWindowClosing'
+  | 'waitForOwnershipSettled'
+  | 'waitUntilWindowReady'
+  | 'claimsSnapshot'
+  | 'listOtherWindowTabs'
+  | 'deliverLateHeldInput'
+>
 
 export function installDesktopWindowOwnershipIpc(deps: {
-  readonly runtime: OrcaRuntimeService
-  readonly onLateHeldInput?: (
-    ptyId: string,
-    segments: readonly MainHeldPtyInputSegment[],
-    allowedWorkspaces: ReadonlySet<WorkspaceIdentity>
-  ) => void
+  readonly core: DesktopWindowOwnershipIpcCore
 }): {
   readonly requestWindowRelease: (
     windowKey: string,
@@ -63,14 +60,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
   ) => Promise<MainOwnershipReleaseResponse | null>
   readonly dispose: () => void
 } {
-  const { runtime, onLateHeldInput } = deps
+  const { core } = deps
   const pendingReleases = new Map<string, PendingRelease>()
   const followUpReleases = new Map<string, FollowUpRelease>()
   const launchRouter = createWorkspaceAgentLaunchRouter({
-    ownerOf: (ws) => runtime.windowOwnership.ownerOf?.(ws) ?? MAIN_WINDOW_KEY,
-    isWindowClosing: (windowKey) => runtime.windowOwnership.isWindowClosing?.(windowKey) ?? false,
-    waitForOwnershipSettled: () =>
-      runtime.windowOwnership.waitForOwnershipSettled?.() ?? Promise.resolve(),
+    ownerOf: (ws) => core.ownerOf(ws),
+    isWindowClosing: (windowKey) => core.isWindowClosing(windowKey),
+    waitForOwnershipSettled: () => core.waitForOwnershipSettled(),
     resolveWindow: (windowKey) => {
       const entry = appWindowByKey(windowKey)
       if (!entry) {
@@ -81,7 +77,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
       return {
         webContentsId: entry.webContentsId,
         isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
-        send: (channel, payload) => contents.send(channel, payload),
+        send: (channel, request) => {
+          if (request.payload.kind === 'foreground') {
+            safelyRevealWindow(win)
+          }
+          contents.send(channel, request)
+        },
         onceGone: (listener) => {
           win.once('closed', listener)
           contents.once('destroyed', listener)
@@ -95,16 +96,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
     },
     openMainWindow: () => openMainWindowIfAvailable(),
-    waitUntilWindowReady: (windowKey, timeoutMs) =>
-      typeof runtime.hasLayoutSubscription === 'function'
-        ? waitUntilDesktopWindowReady(runtime, windowKey, timeoutMs)
-        : Promise.resolve(appWindowByKey(windowKey) !== null)
+    waitUntilWindowReady: (windowKey, timeoutMs) => core.waitUntilWindowReady(windowKey, timeoutMs)
   })
 
   const rememberFollowUpRelease = (
     transferId: string,
     webContentsId: number,
-    workspaces: ReadonlySet<WorkspaceIdentity>
+    workspaces: ReadonlySet<claims.WorkspaceIdentity>
   ): void => {
     const existing = followUpReleases.get(transferId)
     if (existing) {
@@ -126,7 +124,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     if (!entry) {
       return Promise.resolve(null)
     }
-    const allowedWorkspaces = new Set<WorkspaceIdentity>(request.workspaces)
+    const allowedWorkspaces = new Set<claims.WorkspaceIdentity>(request.workspaces)
     return new Promise<MainOwnershipReleaseResponse | null>((resolve) => {
       let settled = false
       const win = entry.window
@@ -148,7 +146,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
       const onGone = (): void => settle(null)
       const timer = setTimeout(() => {
-        // Keep transferId briefly so late replies still deliver held keys to current owners (F5).
+        // Keep transferId briefly so late replies still deliver held keys to current owners.
         rememberFollowUpRelease(request.transferId, entry.webContentsId, allowedWorkspaces)
         settle(null)
       }, timeoutMs)
@@ -185,42 +183,62 @@ export function installDesktopWindowOwnershipIpc(deps: {
     ipcMain.handle(channel, handler)
   }
 
-  bindHandler('ownership:get', async (event) => {
+  bindHandler('ownership:get', (event) => {
     assertFullTrust('ownership:get', event.sender)
-
-    await runtime.windowOwnership.claimsReady
-
-    return runtime.windowOwnership.claimsSnapshot()
+    return core.claimsSnapshot()
   })
 
+  bindHandler('ownership:dropTarget', (event, x: number, y: number) => {
+    assertFullTrust('ownership:dropTarget', event.sender)
+    return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
+  })
   bindHandler('ownership:listOtherWindowTabs', (event) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
-    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
-    return runtime.windowOwnership.groups.listOtherWindowTabs(askingWindowKey)
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
+    return core.listOtherWindowTabs(askingWindowKey)
   })
 
   bindHandler(
     'ownership:select',
     async (
       event,
-      workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string }
+      workspace: claims.WindowWorkspaceRef,
+      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
-        !isPlainObject(workspace) ||
+        !isPlainRecord(workspace) ||
         typeof workspace.hostId !== 'string' ||
         typeof workspace.workspaceKey !== 'string' ||
         workspace.workspaceKey.length === 0
       ) {
         return { ok: false }
       }
-      const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      const portUrl = options?.portUrl
+      if (portUrl !== undefined) {
+        const host = parseRoutableExecutionHostId(workspace.hostId)
+        if (
+          !host ||
+          host.id !== workspace.hostId ||
+          host.kind === 'ssh' ||
+          options?.tabId !== undefined ||
+          !parseBotOpenTarget({ kind: 'web', url: portUrl, background: false })
+        ) {
+          return { ok: false }
+        }
+      }
+      const path = options?.revealFolderPath
+      if (path !== undefined && !isFolderReveal(workspace.hostId, options)) {
+        return { ok: false }
+      }
+      const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
-      // Use the gated main-window opener registered by main-window-actions (N2).
+      // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
+        ...(portUrl ? { portUrl } : {}),
+        ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {})
       })
       return { ok }
@@ -256,7 +274,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const pending = pendingReleases.get(response.transferId)
     if (pending) {
       if (pending.webContentsId === event.sender.id) {
-        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
+        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver.
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
         pending.resolve(response)
       } else {
@@ -267,11 +285,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const followUp = followUpReleases.get(response.transferId)
     if (followUp && followUp.webContentsId === event.sender.id) {
       for (const [ptyId, segments] of Object.entries(response.heldInput)) {
-        if (!onLateHeldInput) {
-          settleHeldPtyInput(segments, false)
-        } else {
-          onLateHeldInput(ptyId, segments, followUp.workspaces)
-        }
+        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces, followUp.webContentsId)
       }
       return
     }

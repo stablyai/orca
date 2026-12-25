@@ -19,7 +19,8 @@ import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
-  FederationReadParams
+  FederationReadParams,
+  FederationReleaseParams
 } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
@@ -31,7 +32,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
-        const attachment = runtime.getOrchestrationDb().getRemoteDispatchAttachment(dispatchId)
+        const attachment = runtime
+          .getOrchestrationDb()
+          .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
         // A Dispatch this home no longer holds here, such as one from an earlier pairing, must not hide the rest.
         if (!attachment || attachment.home_peer_fingerprint !== authenticatedCallerFingerprint) {
           return {
@@ -41,7 +44,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         }
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
         const db = runtime.getOrchestrationDb()
-        const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
+        const autoReleaseAt = db.terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
         const modelWait =
           params.includeModelWait && observation.status === 'live' && observation.exact
             ? readWorkerModelWaitStall(dispatchId)
@@ -55,7 +58,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
                 : 'unverifiable',
             exactWorker: observation.exact,
             ...(observation.reason ? { reason: observation.reason } : {}),
-            ...(db.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
+            ...(db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
               ? { released: true }
               : {}),
             ...(autoReleaseAt ? { autoReleaseAt } : {}),
@@ -71,7 +74,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
-    params: FederationDispatchParams,
+    params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
         runtime,
@@ -79,7 +82,12 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
-      return releaseRemoteAttachment({ runtime, attachment, observation })
+      return releaseRemoteAttachment({
+        runtime,
+        attachment,
+        observation,
+        homeSettledState: params.homeSettledState
+      })
     }
   }),
   defineOrchestrationMethod({
@@ -92,7 +100,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return exposeWorkerRetainReceipt(
         params.dispatchId,
-        runtime.getOrchestrationDb().retainRemoteAttachmentTerminalResource(params.dispatchId)
+        runtime
+          .getOrchestrationDb()
+          .terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatchId)
       )
     }
   }),
@@ -119,7 +129,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         attachment: exposeRemoteAttachment(attachment),
         autoReleaseAt: runtime
           .getOrchestrationDb()
-          .getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
+          .terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
         keptOpen: isUserKeptWorkerTerminalOwner(runtime.getOrchestrationDb(), params.dispatchId),
         terminal: observation.exact ? observation.terminal : null,
         observation: {
@@ -172,7 +182,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       )
       const storedArchive = runtime
         .getOrchestrationDb()
-        .getWorkerTerminalArchive(attachment.dispatch_id)
+        .terminalArchives.getWorkerTerminalArchive(attachment.dispatch_id)
       if (storedArchive) {
         const archivedObservation =
           attachment.stage === 'released'

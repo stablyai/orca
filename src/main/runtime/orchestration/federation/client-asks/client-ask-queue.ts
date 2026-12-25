@@ -6,6 +6,10 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { forgetPeerQuestionOut, tellUnpairedPeerQuestions } from '../peer-mail/peer-questions-out'
 import { notifyPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import { clientDeviceEnvironmentPattern, CLIENT_ENVIRONMENT_PREFIX } from './client-ask-environment'
+import {
+  recordReplacedClientPairing,
+  replacedAnotherClientPairing
+} from '../../db/federation/replaced-client-pairings-store'
 import { forgetClientAskDevice } from './client-ask-listeners'
 
 export type ClientItemKind = 'client_ask' | 'client_reply' | 'client_ask_withdraw'
@@ -14,7 +18,7 @@ export function queueClientItem(
   db: OrchestrationDb,
   item: { conversationId: string; messageId: string; kind: ClientItemKind; payload: unknown }
 ): void {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: item.conversationId,
     direction: 'to_worker',
     kind: item.kind,
@@ -76,7 +80,10 @@ export function settleReplacedClientPairing(
   if (params.previousPairing === params.currentFingerprint) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const suffix = `/${params.installationId}`
   const environmentIds = db.db
     .prepare(
@@ -86,6 +93,17 @@ export function settleReplacedClientPairing(
     .all(params.previousPairing, `${CLIENT_ENVIRONMENT_PREFIX}%`)
     .map((row) => String(row.environment_id))
     .filter((id) => id.endsWith(suffix))
+  // Only a pairing some conversation here can follow, so a computer naming others can't grow this.
+  if (
+    environmentIds.length > 0 ||
+    replacedAnotherClientPairing(db, params.installationId, params.previousPairing)
+  ) {
+    recordReplacedClientPairing(db, {
+      installationId: params.installationId,
+      fingerprint: params.previousPairing,
+      replacedBy: params.currentFingerprint
+    })
+  }
   endClientPairings(
     runtime,
     environmentIds,
@@ -113,7 +131,11 @@ function settleRemovedClientDevice(
   device: { deviceId: string; name: string | null }
 ): void {
   forgetClientAskDevice(runtime, device.deviceId)
-  const db = runtime.getOrchestrationDb()
+  // No database, no asks sent under that pairing.
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const environmentIds = db.db
     .prepare(
       `SELECT DISTINCT environment_id FROM peer_mail_conversations
@@ -136,9 +158,15 @@ function settleRemovedClientDevice(
 /** A chat that asked agents on paired computers was deleted: asks not taken yet are dropped, and
  *  each one taken is withdrawn there, so a card waiting for a person goes. Its questions are
  *  forgotten, since no one is left to tell. A failure is logged, never thrown: the chat is gone. */
-export function withdrawClientAsksOf(runtime: OrcaRuntimeService, askers: readonly string[]): void {
+export function withdrawClientAsksOf(
+  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  askers: readonly string[]
+): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.getExistingOrchestrationDb()
+    if (!db) {
+      return
+    }
     for (const asker of askers) {
       const conversations = db.db
         .prepare(

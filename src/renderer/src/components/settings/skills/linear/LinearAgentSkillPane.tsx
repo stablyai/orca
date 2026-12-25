@@ -11,7 +11,7 @@ import {
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
@@ -49,9 +49,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const settings = useAppStore((state) => state.settings)
-  const linearStatusChecked = useAppStore((state) => state.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((state) => state.linearStatusContextKey)
+  const settings = useAppStoreKey('settings')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const linearConnected = useLinearProviderConnected()
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
@@ -102,7 +102,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       title={t('auto.components.settings.LinearAgentSkillPane.title', 'Linear')}
       description={t(
         'auto.components.settings.LinearAgentSkillPane.description',
-        'How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.'
+        'Browse issues, start linked workspaces and update tickets with /orca-linear.'
       )}
       keywords={getLinearAgentSkillPaneSearchEntries()[0].keywords}
       className="space-y-10"
@@ -127,7 +127,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         heading={t('auto.components.settings.LinearAgentSkillPane.howToUse', 'Example prompts')}
         description={t(
           'auto.components.settings.LinearAgentSkillPane.howToUseDescription',
-          'Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.'
+          'Click to copy a prompt for a linked worktree with the Linear skill installed.'
         )}
         examples={getLinearUsageExamples()}
         resolveIcon={resolveLinearExampleIcon}

@@ -5,27 +5,22 @@ import {
   clearPtyDetachedFromWindow,
   markPtyDetachedFromWindow
 } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
-import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
-import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import {
   clearProcessedPtyCharTotal,
+  resetProcessedPtyCharTotals,
   exposeE2eTerminalPtyAckGate,
   getProcessedPtyCharTotals
 } from './terminal-pty-ack-gate'
-import { clampUtf8Tail, type EagerBufferChunk } from './pty-eager-buffer-clamp'
-import {
-  clearPreHandlerPtyState,
-  drainPreHandlerPtyData,
-  drainPreHandlerPtyExit
-} from './pty-pre-handler-buffer'
+import { clearPreHandlerPtyState } from './pty-pre-handler-buffer'
 import { deliverPtyExitToHandlers } from './pty-exit-delivery'
 import {
   clearReceivedPtyCharTotal,
+  resetReceivedPtyCharTotals,
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { resyncRendererPtyVisibilityClaims } from './pty-renderer-delivery-claims'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {
   bufferPtyShutdownReplayData,
@@ -34,6 +29,7 @@ import {
   ptyReplayHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
 import { markCommittedPtyShutdowns } from '../shutdown/pty-shutdown-exit-deferral'
+import { restorePtyModelsAfterPortReplacement } from './pty-model-restore-channel'
 import { handleDispatchedPtyData } from './pty-data-dispatch'
 
 // One IPC listener per channel routes by PTY ID, avoiding MaxListenersExceededWarning across many panes.
@@ -55,7 +51,7 @@ const ptyExitSidecars = new Map<
   string,
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
-export const ptyWriteUnavailableHandlers = new Map<string, () => void>()
+export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
 let ptyDispatcherAttached = false
 
 let pushListenerUnsubscribes: (() => void)[] = []
@@ -71,6 +67,7 @@ export function reattachPtyDispatcherPushListeners(): void {
     unsubscribe()
   }
   attachPtyPushListeners()
+  resyncRendererPtyVisibilityClaims()
 }
 
 export function ensurePtyDispatcher(): void {
@@ -83,7 +80,7 @@ export function ensurePtyDispatcher(): void {
   attachPtyPushListeners()
   startTerminalDeliveryWatchdog({
     reattachPushListeners: reattachPtyDispatcherPushListeners,
-    hasAttachedPtys: () => ptyDataHandlers.size > 0 || eagerPtyHandles.size > 0
+    hasAttachedPtys: () => ptyDataHandlers.size > 0
   })
 }
 
@@ -102,8 +99,25 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
+  const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
+    resetProcessedPtyCharTotals()
+    resetReceivedPtyCharTotals()
+    resyncRendererPtyVisibilityClaims()
+    restorePtyModelsAfterPortReplacement()
+  })
+  if (unsubscribeReset) {
+    unsubscribes.push(unsubscribeReset)
+  }
+  const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
+    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
+      recover()
+    }
+  })
+  if (unsubscribeReconnect) {
+    unsubscribes.push(unsubscribeReconnect)
+  }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
-    ptyWriteUnavailableHandlers.get(payload.id)?.()
+    ptyWriteUnavailableHandlers.get(payload.id)?.(payload.inputClosed)
   })
   if (unsubscribeWriteUnavailable) {
     unsubscribes.push(unsubscribeWriteUnavailable)
@@ -208,108 +222,4 @@ export function subscribeToPtyExit(
       ptyExitSidecars.delete(ptyId)
     }
   }
-}
-
-// Buffer output from pre-mount PTYs so attach can replay early prompts/MOTD.
-
-export type EagerPtyHandle = { flush: () => string; dispose: () => void }
-const eagerPtyHandles = new Map<string, EagerPtyHandle>()
-
-export function getEagerPtyBufferHandle(ptyId: string): EagerPtyHandle | undefined {
-  return eagerPtyHandles.get(ptyId)
-}
-
-export function getEagerPtyBufferIds(): Iterable<string> {
-  return eagerPtyHandles.keys()
-}
-
-export function hasEagerPtyBuffers(): boolean {
-  return eagerPtyHandles.size > 0
-}
-
-// Why: cap matches TerminalPane's scrollback serialization limit so a restored shell (e.g. tail -f) can't grow unbounded.
-const EAGER_BUFFER_MAX_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-
-/** Fence the spawned incarnation so recycled relay IDs cannot deliver the prior owner’s exit to a fresh background agent. */
-export function registerEagerPtyBuffer(
-  ptyId: string,
-  onExit: (ptyId: string, code: number) => void,
-  incarnationId?: string
-): EagerPtyHandle {
-  ensurePtyDispatcher()
-  // Why: head index instead of Array.shift() (O(n)) so pre-attach buffering isn't quadratic under many small chunks.
-  const chunks: EagerBufferChunk[] = []
-  let head = 0
-  let bufferBytes = 0
-
-  const dataHandler = (data: string): void => {
-    // Why: a single over-cap chunk would bypass the trim loop below; keep only its most-recent tail.
-    const chunk = clampUtf8Tail(data, EAGER_BUFFER_MAX_BYTES)
-    chunks.push(chunk)
-    bufferBytes += chunk.bytes
-    // Drop whole leading chunks (keeping the prompt-bearing tail) until within cap.
-    while (bufferBytes > EAGER_BUFFER_MAX_BYTES && head < chunks.length - 1) {
-      bufferBytes -= chunks[head].bytes
-      chunks[head] = { data: '', bytes: 0 }
-      head += 1
-    }
-    // Compact when dead slots reach half the array so it can't grow unbounded.
-    if (head > 0 && head * 2 >= chunks.length) {
-      chunks.splice(0, head)
-      head = 0
-    }
-  }
-  const exitHandler = (code: number): void => {
-    // Shell died before attach; identity-guard so we never evict a handler a transport re-registered for this id (#7894 detach/attach race).
-    if (ptyDataHandlers.get(ptyId) === dataHandler) {
-      ptyDataHandlers.delete(ptyId)
-      ptyReplayHandlers.delete(ptyId)
-    }
-    ptyExitHandlers.delete(ptyId)
-    eagerPtyHandles.delete(ptyId)
-    onExit(ptyId, code)
-  }
-
-  ptyDataHandlers.set(ptyId, dataHandler)
-  ptyExitHandlers.set(ptyId, exitHandler)
-
-  const handle: EagerPtyHandle = {
-    flush() {
-      const data = chunks
-        .slice(head)
-        .map((chunk) => chunk.data)
-        .join('')
-      chunks.length = 0
-      head = 0
-      bufferBytes = 0
-      return data
-    },
-    dispose() {
-      // Why: identity-guard removal — after attach() swaps in its own handler this must no-op, not evict it.
-      if (ptyDataHandlers.get(ptyId) === dataHandler) {
-        ptyDataHandlers.delete(ptyId)
-        ptyReplayHandlers.delete(ptyId)
-      }
-      if (ptyExitHandlers.get(ptyId) === exitHandler) {
-        ptyExitHandlers.delete(ptyId)
-      }
-      eagerPtyHandles.delete(ptyId)
-    }
-  }
-
-  eagerPtyHandles.set(ptyId, handle)
-  drainPreHandlerPtyData(ptyId, dataHandler)
-  const deliverBufferedExit = captureTerminalNoticeExitHandler(
-    getTerminalNoticeLifetime(ptyId),
-    exitHandler
-  )
-  // Why: defer the pre-handler exit one microtask so the caller receives the returned handle before onExit fires.
-  queueMicrotask(() => {
-    if (ptyExitHandlers.get(ptyId) === exitHandler) {
-      drainPreHandlerPtyExit(ptyId, deliverBufferedExit, incarnationId)
-    } else {
-      clearPreHandlerPtyState(ptyId)
-    }
-  })
-  return handle
 }

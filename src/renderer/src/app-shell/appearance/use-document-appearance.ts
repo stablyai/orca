@@ -6,6 +6,7 @@ import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-co
 import { useSplitDividerSetting } from '@/hooks/theme/use-split-divider-setting'
 import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manager-registry'
 import { applyThemeBackground } from './theme-background'
+import { syncRootCssNumber } from './root-css-number'
 import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
@@ -29,7 +30,7 @@ import {
 import { usePluginIconThemeActivation } from '../../store/plugins/appearance/plugin-icon-themes'
 import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin-fonts'
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
-import { useAppStore } from '../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
 
 export function useDocumentAppearance(): void {
@@ -45,24 +46,28 @@ export function useDocumentAppearance(): void {
     appPainted
   } = useAppThemePaint()
   const editorTheme = findCodeEditorTheme(
-    useAppStore((s) => (dark ? s.settings?.editorThemeDark : s.settings?.editorThemeLight)),
+    useAppStoreKey('settings', (settings) =>
+      dark ? settings?.editorThemeDark : settings?.editorThemeLight
+    ),
     pluginThemes
   )
   usePluginTerminalPaletteRefresh()
   usePluginAppThemeSync()
   useSplitDividerSetting()
-  const appFontFamily = useAppStore((s) => s.settings?.appFontFamily)
-  const codeFontSmoothing = useAppStore((s) => s.settings?.codeFontSmoothing)
-  const editorFontFamily = useAppStore((s) => s.settings?.editorFontFamily)
-  usePluginIconThemeActivation(useAppStore((s) => s.settings?.pluginIconTheme))
+  const appFontFamily = useAppStoreKey('settings', (settings) => settings?.appFontFamily)
+  const codeFontSmoothing = useAppStoreKey('settings', (settings) => settings?.codeFontSmoothing)
+  const editorFontFamily = useAppStoreKey('settings', (settings) => settings?.editorFontFamily)
+  usePluginIconThemeActivation(useAppStoreKey('settings', (settings) => settings?.pluginIconTheme))
   usePluginFontRegistration()
-  const reduceEffects = useReduceVisualEffects(useAppStore((s) => s.settings?.reduceVisualEffects))
-  const surfaceOpacity = useAppStore((s) => s.settings?.terminalBackgroundOpacity ?? 1)
+  const reduceEffects = useReduceVisualEffects(
+    useAppStoreKey('settings', (settings) => settings?.reduceVisualEffects)
+  )
+  const surfaceOpacity = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalBackgroundOpacity ?? 1
+  )
   useEffect(() => {
-    document.documentElement.style.setProperty(
-      '--orca-window-surface-opacity',
-      String(surfaceOpacity)
-    )
+    syncRootCssNumber('--orca-window-surface-opacity', surfaceOpacity, 1)
   }, [surfaceOpacity])
   // Why re-parse: the theme list keeps the registration as received, and a newer host may send
   // a background this build cannot paint; it must drop to no image, never reach CSS.
@@ -83,7 +88,8 @@ export function useDocumentAppearance(): void {
     // Why requestedDark: an OS flip can change the terminal palette without changing `dark`.
   }, [theme, dark, requestedDark])
 
-  const sidebarTint = useAppStore(
+  const sidebarTint = useAppStoreFields(
+    ['settings'],
     useShallow((s) =>
       s.settings?.leftSidebarAppearanceMode === 'tinted'
         ? {

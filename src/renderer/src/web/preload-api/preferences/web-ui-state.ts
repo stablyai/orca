@@ -104,8 +104,10 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
-    // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
+    // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
+    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
+    onboardingSettled: incoming.onboardingSettled !== false,
+    localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }
 }
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Plain-Node runtime/CLI and all structured-chat lanes must remain Electron-free, including lanes not yet reachable.
-// esbuild reachability catches cross-file edges lint cannot; any electron importer fails (baseline is zero).
+// Reachability catches cross-file edges lint cannot; any electron importer fails (baseline is zero).
 import { build } from 'esbuild'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
+import { collectImportGraph } from './main-blocking-import-graph.mjs'
 import { isTestOnlyDirectoryName, isTestOnlySourcePath } from './test-only-source-path.mjs'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
 
@@ -72,7 +73,7 @@ export function defaultEntryPoints(root = ROOT) {
 }
 
 // Native addons and electron cannot be bundled; externalising them is what the
-// relay build already does (config/scripts/build-wsl-guest.mjs).
+// relay build already does (config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs).
 const EXTERNAL = [
   'electron',
   'node-pty',
@@ -94,30 +95,23 @@ const externalNativeAddons = {
   }
 }
 
-// Why `plugins`: lets a test add an Electron import to a real file in memory, never on disk.
-export async function collectElectronImporters(entryPoints, { plugins = [] } = {}) {
+const isElectron = (specifier) => specifier === 'electron' || specifier.startsWith('electron/')
+
+const NAMES_ELECTRON = /(['"`])electron(?:\/[^'"`]*)?\1/
+
+/** esbuild's answer for the `files` that name electron, and for every package module reached from `imports`. */
+async function collectBundledElectronImporters(files, imports) {
+  const checkedFiles = new Set(files)
   const workspace = createWorkspaceSourceResolver(ROOT)
-  const workspaceSources = {
-    name: 'runtime-workspace-sources',
-    setup(pluginBuild) {
-      pluginBuild.onResolve({ filter: /^@orca\// }, ({ path: specifier }) => {
-        const source = workspace.resolve(specifier)
-        return source ? { path: source.path } : undefined
-      })
-    }
-  }
   const result = await build({
-    // Export every entry through one bundle so shared dependencies are emitted once.
     stdin: {
-      contents: entryPoints
-        .map(
-          (entry, index) =>
-            `export * as entry_${index} from ${JSON.stringify(path.resolve(ROOT, entry))}`
-        )
-        .join('\n'),
+      contents: [
+        ...files.map((file, index) => `import * as f${index} from ${JSON.stringify(file)}`),
+        ...imports.map((_, index) => `import * as p${index} from 'import:${index}'`)
+      ].join('\n'),
       resolveDir: ROOT,
-      loader: 'ts',
-      sourcefile: 'runtime-electron-ratchet-entry.ts'
+      loader: 'js',
+      sourcefile: 'runtime-electron-ratchet-entry.js'
     },
     bundle: true,
     write: false,
@@ -129,24 +123,86 @@ export async function collectElectronImporters(entryPoints, { plugins = [] } = {
     metafile: true,
     absWorkingDir: ROOT,
     logLevel: 'silent',
-    plugins: [externalNativeAddons, workspaceSources, ...plugins]
+    plugins: [
+      {
+        name: 'files-naming-electron',
+        setup(pluginBuild) {
+          // The import graph already followed their other imports.
+          pluginBuild.onResolve({ filter: /.*/ }, ({ path: specifier, importer }) =>
+            checkedFiles.has(importer) && !isElectron(specifier)
+              ? { path: specifier, external: true }
+              : undefined
+          )
+        }
+      },
+      externalNativeAddons,
+      {
+        name: 'runtime-package-imports',
+        setup(pluginBuild) {
+          pluginBuild.onResolve({ filter: /^import:\d+$/ }, ({ path: id }) => ({
+            path: id.slice('import:'.length),
+            namespace: 'package-import'
+          }))
+          // Resolve from the importer's folder and by its kind: both can select another copy of a package.
+          pluginBuild.onLoad({ filter: /.*/, namespace: 'package-import' }, ({ path: index }) => {
+            const { importer, specifier, kind } = imports[Number(index)]
+            const target = JSON.stringify(specifier)
+            return {
+              contents:
+                kind === 'require-call'
+                  ? `module.exports = require(${target})`
+                  : `export * as loaded from ${target}`,
+              loader: 'js',
+              resolveDir: path.dirname(path.join(ROOT, importer))
+            }
+          })
+          pluginBuild.onResolve({ filter: /^@orca\// }, ({ path: specifier }) => {
+            const source = workspace.resolve(specifier)
+            return source ? { path: source.path } : undefined
+          })
+        }
+      }
+    ]
   })
+  return Object.entries(result.metafile.inputs)
+    .filter(([, info]) => info.imports?.some((imported) => isElectron(imported.path)))
+    .map(([file]) => path.relative(ROOT, path.resolve(ROOT, file)).split(path.sep).join('/'))
+}
+
+export async function collectElectronImporters(entryPoints) {
   const importers = new Set()
-  for (const [file, info] of Object.entries(result.metafile.inputs)) {
-    for (const imported of info.imports ?? []) {
+  const packageImports = new Map()
+  const graph = await collectImportGraph(
+    ROOT,
+    entryPoints.map((entry) =>
+      path.relative(ROOT, path.resolve(ROOT, entry)).split(path.sep).join('/')
+    ),
+    undefined,
+    (importer, specifier, kind) => {
       // Subpaths (electron/main) are as unavailable under plain Node as the bare module.
-      if (imported.path === 'electron' || imported.path.startsWith('electron/')) {
-        importers.add(path.relative(ROOT, path.resolve(ROOT, file)).split(path.sep).join('/'))
+      if (isElectron(specifier)) {
+        importers.add(importer)
+      } else if (!/^\.|\.node$|\?[\w&]+$/.test(specifier) && kind !== 'require-resolve') {
+        // Only src/packages/* can hold its own copy of a package.
+        const owner = /^src\/packages\/[^/]+/.exec(importer)?.[0] ?? ''
+        packageImports.set(`${owner} ${kind} ${specifier}`, { importer, specifier, kind })
       }
     }
+  )
+  // Bun's scan skips imports only types use, and the graph omits require.resolve().
+  const filesNamingElectron = [...graph.keys()]
+    .map((file) => path.join(ROOT, file))
+    .filter((file) => NAMES_ELECTRON.test(readFileSync(file, 'utf8')))
+  for (const file of await collectBundledElectronImporters(filesNamingElectron, [
+    ...packageImports.values()
+  ])) {
+    importers.add(file)
   }
   return [...importers].sort()
 }
 
-export async function main({ plugins = [] } = {}) {
-  const current = await collectElectronImporters(defaultEntryPoints(), {
-    plugins
-  })
+export async function main() {
+  const current = await collectElectronImporters(defaultEntryPoints())
   if (current.length > 0) {
     console.error(
       `[runtime-electron-ratchet] ${current.length} module(s) reachable from the Orca runtime, the CLI or structured-chat code import electron:

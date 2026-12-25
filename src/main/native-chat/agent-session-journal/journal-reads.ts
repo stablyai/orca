@@ -1,5 +1,5 @@
-import type { JournalRestartCut } from './journal-sql-restart-cut'
-import type { JournalPreviewKind } from './journal-preview-item-projection'
+import type { JournalRestartCut } from './history/journal-sql-restart-cut'
+import type { JournalPreviewKind } from './items/journal-preview-item-projection'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalItemBody,
@@ -15,25 +15,26 @@ import type {
   JournalHistoryItem,
   JournalHistoryReadOptions,
   JournalHistoryPrompt
-} from './journal-history-items'
+} from './history/journal-history-items'
 import type { JournalReducerState } from './projection/journal-reducer'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { JournalThreadGoalSource } from './projection/journal-thread-goal-source'
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
-import type { JournalInputReader } from './journal-input-reads'
+import type { JournalInputReader } from './input-order/journal-input-reads'
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import type { JournalStatusState } from './journal-status-state'
+import type { JournalStatusState } from './status/journal-status-state'
 import type { NativeChatOrcaStopCut } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   JournalStatusIndicatorRead,
   JournalStatusIndicators
-} from './journal-status-indicators'
+} from './status/journal-status-indicators'
 import type {
+  JournalExecutionOutputProbe,
   JournalOutgrownChild,
   JournalOutgrownChildRead,
   JournalRestartProgress
-} from './journal-lifecycle-reads'
+} from './item-lifecycle/journal-lifecycle-reads'
 
 /** The kinds a visit decodes, whole or (non-card kinds only) as previews. */
 export type JournalItemKindsSelection =
@@ -117,11 +118,18 @@ export type JournalContinuationSpill = JournalContinuationExcerpt & {
   path: string
 }
 
+export type JournalOptionsContext = {
+  floor: AgentJournalCursor | null
+  goalSource: JournalThreadGoalSource
+  contextUsage?: AgentSessionContextUsage
+}
+
 /** Reads a chat answers from its database; scans are filtered so none decodes the whole chat. */
 export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
+  terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
   usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
@@ -191,9 +199,13 @@ export type AgentSessionJournalReads = {
   latestPrompt(): Promise<string>
   restartProgress(cursor: AgentJournalCursor): Promise<JournalRestartProgress>
   outgrownChild(input: JournalOutgrownChildRead): Promise<JournalOutgrownChild>
+  executionOutputMatches(
+    probe: JournalExecutionOutputProbe,
+    signal?: AbortSignal
+  ): Promise<readonly number[]>
   threadGoalSource(): Promise<JournalThreadGoalSource>
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>
-  contextUsage(): Promise<AgentSessionContextUsage>
+  optionsContext(includeUsage: boolean): Promise<JournalOptionsContext>
   visitItems(filter: JournalItemFilter, visit: JournalItemLinkageVisitor): Promise<void>
 }

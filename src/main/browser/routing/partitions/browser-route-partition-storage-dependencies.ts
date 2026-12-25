@@ -17,8 +17,9 @@ import {
 } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import {
   browserRoutePartitionPendingDeletesPath,
-  queueBrowserRoutePartitionDirectoryDeleteAsync
+  queueBrowserRoutePartitionDirectoryDelete
 } from './browser-route-partition-pending-deletes'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /**
  * `live`: this run may have loaded the session, so its data is cleared through Chromium and the
@@ -60,7 +61,7 @@ export function browserRoutePartitionStorageDependencies(
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {
       if (mode === 'live') {
-        await queueBrowserRoutePartitionDirectoryDeleteAsync(
+        await queueBrowserRoutePartitionDirectoryDelete(
           browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
           directory
         )
@@ -84,9 +85,6 @@ export async function releaseEvictedBrowserRoutePartitionStorage(
     partitions
   )
   for (const failure of released.failures) {
-    console.warn(
-      '[browser-route-partition] binding eviction failed:',
-      failure instanceof Error ? failure.message : String(failure)
-    )
+    console.warn('[browser-route-partition] binding eviction failed:', errorMessage(failure))
   }
 }

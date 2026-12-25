@@ -5,79 +5,67 @@ import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/fold
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { useAppStore } from '@/store/index'
 import type { QuickSubmitOptions } from './quick-creation-request'
-import type { ComposerModel } from '../composer-model'
-
-type FolderSubmitOrchestrationInput = Pick<
-  ComposerModel,
-  | 'groupSetup'
-  | 'revealSetupChoice'
-  | 'clearNewWorkspaceDraft'
-  | 'createFolderWorkspace'
-  | 'decisions'
-  | 'disabledTuiAgents'
-  | 'folderCreateDisabled'
-  | 'folderSourceRepos'
-  | 'folderTargetIsRemote'
-  | 'folderTargetRuntimeEnvironmentId'
-  | 'isSubmissionCancelled'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'note'
-  | 'onCreated'
-  | 'persistDraft'
-  | 'resolvePendingSmartGitHubSubmit'
-  | 'selectedProjectGroup'
-  | 'setCreateError'
-  | 'setCreating'
-  | 'settings'
-  | 'taskSourceContext'
-  | 'telemetrySource'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { submitFolderWorkspaceCreate } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
+import { canResolveFolderSmartGitHubSubmit } from '../composer-decisions'
 
-export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInput) {
+// Setup trust and the folder create pipeline load on submit; a failed load reports like any create error.
+const loadWorkspaceSetupTrust = () =>
+  loadChunkWithRetry(() => import('@/lib/workspace/creation/setup/workspace-setup-trust'), {
+    reloadKey: 'workspace-setup-trust',
+    canRecover: () => false
+  })
+const loadFolderWorkspaceComposerSubmit = () =>
+  loadChunkWithRetry(
+    () => import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'),
+    { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
+  )
+
+export function useFolderSubmitOrchestration(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
+    | 'githubSubmitResolution'
+    | 'composerNavigationActions'
+  >
+) {
   const {
-    groupSetup,
-    revealSetupChoice,
     clearNewWorkspaceDraft,
     createFolderWorkspace,
-    decisions,
-    disabledTuiAgents,
-    folderCreateDisabled,
-    folderSourceRepos,
-    folderTargetIsRemote,
-    folderTargetRuntimeEnvironmentId,
     isSubmissionCancelled,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
-    note,
     onCreated,
     persistDraft,
-    resolvePendingSmartGitHubSubmit,
-    selectedProjectGroup,
-    setCreateError,
-    setCreating,
     settings,
-    taskSourceContext,
     telemetrySource
-  } = input
-  const { canResolveFolderSmartGitHubSubmit } = decisions
+  } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
+    groups.runtimeTargetSelection
+  const { linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
+  const { disabledTuiAgents } = groups.workspaceIdentityState
+  const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+    groups.asyncComposerState
+  const { groupSetup } = groups.derivedComposerState
+  const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
+  const { folderCreateDisabled } = groups.composerNavigationActions
 
   const submitFolderTarget = useCallback(
     async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
@@ -142,18 +130,24 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             revealSetupChoice()
             return
           }
+          const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
             owner.id,
             setup.resolvedSetupDecision ?? 'inherit',
             getRepoExecutionHostId(selectedProjectGroup),
-            isSubmissionCancelled
+            isSubmissionCancelled,
+            undefined,
+            undefined,
+            'workspace',
+            inspected.hooks ?? null
           )
           if (confirmed === 'cancelled') {
             return
           }
           setupApproval = confirmed
         }
+        const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {
           return
         }
@@ -219,7 +213,6 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
       revealSetupChoice,
       clearNewWorkspaceDraft,
       createFolderWorkspace,
-      canResolveFolderSmartGitHubSubmit,
       disabledTuiAgents,
       folderCreateDisabled,
       folderTargetIsRemote,

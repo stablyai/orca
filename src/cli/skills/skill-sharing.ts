@@ -4,8 +4,7 @@ import type {
 } from '../../shared/skills/sharing/agent-skill-sharing-contract'
 import {
   AGENT_SKILL_SHARING_DISABLED_CODE,
-  AGENT_SKILL_SHARING_DISABLED_MESSAGE,
-  AGENT_SKILL_SHARING_DISABLED_NEXT_STEPS
+  agentSkillSharingDisabledError
 } from '../../shared/skills/sharing/agent-skill-sharing-gate'
 import { normalizeSkillBundleName } from '../../shared/skills/packages/skill-bundle-name'
 import type { SkillCloudOperation } from '../../shared/skills/sharing/skill-cloud-contract'
@@ -13,6 +12,11 @@ import type { SkillDiscoveryResult } from '../../shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import {
+  publishingHostSignInError,
+  readPublishingServerName,
+  withOldHostRecovery
+} from '../hosts/publishing-host-name'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -57,21 +61,23 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   } catch {
     return
   }
-  if (enabled === false) {
-    throw new RuntimeClientError(
-      AGENT_SKILL_SHARING_DISABLED_CODE,
-      AGENT_SKILL_SHARING_DISABLED_MESSAGE,
-      { nextSteps: [...AGENT_SKILL_SHARING_DISABLED_NEXT_STEPS] }
-    )
+  // Without status the runtime's own gate refuses with its host's wording.
+  const server = enabled === false ? await readPublishingServerName(ctx) : undefined
+  if (server !== undefined) {
+    const { message, nextSteps } = agentSkillSharingDisabledError(server)
+    throw new RuntimeClientError(AGENT_SKILL_SHARING_DISABLED_CODE, message, { nextSteps })
   }
 }
 
-function requireCloudOperation<T>(operation: SkillCloudOperation<T>): T {
+async function requireCloudOperation<T>(
+  ctx: HandlerContext,
+  operation: SkillCloudOperation<T>
+): Promise<T> {
   if (operation.status === 'ok') {
     return operation.value
   }
   if (operation.status === 'reconnect-required') {
-    throw new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
+    throw await publishingHostSignInError(ctx)
   }
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }
@@ -149,7 +155,7 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
       formatInstalledSkills(value.skills)
     )
   },
-  'skills share': async (ctx) => {
+  'skills share': withOldHostRecovery('skills', async (ctx) => {
     rejectForwardedSkillFilesystem(ctx, 'share')
     const skillSelectors = getPresentNonBlankRepeatedStringFlag(ctx.flags, 'skill')
     if (skillSelectors.length === 0) {
@@ -176,7 +182,7 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
       releaseNotes: stringFlag(ctx, 'release-notes') ?? '',
       target: { cwd: ctx.cwd }
     })
-    const value = sharedSummary(requireCloudOperation(response.result))
+    const value = sharedSummary(await requireCloudOperation(ctx, response.result))
     printResult({ ...response, result: value }, ctx.json, formatSharedSkill)
-  }
+  })
 }

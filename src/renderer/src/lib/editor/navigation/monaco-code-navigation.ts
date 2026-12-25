@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
@@ -74,7 +75,7 @@ function openCrossFileDefinition(
   })
 
   const language = detectLanguage(target.relativePath)
-  const fileId = state.openFile(
+  const opened = state.openFile(
     {
       filePath: target.filePath,
       relativePath: target.relativePath,
@@ -85,21 +86,32 @@ function openCrossFileDefinition(
     },
     {
       focusEditor: true,
-      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
-  }
+  const finishReveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(target.filePath, language)) {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
 
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: target.filePath,
-    line,
-    column,
-    matchLength,
-    lfPosition: true
-  })
+    state.setPendingEditorReveal({
+      fileId,
+      filePath: target.filePath,
+      line,
+      column,
+      matchLength,
+      lfPosition: true
+    })
+  }
+  if (typeof opened === 'string') {
+    finishReveal(opened)
+  } else {
+    void opened.then(finishReveal)
+  }
   return true
 }
 

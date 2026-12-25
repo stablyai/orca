@@ -1,16 +1,16 @@
 // The host's side of Activity's mark prunes (`bots.items.owner.mark` `prune`): a device names items whose marks it
 // thinks no longer decide anything, and the host drops only what its own items say no longer does.
-import { isBotItemSnoozed } from '../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../shared/bots/items/bot-items'
 import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../../shared/bots/bot-item-activity-marks'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type {
   BotItemsRevision,
   BotItemWriteRevisions
-} from '../../../bots/bot-item-write-revisions'
+} from '../../../bots/items/bot-item-write-revisions'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
@@ -56,7 +56,10 @@ export function withBotItemMarkWrites<T>(botId: string, write: () => Promise<T>)
 }
 
 /** Per bot, an items read that outlasted its prune and has not answered: the worker still holds it queued. */
-const unansweredReads = new Map<string, Promise<unknown>>()
+const unansweredByCaller = {
+  prune: new Map<string, Promise<unknown>>(),
+  mobile: new Map<string, Promise<unknown>>()
+}
 
 /**
  * The named items' facts by uid, or null when nothing is verified: the read failed, outlasted `timeoutMs`, or the
@@ -66,8 +69,10 @@ export async function readBotItemMarkFacts(
   host: BotItemMarkFactsHost,
   botId: string,
   uids: readonly string[],
-  timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS
+  timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS,
+  caller: keyof typeof unansweredByCaller = 'prune'
 ): Promise<BotItemMarkFactsRead | null> {
+  const unansweredReads = unansweredByCaller[caller]
   if (unansweredReads.has(botId)) {
     console.warn(
       '[bots] items: an earlier read for Activity mark prunes is unanswered; pruned none'

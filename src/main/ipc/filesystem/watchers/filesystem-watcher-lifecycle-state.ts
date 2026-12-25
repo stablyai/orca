@@ -48,5 +48,7 @@ export const watcherLifecycleState = {
   pendingLocalInstallPromises: new Map<string, Promise<LocalWatcherInstallResult>>(),
   pendingLocalCapacityRetries: new Map<string, LocalWatcherCapacityRetry>(),
   localSubscribeTimeoutAttempts: new Map<string, number>(),
+  // Consecutive inotify watch-limit failures per root; each doubles the next wait.
+  localWatchLimitAttempts: new Map<string, number>(),
   cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>()
 }

@@ -141,6 +141,8 @@ export type ClaudeCliFlagSupport = {
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
     error: Error
   ) => void
+  /** Whether any cached managed-settings refusal is active for `configDir`. */
+  hasManagedSideloadRefusal: (configDir: string) => boolean
 }
 
 // Key by resolved file, mtime and cwd to handle self-updates and project-specific shims.
@@ -315,6 +317,18 @@ export function createClaudeCliFlagSupport(
           options.forEach((option) => facts.refused.add(option))
         }
       })
+    },
+    hasManagedSideloadRefusal: (configDir) => {
+      for (const facts of known.values()) {
+        if (
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIR_FLAG.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIRS_ENV.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_MCP_CONFIG_FLAG.option)
+        ) {
+          return true
+        }
+      }
+      return false
     }
   }
 }

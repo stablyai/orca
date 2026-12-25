@@ -47,7 +47,7 @@ function underOrcaPriority<T>(scheduler: ExternalAutomationProbeScheduler, run: 
 
 export function registerAutomationHandlers(
   store: Store,
-  service: AutomationService,
+  service: Pick<AutomationService, 'externalProbePriority'>,
   ipc: IpcHandleRegistrar
 ): void {
   // Cache TTL and probe concurrency need registration-long state, not per-request instances.
@@ -88,7 +88,7 @@ export function registerAutomationHandlers(
       const host = parseExecutionHostId(args.hostId)
       // No host, no label: a bare id would also relabel a same-id twin's runs.
       return host
-        ? store.snapshotAutomationRunWorkspaceDisplayName(
+        ? store.parts.automations.snapshotAutomationRunWorkspaceDisplayName(
             hostWorktreeTarget({ id: args.workspaceId, hostId: host.id }),
             args.displayName
           )

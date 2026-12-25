@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
@@ -8,7 +9,7 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { turnInputFor } from './codex-structured-message-options'
+import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
@@ -20,13 +21,15 @@ import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-ses
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+
+type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
-  input: CodexTurnInput & {
+  input: TargetedTurnInput & {
     timeoutMs?: number
     onReply?: () => void
   }
@@ -38,14 +41,18 @@ export async function startCodexTurn(
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
-  let runningTurnId: string | null
-  try {
-    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-  } catch (error) {
+  if (input.liveTurnId !== undefined) {
+    const id = input.liveTurnId
+    if (host.activeTurnIds?.has(id) && steerable(id)) {
+      const steered = await steerCodexTurn(host, id, input)
+      if (steered) {
+        return steered
+      }
+    }
     host.dispatchEchoes.disarm(input.clientMessageId)
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    throw error
+    refuseLiveInput()
   }
+  const { runningTurnId, kickoffModels } = await prepareCodexKickoffTurn(host, input)
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
   const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
@@ -57,6 +64,7 @@ export async function startCodexTurn(
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
+  let retainedApplied: Record<string, string> = {}
   let previousOptions: Map<string, string> | null | undefined
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
@@ -93,7 +101,7 @@ export async function startCodexTurn(
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
+        captureCodexMessageCompilerInputs(host, kickoffModels),
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
@@ -102,8 +110,13 @@ export async function startCodexTurn(
       mode: interactionMode,
       settings: {
         model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
+        // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
+          nativeOptions.effort ??
+          (inputChoices.effort === undefined
+            ? (previousApplied?.effort ?? host.reportedOptions?.effort)
+            : undefined) ??
+          null,
         developer_instructions: null
       }
     }
@@ -114,13 +127,13 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
-    const known = { ...previousApplied }
+    retainedApplied = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
-      delete known[key]
+      delete retainedApplied[key]
       delete knownInput[key]
     }
-    host.appliedTurnOptions = known
+    host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
     enqueued = true
@@ -207,7 +220,7 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...previousApplied, ...requested }
+  host.appliedTurnOptions = { ...retainedApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {
@@ -224,7 +237,7 @@ export async function startCodexTurn(
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
-  input: CodexTurnInput & { sessionId: string },
+  input: TargetedTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false

@@ -6,6 +6,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  OrchestrationWorkspaceProvenance,
   WorkspaceBotOwner,
   WorkspaceLinkedItem,
   WorkspaceAttachment,
@@ -80,6 +81,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   creationId?: string
   /** Main-internal launch registration before catalog notification or activation. */
   onWorkspaceCreated?: (worktreeId: string) => void
+  /** Main-internal: a local create failed before registration but left files or a branch behind. */
+  onUnregisteredCheckoutLeft?: (worktreeId: string) => void
   startupAgent?: TuiAgent
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>
@@ -111,6 +114,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** Host-only opt-in for user-initiated offline creates to use the remote base's named local branch; never sent over wire. */
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
   botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch

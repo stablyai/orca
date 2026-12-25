@@ -3,19 +3,30 @@
  * settled.
  */
 import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import {
+  createLocalOrcadHostTransport,
+  getRemoteHostPlatform
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
+import type { OrcadBunFailure } from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 import { supervisedStopSignal } from '../supervision/serve-supervised-stop'
 import { standbyDelayMs } from '../supervision/serve-supervisor-brake'
-import { executeSupervisedOrcadCutover, type RunningOrcadCandidate } from './serve-orcad-activation'
+import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
+import type { RunningOrcadCandidate } from './serve-orcad-cutover-result'
 import { stopServeChildAndWait } from './serve-orcad-candidate-launch'
+import { trackSupervisedBunFailures } from './serve-orcad-bun-failures'
+import { bunServerFailure, watchBunServerAnswers } from './serve-orcad-bun-watch'
 import type { ServeChildExit } from './serve-orcad-pending-intent'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
-import {
-  selectSupervisedOrcadBoot,
-  type ResolvedActiveOrcadSlot,
-  type SupervisedOrcadBootBlocked
-} from './serve-orcad-slot-selection'
+import type {
+  ResolvedActiveOrcadSlot,
+  SupervisedOrcadBootBlocked
+} from './serve-orcad-slot-resolution'
+import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
+import { readSupervisedOrcadBase } from './serve-orcad-supervised-base'
 import { superviseForegroundServe } from './serve-update-supervisor'
 
 export type SupervisedOrcadOutcome =
@@ -28,7 +39,7 @@ export type SupervisedOrcadOutcome =
 
 export type SupervisedOrcadUpdate = {
   /** Runs one server generation to its exit and settles the cutover it asked for, if any. */
-  runGeneration: () => Promise<number>
+  runGeneration: (appImageRelaunchTarget: string | null) => Promise<number>
   /** What the last generation's exit means; read once per run. */
   takeOutcome: () => SupervisedOrcadOutcome
   /** Stops and waits for a committed server no generation has taken over yet, so a stop leaves none behind. */
@@ -42,7 +53,8 @@ export function createSupervisedOrcadUpdate(
     /** Starts the selected slot, or the base build for null, owned over IPC; `onChild` sees the process it spawned. */
     serve: (
       slot: ResolvedActiveOrcadSlot | null,
-      onChild: (child: ChildProcess) => void
+      onChild: (child: ChildProcess) => void,
+      appImageRelaunchTarget: string | null
     ) => Promise<number>
     log?: (line: string) => void
     random?: () => number
@@ -58,6 +70,7 @@ export function createSupervisedOrcadUpdate(
   let outcome: SupervisedOrcadOutcome = 'none'
   let adopt: RunningOrcadCandidate | null = null
   let blockedAttempt = 0
+  const bunFailures = trackSupervisedBunFailures({ userDataPath, conn, host, log })
 
   const pause = (ms: number, until: AbortSignal): Promise<void> =>
     new Promise((resolvePause) => {
@@ -88,6 +101,13 @@ export function createSupervisedOrcadUpdate(
         outcome = 'activated'
         return
       case 'rolled-back':
+        if (
+          result.rejected &&
+          !stopped() &&
+          (await bunFailures.requestNodeCandidate(result.rejected))
+        ) {
+          return settle(exit)
+        }
         outcome = 'again'
         return
       case 'interrupted':
@@ -116,18 +136,45 @@ export function createSupervisedOrcadUpdate(
     return 0
   }
 
-  const runGeneration = async (): Promise<number> => {
+  const runGeneration = async (appImageRelaunchTarget: string | null): Promise<number> => {
     outcome = 'none'
     const exit: ServeChildExit = { pid: null, code: null, signal: null }
     const adopted = adopt
     adopt = null
+    let bun: { version: string; startedAt: number } | null = null
+    let silence: string | null = null
+    let endWatch = (): void => {}
     const watch = (child: ChildProcess): void => {
       exit.pid = child.pid ?? null
       child.once('exit', (code, signal) => Object.assign(exit, { code, signal }))
+      if (bun) {
+        endWatch = watchBunServerAnswers({
+          child,
+          userDataPath,
+          onSilent: (reason) => {
+            silence = reason
+            void stopServeChildAndWait(child)
+          }
+        })
+      }
+    }
+    /** Runs after settling: an exit that asked for an update is not a crash. */
+    const leaveFailedBun = async (): Promise<void> => {
+      endWatch()
+      if (!bun || outcome !== 'none' || stopped()) {
+        return
+      }
+      const failure: OrcadBunFailure | null = silence
+        ? { kind: 'conclusive', reason: silence }
+        : bunServerFailure(exit, Date.now() - bun.startedAt)
+      if (failure && (await bunFailures.note(bun.version, failure))?.leavesBun) {
+        outcome = 'again'
+      }
     }
     let code: number
     try {
       if (adopted) {
+        bun = adopted.isBun ? { version: adopted.version, startedAt: adopted.startedAt } : null
         code = await superviseAdopted(adopted, options.spawnChild, watch, exit)
       } else {
         const boot = await (options.selectBoot ?? selectSupervisedOrcadBoot)({
@@ -135,7 +182,8 @@ export function createSupervisedOrcadUpdate(
           userDataPath,
           conn,
           host,
-          log
+          log,
+          unsavedVerdict: bunFailures.unsavedVerdict()
         })
         if (stopped()) {
           return 0
@@ -146,7 +194,7 @@ export function createSupervisedOrcadUpdate(
         let slot: ResolvedActiveOrcadSlot | null = null
         if (boot.kind === 'active') {
           const moved = (options.reexec ?? reexecSupervisorIntoSlot)({
-            slot: boot.slot,
+            slot: boot.supervisor ?? boot.slot,
             baseAppRoot: appRoot
           })
           if (moved.kind === 'blocked') {
@@ -159,17 +207,23 @@ export function createSupervisedOrcadUpdate(
           slot = boot.slot
         }
         blockedAttempt = 0
-        code = await options.serve(slot, watch)
+        bun =
+          boot.kind === 'active' && boot.supervisor
+            ? { version: boot.slot.version, startedAt: Date.now() }
+            : null
+        code = await options.serve(slot, watch, appImageRelaunchTarget)
       }
     } catch (error) {
       // A server ended by a signal may still have left a request that must be refused on the record.
       await settle(exit)
+      await leaveFailedBun()
       if (outcome === 'none') {
         throw error
       }
       return 0
     }
     await settle(exit)
+    await leaveFailedBun()
     return code
   }
 
@@ -218,4 +272,37 @@ async function superviseAdopted(
   })
   handoff.release()
   return supervised
+}
+
+/** Composes the update controller for a Linux server tarball or desktop package; returns null for every other install. */
+export async function createSupervisedOrcadUpdateForLaunch(
+  options: Omit<CutoverOptions, 'exit' | 'log' | 'conn' | 'host' | 'spawnChild'> & {
+    arch: 'x64' | 'arm64'
+    serve: (
+      slot: ResolvedActiveOrcadSlot | null,
+      onChild: (child: ChildProcess) => void,
+      appImageRelaunchTarget: string | null
+    ) => Promise<number>
+  }
+): Promise<SupervisedOrcadUpdate | null> {
+  // Unreadable means a package mid-install: each generation waits for it instead of skipping the slot.
+  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath).catch(
+    () => 'package' as const
+  )
+  if (!base) {
+    return null
+  }
+  const spawnChild = shouldRedactSupervisedStdout(true)
+    ? redactingSpawn(spawnProcess)
+    : spawnProcess
+  return createSupervisedOrcadUpdate({
+    ...options,
+    conn: createLocalOrcadHostTransport(),
+    host: getRemoteHostPlatform(`linux-${options.arch}`),
+    spawnChild,
+    // A package's supervisor stays put: apt cannot swap its copy, and an AppImage's mount must stay open.
+    ...(base === 'package' || base.kind === 'package'
+      ? { reexec: () => ({ kind: 'in-slot' as const }) }
+      : {})
+  })
 }

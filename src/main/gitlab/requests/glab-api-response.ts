@@ -30,10 +30,11 @@ export function parseGlabPaginationHeader(
   value: string | undefined,
   minimum: number
 ): number | undefined {
-  if (!value) {
+  const count = value?.trim()
+  if (!count || !/^\d+$/.test(count)) {
     return undefined
   }
-  const parsed = Number.parseInt(value, 10)
+  const parsed = Number(count)
   return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : undefined
 }
 

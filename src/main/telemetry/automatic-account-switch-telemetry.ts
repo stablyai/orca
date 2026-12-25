@@ -1,7 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedResult,
@@ -131,27 +131,6 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   })
 }
 
-export function trackChatAccountSwitchAttempt(
-  provider: string,
-  hostId: string,
-  candidates: readonly AutomaticAccountSwitchCut[],
-  result: AutomaticAccountSwitchResult | undefined,
-  failed: boolean
-): void {
-  // Every cut waiting on a busy account service: nothing was decided to report yet.
-  if (!candidates.length) {
-    return
-  }
-  trackAutomaticAccountSwitchAttemptResult({
-    provider,
-    surface: 'chat',
-    result,
-    failed,
-    onwardFallback: candidates.some((c) => Boolean(c.onward)),
-    runtime: hostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote'
-  })
-}
-
 export async function runTrackedTerminalAccountSwitch(
   provider: string,
   run: () => Promise<AutomaticAccountSwitchResult | undefined>
@@ -184,6 +163,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
+  reason?: 'person_or_newer_work' | 'continue_failed'
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -197,6 +177,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
       result: args.result,
+      ...(args.reason && { reason: args.reason }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
         : {})
@@ -229,13 +210,28 @@ export function trackTerminalSwitchContinued(
 type PendingContinuation = {
   provider: string | undefined
   hop: number
+  resetAt: number
   turnEndedAt: number
 }
 
 export function continuedReleaseResult(
   keepCut: { signedOut?: unknown } | null | undefined
 ): AutomaticAccountSwitchContinuedResult {
-  return keepCut?.signedOut ? 'signed_out_onward' : keepCut ? 'limit_again' : 'not_continued'
+  if (!keepCut) {
+    return 'not_continued'
+  }
+  if (!keepCut.signedOut) {
+    return 'limit_again'
+  }
+  const cause =
+    typeof keepCut.signedOut === 'object' && 'cause' in keepCut.signedOut
+      ? (keepCut.signedOut.cause ?? 'signed-out')
+      : 'signed-out'
+  return cause === 'signed-out'
+    ? 'signed_out_onward'
+    : cause === 'quota'
+      ? 'limit_again'
+      : 'not_continued'
 }
 
 /** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */
@@ -253,23 +249,34 @@ export class AutomaticSwitchContinuationTracker {
       this.pending.set(key, {
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
+        resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
     }
   }
 
-  emit(key: string, result: AutomaticAccountSwitchContinuedResult): void {
+  has = (key: string) => this.pending.has(key)
+
+  emit(key: string, result: AutomaticAccountSwitchContinuedResult | 'waiting'): void {
+    if (result === 'waiting') {
+      return
+    }
     const meta = this.pending.get(key)
     if (!meta) {
       return
     }
     this.pending.delete(key)
+    if (this.now() >= meta.resetAt) {
+      return
+    }
     const includeRecover = result === 'turn_started' || result === 'turn_completed'
     trackAutomaticAccountSwitchContinued({
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
       result,
+      ...(result === 'failed_other' && { reason: 'continue_failed' }),
+      ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
     })
   }

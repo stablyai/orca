@@ -3,7 +3,6 @@ import type { Translate } from '@/i18n/use-translate'
 
 export type SettingOwnership =
   | 'client-default'
-  | 'host-override'
   | 'host-collection'
   | 'project-host-setup'
   | 'provider-host'
@@ -21,7 +20,7 @@ function buildSummaries(t: Translate = translate): Record<string, SettingOwnersh
       label: t('auto.components.settings.settingOwnership.clientDefault', 'Client default'),
       description: t(
         'auto.components.settings.settingOwnership.sourceControlAiDefaults',
-        'Recipes, prompts, and hosted-review defaults are shared by this client; model choices and discovery stay scoped to the host where the agent runs.'
+        'This device shares recipes, prompts and review defaults across hosts. Each host keeps its own model choices and discovery.'
       )
     },
     repositorySourceControlAi: {
@@ -32,7 +31,7 @@ function buildSummaries(t: Translate = translate): Record<string, SettingOwnersh
       ),
       description: t(
         'auto.components.settings.settingOwnership.repositorySourceControlAi',
-        'These overrides apply to this project setup and inherit the client Source Control AI defaults until customized.'
+        'This project inherits Source Control AI defaults from this device until you override them.'
       )
     },
     agentLaunchDefaults: {
@@ -40,26 +39,18 @@ function buildSummaries(t: Translate = translate): Record<string, SettingOwnersh
       label: t('auto.components.settings.settingOwnership.providerHost', 'Provider host'),
       description: t(
         'auto.components.settings.settingOwnership.agentLaunchDefaults',
-        'Default agent, command overrides, CLI arguments, and launch environment are saved on the selected host.'
+        'The selected host saves agent defaults, commands, arguments and launch variables.'
       )
     },
     terminalQuickCommands: {
       ownership: 'host-collection',
       label: t(
         'auto.components.settings.settingOwnership.hostCollectionProjectScopes',
-        'Host collection + project scopes'
+        'Command scope'
       ),
       description: t(
         'auto.components.settings.settingOwnership.terminalQuickCommandHostCollections',
-        'Commands are saved on the selected Orca host, then scoped globally or to a project setup. Commands from this device also remain available in remote workspaces.'
-      )
-    },
-    workspaceDirectory: {
-      ownership: 'host-override',
-      label: t('auto.components.settings.settingOwnership.hostOverride', 'Host override'),
-      description: t(
-        'auto.components.settings.settingOwnership.workspaceDirectory',
-        'The client default is inherited until a host needs its own worktree directory.'
+        'Save global or project commands on the selected host. Local commands also work in remote workspaces.'
       )
     },
     providerAccounts: {
@@ -67,7 +58,7 @@ function buildSummaries(t: Translate = translate): Record<string, SettingOwnersh
       label: t('auto.components.settings.settingOwnership.providerHost', 'Provider host'),
       description: t(
         'auto.components.settings.settingOwnership.providerAccounts',
-        'Credentials and account checks belong to the local client or selected remote server that owns the provider integration.'
+        'The host that manages each integration stores its credentials and checks its accounts.'
       )
     }
   }
@@ -78,7 +69,6 @@ const SUMMARY_KEYS = [
   'repositorySourceControlAi',
   'agentLaunchDefaults',
   'terminalQuickCommands',
-  'workspaceDirectory',
   'providerAccounts'
 ] as const
 

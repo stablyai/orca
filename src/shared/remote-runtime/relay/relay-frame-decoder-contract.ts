@@ -1,3 +1,5 @@
+import { errorMessage } from '../../errors/error-message'
+
 export type DecodedFrame = {
   type: number
   id: number
@@ -9,7 +11,7 @@ export class FrameDecoderContinuationError extends Error {
   readonly cause: unknown
 
   constructor(cause: unknown) {
-    const detail = cause instanceof Error ? cause.message : String(cause)
+    const detail = errorMessage(cause)
     super(`Frame decoder continuation failed: ${detail}`)
     this.name = 'FrameDecoderContinuationError'
     this.cause = cause

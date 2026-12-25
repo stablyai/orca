@@ -6,14 +6,12 @@ import {
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import {
-  isMissingGitAdminEntry,
-  readGitAdminFile
-} from '../../../../shared/git/metadata/git-common-directory'
+import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
 import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
@@ -27,6 +25,7 @@ import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-he
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 export function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOptions) {
   const wslRepo = parseWslPath(repoPath)
@@ -73,7 +72,7 @@ export async function assertWorktreeAdminUnlocked(
   try {
     await waitForPromiseWithSignal(lstat(lockedPath), signal)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -97,7 +96,7 @@ export async function assertWorktreeAdminHasNoSubmodules(
   try {
     await waitForPromiseWithSignal(lstat(join(adminDir, 'modules')), signal)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -144,7 +143,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   try {
     await rename(adminDir, stagedDir)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -207,7 +206,7 @@ export async function preserveStagedWorktreeDetachedHead(
   const preserved = await preserveDetachedHeadAfterWorktreeRemoval(
     repoPath,
     worktreePath,
-    head,
+    { head },
     options
   )
   if (preserved.unsavedDetachedHead) {
@@ -222,6 +221,34 @@ export class MissingCheckoutReappearedError extends Error {
   constructor(worktreePath: string) {
     super(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
     this.name = 'MissingCheckoutReappearedError'
+  }
+}
+
+/** Decide whether a removed Windows checkout still has a registration row to purge. */
+export async function needsWindowsWorktreeRegistrationRemoval(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<boolean> {
+  try {
+    return (await listWorktreesStrict(repoPath, options)).some((row) =>
+      areWorktreePathsEqual(row.path, worktreePath)
+    )
+  } catch (error) {
+    if (
+      !isIncompleteChildOutput(error) ||
+      options.signal?.aborted ||
+      !(await isWorktreePathMissing(worktreePath))
+    ) {
+      throw error
+    }
+    // Prefer the admin-directory witness when a withheld EOF blocks listing after disk removal.
+    const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+    try {
+      return (await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)) !== null
+    } catch {
+      throw error
+    }
   }
 }
 
@@ -259,5 +286,12 @@ export async function removeMissingWorktreeRegistration(
       beforeDisposeStaged: options.beforeDisposeStaged
     })
   }
-  await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  try {
+    await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  } catch (error) {
+    // The admin directory was just disposed, so a withheld EOF cannot mean the row survived.
+    if (!adminDir || !isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+  }
 }

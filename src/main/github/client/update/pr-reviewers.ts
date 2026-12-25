@@ -56,10 +56,7 @@ export async function requestPRReviewers(
   await acquire()
   try {
     const args = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'add')
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-    })
+    await ghExecFileAsync(args, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =
@@ -95,10 +92,7 @@ export async function removePRReviewers(
   await acquire()
   try {
     const args = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'remove')
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-    })
+    await ghExecFileAsync(args, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

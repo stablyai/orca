@@ -7,6 +7,7 @@ import { isStructuredWorkerHandle } from '../../../../shared/orchestration/worke
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
+import { getRemoteRunLink } from '../db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../orchestration-error'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
 import {
@@ -59,7 +60,7 @@ function locateTerminal(
     return { location: { kind: 'terminal', handle } }
   }
   for (const messageId of messageIds) {
-    const message = deps.db?.getMessageById(messageId)
+    const message = deps.db?.inbox.getMessageById(messageId)
     const paneKey = message?.from_handle === handle ? message.sender_pane_key : null
     const live = paneKey ? deps.terminalHandleForPaneKey(paneKey) : null
     if (live) {
@@ -74,9 +75,11 @@ function locateDispatchAssignee(
   dispatchId: string,
   deps: PartyLocationDeps
 ): OrchestrationPartyLocationResult {
-  const dispatch = deps.db?.getDispatchContextById(dispatchId)
+  const dispatch = deps.db?.dispatches.getDispatchContextById(dispatchId)
   // A worker started on a paired server runs there; only an ordinary remote terminal opens directly.
-  const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
+  const federated = dispatch
+    ? deps.db?.federatedDispatches.getFederatedDispatch(dispatchId)
+    : undefined
   if (federated) {
     const remoteHandle = federated.remote_terminal_handle
     if (
@@ -84,20 +87,29 @@ function locateDispatchAssignee(
       isStructuredWorkerHandle(remoteHandle) ||
       parseOrcaSessionAddress(remoteHandle)
     ) {
-      return { location: null, pairedServer: federated.environment_id }
+      return {
+        location: null,
+        pairedServer: federated.environment_id,
+        ...(federated.peer_fingerprint
+          ? { pairedServerFingerprint: federated.peer_fingerprint }
+          : {})
+      }
     }
     return {
       location: {
         kind: 'terminal',
         handle: remoteHandle,
-        environmentId: federated.environment_id
+        environmentId: federated.environment_id,
+        ...(federated.peer_fingerprint ? { peerFingerprint: federated.peer_fingerprint } : {})
       }
     }
   }
   if (dispatch?.assignee_orca_session_id) {
     return locateSession(dispatch.assignee_orca_session_id, deps.records)
   }
-  const remote = dispatch ? undefined : deps.db?.getRemoteDispatchAttachment(dispatchId)
+  const remote = dispatch
+    ? undefined
+    : deps.db?.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   const paneKey = dispatch?.assignee_pane_key ?? remote?.pane_key
   const handle =
     (paneKey ? deps.terminalHandleForPaneKey(paneKey) : null) ??
@@ -109,12 +121,22 @@ function locateDispatchAssignee(
   }
   // One a paired server owns is recorded here without its location: only that server knows it.
   const owned = !dispatch && !remote && deps.db ? getRemoteDispatch(deps.db, dispatchId) : undefined
-  return owned ? { location: null, pairedServer: owned.environment_id } : { location: null }
+  if (!owned) {
+    return { location: null }
+  }
+  const peerFingerprint = deps.db
+    ? getRemoteRunLink(deps.db, owned.conversation_id)?.peer_fingerprint
+    : undefined
+  return {
+    location: null,
+    pairedServer: owned.environment_id,
+    ...(peerFingerprint ? { pairedServerFingerprint: peerFingerprint } : {})
+  }
 }
 
 /** A starting worker gets its assignee only at hand-over; its placed terminal or chat is recorded first. */
 function startingWorkerHandle(dispatchId: string, db: OrchestrationDb | null): string | null {
-  const worker = db?.getWorkerDispatch(dispatchId)
+  const worker = db?.workerDispatches.getWorkerDispatch(dispatchId)
   return worker?.state === 'starting' ? worker.agent_terminal_handle : null
 }
 

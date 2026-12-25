@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity } from 'lucide-react-native'
+import { Activity, Moon } from 'lucide-react-native'
 import { View } from 'react-native'
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
@@ -30,7 +30,10 @@ const agentStatusColors = (
   inactive: 'rgba(115,115,115,0.4)'
 })
 
+const QUIET_STATUSES: ReadonlySet<WorktreeStatus> = new Set(['active', 'done', 'inactive'])
+
 type AgentSpinnerProps = {
+  sleeping?: boolean
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
   paused?: boolean
@@ -67,6 +70,7 @@ function ArrivingAgentStatus(props: AgentSpinnerProps) {
 
 function AgentStatusGlyph({
   status,
+  sleeping = false,
   workingMode,
   paused,
   visibilityKey
@@ -115,6 +119,19 @@ function AgentStatusGlyph({
     return (
       <View style={styles.wrapper}>
         <WorkingRing size={STATUS_SLOT_SIZE} paused={paused} visibilityKey={visibilityKey} />
+      </View>
+    )
+  }
+
+  if (sleeping && QUIET_STATUSES.has(status)) {
+    return (
+      <View
+        accessible
+        accessibilityRole="image"
+        style={styles.wrapper}
+        accessibilityLabel={t('components.agentSpinner.sleeping', 'Sleeping')}
+      >
+        <Moon size={STATUS_SLOT_SIZE} color={colors.textMuted} accessible={false} aria-hidden />
       </View>
     )
   }

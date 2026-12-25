@@ -1,3 +1,4 @@
+import { browserUnavailableError } from '../installation/runtime-browser-commands-factory'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
@@ -162,6 +163,16 @@ export class BrowserClientPageQueries {
       listedTabs.find((candidate) => candidate.browserPageId === resolvedPage) ??
       listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
+      // A client-only list can confirm absence only for a client page in this workspace.
+      if (!this.engine) {
+        const localClient = page && toWireWorkspaceId(page.workspaceId) === workspaceId
+        if (
+          !localClient &&
+          !tabBar?.some((row) => row.browserPageId === resolvedPage && row.clientHosted)
+        ) {
+          throw browserUnavailableError()
+        }
+      }
       throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
     }
     return { tab }

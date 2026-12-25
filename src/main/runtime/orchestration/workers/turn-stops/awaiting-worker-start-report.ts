@@ -61,8 +61,8 @@ export async function reportBlockedWorkerStart(
   readyBy: number
 ): Promise<void> {
   const screen = await readWorkerStartScreen(runtime, handle)
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || db.getWorkerDispatch(dispatchId)?.state !== 'starting') {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch || db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting') {
     return
   }
   observeWorker(
@@ -94,7 +94,7 @@ export function reportNeverReadyWorkerStart(
   screen: string | undefined,
   notify: (handle: string, messageType: string) => void
 ): void {
-  const dispatch = db.getDispatchContextById(worker.dispatch_id)
+  const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== 'failed') {
     return
   }
@@ -129,7 +129,7 @@ export function settleRestartCutStart(
   runtime: Pick<OrcaRuntimeService, 'getRuntimeId' | 'notifyMessageArrived'> &
     Partial<StructuredChatCloseRuntime>
 ): WorkerDispatchRow | undefined {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const runtimeId = runtime.getRuntimeId()
   const cut = worker?.state === 'starting' && worker.runtime_epoch !== runtimeId
   // Older writers could submit while still at authority_attached.
@@ -137,7 +137,7 @@ export function settleRestartCutStart(
   if (
     cut &&
     (!worker.agent_terminal_handle || chatBeforeBrief) &&
-    !db.getFederatedDispatch(dispatchId)
+    !db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return reportFailedWorkerStart(
       db,
@@ -151,7 +151,7 @@ export function settleRestartCutStart(
   if (!worker || !isWorkerAwaitingAgent(worker) || worker.runtime_epoch === runtimeId) {
     return settleRestartCutWorkerStart(db, dispatchId, runtimeId)
   }
-  const failed = db.failWorkerStart(
+  const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
     worker.setup_state === 'running'
@@ -179,7 +179,9 @@ function closeCutStructuredWorkerSession(
   }
   void runtime
     .ensureStructuredAgentSessionHost()
-    .then(() => closeStructuredAgentSessionChild(sessionId, { runtime }))
+    .then(() =>
+      closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
+    )
     .then((outcome) => {
       if (!outcome.stopped) {
         console.warn('[orchestration] a restart-cut worker chat stayed open', sessionId, outcome)

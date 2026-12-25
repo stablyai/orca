@@ -14,8 +14,8 @@ import {
 import {
   botItemCommentImages,
   type BotItemCommentImage
-} from '../../../../src/shared/bots/bot-items'
-import { botItemCommentFiles } from '../../../../src/shared/bots/bot-item-comment-files'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
 import { isNativeChatPastedImagePath } from '../../../../src/shared/native-chat/attachments/native-chat-image-label'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'

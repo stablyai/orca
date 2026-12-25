@@ -1,5 +1,9 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
+import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
+import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
@@ -7,6 +11,7 @@ import {
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   workspaceIdentityOf,
   type WindowWorkspaceRef,
@@ -42,6 +47,39 @@ async function executeOwnerWindowAgentLaunch(
 ): Promise<OwnerLaunchExecutionOutcome> {
   const { workspaceKey: worktreeId, hostId } = request.workspace
   switch (request.payload.kind) {
+    case 'foreground': {
+      const payload = request.payload
+      if (payload.action === 'fix-checks') {
+        return {
+          ok: await startFixChecksAgent({
+            worktreeId,
+            ownerHostId: hostId,
+            requestId: request.requestId,
+            repoId: payload.repoId,
+            basePrompt: payload.basePrompt,
+            launchSource: 'task_page'
+          })
+        }
+      }
+      if (payload.action === 'resume') {
+        void resumeAiVaultSessionInNewChat(
+          { executionHostId: hostId, sessionId: payload.sessionId, prepared: true },
+          payload.agent,
+          worktreeId,
+          request.requestId
+        )
+      } else {
+        const options = {
+          executionHostId: hostId,
+          runtimeEnvironmentId: payload.environmentId,
+          providesInitialSurface: true
+        }
+        void openRunChat(worktreeId, payload.sessionId, payload.environmentId, (id) =>
+          Boolean(activateAndRevealWorkspace(id, options))
+        )
+      }
+      return { ok: true }
+    }
     case 'work-item-direct':
       return launchWorkItemDirectFromCrossWindowPayload(
         request.requestId,
@@ -160,13 +198,16 @@ export function createWindowOwnershipAgentLaunchHandler(
   }
 }
 
-/** Receive main-routed cross-window agent launches for workspaces owned by this window. */
-export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]): void {
-  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
-  if (!ownership?.onLaunchAgent || !ownership?.replyLaunchAgentResult) {
-    return
-  }
-  const handler = createWindowOwnershipAgentLaunchHandler({
+type OwnerWindowLaunchBridge = Pick<
+  NonNullable<Window['api']['ownership']>,
+  'get' | 'replyLaunchAgentResult'
+>
+
+/** The handler for main-routed cross-window agent launches into workspaces this window owns. */
+export function createOwnerWindowAgentLaunchHandler(
+  ownership: OwnerWindowLaunchBridge
+): ReturnType<typeof createWindowOwnershipAgentLaunchHandler> {
+  return createWindowOwnershipAgentLaunchHandler({
     isWorkspaceOwned: (workspace) =>
       isWorkspaceOwnedByThisWindow(workspace.workspaceKey, workspace.hostId),
     isWorkspaceReleasing: (identity) => isWorkspaceReleasingInThisWindow(identity),
@@ -180,20 +221,41 @@ export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]
     },
     ensureWorkspaceLoaded: async (request) => {
       const { workspaceKey, hostId } = request.workspace
-      if (useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId)) {
+      const loaded = () => {
+        const row = useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId)
+        return row !== undefined && !row.unverified
+      }
+      if (loaded()) {
         return true
+      }
+      if (request.payload.kind === 'foreground') {
+        if (useAppStore.getState().startupWorktreeRefreshCompleted) {
+          return false
+        }
+        // Layout delivery can start before the catalog arrives. Stop before the router's 15s timeout.
+        return new Promise<boolean>((resolve) => {
+          const finish = () => {
+            clearTimeout(timeout)
+            unsubscribe()
+            resolve(loaded())
+          }
+          const timeout = setTimeout(finish, 10_000)
+          const unsubscribe = subscribeAppStoreKeys(
+            ['worktreesByRepo', 'folderWorkspaces', 'startupWorktreeRefreshCompleted'],
+            () => {
+              if (useAppStore.getState().startupWorktreeRefreshCompleted || loaded()) {
+                finish()
+              }
+            }
+          )
+        })
       }
       await useAppStore
         .getState()
         .fetchWorktrees(request.payload.repoId, { executionHostId: hostId })
-      return Boolean(useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId))
+      return loaded()
     },
     executeLaunch: executeOwnerWindowAgentLaunch,
     reply: (ack) => ownership.replyLaunchAgentResult(ack)
   })
-  unsubs.push(
-    ownership.onLaunchAgent((request) => {
-      void handler.handle(request)
-    })
-  )
 }

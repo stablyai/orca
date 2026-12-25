@@ -1,7 +1,6 @@
 import {
-  getVersionChannel,
-  hasDedicatedReleaseRepo,
-  normalizeTagToVersion
+  normalizeTagToVersion,
+  publishesServerBuild
 } from '../../../shared/updater/release-channel'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import { isPerfPrereleaseTag } from './updater-prerelease-feed'
@@ -44,8 +43,7 @@ export async function validateRemoteServerReleaseTarget(
 ): Promise<RemoteServerTargetValidation> {
   const currentVersion = target.currentVersion.trim()
   const version = normalizeTagToVersion(requestedTag.trim())
-  const channel = getVersionChannel(version)
-  if (!isValidVersion(version) || !channel || hasDedicatedReleaseRepo(channel)) {
+  if (!isValidVersion(version) || !publishesServerBuild(version)) {
     return { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
   }
   if (hasReachedRequestedTarget(requestedTag, currentVersion)) {
