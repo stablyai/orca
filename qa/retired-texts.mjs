@@ -1,6 +1,9 @@
 // #82770: unsaved texts on a paired server or WSL host when its connection is closed on purpose, paired again or removed. X = the Orca under test, row = its name in Settings, open = shows the project there. No agent involved
-import { readFileSync } from 'node:fs'
-import { log, sleep, step, running, hold, stopDistro } from './lib.mjs'
+import { spawn } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { log, out, sleep, step, running, hold, stopDistro } from './lib.mjs'
 const short = (x, n = 1600) => JSON.stringify(x)?.slice(0, n), OFF = { ORCA_WSL_MOVE_AUTO: '0' }
 const DLG = `[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].filter(e=>e.getClientRects().length)`
 export function texts({ X, tag, row, w, open, repair, connect, dir = `/home/u/${w}/cw/` }) {
@@ -15,7 +18,11 @@ export function texts({ X, tag, row, w, open, repair, connect, dir = `/home/u/${
   const press = (re) => X.click(X.rect(`${DLG}.flatMap(e=>[...e.querySelectorAll('button')]).find(b=>${re}.test(b.innerText.trim()))`))
   const back = async () => { await X.leaveSettings(); await js(`g().setActiveView('terminal');return 1`); await sleep(1500); await open(); await sleep(6000) }
   const disconnect = async () => { const ok = await menu(/^Disconnect/); const d = await dialog(); if (d.length) { log('question ' + short(d)); log('answer ' + await press(/^Disconnect/)) } await sleep(5000); log('after Disconnect: ' + short(await page())); await X.leaveSettings(); return ok }
-  const reconnect = async () => { log('row ' + short(await page())); const c = await X.click(X.rect(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').startsWith('More actions for ${row}'));let c=b;for(let i=0;i<7&&c?.parentElement;i++){c=c.parentElement;const k=[...c.querySelectorAll('button')].find(b=>/^(Connect|Retry|Start)$/.test(b.innerText.trim()));if(k)return k}return null})()`)); log('Connect pressed ' + short(c)); await sleep(12000); if (connect) log('host ' + short(await connect())); log('after Connect: ' + short(await page())); await back() }
+  let traced = 0
+  const trace = async () => { const f = X.stateFiles(tag).find((f) => /remote-server-desktop-overlay\.json$/.test(f)), m = readdirSync(out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1); if (!f || !m) return log(`no trace: ${f} ${m}`); spawn(process.execPath, [fileURLToPath(new URL('./overlay-trace.mjs', import.meta.url)), f, join(out, m), join(out, `trace-${++traced}.txt`), '45000'], { stdio: 'ignore', windowsHide: true }).unref()
+    log('trace started ' + short(await js(`window.__qa=[];let last='';const t0=Date.now(),t=setInterval(()=>{const s=JSON.stringify({drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[k.slice(-30),v]),waiting:Object.values(g().strandedEditorDrafts||{}).flat().map(d=>d.dirtyDraftContent),files:(g().openFiles||[]).map(f=>[f.relativePath,f.isDirty])});if(s!==last){last=s;window.__qa.push([new Date().toISOString().slice(11,23),s])}if(Date.now()-t0>45000)clearInterval(t)},100);return 1`))) }
+  const traceEnd = async () => log('IN THE WINDOW ' + short(await js('return window.__qa').catch(String), 9000))
+  const reconnect = async () => { log('row ' + short(await page())); await trace(); const c = await X.click(X.rect(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').startsWith('More actions for ${row}'));let c=b;for(let i=0;i<7&&c?.parentElement;i++){c=c.parentElement;const k=[...c.querySelectorAll('button')].find(b=>/^(Connect|Retry|Start)$/.test(b.innerText.trim()));if(k)return k}return null})()`)); log('Connect pressed ' + short(c)); await sleep(12000); if (connect) log('host ' + short(await connect())); log('after Connect: ' + short(await page())); await back(); await sleep(8000); await traceEnd() }
   const restart = async (t) => { await sleep(5000); const r = await step(`quit, ${t}`, () => X.quitApp()); await X.killApp().catch(() => ''); if (!/^quit cleanly/.test(String(r))) log('Orca asked about the unsaved changes; no answer was given, it was ended by force'); await sleep(2000); await step(`start, ${t}`, () => X.startApp(tag, OFF)); await sleep(12000) }
   // a normal quit answered with Cancel: Orca must stay open with the text
   const cancelQuit = async () => { await X.mainJs(`const e=require('electron');setTimeout(()=>e.app.quit(),200);return 1`).catch(() => ''); await sleep(7000); const d = await dialog().catch((e) => 'NO ANSWER ' + e.message); log('Quit asks ' + short(d)); if (!d?.length || typeof d === 'string') return log('SETUP: no question at the quit'); log('Cancel ' + await press(/^Cancel$/)); await sleep(5000); await look('1 quit cancelled, Orca still open') }
