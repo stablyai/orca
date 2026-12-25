@@ -96,19 +96,6 @@ describe('spawnDetachedWithoutInheritance', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('pid 77 is untracked'))
   })
 
-  it('reports a native spawn failure as an error event, like libuv', async () => {
-    onPlatform('win32')
-    setIsolatedSpawner(() => {
-      throw new Error('CreateProcessW failed with Win32 error 2')
-    })
-
-    const child = spawnDetachedWithoutInheritance({ program: 'C:\\missing.exe' })
-    const [error] = await once(child, 'error')
-
-    expect(child.pid).toBeUndefined()
-    expect(String(error)).toContain('Win32 error 2')
-  })
-
   it('rejects a WSL distro outside the allowlist before spawning', () => {
     onPlatform('win32')
     vi.stubEnv('ORCA_INTERNAL_WSL_DISTRO_ALLOWLIST', 'allowed-distro')

@@ -4,6 +4,7 @@ import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 /** Maximum character length for the prompt field. Truncated on parse. */
 export const AGENT_STATUS_MAX_FIELD_LENGTH = 200
@@ -66,7 +67,7 @@ function normalizeSingleLinePreview(value: string, maxLength: number): string {
     maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
   )
   let index = 0
-  while (index < scanEnd && isEcmaTrimWhitespace(value.charCodeAt(index))) {
+  while (index < scanEnd && isWhitespaceCode(value.charCodeAt(index))) {
     index++
   }
 
@@ -143,7 +144,7 @@ function normalizeSeparators(
 
 function trimTrailingWhitespace(value: string): string {
   let end = value.length
-  while (end > 0 && isEcmaTrimWhitespace(value.charCodeAt(end - 1))) {
+  while (end > 0 && isWhitespaceCode(value.charCodeAt(end - 1))) {
     end--
   }
   return end === value.length ? value : value.slice(0, end)
@@ -151,22 +152,6 @@ function trimTrailingWhitespace(value: string): string {
 
 function isSingleLineSeparator(code: number): boolean {
   return code === 13 || code === 10 || code === 0x2028 || code === 0x2029
-}
-
-function isEcmaTrimWhitespace(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }
 
 // Only provided strings update optional fields; absence must not erase cached state. Preserve option labels and shorten presentation fields (and previews) only.
