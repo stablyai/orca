@@ -103,6 +103,7 @@ export async function handleEphemeralVmProvision(
     return provisionFailure(repo.failure)
   }
   const controller = args.provisionId ? new AbortController() : null
+  const signal = controller?.signal
   if (args.provisionId && controller) {
     activeProvisionControllers.set(args.provisionId, controller)
   }
@@ -136,10 +137,8 @@ export async function handleEphemeralVmProvision(
         error: 'The VM recipe changed since approval. Retry to review the current recipe.'
       })
     }
-    releaseProvisionSlot = await provisionSlots
-      .acquire(0, controller?.signal)
-      .catch(() => undefined)
-    if (!releaseProvisionSlot || controller?.signal.aborted) {
+    releaseProvisionSlot = await provisionSlots.acquire(0, signal).catch(() => undefined)
+    if (!releaseProvisionSlot || signal?.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
@@ -147,9 +146,9 @@ export async function handleEphemeralVmProvision(
     let expectedRefHead: string | undefined
     if (recipe.checkoutMode === 'provisioned-root') {
       const source = args.fromVmShortcut
-        ? await resolveProvisionedRootRemoteDefault(store, repo.repo, controller?.signal)
-        : await resolveProvisionedRootSource(store, repo.repo, args.ref, controller?.signal)
-      if (controller?.signal.aborted) {
+        ? await resolveProvisionedRootRemoteDefault(store, repo.repo, signal)
+        : await resolveProvisionedRootSource(store, repo.repo, args.ref, signal)
+      if (signal?.aborted) {
         return provisionFailure(ephemeralVmFailure('provisionCancelled'))
       }
       if (!source) {
@@ -178,15 +177,15 @@ export async function handleEphemeralVmProvision(
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
-      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+      extraEnv: projectCtx.env,
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,
       ...(repoUrl ? { repoUrl } : {}),
       ...(args.branch ? { branch: args.branch } : {}),
       ...(sourceRef ? { ref: sourceRef } : {}),
-      ...(expectedRefHead ? { expectedRefHead } : {}),
-      ...(controller ? { signal: controller.signal } : {}),
+      expectedRefHead,
+      signal,
       onStdout: (chunk) => sendProvisionEvent('stdout', chunk),
       onStderr: (chunk) => sendProvisionEvent('stderr', chunk)
     })
@@ -219,7 +218,7 @@ export async function handleEphemeralVmProvision(
       const stdout = redactEphemeralVmRecipeDiagnosticText(result.start.stdout)
       return { ok: false, ...failure, cleanupError, stdout, stderr }
     }
-    if (controller?.signal.aborted) {
+    if (signal?.aborted) {
       return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
     }
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
@@ -235,7 +234,7 @@ export async function handleEphemeralVmProvision(
             runtimeEnvironmentId: ssh.environmentId
           })
         )
-        if (controller?.signal.aborted) {
+        if (signal?.aborted) {
           return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
         }
         return {
@@ -268,7 +267,7 @@ export async function handleEphemeralVmProvision(
         runtimeEnvironmentId: environment.id
       })
     )
-    if (controller?.signal.aborted) {
+    if (signal?.aborted) {
       return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
     }
     return {

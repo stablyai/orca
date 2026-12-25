@@ -28,10 +28,10 @@ type FailedStart = {
 export async function cleanupFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   start: FailedStart
-): Promise<boolean> {
+): Promise<EphemeralVmRuntimeRecord | undefined> {
   const cleanupError = await getCleanupError(args, start)
   if (cleanupError === null) {
-    return true
+    return
   }
 
   const now = args.now ?? Date.now()
@@ -65,7 +65,7 @@ export async function cleanupFailedEphemeralVmStart(
     // Retain cleanup retry metadata even if the companion feature file is unreadable.
     upsertEphemeralVmRuntimeRollbackRecovery(args.userDataPath, recovery)
   }
-  return false
+  return recovery
 }
 
 async function getCleanupError(

@@ -103,16 +103,15 @@ export async function persistFailedEphemeralVmStart(
       ...pickEphemeralVmFailureCode(start)
     })
   }
-  const cleaned = await cleanupFailedEphemeralVmStart(args, {
+  const recovery = await cleanupFailedEphemeralVmStart(args, {
     context: start.context,
     recipeResult: start.recipeResult,
     createdAt: writeAhead.createdAt
   })
-  if (cleaned) {
+  if (!recovery) {
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
-    return
   }
-  return findRuntime(args.userDataPath, writeAhead.instanceId)
+  return recovery
 }
 
 export async function persistProvisionedEphemeralVmRuntime(
@@ -131,12 +130,12 @@ export async function persistProvisionedEphemeralVmRuntime(
     })
   } catch (error) {
     if (args.recipe.checkoutMode) {
-      const cleaned = await cleanupFailedEphemeralVmStart(args, {
+      const recovery = await cleanupFailedEphemeralVmStart(args, {
         context: start.context,
         recipeResult: start.result,
         createdAt: writeAhead.createdAt
       })
-      if (cleaned) {
+      if (!recovery) {
         removeIfPresent(args.userDataPath, writeAhead.instanceId)
       }
     }
