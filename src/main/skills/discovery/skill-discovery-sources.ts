@@ -18,13 +18,13 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
   resolveHomeSkillFolderRoot,
+  resolveOpenCodeSkillsRoot,
   resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
@@ -162,10 +162,7 @@ export function buildSkillDiscoverySources(
     : resolveQwenCodeSkillsRoot(home)
   const openCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.config', 'opencode', 'skills')
-    : join(
-        resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, home),
-        'skills'
-      )
+    : resolveOpenCodeSkillsRoot(home)
   const museSkillsRoot = args.pathApi
     ? pathApi.join(home, '.config', 'muse', 'skills')
     : join(

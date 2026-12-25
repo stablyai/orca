@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { normalizedOmpProfile } from '../../../shared/agent-launch/startup/omp-profile'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
@@ -197,6 +198,36 @@ export function resolveQwenCodeSkillsRoot(
       ? candidate
       : join(homeDir, '.qwen')
   return join(configDir, 'skills')
+}
+
+function userOpenCodeConfigDir(env: NodeJS.ProcessEnv): string | undefined {
+  const raw = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim()
+  if (!raw) {
+    return undefined
+  }
+  const overlay = readEnvironmentVariable(env, 'ORCA_OPENCODE_CONFIG_DIR')?.trim()
+  if (overlay && raw === overlay) {
+    return readEnvironmentVariable(env, 'ORCA_OPENCODE_SOURCE_CONFIG_DIR')?.trim() || undefined
+  }
+  return raw
+}
+
+export function resolveOpenCodeSkillsRoot(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const candidate = normalizedRoot(userOpenCodeConfigDir(env))
+  if (candidate && isUsableProviderHome(candidate, resolve(homeDir), path)) {
+    return join(candidate, 'skills')
+  }
+  const xdgConfigHome = readEnvironmentVariable(env, 'XDG_CONFIG_HOME')
+  return join(
+    resolveOpenCodeConfigDirectory(
+      xdgConfigHome !== undefined ? { XDG_CONFIG_HOME: xdgConfigHome } : {},
+      homeDir
+    ),
+    'skills'
+  )
 }
 
 export function withClaudeSkillProviderRoot(
