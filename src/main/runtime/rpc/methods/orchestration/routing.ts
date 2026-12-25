@@ -63,25 +63,33 @@ export function resolveMessageRun(
     }
   }
   const payloadNamesDispatch = dispatchId !== undefined
+  let addressedDispatch: DispatchContextRow | undefined
   if (params.to?.startsWith('dispatch:')) {
     const addressedId = params.to.slice('dispatch:'.length)
-    // Why: a blank address id must fail even when payload.dispatchId names a valid Dispatch.
+    // Why: a blank or missing address id must fail even when payload.dispatchId names a valid Dispatch.
     if (!addressedId.trim()) {
       throw new OrchestrationError(
         'dispatch_not_found',
         'Dispatch address dispatch: needs a Dispatch ID. Nothing was sent.'
       )
     }
+    addressedDispatch = db.dispatches.getDispatchContextById(addressedId)
+    if (!addressedDispatch) {
+      throw new OrchestrationError('dispatch_not_found', `Dispatch ${addressedId} was not found.`)
+    }
     dispatchId ||= addressedId
   }
 
-  const dispatch = dispatchId
-    ? db.dispatches.getDispatchContextById(dispatchId)
-    : db.dispatchLookup.getActiveDispatchForIdentity(
-        params.sender.address,
-        params.sender.paneKey ?? undefined
-      )
-  if (params.to?.startsWith('dispatch:') && !dispatch) {
+  const dispatch =
+    addressedDispatch && dispatchId === addressedDispatch.id
+      ? addressedDispatch
+      : dispatchId
+        ? db.dispatches.getDispatchContextById(dispatchId)
+        : db.dispatchLookup.getActiveDispatchForIdentity(
+            params.sender.address,
+            params.sender.paneKey ?? undefined
+          )
+  if (addressedDispatch && !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Dispatch ${dispatchId ?? ''} was not found.`
@@ -116,11 +124,15 @@ export function resolveMessageRun(
   if (run && targetRunId && targetRunId !== run.id) {
     throw new OrchestrationError('run_not_found', `Run ${targetRunId} was not found.`)
   }
-  if (run && dispatch && dispatch.run_id !== run.id) {
-    throw new OrchestrationError(
-      'dispatch_run_mismatch',
-      `Dispatch ${dispatch.id} belongs to Run ${dispatch.run_id}, not ${run.id}.`
-    )
+  if (run) {
+    for (const candidate of [dispatch, addressedDispatch]) {
+      if (candidate && candidate.run_id !== run.id) {
+        throw new OrchestrationError(
+          'dispatch_run_mismatch',
+          `Dispatch ${candidate.id} belongs to Run ${candidate.run_id}, not ${run.id}.`
+        )
+      }
+    }
   }
   // Payload/lifecycle Dispatch scopes mail; lifecycle validation checks Task/Dispatch mismatch.
   if (
