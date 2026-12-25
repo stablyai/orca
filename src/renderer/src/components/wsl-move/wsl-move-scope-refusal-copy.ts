@@ -52,6 +52,21 @@ export function wslMoveScopeRefusalReason(
         'wslMove.scopeRefused.movePathDuplicate',
         'Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.'
       )
+    case 'saved-state-blocked':
+      return t(
+        'wslMove.scopeRefused.savedStateBlocked',
+        'Orca can’t move some of its saved data yet, so it stays on this computer.'
+      )
+    case 'shared-automation-blocked':
+      return t(
+        'wslMove.scopeRefused.sharedAutomationBlocked',
+        'It shares an automation with another project, and Orca can’t move some of their saved data yet, so they stay on this computer.'
+      )
+    case 'saved-state-clash':
+      return t(
+        'wslMove.scopeRefused.savedStateClash',
+        'Its saved data clashes with another project in this move, so it stays on this computer.'
+      )
     case 'outside-workspace-tabs':
       return outsideWorkspaceTabsReason(refused.outsideWorkspaces ?? [], t)
     default:

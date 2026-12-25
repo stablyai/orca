@@ -131,6 +131,8 @@ export type WslMoveRefusal = {
   terminalNames?: string[]
   /** With `exit_other_daemon`. */
   otherDaemon?: WslMoveOtherDaemon
+  /** With `wsl_move_cancelled`: the move had already paused the projects' terminals. */
+  afterPause?: true
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: WslMoveRefusedProject[]
 }
@@ -179,6 +181,8 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** User-facing: which saved state can't move. */
+  details?: string[]
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
   outsideWorkspaces?: string[]
 }
