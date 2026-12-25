@@ -319,4 +319,11 @@ export type OrcadDeltaMovePreview = {
 
 export type OrcadDeltaMoveResult =
   | { outcome: 'moved'; migrationId: string }
-  | { outcome: 'refused'; code: string; reason: string; blockers?: OrcadMigrationBlocker[] }
+  | {
+      outcome: 'refused'
+      code: string
+      reason: string
+      blockers?: OrcadMigrationBlocker[]
+      /** The server already has this folder as another project; a retry cannot clear that. */
+      conflictPath?: string
+    }

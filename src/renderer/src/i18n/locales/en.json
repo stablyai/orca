@@ -16095,6 +16095,7 @@
           "nothingNew": "Nothing new to add.",
           "notReflected": "Changed or removed on the older version; the server keeps its own copy",
           "cancel": "Cancel",
+          "pathConflict": "Nothing was moved: {{path}} is already on this host’s Orca server as a different project. To use the server’s project, close this and choose “Keep the server’s version…” from the host’s menu.",
           "confirm": "Move new projects",
           "kind": {
             "repository": "Repository {{name}}",
