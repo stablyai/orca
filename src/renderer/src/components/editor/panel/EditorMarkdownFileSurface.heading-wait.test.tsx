@@ -175,3 +175,24 @@ it.each([
     expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
   }
 )
+
+it.each([
+  { source: 'chat', input: 'click', expected: 'AIntro|Budget|money' },
+  { source: 'chat', input: 'Shift', expected: 'Intro|ABudget|money' },
+  { source: 'editor', input: 'click', expected: 'Intro|ABudget|money' }
+] as const)('$source link, $input during the first read', async ({ source, input, expected }) => {
+  await openPlanAtBudget(source)
+  act(() => setContent(undefined))
+  const loading = screen.getByText('Loading...')
+  if (input === 'click') {
+    fireEvent.pointerDown(loading)
+  } else {
+    fireEvent.keyDown(loading, { key: input })
+  }
+  act(finishReload)
+  const editor = await findEditor()
+  await settle()
+  await type(editor, 'A')
+
+  expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
+})

@@ -57,6 +57,32 @@ it('keeps a Markdown heading, and only that, through the chat rewrite', () => {
   ])
 })
 
+it.each([
+  ['L10', ':10'],
+  ['L10-L20', ':10'],
+  ['L10-20', ':10'],
+  ['line-10', ':10'],
+  ['line10-line20', ':10'],
+  ['L10:5', ':10'],
+  ['L10,L20', ':10'],
+  ['L10C5', ':10:5'],
+  ['L10C5-L20C3', ':10:5'],
+  ['l2-3-cache', null],
+  ['l10-20-notes', null],
+  ['l10%2D20-notes', null],
+  ['l10c5-notes', null]
+])('reads plan.md#%s as a line only when all of it is one', (hash, location) => {
+  const link = { type: 'link', url: `plan.md#${hash}`, children: [{ type: 'text', value: 'a' }] }
+  linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
+  expect(routeNativeChatHref(link.url)).toEqual({
+    kind: 'file',
+    line: null,
+    column: null,
+    pathText: `plan.md${location ?? ''}`,
+    ...(location ? {} : { anchor: hash })
+  })
+})
+
 function linkedHrefs(text: string, existing: string[]): { hrefs: string[]; asked: string[] } {
   const asked: string[] = []
   const tree: { type: string; children: { type: string; value?: string; url?: string }[] } = {

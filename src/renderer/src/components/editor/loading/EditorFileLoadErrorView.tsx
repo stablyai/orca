@@ -13,8 +13,7 @@ import {
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
-import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
-import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
+import { useDropChatLinkAnchor } from '../markdown/navigation/useDropChatLinkAnchor'
 
 // Localize by machine code; stored English remains readable for logs without coupling upstream state checks to UI language.
 function localizeFileLoadError(
@@ -69,13 +68,8 @@ export function EditorFileLoadErrorView({
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
-  const armedAnchor = usePendingMarkdownAnchor(
-    viewStateOwner?.fileId ?? '',
-    viewStateOwner?.tabId ?? '',
-    worktreeId ?? ''
-  )
   // Not cleared on failure: an automatic retry should still land on the heading.
-  useDropHeldMarkdownAnchor(armedAnchor?.fromChat ? armedAnchor : null)
+  useDropChatLinkAnchor(viewStateOwner, worktreeId)
   if (wslHostOutage) {
     return (
       <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm">

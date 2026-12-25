@@ -27,8 +27,9 @@ export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 const MARKDOWN_PATH_PATTERN = /\.mdx?$/i
-/** `#l2-cache` is a heading slug; `#L2-L5` and `#L2-5` are line ranges. */
-const LINE_LIKE_HEADING_PATTERN = /^(?:L|line-?)\d+-(?!(?:L|line-?)?\d)/i
+/** A whole line location, such as `#L2-L5`; `#l2-cache` and `#l2-3-cache` are heading slugs. */
+const LINE_LOCATION_FRAGMENT_PATTERN =
+  /^(?:L|line-?)\d+(?:C\d+)?(?:[-:,](?:L|line-?)?\d+(?:C\d+)?)?$/i
 
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
@@ -85,9 +86,9 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
   const isMarkdown = MARKDOWN_PATH_PATTERN.test(pathText)
-  const isLineLikeHeading =
-    isMarkdown && LINE_LIKE_HEADING_PATTERN.test(decodeURIComponentOrOriginal(hash))
-  const fragment = isLineLikeHeading ? null : parseNativeChatLineFragment(hash)
+  const isHeading =
+    isMarkdown && !LINE_LOCATION_FRAGMENT_PATTERN.test(decodeURIComponentOrOriginal(hash))
+  const fragment = isHeading ? null : parseNativeChatLineFragment(hash)
   if (!fragment) {
     return {
       kind: 'file',

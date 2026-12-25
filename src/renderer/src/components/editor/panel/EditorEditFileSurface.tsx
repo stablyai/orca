@@ -17,6 +17,7 @@ import {
 } from '../editor-lazy-views'
 import type { useEditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
+import { EditorFileLoadingView } from '../loading/EditorFileLoadingView'
 import { RecoverableRenderErrorBoundary } from '../../error-boundaries/RecoverableRenderErrorBoundary'
 import {
   HOST_STARTED,
@@ -121,9 +122,7 @@ export function EditorEditFileSurface({
   }
   if (!fileContent) {
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-        {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-      </div>
+      <EditorFileLoadingView worktreeId={activeFile.worktreeId} viewStateOwner={viewStateOwner} />
     )
   }
   if (fileContent.csvPreview) {
