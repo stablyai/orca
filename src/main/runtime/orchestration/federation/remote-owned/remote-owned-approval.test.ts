@@ -85,6 +85,13 @@ async function createPairedApprovalRig() {
         } as unknown as NonNullable<ReturnType<OrcaRuntimeService['getPtyRecordForPaneKey']>>)
       : null
   )
+  // The remote fixture emulates a worker with a held hook even when the test runner is Windows.
+  if (process.platform === 'win32') {
+    vi.spyOn(
+      remoteRuntime.terminalWorkerApprovals['claude']['deps'],
+      'canAnswerPane'
+    ).mockImplementation((paneKey) => paneKey === WORKER_PANE)
+  }
   vi.spyOn(remoteRuntime['trustedScreens'], 'read').mockImplementation((ptyId) =>
     ptyId === WORKER_PTY_ID ? { lines: currentScreen } : null
   )
