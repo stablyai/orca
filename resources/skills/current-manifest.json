@@ -50,6 +50,22 @@
       ]
     },
     {
+      "name": "orca-compose-worktree-stack",
+      "sourcePath": "skills/orca-compose-worktree-stack",
+      "packageDigest": "a4337bdd698926edd7bf904c56789e15581d50d7edcf23ff052116be0b4b18b2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3038,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "562ab8dd2dc5f0655f9a4718762dab26034d1ec884c0592cd0f8d88ef37239df",
+          "textNormalizedSha256": "562ab8dd2dc5f0655f9a4718762dab26034d1ec884c0592cd0f8d88ef37239df",
+          "identitySha256": "562ab8dd2dc5f0655f9a4718762dab26034d1ec884c0592cd0f8d88ef37239df"
+        }
+      ]
+    },
+    {
       "name": "orca-computer-use",
       "sourcePath": "skills/orca-computer-use",
       "packageDigest": "35d1d2209da660a3d1a6bfd75bf76dcf7c880d7dd9665b0f1f68d3b26d6dcd52",
