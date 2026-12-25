@@ -46,6 +46,7 @@ export type SnapshotFreshness = {
   publicationEpoch: string
   snapshotVersion: number
   followApplied?: true
+  emptiedByUser?: true
 }
 
 export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {

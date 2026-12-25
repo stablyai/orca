@@ -108,7 +108,7 @@ export function tellUnpairedPeerQuestions(
       runtime,
       db,
       handle,
-      keepLegacyAttachedRouting: true
+      noSenderToRefuse: true
     })
     const told = runLifecycleWriteTransaction(db.db, 'peer_question_unpaired', () => {
       const settled = db.db

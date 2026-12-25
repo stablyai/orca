@@ -43,6 +43,7 @@ import {
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
 import {
   wslMovePlannedDriveWorkspaces,
+  type WslMoveStayingFolder,
   type WslMoveDriveWorkspaces
 } from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
@@ -93,6 +94,7 @@ export type WslMovePlan = {
   driveFolders?: WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: string[]
+  stayingFolders?: WslMoveStayingFolder[]
 }
 
 export type WslMovePlanResult =
