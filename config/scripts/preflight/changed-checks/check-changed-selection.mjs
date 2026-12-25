@@ -460,14 +460,19 @@ const RATCHET_SHARED_MODULES = {
     [
       'event-loop-source-facts.mjs',
       'event-loop-source-text.mjs',
-      'main-blocking-declarations.mjs',
-      'main-blocking-import-graph.mjs',
-      'repo-source-resolver.mjs',
-      'source-import-scan.mjs'
+      'main-blocking-declarations.mjs'
     ].map((module) => [
       `config/scripts/static-analysis/process-boundaries/${module}`,
       MAIN_BLOCKING_RATCHET_SCRIPTS
     ])
+  ),
+  ...Object.fromEntries(
+    ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+      (module) => [
+        `config/scripts/static-analysis/process-boundaries/${module}`,
+        [...MAIN_BLOCKING_RATCHET_SCRIPTS, 'check-runtime-electron-ratchet.mjs']
+      ]
+    )
   ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
