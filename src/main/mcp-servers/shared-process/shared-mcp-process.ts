@@ -10,10 +10,11 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import {
+  ErrorCode,
   isInitializeRequest,
   LoggingMessageNotificationSchema,
+  McpError,
   ResourceUpdatedNotificationSchema,
-  ResultSchema,
   type InitializeResult,
   type JSONRPCRequest,
   type LoggingLevel,
@@ -26,7 +27,9 @@ import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transp
 import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
-import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
+import { ForwardedRequests } from './shared-mcp-elicitation'
+import { SharedMcpChildPeer } from './shared-mcp-child-peer'
+import { abortAll, initializeChild, minLoggingLevel } from './shared-mcp-peer'
 import {
   closeAgentSession,
   evictIdleSessionsOverCap,
@@ -60,10 +63,11 @@ export class SharedMcpStartFailed extends Error {
 export class SharedMcpProcess {
   /** Settles once the child answered initialize; rejects when it couldn't start. */
   readonly ready: Promise<void>
-  private readonly client = new McpPeer()
+  private readonly client = new SharedMcpChildPeer()
   /** The child's answer to Orca's initialize, which every agent session is introduced with. */
   private child: InitializeResult | null = null
   private readonly sessions = new Map<string, AgentSession>()
+  private readonly forwarded = new ForwardedRequests()
   private readonly subscriptions = new SharedMcpResourceSubscriptions((id) => this.sessions.has(id))
   private process: ChildProcessWithoutNullStreams | null = null
   /** Settles once its child has exited, or at once if it never started one. */
@@ -96,6 +100,12 @@ export class SharedMcpProcess {
         }
         void session.server.notification(notification).catch(() => {})
       }
+    }
+    this.client.fallbackRequestHandler = async (request, extra) => {
+      if (request.method !== 'elicitation/create') {
+        throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${request.method}`)
+      }
+      return this.forwarded.relayElicitation(request, extra.signal, CALL_TIMEOUT_MS)
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -256,10 +266,7 @@ export class SharedMcpProcess {
     const previous = this.childLogLevel
     this.childLogLevel = target
     try {
-      await this.client.request(
-        { method: 'logging/setLevel', params: { level: target } },
-        ResultSchema
-      )
+      await this.askChild({ method: 'logging/setLevel', params: { level: target } })
     } catch (error) {
       if (this.childLogLevel === target) {
         this.childLogLevel = previous
@@ -279,39 +286,18 @@ export class SharedMcpProcess {
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
     signal.addEventListener('abort', cancelled, { once: true })
-    const reply =
-      this.subscriptions.forward(
-        request,
-        session.transport.sessionId ?? '',
-        () => this.send(request, extra, undefined),
-        { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
-      ) ?? this.send(request, extra, signal)
-    return reply.finally(() => signal.removeEventListener('abort', cancelled))
-  }
-
-  /** An agent's request, sent on to the child as Orca's own; its progress and cancel go along. */
-  private send(
-    { method, params }: JSONRPCRequest,
-    extra: RequestHandlerExtra<Request, Notification>,
-    signal: AbortSignal | undefined
-  ): Promise<Result> {
-    const token = params?._meta?.progressToken
-    return this.client.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
-      ...(signal ? { signal } : {}),
-      timeout: CALL_TIMEOUT_MS,
-      resetTimeoutOnProgress: true,
-      ...(token === undefined
-        ? {}
-        : {
-            onprogress: (progress) =>
-              void extra
-                .sendNotification({
-                  method: 'notifications/progress',
-                  params: { ...progress, progressToken: token }
-                })
-                .catch(() => {})
-          })
-    })
+    return this.forwarded
+      .track(
+        { session, extra, signal },
+        (watch) =>
+          this.subscriptions.forward(
+            request,
+            session.transport.sessionId ?? '',
+            () => this.client.passOn(request, extra, undefined, CALL_TIMEOUT_MS, watch),
+            { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
+          ) ?? this.client.passOn(request, extra, signal, CALL_TIMEOUT_MS, watch)
+      )
+      .finally(() => signal.removeEventListener('abort', cancelled))
   }
 
   private ended(session: AgentSession): void {
@@ -331,9 +317,11 @@ export class SharedMcpProcess {
   }
 
   private unsubscribeChild(uri: string): void {
-    void this.client
-      .request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
-      .catch(() => {})
+    void this.askChild({ method: 'resources/unsubscribe', params: { uri } }).catch(() => {})
+  }
+
+  private askChild(request: Request): Promise<Result> {
+    return this.forwarded.trackOwn((watch) => this.client.ask(request, watch))
   }
 
   /** The last agent's session ended: nothing else uses the child. */
