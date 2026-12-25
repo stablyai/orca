@@ -87,4 +87,29 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(markdown).toContain(`- ${url}`)
     expect(markdown).toContain('https://example.com/c\\_d, x')
   })
+
+  it('pastes multi-line text starting with a url instead of discarding it into a mangled link', () => {
+    const pasted = saved((editor) => {
+      editor.commands.setContent('old text')
+      editor.commands.setTextSelection({ from: 1, to: 9 })
+      editor.view.pasteText('https://example.com/docs\nnotes')
+    })
+    expect(pasted).toBe('[https://example.com/docs](https://example.com/docs)\n\nnotes')
+
+    const pastedBreak = saved((editor) => {
+      editor.commands.setContent('old text')
+      editor.commands.setTextSelection({ from: 1, to: 9 })
+      editor.view.pasteHTML('<p>https://example.com/docs<br>notes</p>')
+    })
+    expect(pastedBreak).toContain('[https://example.com/docs](https://example.com/docs)')
+    expect(pastedBreak).toContain('notes')
+    expect(pastedBreak).not.toContain('docsnotes')
+
+    const singleUrl = saved((editor) => {
+      editor.commands.setContent('old text')
+      editor.commands.setTextSelection({ from: 1, to: 9 })
+      editor.view.pasteText('https://example.com/docs')
+    })
+    expect(singleUrl).toBe('[old text](https://example.com/docs)')
+  })
 })

@@ -94,7 +94,7 @@ export const RichMarkdownLink = Link.extend({
             if (view.state.selection.empty) {
               return false
             }
-            const text = slice.content.textBetween(0, slice.content.size)
+            const text = slice.content.textBetween(0, slice.content.size, '\n', '\n')
             const link = findLinks(text, { defaultProtocol }).find(
               (item) => item.isLink && item.value === text
             )
