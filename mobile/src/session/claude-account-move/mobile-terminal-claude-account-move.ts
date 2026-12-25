@@ -43,6 +43,7 @@ const SESSION_MOVE_REFUSALS = [
   'session_changed',
   'working',
   'other_program',
+  'unsent_text',
   'already_there',
   'history_elsewhere',
   'history_unreachable',
@@ -293,6 +294,11 @@ export function mobileClaudeAccountMoveRefusalText(
       return t(
         'session.claudeAccountMove.otherProgram',
         'Another program is running in this terminal. Quit it, then try again.'
+      )
+    case 'unsent_text':
+      return t(
+        'session.claudeAccountMove.unsentText',
+        "This terminal's prompt has unsent text. Send or clear it, then try again."
       )
     case 'working':
     case 'restart_failed':
