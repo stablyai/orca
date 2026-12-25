@@ -2,7 +2,7 @@
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
-const MAX_REQUEST_TEXT = 500
+export const MAX_REQUEST_TEXT = 500
 
 /** A message's text blocks, trimmed and capped; null for anything else or no text. */
 export function requestTextOf(body: AgentJournalItemBody): string | null {

@@ -2,7 +2,7 @@
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
-import type { BotItemDescriptionFields } from './bot-item-description-snippet'
+import type { BotItemDescriptionAndOriginFields } from './bot-item-origin'
 import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
@@ -280,7 +280,7 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = BotItemDescriptionFields & {
+export type BotItem = BotItemDescriptionAndOriginFields & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }

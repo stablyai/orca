@@ -46,7 +46,9 @@ export const BotItemsAdd = lazyZodSchema(() =>
     /** `--for bot:<name>`: the item is made for that bot, through its request mail. */
     forBot: OptionalString,
     /** With `--for`, that bot's chat; alone, another chat of the caller's bot. */
-    chat: OptionalString
+    chat: OptionalString,
+    /** `--from-item <n>`: one of the caller's own items whose work this one comes from. */
+    fromItem: OptionalString
   })
 )
 
@@ -138,6 +140,8 @@ export const BotItemsList = lazyZodSchema(() =>
     link: OptionalString,
     /** Every person's items, not only those of whom the calling chat is for. */
     everyone: OptionalBoolean,
+    /** Only items made for this request: their origin's `rootKey`. */
+    rootKey: OptionalString,
     limit: OptionalPositiveInt,
     cursor: OptionalString
   })

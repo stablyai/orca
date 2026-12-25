@@ -38,6 +38,10 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
 }
 
+/** The tag such a message id carries; undefined for any other id. */
+export const usageLimitContinueTagOf = (clientMessageId: string): string | undefined =>
+  /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(clientMessageId)?.[1]
+
 export type HostUsageLimitOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
 
 export type HostUsageLimitFailedContinue = {

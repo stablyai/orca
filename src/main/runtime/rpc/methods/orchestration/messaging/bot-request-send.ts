@@ -37,14 +37,15 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
-import { botRequestChain, botRequestSendKey } from './bot-request-chain'
+import { readSendChain } from './bot-continued-request'
+import { botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
-import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import type { SendBotExtras, SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
@@ -60,10 +61,7 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & Pick<
-      SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
-    >
+  } & SendBotExtras
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -78,7 +76,7 @@ export async function sendToBot(
   if (mail.to.includes('bot-group-member-')) {
     assertOwnGroupSeat(runtime, callerSessionId, receiving)
   }
-  const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
+  const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving, 'continued')
   if (!acting) {
     return null
   }
@@ -119,7 +117,6 @@ async function admitBotRequestMail(
   asked: Pick<BotRequestRecord, 'askedInConversation'>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting, teammate } = args
-  const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
@@ -156,6 +153,7 @@ async function admitBotRequestMail(
   if (groupScope) {
     check(landsInOtherChat)
   }
+  const chain = await readSendChain(runtime, db, acting, groupScope, args)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -180,6 +178,7 @@ async function admitBotRequestMail(
     askers: requestAskersOf(acting.turn),
     askedBy: acting.turn.askedBy,
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
+    start: chain.start,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
