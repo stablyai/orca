@@ -3,7 +3,7 @@ import { takeSleepingAgentWakeRequest } from '@/lib/agent-session/resume/sleepin
 import {
   holdPaneResumeUntilShown,
   releasePaneResumeHold
-} from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { runRequestedPaneWake } from './deferred-spawn-release'
 import { pendingSpawnByPaneKey } from './pending-pane-spawn'
