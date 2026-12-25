@@ -4,7 +4,9 @@ import { join, parse } from 'node:path'
 
 /** Agent config and session roots a plugin's own code must not read or rewrite. */
 const HIDDEN_ENV = [
+  'AUGMENT_CACHE_DIR',
   'CLAUDE_CONFIG_DIR',
+  'CLAUDE_SECURESTORAGE_CONFIG_DIR',
   'CLINE_DATA_DIR',
   'CLINE_DIR',
   'CLINE_SESSION_DATA_DIR',
@@ -12,15 +14,20 @@ const HIDDEN_ENV = [
   'CODEX_HOME',
   'CODEX_SQLITE_HOME',
   'COPILOT_HOME',
+  'CURSOR_CONFIG_DIR',
   'DEVIN_HOME',
   'DSH_HOME',
   'FACTORY_HOME_OVERRIDE',
+  'GEMINI_CLI_HOME',
   'GEMINI_HOME',
+  'GOOSE_PATH_ROOT',
   'GROK_HOME',
   'HERMES_HOME',
   'JCODE_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
+  'MIMOCODE_CONFIG_DIR',
+  'MIMOCODE_HOME',
   'OMP_CODING_AGENT_DIR',
   'OPENCLAUDE_CONFIG_DIR',
   'OPENCLAW_STATE_DIR',
@@ -40,7 +47,10 @@ const HIDDEN_ENV = [
   'QWEN_CONFIG_DIR',
   'QWEN_HOME',
   'VIBE_HOME',
-  'ZCODE_CLI_SETTINGS_FILE'
+  'ZCODE_CLI_SETTINGS_FILE',
+  'ZCODE_CREDENTIAL_SECRET_FILE',
+  'ZCODE_DATA_BASE_DIR',
+  'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE'
 ]
 
 /** Windows env names are case-insensitive; POSIX ones are not. */
