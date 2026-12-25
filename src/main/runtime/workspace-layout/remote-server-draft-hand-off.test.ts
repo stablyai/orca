@@ -1,0 +1,261 @@
+// Which copy of an unsaved text main keeps when a window lets go of it.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+import { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
+
+const ENV = 'env-hand-off'
+const WS = 'repo::/ws'
+const POP_OUT = 'pop-out'
+const file = {
+  filePath: '/ws/a.txt',
+  relativePath: 'a.txt',
+  worktreeId: WS,
+  language: 'plaintext'
+}
+const KEY = pureClientDraftTabKey(WS, file.filePath)
+const groups = (...ids: string[]): WorkspaceShare => ({ kind: 'groups', groupIds: new Set(ids) })
+
+let profileDir: string
+let partitions: RemoteServerPureClientPartitions
+let cache: RemoteServerLayoutCache
+let shares: Record<string, WorkspaceShare>
+
+/** The server's layout: the groups that show the file. */
+function showFileIn(...groupIds: string[]): void {
+  cache = new RemoteServerLayoutCache(ENV)
+  const applied = cache.applyFrame({
+    type: 'snapshot',
+    epoch: 'ep-1',
+    seq: 1,
+    workspaces: [
+      {
+        key: WS,
+        layout: {
+          worktreeId: WS,
+          groups: ['g-1', 'g-2'].map((id) => ({
+            id,
+            tabIds: groupIds.includes(id) ? [`tab-${id}`] : []
+          })),
+          tabs: groupIds.map((id) => ({
+            id: `tab-${id}`,
+            kind: 'editor',
+            entityId: file.filePath,
+            executionHostId: 'local',
+            createdAt: 1,
+            customTitle: null,
+            color: null
+          })),
+          editorFiles: groupIds.length > 0 ? [file] : [],
+          browserTabs: []
+        }
+      }
+    ]
+  })
+  expect(applied.kind).toBe('reset')
+}
+
+const send = (windowKey: string, patch: PureClientDesktopOverlayPatch): boolean =>
+  applyRemoteDesktopOverlayPatch(
+    {
+      cacheFor: () => cache,
+      shareForWindow: (key) => shares[key] ?? { kind: 'none' },
+      partitions
+    },
+    ENV,
+    windowKey,
+    patch
+  )
+const type = (windowKey: string, text: string): boolean =>
+  send(windowKey, { draftsSet: { [KEY]: { ...file, dirtyDraftContent: text } } })
+/** Typed over a clean copy, by a window that never had the text main stores. */
+const typeOverClean = (windowKey: string, text: string): boolean =>
+  send(windowKey, {
+    draftsSet: { [KEY]: { ...file, dirtyDraftContent: text, startedHere: true } }
+  })
+const leave = (windowKey: string): boolean => send(windowKey, { draftsRemove: [KEY] })
+const saveOrDiscard = (windowKey: string): boolean =>
+  send(windowKey, { draftsRemove: [KEY], draftsEnded: [KEY] })
+const keptText = (): string | undefined =>
+  partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]?.dirtyDraftContent
+
+const keptFile = (): PersistedOpenFile | undefined =>
+  partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]
+
+/** Both windows come back under the keys they had. */
+async function startOrca(): Promise<void> {
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(profileDir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY, POP_OUT] })
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+}
+async function restartOrca(): Promise<void> {
+  partitions.dispose()
+  await startOrca()
+}
+
+beforeEach(async () => {
+  profileDir = mkdtempSync(join(tmpdir(), 'draft-hand-off-'))
+  await startOrca()
+  shares = { [MAIN_WINDOW_KEY]: groups('g-1'), [POP_OUT]: groups('g-2') }
+})
+
+afterEach(() => {
+  partitions.dispose()
+  rmSync(profileDir, { recursive: true, force: true })
+})
+
+it('forgets a text saved or discarded here while another window shows the file', () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'left')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBe('left')
+
+  type(MAIN_WINDOW_KEY, 'discarded')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+})
+
+it('forgets a removed text whose file this window still shows, or no window shows', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'saved')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+
+  showFileIn()
+  type(MAIN_WINDOW_KEY, 'closed')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' } }
+  type(MAIN_WINDOW_KEY, 'closed')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+})
+
+it('forgets a removed text in the window that shows the whole workspace', () => {
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+  type(MAIN_WINDOW_KEY, 'saved')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+})
+
+it('keeps no older copy once the new window stored a newer text', () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'older')
+  type(POP_OUT, 'newer')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBe('newer')
+
+  showFileIn('g-1', 'g-2')
+  shares = { [MAIN_WINDOW_KEY]: groups('g-2'), [POP_OUT]: { kind: 'none' } }
+  saveOrDiscard(POP_OUT)
+  expect(keptText()).toBeUndefined()
+})
+
+it('does not bring back a text the second window stored once the main window saved or discarded it', async () => {
+  showFileIn('g-1', 'g-2')
+  type(POP_OUT, 'typed')
+  await restartOrca()
+  expect(keptText()).toBe('typed')
+
+  type(MAIN_WINDOW_KEY, 'typed more')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptText()).toBeUndefined()
+})
+
+it('keeps both texts when two windows held different ones for a file', async () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'main text')
+  type(POP_OUT, 'second text')
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'second text',
+    strandedDrafts: [{ dirtyDraftContent: 'main text' }]
+  })
+})
+
+it('keeps the stored text beside one typed over a clean copy, also once that one is saved', async () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'stored')
+  leave(MAIN_WINDOW_KEY)
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+  typeOverClean(MAIN_WINDOW_KEY, 'x')
+  typeOverClean(MAIN_WINDOW_KEY, 'xy')
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'xy',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'xy',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+
+  typeOverClean(MAIN_WINDOW_KEY, 'xyz')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptFile()?.strandedDrafts ?? [keptFile()]).toMatchObject([
+    { dirtyDraftContent: 'stored' }
+  ])
+})
+
+it('makes no second copy of a text the new window took over before the old one let go', () => {
+  showFileIn('g-2')
+  typeOverClean(MAIN_WINDOW_KEY, 'moved')
+  type(POP_OUT, 'moved')
+  type(POP_OUT, 'moved, typed on')
+  leave(MAIN_WINDOW_KEY)
+  type(POP_OUT, 'moved, typed on more')
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'moved, typed on more' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+})
+
+it.each([
+  ['main', typeOverClean, type],
+  ['the tab window', type, typeOverClean]
+])(
+  'keeps both texts when a tab comes back and %s typed over a clean copy',
+  async (_, inMain, inTab) => {
+    showFileIn('g-1', 'g-2')
+    inMain(MAIN_WINDOW_KEY, 'typed')
+    inTab(POP_OUT, 'typed there')
+    showFileIn('g-1')
+    shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+    leave(POP_OUT)
+    inMain(MAIN_WINDOW_KEY, 'typed here')
+    await restartOrca()
+    expect(keptFile()).toMatchObject({
+      dirtyDraftContent: 'typed here',
+      strandedDrafts: [{ dirtyDraftContent: 'typed there' }]
+    })
+  }
+)
+
+it("does not take a saved session's older text over one a window stored before the first settle", async () => {
+  type(POP_OUT, 'newer')
+  await restartOrca()
+  const stored = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [WS]: [{ ...file, dirtyDraftContent: 'older' }] }
+  }
+  for (const windowKey of [MAIN_WINDOW_KEY, POP_OUT]) {
+    partitions.setHandoverSettled(ENV, true, {}, stored, windowKey)
+  }
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'newer' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+})

@@ -1,12 +1,12 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import { keepProtection } from '#shared/bots/bot-protection-store'
 import {
   removeBotShares,
   splitBotShares,
   withStoredBotShares,
   type BotShareStore
-} from '../../../../shared/bots/bot-share-store'
+} from '../../../../shared/bots/sharing/bot-share-store'
 import {
   isImmutableBotSnapshot,
   markImmutableBotSnapshot,

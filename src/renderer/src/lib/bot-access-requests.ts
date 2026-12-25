@@ -13,7 +13,7 @@ import {
   type BotSlackResult
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { BOT_ACCESS_COPY } from '../../../shared/bots/bot-access-copy'
+import { BOT_ACCESS_COPY } from '../../../shared/bots/access/bot-access-copy'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'

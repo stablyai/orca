@@ -11,11 +11,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { hasUnsavedCombinedDiffEdits } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
-import { filesWithUnsavedEdits } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   flushClosingEditorBuffers,
   flushEditorFrames
-} from '@/components/editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled

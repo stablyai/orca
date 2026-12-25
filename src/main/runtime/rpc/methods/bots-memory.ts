@@ -6,6 +6,7 @@ import {
   editBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../../../shared/bot-memory-line-fact'
 import { quickAddBotMemoryChange } from '../../../../shared/bot-memory-quick-add'
 import {
   BotChat,
@@ -17,7 +18,7 @@ import type {
   BotMemoryAuthor,
   BotMemoryHistoryRow,
   BotMemoryHistoryView
-} from '../../../../shared/bots/bot-memory-history'
+} from '../../../../shared/bots/soul-memory/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
@@ -93,7 +94,16 @@ export const BOT_MEMORY_METHODS = [
             stated = asked.stated
             return asked.change
           }
-          const fact = parseBotMemoryFacts(file).find((entry) => entry.text === params.fact)
+          const facts = parseBotMemoryFacts(file)
+          let fact = facts.find((entry) => entry.text === params.fact)
+          if (!fact) {
+            // Older clients keep a date before U+FF1A in the words, both here and in `params.text`.
+            const asked = botMemoryLineFact(params.fact)
+            const dated = facts.find(
+              (entry) => entry.text === asked.text && entry.date === asked.date
+            )
+            fact = dated && { ...dated, date: null }
+          }
           if (!fact) {
             throw new InvalidArgumentError(
               'That memory changed meanwhile. Open it again to edit it.'

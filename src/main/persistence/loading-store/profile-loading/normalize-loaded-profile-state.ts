@@ -11,13 +11,13 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import { readBotProtection, withKeptProtection } from '#shared/bots/bot-protection-store'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
   withoutRecordShareFields
-} from '../../../../shared/bots/bot-share-store'
+} from '../../../../shared/bots/sharing/bot-share-store'
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
