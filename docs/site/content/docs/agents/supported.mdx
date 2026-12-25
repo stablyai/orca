@@ -78,7 +78,11 @@ With managed hooks enabled, Orca looks for `hooks.json` in `POLYTOKEN_CONFIG_PAT
 
 Orca creates a missing `hooks.json` but never replaces an existing hook file or symlink. For WSL, use a configuration path under the guest home. If you've selected specific agents for managed hooks, include Polytoken. Enabling the WSL relay alone doesn't override that selection.
 
-WSL requires a current Orca guest relay and `curl`. Before sending or saving an event, the guest script asks the live desktop to confirm the profile and hook permission. If the relay is offline, events are skipped. Disabling hooks stops new approvals. A write already sent to the guest can finish, but files alone don't activate the hooks. After an interrupted setup or relay restart, retry setup for any profile you need. To remove the files entirely, remove that profile's Orca entries and their corresponding script in the guest.
+For WSL status and restore, use a current Orca guest relay and `curl`, and launch or resume Polytoken through Orca. A command typed in a plain shell doesn't have a managed launch identity. On a saved launch, Orca prepares the recorded profile even if Settings now selects a different one. The guest checks each event against the profile, pane, launch token and current permission before accepting it.
+
+WSL Polytoken events are live only. Orca doesn't replay them from disk or the relay cache. If the relay restarts, relaunch or resume through Orca to register the pane again. Events missed while disconnected can't be recovered. Disabling hooks stops new approvals but doesn't erase previously recorded status or sessions.
+
+Cancelling setup isn't a rollback. A write already sent to the guest can finish, but files alone don't activate hooks. Retry setup before launching, or remove just that profile's Orca entries and their corresponding script in the guest.
 
 If you already have hooks:
 
