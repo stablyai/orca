@@ -47,6 +47,22 @@ async function isToolRunning(reads: JournalSqlReads, turnItemId: string): Promis
   return found
 }
 
+/** A coordinator or an automation takes an early end for the result, and a goal keeps its agent
+ *  going. */
+async function mayEndEarly(
+  { store, hasOpenDispatch, usageLimitWarning }: StructuredAgentSessionMutationContext['deps'],
+  sessionId: string,
+  reads: JournalSqlReads
+): Promise<boolean> {
+  const record = store.getRecord(sessionId)
+  return (
+    record !== null &&
+    hasOpenDispatch?.(record) !== true &&
+    usageLimitWarning?.hasOpenAutomationRun?.(sessionId) !== true &&
+    (await reads.threadGoalSource()).goal?.status !== 'active'
+  )
+}
+
 /** Reads the host lazily: it starts while the host is still being built. */
 export function startStructuredAgentSessionUsageLimitWarning(
   hostContext: () => StructuredAgentSessionMutationContext,
@@ -145,23 +161,21 @@ export function startStructuredAgentSessionUsageLimitWarning(
     if (waitsForTool) {
       return true
     }
-    // Some chats only save their place: a turn started this close to the limit was meant to run, a
-    // coordinator or an automation takes an early end for the result, and a goal keeps its agent going.
+    // Otherwise it only saves its place. A turn started this close to the limit was meant to run.
     const stop =
       deps.usageLimitWarning?.action() === 'stop' &&
       !chat.startedLow &&
-      deps.hasOpenDispatch?.(record) !== true &&
-      deps.usageLimitWarning.hasOpenAutomationRun?.(sessionId) !== true &&
-      (await reads.threadGoalSource()).goal?.status !== 'active'
+      (await mayEndEarly(deps, sessionId, reads))
     try {
       const text = usageLimitWarningMessage(due, stop ? 'stop' : 'keep-going')
       await send(sessionId, text, async () => {
         waitsForTool = endsTurn && (await isToolRunning(reads, turn.item.itemId))
-        // The choice was made for this turn; one that has begun since gets its own.
+        // The choice was made for this turn as it was; the next check makes a new one.
         if (
           waitsForTool ||
           running.get(sessionId) !== chat ||
-          (await reads.runningTurn({ root: true }))?.turnId !== turn.turnId
+          (await reads.runningTurn({ root: true }))?.turnId !== turn.turnId ||
+          (stop && !(await mayEndEarly(deps, sessionId, reads)))
         ) {
           return false
         }

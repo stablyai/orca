@@ -10,14 +10,15 @@ import {
 // A reading can trail the reset it describes.
 const RESET_GRACE_MS = 60_000
 const RETRY_MS = 30_000
+const SLOWEST_RETRY_MS = 8 * 60_000
 // Usage can take a moment to load when first asked for; some logins never report any.
 const FIRST_READING_MS = 2 * 60_000
 // One reset can free many chats; starting them all at once would load the computer.
 const CONTINUES_PER_CHECK = 2
-const MAX_FAILURES = 5
 
-/** How often continuing a chat failed, and since when no usage was found for it. */
-type PausedChat = { failures: number; unreadSince?: number }
+/** How often continuing a chat failed and when to try again, and since when no usage was found for
+ *  it. */
+type PausedChat = { failures: number; retryAt?: number; unreadSince?: number }
 
 /** Chats that ended their turn early because Orca asked, each continued once its limit resets. */
 export function createUsageLimitPauses({
@@ -146,6 +147,11 @@ export function createUsageLimitPauses({
         if (started >= CONTINUES_PER_CHECK) {
           return RETRY_MS
         }
+        const held = (chat.retryAt ?? 0) - Date.now()
+        if (held > 0) {
+          wait = Math.min(wait, held)
+          continue
+        }
         try {
           const result = await continuePaused(sessionId, chat)
           if (typeof result === 'number') {
@@ -155,12 +161,11 @@ export function createUsageLimitPauses({
           }
         } catch (error) {
           warn('continuing a chat after its usage limit reset failed', error, sessionId)
-          if (chat.failures + 1 < MAX_FAILURES) {
-            wait = Math.min(wait, RETRY_MS * 2 ** chat.failures)
-            chat.failures += 1
-          } else {
-            forget(sessionId, chat)
-          }
+          // Slower each time, but not given up: the agent only stopped because Orca asked.
+          const retryIn = Math.min(RETRY_MS * 2 ** chat.failures, SLOWEST_RETRY_MS)
+          chat.failures += 1
+          chat.retryAt = Date.now() + retryIn
+          wait = Math.min(wait, retryIn)
         }
       }
       nextLookAt = Math.min(nextLookAt, Date.now() + wait)
