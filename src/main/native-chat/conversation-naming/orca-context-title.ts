@@ -1,7 +1,7 @@
 import {
   CONTINUE_OPENING,
   NEXT_MESSAGE_OPENING
-} from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
+} from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
 
 /** How the text Orca puts ahead of a person's words can open. */
 const ORCA_CONTEXT_OPENINGS = [
