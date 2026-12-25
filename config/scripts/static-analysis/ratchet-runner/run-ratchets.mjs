@@ -5,6 +5,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
+import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
 // CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
 const RATCHET_SCRIPT = /^check-.+-ratchets?\.mjs$/
@@ -26,9 +28,13 @@ export const MAIN_BLOCKING_RATCHETS = new Set([
 /** FTL compiles TypeScript's parser for longer than these short runs can win back: a third of their CPU. */
 export const MAIN_BLOCKING_RATCHET_ENV = { BUN_JSC_useFTLJIT: '0' }
 
+export function isRatchetScript(name) {
+  return RATCHET_SCRIPT.test(path.basename(name))
+}
+
 function discoverRatchetScripts(scriptsDir) {
   return readdirSync(scriptsDir, { recursive: true })
-    .filter((name) => RATCHET_SCRIPT.test(path.basename(name)))
+    .filter(isRatchetScript)
     .sort((a, b) => {
       const left = path.basename(a)
       const right = path.basename(b)
@@ -92,7 +98,24 @@ function resolveBunRuntime(root) {
   )
 }
 
-function runRatchet(scriptsDir, name, args, root, bunRuntime) {
+/** Below this many ratchets, reading the tree once up front costs more than it saves. */
+const MIN_RATCHETS_FOR_SNAPSHOT = 4
+
+/** Environment for `count` ratchets about to scan the same tree. */
+export async function ratchetTreeEnv(root, count) {
+  if (count < MIN_RATCHETS_FOR_SNAPSHOT) {
+    return {}
+  }
+  try {
+    return await createTreeSnapshot(root, listTrackedFiles(root, []))
+  } catch (error) {
+    // A full temporary disk must not fail the checks; each ratchet then reads the tree itself.
+    console.warn(`Ratchets will read files one by one: ${error.message}`)
+    return {}
+  }
+}
+
+function runRatchet(scriptsDir, name, args, { root, bunRuntime, treeEnv }) {
   return new Promise((resolve) => {
     let output = ''
     const runtime =
@@ -100,8 +123,8 @@ function runRatchet(scriptsDir, name, args, root, bunRuntime) {
     const script = path.basename(name)
     const env =
       script === path.basename(MAIN_BLOCKING_RUNNER) || MAIN_BLOCKING_RATCHETS.has(script)
-        ? { ...process.env, ...MAIN_BLOCKING_RATCHET_ENV }
-        : process.env
+        ? { ...process.env, ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
+        : { ...process.env, ...treeEnv }
     const child = spawn(runtime, [path.join(scriptsDir, name), ...args], { cwd: root, env })
     child.stdout.on('data', (chunk) => (output += chunk))
     child.stderr.on('data', (chunk) => (output += chunk))
@@ -168,12 +191,16 @@ async function main(root, argv) {
   const { names, args, workers } = parseArgs(argv)
   const scriptsDir = path.join(root, 'config', 'scripts')
   const pending = selectRatchets(scriptsDir, names)
-  const bunRuntime = resolveBunRuntime(root)
+  const context = {
+    root,
+    bunRuntime: resolveBunRuntime(root),
+    treeEnv: await ratchetTreeEnv(root, pending.length)
+  }
   const failed = []
   await Promise.all(
     Array.from({ length: workers }, async () => {
       while (pending.length > 0) {
-        const result = await runRatchet(scriptsDir, pending.shift(), args, root, bunRuntime)
+        const result = await runRatchet(scriptsDir, pending.shift(), args, context)
         if (result.ok) {
           printResult(result)
         } else {

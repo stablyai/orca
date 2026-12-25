@@ -1,4 +1,4 @@
-import { botGroupRoomMembers } from '../../../shared/bots/bot-group'
+import { botGroupRoomMembers } from '../../../shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 export type BotGroupPermissionLookup = {
