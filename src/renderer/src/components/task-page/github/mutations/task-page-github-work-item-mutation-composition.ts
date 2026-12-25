@@ -154,7 +154,7 @@ export function recomputeSoftHideForItem(args: {
   queryKey: string
   viewerLogin: string | null
   skipMeQualifiers: boolean
-  /** When true (confirm/rollback), set or clear sticky per K22. */
+  /** When true (confirm/rollback), set or clear the sticky hide. */
   updateSticky: boolean
 }): boolean {
   const merged = getRegistryMergedTaskPageGitHubWorkItem(args.item, args.sourceScope)

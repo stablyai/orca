@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
     now: Date.now
   })
-  protected readonly terminalUsageLimit = new TerminalUsageLimit({
+  readonly terminalUsageLimit = new TerminalUsageLimit({
     isSwitchingEnabled: () => this.store?.getSettings().automaticAccountSwitching === true,
     adapters: () => this.getAutomaticSwitchRuntime().adapters,
     paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
@@ -312,7 +312,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
-      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
+      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this.agentTabTitles)
       : () => {}
     return () => {
       detachCrew()

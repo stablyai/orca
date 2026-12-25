@@ -164,7 +164,7 @@ describe('Telegram reply drain', () => {
     journal: ConnectorReplyJournal,
     extra: {
       progress?: TelegramAnswerProgress
-      finishSlot?: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
+      finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
     } = {}
   ) =>
@@ -247,7 +247,7 @@ describe('Telegram reply drain', () => {
     }
     const slots = createTelegramTurnUi({ stateStore: h.stateStore, now: () => NOW })
     cleanups.push(() => slots.clearAccount())
-    const finishSlot = (id: string, n: number) => finishTelegramTurns(slots, id, n)
+    const finishSlot = (id: string, ids: readonly string[]) => finishTelegramTurns(slots, id, ids)
     const open = (t: typeof dmTarget | typeof groupTarget, extId: string, msgId: number) =>
       slots.open({
         accountId: BOT_ID,
@@ -261,8 +261,8 @@ describe('Telegram reply drain', () => {
     const multiChunk = [para('one'), para('two')].join('\n\n')
     const longDoc = 'Long report line.\n\n'.repeat(700)
     const dmJournal = memoryJournal([
-      row('d-dm-1', 'a-dm-1', multiChunk, DM),
-      row('d-dm-2', 'a-dm-2', longDoc, DM),
+      row('d-10', 'a-dm-1', multiChunk, DM),
+      row('d-11', 'a-dm-2', longDoc, DM),
       // Stored/restarted replies with no active slot (plain DM and private-chat topic).
       row('d-dm-3', 'a-dm-3', 'After restart', DM),
       row('d-dm-4', 'a-dm-4', 'Topic after restart', dmTopicId)
@@ -333,8 +333,8 @@ describe('Telegram reply drain', () => {
     await open(groupTarget, GROUP, 55)
     await open(groupTarget, GROUP, 56)
     const groupJournal = memoryJournal([
-      row('d-g-1', 'a-g-1', multiChunk, GROUP),
-      row('d-g-2', 'a-g-2', longDoc, GROUP),
+      row('d-55', 'a-g-1', multiChunk, GROUP),
+      row('d-56', 'a-g-2', longDoc, GROUP),
       row('d-g-3', 'a-g-3', 'Restarted group chain reply', GROUP)
     ])
     await drain(h, groupJournal.journal, { finishSlot })

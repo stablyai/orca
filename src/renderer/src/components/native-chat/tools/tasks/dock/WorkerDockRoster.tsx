@@ -74,7 +74,6 @@ export function WorkerDockRoster(props: {
   onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const onOpen = useLatestHandler(props.onOpen)
   const onAction = useLatestHandler(props.onAction)
   const onOpenElsewhere = useLatestHandler((entry: WorkerDockElsewhereEntry, opener: HTMLElement) =>
     props.onOpenElsewhere?.(entry, opener)
@@ -206,7 +205,8 @@ export function WorkerDockRoster(props: {
     },
     onClose: () => close(false),
     onEnter: () => props.expanded && hold(),
-    onLeave: release
+    onLeave: release,
+    onOpenRow: props.onOpen
   })
   if (!shown) {
     return null
@@ -218,6 +218,8 @@ export function WorkerDockRoster(props: {
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
   const named = chip.named
+  // The panel lists delegated chats' workers among its rows too.
+  const workers = named.workers + elsewhere.lines
   const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
@@ -290,7 +292,7 @@ export function WorkerDockRoster(props: {
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
-            commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
+            commandsOnly={named.commands > 0 && workers === 0 && named.subagents === 0}
             latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
             total={named.total}
             expanded={props.expanded}
@@ -331,7 +333,7 @@ export function WorkerDockRoster(props: {
               <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
                 <WorkerDockHeadActions
                   stopAll={props.stopAll}
-                  stopAllScope={workerDockStopAllScope(items, props.rows)}
+                  stopAllScope={workerDockStopAllScope(items, props.rows, elsewhere.lines > 0)}
                   clearable={clearable}
                   namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
                   clearing={clearing}
@@ -353,12 +355,7 @@ export function WorkerDockRoster(props: {
                 ref={viewport}
                 id={id}
                 role="region"
-                aria-label={workerDockRegionLabel(
-                  t,
-                  named.workers,
-                  named.subagents,
-                  named.commands
-                )}
+                aria-label={workerDockRegionLabel(t, workers, named.subagents, named.commands)}
                 className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {
@@ -404,7 +401,7 @@ export function WorkerDockRoster(props: {
                     visible={props.visible}
                     pending={props.pending}
                     expandedDetail={props.expandedDetail}
-                    onOpen={onOpen}
+                    onOpen={hover.openRow}
                     onAction={onAction}
                     elsewhere={elsewhere.order}
                     divided={itemCounts.commands > 0}

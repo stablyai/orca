@@ -11,7 +11,7 @@ import {
   focusRuntimeTerminalHandle,
   provesTerminalGone
 } from '@/components/terminal-pane/links/handles/terminal-handle-links'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback

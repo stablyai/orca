@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ConnectSignInPage } from '../bots/connectors/connect-host-trip'
 import { usePhoneConnectTrips } from '../bots/connectors/use-phone-connect-trip'
-import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
+import {
+  useOpenUrlInOrca,
+  type OpenUrlInOrcaController
+} from '../browser/tab-navigation/use-open-url-in-orca'
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
@@ -133,9 +136,23 @@ function isFallbackSupersededBySnapshot(
   )
 }
 
+export type MobileConnectSignInController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'hostId'
+  | 'worktreeId'
+  | 'sessionTabs'
+  | 'sessionTabsRef'
+  | 'fetchSessionTabs'
+  | 'openBotPanel'
+  | 'getAuthoritativeBrowserSnapshot'
+  | 'subscribeAuthoritativeBrowserSnapshot'
+> &
+  OpenUrlInOrcaController
+
 /** Coordinates connector sign-in trips and their browser sign-in sheet for a bot's session host. */
 export function useMobileConnectSignIn(
-  controller: MobileSessionController,
+  controller: MobileConnectSignInController,
   closePanel: () => void
 ) {
   const {
