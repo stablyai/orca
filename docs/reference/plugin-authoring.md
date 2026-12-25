@@ -18,9 +18,12 @@ Scaffold one with `orca plugin create <dir> --template <name>` (see [Validate](#
 | `worker-panel` | `trusted-worker` | A TSX panel with its own worker and storage ([Panels, workers and data](#panels-workers-and-data)) |
 
 `orca plugin create --help` lists the rest. Add the `$schema` line from the
-[manifest reference](plugin-manifest.md) to your manifest for editor completion. For complete published plugins, browse
-[stablyai/orca-plugins](https://github.com/stablyai/orca-plugins/tree/main/plugins), the source of
-Orca's official themes, syntaxes, icon themes, language packs and file editors.
+[manifest reference](plugin-manifest.md) to your manifest for editor completion.
+
+[stablyai/orca-plugins](https://github.com/stablyai/orca-plugins) has
+[example plugins](https://github.com/stablyai/orca-plugins/tree/main/examples) to copy from,
+including commands, events and every component, and the source of
+[Orca's official plugins](https://github.com/stablyai/orca-plugins/tree/main/plugins).
 
 Leave `publisher` out. Orca names the publisher after where the plugin comes from, the way a
 [Go module path](https://go.dev/ref/mod#module-path) is its repository path: the owner of the
@@ -41,7 +44,7 @@ to the repository owner; `validate:plugin` warns about it either way. An install
 1.4.246 keeps its key, approvals and data. A local or development folder that still declares
 `publisher` keeps using it until you remove it.
 
-When copying an official plugin, also drop any `stablyai` publisher and `orca-` id prefix: both are
+When copying one of those, also drop any `stablyai` publisher and `orca-` id prefix: both are
 reserved for Orca's own plugins, as are owners named `official`, `anthropic`, `openai`, `github`
 or starting with `orca`.
 
