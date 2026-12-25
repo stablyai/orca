@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { CODEX_THREAD_NAMES_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -64,7 +65,9 @@ export function installCodexThreadNamesRefresh(): () => void {
     }
   }
   const onFocus = (): void => refresh(true)
-  const stop = useAppStore.subscribe(() => refresh(false))
+  const stop = subscribeAppStoreKeys(['workspaceSessionReady', 'unifiedTabsByWorktree'], () =>
+    refresh(false)
+  )
   window.addEventListener('focus', onFocus)
   refresh(false)
   return () => {
