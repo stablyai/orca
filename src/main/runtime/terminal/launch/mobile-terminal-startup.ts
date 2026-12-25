@@ -230,7 +230,11 @@ export class RuntimeMobileTerminalCommands {
       env: startupPlan.env,
       // Codex real-home resumes need envToDelete to strip inherited CODEX_HOME.
       envToDelete: opts.envToDelete,
-      launchConfig: startupPlan.launchConfig,
+      // The recorded command already carries its args; the recipe still names them, as a resume records them.
+      launchConfig:
+        recorded?.agentCommand && !startupPlan.launchConfig.agentArgs
+          ? { ...startupPlan.launchConfig, agentArgs: recorded.agentArgs ?? '' }
+          : startupPlan.launchConfig,
       launchAgent: opts.agent,
       ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       startupCommandDelivery: startupPlan.startupCommandDelivery,

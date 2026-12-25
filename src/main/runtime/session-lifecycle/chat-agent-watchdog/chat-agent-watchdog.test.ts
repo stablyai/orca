@@ -230,3 +230,41 @@ describe('ChatAgentWatchdog when a stopped agent ends', () => {
     }
   )
 })
+
+describe('ChatAgentWatchdog when a chat send arrives after a manual restart', () => {
+  it('lets the send reach an agent back in front, and refuses it once only the shell is left', async () => {
+    let foreground: 'agent' | 'shell' = 'agent'
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => foreground,
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => false,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: 'pty-1',
+          state: { phase: 'gave-up', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+
+    expect(await watchdog.confirmGone(pane)).toBe(false)
+    expect(watchdog.isAgentGone(pane.paneKey)).toBe(false)
+
+    foreground = 'shell'
+    expect(await watchdog.confirmGone(pane)).toBe(true)
+  })
+})

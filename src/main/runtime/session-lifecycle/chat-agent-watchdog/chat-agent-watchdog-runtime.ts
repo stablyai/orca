@@ -322,7 +322,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     }
     const providerSession = this.paneAgentRestartSession(pty, pane.agent, {
       sessionId: record.state.sessionId,
-      transcriptPath: null
+      transcriptPath: record.state.transcriptPath ?? null
     })
     if (!providerSession) {
       return { ok: false, reason: 'no_resume' }
