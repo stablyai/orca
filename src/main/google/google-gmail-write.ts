@@ -25,8 +25,6 @@ import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { buildMimeMessage } from './gmail-mime-message'
 
-export type { GmailDraftArgs }
-
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
 const DraftSchema = lazyZodSchema(() => z.object({ id: z.string(), message: MessageSchema }))
@@ -37,7 +35,7 @@ const LabelSchema = lazyZodSchema(() =>
 const LabelsSchema = lazyZodSchema(() => z.object({ labels: z.array(LabelSchema).default([]) }))
 
 /** `gmail:draft:<id>` as draft prints it, or a bare draft id. */
-export function parseDraftRef(ref: string): string {
+function parseDraftRef(ref: string): string {
   const trimmed = ref.trim()
   const id = /^gmail:draft:([A-Za-z0-9_-]+)$/.exec(trimmed)?.[1] ?? trimmed
   if (!/^[A-Za-z0-9_-]+$/.test(id)) {

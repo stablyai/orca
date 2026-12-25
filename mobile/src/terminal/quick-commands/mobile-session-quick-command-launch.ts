@@ -6,11 +6,6 @@ import { translate } from '../../i18n/mobile-i18n'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
 
-export type MobileSessionQuickCommandLaunchScope = Pick<
-  MobileSessionGroups,
-  'connection' | 'creation' | 'feedback'
->
-
 type launchMobileSessionQuickCommandController = Pick<
   MobileSessionGroups,
   'connection' | 'creation' | 'feedback'
