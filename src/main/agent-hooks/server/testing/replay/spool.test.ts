@@ -13,10 +13,10 @@ import {
   drainAgentHookSpoolAsync,
   launchTokenHash,
   type SpoolRecord
-} from '../../../../../shared/agent-hook-listener/transport/agent-hook-spool'
+} from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { AgentHookServer } from '../../agent-hook-server'
 
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 describe('agent hook spool', () => {
   it('waits for a newline before replaying a complete-looking final record', async () => {
