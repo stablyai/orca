@@ -1043,7 +1043,8 @@
         "task": "Aufgabe von",
         "update": "Update von",
         "message": "Nachricht von",
-        "notSentYet": "noch nicht gesendet"
+        "notSentYet": "noch nicht gesendet",
+        "workerWaiting": "Wartet"
       },
       "kind": {
         "started": "Gestartet",
@@ -6305,10 +6306,10 @@
       "nothingForYou": "Dir ist nichts zugewiesen"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Dein Schlüssel wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "connect": "Verbinden",
       "createWorkspaceIn": "Arbeitsbereich im Repository erstellen",
       "description": "Beschreibung",
-      "keySecurityHint": "Der Schlüssel wird über den Schlüsselbund des Host-Betriebssystems verschlüsselt und lokal gespeichert.",
       "linearSettingsLink": "Linear-Einstellungen öffnen",
       "linearTeam": "Linear-Team",
       "origin": "Origin",
@@ -6392,11 +6393,15 @@
       "hostBusy": "Dieser Host ist ausgelastet. Versuche es gleich erneut."
     },
     "jiraConnect": {
+      "savedTitle": "Jira-Konto gespeichert",
+      "refreshFailed": "Jira konnte noch nicht aktualisiert werden.",
+      "refreshStillFailed": "Jira konnte weiterhin nicht aktualisiert werden.",
+      "savedTargetMoved": "Jira ist gespeichert, aber Orca verwendet für Aufgaben jetzt einen anderen Computer.",
+      "tasksComputerStorageHint": "Dein Token wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "title": "Jira verbinden",
       "siteUrl": "dein-team.atlassian.net",
       "email": "Atlassian-E-Mail",
       "apiToken": "API-Token",
-      "storageHint": "Dein Token wird auf diesem Host gespeichert und verschlüsselt, sofern das Betriebssystem es unterstützt.",
       "createToken": "API-Token erstellen",
       "failed": "Verbindung fehlgeschlagen",
       "serverNeedsUpdate": "Dieser Server braucht zuerst ein Orca-Update. Verbinde Jira stattdessen in Orca Desktop.",

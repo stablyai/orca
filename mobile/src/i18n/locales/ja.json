@@ -1038,7 +1038,8 @@
         "task": "タスク送信元:",
         "update": "更新送信元:",
         "message": "メッセージ送信元:",
-        "notSentYet": "未送信"
+        "notSentYet": "未送信",
+        "workerWaiting": "待機中"
       },
       "kind": {
         "started": "開始済み",
@@ -6299,10 +6300,10 @@
       "nothingForYou": "あなたに割り当てられたものはありません"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "キーは、Orca がタスクに使用するコンピューターに保存されます。",
       "connect": "接続",
       "createWorkspaceIn": "ワークスペースの作成先リポジトリ",
       "description": "説明",
-      "keySecurityHint": "キーはホスト OS のキーチェーンで暗号化され、ローカルに保存されます。",
       "linearSettingsLink": "Linearの設定を開く",
       "linearTeam": "Linear チーム",
       "origin": "origin",
@@ -6386,11 +6387,15 @@
       "hostBusy": "このホストは混み合っています。しばらくしてから、もう一度お試しください。"
     },
     "jiraConnect": {
+      "savedTitle": "Jira アカウントを保存しました",
+      "refreshFailed": "まだ Jira を更新できませんでした。",
+      "refreshStillFailed": "再試行しても Jira を更新できませんでした。",
+      "savedTargetMoved": "Jira は保存されていますが、タスクは現在別のコンピューターを使用しています。",
+      "tasksComputerStorageHint": "トークンは、Orca がタスクに使用するコンピューターに保存されます。",
       "title": "Jira を接続",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian のメールアドレス",
       "apiToken": "API トークン",
-      "storageHint": "トークンはこのホストに保存され、OS が対応していれば暗号化されます。",
       "createToken": "API トークンを作成",
       "failed": "接続に失敗しました",
       "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira を接続してください。",
