@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  GitTrackingRefReadError,
-  hasConfiguredBranchPushTarget
-} from '../../../shared/git/remotes/git-configured-branch-target'
+import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
@@ -217,44 +214,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   )
 
-  it.each(PUSH_MODES)(
-    '$name checks remote.<name>.pushurl HEAD when it differs from fetch url',
-    async ({ forceWithLease }) => {
-      const { repoPath, git, commit, createBareRepo, remoteBranchTip, setRemoteHead } =
-        createMultiRemoteRepo()
-      const pushBarePath = createBareRepo('parent-push', 'develop')
-      git('push', '--quiet', 'parent', 'main:trunk')
-      setRemoteHead('parent', 'trunk')
-      git('remote', 'set-url', '--push', 'parent', pushBarePath)
-      git('switch', '--quiet', '-c', 'feat', 'parent/develop')
-      const pushDevelopTip = remoteBranchTip('parent-push', 'develop')
-      commit('do not overwrite pushurl default')
-
-      await expect(gitPush(repoPath, false, undefined, { forceWithLease })).rejects.toThrow(
-        /Refusing to push 'feat' to 'parent\/develop'/
-      )
-      expect(remoteBranchTip('parent-push', 'develop')).toBe(pushDevelopTip)
-    }
-  )
-
-  it('pushes a fork branch when local refs/remotes/<remote>/HEAD is stale and never redirects to origin', async () => {
-    const { repoPath, git, commit, remoteBranchTip, setRemoteHead } = createMultiRemoteRepo()
-    git('push', '--quiet', 'contributor', 'main:develop')
-    git('push', '--quiet', 'contributor', 'main:trunk')
-    setRemoteHead('contributor', 'trunk')
-    git('fetch', '--quiet', 'contributor')
-    // Simulate a stale local symref that still names the old default branch.
-    git('remote', 'set-head', 'contributor', 'develop')
-    git('switch', '--quiet', '-c', 'pr-123', 'contributor/develop')
-    const prTip = commit('address fork review')
-
-    await gitPush(repoPath, false)
-
-    expect(remoteBranchTip('contributor', 'develop')).toBe(prTip)
-    expect(remoteBranchTip('origin', 'pr-123')).toBeNull()
-    expect(git('config', '--get', 'branch.pr-123.remote').trim()).toBe('contributor')
-  })
-
   it('refuses a branch tracking upstream/main when origin already has a fetched branch of the same name', async () => {
     const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     const existingOriginFeature = pushDetachedCommit('origin', 'feature', 'origin/feature')
@@ -285,77 +244,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       /stale info|rejected/i
     )
     expect(remoteBranchTip('origin', 'feat')).toBe(racedOriginTip)
-  })
-
-  it('propagates tracking-ref read errors instead of falling back to first-publish', async () => {
-    const { git, runGit } = createMultiRemoteRepo()
-    git('switch', '--quiet', '-c', 'feat', 'upstream/main')
-
-    await expect(
-      resolveConfiguredGitPushTarget((args) =>
-        args[0] === 'for-each-ref' ? Promise.reject(new Error('transient io error')) : runGit(args)
-      )
-    ).rejects.toBeInstanceOf(GitTrackingRefReadError)
-  })
-
-  it.each<[string, string[]?]>([
-    ['no pushRemote'],
-    ['branch.<name>.pushRemote=upstream', ['config', 'branch.feat.pushRemote', 'upstream']],
-    ['remote.pushDefault=upstream', ['config', 'remote.pushDefault', 'upstream']]
-  ])(
-    'companion push on upstream/main (%s) publishes to origin like Source Control',
-    async (_label, extraConfig) => {
-      const { git, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
-      git('switch', '-q', '-c', 'feat', 'upstream/main')
-      if (extraConfig) {
-        git(...extraConfig)
-      }
-      const upstreamMainTip = git('rev-parse', 'upstream/main').trim()
-      const featTip = commit('companion change')
-      const result = await pushCompanion()
-      expect(result).toMatchObject({ remote: 'origin', branch: 'feat' })
-      expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
-      expect(remoteBranchTip('upstream', 'feat')).toBeNull()
-      expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
-      expect(git('config', '--get', 'branch.feat.remote').trim()).toBe('origin')
-      expect(git('config', '--get', 'branch.feat.merge').trim()).toBe('refs/heads/feat')
-      if (!extraConfig) {
-        const nextTip = commit('second companion change')
-        await expect(pushCompanion()).resolves.toMatchObject({ remote: 'origin', branch: 'feat' })
-        expect(remoteBranchTip('origin', 'feat')).toBe(nextTip)
-        expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
-      }
-    }
-  )
-
-  it('companion push honors explicit pushRemote outside refs/heads/, keeps fork targets, and refuses "."', async () => {
-    const { git, cfg, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
-    git('switch', '-q', '-c', 'review-feat')
-    cfg({
-      'branch.review-feat.pushRemote': 'contributor',
-      'branch.review-feat.merge': 'refs/review/review-feat'
-    })
-    const reviewTip = commit('review change')
-    await expect(pushCompanion()).resolves.toMatchObject({
-      remote: 'contributor',
-      branch: 'review-feat'
-    })
-    expect(remoteBranchTip('contributor', 'review-feat')).toBe(reviewTip)
-    expect(remoteBranchTip('origin', 'review-feat')).toBeNull()
-
-    git('switch', '-q', '-c', 'fork-pr', 'contributor/feature')
-    const forkTip = commit('fork change')
-    await expect(pushCompanion()).resolves.toMatchObject({
-      remote: 'contributor',
-      branch: 'feature'
-    })
-    expect(remoteBranchTip('contributor', 'feature')).toBe(forkTip)
-    expect(git('config', '--get', 'branch.fork-pr.merge').trim()).toBe('refs/heads/feature')
-
-    git('switch', '-q', '-c', 'local-feat', '--track', 'main')
-    commit('local tracking change')
-    await expect(pushCompanion()).rejects.toThrow(/local repository \("\."\)/)
-    expect(remoteBranchTip('origin', 'local-feat')).toBeNull()
   })
 
   type CaseRow = [

@@ -3,9 +3,9 @@ import {
   type AcceptedAgentStatuses
 } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { workerMailFixture } from '../../../../../../shared/agent-session/orchestration-mail.test-fixture'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { workerMailFixture } from '#shared/agent-session/orchestration-mail.test-fixture'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 

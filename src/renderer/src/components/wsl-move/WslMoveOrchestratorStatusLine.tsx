@@ -17,7 +17,11 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorLine, type WslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import {
+  wslMoveOrchestratorLine,
+  type WslMoveLineHost,
+  type WslMoveOrchestratorLine
+} from './wsl-move-orchestrator-copy'
 import { WslMoveNotFoundLine } from './WslMoveNotFoundLine'
 import {
   useWslMoveOrchestratorStatus,
@@ -107,11 +111,13 @@ function retryLabel(
 export function WslMoveOrchestratorStatusLine({
   distro,
   environmentId,
+  host,
   onRemoveHost
 }: {
   distro: string
   /** The host row's environment: Add on host adds moved projects' folders there. */
   environmentId: string
+  host: WslMoveLineHost
   /** The host row's own Remove, offered for a gone or replaced distro in place of the retired Restore. */
   onRemoveHost: () => void
 }): React.JSX.Element | null {
@@ -119,7 +125,7 @@ export function WslMoveOrchestratorStatusLine({
   const record = useWslMoveOrchestratorStatus((s) =>
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
-  const line = wslMoveOrchestratorLine(record, t)
+  const line = wslMoveOrchestratorLine(record, t, host)
   const left = record?.newDistroProjects?.projects
   const notFoundLine = left ? (
     <WslMoveNotFoundLine distro={distro} environmentId={environmentId} projects={left} />
@@ -127,7 +133,8 @@ export function WslMoveOrchestratorStatusLine({
   if (!line || !record) {
     return notFoundLine
   }
-  const blockers = record.state.kind === 'deferred' ? record.state.blockers : []
+  const blockers =
+    line.kind === 'deferred' && record.state.kind === 'deferred' ? record.state.blockers : []
   const paneKey = blockers.find((blocker) => !blocker.chats && PANE_BLOCKERS.has(blocker.kind))
     ?.ids[0]
   const chat = blockers
@@ -137,13 +144,18 @@ export function WslMoveOrchestratorStatusLine({
     <>
       {notFoundLine}
       <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
-        {line.kind === 'deferred' ? (
+        {line.kind === 'deferred' || (line.kind === 'waiting' && !line.detail) ? (
           <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         ) : (
           <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
+          {line.kind === 'waiting' && line.detail ? (
+            <div title={line.detail} className="line-clamp-3 wrap-anywhere text-muted-foreground">
+              {line.detail}
+            </div>
+          ) : null}
           {blockers.map((blocker) => (
             <div
               key={`${blocker.kind}:${blocker.chats ? 'chats' : ''}`}

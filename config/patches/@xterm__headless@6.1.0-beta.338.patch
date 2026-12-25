@@ -2420,10 +2420,10 @@ index 0000000000000000000000000000000000000000..e5d226737e9edf394f39711bdbca8791
 +}
 diff --git a/source/src/common/InputHandler.ts b/source/src/common/InputHandler.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef22903bed5a74
+index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880397da062
 --- /dev/null
 +++ b/source/src/common/InputHandler.ts
-@@ -0,0 +1,4039 @@
+@@ -0,0 +1,4136 @@
 +/**
 + * Copyright (c) 2014 The xterm.js authors. All rights reserved.
 + * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
@@ -2530,11 +2530,30 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +const enum PlainCsi {
 +  SGR,
 +  CURSOR_POSITION,
-+  ERASE_TO_LINE_END
++  CURSOR_MOVE,
++  ERASE_CELLS
 +}
 +
 +const NO_CELLS: Uint32Array = new Uint32Array(0);
 +const NO_WIDTHS: Uint8Array = new Uint8Array(0);
++
++/** Writes non-ASCII characters already known to be one cell wide, such as box drawing. */
++function writeNarrowCells(cells: Uint32Array, x: number, cols: number, data: Uint32Array, start: number, end: number, widths: Uint8Array, fg: number, bg: number): number {
++  const stop = Math.min(end, start + cols - x);
++  let at = x * 3;
++  let i = start;
++  for (; i < stop; i++) {
++    const code = data[i];
++    if (code < 0xa0 || code > 0xffff || code === 0xad || widths[code] !== 1) {
++      break;
++    }
++    cells[at] = code | 0x400000;
++    cells[at + 1] = fg;
++    cells[at + 2] = bg;
++    at += 3;
++  }
++  return i > start ? i - start : 0;
++}
 +
 +/** Width per BMP codepoint, shared by every terminal; 255 until first use. */
 +const $widthsByVersion = new Map<string, Uint8Array>();
@@ -3061,6 +3080,12 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +        i += written;
 +        continue;
 +      }
++      const narrow = writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
++      if (narrow > 0) {
++        x += narrow;
++        i += narrow;
++        continue;
++      }
 +      // print() drops soft hyphens.
 +      if (code >= 0xa0 && code !== 0xad) {
 +        let width = code < 0x10000 ? widths[code] : unicode.wcwidth(code);
@@ -3097,6 +3122,19 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +        i++;
 +        continue;
 +      }
++      if (code === 0x09 && x < cols) {
++        if (i > segment) {
++          line!._cacheValid = false;
++          this._clearSplitCell(cells, x, cols, fg, bg);
++        }
++        this._dirtyRowTracker.markDirty(buffer.y);
++        x = buffer.nextStop(x);
++        buffer.x = x;
++        line = null;
++        i++;
++        segment = i;
++        continue;
++      }
 +      if (code !== 0x1b || !plainCsi) {
 +        break;
 +      }
@@ -3106,12 +3144,7 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +      }
 +      if (i > segment) {
 +        line!._cacheValid = false;
-+        // The right half of a wide character this text ended on.
-+        if (x < cols && cells[x * 3] === 0) {
-+          cells[x * 3] = 0x400000;
-+          cells[x * 3 + 1] = fg;
-+          cells[x * 3 + 2] = bg;
-+        }
++        this._clearSplitCell(cells, x, cols, fg, bg);
 +      }
 +      i = next;
 +      segment = i;
@@ -3122,21 +3155,19 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +        buffer.y = Math.min(this._bufferService.rows - 1, this._cupY);
 +        this._dirtyRowTracker.markDirty(buffer.y);
 +        line = null;
-+      } else if (this._csi === PlainCsi.ERASE_TO_LINE_END) {
-+        if (line === null) {
-+          line = buffer.lines.get(buffer.ybase + buffer.y) as BufferLine;
-+          line._ensureUnpacked();
-+          cells = line._data;
-+        }
-+        line._cacheValid = false;
-+        for (let column = x > 0 && line.getWidth(x - 1) === 2 ? x - 1 : x; column < cols; column++) {
-+          cells[column * 3] = 0x400000;
-+          cells[column * 3 + 1] = 0;
-+          cells[column * 3 + 2] = bg & 0x3FFFFFF;
-+        }
-+        if (x === 0) {
-+          line._isWrapped = false;
-+        }
++      } else if (this._csi === PlainCsi.CURSOR_MOVE) {
++        this._dirtyRowTracker.markDirty(buffer.y);
++        x = this._movePlainCursor(x, cols);
++        buffer.x = x;
++        this._dirtyRowTracker.markDirty(buffer.y);
++        line = null;
++      } else if (this._csi === PlainCsi.ERASE_CELLS) {
++        this._dirtyRowTracker.markDirty(buffer.y);
++        attr.fg = fg;
++        attr.bg = bg;
++        x = this._erasePlainCells(x, cols);
++        buffer.x = x;
++        line = null;
 +      } else {
 +        fg = this._sgrFg;
 +        bg = this._sgrBg;
@@ -3162,6 +3193,15 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +      }
 +    }
 +    return i;
++  }
++
++  /** Blanks the right half of a wide character that text ended on. */
++  private _clearSplitCell(cells: Uint32Array, x: number, cols: number, fg: number, bg: number): void {
++    if (x < cols && cells[x * 3] === 0) {
++      cells[x * 3] = 0x400000;
++      cells[x * 3 + 1] = fg;
++      cells[x * 3 + 2] = bg;
++    }
 +  }
 +
 +  /** Moves to the start of the next line as print() does at the right edge. */
@@ -3194,7 +3234,56 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +    return next;
 +  }
 +
++  /** Moves `buffer.y` and returns the new column for the CSI A, B, C, D or G last read. */
++  private _movePlainCursor(x: number, cols: number): number {
++    const buffer = this._activeBuffer;
++    const count = this._csiCount;
++    const column = x < cols ? x : cols - 1;
++    switch (this._csiFinal) {
++      case 0x41: {
++        const room = buffer.y - buffer.scrollTop;
++        buffer.y = Math.max(0, buffer.y - (room >= 0 && room < count ? room : count));
++        return column;
++      }
++      case 0x42: {
++        const room = buffer.scrollBottom - buffer.y;
++        buffer.y = Math.min(this._bufferService.rows - 1, buffer.y + (room >= 0 && room < count ? room : count));
++        return column;
++      }
++      case 0x43:
++        return Math.min(cols - 1, column + count);
++      case 0x44:
++        return Math.max(0, column - count);
++      default:
++        return Math.min(cols - 1, count - 1);
++    }
++  }
++
++  /** Runs the CSI K or X last read and returns the column it leaves the cursor in. */
++  private _erasePlainCells(x: number, cols: number): number {
++    const buffer = this._activeBuffer;
++    const line = buffer.lines.get(buffer.ybase + buffer.y)!;
++    const blank = buffer.getNullCell(this._eraseAttrData());
++    if (this._csiFinal === 0x58) {
++      const column = x < cols ? x : cols - 1;
++      line.replaceCells(column, column + this._csiCount, blank);
++      return column;
++    }
++    if (this._csiCount === 1) {
++      line.replaceCells(0, x + 1, blank);
++      return x;
++    }
++    const start = this._csiCount === 2 ? 0 : x;
++    line.replaceCells(start, cols, blank);
++    if (start === 0) {
++      buffer.setWrapped(buffer.ybase + buffer.y, false);
++    }
++    return x;
++  }
++
 +  private _csi = PlainCsi.SGR;
++  private _csiFinal = 0;
++  private _csiCount = 0;
 +  private _sgr = new Int32Array(32);
 +  private _sgrFg = 0;
 +  private _sgrBg = 0;
@@ -3216,7 +3305,7 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +      if (ch >= 0x30 && ch <= 0x39) {
 +        value = value * 10 + ch - 0x30;
 +        if (value > 0xFFFF) return 0;
-+      } else if (ch === 0x3b || ch === 0x6d || ch === 0x48 || ch === 0x4b) {
++      } else if (ch === 0x3b || ch === 0x6d || (ch >= 0x41 && ch <= 0x44) || ch === 0x47 || ch === 0x48 || ch === 0x4b || ch === 0x58) {
 +        if (count === 32) return 0;
 +        params[count++] = value;
 +        value = 0;
@@ -3228,9 +3317,17 @@ index 0000000000000000000000000000000000000000..2535f3ef94bd7404a84f0a6fc9ef2290
 +          this._csi = PlainCsi.CURSOR_POSITION;
 +          return k + 1;
 +        }
-+        if (ch === 0x4b) {
-+          if (params[0] !== 0) return 0;
-+          this._csi = PlainCsi.ERASE_TO_LINE_END;
++        if (ch !== 0x3b) {
++          this._csiFinal = ch;
++          if (ch === 0x4b) {
++            if (params[0] > 2) return 0;
++            this._csiCount = params[0];
++            this._csi = PlainCsi.ERASE_CELLS;
++            return k + 1;
++          }
++          if (this._coreService.decPrivateModes.origin) return 0;
++          this._csiCount = params[0] || 1;
++          this._csi = ch === 0x58 ? PlainCsi.ERASE_CELLS : PlainCsi.CURSOR_MOVE;
 +          return k + 1;
 +        }
 +      } else {
@@ -8267,10 +8364,10 @@ index 0000000000000000000000000000000000000000..7408fb14535922a5aa373d77825ed715
 +}
 diff --git a/source/src/common/buffer/BufferLine.ts b/source/src/common/buffer/BufferLine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ceda9b87d75
+index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee740675828110c4f5def
 --- /dev/null
 +++ b/source/src/common/buffer/BufferLine.ts
-@@ -0,0 +1,1255 @@
+@@ -0,0 +1,1280 @@
 +/**
 + * Copyright (c) 2018 The xterm.js authors. All rights reserved.
 + * @license MIT
@@ -8373,6 +8470,16 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +}
 +
 +
++/** Repeats one cell without extras; a single loop because AOT builds have no JIT to inline setCell(). */
++function fillPlainCells(data: Uint32Array, from: number, to: number, content: number, fg: number, bg: number): void {
++  const end = to * 3;
++  for (let i = from * 3; i < end; i += 3) {
++    data[i] = content;
++    data[i + 1] = fg;
++    data[i + 2] = bg;
++  }
++}
++
 +/**
 + * Typed array based bufferline implementation.
 + *
@@ -8426,9 +8533,7 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +    this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
 +    if (cols > 0) {
 +      const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
-+      for (let i = 0; i < cols; ++i) {
-+        this.setCell(i, cell);
-+      }
++      this._setCells(0, cols, cell);
 +    }
 +    this._isWrapped = isWrapped;
 +  }
@@ -8457,14 +8562,15 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +      this._cacheValid = false;
 +      return;
 +    }
++    const cells = this._data;
 +    const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
 +    let lastUsed = storedCols - 1;
 +    while (lastUsed >= 0) {
 +      const idx = lastUsed * Constants.CELL_INDICIES;
 +      if (
-+        this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
-+        this._data[idx + Cell.FG] !== 0 ||
-+        this._data[idx + Cell.BG] !== 0
++        cells[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
++        cells[idx + Cell.FG] !== 0 ||
++        cells[idx + Cell.BG] !== 0
 +      ) {
 +        break;
 +      }
@@ -8485,8 +8591,8 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +      let lastBg = 0;
 +      for (let i = 0; i < usedCols; i++) {
 +        const idx = i * Constants.CELL_INDICIES;
-+        const content = this._data[idx + Cell.CONTENT];
-+        const bg = this._data[idx + Cell.BG];
++        const content = cells[idx + Cell.CONTENT];
++        const bg = cells[idx + Cell.BG];
 +        if (
 +          (bg & BgFlags.HAS_EXTENDED) !== 0 ||
 +          (content & ~0xFFFF) !== DEFAULT_EMPTY_CONTENT
@@ -8497,7 +8603,7 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +        if ((content & 0xFF00) !== 0) {
 +          needsU16 = true;
 +        }
-+        const fg = this._data[idx + Cell.FG];
++        const fg = cells[idx + Cell.FG];
 +        if (lastPalIdx < 0 || fg !== lastFg || bg !== lastBg) {
 +          let found = -1;
 +          for (let p = 0; p < paletteCount; p++) {
@@ -8529,7 +8635,7 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +        const singleSplit = split > 0 && usedCols <= 256;
 +        if (paletteCount === 1 || singleSplit) {
 +          for (let i = 0; i < usedCols; i++) {
-+            chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
++            chars[i] = cells[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
 +          }
 +          this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
 +          this._compactPalette = singleSplit ? getSplitPalette() : null;
@@ -8543,9 +8649,9 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +          let curBg = palette[1];
 +          for (let i = 0; i < usedCols; i++) {
 +            const idx = i * Constants.CELL_INDICIES;
-+            chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
-+            const fg = this._data[idx + Cell.FG];
-+            const bg = this._data[idx + Cell.BG];
++            chars[i] = cells[idx + Cell.CONTENT] & 0xFFFF;
++            const fg = cells[idx + Cell.FG];
++            const bg = cells[idx + Cell.BG];
 +            if (fg !== curFg || bg !== curBg) {
 +              for (let p = 0; p < paletteCount; p++) {
 +                const pi = p * 2;
@@ -8961,6 +9067,31 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +    this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = content;
 +  }
 +
++  /** Same cells as calling setCell() for each. */
++  private _setCells(from: number, to: number, cell: ICellData): void {
++    if ((cell.content & Content.IS_COMBINED_MASK) !== 0 || (cell.bg & BgFlags.HAS_EXTENDED) !== 0) {
++      for (let i = from; i < to; ++i) {
++        this.setCell(i, cell);
++      }
++      return;
++    }
++    if (from < to) {
++      this._ensureUnpacked();
++      this._cacheValid = false;
++      fillPlainCells(this._data, from, to, cell.content, cell.fg, cell.bg);
++    }
++  }
++
++  /** Moves cells within the line when none has combined text or extended attributes. */
++  private _movePlainCells(to: number, from: number, count: number): boolean {
++    if (this._combined !== EMPTY_COMBINED || this._extendedAttrs !== EMPTY_EXTENDED) {
++      return false;
++    }
++    this._ensureUnpacked();
++    this._data.copyWithin(to * 3, from * 3, (from + count) * 3);
++    return true;
++  }
++
 +  public insertCells(pos: number, n: number, fillCellData: ICellData): void {
 +    this._cacheValid = false;
 +    pos %= this.length;
@@ -8971,16 +9102,14 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +    }
 +
 +    if (n < this.length - pos) {
-+      for (let i = this.length - pos - n - 1; i >= 0; --i) {
-+        this.setCell(pos + n + i, this.loadCell(pos + i, $workCell));
++      if (!this._movePlainCells(pos + n, pos, this.length - pos - n)) {
++        for (let i = this.length - pos - n - 1; i >= 0; --i) {
++          this.setCell(pos + n + i, this.loadCell(pos + i, $workCell));
++        }
 +      }
-+      for (let i = 0; i < n; ++i) {
-+        this.setCell(pos + i, fillCellData);
-+      }
++      this._setCells(pos, pos + n, fillCellData);
 +    } else {
-+      for (let i = pos; i < this.length; ++i) {
-+        this.setCell(i, fillCellData);
-+      }
++      this._setCells(pos, this.length, fillCellData);
 +    }
 +
 +    // handle fullwidth at line end: reset last cell if it is first cell of a wide char
@@ -8993,16 +9122,14 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +    this._cacheValid = false;
 +    pos %= this.length;
 +    if (n < this.length - pos) {
-+      for (let i = 0; i < this.length - pos - n; ++i) {
-+        this.setCell(pos + i, this.loadCell(pos + n + i, $workCell));
++      if (!this._movePlainCells(pos, pos + n, this.length - pos - n)) {
++        for (let i = 0; i < this.length - pos - n; ++i) {
++          this.setCell(pos + i, this.loadCell(pos + n + i, $workCell));
++        }
 +      }
-+      for (let i = this.length - n; i < this.length; ++i) {
-+        this.setCell(i, fillCellData);
-+      }
++      this._setCells(this.length - n, this.length, fillCellData);
 +    } else {
-+      for (let i = pos; i < this.length; ++i) {
-+        this.setCell(i, fillCellData);
-+      }
++      this._setCells(pos, this.length, fillCellData);
 +    }
 +
 +    // handle fullwidth at pos:
@@ -9044,9 +9171,7 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +      this.setCellFromCodepoint(end, 0, 1, fillCellData);
 +    }
 +
-+    while (start < end  && start < this.length) {
-+      this.setCell(start++, fillCellData);
-+    }
++    this._setCells(start, Math.min(end, this.length), fillCellData);
 +  }
 +
 +  /**
@@ -9193,10 +9318,7 @@ index 0000000000000000000000000000000000000000..f4b1678c0cb7e65878a66dc80a875ced
 +      this._data = EMPTY_LINE_DATA;
 +      return;
 +    }
-+    this._ensureUnpacked();
-+    for (let i = 0; i < this.length; ++i) {
-+      this.setCell(i, fillCellData);
-+    }
++    this._setCells(0, this.length, fillCellData);
 +  }
 +
 +  public resetForScroll(blank: BufferLine, outgoing: BufferLine | undefined): void {
@@ -12323,10 +12445,10 @@ index 0000000000000000000000000000000000000000..1b2d34835c493cdd4f1f30be71daee9a
 +}
 diff --git a/source/src/common/parser/EscapeSequenceParser.ts b/source/src/common/parser/EscapeSequenceParser.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a2b0af502e6b3b86f8db3e347ee695d6b510dfe
+index 0000000000000000000000000000000000000000..088b0f86851a5076851b670f2a6217a56d51a6a8
 --- /dev/null
 +++ b/source/src/common/parser/EscapeSequenceParser.ts
-@@ -0,0 +1,947 @@
+@@ -0,0 +1,959 @@
 +/**
 + * Copyright (c) 2018 The xterm.js authors. All rights reserved.
 + * @license MIT
@@ -12590,12 +12712,21 @@ index 0000000000000000000000000000000000000000..8a2b0af502e6b3b86f8db3e347ee695d
 + * TODO: implement error recovery hook via error handler return values
 + */
 +/** Prints plain text and applies common color, cursor-position and erase codes; returns the first index it did not consume. */
++/** m H K A B C D G X */
++const PLAIN_CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
++
 +export type GroundRun = (data: Uint32Array, start: number, length: number, plainCsi: boolean) => number;
 +
 +export class EscapeSequenceParser extends Disposable implements IEscapeSequenceParser {
 +  public initialState: number;
 +  public currentState: number;
 +  public groundRun: GroundRun | null = null;
++
++  /** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
++  private _plainCsi = false;
++  private _updatePlainCsi(): void {
++    this._plainCsi = PLAIN_CSI_FINALS.every((final) => this._csiHandlers[final]?.length === 1);
++  }
 +  public precedingJoinState: number; // UnicodeJoinProperties
 +
 +  // buffers over several parse calls
@@ -12761,17 +12892,20 @@ index 0000000000000000000000000000000000000000..8a2b0af502e6b3b86f8db3e347ee695d
 +    this._csiHandlers[ident] ??= [];
 +    const handlerList = this._csiHandlers[ident];
 +    handlerList.push(handler);
++    this._updatePlainCsi();
 +    return {
 +      dispose: () => {
 +        const handlerIndex = handlerList.indexOf(handler);
 +        if (handlerIndex !== -1) {
 +          handlerList.splice(handlerIndex, 1);
++          this._updatePlainCsi();
 +        }
 +      }
 +    };
 +  }
 +  public clearCsiHandler(id: IFunctionIdentifier): void {
 +    if (this._csiHandlers[this._identifier(id)]) delete this._csiHandlers[this._identifier(id)];
++    this._updatePlainCsi();
 +  }
 +  public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
 +    this._csiHandlerFb = callback;
@@ -13019,7 +13153,7 @@ index 0000000000000000000000000000000000000000..8a2b0af502e6b3b86f8db3e347ee695d
 +      code = data[i];
 +
 +      if (groundRun !== null && this.currentState === ParserState.GROUND && (code >= 0x20 || code === 0x1b)) {
-+        const next = groundRun(data, i, length, this._csiHandlers[0x6d]?.length === 1 && this._csiHandlers[0x48]?.length === 1 && this._csiHandlers[0x4b]?.length === 1);
++        const next = groundRun(data, i, length, this._plainCsi);
 +        if (next > i) {
 +          i = next - 1;
 +          continue;
@@ -16318,13 +16452,12 @@ index 0000000000000000000000000000000000000000..6377cab636b2690d16739d5a5edc6ade
 +}
 diff --git a/source/tsconfig.json b/source/tsconfig.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..5311e3f27d3efc907000f84d2d163c7eb4b4e9cc
+index 0000000000000000000000000000000000000000..a2ad491f10218e206bc2f554201643a3fb581688
 --- /dev/null
 +++ b/source/tsconfig.json
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,12 @@
 +{
 +  "compilerOptions": {
-+    "target": "es2022",
 +    "module": "preserve",
 +    "moduleResolution": "bundler",
 +    "noEmit": true,
@@ -16332,11 +16465,7 @@ index 0000000000000000000000000000000000000000..5311e3f27d3efc907000f84d2d163c7e
 +    "skipLibCheck": true,
 +    "experimentalDecorators": true,
 +    "useDefineForClassFields": false,
-+    "types": [],
-+    "lib": [
-+      "es2022",
-+      "dom"
-+    ]
++    "types": []
 +  }
 +}
 diff --git a/source/xterm-api.d.ts b/source/xterm-api.d.ts
