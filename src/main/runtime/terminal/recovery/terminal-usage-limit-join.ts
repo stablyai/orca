@@ -13,7 +13,8 @@ import type {
   AutomaticSwitchStop,
   AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { automaticSwitchStaySentence } from '../../../providers/accounts/automatic-switch-stay-sentence'
+import { externalStop } from '../../../providers/accounts/automatic-switch-adapter'
+import * as stay from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import {
   isTerminalAccountSpent,
   terminalCut,
@@ -227,14 +228,19 @@ export async function continueLimitedTerminal(
     return accepted
   }
   const denied = prediction || onward?.cause === 'quota'
-  let stopped: AutomaticSwitchStop | undefined
+  let stopped: string | undefined
   // Why the pane stayed, for a waiting coordinator; a pane that already says why keeps its words.
   const refused = (outcome = UNMOVED, failed = false): TerminalLimitSwitchOutcome => {
-    const said = outcome.outcome !== 'unmoved' || outcome.reasonText || denied || onward
-    const reasonText = said ? undefined : automaticSwitchStaySentence(account, stopped, failed)
-    return reasonText ? { ...outcome, outcome: 'unmoved', reasonText } : outcome
+    if (outcome.outcome !== 'unmoved' || outcome.reasonText || denied || onward) {
+      return outcome
+    }
+    const reason = failed ? 'failed' : stay.shownUsageLimitSwitchReason(stopped, account)
+    const reasonText = reason && stay.usageLimitSwitchReasonSentence(reason)
+    return reasonText ? { ...outcome, reasonText } : outcome
   }
-  const stop = (reason: AutomaticSwitchStop): undefined => void (stopped ??= reason)
+  const stop = (reason: AutomaticSwitchStop): undefined => {
+    stopped ??= typeof reason === 'string' ? reason : externalStop(reason.external, originalId)
+  }
   const switched = await joinOrRunTerminalSwitch({
     inFlightMap: args.inFlightMap,
     paneKey,
@@ -256,13 +262,12 @@ export async function continueLimitedTerminal(
     deadline
   })
   // A switch that threw also reads as not ok; a pane that moved on stays silent.
-  if (!switched.ok && (isCurrent() || deps.now() >= deadline)) {
-    return refused(UNMOVED, true)
-  }
   if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
-    return UNMOVED
+    return !switched.ok && (isCurrent() || deps.now() >= deadline)
+      ? refused(UNMOVED, true)
+      : UNMOVED
   }
-  const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
+  const reason = terminalSwitchReasonOutcome(switched.value, denied)
   const freshLimit = recordOffHost()
   if (
     reason &&

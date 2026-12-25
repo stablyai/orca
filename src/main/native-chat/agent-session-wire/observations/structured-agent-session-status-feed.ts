@@ -191,12 +191,11 @@ export class StructuredAgentSessionStatusFeed {
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
     const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
     const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false
-    const pendingSwitch = switchHold !== false && switchHold !== 'moved'
-    const usageLimitContinue = pendingSwitch
-      ? undefined
-      : this.deps.readUsageLimitContinue?.(sessionId, switchCut)
+    const pending = switchHold !== false && switchHold !== 'moved'
+    const limit = pending ? undefined : this.deps.readUsageLimitContinue?.(sessionId, switchCut)
+    const usageLimitContinue = limit?.usageLimitContinue
     const switchHeld =
-      pendingSwitch ||
+      pending ||
       (switchHold === 'moved' &&
         (switchCut?.switchOnly ||
           switchCut?.signedOut !== undefined ||
@@ -219,7 +218,7 @@ export class StructuredAgentSessionStatusFeed {
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
-    const why = this.deps.usageLimitSwitchReason
+    const why = limit?.usageLimitSwitchReason
     const { held, summary } = heldStatusSummaries(raw, switchHeld, switchHold, switchCut, why)
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)

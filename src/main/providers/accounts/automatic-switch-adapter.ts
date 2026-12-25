@@ -144,6 +144,9 @@ export type AutomaticSwitchStop =
   | 'waiting'
   | { external: ReadonlySet<string> }
 
+export const externalStop = (external: ReadonlySet<string>, id: string) =>
+  external.has(id) ? 'external_login' : 'source_unknown'
+
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider
   stop?: (reason: AutomaticSwitchStop) => undefined
@@ -177,6 +180,8 @@ export type AutomaticAccountSwitchResult =
     })
   | {
       reasons: readonly AutomaticAccountSwitchSkip[]
+      /** A priority reason alone cannot explain every blocked destination. */
+      mixed?: true
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
     }

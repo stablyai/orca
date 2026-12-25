@@ -71,8 +71,6 @@ export class StructuredAgentSessionUsageLimitContinue {
   constructor(private readonly deps: UsageLimitSweepDeps) {
     this.limitReached =
       deps.accountSwitch?.limits ?? new limitTelemetry.AutomaticSwitchLimitReachedDeduper()
-    // A loaded chat republishes; an unloaded one reads its reason when it next publishes.
-    this.limitReached.onShownReasonChange = (id) => void (deps.sessions.has(id) && deps.publish(id))
     this.startedAt = deps.now()
     this.reset = new NativeChatResetContinueTracker(deps.now, deps.host)
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
@@ -199,14 +197,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       read.turnEndedAt !== undefined &&
       read.turnEndedAt >= this.startedAt
     ) {
-      limitTelemetry.noteChatUsageLimitReached(
-        this.limitReached,
-        id,
-        read,
-        this.deps.now(),
-        this.deps.host.store,
-        this.switchingOn
-      )
+      const { now, host } = this.deps
+      const { noteChatUsageLimitReached } = limitTelemetry
+      noteChatUsageLimitReached(this.limitReached, id, read, now(), host.store, this.switchingOn)
     }
   }
 
@@ -246,11 +239,16 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  readState = (id: string, read: HostUsageLimitCut | null) => {
+  readLoadedStatus = async (id: string) => this.readStatus(id, await this.deps.readLoadedCut(id))
+
+  readState = (id: string, read: HostUsageLimitCut | null) =>
+    this.readStatus(id, read).usageLimitContinue
+
+  readStatus = (id: string, read: HostUsageLimitCut | null) => {
     const active = this.activeCut(id, read)
     this.noteLimitReached(id, active)
     this.noteLimitedCut(id, active?.signedOut || active?.switchOnly ? null : active)
-    return resolveUsageLimitReadState({
+    const usageLimitContinue = resolveUsageLimitReadState({
       deps: this.deps,
       holds: this.holds,
       attempts: this.attempts,
@@ -258,6 +256,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       active,
       eligible: this.eligible
     })
+    const usageLimitSwitchReason = active
+      ? this.deps.accountSwitch?.stayReason(id, active)
+      : undefined
+    return { usageLimitContinue, usageLimitSwitchReason }
   }
 
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
@@ -276,10 +278,6 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
-
-  /** Why Orca left this cut on its account, while that still holds. */
-  switchReason = (id: string, cut: { turnItemId: string }) =>
-    this.limitReached.shownReason(id, cut.turnItemId, this.deps.now())
 
   awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)

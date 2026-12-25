@@ -371,6 +371,12 @@ const staggerTwo = async (
 }
 
 describe('terminal limit when host is already on a spent account', () => {
+  it('does not infer a common blocker from a spent and a paused alternative', async () => {
+    const h = await setup({ provider: 'codex', host: 'a', spent: ['b'] })
+    h.setSettings({ pausedAccounts: { codex: ['c'] } })
+    expect(reasonOf(await h.stop())).toBe("Couldn't switch accounts.")
+  })
+
   it('advances B->C across all providers, wraps order, reports no room, and records hop 0', async () => {
     for (const provider of ['claude', 'codex', 'antigravity'] as const) {
       const h = await setup({ provider })
@@ -400,7 +406,7 @@ describe('terminal limit when host is already on a spent account', () => {
       }
 
       const empty = await setup({ provider, spent: ['b', 'c'] })
-      expect(reasonOf(await empty.stop())).toContain('out of usage')
+      expect(reasonOf(await empty.stop())).toBe('Another account is out of usage.')
       expect(empty.hostAccount()).toBe('b')
       if (provider === 'antigravity') {
         expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
@@ -546,7 +552,10 @@ describe('terminal limit when host is already on a spent account', () => {
     expect(disabled.hostAccount()).toBe('b')
 
     const apiKey = await setup({ provider: 'claude', launchEnv: { ANTHROPIC_API_KEY: 'sk-test' } })
-    expect(await apiKey.stop()).toEqual(UNMOVED)
+    expect(await apiKey.stop()).toEqual({
+      ...UNMOVED,
+      reasonText: "This login can't switch accounts."
+    })
     expect(apiKey.switchSpy).toHaveBeenCalledTimes(2)
     expect(apiKey.hostAccount()).toBe('b')
 

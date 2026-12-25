@@ -39,10 +39,7 @@ import {
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
-import {
-  readChatWorkerSwitchReason,
-  readChatWorkerUsageLimitAfterSwitch
-} from './chat-worker-usage-limit-read'
+import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -142,7 +139,7 @@ export async function escalateChatWorkerError(
       return
     }
     const text = quotaTurn
-      ? `The worker reached its usage limit.${readChatWorkerSwitchReason(request.sessionId, request.id)}`
+      ? `The worker reached its usage limit.${limit?.switchReason ? ` ${limit.switchReason}` : ''}`
       : redactFailure(error.text)
     const resetsAt = failure?.quotaStop?.resetsAt
     if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {

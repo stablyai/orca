@@ -223,7 +223,8 @@ it.each(['restored', 'live', 'rejected', 'denied snapshot', 'denied journal'])(
 )
 
 it.each([
-  ['external_login', "This login can't switch accounts."],
+  ['external set', "This login can't switch accounts."],
+  ['other pane', undefined],
   ['timeout', "Couldn't switch accounts."],
   ['throws', "Couldn't switch accounts."],
   ['person_or_newer_work', undefined]
@@ -231,9 +232,12 @@ it.each([
   'gives a waiting coordinator the reason it could not switch (%s)',
   async (why, text) => {
     const h = harness(1)
-    h.switchAccount.mockImplementation(async ({ stop }) => {
+    h.switchAccount.mockImplementation(async ({ stop, cuts }) => {
       if (why === 'throws') {
         throw new Error('switch broke')
+      }
+      if (why === 'external set' || why === 'other pane') {
+        return stop?.({ external: new Set([why === 'external set' ? cuts[0].id : 'other']) })
       }
       return stop?.(why)
     })

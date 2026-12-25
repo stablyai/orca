@@ -293,12 +293,11 @@ export function heldStatusSummaries(
   switchHeld: boolean,
   switchHold: AccountSwitchHold,
   cut: { turnItemId: string } | null,
-  why?: StructuredAgentSessionStatusFeedDeps['usageLimitSwitchReason']
+  reason?: AgentSessionStatusSummary['usageLimitSwitchReason']
 ): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
   if (!switchHeld || raw.status !== 'idle') {
     // Why Orca left the turn where it is: for clients alone, like the switch line.
-    const reason = raw.status === 'idle' && cut ? why?.(raw.sessionId, cut) : undefined
-    const usageLimitSwitchReason = cut && reason && { turnItemId: cut.turnItemId, reason }
+    const usageLimitSwitchReason = raw.status === 'idle' && reason
     return { held: raw, summary: usageLimitSwitchReason ? { ...raw, usageLimitSwitchReason } : raw }
   }
   const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
