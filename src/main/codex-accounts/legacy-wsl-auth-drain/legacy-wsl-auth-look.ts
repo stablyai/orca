@@ -1,6 +1,9 @@
 /** Read-only check that a distro's retired Codex home holds no sign-in and no interrupted drain. */
 import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
-import { hasRecordedLegacyWslCodexPane } from '../../codex/configuration/homes/codex-pane-account-registry'
+import {
+  hasRecordedLegacyWslCodexPane,
+  warmCodexPaneAccounts
+} from '../../codex/configuration/homes/codex-pane-account-registry'
 import { getCodexSelectionLaneKey } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
@@ -51,6 +54,7 @@ export async function isWslDistroFreeOfLegacyAuth(distro: string): Promise<boole
       timeoutMs: 10_000,
       maxOutputBytes: 16 * 1024
     })
+    await warmCodexPaneAccounts()
     return (
       code === 0 &&
       !timedOut &&

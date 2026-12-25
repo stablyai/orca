@@ -15,7 +15,8 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', () => ({
   readWslDistroRegistryId: registryId
 }))
 vi.mock('../../codex/configuration/homes/codex-pane-account-registry', () => ({
-  hasRecordedLegacyWslCodexPane: oldTerminal
+  hasRecordedLegacyWslCodexPane: oldTerminal,
+  warmCodexPaneAccounts: async () => {}
 }))
 
 const FREE = { code: 0, stdout: 'ORCA_NO_LEGACY_SIGN_IN\n', stderr: '', timedOut: false }
