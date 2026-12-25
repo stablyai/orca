@@ -32,6 +32,7 @@ import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
 import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
 import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 
 export type UISlicePreferences = {
@@ -77,6 +78,9 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** Groups whose Items tab was left on Everywhere, by `botRefKey`; the rest show their own work. */
+  botGroupItemsEverywhere: readonly string[]
+  setBotGroupItemsScope: (groupKey: string, scope: BotGroupItemsScope) => void
   /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */
