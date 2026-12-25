@@ -13,9 +13,8 @@ function agentEntry(key: string): Extract<ActivityInboxEntry, { kind: 'agent' }>
   return { kind: 'agent', key, at: 1_000, thread, ask: false, read: false, bot: null }
 }
 
-// Mirrors ActivityInbox with Unreads on: the kept set it builds, and the rows it lists once they read.
+// Mirrors ActivityInbox with Unreads on: the rows it lists once they read.
 function renderInbox(shownEntries: ActivityInboxEntry[]) {
-  const kept = new Set<string>()
   const markThreadsRead = vi.fn()
   const markAllThreadsRead = vi.fn()
   const { result } = renderHook(() =>
@@ -26,8 +25,7 @@ function renderInbox(shownEntries: ActivityInboxEntry[]) {
       threadActions: { markThreadsRead, markThreadsUnread: vi.fn(), markAllThreadsRead },
       selection: createActivityInboxSelection(),
       unreadsOnly: true,
-      keptWhileUnreadsOnly: kept,
-      keepListed: (keys) => keys.forEach((key) => kept.add(key)),
+      popoverItemKey: null,
       openedKey: null,
       setOpened: vi.fn(),
       setPopoverItem: vi.fn()
@@ -36,7 +34,7 @@ function renderInbox(shownEntries: ActivityInboxEntry[]) {
   const listedOnceRead = (): string[] =>
     filterActivityInboxEntries(
       shownEntries.map((entry) => ({ ...entry, read: true })),
-      { unreadsOnly: true, keptWhileUnreadsOnly: kept, statusFilter: 'all', searchQuery: '' }
+      { unreadsOnly: true, popoverItemKey: null, statusFilter: 'all', searchQuery: '' }
     ).map((entry) => entry.key)
   return { actions: result.current, markThreadsRead, markAllThreadsRead, listedOnceRead }
 }
