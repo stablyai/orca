@@ -661,6 +661,9 @@ importers:
       remend:
         specifier: 1.5.2
         version: 1.5.2
+      rolldown:
+        specifier: ^1.5.1
+        version: 1.5.1
       sax:
         specifier: 1.6.0
         version: 1.6.0
