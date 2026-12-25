@@ -28,7 +28,7 @@ import { chatPaneKey } from '../../../external-conversations/external-conversati
 import type { ReplyTarget } from '../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
-import type { BotActingTurn } from '../../../bots/bot-request-asker'
+import type { BotActingTurn } from '../../../bots/access/bot-request-asker'
 import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
@@ -37,7 +37,7 @@ import {
   observeSlackAction,
   slackActionAcknowledgement
 } from '../../../external-conversations/connector-acknowledgement'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import {
   actFailure,
   ConnectorActError,

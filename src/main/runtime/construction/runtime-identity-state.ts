@@ -11,6 +11,7 @@ import type { RuntimeStore } from './runtime-store-contract'
 import type { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
+import { TerminalListHostScope } from '../terminal/query/terminal-list-host-scope'
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
@@ -18,11 +19,7 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeTerminalFocus,
-  RuntimeTerminalResolvePane,
-  RuntimeWorktreeTerminalSleepResult
-} from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeWorktreeTerminalSleepResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
   RuntimeGraphReloadLifecycle
@@ -30,7 +27,6 @@ import {
 import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { WorktreeTerminalMutationLock } from '../workspaces/lifecycle/worktree-terminal-mutation-lock'
-import { RemoteRuntimeTerminalCreateIdempotency } from '../terminal/identity/remote-runtime-terminal-create-idempotency'
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -39,7 +35,6 @@ import { createMobileSessionTabsNotifyCoalescer } from '../session-lifecycle/pub
 
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
-import { TerminalFocusNavigationCoalescer } from '../terminal/focus/terminal-focus-navigation-coalescer'
 import type {
   PtyControllerInventory,
   RuntimePtyController
@@ -97,6 +92,11 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected readonly automation!: RuntimeAutomationController
 
   readonly artifacts = new RuntimeArtifactController(() => this.store?.getSettings?.())
+
+  protected readonly terminalHostScope = new TerminalListHostScope({
+    getStore: () => this.store,
+    tryGetExecutionHostIdForWorktree: (id) => this.tryGetExecutionHostIdForWorktree(id)
+  })
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 
@@ -165,10 +165,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected mobileSessionTabsChangeSequence = 0
 
-  protected sessionTabsInventoryPublicationEpoch: number | null = null
-
-  protected sessionTabsInventoryWaiters = new Set<() => void>()
-
   // Placeholder replies owe a real snapshot after graph publication.
   protected worktreesAwaitingSessionTabsPublication = new Set<string>()
 
@@ -198,8 +194,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     Promise<RuntimeMobileSessionCreateTerminalResult>
   >()
 
-  protected readonly terminalCreateIdempotency = new RemoteRuntimeTerminalCreateIdempotency()
-
   // Concurrent clients share one teardown per host + workspace, never bare workspace id.
   protected terminalSleepByHostWorktree = new Map<
     HostScopedWorktreeKey,
@@ -212,8 +206,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
 
   protected terminalSleepGeneration = 0
-
-  protected terminalPaneRecoveryByIdentity = new Map<string, Promise<RuntimeTerminalResolvePane>>()
 
   // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
   protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()
@@ -256,10 +248,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
 
-  // Concurrent focus requests share one host reveal; the latest pane wins.
-  protected readonly terminalFocusNavigationCoalescer =
-    new TerminalFocusNavigationCoalescer<RuntimeTerminalFocus>()
-
   protected pendingMobileSessionPtyAggregateInventoryRefresh: Promise<PtyControllerInventory | null> | null =
     null
 
@@ -278,8 +266,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     ptyId: string,
     readScreen?: () => readonly string[] | null
   ): boolean
-
-  protected deliveryRecheckTimersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
 
   // Sequence authoritative graph statements to distinguish absent surfaces from unpublished ones.
   protected abstract readonly graphSequence: number
@@ -307,15 +293,16 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     }
   >()
 
-  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler((handle) =>
-    this.repointPendingMessagesForHandle(handle)
+  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler(
+    (handle) => this.repointPendingMessagesForHandle(handle),
+    (handle) => this.repointRestoredMessagesForHandle(handle)
   )
 
   protected abstract readonly syntheticTerminalHandles: TerminalIdentitySource['synthetic']
 
   protected detachedPreAllocatedLeaves = new Map<string, RuntimeLeafRecord>()
 
-  protected graphSyncCallbacks: (() => void)[] = []
+  protected readonly graphSyncCallbacks: (() => void)[] = []
 
   protected readonly terminalWaiters = new RuntimeTerminalWaiterRegistry()
 
@@ -337,9 +324,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? this.ptysById.get(ptyId)?.lastExplicitAgentStatus : null) ?? null,
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
-    readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
-    readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
-    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
+    readScreenLines: (ptyId) => this.terminalScreens.readLines(ptyId),
+    readRuledScreen: (ptyId) => this.terminalScreens.readRuled(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.terminalScreens.readCaughtUpRuled(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
     // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
     isSettledForDelivery: (ptyId) =>
@@ -376,9 +363,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       // Runtime emulator reads avoid a provider round trip on every poll.
       readVisibleScreen: (ptyId) =>
         this.headlessTerminals.has(ptyId)
-          ? this.readHeadlessVisibleTerminalState(ptyId).then(
-              (screen) => screen?.lines.join('\n') ?? null
-            )
+          ? this.terminalScreens
+              .readModelVisible(ptyId)
+              .then((screen) => screen?.lines.join('\n') ?? null)
           : null,
       resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
       requestReattachedRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),

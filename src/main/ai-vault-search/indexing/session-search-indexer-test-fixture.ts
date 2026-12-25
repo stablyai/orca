@@ -1,5 +1,5 @@
 import '../worker/session-search-worker.test-fixture'
-import { mkdir, mkdtemp, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import SyncDatabase from '../../sqlite/sync-database'
@@ -111,38 +111,4 @@ export function claudeLines(
     userRecord(startIndex + offset * 2, turn, sessionId),
     assistantRecord(startIndex + offset * 2 + 1, `noted: ${turn}`, sessionId)
   ])
-}
-
-/** Replace by rename with equal byte length to require filesystem-identity detection. */
-export async function renameReplaceTranscript(
-  path: string,
-  turns: readonly string[],
-  sessionId: string
-): Promise<void> {
-  const before = await stat(path)
-  const replacement = `${path}.replacement`
-  await writeClaudeTranscript(replacement, turns, sessionId)
-  await rename(replacement, path)
-  const later = new Date(before.mtimeMs + 5_000)
-  await utimes(path, later, later)
-}
-
-export async function writeMessageGraphTranscript(
-  path: string,
-  turns: readonly string[]
-): Promise<void> {
-  await mkdir(dirname(path), { recursive: true })
-  const lines = turns.flatMap((turn, index) => [
-    JSON.stringify({
-      type: 'message',
-      timestamp: new Date(CLOCK_EPOCH_MS + index * 120_000).toISOString(),
-      message: { role: 'user', content: turn }
-    }),
-    JSON.stringify({
-      type: 'message',
-      timestamp: new Date(CLOCK_EPOCH_MS + index * 120_000 + 60_000).toISOString(),
-      message: { role: 'assistant', content: `noted: ${turn}` }
-    })
-  ])
-  await writeFile(path, `${lines.join('\n')}\n`)
 }

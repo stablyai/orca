@@ -1,5 +1,5 @@
 import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { isNoteInFlight } from '@/components/notes/delivery/notes-send-in-flight'
+import { isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 
 /** The annotations a prompt was built from can still go: unchanged, not already on their way, and their page still showing in this workspace. */
 export function browserAnnotationsStillSendable(

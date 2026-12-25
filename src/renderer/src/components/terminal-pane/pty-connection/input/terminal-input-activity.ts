@@ -7,7 +7,11 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
-import { isTerminalHoverOrWheelReportOnly } from '../../../../../../shared/terminal/input/terminal-untyped-input'
+import { recordTerminalUntypedInput } from '../../input/terminal-typed-input'
+import {
+  isTerminalHoverOrWheelReportOnly,
+  isTerminalPointerReportOnly
+} from '../../../../../../shared/terminal/input/terminal-untyped-input'
 
 export type TerminalInputActivity = {
   lastTerminalInputAt: number
@@ -59,9 +63,14 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
       }
       // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
       queueMicrotask(() => {
-        if (!session.disposed) {
-          session.recordRealUserTerminalInput()
+        if (session.disposed) {
+          return
         }
+        if (isTerminalPointerReportOnly(data)) {
+          recordTerminalUntypedInput(session.deps.tabId, session.pane.leafId, session.transport)
+          return
+        }
+        session.recordRealUserTerminalInput()
       })
     }
   )

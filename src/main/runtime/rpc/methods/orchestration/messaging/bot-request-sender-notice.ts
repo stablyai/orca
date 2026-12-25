@@ -12,18 +12,18 @@ import {
   answeredOnCard,
   botRequestUnansweredText,
   type BotRequestRecord
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import {
   botRequestHeldText,
   botRequestNotStartedText,
   type BotRequestNotStarted
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import {
   claimBotRequestHeldNotice,
   claimBotRequestPendingNotice
 } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
