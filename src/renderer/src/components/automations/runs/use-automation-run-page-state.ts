@@ -10,7 +10,6 @@ import {
 import { ALL_AUTOMATION_HOSTS_FILTER } from '../../../../../shared/automations/ownership/automation-host-filter'
 import { useAutomationRunLinkTarget } from './automation-run-link-context'
 import { canRerunAutomationRun } from './automation-run-view-state'
-import { shouldProcessPendingAutomationNavigation } from '../../right-sidebar/automations/automation-sidebar-state'
 import { getAutomationRunDetailsWorkspaceName } from './automation-run-workspace-display'
 import type { AutomationsPageListState } from '../listing/use-automations-page-list-state'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
@@ -131,12 +130,7 @@ export function useAutomationRunPageState({
     setSelectedAutomationRunPageId
   ])
   useEffect(() => {
-    if (
-      !shouldProcessPendingAutomationNavigation(
-        processPendingNavigation,
-        pendingAutomationRunNavigation
-      )
-    ) {
+    if (!processPendingNavigation || !pendingAutomationRunNavigation) {
       return
     }
     const pending = pendingAutomationRunNavigation
