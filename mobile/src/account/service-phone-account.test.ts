@@ -593,6 +593,26 @@ it.each([
   expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-2' })
 })
 
+it.each([
+  ['a deletion goes through', async () => {}, 'signed-in'],
+  [
+    'the person signs out',
+    (account: Awaited<ReturnType<typeof startApp>>) => account.signOut(),
+    'failed'
+  ]
+])('lets an open sign-in page end as it should when %s', async (_name, signOut, end) => {
+  const account = await signedInApp()
+  const { sent, answers } = heldDeletions()
+  const deletion = account.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  const next = await openPage(account)
+  await signOut(account)
+  answers[0](deleted())
+  await deletion
+  next.close({ type: 'success', url: returnFor(next.page) })
+  expect(await next.result).toBe(end)
+})
+
 it('sends one deletion for a double tap', async () => {
   const account = await signedInApp()
   const { sent, answers } = heldDeletions()

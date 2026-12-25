@@ -163,9 +163,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     const { current } = store
     const ended = gone ? current.ended : [...current.ended, session.refreshToken]
     const isCurrent = isSameSignIn(current.session, session)
-    const written = store
-      .change({ ended, ...(isCurrent ? { session: null, attempt: null } : {}) })
-      .catch(() => {})
+    const written = store.change({ ended, ...(isCurrent ? { session: null } : {}) }).catch(() => {})
     void written.then(reportEnded)
     return written
   }
@@ -283,7 +281,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     freshToken,
     signOut: async () => {
       await store.load()
+      // Only the person's own sign-out also gives up a sign-in that is under way.
+      const written = store.change({ attempt: null }).catch(() => {})
       await signOut()
+      await written
     },
     ...phoneAccountDeletion(service, store, freshToken, signOut)
   }
