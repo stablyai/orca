@@ -1,3 +1,6 @@
+import { HeadlessTerminalActivation } from './headless-terminal-activation'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { ServerPagePopupPresentation } from '../../../browser/guest-lifecycle/popups/browser-popup-ownership'
 import { CreatedBrowserTabSelection } from './created-browser-tab-selection'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
@@ -22,6 +25,17 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     canSave: () => Boolean(this.store?.setWorkspaceSession)
   })
 
+  protected readonly headlessTerminalActivation = new HeadlessTerminalActivation(
+    {
+      hasReadyWindow: () =>
+        this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.graphStatus === 'ready',
+      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
+    },
+    this.savedHeadlessTabs
+  )
+
   protected readonly headlessTabMoves = new HeadlessTabMoves(
     this.savedHeadlessTabs,
     this.mobileSessionTabOrder,
@@ -41,7 +55,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     saveGroups: (...groups) => this.savedHeadlessTabs.setGroups(...groups),
     emit: (rows) => this.emitMobileSessionTabsSnapshot(rows),
     selectForCaller: async (worktreeId, tabId, caller) => {
-      this.applyMobileSessionTabNavigation(
+      this.clientTabNavigation.apply(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: false
         }),
@@ -218,5 +232,13 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     ...page: Parameters<CreatedBrowserTabSelection['select']>
   ): Promise<void> {
     return this.createdBrowserTabSelection.select(...page)
+  }
+
+  /** Moves only the paired client whose click opened a server page's popup, as with a link it opens. */
+  async showServerPagePopupToClient(popup: ServerPagePopupPresentation): Promise<void> {
+    await this.createdBrowserTabSelection.select(popup.worktreeId, popup.browserPageId, {
+      focusesHost: false,
+      caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
+    })
   }
 }

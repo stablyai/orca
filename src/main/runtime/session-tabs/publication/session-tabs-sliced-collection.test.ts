@@ -5,7 +5,6 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   listSessionTabsInventory,
@@ -24,14 +23,14 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     return super.toMobileSessionTabsResult(snapshot)
   }
 
-  protected override async refreshMobileSessionPtyInventory(): Promise<PtyControllerInventory> {
-    return {
+  protected readonly ptyInventory = vi
+    .spyOn(this.sessionPtyRecordsRefresh, 'refresh')
+    .mockResolvedValue({
       livePtyIds: new Set(),
       allLivePtyIds: new Set(),
       terminalIdentityByPtyId: new Map(),
       queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
-    }
-  }
+    })
 
   seedWorktree(worktreeId: string, title: string, version = 1): void {
     this.storeMobileSessionSnapshot(worktreeId, {

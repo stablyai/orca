@@ -1,3 +1,4 @@
+import type { SessionPtyRecordsRefresh } from '../restoration/session-pty-records-refresh'
 import { visibleGraphChangedWorktrees } from '../../session-graph/visible-graph-changed-worktrees'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalTerminalCensus } from './local-terminal-census'
@@ -57,11 +58,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     >
   ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['projectMobileSessionTabsForClient']>
 
-  protected abstract refreshMobileSessionPtyInventory(
-    ...args: Parameters<
-      BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyInventory']
-    >
-  ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyInventory']>
+  protected abstract readonly sessionPtyRecordsRefresh: SessionPtyRecordsRefresh
 
   protected abstract refreshMobileSessionPtyRecords(
     ...args: Parameters<
@@ -201,7 +198,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       }
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
     })
-    const ptyInventory = await this.refreshMobileSessionPtyInventory()
+    const ptyInventory = await this.sessionPtyRecordsRefresh.refresh()
     this.pairedRendererTerminals.restoreLive(null)
     const { snapshots, changeSequence, provenCurrent } = await this.collectMobileSessionTabsFrames(
       () => this.mobileSessionTabsByWorktree.values(),

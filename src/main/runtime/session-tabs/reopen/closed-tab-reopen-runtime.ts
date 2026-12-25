@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           includeAgentSenders: false
         })
         if (snapshot.tabs.some((tab) => tab.id === tabId)) {
-          this.applyMobileSessionTabNavigation(snapshot, tabId, 'caller', caller.pairedDeviceId)
+          this.clientTabNavigation.apply(snapshot, tabId, 'caller', caller.pairedDeviceId)
         }
       },
       publishRows: (worktreeId) => {

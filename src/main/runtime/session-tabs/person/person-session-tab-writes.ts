@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
 import { OrcaRuntimeWithPersonSessionTabs } from './person-session-tab-publication'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
-import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as ActivationMethods } from '../../session-lifecycle/projection/perform-mobile-session-pty-records-refresh'
+import type { OrcaRuntimeWithMobileSessionTabActivation as ActivationMethods } from '../../session-lifecycle/projection/mobile-session-tab-activation'
 import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrationMethods } from '../restoration/mobile-session-hydration'
 
 /** A chat tab write: the publication, and the person it is for. */

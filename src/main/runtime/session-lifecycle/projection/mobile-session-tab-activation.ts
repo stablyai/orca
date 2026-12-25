@@ -1,23 +1,26 @@
+import { ProviderSessionHolders, rowsReportResumeHold } from './agent-session-resume-ownership'
+import { PaneOwnedResume } from './pane-owned-resume'
+import { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
+import {
+  isHeadlessTerminalRow,
+  type HeadlessTerminalActivation
+} from '../../session-tabs/layout/headless-terminal-activation'
+import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
+import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from '../../terminal/layout/terminal-input-floor'
+import { AgentSessionResumeClaims } from './agent-session-resume-claims'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
+import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
-import type { RuntimeWorkspaceSelectors as WorkspaceSelectors } from '../../workspaces/workspace-selectors'
-import type { OrcaRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
-import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
-import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeMobileSessionTabActivationResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { includeTargetResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { navigationTargetsHost } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { isAutomaticTabActivation } from '../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -26,108 +29,84 @@ import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { recordShownTerminalUserOpen } from '../../terminal/lifecycle/run-terminal-client-use'
 import { resolveChatTabActivation } from '../../session-tabs/chat/agent-session-tab-identity'
-export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh extends OrcaRuntimeWithRestoredPaneStart {
+export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRuntimeWithRestoredPaneStart {
   protected abstract toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult
 
-  protected abstract buildResolvedWorktreeFromId(
-    ...args: Parameters<WorkspaceSelectors['buildResolvedWorktreeFromId']>
-  ): ReturnType<WorkspaceSelectors['buildResolvedWorktreeFromId']>
-  protected abstract isDeliberatelyParkedPane(
-    ...args: Parameters<AgentSessionResume['isDeliberatelyParkedPane']>
-  ): ReturnType<AgentSessionResume['isDeliberatelyParkedPane']>
   protected abstract isWorktreeTerminalSleepHeld(
     ...args: Parameters<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
   ): ReturnType<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
   protected abstract settleWorktreeTerminalSleep(
     ...args: Parameters<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
   ): ReturnType<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
-  protected abstract shouldMaterializeHeadlessMobileSessionTab(
-    ...args: Parameters<MobileSessionNavigation['shouldMaterializeHeadlessMobileSessionTab']>
-  ): ReturnType<MobileSessionNavigation['shouldMaterializeHeadlessMobileSessionTab']>
-  protected abstract applyMobileSessionTabNavigation(
-    ...args: Parameters<MobileSessionNavigation['applyMobileSessionTabNavigation']>
-  ): ReturnType<MobileSessionNavigation['applyMobileSessionTabNavigation']>
-  protected abstract shouldPersistHeadlessMobileSessionActivation(
-    ...args: Parameters<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
-  ): ReturnType<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
-  protected abstract activateHeadlessMobileSessionTerminalTab(
-    ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
-  ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
+  protected abstract resolveMobileSessionResumeCommand(
+    ...args: Parameters<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
+  ): ReturnType<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
+  abstract subscribeToPtyExit(
+    ...args: Parameters<PtyExitFloor['subscribeToPtyExit']>
+  ): ReturnType<PtyExitFloor['subscribeToPtyExit']>
+  protected abstract readonly headlessTerminalActivation: HeadlessTerminalActivation
+  protected abstract override createMobileSessionTabsDelivery(
+    ...args: Parameters<MobileSessionPublication['createMobileSessionTabsDelivery']>
+  ): ReturnType<MobileSessionPublication['createMobileSessionTabsDelivery']>
+  protected abstract emitMobileSessionTabsSnapshotToClient(
+    ...args: Parameters<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
+  ): ReturnType<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
 
-  protected async performMobileSessionPtyRecordsRefresh(
-    targetWorktreeId: string | null
-  ): Promise<PtyControllerInventory | null> {
-    if (!this.ptyController?.listProcesses && !this.ptyController?.hasPty) {
-      return null
-    }
-    // Floating PTYs need no Git/SSH workspace resolution.
-    const isFloatingWorkspace = targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    const resolvedWorktrees = isFloatingWorkspace
-      ? []
-      : targetWorktreeId
-        ? this.listResolvedWorktreesForExplicitTarget(targetWorktreeId)
-        : await this.listResolvedWorktrees()
-    // Query only the target's execution host; aggregate inventory can block behind unrelated SSH hosts.
-    const targetExecutionHost = targetWorktreeId
-      ? (resolvedWorktrees.find((worktree) => worktree.id === targetWorktreeId)?.hostId ??
-        this.tryGetWorkspaceSessionHostIdForWorktree(targetWorktreeId))
-      : null
-    const parsedTargetHost = targetExecutionHost ? parseExecutionHostId(targetExecutionHost) : null
-    // Paired runtime workspaces have another controller; never substitute this machine's PTY provider.
-    if (parsedTargetHost?.kind === 'runtime') {
-      return null
-    }
-    const targetConnectionId =
-      parsedTargetHost?.kind === 'ssh'
-        ? parsedTargetHost.targetId
-        : targetWorktreeId
-          ? null
-          : undefined
-    if (
-      targetConnectionId !== null &&
-      this.ptyController.supportsForegroundProcessEvidence &&
-      !(await this.ptyController.supportsForegroundProcessEvidence(
-        parsedTargetHost?.kind === 'ssh' ? parsedTargetHost.id : undefined
-      ))
-    ) {
-      // Legacy relays ignore projection hints and would rescan the expensive process table on every mobile tick.
-      return null
-    }
-    return await this.refreshPtyWorktreeRecordsWithControllerInventory(
-      resolvedWorktrees,
-      targetWorktreeId,
-      undefined,
-      targetConnectionId,
-      false,
-      { includeForegroundProcessEvidence: false }
-    )
-  }
+  protected readonly agentSessionResumeClaims = new AgentSessionResumeClaims({
+    reported: (hold) =>
+      rowsReportResumeHold(
+        this.getAgentRowsForProviderSession(hold.agent, hold.providerSession),
+        hold
+      ),
+    watchExit: (ptyId, onExit) => this.subscribeToPtyExit(ptyId, onExit),
+    watchReports: (onChange) =>
+      this.subscribeAgentProviderSessionChangesFn?.(onChange) ?? (() => {})
+  })
 
-  /** Targeted mobile opens must not wait for an unrelated SSH/Git worktree scan. */
-  protected listResolvedWorktreesForExplicitTarget(targetWorktreeId: string): ResolvedWorktree[] {
-    const snapshot = this.resolvedWorktrees.peek()
-    const cached = snapshot && snapshot.expiresAt > Date.now() ? snapshot.worktrees : null
-    const targetWorktree =
-      cached?.find((worktree) => worktree.id === targetWorktreeId) ??
-      (() => {
-        const scope = parseWorkspaceKey(targetWorktreeId)
-        if (scope?.type === 'folder') {
-          const folder = this.store
-            ?.getFolderWorkspaces?.()
-            .find((workspace) => workspace.id === scope.folderWorkspaceId)
-          return folder ? this.folderWorkspaceToResolvedWorktree(folder) : null
-        }
-        return this.buildResolvedWorktreeFromId(targetWorktreeId)
-      })()
-    if (!targetWorktree) {
-      return []
-    }
-    return cached
-      ? includeTargetResolvedWorktree(cached, targetWorktree)
-      : this.listKnownResolvedWorktreesForExplicitTarget(targetWorktreeId, targetWorktree)
-  }
+  protected readonly providerSessionHolders = new ProviderSessionHolders({
+    getRowsForSession: (agent, session) => this.getAgentRowsForProviderSession(agent, session),
+    capturePaneOf: () => this.captureTerminalPaneReader(),
+    getPtys: () => this.ptysById,
+    paneHoldsSession: (paneKey, panePtyIds) =>
+      paneHoldsSession(this, paneKey, panePtyIds, (ptyId) => this.isPtyKnownExited(ptyId)),
+    getAgentPresenceCheck: () => this.checkHookAgentPresenceFn
+  })
+
+  protected readonly paneOwnedResume = new PaneOwnedResume(
+    {
+      getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+      getPaneRows: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? [],
+      readPaneAgentIdentity: (paneKey, record) => this.readPaneAgentIdentity(paneKey, record),
+      mainHoldsSleptPane: (...pane) => this.mainHoldsSleptPane(...pane),
+      resolveLaunchScope: (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
+      resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
+      sessionEditsOf: (worktreeId) => {
+        const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
+        return (edit) => this.commitWorkspaceSessionEdit(hostId, edit)
+      }
+    },
+    this.agentSessionResumeClaims,
+    this.providerSessionHolders
+  )
+
+  readonly clientTabNavigation = new ClientTabNavigation({
+    getSelections: () => this.clientSessionTabSelections,
+    tabListOf: (...client) => this.sessionTabListOf(...client),
+    getListeners: () => this.mobileSessionTabListeners,
+    getListenersOf: (worktreeId) => this.selectMobileSessionTabsListeners(worktreeId),
+    createDelivery: (list) => this.createMobileSessionTabsDelivery(list),
+    emitToClient: (...frame) => this.emitMobileSessionTabsSnapshotToClient(...frame),
+    withHolds: (...frame) => this.withSessionTabsHolds(...frame),
+    readListOfClient: (...client) => this.sessionTabListOfClient(...client),
+    resolveChatRowsKey: (worktreeId) =>
+      resolveLocalStructuredSessionSnapshotKey(
+        this.mobileSessionTabsByWorktree,
+        (id) => this.workspaceSessions.tryGetHostId(id),
+        worktreeId
+      )
+  })
 
   async activateMobileSessionTab(
     worktreeSelector: string,
@@ -188,14 +167,14 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         !heldByRemoval &&
         // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
         (!automatic ||
-          (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
+          (!this.paneOwnedResume.isDeliberatelyParkedPane(worktreeId, tab) &&
             !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
         // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
         !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||
           !windowOwns(worktreeId) ||
           !this.notifier?.focusTerminal ||
-          this.shouldMaterializeHeadlessMobileSessionTab(snapshot!, tab))
+          isHeadlessTerminalRow(snapshot!, tab))
       if (shouldMaterializePendingTerminal) {
         const targetGroupId = snapshot?.tabGroups?.find((group) =>
           group.tabOrder.includes(tab.parentTabId)
@@ -220,7 +199,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         } catch (err) {
           if (automatic && isWorktreeTerminalsSleepingError(err)) {
             // The host may sleep this worktree while the probe waits for its spawn lock.
-            return this.applyMobileSessionTabNavigation(
+            return this.clientTabNavigation.apply(
               await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
                 includeAgentSenders: opts.includeAgentSenders
               }),
@@ -234,7 +213,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         if (!automatic) {
           recordShownTerminalUserOpen(this, worktreeId, tab.id)
         }
-        const activated = this.applyMobileSessionTabNavigation(
+        const activated = this.clientTabNavigation.apply(
           await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
             includeAgentSenders: opts.includeAgentSenders
           }),
@@ -271,14 +250,14 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       if (focusHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
         if (
           !targetTab.isActive &&
-          this.shouldPersistHeadlessMobileSessionActivation(snapshot!, targetTab)
+          this.headlessTerminalActivation.appliesTo(snapshot!, targetTab)
         ) {
-          this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab)
+          this.headlessTerminalActivation.activate(worktreeId, snapshot!, targetTab)
         }
       } else if (focusHost) {
         this.notifier?.focusTerminal?.(targetTab.parentTabId, worktreeId, targetTab.leafId)
       }
-      return this.applyMobileSessionTabNavigation(
+      return this.clientTabNavigation.apply(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: opts.includeAgentSenders
         }),
@@ -302,19 +281,11 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     })
     const selected = current.tabs.find((candidate) => candidate.id === tab.id)
     check(selected?.type === 'agent-session' ? selected.sessionId : undefined, current.worktree)
-    return this.applyMobileSessionTabNavigation(
-      current,
-      tab.id,
-      navigation,
-      opts.clientNavigationId
-    )
+    return this.clientTabNavigation.apply(current, tab.id, navigation, opts.clientNavigationId)
   }
 
-  /** Whether a pane may still hold an agent session: a terminal of it not proven exited, or none. */
-  protected paneHoldsSession(paneKey: string): boolean {
-    const panePtyIds = [...this.ptysById.values()].flatMap((pty) =>
-      this.paneOfPty(pty).paneKey === paneKey ? [pty.ptyId] : []
-    )
-    return paneHoldsSession(this, paneKey, panePtyIds, (ptyId) => this.isPtyKnownExited(ptyId))
+  /** Of the host's list: a teammate's own list reopens its tabs where they open. */
+  reopenClosedMobileSessionTab(worktreeId: string, tabId: string): void {
+    this.clientSessionTabSelections.reopenForAllClients(worktreeId, tabId)
   }
 }

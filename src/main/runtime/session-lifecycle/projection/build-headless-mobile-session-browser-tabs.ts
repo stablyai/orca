@@ -1,3 +1,4 @@
+import { SessionPtyRecordsRefresh } from '../../session-tabs/restoration/session-pty-records-refresh'
 import type { SessionRowTerminals } from '../../session-tabs/terminal-retirement/session-row-terminals'
 import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
 import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
@@ -6,7 +7,6 @@ import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSession
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
 import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
-import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as MobileSessionRefresh } from './perform-mobile-session-pty-records-refresh'
 import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
@@ -27,18 +27,12 @@ import type {
   TerminalSurfaceCloseTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
-import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 
 export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
   protected abstract readonly sessionRowTerminals: SessionRowTerminals
-
-  protected abstract performMobileSessionPtyRecordsRefresh(
-    ...args: Parameters<MobileSessionRefresh['performMobileSessionPtyRecordsRefresh']>
-  ): ReturnType<MobileSessionRefresh['performMobileSessionPtyRecordsRefresh']>
 
   protected abstract republishMobileSessionTabsSnapshot(
     ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
@@ -271,36 +265,34 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     return holdAgentSessionInventory(held, this.structuredAgentSessionInventoryUnverifiable)
   }
 
+  protected readonly sessionPtyRecordsRefresh = new SessionPtyRecordsRefresh({
+    getController: () => this.ptyController,
+    peekWorkspaces: () => this.resolvedWorktrees.peek(),
+    listWorkspaces: () => this.listResolvedWorktrees(),
+    getFolderWorkspace: (folderWorkspaceId) => {
+      const folder = this.store
+        ?.getFolderWorkspaces?.()
+        .find((workspace) => workspace.id === folderWorkspaceId)
+      return folder ? this.folderWorkspaceToResolvedWorktree(folder) : null
+    },
+    buildWorkspace: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId),
+    listKnownWorkspaces: (...known) => this.listKnownResolvedWorktreesForExplicitTarget(...known),
+    getSessionHostId: (worktreeId) => this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId),
+    refreshRecords: (workspaces, targetWorktreeId, targetConnectionId) =>
+      this.refreshPtyWorktreeRecordsWithControllerInventory(
+        workspaces,
+        targetWorktreeId,
+        undefined,
+        targetConnectionId,
+        false,
+        { includeForegroundProcessEvidence: false }
+      )
+  })
+
   protected async refreshMobileSessionPtyRecords(
     targetWorktreeId: string | null = null
   ): Promise<Set<string> | null> {
-    const inventory = await this.refreshMobileSessionPtyInventory(targetWorktreeId)
+    const inventory = await this.sessionPtyRecordsRefresh.refresh(targetWorktreeId)
     return inventory ? new Set(inventory.livePtyIds) : null
-  }
-
-  protected async refreshMobileSessionPtyInventory(
-    targetWorktreeId: string | null = null
-  ): Promise<PtyControllerInventory | null> {
-    // Targeted mobile polls must not queue behind an aggregate census that may
-    // be waiting on an unrelated SSH provider.
-    if (targetWorktreeId !== null && targetWorktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
-      return this.performMobileSessionPtyRecordsRefresh(targetWorktreeId)
-    }
-    if (targetWorktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
-      // Fleet-wide refreshes share one aggregate controller inventory.
-      const pending = this.pendingMobileSessionPtyAggregateInventoryRefresh
-      if (pending) {
-        return pending
-      }
-      // Coalesce reconnect exit bursts into one authoritative daemon inventory instead of one cross-generation RPC per stale tab.
-      const refresh = this.performMobileSessionPtyRecordsRefresh(targetWorktreeId).finally(() => {
-        if (this.pendingMobileSessionPtyAggregateInventoryRefresh === refresh) {
-          this.pendingMobileSessionPtyAggregateInventoryRefresh = null
-        }
-      })
-      this.pendingMobileSessionPtyAggregateInventoryRefresh = refresh
-      return refresh
-    }
-    return await this.performMobileSessionPtyRecordsRefresh(targetWorktreeId)
   }
 }

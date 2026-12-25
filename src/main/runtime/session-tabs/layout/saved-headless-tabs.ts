@@ -1,3 +1,5 @@
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -114,6 +116,54 @@ export class SavedHeadlessTabs {
         [worktreeId]: savedGroups
       },
       ...(layout ? { tabGroupLayouts: { ...session.tabGroupLayouts, [worktreeId]: layout } } : {})
+    })
+  }
+
+  setActiveTerminal(
+    worktreeId: string,
+    tab: RuntimeMobileSessionTerminalTab,
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): void {
+    this.updateSession(worktreeId, (session) => {
+      const existingLayout = session.terminalLayoutsByTabId?.[tab.parentTabId]
+      const nextLayouts = existingLayout
+        ? {
+            ...session.terminalLayoutsByTabId,
+            [tab.parentTabId]: {
+              ...cloneTerminalLayoutSnapshot(existingLayout),
+              activeLeafId: tab.leafId
+            }
+          }
+        : session.terminalLayoutsByTabId
+      return {
+        ...session,
+        activeTabId: tab.parentTabId,
+        activeTabIdByWorktree: {
+          ...session.activeTabIdByWorktree,
+          [worktreeId]: tab.parentTabId
+        },
+        ...(session.tabGroups?.[worktreeId]
+          ? {
+              tabGroups: {
+                ...session.tabGroups,
+                [worktreeId]: session.tabGroups[worktreeId].map((group) =>
+                  group.id === snapshot.activeGroupId
+                    ? { ...group, activeTabId: tab.parentTabId }
+                    : group
+                )
+              }
+            }
+          : {}),
+        ...(snapshot.activeGroupId
+          ? {
+              activeGroupIdByWorktree: {
+                ...session.activeGroupIdByWorktree,
+                [worktreeId]: snapshot.activeGroupId
+              }
+            }
+          : {}),
+        terminalLayoutsByTabId: nextLayouts
+      }
     })
   }
 
