@@ -618,6 +618,7 @@
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
+      "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
       "notSignedIn": "{{agent}} にサインインしていません。",
       "signInAccountHint": "このチャットを実行しているコンピューターでこのアカウントに再度サインインします",
       "signedInSendAgain": "サインインしました。もう一度送信してください。",
