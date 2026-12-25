@@ -5,7 +5,9 @@ import {
   readNodeFileWithinLimit
 } from '../../shared/file-content/node-bounded-file-reader'
 import { getVersionChannel, MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
+import { errorMessage } from '../../shared/errors/error-message'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 30_000
@@ -69,14 +71,6 @@ export function releaseAssetPolicyCacheFileName<P extends { revision: number }>(
   return isShared ? `${spec.name}.json` : `${spec.name}-${channel}.json`
 }
 
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** The last policy a download cached, read synchronously so a startup gate can use it. */
 export function readCachedReleaseAssetPolicy<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
@@ -100,8 +94,8 @@ export function readCachedReleaseAssetPolicy<P extends { revision: number }>(
     }
     return parsed.policy
   } catch (error) {
-    if (!isMissingFile(error)) {
-      console.warn(`[${spec.name}] cached policy unreadable: ${describeError(error)}`)
+    if (!isFileMissing(error)) {
+      console.warn(`[${spec.name}] cached policy unreadable: ${errorMessage(error)}`)
     }
     return null
   }
@@ -270,7 +264,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
         policyText
       )
     } catch (error) {
-      this.warn(`downloaded policy not cached: ${describeError(error)}`)
+      this.warn(`downloaded policy not cached: ${errorMessage(error)}`)
     }
   }
 
@@ -293,7 +287,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       }
       return await readFetchResponseTextWithinLimit(response, this.spec.maxBytes)
     } catch (error) {
-      this.warn(`download failed: ${describeError(error)}`)
+      this.warn(`download failed: ${errorMessage(error)}`)
       return null
     }
   }

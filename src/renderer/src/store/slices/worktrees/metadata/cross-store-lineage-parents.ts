@@ -30,6 +30,8 @@ import {
   type CrossStoreLineageInputs
 } from './cross-store-lineage-records'
 
+import { overlayPendingSidebarParents } from './pending-sidebar-parents'
+
 function buildView(
   state: CrossStoreLineageInputs,
   statuses: RuntimeStatuses
@@ -50,7 +52,7 @@ function storeIdentityKey(view: CrossStoreLineageView): string {
 
 /** A store's identity as the viewer verified it: its own lineage list, or a paired server's descriptor. */
 export function selectLineageStoreInstallationId(
-  state: CrossStoreLineageInputs,
+  state: Pick<CrossStoreLineageInputs, 'removedRuntimeEnvironmentIds' | 'ownLineageInstallationId'>,
   statuses: RuntimeStatuses,
   storeKey: string
 ): string | undefined {
@@ -64,6 +66,7 @@ export function selectLineageStoreInstallationId(
 type WorktreesByRepoMap = Record<string, Worktree[]>
 
 type LineageCoreSnapshot = {
+  pendingSidebarParents: CrossStoreLineageInputs['pendingSidebarParents']
   worktreeMap: WorktreesByRepoMap
   worktreeLineageById: AppState['worktreeLineageById']
   crossStoreLineageByStoreKey: AppState['crossStoreLineageByStoreKey']
@@ -91,6 +94,7 @@ function matchesCore(
   folders: readonly FolderWorkspace[] | undefined
 ): boolean {
   return (
+    prev.pendingSidebarParents === state.pendingSidebarParents &&
     prev.worktreeMap === worktreeMap &&
     prev.worktreeLineageById === state.worktreeLineageById &&
     prev.crossStoreLineageByStoreKey === state.crossStoreLineageByStoreKey &&
@@ -99,9 +103,7 @@ function matchesCore(
   )
 }
 
-/** Sidebar parents over every visible store, folder workspaces included, or undefined while no store
- * holds a cross-store record or a folder workspace parent (the sidebar then resolves same-store
- * parents exactly as before). */
+/** Sidebar parents over every visible store, folder workspaces included, or undefined when only confirmed same-store worktree edges exist. */
 export function selectSidebarLineageParentIdentities(
   state: CrossStoreLineageInputs,
   statuses: RuntimeStatuses
@@ -122,6 +124,7 @@ export function selectSidebarLineageParentIdentities(
   const result = resolveSidebarParents(state, statuses, worktreeMap, folders)
   lastCall = {
     worktreeMap,
+    pendingSidebarParents: state.pendingSidebarParents,
     worktreeLineageById: state.worktreeLineageById,
     crossStoreLineageByStoreKey: state.crossStoreLineageByStoreKey,
     ownLineageInstallationId: state.ownLineageInstallationId,
@@ -142,7 +145,7 @@ function resolveSidebarParents(
 ): SidebarLineageParentIdentities | undefined {
   const crossStore = hasCrossStoreRecords(state)
   const folderParents = hasFolderParentRecords(state, worktreeMap, folders)
-  if (!crossStore && !folderParents) {
+  if (!crossStore && !folderParents && !state.pendingSidebarParents?.size) {
     return undefined
   }
   const view = crossStore ? buildView(state, statuses) : undefined
@@ -157,7 +160,7 @@ function resolveSidebarParents(
   }
   const rows = buildRowsByHostIdentity(worktreeMap, folders)
   const workspaceLineage = state.workspaceLineageByChildKey ?? {}
-  const rawParents = resolveSidebarLineageParentIdentities(
+  const confirmed = resolveSidebarLineageParentIdentities(
     state.worktreeLineageById,
     rows,
     view,
@@ -165,10 +168,12 @@ function resolveSidebarParents(
       ? (row) => pickFolderLineageRecord(workspaceLineage[workspaceKeyOfRow(row)], row)
       : undefined
   )
+  const rawParents = overlayPendingSidebarParents(confirmed, rows, state.pendingSidebarParents)
   const parents =
     cached && sameLineageParentIdentities(cached.parents, rawParents) ? cached.parents : rawParents
   cached = {
     worktreeMap,
+    pendingSidebarParents: state.pendingSidebarParents,
     worktreeLineageById: state.worktreeLineageById,
     crossStoreLineageByStoreKey: state.crossStoreLineageByStoreKey,
     workspaceLineageByChildKey: state.workspaceLineageByChildKey,

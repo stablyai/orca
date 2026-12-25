@@ -16,10 +16,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
-import {
-  prepareManagedRuntimeRequest,
-  type ManagedRuntimeCallPreparation
-} from '../managed-orcad/runtime-environment-managed-tunnel'
+import { prepareManagedRuntimeRequest } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
@@ -43,7 +40,7 @@ import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
-import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { PHONE_CALL_PREPARATION, relayedCallPreparation } from './relayed-call-preparation'
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
@@ -56,18 +53,6 @@ export function retireMobileDesktopRelayEnvironment(environmentId: string): void
   for (const listener of retirementListeners) {
     listener(environmentId)
   }
-}
-
-// Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
-// A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
-const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
-  wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
-}
-// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
-const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
-  ...PHONE_CALL_PREPARATION,
-  background: true
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -149,7 +134,14 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {
+    resolve: async (
+      environmentId,
+      openingMethod,
+      signal,
+      openingBackground,
+      audience,
+      personAsked
+    ) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
@@ -157,10 +149,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        {
-          ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
-          ...(audience === 'computer' ? { audience } : {})
-        },
+        relayedCallPreparation({ audience, background: openingBackground, personAsked }),
         openingMethod,
         signal
       )
@@ -194,10 +183,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
-          preparation: {
-            ...PHONE_CALL_PREPARATION,
-            ...(options?.audience === 'computer' ? { audience: options.audience } : {})
-          },
+          preparation: relayedCallPreparation({ audience: options?.audience }),
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
