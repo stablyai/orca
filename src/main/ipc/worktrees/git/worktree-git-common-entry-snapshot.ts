@@ -4,7 +4,7 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
-import { joinLeafPath } from '../creation/packed-refs-parser'
+import { joinLeafPath } from '../../../git/refs/resolution/packed-refs-parser'
 
 const HEAD_FILE = 'HEAD'
 const GITDIR_FILE = 'gitdir'

@@ -44,7 +44,7 @@ import { keptBotHomes } from './bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
-import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
   readSharedBotHosts,

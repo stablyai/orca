@@ -76,7 +76,12 @@ async function readIssuesForClient(
   if (query.filter !== 'all') {
     return searchIssuesForClient(entry, jql, limit, agileFields, signal)
   }
-  const projectIds = uniqueProjectIds(await readProjectsForClient(entry, signal, true))
+  const projects = await readProjectsForClient(
+    entry,
+    (path) => jiraRequest(entry, path, { signal }),
+    true
+  )
+  const projectIds = uniqueProjectIds(projects)
   const issues: JiraIssue[] = []
   // Cloud requires a search restriction; project bounds preserve older open work.
   for (let start = 0; start < projectIds.length; start += PROJECTS_PER_QUERY) {

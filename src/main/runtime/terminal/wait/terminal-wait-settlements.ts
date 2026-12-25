@@ -1,4 +1,6 @@
-import { RuntimeTerminalDeliveryRecheck } from './terminal-delivery-recheck'
+import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
+import { TerminalDeliveryRecheck } from './terminal-delivery-recheck'
+import { WorkerStopInputQueue } from '../stop/worker-stop-input-queue'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   buildPtyTerminalWaitBlockedResult,
@@ -32,11 +34,31 @@ import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/deliver
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
-export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalDeliveryRecheck {
+export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBuildPtyTerminalSummary {
+  protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
+    readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
+    readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
+    subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
+    requestRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+    requestProviderScreen: (ptyId, onScreen) =>
+      this.trustedScreens.requestForDelivery(ptyId, onScreen),
+    hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMailForPty(ptyId, reserved),
+    getHold: (ptyId) => this.ptyDeliveryHold(ptyId),
+    deliver: (ptyId, reserved) => this.deliverPendingMessagesForPty(ptyId, reserved)
+  })
+  readonly workerStopInput = new WorkerStopInputQueue({
+    getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle),
+    inputHolds: () => this.terminalInputHolds,
+    runFacts: () => this.terminalRunFacts,
+    pointerDelivery: () => this.orchestrationMailboxPointerDelivery,
+    hasPendingPointer: (ptyId) => this._orchestrationDb?.hasPendingMailboxPointerForPty(ptyId),
+    deliverMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+  })
+
   private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
-    this.clearDeliveryRecheck(ptyId)
+    this.deliveryRecheck.clear(ptyId)
     this.antigravityMailDismissals.forget(ptyId)
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
@@ -110,20 +132,20 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
 
   protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
-    const effectiveReserved = reservedByMailbox ?? this.deliveryRecheckReservedByPtyId.get(ptyId)
+    const effectiveReserved = reservedByMailbox ?? this.deliveryRecheck.getReserved(ptyId)
     prepareStatuslessMailForDelivery(ptyId, this.statuslessMailAdmissionDeps(), {
       freshTrigger: false,
       reservedByMailbox: effectiveReserved,
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
     })
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const terminal = this.mailboxTerminals.forPty(ptyId)
     if (!terminal) {
       return
     }
     const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(
       terminal,
-      () => this.clearDeliveryRecheck(ptyId),
-      () => this.armDeliveryRecheck(ptyId, effectiveReserved)
+      () => this.deliveryRecheck.clear(ptyId),
+      () => this.deliveryRecheck.arm(ptyId, effectiveReserved)
     )
     if (
       resumed === 'none' &&
@@ -135,7 +157,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
   }
 
   protected hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const terminal = this.mailboxTerminals.forPty(ptyId)
     return (
       !!terminal &&
       (this.orchestrationMailboxPointerDelivery.hasDeferredEnter(ptyId) ||
@@ -150,7 +172,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
       hostReadsForeground: (ptyId: string) =>
         this.launchedAgentHostProvesAgent(ptyId) || this.launchedAgentHostProvesShellAlone(ptyId),
-      readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
+      readCaughtUpRuledScreen: (ptyId: string) => this.terminalScreens.readCaughtUpRuled(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
         this.hasDeliverableMailForPty(ptyId, reserved),
@@ -168,10 +190,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
           deliverPendingMail: false
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
-        this.armDeliveryRecheck(ptyId, reserved),
+        this.deliveryRecheck.arm(ptyId, reserved),
       armDeliveryRecheckOnQuietText: (ptyId: string, settled: boolean, reserved?: Reserved) =>
-        this.armDeliveryRecheckOnQuietText(ptyId, settled, reserved),
-      discoveryRetries: this.statuslessDiscoveryRetries,
+        this.deliveryRecheck.armOnQuietText(ptyId, settled, reserved),
+      discoveryRetries: this.deliveryRecheck.discoveryRetries,
       dismissals: this.antigravityMailDismissals
     }
   }
@@ -204,8 +226,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
     const pty = t ? this.ptysById.get(t.ptyId) : undefined
     const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
     let refusal = t ? this.deliveryRefusal(t.ptyId) : null
-    if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
-      refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    if (!refusal && pty && this.mailForeground.hasUnprovenHookOwner(pty)) {
+      refusal = this.mailForeground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
     }
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
@@ -224,7 +246,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
         waking: true
       }
     }
-    const agent = this.getMailRecipientAgent(ptyId)
+    const agent = this.mailForeground.getRecipientAgent(ptyId)
     const hold = this.ptyDeliveryHold(ptyId, agent)
     if (hold) {
       return { kind: hold }
@@ -235,23 +257,31 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
     const recognized =
       paneAgent !== null ||
       (agent !== null &&
-        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        !this.mailForeground.isHookOwnerStillUnproven(ptyId) &&
         isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
     return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized, paneAgent)
   }
 
   protected ptyDeliveryHold(
     ptyId: string,
-    agent = this.getMailRecipientAgent(ptyId)
+    agent = this.mailForeground.getRecipientAgent(ptyId)
   ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
+      screenHold: this.terminalInputHolds.readForDelivery(ptyId, agent),
       facts: this.terminalRunFacts,
-      state: this.readWholeScreenModel(ptyId),
+      state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent),
+      providerHoldsTypedText: () => this.unsentComposerText.isHeld(ptyId),
+      showsOwnMailNotice: () => {
+        const notice = this.terminalRunFacts.readTypedMailNotice(ptyId)
+        return (
+          notice !== null &&
+          this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, notice) === 'matched'
+        )
+      }
     })
   }
 

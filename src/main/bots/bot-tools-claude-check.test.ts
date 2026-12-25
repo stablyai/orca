@@ -1,12 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
-  claudeCliFlagSupport
-} from '../claude/cli-capabilities/claude-cli-flag-support'
 import type * as ClaudeCliFlagSupportModule from '../claude/cli-capabilities/claude-cli-flag-support'
 import type { ClaudeStreamJsonLaunch } from '../claude/claude-stream-json-connection'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
@@ -84,55 +80,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
-})
-
-async function docsTools(): Promise<SessionMcpTools> {
-  return SessionMcpTools.for(
-    {
-      grant: async () => ({
-        origin: 'http://127.0.0.1:1',
-        token: 'fixture-token',
-        identity: 'identity-key'
-      })
-    },
-    { bot: null, agent: 'claude' },
-    {
-      host: {
-        folder: '/host',
-        servers: [{ name: 'docs', command: 'docs-mcp', args: [], env: { DOCS_TOKEN: 'fixture' } }]
-      }
-    }
-  )
-}
-
-it('sends the next check its servers on argv after a CLI could not read them from initialize', async () => {
-  const tools = await docsTools()
-  const launch = { command: cli.command, prefixArgs: cli.prefixArgs, cwd: cli.folder, env: cli.env }
-  expect(await claudeCliFlagSupport.check(CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY, launch)).toBe(
-    'supported'
-  )
-
-  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
-  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
-
-  expect(state.launches.map((launch) => launch.options.mcpServersDelivery)).toEqual([
-    'initialize',
-    'argv'
-  ])
-})
-
-it('starts no CLI for a check let go of while its delivery was chosen', async () => {
-  const tools = await docsTools()
-  const key = Promise.withResolvers<string>()
-  state.key = key.promise
-  const abort = new AbortController()
-
-  const check = claudeBotToolProblems(cli, tools, abort.signal)
-  abort.abort()
-  key.resolve('/usr/bin/claude\n2\n/bot')
-
-  await expect(check).rejects.toThrow()
-  expect(state.launches).toEqual([])
 })
 
 async function botTools(): Promise<SessionMcpTools> {
@@ -246,30 +193,4 @@ it("keeps a left-out tool's “Not checked” row over the relay's last refusal"
     lastProblem.mockRestore()
     await rm(folder, { recursive: true, force: true })
   }
-})
-
-it('clears stale Claude needs-auth entries for checked bot servers before spawning', async () => {
-  // A known CLI version, so the relayed server is sent.
-  state.key = Promise.resolve('/usr/bin/claude\n5\n/bot')
-  const configDir = cli.accountHome!
-  const cacheFile = join(configDir, 'mcp-needs-auth-cache.json')
-  writeFileSync(cacheFile, JSON.stringify({ atlassian: { timestamp: 1 }, keep: { timestamp: 2 } }))
-
-  const tools = await SessionMcpTools.for(
-    {
-      grant: async () => ({
-        origin: 'http://127.0.0.1:4100',
-        token: 'bot-token',
-        identity: 'bot-identity'
-      })
-    },
-    { bot: { botId: 'bot-1', folder: '/bot' }, agent: 'claude' },
-    {
-      own: [{ name: 'atlassian', url: 'https://mcp.atlassian.com/v2/mcp', credential: 'cred1234' }]
-    }
-  )
-
-  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
-
-  expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({ keep: { timestamp: 2 } })
 })

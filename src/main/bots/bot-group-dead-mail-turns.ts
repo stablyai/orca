@@ -73,7 +73,7 @@ async function settle(
   // line follows the next attempt. Lines saved before they were keyed by mail name no mail.
   const db = groups.runtime.getOrchestrationDb()
   if (
-    db.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||
+    db.structuredMailSends.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||
     lineMailIds(messageId, turn.sessionId).some((id) => db.getMessageById(id)?.read === 0)
   ) {
     return false

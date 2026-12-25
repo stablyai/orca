@@ -10,6 +10,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
@@ -133,7 +134,7 @@ async function executeAiVaultSessionDelete(
     return {
       outcome: 'failed',
       agent,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

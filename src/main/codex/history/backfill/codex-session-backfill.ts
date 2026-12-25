@@ -27,6 +27,7 @@ import {
 } from './codex-session-backfill-types'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
 
@@ -155,7 +156,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
           await auditPass.appendRecord({
             action: 'scan-failed',
             source: directoryPath,
-            error: describeError(error)
+            error: errorMessage(error)
           })
         }
       )) {
@@ -208,7 +209,7 @@ async function checkManagedSessionsRoot(
     await auditPass.appendRecord({
       action: 'scan-failed',
       source: paths.managedSessionsRoot,
-      error: describeError(error)
+      error: errorMessage(error)
     })
     return false
   }
@@ -291,7 +292,7 @@ async function backfillOneManagedSessionFile(
         action: 'failed',
         source: managedSessionFilePath,
         target: systemSessionFilePath,
-        linkError: describeError(linkError),
+        linkError: errorMessage(linkError),
         linkErrorCode: describeCodexSessionBackfillErrorCode(linkError)
       },
       sourceStat
@@ -310,8 +311,4 @@ async function isSymbolicLink(filePath: string): Promise<boolean> {
 function isUnsupportedHardlinkError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code
   return code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
