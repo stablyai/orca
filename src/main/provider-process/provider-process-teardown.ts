@@ -187,10 +187,8 @@ async function terminateOnce(
   }
   if ((deps.platform ?? process.platform) === 'win32') {
     const terminate = deps.terminateWindowsTree ?? terminateWindowsProcessTree
-    const treeTerminated = child.numericIdentityRetired
-      ? false
-      : await terminate(rootPid, { site: deps.site })
-    // Always stop the held root, even when taskkill fails or numeric identity is retired.
+    const treeTerminated = await terminate(rootPid, { site: deps.site })
+    // Always stop the held root, even when taskkill fails.
     try {
       child.kill('SIGKILL')
     } catch {

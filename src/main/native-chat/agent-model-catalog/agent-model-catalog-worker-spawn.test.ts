@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as treeKill from '../../git/command-runner/process-capture/spawned-command-tree-kill'
-import { terminateProviderProcessTree } from '../../provider-process/provider-process-teardown'
 import * as workerProcesses from '../../worker-thread-child-process/worker-thread-child-process'
 import { createWorkerThreadChildProcessTestEntry } from '../../worker-thread-child-process/worker-thread-child-process-worker.test-fixtures'
 import {
@@ -151,30 +150,5 @@ describe('modelCatalogWorkerSpawner', () => {
       }
       await Promise.all(workers.map((w) => w.terminate()))
     }
-  })
-
-  it('retires numeric identity after worker loss so Windows teardown skips PID-only taskkill', async () => {
-    const worker = new workerProcesses.WorkerThreadChildProcess(1, () => true)
-    vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', '')
-    vi.spyOn(workerProcesses, 'canSpawnOnWorkerThread').mockReturnValue(true)
-    vi.spyOn(workerProcesses, 'spawnProcessOnWorkerThread').mockReturnValue(worker)
-    vi.spyOn(treeKill, 'endAbandonedWorkerChild').mockImplementation(() => {})
-    const killTree = vi.spyOn(treeKill, 'killSpawnedCommandTree').mockResolvedValue()
-    const child = modelCatalogWorkerSpawner('win32')!({ program: 'cli', args: [] })
-    worker.receive({ type: 'spawn', id: 1, pid: 4242, creationTimeMs: 123 })
-    worker.receive({
-      type: 'error',
-      id: 1,
-      error: { message: 'lost', code: workerProcesses.WORKER_CHILD_ABANDONED_CODE }
-    })
-    const terminateWindowsTree = vi.fn(async () => true)
-    const verdict = await terminateProviderProcessTree(child, {
-      site: 'test-model-catalog-probe',
-      platform: 'win32',
-      terminateWindowsTree
-    })
-    expect(verdict).toBe('unverifiable')
-    expect(terminateWindowsTree).not.toHaveBeenCalled()
-    expect(killTree).toHaveBeenCalledWith(worker)
   })
 })
