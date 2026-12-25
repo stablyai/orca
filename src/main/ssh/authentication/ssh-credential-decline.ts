@@ -16,10 +16,10 @@ export function recordSshCredentialDeclined(targetId: string, attempt?: AbortSig
   declinedTargets.set(targetId, { attempt, awaitingSignIn: false })
 }
 
-/** Remember required sign-in at launch so background reconnect cannot open prompts before user interaction. */
-export function recordSshSignInAwaited(targetId: string): void {
+/** Background reconnect waits for the user: at launch, or once the host refused the user's askpass helper. */
+export function recordSshSignInAwaited(targetId: string, attempt?: AbortSignal): void {
   if (!declinedTargets.has(targetId)) {
-    declinedTargets.set(targetId, { attempt: undefined, awaitingSignIn: true })
+    declinedTargets.set(targetId, { attempt, awaitingSignIn: true })
   }
 }
 

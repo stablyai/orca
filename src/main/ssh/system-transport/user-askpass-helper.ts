@@ -25,13 +25,13 @@ export async function runUserAskpass(
 ): Promise<string | null> {
   try {
     const { code, stdout } = await runProcess({
-      program: helperPath,
-      args: [prompt],
+      // Like OpenSSH's execlp, sh also runs a script that has no #! line.
+      program: '/bin/sh',
+      args: ['-c', 'exec "$0" "$1"', helperPath, prompt],
       timeoutMs: null,
       maxOutputBytes: MAX_ANSWER_BYTES,
       signal,
       // A script helper's dialog is its child, so stop the whole group.
-      detached: true,
       terminationBarrier: true
     })
     return code === 0 ? stdout.split(/[\r\n]/, 1)[0] : null

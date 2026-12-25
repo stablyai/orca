@@ -26,13 +26,17 @@ import {
   openSshShellChannel,
   type SshExecChannelOptions
 } from './channels/ssh-connection-session-channels'
+import { findForcedUserAskpass } from '../system-transport/user-askpass-helper'
 import { SshConnectionAttempt } from './ssh-connection-attempt'
 
 export type { SshCachedCredentials } from './ssh-connection-base'
 
 export class SshConnection extends SshConnectionAttempt {
   exec(cmd: string, options?: SshExecChannelOptions): Promise<ClientChannel> {
-    return openSshExecChannel(this.sessionChannelHost(), cmd, options)
+    const opening = openSshExecChannel(this.sessionChannelHost(), cmd, options)
+    return this.useSystemSshTransport && findForcedUserAskpass()
+      ? this.stopUserAskpassOnRefusal(opening)
+      : opening
   }
 
   execWithClosedStdin(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {

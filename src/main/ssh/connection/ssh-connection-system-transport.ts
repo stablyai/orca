@@ -1,3 +1,5 @@
+import type { ClientChannel } from 'ssh2'
+import { recordSshSignInAwaited } from '../authentication/ssh-credential-decline'
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
 import { createSystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
 import type { UserAskpassRequest } from '../system-transport/user-askpass-helper'
@@ -19,7 +21,11 @@ import type { SshCredentialKind } from './ssh-connection-callbacks'
 import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-probe'
 import { SshConnectionTeardown } from './ssh-connection-teardown'
 
+const MAX_SIGN_IN_STDERR_CHARS = 4096
+
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
+  private userAskpassAnswers = 0
+
   /** Gate every credential rung by generation: stale verifier denials are deliberately unrecorded, so error shape cannot prevent orphan prompts. Undefined falls through to the original failure. */
   protected async requestCredential(
     kind: SshCredentialKind,
@@ -34,7 +40,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     }
     this.openCredentialPrompts += 1
     try {
-      return await this.callbacks.onCredentialRequest?.(
+      const answer = await this.callbacks.onCredentialRequest?.(
         this.target.id,
         kind,
         detail,
@@ -43,9 +49,35 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         abandoned,
         userAskpass
       )
+      if (userAskpass && typeof answer === 'string') {
+        this.userAskpassAnswers += 1
+      }
+      return answer
     } finally {
       this.openCredentialPrompts -= 1
     }
+  }
+
+  /** The helper would give the same refused answer to every later command, unseen by the user. */
+  protected async stopUserAskpassOnRefusal(
+    opening: Promise<ClientChannel>
+  ): Promise<ClientChannel> {
+    const answersBefore = this.userAskpassAnswers
+    const channel = await opening
+    let stderrTail = ''
+    channel.stderr.on('data', (chunk: Buffer) => {
+      stderrTail = `${stderrTail}${chunk}`.slice(-MAX_SIGN_IN_STDERR_CHARS)
+    })
+    channel.once('close', (code: number | null) => {
+      if (
+        code === 255 &&
+        this.userAskpassAnswers !== answersBefore &&
+        isAuthError(new Error(stderrTail))
+      ) {
+        recordSshSignInAwaited(this.target.id)
+      }
+    })
+    return channel
   }
 
   private async doSystemSshProbe(connectGeneration: number): Promise<void> {
@@ -56,6 +88,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     this.client = null
     this.killProxy()
 
+    const answersBefore = this.userAskpassAnswers
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.systemSshAskpassBridge
@@ -106,6 +139,13 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.useSystemSshTransport = false
         this.systemSshResolvedConfig = null
         this.systemSshPath = null
+        if (
+          this.userAskpassAnswers !== answersBefore &&
+          err instanceof Error &&
+          (isAuthError(err) || isPassphraseError(err) || isClosedProxyProbeError(err))
+        ) {
+          recordSshSignInAwaited(this.target.id, this.credentialAbortController.signal)
+        }
       }
       if ((interacted || mayHideTouch) && err instanceof Error) {
         Object.assign(err, { promptedUser: true })
