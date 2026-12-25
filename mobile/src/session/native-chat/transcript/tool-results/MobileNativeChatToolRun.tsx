@@ -329,11 +329,11 @@ function ToolRunMemberList({
   const memberSeen = new Map<string, number>()
   const memberIdentity = (block: NativeChatBlock) =>
     nativeChatToolLineIdentity(block, memberSeen, true)
-  const member = (block: NativeChatBlock): React.ReactNode => {
+  const member = (block: NativeChatBlock): React.ReactNode[] => {
     const taskList = taskLists.rows.get(block)
     if (taskList) {
       const id = memberIdentity(block)
-      return (
+      return [
         <View key={`tasks:${id}`} testID={mobileNativeChatMemberId(id)}>
           <MobileNativeChatTaskList
             {...taskList}
@@ -341,29 +341,15 @@ function ToolRunMemberList({
             disclosureKey={disclosureId === undefined ? undefined : `tasks:${disclosureId}:${id}`}
           />
         </View>
-      )
+      ]
     }
     const edit = editCards.get(block)
     if (edit) {
       const id = memberIdentity(block)
-      const lineIdentity =
-        block.type === 'tool-call' && block.name === 'Bash'
-          ? nativeChatToolLineIdentity(block, seen, true)
-          : null
-      return (
-        <View key={`edit:${id}`} testID={mobileNativeChatMemberId(id)}>
-          {lineIdentity === null ? null : (
-            <MobileNativeChatToolLine
-              key={lineIdentity}
-              memberId={mobileNativeChatMemberId(`${id}:line`)}
-              block={block}
-              result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
-              disclosureKey={
-                disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
-              }
-              fontScale={fontScale}
-            />
-          )}
+      const isBashCall = block.type === 'tool-call' && block.name === 'Bash'
+      const lineIdentity = isBashCall ? nativeChatToolLineIdentity(block, seen, true) : null
+      const cards = (
+        <View key={`edit:${id}`} testID={mobileNativeChatMemberId(isBashCall ? `${id}:files` : id)}>
           {edit.files.map((file, fileIndex) => (
             <MobileNativeChatDiffCard
               key={`${id}:${fileIndex}`}
@@ -377,6 +363,22 @@ function ToolRunMemberList({
           ))}
         </View>
       )
+      if (!isBashCall || lineIdentity === null) {
+        return [cards]
+      }
+      return [
+        <MobileNativeChatToolLine
+          key={lineIdentity}
+          memberId={mobileNativeChatMemberId(id)}
+          block={block}
+          result={resultByCall.get(block)}
+          disclosureKey={
+            disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
+          }
+          fontScale={fontScale}
+        />,
+        cards
+      ]
     }
     if (
       taskLists.consumedResults.has(block) ||
@@ -384,10 +386,10 @@ function ToolRunMemberList({
       pairedResults.has(block) ||
       (block.type !== 'tool-call' && block.type !== 'tool-result')
     ) {
-      return null
+      return []
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
-    return (
+    return [
       <MobileNativeChatToolLine
         key={lineIdentity}
         memberId={mobileNativeChatMemberId(memberIdentity(block))}
@@ -398,13 +400,13 @@ function ToolRunMemberList({
         }
         fontScale={fontScale}
       />
-    )
+    ]
   }
 
   return (
     <>
       {/* Keep one keyed list so adding the first aside cannot remount tool lines. */}
-      {blocks.flatMap((block) => [...(asides?.before.get(block) ?? []), member(block)])}
+      {blocks.flatMap((block) => [...(asides?.before.get(block) ?? []), ...member(block)])}
       {asides?.after}
     </>
   )

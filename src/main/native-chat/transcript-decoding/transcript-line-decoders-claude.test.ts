@@ -171,6 +171,36 @@ it('keeps a multi-file Bash byte cap including file separators', () => {
   expect(patch?.moreFiles).toBeGreaterThan(0)
 })
 
+it('drops unsafe Bash omission counts and non-finite hunks', () => {
+  const file = {
+    filePath: '/repo/a.ts',
+    hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]
+  }
+  expect(
+    claudeEditPatch({ bashEditDiff: { files: [file], moreFiles: 1.5 } })?.moreFiles
+  ).toBeUndefined()
+  expect(
+    claudeEditPatch({
+      bashEditDiff: {
+        files: [
+          {
+            filePath: '/repo/a.ts',
+            hunks: [
+              {
+                oldStart: Number.POSITIVE_INFINITY,
+                oldLines: 1,
+                newStart: 1,
+                newLines: 1,
+                lines: ['-x', '+y']
+              }
+            ]
+          }
+        ]
+      }
+    })
+  ).toBeNull()
+})
+
 describe('decodeClaudeTranscriptLine leading system reminders', () => {
   const reminder = '<system-reminder>\nLinked sessions now\n</system-reminder>\n\n'
   const decodedText = (content: unknown) =>

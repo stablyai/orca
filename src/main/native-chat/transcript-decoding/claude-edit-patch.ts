@@ -40,7 +40,7 @@ export function claudeEditPatch(
     if (files.length > 0) {
       const moreFiles =
         typeof bashEdit?.moreFiles === 'number' &&
-        Number.isInteger(bashEdit.moreFiles) &&
+        Number.isSafeInteger(bashEdit.moreFiles) &&
         bashEdit.moreFiles > 0
           ? bashEdit.moreFiles
           : undefined
@@ -60,25 +60,34 @@ export function claudeEditPatch(
   return { ...patch, hunks: withFileTabs(patch.hunks, result) }
 }
 
+const finiteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
 function parseHunks(raw: unknown): NativeChatEditPatchHunk[] {
   if (!Array.isArray(raw)) {
     return []
   }
   return raw.flatMap((entry): NativeChatEditPatchHunk[] => {
     const hunk = asRecord(entry)
-    return typeof hunk?.oldStart === 'number' &&
-      typeof hunk.newStart === 'number' &&
-      Array.isArray(hunk.lines)
-      ? [
-          {
-            oldStart: hunk.oldStart,
-            oldLines: typeof hunk.oldLines === 'number' ? hunk.oldLines : 0,
-            newStart: hunk.newStart,
-            newLines: typeof hunk.newLines === 'number' ? hunk.newLines : 0,
-            lines: hunk.lines.filter((line) => typeof line === 'string')
-          }
-        ]
-      : []
+    if (
+      !hunk ||
+      !finiteNumber(hunk.oldStart) ||
+      !finiteNumber(hunk.newStart) ||
+      !Array.isArray(hunk.lines) ||
+      (hunk.oldLines !== undefined && !finiteNumber(hunk.oldLines)) ||
+      (hunk.newLines !== undefined && !finiteNumber(hunk.newLines))
+    ) {
+      return []
+    }
+    return [
+      {
+        oldStart: hunk.oldStart,
+        oldLines: finiteNumber(hunk.oldLines) ? hunk.oldLines : 0,
+        newStart: hunk.newStart,
+        newLines: finiteNumber(hunk.newLines) ? hunk.newLines : 0,
+        lines: hunk.lines.filter((line) => typeof line === 'string')
+      }
+    ]
   })
 }
 

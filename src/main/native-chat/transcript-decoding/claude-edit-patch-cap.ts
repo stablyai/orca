@@ -66,12 +66,17 @@ export function capEditPatchFiles(
       break
     }
   }
-  const moreFiles = (patch.moreFiles ?? 0) + omitted
+  const moreFilesTotal = (patch.moreFiles ?? 0) + omitted
+  const moreFiles = Number.isSafeInteger(moreFilesTotal) ? moreFilesTotal : undefined
   const result: NativeChatEditPatch = {
     ...patch,
     hunks: [],
-    files: capped,
-    ...(moreFiles > 0 ? { moreFiles } : {})
+    files: capped
+  }
+  if (moreFiles !== undefined && moreFiles > 0) {
+    result.moreFiles = moreFiles
+  } else {
+    delete result.moreFiles
   }
   if (cut) {
     result.cut = wholeCut
@@ -79,7 +84,10 @@ export function capEditPatchFiles(
   if (maxBytes !== undefined) {
     while (result.files?.length && jsonBytes(result) > maxBytes) {
       result.files.pop()
-      result.moreFiles = (result.moreFiles ?? 0) + 1
+      const nextMoreFiles = (result.moreFiles ?? 0) + 1
+      if (Number.isSafeInteger(nextMoreFiles)) {
+        result.moreFiles = nextMoreFiles
+      }
       result.cut = wholeCut
     }
   }
