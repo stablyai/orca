@@ -127,6 +127,11 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
         } catch {
           return false
         }
+      },
+      botDeleted: (botId) => {
+        // Not `bots.list()`: it is also empty while no store is loaded.
+        const bots = this.store?.getBots?.()
+        return bots !== undefined && !bots.some((bot) => bot.id === botId)
       }
     }
   }

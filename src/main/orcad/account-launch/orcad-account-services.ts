@@ -6,7 +6,7 @@ import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../../ipc/pty/host-env/types'
+} from '../../pty/host-env/types'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult

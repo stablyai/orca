@@ -145,7 +145,12 @@ export function wslMoveRefusalMessage(
         'A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.'
       )
     case 'wsl_move_cancelled':
-      return t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
+      return refusal.afterPause
+        ? t(
+            'wslMove.refusal.cancelledAfterPause',
+            'Move cancelled. Nothing was moved. Paused terminals start again when you open them.'
+          )
+        : t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
     case 'wsl_move_finished_earlier_move':
       return t(
         'wslMove.refusal.finishedEarlierMove',

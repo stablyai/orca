@@ -126,7 +126,8 @@ export async function execFileCaptureToTermination(
           : truncatedError
             ? // Reject clipped output: JSON/JSONL consumers could otherwise accept an incomplete result.
               `${command} produced more than ${options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER} bytes of output.`
-            : cleanStderr.trim() || `${command} exited with ${result.code}.`
+            : cleanStderr.trim() ||
+              `${command} exited with ${result.code ?? result.signal ?? 'unknown'}.`
       )
   if (options.signal?.aborted) {
     error.name = 'AbortError'

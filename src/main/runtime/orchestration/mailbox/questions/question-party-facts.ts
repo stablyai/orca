@@ -32,6 +32,8 @@ export type QuestionPartyReads = {
   terminalHandingOver(ptyId: string): boolean
   /** An open terminal that never ran an agent: a script or person at its shell still reads mail. */
   shellOpen(handle: string): boolean
+  /** False while the bot list isn't loaded. */
+  botDeleted(botId: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -105,7 +107,8 @@ export async function readQuestionPartyFacts(
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    botDeleted: (botId) => reads.botDeleted(botId)
   }
 }
 
