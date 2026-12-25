@@ -21,6 +21,9 @@
  * Anything this cannot read counts as "unknown" and keeps the lock.
  */
 import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import process from 'node:process'
 import {
   isWslGuestProcess,
@@ -189,37 +192,42 @@ export type OrcadEndedNamespaceReclaimHooks = Pick<
   pidNamespaceView?: OrcadEndedPidNamespaceHooks['pidNamespaceView']
 }
 
+/** The app's WSL connection serves only `~/.orca`, so no other data root's lock is reclaimed by it. */
+async function isAppManagedWslDataRoot(dataRoot: string): Promise<boolean> {
+  try {
+    return (await realpath(dataRoot)) === (await realpath(join(homedir(), '.orca')))
+  } catch {
+    return false
+  }
+}
+
 /**
- * The reclaim tool's verdict on a same-boot lock from another PID namespace. A lock the next
+ * Why the reclaim tool keeps a same-boot lock from another PID namespace. A lock the next
  * guard-launched WSL host orcad would reclaim is reported as such, not as unverifiable. The tool never
  * runs as that orcad, so it asks only whether this is a WSL guest; every other condition is the same.
  */
-export function sameBootForeignNamespaceRefusal(
+export async function foreignNamespaceRefusal(
   holder: OrcadPeerMachine,
   self: OrcadPeerMachine,
   dataRoot: string,
   dataRootIsOnLocalDisk: () => boolean,
   hooks: OrcadEndedNamespaceReclaimHooks
-): { refusal: string } | null {
+): Promise<string> {
   const platform = hooks.platform ?? process.platform
   const ended = orcadLockHolderPidNamespaceEnded(holder, self, dataRootIsOnLocalDisk, platform, {
     wslHostOrcad: hooks.wslGuest ?? (() => isWslGuestProcess()),
     dataRootOnRootDevice: hooks.dataRootOnRootDevice ?? (() => pathIsOnRootDevice(dataRoot)),
     ...(hooks.pidNamespaceView ? { pidNamespaceView: hooks.pidNamespaceView } : {})
   })
-  if (ended) {
-    return {
-      refusal:
-        'Its PID namespace ended on this boot (the WSL distro restarted). Orca reclaims it when the ' +
-        'Orca app next connects to this distro as a WSL host. A hand-started `orca serve` or an SSH ' +
-        'connection into this distro does not; for those, connect once from the Orca app, or delete ' +
-        'the lock once you are sure nothing runs Orca for this profile.'
-    }
+  if (!ended) {
+    return 'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
   }
-  return isSameBootForeignLinuxPidNamespace(holder, self, platform)
-    ? {
-        refusal:
-          'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
-      }
-    : null
+  const restarted = 'Its PID namespace ended on this boot (the WSL distro restarted).'
+  return (await isAppManagedWslDataRoot(dataRoot))
+    ? `${restarted} Orca reclaims it when the Orca app next connects to this distro as a WSL host. ` +
+        'A hand-started `orca serve` or an SSH connection into this distro does not; for those, ' +
+        'connect once from the Orca app, or delete the lock once you are sure nothing runs Orca ' +
+        'for this profile.'
+    : `${restarted} The Orca app uses only ~/.orca in this distro, so connecting from it does not ` +
+        'clear this lock. Delete the lock once you are sure nothing runs Orca for this profile.'
 }

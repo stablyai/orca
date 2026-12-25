@@ -248,7 +248,7 @@ export class WorkspaceLayoutProjection {
     return store
   }
 
-  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only, H6). */
+  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only). */
   editorDraftsOf(key: string): Record<string, EditorDraft> | undefined {
     const home = this.homeOf(key, new Set())
     return home ? readPartitionEditorDrafts(this.partitions.get(home), key) : undefined

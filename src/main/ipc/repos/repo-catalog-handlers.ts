@@ -9,9 +9,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
+  refreshDueRepoGitRemoteIdentities,
   scheduleMissingRepoGitRemoteIdentityEnrichment,
   scheduleRepoGitUsernameEnrichment
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
+import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
@@ -27,25 +29,33 @@ import {
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { withLocalWslMovedChatIds } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
-  listHostRepoCatalogSnapshots
+  listHostRepoCatalogSeeds
 } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
+let stopRefreshingOnFocus: (() => void) | null = null
+
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject'>,
+  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'>,
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
   // Paired and mobile clients and watchers too, not only this window.
   refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
+  // macOS window recreation re-registers these handlers.
+  stopRefreshingOnFocus?.()
+  stopRefreshingOnFocus = onMainWindowFocused(() =>
+    refreshDueRepoGitRemoteIdentities(store, broadcastReposChanged)
+  )
 
   ipc.handle('repos:list', () => {
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
@@ -67,12 +77,14 @@ export function registerRepoCatalogHandlers(
       return moved
     }
     const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
-    return withoutRemovedWslMovedProjects(moved, userDataPath)
+    return withLocalWslMovedChatIds(await withoutRemovedWslMovedProjects(moved, userDataPath), () =>
+      runtime.workspaceChatRecords.listSaved()
+    )
   })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
-    listHostRepoCatalogSnapshots(
+    listHostRepoCatalogSeeds(
       store,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)

@@ -1,7 +1,7 @@
 import {
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent-session-mcp'
 import { STRUCTURED_AGENT_SESSION_MCP_APP_METHODS } from './catalog/structured-agent-session-mcp-app'
@@ -51,6 +51,7 @@ import { STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS } from './conversation/str
 import { STRUCTURED_AGENT_SESSION_CONVERSATION_OUTLINE_METHODS } from './history/structured-agent-session-conversation-outline'
 import { STRUCTURED_AGENT_SESSION_ITEM_METHODS } from './history/structured-agent-session-item'
 import { STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS } from './history/structured-agent-session-background-command'
+import { STRUCTURED_AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHODS } from './history/structured-agent-session-workflow-agent-transcript'
 import { STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS } from './identity/structured-agent-session-tool-caller'
 import { STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS } from './history/structured-agent-session-send-recorded'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './catalog/structured-agent-session-options-read'
@@ -284,6 +285,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_CONVERSATION_OUTLINE_METHODS,
   ...STRUCTURED_AGENT_SESSION_ITEM_METHODS,
   ...STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS,
+  ...STRUCTURED_AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHODS,
   ...STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS,
   ...STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS,
   ...STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS,

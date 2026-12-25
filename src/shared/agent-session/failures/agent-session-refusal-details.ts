@@ -116,6 +116,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     /** A terminal may still be writing the chat's conversation, so its agent did not start. */
     'conversationOpenInTerminal',
     'conversationOpenElsewhere',
+    'conversationHeldByOrcaServer',
     /** The agent started, then Orca could not open the chat's conversation for it. */
     'attachFailed'
   ],
