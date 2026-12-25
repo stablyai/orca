@@ -10,7 +10,8 @@ import { useAppStore } from '@/store'
 import {
   beginLinkOpenRequest,
   currentLinkOpenTurn,
-  subscribeLinkOpenRequests
+  subscribeLinkOpenRequests,
+  takeLinkOpenOrder
 } from '@/lib/links/link-open-request'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -20,6 +21,11 @@ import type {
   BotOpenRequest
 } from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
+import {
+  beginPdfReaderIntent,
+  recordPdfReaderMovement,
+  registerPdfReader
+} from '@/components/editor/pdf/pdf-reader-intent'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 import * as browser from '@/lib/browser/navigation/http-link-routing'
 import {
@@ -349,6 +355,32 @@ it('drops a stale self delivery before it cancels a newer link turn', async () =
   expect(newer()).toBe(true)
   expect(notify).not.toHaveBeenCalled()
   stop()
+})
+
+it('keeps the newer reader intent when an older routed page open is applied late', async () => {
+  const watchRevocation = vi.fn(() => () => {})
+  vi.stubGlobal('api', { ...window.api, ownership: { onPdfPageOpenRevoked: watchRevocation } })
+  const unregister = registerPdfReader('report', 'view')
+  onTestFinished(() => {
+    unregister()
+    vi.unstubAllGlobals()
+  })
+  const olderOrder = takeLinkOpenOrder()
+  const newer = beginPdfReaderIntent(beginLinkOpenRequest())
+  await applyBotOpenRequest(
+    {
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      botId: fixtureCos.id,
+      target: { kind: 'file', path: '/bot/report.pdf', pdfPage: 14, confined: true },
+      pdfPageHandle: 'synthetic'
+    },
+    olderOrder
+  )
+  recordPdfReaderMovement('report', 'view')
+  expect(newer.hasMoved('report', 'view')).toBe(true)
+  expect(watchRevocation).not.toHaveBeenCalled()
+  newer.dispose()
 })
 
 it('latches matching revocation during real workspace readiness and bot resolution', async () => {

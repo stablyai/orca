@@ -30,6 +30,10 @@ export function findBotHomeWorkspace(bot: BotHomeOwner) {
 }
 
 export function prepareRoutedPdfRequest(request: BotOpenRequest, isCurrent: () => boolean) {
+  // A superseded open must not replace the newer one's reader intent.
+  if (!isCurrent()) {
+    return {}
+  }
   const pageClaim = request.pdfPageHandle
     ? createOwnedPdfPageClaim(request.pdfPageHandle, window.api?.ownership)
     : undefined

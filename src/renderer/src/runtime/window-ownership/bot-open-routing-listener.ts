@@ -113,8 +113,8 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   return true
 }
 
-/** Apply an owner-routed bot open locally without bouncing it back to main. */
-export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+/** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
+export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   if (isStaleSelfDelivery(request)) {
     return
   }
@@ -131,7 +131,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest(request.pdfPageSourceTurn)
+    const isCurrent = beginLinkOpenRequest(order, request.pdfPageSourceTurn)
     const { pageClaim, pdfReaderIntent } = prepareRoutedPdfRequest(request, isCurrent)
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null

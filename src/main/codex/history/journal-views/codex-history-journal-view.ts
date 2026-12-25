@@ -15,6 +15,7 @@ export type CodexHistoryJournalView = {
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
   assistants?: ReadonlySet<string>
+  replySlots?: ReadonlyMap<string, number>
   /** Turns with a tool row still saved as running: a later read may hold its end (a background
    *  command that finished while no app watched), so they are read again. */
   openTools?: ReadonlySet<string>
@@ -52,36 +53,4 @@ export async function readCodexHistoryJournalView(
     () => journal.reads.codexHistory({ threadId, helper, helperCards }, signal),
     signal
   )
-}
-
-/** Planning and commit use the same authoritative saved facts. */
-export function sameCodexHistoryJournalView(
-  a: CodexHistoryJournalView,
-  b: CodexHistoryJournalView
-): boolean {
-  return (
-    a.epoch === b.epoch &&
-    a.physicalCursor?.epoch === b.physicalCursor?.epoch &&
-    a.physicalCursor?.sequence === b.physicalCursor?.sequence &&
-    JSON.stringify([...(a.unresolvedIds ?? [])]) === JSON.stringify([...(b.unresolvedIds ?? [])]) &&
-    a.unresolvedOrigin === b.unresolvedOrigin &&
-    a.importedAt === b.importedAt &&
-    a.hasRows === b.hasRows &&
-    a.endedOutside === b.endedOutside &&
-    a.latest === b.latest &&
-    JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&
-    JSON.stringify([...(a.terminal ?? [])]) === JSON.stringify([...(b.terminal ?? [])]) &&
-    JSON.stringify([...(a.assistants ?? [])]) === JSON.stringify([...(b.assistants ?? [])]) &&
-    JSON.stringify([...(a.openTools ?? [])]) === JSON.stringify([...(b.openTools ?? [])]) &&
-    a.known.size === b.known.size &&
-    [...a.known].every((id) => b.known.has(id)) &&
-    sameNativePromptKeys(a.nativePromptKeys, b.nativePromptKeys)
-  )
-}
-
-function sameNativePromptKeys(
-  a: CodexHistoryJournalView['nativePromptKeys'],
-  b: CodexHistoryJournalView['nativePromptKeys']
-): boolean {
-  return a.size === b.size && [...a].every((key) => b.has(key))
 }

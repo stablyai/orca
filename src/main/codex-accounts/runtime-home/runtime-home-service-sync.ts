@@ -2,8 +2,6 @@ import { existsSync } from 'node:fs'
 import { normalizeCodexRuntimeSelection } from '../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { recoverInterruptedGuardedFileOperation } from '../../filesystem/atomic-file-publication'
-import type { CodexSharedRuntimeAuthProvenanceStatus } from './runtime-home-service-types'
-import { codexAuthIsMonotonicallyFresher } from './credentials/runtime-home-service-auth-sync-identity'
 import { CodexRuntimeHomeWsl } from './wsl/runtime-home-service-wsl'
 
 export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
@@ -27,7 +25,7 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
       // Discard the legacy baseline without adopting stale mirror bytes from a self-contained account.
       this.lastHostAccountUsedSelfContainedHome = false
       this.lastSyncedAccountId = null
-      this.lastWrittenAuthJson = null
+      this.runtimeAuth.lastWrittenAuthJson = null
       if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
         return
       }
@@ -37,13 +35,13 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
       if (this.lastSyncedAccountId !== null) {
         this.sharedAuthRefreshBlockedByManagedTransition = true
         this.lastSyncedAccountId = null
-        this.lastWrittenAuthJson = null
+        this.runtimeAuth.lastWrittenAuthJson = null
       }
       return
     }
-    const runtimeAuthExistedBeforeSync = existsSync(this.getRuntimeAuthPath())
+    const runtimeAuthExistedBeforeSync = existsSync(this.homeLayout.getRuntimeAuthPath())
     if (this.lastSyncedAccountId === null) {
-      this.captureSystemDefaultSnapshot({ force: false })
+      this.systemAuthMirror.captureSystemDefaultSnapshot({ force: false })
     }
     const activeAccount = this.getActiveAccount(
       settings.codexManagedAccounts,
@@ -52,7 +50,7 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
     if (activeAccount) {
       // Remaining accounts are WSL-local, so host synchronization only drops its baseline.
       this.lastSyncedAccountId = null
-      this.lastWrittenAuthJson = null
+      this.runtimeAuth.lastWrittenAuthJson = null
       return
     }
     if (normalizeCodexRuntimeSelection(settings).host) {
@@ -66,31 +64,31 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
     }
     // Restore snapshots only when leaving managed selection; later syncs follow current system auth.
     if (this.lastSyncedAccountId !== null) {
-      this.restoreSystemDefaultSnapshot({ detectExternalLogin: true })
+      this.systemAuthMirror.restoreSystemDefaultSnapshot({ detectExternalLogin: true })
       this.lastSyncedAccountId = null
     } else if (!runtimeAuthExistedBeforeSync) {
-      const logoutMarkerStatus = this.getRuntimeLogoutMarkerStatus()
+      const logoutMarkerStatus = this.runtimeAuth.getLogoutMarkerStatus()
       if (logoutMarkerStatus.kind === 'applies') {
-        this.lastWrittenAuthJson = null
+        this.runtimeAuth.lastWrittenAuthJson = null
       } else if (
         logoutMarkerStatus.kind === 'system-default-changed' &&
         logoutMarkerStatus.systemDefaultAuthJson !== null
       ) {
-        this.restoreSystemDefaultSnapshot({ detectExternalLogin: false })
+        this.systemAuthMirror.restoreSystemDefaultSnapshot({ detectExternalLogin: false })
       } else if (logoutMarkerStatus.kind === 'system-default-changed') {
         // Preserve a later system logout instead of restoring stale snapshot credentials.
-        this.captureSystemDefaultSnapshot({ force: true })
-        this.persistRuntimeLogoutMarker(null)
-        this.lastWrittenAuthJson = null
-      } else if (this.lastWrittenAuthJson === null) {
+        this.systemAuthMirror.captureSystemDefaultSnapshot({ force: true })
+        this.runtimeAuth.persistLogoutMarker(null)
+        this.runtimeAuth.lastWrittenAuthJson = null
+      } else if (this.runtimeAuth.lastWrittenAuthJson === null) {
         // Seed the runtime home once from system auth without changing ~/.codex.
-        this.restoreSystemDefaultSnapshot({ detectExternalLogin: false })
+        this.systemAuthMirror.restoreSystemDefaultSnapshot({ detectExternalLogin: false })
       } else {
-        this.persistRuntimeLogoutMarker()
+        this.runtimeAuth.persistLogoutMarker()
       }
     } else {
-      this.clearRuntimeLogoutMarker()
-      this.syncRuntimeAuthWithSystemDefault()
+      this.runtimeAuth.clearLogoutMarker()
+      this.systemAuthMirror.syncWithSystemDefault()
     }
   }
 
@@ -99,30 +97,48 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
     accountId = normalizeCodexRuntimeSelection(this.store.getSettings()).host
   ): void {
     if (accountId === normalizeCodexRuntimeSelection(this.store.getSettings()).host) {
-      this.lastWrittenAuthJson = null
+      this.runtimeAuth.lastWrittenAuthJson = null
     }
   }
 
-  protected resolveSystemDefaultMirrorClaim(
-    runtimeAuth: string,
-    provenanceStatus: CodexSharedRuntimeAuthProvenanceStatus
-  ): { ownershipProven: boolean; mirroredAuthJson: string | null } {
-    const provenance = provenanceStatus.kind === 'committed' ? provenanceStatus.provenance : null
-    const snapshotAuth =
-      this.readSystemDefaultSnapshot(this.getSystemDefaultSnapshotPath())?.authJson ?? null
-    const preProvenanceRuntimeRefreshProven =
-      provenanceStatus.kind === 'missing' &&
-      snapshotAuth !== null &&
-      this.runtimeAuthMatchesSystemDefaultIdentity(runtimeAuth, snapshotAuth) &&
-      codexAuthIsMonotonicallyFresher(runtimeAuth, snapshotAuth)
-    return {
-      ownershipProven: provenance?.owner === 'system-default' || preProvenanceRuntimeRefreshProven,
-      mirroredAuthJson:
-        provenance?.owner === 'system-default'
-          ? provenance.authJson
-          : provenanceStatus.kind === 'missing'
-            ? (this.lastWrittenAuthJson ?? snapshotAuth)
-            : null
+  clearSystemDefaultSnapshot(): void {
+    this.systemAuthMirror.clearSystemDefaultSnapshot()
+  }
+
+  protected syncLegacySharedSystemDefaultAuthForRetainedPanes(): void {
+    if (this.sharedAuthRefreshBlockedByManagedTransition || this.lastSyncedAccountId !== null) {
+      this.sharedAuthRefreshBlockedByManagedTransition = false
+      return
+    }
+    this.systemAuthMirror.refreshForRetainedPanes()
+  }
+
+  // A null system baseline allows one mirror-login import; recording the baseline ends eligibility.
+  protected copyMirrorLoginIntoEmptySystemHome(): void {
+    if (process.platform !== 'win32') {
+      return
+    }
+    try {
+      const provenance = this.runtimeAuthProvenance.resolveStatus()
+      const runtimeAuth = this.runtimeAuthProvenance.readRuntimeAuth()
+      if (
+        provenance.kind !== 'committed' ||
+        provenance.provenance.owner !== 'system-default' ||
+        provenance.provenance.authJson !== null ||
+        runtimeAuth === null
+      ) {
+        return
+      }
+      const copied = this.systemAuthMirror.writeSystemDefaultAuth(runtimeAuth, {
+        expectedContents: null
+      })
+      // Record even declined copies so a later logout cannot resurrect this stale login (#5370).
+      this.runtimeAuthProvenance.persist({ owner: 'system-default', authJson: runtimeAuth })
+      if (copied) {
+        this.systemAuthMirror.captureSystemDefaultSnapshot({ force: true })
+      }
+    } catch (error) {
+      console.warn('[codex-runtime-home] Failed to copy the mirror login into ~/.codex:', error)
     }
   }
 
@@ -136,7 +152,9 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
 
   protected safeRecoverInterruptedRuntimeAuthOperation(): void {
     try {
-      recoverInterruptedGuardedFileOperation(this.getRuntimeAuthPath(), { credential: true })
+      recoverInterruptedGuardedFileOperation(this.homeLayout.getRuntimeAuthPath(), {
+        credential: true
+      })
     } catch (error) {
       console.warn('[codex-runtime-home] Failed to recover interrupted auth update:', error)
     }

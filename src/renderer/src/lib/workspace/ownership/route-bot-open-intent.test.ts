@@ -28,7 +28,7 @@ it('does not revoke a self-delivered citation but a later source link invalidate
   beginLinkOpenRequest()
   expect(routeBotOpen(bot, target)).toBe(true)
   const sourceTurn = currentLinkOpenTurn()
-  const selfDeliveryCurrent = beginLinkOpenRequest(sourceTurn)
+  const selfDeliveryCurrent = beginLinkOpenRequest(undefined, sourceTurn)
   expect(cancel).not.toHaveBeenCalled()
   beginLinkOpenRequest()
   expect(selfDeliveryCurrent()).toBe(false)

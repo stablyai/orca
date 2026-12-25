@@ -1,14 +1,56 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
+import type { Store } from '../../persistence/loading-store/store'
+import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
+import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
+import {
+  isHealthSampled,
+  noteTelemetryEventQueued,
+  resetEventSamplingForSession,
+  telemetryEventSampleRate
+} from '../../telemetry/event-sampling'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalWriterEffect } from './journal-writer-effects'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
+import { journalReaderStartTimeoutError } from './journal-sql-failure'
+import { journalWriterExitedError } from './journal-sql-owner-worker'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
+
+const discardEvents: Record<string, unknown>[] = []
+let sampledInstallId = ''
+for (let i = 0; i < 10_000; i += 1) {
+  const id = `install-forgotten-chats-${i}`
+  if (isHealthSampled(id)) {
+    sampledInstallId = id
+    break
+  }
+}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleted_chats_discard dedupe never reads Store.
+const unusedStore = {} as Store
+
+vi.mock('../../telemetry/client', () => ({
+  track: (name: string, props: Record<string, unknown>) => {
+    if (name !== 'deleted_chats_discard') {
+      return false
+    }
+    const rate = telemetryEventSampleRate(name, props, 0, () => ({
+      installId: sampledInstallId,
+      optedIn: true,
+      existedBeforeTelemetryRelease: false
+    }))
+    if (rate === 0) {
+      return false
+    }
+    discardEvents.push(props)
+    noteTelemetryEventQueued(name, props, 0, unusedStore)
+    return true
+  }
+}))
 
 const IDLE_BEFORE = 10_000
 const LOCATION = {
@@ -313,4 +355,120 @@ it.each(refusals)('keeps a chat when $name', ({ gone, arrange, location }) => {
   expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_store_meta WHERE key LIKE 'journal.forgotten-chat:%'")).toBe(0)
+})
+
+it('skips reporting discard failures during sleep, quit, or stop, and reports real failures once per stage and reason', async () => {
+  discardEvents.length = 0
+  resetEventSamplingForSession()
+
+  let mode: 'sleep' | 'quit' | 'stop' | 'find-timeout' | 'delete-exit' = 'sleep'
+  let stopSignal: AbortSignal | undefined
+  let loggedErrors = 0
+  const createMaintenance = () => {
+    const maintenance = new JournalSqlBackgroundMaintenance(
+      {
+        maintain: async () => {
+          throw journalWriterExitedError(1)
+        }
+      },
+      {
+        database: async (operation, options) => {
+          if (operation.kind === 'retired-heads') {
+            return { kind: 'retired-heads', heads: [], through: null }
+          }
+          if (mode === 'sleep') {
+            publishSystemSuspend()
+            publishSystemResume()
+            throw journalReaderStartTimeoutError()
+          }
+          if (mode === 'quit') {
+            markHostQuitPending()
+            throw journalReaderStartTimeoutError()
+          }
+          if (mode === 'stop') {
+            stopSignal = options?.signal
+            maintenance.stop()
+            throw journalReaderStartTimeoutError()
+          }
+          if (mode === 'find-timeout') {
+            throw journalReaderStartTimeoutError()
+          }
+          return { kind: 'forgotten-chats', sessionIds: ['gone-chat'] }
+        }
+      },
+      {
+        rememberListedHead: () => false,
+        ensure: async () => null,
+        compareLegacyChats: async () => {},
+        deferred: () => false,
+        resumed: () => false,
+        passCompleted: () => {},
+        deferPass: () => {}
+      },
+      new JournalSqlActivity(),
+      () => {
+        loggedErrors += 1
+      }
+    )
+    return maintenance
+  }
+
+  const maintenance = createMaintenance()
+  try {
+    mode = 'sleep'
+    await maintenance.requestSweep()
+    expect(discardEvents).toEqual([])
+
+    const errorsBeforeSuspended = loggedErrors
+    publishSystemSuspend()
+    try {
+      mode = 'find-timeout'
+      await maintenance.requestSweep()
+    } finally {
+      publishSystemResume()
+    }
+    expect(loggedErrors).toBe(errorsBeforeSuspended + 1)
+    expect(discardEvents).toEqual([])
+
+    mode = 'quit'
+    await maintenance.requestSweep()
+    clearHostQuitPending()
+    expect(discardEvents).toEqual([])
+
+    const stopping = createMaintenance()
+    mode = 'stop'
+    await stopping.requestSweep()
+    expect(stopSignal).toBe(stopping.stopped.signal)
+    expect(stopSignal?.aborted).toBe(true)
+    expect(discardEvents).toEqual([])
+
+    mode = 'find-timeout'
+    await maintenance.requestSweep()
+    await maintenance.requestSweep()
+    expect(discardEvents).toEqual([
+      expect.objectContaining({
+        failed: true,
+        stage: 'find',
+        failure_reason: 'reader_start_timeout',
+        sample_rate: 0.05
+      })
+    ])
+
+    mode = 'delete-exit'
+    await maintenance.requestSweep()
+    await maintenance.requestSweep()
+    expect(discardEvents).toHaveLength(2)
+    expect(discardEvents[1]).toEqual(
+      expect.objectContaining({
+        failed: true,
+        stage: 'delete',
+        failure_reason: 'writer_stopped',
+        sample_rate: 0.05
+      })
+    )
+  } finally {
+    maintenance.stop()
+    clearHostQuitPending()
+    resetEventSamplingForSession()
+  }
 })

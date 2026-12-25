@@ -22,7 +22,7 @@ export type LocalAgentInventoryLifecycle = {
   /** Refreshes sent as a user act; a background one may be refused for a stopped WSL distro. */
   wakeRefreshes: WeakSet<Promise<TuiAgent[]>>
   explicitRefreshes: WeakSet<Promise<TuiAgent[]>>
-  /** Contexts whose last probe the E9 gate refused (distro not running), not a real failure. */
+  /** Contexts whose last probe was refused to avoid booting a distro that isn't running, not a real failure. */
   refusedContextKeys: Set<string>
   /** Of those, the ones WSL said are stopped, rather than not answering whether they run. */
   stoppedContextKeys: Set<string>

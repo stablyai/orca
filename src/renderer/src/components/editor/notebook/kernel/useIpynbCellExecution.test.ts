@@ -43,6 +43,7 @@ it('drops a finished run whose cell was converted to markdown mid-run, keeping c
 
   renderHook(() =>
     useIpynbCellExecution({
+      fileId: filePath,
       filePath,
       worktreeId: 'worktree',
       rootPath: null,
@@ -78,6 +79,7 @@ it('keeps the completed output when two panes observe the same finished run', ()
   updateSession(filePath, () => ({ runs: { a: run } }))
   let document = initial
   const pane = {
+    fileId: filePath,
     filePath,
     worktreeId: 'worktree',
     rootPath: null,

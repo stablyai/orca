@@ -132,7 +132,7 @@ it('abandons a revoked request while its page read remains pending', async () =>
 it('a later click supersedes a valid self delivery while its page is loading', async () => {
   beginLinkOpenRequest()
   const turn = currentLinkOpenTurn()
-  const selfDelivery = beginLinkOpenRequest(turn)
+  const selfDelivery = beginLinkOpenRequest(undefined, turn)
   const { session, viewer, requests } = await setup()
   session.requestPage(
     { fileId: 'file', viewStateId: 'view', page: 14, canApply: selfDelivery },

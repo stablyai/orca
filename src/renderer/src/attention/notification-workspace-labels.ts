@@ -15,7 +15,6 @@ import {
   findIndexedRepoOwnerForHost,
   resolveIndexedRepoOwner
 } from '../lib/workspace/ownership/repo-owner-index'
-import '../lib/workspace/ownership/workspace-catalog-owner-index'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
