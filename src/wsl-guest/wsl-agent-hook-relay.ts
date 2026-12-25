@@ -25,6 +25,7 @@ import {
   WSL_HOOK_RELAY_INSTANCE_ENV,
   wslHookRelayEndpointDir
 } from '../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { errorMessage } from '../shared/errors/error-message'
 
 async function main(): Promise<void> {
   const windowsPort = Number(process.env.ORCA_AGENT_HOOK_PORT ?? '')
@@ -94,9 +95,7 @@ async function main(): Promise<void> {
   try {
     await hookServer.start()
   } catch (err) {
-    process.stderr.write(
-      `[wsl-hook-relay] hook server bind failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[wsl-hook-relay] hook server bind failed: ${errorMessage(err)}\n`)
     process.exit(1)
   }
   if (hookServer.usedPortFallback) {

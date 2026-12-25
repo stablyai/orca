@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
@@ -8,7 +9,10 @@ import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-cl
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyOtherOwnerFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -110,13 +114,19 @@ export class DaemonRequestRouter {
         setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(
+          client,
+          request.payload.sessionId,
+          request.payload.data,
+          request.payload.claimFocus
+        )
       case 'resize':
         return this.resize(
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          request.payload.cell
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -183,6 +193,9 @@ export class DaemonRequestRouter {
       case 'reportFocusLost':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
+        if (request.type === 'reportFocusLost') {
+          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        }
         return {}
       case 'listSessions': {
         const ids = request.payload?.sessionIds
@@ -218,16 +231,24 @@ export class DaemonRequestRouter {
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
   }
 
-  private write(
+  private async write(
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
-    data: string
-  ): Record<string, never> {
+    data: string,
+    claimFocus?: boolean
+  ): Promise<Record<string, never>> {
     try {
-      this.options.attachments.recordInput(sessionId)
-      this.options.host.write(sessionId, data)
+      if (data) {
+        this.options.attachments.recordInput(sessionId)
+      }
+      await this.options.host.write(sessionId, data, claimFocus)
+      if (data.includes('\x1b[O')) {
+        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+      }
     } catch (error) {
-      this.options.attachments.clearInput(sessionId)
+      if (data) {
+        this.options.attachments.clearInput(sessionId)
+      }
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)
       }
@@ -240,10 +261,11 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
+    rows: number,
+    cell?: PtyCellSize
   ): Record<string, never> {
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      this.options.host.resize(sessionId, cols, rows, cell)
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)

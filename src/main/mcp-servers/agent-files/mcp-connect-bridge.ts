@@ -10,6 +10,8 @@ import { answerWithNoTools } from './mcp-no-tools-server'
 
 export { HttpBridge } from './mcp-http-bridge'
 
+const STDIO_MAX_BUFFER_BYTES = 64 * 1024 * 1024
+
 type CommandConnection = Extract<McpServerConnection, { command: string }>
 export type RunMcpCommand = (
   connection: CommandConnection,
@@ -34,7 +36,9 @@ export async function bridgeMcpServer(
     return await runCommand(connection, cwd, options)
   }
   const bridge = new HttpBridge(
-    new StdioServerTransport(),
+    new StdioServerTransport(process.stdin, process.stdout, {
+      maxBufferSize: STDIO_MAX_BUFFER_BYTES
+    }),
     connection,
     connect,
     undefined,
@@ -46,7 +50,9 @@ export async function bridgeMcpServer(
 }
 
 export async function serveNoTools(version: string): Promise<void> {
-  const stdio = new StdioServerTransport()
+  const stdio = new StdioServerTransport(process.stdin, process.stdout, {
+    maxBufferSize: STDIO_MAX_BUFFER_BYTES
+  })
   answerWithNoTools(stdio, version)
   const ended = waitForShutdown()
   await stdio.start()

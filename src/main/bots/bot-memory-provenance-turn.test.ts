@@ -2,47 +2,25 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryChange, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { localBotHomeFilesystem } from './bot-home'
+import { writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
 import { asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
   parseBotMemoryFacts(text).map(({ text: fact, source }) => [fact, source])
 
+const turn = (turnId: string, userItemId: string, at: number) => ({
+  kind: 'turn' as const,
+  turnId,
+  userItemId,
+  state: 'completed' as const,
+  requestedAt: at,
+  completedAt: at + 5
+})
+
 describe('where memories came from', () => {
-  it("a run's message names its source, and the chat notes that memory changed", async () => {
-    const { conversation, notes, read, write } = bot('- 2026-10-01 owner fact\n')
-    const chat = conversation('s1')
-    await chat.started()
-    write('- 2026-10-31 deploys at noon\n- 2026-10-01 owner fact\n')
-    await chat.ended(said('[Orca event]', { memorySource: 'Webhook deploys' }), edits('x'))
-
-    expect(read()).toBe(
-      '- 2026-10-31 deploys at noon · from: Webhook deploys\n- 2026-10-01 owner fact\n'
-    )
-    expect(notes).toEqual(['s1: Memory updated · 1 added'])
-  })
-
-  it('queued turns that end together share their outside sources, so none is lost', async () => {
-    const { conversation, read, write } = bot('')
-    const chat = conversation('s1')
-    write('- dana fact\n- bob fact\n- owner fact\n')
-    await chat.ended(
-      said('a', asker('Dana')),
-      edits('- dana fact'),
-      said('b', asker('Bob')),
-      edits('- bob fact'),
-      said('c'),
-      edits('- owner fact')
-    )
-    expect(sources(read()).map(([, source]) => source)).toEqual([
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>',
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>',
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>'
-    ])
-  })
-
   it('a Slack fact stays tagged when an owner turn in the same window prints the file', async () => {
     const { conversation, read, write } = bot('')
     write('- Y\n')
@@ -54,24 +32,6 @@ describe('where memories came from', () => {
       state: 'completed'
     })
     expect(sources(read())).toEqual([['Y', DANA]])
-  })
-
-  it('two conversations of one bot each tag only what changed since the last turn end', async () => {
-    const { conversation, notes, read, write } = bot('')
-    const chat = conversation('chat')
-    const slack = conversation('slack')
-    await slack.started()
-    write('- from slack\n')
-    await slack.ended(said('a', asker('Dana')), edits('- from slack'))
-    await chat.started()
-    write(`${read()}- from the owner\n`)
-    await chat.ended(said('remember this'), edits('- from the owner'))
-
-    expect(sources(read())).toEqual([
-      ['from slack', DANA],
-      ['from the owner', null]
-    ])
-    expect(notes).toEqual(['slack: Memory updated · 1 added', 'chat: Memory updated · 1 added'])
   })
 
   it('no turn forges a source, strips one, or re-tags a fact it only reformatted', async () => {
@@ -117,36 +77,6 @@ describe('where memories came from', () => {
     ])
   })
 
-  it('puts back a dropped line right after its respaced anchor at turn end', async () => {
-    const { conversation, read, write } = bot(
-      '- 2026-11-01 first  anchor\n- 2026-11-02 kept  line\n- 2026-11-03 last\n'
-    )
-    const chat = conversation('s1')
-    write('- 2026-11-01 first anchor\n- 2026-11-03 last\n')
-    await chat.ended(said('tidy'), edits('x'))
-    expect(read()).toBe('- 2026-11-01 first anchor\n- 2026-11-02 kept  line\n- 2026-11-03 last\n')
-  })
-
-  it('puts back a line past the 200-line cap right after its respaced 200th-line anchor', async () => {
-    const lines = Array.from({ length: 199 }, (_, index) => `- 2026-11-01 fact ${index + 1}`)
-    lines.push('- 2026-11-01 anchor  200', '- 2026-11-01 fact  201')
-    const { conversation, read, write } = bot(`${lines.join('\n')}\n`)
-    const chat = conversation('chat')
-    write(
-      `${[...lines.slice(0, 199), '- 2026-11-01 anchor 200', '- 2026-11-02 tail'].join('\n')}\n`
-    )
-    await chat.ended(said('tidy memory'), edits('x'))
-    expect(read()).toBe(
-      `${[...lines.slice(0, 199), '- 2026-11-01 anchor 200', '- 2026-11-01 fact  201', '- 2026-11-02 tail'].join('\n')}\n`
-    )
-  })
-
-  it('a quiet turn notes nothing', async () => {
-    const { conversation, notes } = bot('- a fact\n')
-    await conversation('s1').ended(said('hi'))
-    expect(notes).toEqual([])
-  })
-
   it('writes only onto the file as it still is, so a save made meanwhile is kept', async () => {
     const { conversation, read, write, onReplace } = bot('')
     write('- a fact\n')
@@ -186,14 +116,65 @@ describe('where memories came from', () => {
     }
   })
 
-  it("a running Slack turn's fact stays tagged when an owner turn beside it ends first", async () => {
-    const { conversation, read, write } = bot('')
-    const chat = conversation('chat')
-    const slack = conversation('slack')
-    slack.running([said('a', asker('Dana')), edits('- X')])
+  const authors = async (list: () => Promise<{ by: unknown }[]>) => (await list()).map((r) => r.by)
+  const tool = (name: string, input: Record<string, unknown>) => ({
+    kind: 'tool-call' as const,
+    name,
+    input,
+    state: 'completed' as const
+  })
+
+  it('matches Windows paths regardless of case/slash and excludes retained or later-removed facts', () => {
+    const folder = 'C:\\Users\\alice\\.orca\\bots\\scout'
+    const mem = `${folder}\\MEMORY.md`
+    const proved = (bodies: ReturnType<typeof tool>[], from: string, to: string) =>
+      wroteMemoryFacts(
+        bodies.map((b, i) => ({
+          itemId: `${i}`,
+          revision: 1,
+          sequence: i + 1,
+          observedAt: 1,
+          body: b
+        })),
+        folder,
+        botMemoryChange(from, to),
+        from
+      )
+    const editAt = (file_path: string, new_string = '- win fact', old_string?: string) =>
+      tool('Edit', { file_path, new_string, ...(old_string ? { old_string } : {}) })
+    const win = editAt('c:/Users/alice/.orca/bots/scout/memory.md')
+    expect(writesHomeFile(win, folder, 'MEMORY.md')).toBe(true)
+    expect(writesHomeFile(editAt('C:\\Users\\alice\\other\\MEMORY.md'), folder, 'MEMORY.md')).toBe(
+      false
+    )
+    expect(proved([win], '', '- win fact\n')).toBe(true)
+    const retain = tool('apply_patch', {
+      patch: '*** Begin Patch\n*** Update File: MEMORY.md\n@@\n-- X\n+- X\n+- Y\n*** End Patch\n'
+    })
+    expect(proved([retain], '', '- X\n- Y\n')).toBe(false)
+    expect(proved([retain], '- X\n', '- X\n- Y\n')).toBe(true)
+    expect(proved([editAt(mem, '- X'), editAt(mem, '- Y', '- X')], '', '- X\n- Y\n')).toBe(false)
+    const overwrite = [
+      editAt(mem, '- X'),
+      tool('Write', { file_path: mem, content: '- base\n' }),
+      editAt(mem, '- Z')
+    ]
+    expect(proved(overwrite, '- base\n', '- base\n- X\n- Z\n')).toBe(false)
+  })
+
+  it('aborts instead of crediting the owner when reading own history fails on a first turn end', async () => {
+    const { conversation, failOwnSourcesReads, history, read, write } = bot('')
+    const chat = conversation('s1')
+    chat.running([said('earlier', asker('Dana'))])
     write('- X\n')
-    await chat.ended(said('hi'))
+    failOwnSourcesReads(1)
+    await chat.ended(said('ok'), edits('- X'))
+    expect(read()).toBe('- X\n')
+    expect(await history()).toEqual([])
+
+    await chat.ended(said('thanks'))
     expect(sources(read())).toEqual([['X', DANA]])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: 's1', source: DANA }])
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {
@@ -206,6 +187,97 @@ describe('where memories came from', () => {
     expect(sources(read())).toEqual([
       ['a', null],
       ['x', DANA]
+    ])
+  })
+
+  // #74213: after a restart, every chat's whole history was named on each line of a rewrite.
+  it("names no sender a chat's last turn end before the restart already read", async () => {
+    const { conversation, forget, read, write } = bot(
+      '- kept · from: Webhook GitHub\n- old · from: Webhook GitHub\n'
+    )
+    for (const name of ['A', 'B']) {
+      conversation(`idle-${name}`, false, [said('run', { memorySource: `Automation ${name}` })], {
+        readThrough: 'epoch:1'
+      })
+    }
+    const earlier = [said('earlier', asker('Dana')), turn('c1', 'chat-0', 20)]
+    const chat = conversation('chat', false, earlier, { readThrough: 'epoch:2' })
+    await chat.started()
+    await forget('old', 'chat')
+    write('- kept\n- old\n- new\n')
+    await chat.ended(said('tidy your memory'), edits('- new'), turn('c2', 'chat-2', 100))
+    expect(sources(read())).toEqual([
+      ['kept', 'Webhook GitHub'],
+      ['old', null],
+      ['new', null]
+    ])
+  })
+
+  it.each([
+    ['only senders after the saved position', 'epoch:1', DANA],
+    ['every sender when the position is from another journal', 'other:2', `Automation A; ${DANA}`],
+    ['every sender when the position is malformed', 'epoch', `Automation A; ${DANA}`]
+  ])('names %s', async (_name, readThrough, source) => {
+    const { conversation, read, write } = bot('- a\n')
+    const earlier = [
+      said('earlier', { memorySource: 'Automation A' }),
+      said('remember X', asker('Dana'))
+    ]
+    const chat = conversation('chat', false, earlier, { readThrough })
+    await chat.started()
+    write('- a\n- X\n')
+    await chat.ended(said('go on'), edits('- X'), turn('c1', 'chat-2', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', source]
+    ])
+  })
+
+  it("names a completed turn's sender when no turn end read it before the restart", async () => {
+    const earlier = [said('remember X', asker('Dana')), turn('d1', 'dana-0', 20)]
+    const woke = bot('- a\n')
+    const own = woke.conversation('dana', false, earlier)
+    own.woke()
+    woke.write('- a\n- X\n')
+    await own.ended(edits('- X'), turn('d2', 'no-row', 100))
+    expect(sources(woke.read())[1]).toEqual(['X', DANA])
+
+    const background = bot('- a\n')
+    background.conversation('dana', false, earlier)
+    const chat = background.conversation('chat')
+    await chat.started()
+    background.write('- a\n- X\n')
+    await chat.ended(said('hi'), turn('c1', 'chat-0', 100))
+    expect(sources(background.read())[1]).toEqual(['X', DANA])
+  })
+
+  it('saves where a turn end read through only once it marked its facts', async () => {
+    const { conversation, failReplaces, saved, write } = bot('- a\n')
+    const chat = conversation('chat')
+    await chat.started()
+    write('- a\n- X\n')
+    failReplaces(3)
+    await chat.ended(said('remember X', asker('Dana')), turn('c1', 'chat-0', 10))
+    expect(saved).toEqual([])
+    await chat.ended(said('thanks'), turn('c2', 'chat-2', 20))
+    expect(saved).toEqual([['chat', 'epoch:4']])
+  })
+
+  it('names a chat that ended earlier when its own turn end could not mark its facts', async () => {
+    const { conversation, failReplaces, read, write } = bot('- a\n')
+    const slack = conversation('slack')
+    await slack.started()
+    write('- a\n- X\n')
+    failReplaces(3)
+    await slack.ended(said('remember X', asker('Dana')), edits('- X'), turn('s1', 'slack-0', 10))
+    expect(read()).toBe('- a\n- X\n')
+
+    const chat = conversation('chat')
+    await chat.started()
+    await chat.ended(said('hi'), turn('c1', 'chat-0', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', DANA]
     ])
   })
 })

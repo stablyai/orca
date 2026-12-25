@@ -18,13 +18,14 @@ import { getPublishedHostDescriptor } from '../../runtime/hosts/platform-probe/h
 import { onRuntimeEnvironmentRemoved } from '../runtime-environments/catalog/runtime-environment-removal-hooks'
 import { sharedControlConnections } from '../runtime-environments/connections/runtime-environment-connection-caches'
 import { getRuntimeEnvironmentTransportGeneration as generation } from '../runtime-environments/connections/runtime-environment-transport-generation'
-import { isTrustedUIRendererMainFrame, sendToTrustedUIRenderer } from '../ui'
+import { isFullTrustUIRendererMainFrame } from '../ui'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { receiptFeed } from './receipt-feed'
 
 export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
   const root = getProfileUserDataPath()
   const active = () => root === getProfileUserDataPath()
-  const changed = () => sendToTrustedUIRenderer('agentCliAutoUpdate:receiptsChanged', null)
+  const changed = () => sendToAllFullWindows('agentCliAutoUpdate:receiptsChanged', null)
   const inbox = new DesktopReceiptInbox(join(root, 'cli-notices.json'), changed, active)
   const warn = (e: unknown) => console.warn('[CLI receipts] unavailable', e)
   const local = async () => {
@@ -119,7 +120,7 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
     void inbox.connect(env, target, hint).catch(warn)
   }
   ipcMain.handle('agentCliAutoUpdate:receipts', (event, action, id, parent) => {
-    if (!active() || !isTrustedUIRendererMainFrame(event)) {
+    if (!active() || !isFullTrustUIRendererMainFrame(event)) {
       throw new Error('Desktop required')
     }
     if (action === 'mute' && typeof id === 'boolean') {

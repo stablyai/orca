@@ -16,12 +16,12 @@ import {
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { defaultTerminalFontWeight } from '../../../../../../shared/terminal/appearance/terminal-platform-defaults'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { getTerminalAdvancedTypographySearchEntries } from './terminal-typography-search'
+import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalAdvancedTypographyControlsProps = {
@@ -36,6 +36,7 @@ export function TerminalAdvancedTypographyControls({
 }: TerminalAdvancedTypographyControlsProps): React.JSX.Element {
   const t = useTranslate()
   const searchEntries = getTerminalAdvancedTypographySearchEntries()
+  const [boldWeight] = getTerminalBoldFontWeightSearchEntry()
 
   return (
     <>
@@ -59,30 +60,9 @@ export function TerminalAdvancedTypographyControls({
         />
       </SearchableSetting>
 
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.TerminalAdvancedTypographyControls.f40f6ef17c',
-          'Bold font weight'
-        )}
-        description={t(
-          'auto.components.settings.TerminalAdvancedTypographyControls.0e0d1ee15a',
-          'Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.103cdb862f', fallback: 'typography' },
-            { key: 'auto.components.settings.terminal.search.20ce287cc6', fallback: 'weight' },
-            { key: 'components.settings.terminal.search.bold', fallback: 'bold' }
-          ],
-          t
-        )}
-      >
+      <SearchableSetting {...boldWeight}>
         <NumberField
-          label={t(
-            'auto.components.settings.TerminalAdvancedTypographyControls.f40f6ef17c',
-            'Bold font weight'
-          )}
+          label={boldWeight.title}
           description=""
           value={normalizeTerminalFontWeightBold(settings.terminalFontWeightBold)}
           defaultValue={DEFAULT_TERMINAL_FONT_WEIGHT_BOLD}

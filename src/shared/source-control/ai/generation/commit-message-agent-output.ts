@@ -2,6 +2,7 @@ import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '../../../text/surrogate-safe-text-slice'
+import { redactProviderTokens } from '../../../observability/redactor'
 
 /** jcode's `run --json` envelope, narrowed to the field the answer lives in. */
 type JcodeJsonResult = { text?: unknown }
@@ -199,10 +200,12 @@ export function excerptAgentFailureOutput(stdout: string, stderr: string): strin
   return excerptFailureStream(stderr) ?? excerptFailureStream(stdout)
 }
 
-function excerptFailureStream(source: string): string | null {
-  if (!/\S/.test(source)) {
+function excerptFailureStream(output: string): string | null {
+  if (!/\S/.test(output)) {
     return null
   }
+  // Redact concrete tokens before cutting so a clipped key cannot fall below its pattern length.
+  const source = redactProviderTokens(stripAnsiIfPresent(output))
 
   if (source.length <= FAILURE_EXCERPT_SCAN_WINDOW) {
     const lines = collectExcerptLines(source, Number.POSITIVE_INFINITY)
@@ -234,9 +237,9 @@ function excerptFailureStream(source: string): string | null {
 }
 
 export function sanitizeAgentFailureDetail(detail: string | null): string | null {
-  // Cf covers bidi overrides that could visually reorder persisted, client-synced text.
-  const trimmed = detail
-    ?.replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+  // Cf covers bidi overrides that could visually reorder text; Cs is a lone surrogate from a cut.
+  const trimmed = (detail && redactProviderTokens(detail))
+    ?.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
   if (!trimmed) {
@@ -278,7 +281,7 @@ function collectExcerptLines(text: string, max: number): string[] {
   const lines = text.split(/\r\n|\r|\n/)
   const collected: string[] = []
   for (let index = 0; index < lines.length && collected.length < max; index += 1) {
-    const line = stripAnsiIfPresent(lines[index]).trim()
+    const line = lines[index].trim()
     if (line.length > 0) {
       collected.push(line)
     }
@@ -290,7 +293,7 @@ function collectExcerptLinesFromEnd(text: string, max: number): string[] {
   const lines = text.split(/\r\n|\r|\n/)
   const collected: string[] = []
   for (let index = lines.length - 1; index >= 0 && collected.length < max; index -= 1) {
-    const line = stripAnsiIfPresent(lines[index]).trim()
+    const line = lines[index].trim()
     if (line.length > 0) {
       collected.push(line)
     }

@@ -4,6 +4,7 @@ import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-cont
 import { classifyImportSource } from './filesystem-import-source-stat'
 import { deconflictCopyName } from '../../../../shared/file-import/import-copy-name'
 import type { ImportItemResult } from '../../../../shared/file-import/filesystem-import-result'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   copyLocalFileNoFollow,
   preScanForSymlinks,
@@ -32,8 +33,10 @@ export async function importOneSource(
   }
 
   const originalName = basename(resolvedSource)
-  const finalName = await deconflictCopyName(originalName, (n) =>
-    nameExists(destDir, n).then((exists) => exists || reservedNames.has(n))
+  const finalName = await deconflictCopyName(
+    originalName,
+    (n) => nameExists(destDir, n).then((exists) => exists || reservedNames.has(n)),
+    { isDirectory: isDir }
   )
   const destPath = join(destDir, finalName)
   const renamed = finalName !== originalName
@@ -46,7 +49,7 @@ export async function importOneSource(
     return {
       sourcePath,
       status: 'failed',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
 

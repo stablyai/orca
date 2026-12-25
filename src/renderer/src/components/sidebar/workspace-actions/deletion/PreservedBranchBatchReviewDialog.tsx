@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
@@ -65,7 +65,7 @@ export function PreservedBranchBatchReviewDialog({
   onForceDelete: (branches: readonly ActionablePreservedBranch[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const repoDisplayNames = useMemo(() => {
     const map = new Map<string, string>()
     for (const repo of repos ?? []) {

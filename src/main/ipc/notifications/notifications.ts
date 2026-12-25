@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, ipcMain, powerMonitor } from 'electron'
+import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
@@ -12,6 +12,10 @@ import type {
 import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
+import {
+  findNotificationTargetWindow,
+  scopeNotificationRequestToOwner
+} from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
@@ -23,6 +27,7 @@ import {
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isStructuredAttentionRead } from '../../../shared/agent-session/view/agent-session-attention'
 import { registerStructuredPromptSettleHandlers } from './structured-prompt-settle-ipc'
+import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
   'notifications:openSystemSettings',
@@ -203,9 +208,9 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
             readNotificationSettings: () => store.getSettings().notifications,
-            findActiveWindow: () =>
-              BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
+            findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
             isWindowVisible: isMainWindowVisible,
+            isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),
             dispatchMobileNotification: runtime
@@ -213,7 +218,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: deliverNativeNotification,
+            deliverNative: (args, notificationOptions, settings) =>
+              deliverNativeNotification(args, notificationOptions, settings, runtime),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
@@ -226,14 +232,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               const sessionId =
                 request.structuredOrigin?.sessionId ??
                 (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
-              if (isBotGroupMemberSession(sessionId)) {
-                return true
-              }
-              if (request.executionHost) {
-                return false
-              }
-              return [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
-                (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+              return (
+                isBotGroupMemberSession(sessionId) ||
+                (!request.executionHost &&
+                  [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
+                    (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+                  ))
               )
             },
             reserveNative: (request) => {
@@ -285,9 +289,17 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.removeHandler('notifications:dispatch')
   ipcMain.handle(
     'notifications:dispatch',
-    async (_event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
+    async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
+      if (
+        runtime &&
+        !args.executionHost &&
+        args.paneKey &&
+        !isOwnerWorkPane(runtime, args.paneKey, args.worktreeId)
+      ) {
+        return { delivered: false, reason: 'host-muted' }
+      }
       const deliveryService = await getDeliveryService()
-      return deliveryService.dispatch(args)
+      return deliveryService.dispatch(scopeNotificationRequestToOwner(event.sender, args, runtime))
     }
   )
 

@@ -84,7 +84,6 @@ it.each([false, true])(
     }
   }
 )
-
 it('resolves exact continued provider snapshotSeq even while live output advances during reattach', async () => {
   const runtime = createRuntime()
   const ptyId = 'pty-reattach-stream'

@@ -53,8 +53,11 @@ export function retireLeavesFromTerminalLayout(
     layout.activeLeafId && retainedLeafIdSet.has(layout.activeLeafId)
       ? layout.activeLeafId
       : retainedLeafIds[0]!
+  // A chat pane that retired takes its marker with it.
+  const { chatLeafId, ...rest } = layout
   return {
-    ...layout,
+    ...rest,
+    ...(chatLeafId && retainedLeafIdSet.has(chatLeafId) ? { chatLeafId } : {}),
     root,
     activeLeafId,
     expandedLeafId:

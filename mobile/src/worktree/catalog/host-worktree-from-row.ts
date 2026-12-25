@@ -24,6 +24,7 @@ export function asHostWorktree(row: Worktree, hostId: ExecutionHostId): HostWork
     isPinned: row.isPinned,
     sortOrder: row.sortOrder ?? 0,
     lastActivityAt: row.lastActivityAt ?? 0,
-    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {})
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.botOwner ? { botOwner: row.botOwner } : {})
   }
 }

@@ -1,4 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -35,7 +36,6 @@ import {
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
   structuredAgentSessionClosedBeforeCreate,
@@ -121,6 +121,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       }
       return prepareStructuredAgentSessionCreateForWorktree({
         runtime: ctx.runtime,
+        seedSource:
+          params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
         ensureHost: async () => {
           await ensureHostInstalled(ctx)
           return requireHost(ctx)
@@ -151,10 +153,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   }
   try {
     // Nothing is created yet, so a close that came first refuses the create outright.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)
-    ) {
+    if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
     const workspaceId = prepared.tab?.workspaceId
@@ -180,6 +179,12 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ? { tabPlacement: params.tabPlacement }
         : {})
     })
+    if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
+      ctx.runtime.coordinatorPanes.handOverToChat(
+        params.resumeFrom.providerSessionId,
+        created.value.sessionId
+      )
+    }
     if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
       await pickForCaller(ctx, workspaceId, created.value.sessionId)
     }
@@ -240,29 +245,41 @@ export async function handleStructuredAgentSessionCreateSupport(
       return { supported: false, reason: 'hostUnsupported' } as const
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
+    // Check active workers and live writers first so a refusal never reads or caches transcripts.
+    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+      params.agent,
+      params.resumeFrom.providerSessionId,
+      params.resumeFrom.closingPaneKeys
+    )
     await Promise.all([
-      ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
-        params.agent,
-        params.resumeFrom.providerSessionId,
-        params.resumeFrom.closingPaneKeys
-      ),
-      ctx.runtime.assertStructuredAdoptionFolder(
+      ctx.runtime.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
       ),
       params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+        ? ctx.runtime.structuredResumeCheck.assertAntigravityTranscript(
             params.worktree,
             params.resumeFrom.providerSessionId,
             ctx.signal
           )
         : undefined
     ])
+    ctx.runtime.coordinatorPanes.expectReplacementChat(
+      params.agent,
+      params.resumeFrom.providerSessionId,
+      params.resumeFrom.closingPaneKeys ?? []
+    )
   }
-  // Optional: older clients ignore it, and a client seeds its picker with what create will use.
+  // Capability probes also come from Settings. Only a handoff signals launch intent.
+  if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
+    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+  }
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+        params.agent,
+        params.resumeFrom ? 'configured' : 'chat'
+      )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support
 }

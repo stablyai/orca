@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Report release artifact antivirus verdicts (docs/reference/antivirus-prerelease-clearance.md). Default sends SHA-256 only.
+// Report release artifact antivirus verdicts. Default sends SHA-256 only.
 // Explicit --upload sends artifact to partner vendors for manual clearance; never automate uploads.
 
 import { createHash } from 'node:crypto'

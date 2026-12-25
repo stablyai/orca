@@ -14,20 +14,41 @@ import {
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 
 const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+[.\w]+\s+import\s+\*/m
+const BLADE_TEMPLATE_PATH = /\.blade\.php$/i
 
 /**
  * True when a Python package's `__init__.py` may bind `name` to something other than its submodule,
- * through a relative, absolute or star import. `from . import name` binds the submodule itself.
+ * through a relative, absolute or star import. `from . import name` and `from <this package> import name`
+ * bind the submodule itself.
  */
-export function pythonPackageImportsName(initContent: string, name: string): boolean {
+export function pythonPackageImportsName(
+  initContent: string,
+  name: string,
+  initRelativePath: string
+): boolean {
   const importText = stripPythonTripleQuotedStrings(initContent)
-  const relativeImport = findLocalSymbolImport(importText, name, 'python')
   return (
     PYTHON_STAR_IMPORT.test(importText) ||
-    (relativeImport !== null &&
-      !(relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
-    findPythonAbsoluteSymbolImport(importText, name) !== null
+    findPythonNamedBinding(importText, name, initRelativePath) === 'reexport'
   )
+}
+
+/** What an explicit import in a package's `__init__.py` binds `name` to; star imports never count. */
+export function findPythonNamedBinding(
+  importText: string,
+  name: string,
+  initRelativePath: string
+): 'reexport' | 'submodule' | null {
+  const relativeImport = findLocalSymbolImport(importText, name, 'python')
+  const absoluteImport = findPythonAbsoluteSymbolImport(importText, name)
+  if (!relativeImport && !absoluteImport) {
+    return null
+  }
+  return (relativeImport !== null &&
+    !(relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
+    (absoluteImport !== null && !absoluteImport.candidates.includes(initRelativePath))
+    ? 'reexport'
+    : 'submodule'
 }
 
 export async function findLanguageImportMatch(
@@ -41,13 +62,15 @@ export async function findLanguageImportMatch(
   cacheScopeKey: string
 ): Promise<LanguageImportMatch | null> {
   if (family === 'rust') {
-    return findRustLocalSymbolImport(sourceText, relativePath, symbolName)
+    return findRustLocalSymbolImport(importText, relativePath, symbolName)
   }
   if (family === 'php') {
+    // tree-sitter-php reads a Blade template as inline HTML, so its `@php use ...; @endphp` imports exist only in the raw source.
     return findPhpLocalSymbolImport(
       worktreePath,
       relativePath,
       sourceText,
+      BLADE_TEMPLATE_PATH.test(relativePath) ? sourceText : importText,
       symbolName,
       readFile,
       cacheScopeKey

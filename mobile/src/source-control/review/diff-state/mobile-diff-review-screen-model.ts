@@ -49,6 +49,7 @@ export type ReviewDiffState =
       itemKey: string
       lines: ReviewDiffLine[]
       truncated: boolean
+      unstagedDiffContent?: readonly [original: string, modified: string]
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }
@@ -173,8 +174,4 @@ export function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Trans
   return item.scope === 'staged'
     ? t('session.diffReviewScreenModel.staged', 'Staged')
     : t('session.diffReviewScreenModel.unstaged', 'Unstaged')
-}
-
-export function mobileReviewCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
 }

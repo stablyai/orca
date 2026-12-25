@@ -1,4 +1,5 @@
 import { readStructuredAgentLaunchRecords } from '../../agent-session/launch/structured-agent-session-launch-persistence'
+import { isMainWindow, isWorkspaceOwnedByThisWindow } from '../ownership/window-ownership-client'
 
 import {
   type ExecutionHostId,
@@ -13,10 +14,13 @@ import {
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WorkspaceSessionHydrationOptions = {
   additionalValidWorkspaceKeys?: readonly WorkspaceKey[]
   replaceWorkspaceKeys?: readonly string[]
+  /** Keep the window's active workspace selection intact during scoped ownership move-in re-hydration. */
+  preserveActiveSelection?: boolean
   /** Workspaces of projects a WSL host now owns: only their native chat tabs hydrate. */
   wslMovedChatWorkspaceKeys?: readonly string[]
 }
@@ -52,10 +56,6 @@ const WORKSPACE_KEYED_SESSION_FIELDS = [
   ...WORKSPACE_SELECTION_SESSION_FIELDS,
   ...WORKSPACE_HISTORY_SESSION_FIELDS
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function addFolderWorkspaceKey(keys: Set<WorkspaceKey>, value: unknown): void {
   if (typeof value !== 'string') {
@@ -164,8 +164,14 @@ export function collectWorktreeHydrationRepoIdsFromSession(
   }
   // activeRepoId alone still needs enumeration so hydration can restore its main worktree.
   addWorktreeRepoId(session.activeRepoId)
+  const mainWindow = isMainWindow()
   for (const record of readStructuredAgentLaunchRecords()) {
-    if (record.executionHostId === 'local' && record.surfaceAddress) {
+    if (
+      record.executionHostId === 'local' &&
+      record.surfaceAddress &&
+      (mainWindow ||
+        isWorkspaceOwnedByThisWindow(record.surfaceAddress.worktreeId, record.executionHostId))
+    ) {
       addWorktreeRepoId(record.surfaceAddress.worktreeId)
     }
   }

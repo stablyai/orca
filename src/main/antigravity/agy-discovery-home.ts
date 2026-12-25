@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
@@ -19,8 +19,19 @@ import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
-import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
-import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
+import {
+  antigravityUsesFileStoreAsync,
+  reconcileAbandonedAntigravityCredentialSwitch
+} from './native-file-credentials'
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  antigravityTokenFileForSlot,
+  resolveActiveAntigravitySlot,
+  writeUnifiedSessionFlag
+} from './native-credential-slot'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+
+const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -49,23 +60,15 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
   }
 }
 
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 function ignoreMissing(error: unknown): void {
-  if (!isMissing(error)) {
+  if (!isDefinitiveAbsence(error)) {
     throw error
   }
 }
 
 async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -93,7 +96,12 @@ async function copyBoundedRegularFile(source: string, destination: string): Prom
 export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
-  options?: { includeUserGatewayConfig?: boolean; env?: NodeJS.ProcessEnv }
+  options?: {
+    includeUserGatewayConfig?: boolean
+    env?: NodeJS.ProcessEnv
+    /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
+    userHome?: string
+  }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
   const appData =
@@ -116,48 +124,65 @@ export async function agyDiscoveryHomeArgs(
         }
       } catch (error) {
         // A junction cannot target a network home; the probe still answers without those skills.
-        if (!isMissing(error)) {
+        if (!isDefinitiveAbsence(error)) {
           console.warn('[antigravity] user skills not linked into the discovery home:', error)
         }
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
     await shareAntigravityInstallationId(from, target)
-    const tokenSource = join(from, 'antigravity-oauth-token')
-    await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
-      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
+    const env = options?.env ?? process.env
+    const keyringBypassed = await antigravityUsesFileStoreAsync(env)
+    const slot = await resolveActiveAntigravitySlot({
+      userHome: options?.userHome ?? dirname(sourceHome),
+      appDataDir: from,
+      keyringBypassed,
+      env
+    })
+    if (slot === 'unreadable') {
+      throw new Error("Antigravity's login could not be read; try again in a moment.")
+    }
+    const tokenName = antigravityTokenFileForSlot(slot)
+    const tokenSource = join(from, tokenName)
+    const tokenCopy = join(target, tokenName)
+    // copyFile keeps the source's mode, which agy may have left wider than private.
+    const copyToken = () =>
+      copyFile(tokenSource, tokenCopy)
+        .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
+        .then(() => true)
+    const copied = await copyToken().catch(async (error) => {
+      if (
+        isDefinitiveAbsence(error) &&
+        appData === 'antigravity-cli' &&
+        process.platform !== 'win32'
+      ) {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
           if (recovery.status !== 'reconciled') {
-            throw new Error('Antigravity is switching accounts; try again in a moment.')
+            throw new Error(SWITCHING)
           }
         } else if (settlement !== 'settled') {
-          throw new Error('Antigravity is switching accounts; try again in a moment.')
+          throw new Error(SWITCHING)
         }
-        await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(
-          async (retryError) => {
-            if (
-              isMissing(retryError) &&
-              (await hasCrossProcessAntigravityCredentialSwitch(tokenSource))
-            ) {
-              throw new Error('Antigravity is switching accounts; try again in a moment.')
-            }
-            ignoreMissing(retryError)
+        return copyToken().catch(async (retryError) => {
+          if (
+            isDefinitiveAbsence(retryError) &&
+            (await hasCrossProcessAntigravityCredentialSwitch(tokenSource))
+          ) {
+            throw new Error(SWITCHING)
           }
-        )
-        return
+          ignoreMissing(retryError)
+          return false
+        })
       }
       ignoreMissing(error)
+      return false
     })
-    // agy reads its unified keychain login only where this folder holds the session flag, which
-    // an Orca home already had staged when the chat on it was prepared.
-    await (appData === 'antigravity-cli'
-      ? syncAgyUnifiedSessionFlag(target, dirname(sourceHome), true, options?.env ?? process.env)
-      : copyFile(
-          join(from, AGY_UNIFIED_SESSION_FLAG),
-          join(target, AGY_UNIFIED_SESSION_FLAG)
-        ).catch(ignoreMissing))
+    // A keyring host keeps its flag outside agy's app data, where a copy would never be read.
+    if (copied && slot === 'unified' && keyringBypassed) {
+      await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
+    }
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
     const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
     if (includeGateway) {

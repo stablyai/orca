@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
@@ -57,18 +57,20 @@ export function WorkspacePaneOverlayLayers({
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
   useWindowChatSurface?: boolean
 }): React.JSX.Element {
-  const hasBrowserTabs = useAppStore(
-    (state) => (state.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
+  const hasBrowserTabs = useAppStoreKey(
+    'browserTabsByWorktree',
+    (browserTabsByWorktree) => (browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
   )
   const hasClientHostedBrowserRows = useClientHostedBrowserRows(worktreeId).length > 0
-  const hasEmulatorTabs = useAppStore(
-    (state) =>
-      state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ??
-      false
+  const hasEmulatorTabs = useAppStoreKey(
+    'unifiedTabsByWorktree',
+    (unifiedTabsByWorktree) =>
+      unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ?? false
   )
-  const hasStructuredOrRoomTabs = useAppStore(
-    (state) =>
-      state.unifiedTabsByWorktree[worktreeId]?.some(
+  const hasStructuredOrRoomTabs = useAppStoreKey(
+    'unifiedTabsByWorktree',
+    (unifiedTabsByWorktree) =>
+      unifiedTabsByWorktree[worktreeId]?.some(
         (tab) => isStructuredTab(tab) || tab.contentType === 'room'
       ) ?? false
   )

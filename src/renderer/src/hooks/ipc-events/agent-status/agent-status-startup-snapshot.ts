@@ -1,3 +1,14 @@
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import { useAppStore } from '../../../store/index'
+import { resolveAgentPaneAuthorityKey } from '../../../store/slices/agent-status/pane-authority/agent-pane-authority'
+import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
+import {
+  createAgentStatusPaneRoutingIndex,
+  resolvePaneKeyFromRoutingIndex
+} from './agent-status-pane-routing-index'
+
 type SnapshotSignal = {
   ready: boolean
   claimed: boolean
@@ -74,4 +85,60 @@ export async function awaitAgentStatusStartupSnapshot(timeoutMs = 5_000): Promis
     ])
     clearTimeout(timer)
   }
+}
+
+export function pruneMissingLocalRowsAfterReconnect(
+  entries: readonly AgentStatusIpcPayload[],
+  liveDuringPull: ReadonlySet<string>,
+  pendingEvents: readonly PendingAgentStatusEvent[],
+  burstQueue: readonly AgentStatusIpcPayload[]
+): void {
+  const store = useAppStore.getState()
+  // Replay resolves moved panes to their owner, so the keep set must too.
+  const keep = new Set([
+    ...entries.map((e) => resolveAgentPaneAuthorityKey(e.paneKey)),
+    ...pendingEvents.map((e) => resolveAgentPaneAuthorityKey(e.data.paneKey)),
+    ...burstQueue.map((e) => resolveAgentPaneAuthorityKey(e.paneKey)),
+    ...[...liveDuringPull].map(resolveAgentPaneAuthorityKey)
+  ])
+  const toRemove: string[] = []
+  for (const [paneKey, existing] of store.agentStatusByPaneKey.entries()) {
+    if (
+      !keep.has(paneKey) &&
+      existing.structuredHostOwned !== true &&
+      chatPaneKeySessionId(paneKey) === null &&
+      !existing.paneSleep &&
+      existing.connectionId === null &&
+      existing.observation?.origin !== 'process'
+    ) {
+      clearAgentHookCompletionCoordinator(paneKey)
+      toRemove.push(paneKey)
+    }
+  }
+  if (toRemove.length === 0) {
+    return
+  }
+  store.transactAgentStatuses(() => {
+    for (const paneKey of toRemove) {
+      store.removeAgentStatus(paneKey)
+    }
+  })
+}
+
+export function loadMigrationUnsupportedSnapshotIfCurrent(isCurrent: () => boolean): void {
+  void window.api.agentStatus
+    .getMigrationUnsupportedSnapshot?.()
+    .then((entries) => {
+      const store = useAppStore.getState()
+      if (!isCurrent() || !store.workspaceSessionReady) {
+        return
+      }
+      const index = createAgentStatusPaneRoutingIndex(store)
+      entries.forEach((entry) => {
+        if (entry.paneKey && resolvePaneKeyFromRoutingIndex(index, entry.paneKey).exists) {
+          store.setMigrationUnsupportedPty(entry)
+        }
+      })
+    })
+    .catch(() => {})
 }

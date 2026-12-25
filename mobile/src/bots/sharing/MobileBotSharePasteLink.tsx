@@ -1,14 +1,15 @@
 // From a link's first page: the link field, with Paste reading the clipboard on a tap (iOS asks on
 // every read, so it never reads on its own). Continue waits until the text reads as a bot link.
+import { useRef, useState } from 'react'
 import { Text } from 'react-native'
 import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 
 export function MobileBotSharePasteLink(props: {
   /** The chosen computer answers; until it does, Continue waits. */
@@ -22,11 +23,35 @@ export function MobileBotSharePasteLink(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardReader()
+  const [feedback, setFeedback] = useState<'link' | 'clipboard' | null>(null)
+  const pasteRead = useRef(0)
   const { value, setValue } = props
-  const shareId = props.reachable ? parseBotShareId(value) : null
+  const parsed = parseBotShareId(value)
+  const shareId = props.reachable ? parsed : null
+  const error =
+    props.error ??
+    (feedback === 'clipboard'
+      ? t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard")
+      : feedback === 'link' && !parsed
+        ? t('bots.share.receive.invalidLink', 'Paste a valid bot link.')
+        : null)
+  const paste = async () => {
+    const read = ++pasteRead.current
+    try {
+      const text = await clipboard.readText()
+      if (read === pasteRead.current) {
+        setValue(text.trim())
+        setFeedback('link')
+      }
+    } catch {
+      if (read === pasteRead.current) {
+        setFeedback('clipboard')
+      }
+    }
+  }
   return (
     <>
-      <SheetHeader
+      <MobileBotFormHeader
         title={t('bots.share.receive.fromLink', 'From a link')}
         onBack={{ label: t('bots.new.title', 'New bot'), onPress: props.onBack }}
         trailing={{
@@ -40,8 +65,12 @@ export function MobileBotSharePasteLink(props: {
       </Text>
       <TextField
         value={value}
-        onChangeText={setValue}
-        placeholder={t('bots.share.receive.linkPlaceholder', 'https://app.orca.dev/bots/share/…')}
+        onChangeText={(text) => {
+          pasteRead.current++
+          setFeedback(null)
+          setValue(text)
+        }}
+        placeholder={t('bots.share.receive.link', 'Link')}
         accessibilityLabel={t('bots.share.receive.link', 'Link')}
         monospace
         autoFocus
@@ -49,27 +78,35 @@ export function MobileBotSharePasteLink(props: {
         autoCorrect={false}
         keyboardType="url"
         returnKeyType="go"
-        onSubmitEditing={() => shareId && props.onLink(shareId)}
+        onBlur={() => {
+          if (value.trim()) {
+            setFeedback('link')
+          }
+        }}
+        onSubmitEditing={() => (shareId ? props.onLink(shareId) : setFeedback('link'))}
         trailing={
           value ? undefined : (
             <MobileBotTextButton
-              label={t('bots.share.receive.paste', 'Paste')}
-              onPress={() =>
-                void clipboard.readText().then(
-                  (text) => setValue(text.trim()),
-                  () => undefined
-                )
+              label={
+                feedback === 'clipboard'
+                  ? t('common.retry', 'Retry')
+                  : t('bots.share.receive.paste', 'Paste')
               }
+              onPress={() => void paste()}
             />
           )
         }
       />
-      {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   description: { fontSize: 14, color: colors.textSecondary, marginBottom: spacing.sm },
-  error: { fontSize: 13, color: colors.statusRed, marginTop: spacing.sm }
+  error: { fontSize: 13, color: colors.answerCardDestructiveText, marginTop: spacing.sm }
 }))

@@ -1,4 +1,6 @@
+import { whenBrowserRoutePartitionsReady } from './browser-route-partition-retirement-gate'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope
@@ -84,6 +86,7 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
 export async function clearBrowserRoutePartitionStorageForEnvironment(
   environmentId: string
 ): Promise<BrowserRoutePartitionStorageClear> {
+  await whenBrowserRoutePartitionsReady()
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     return { clearedPartitions: [], livePartitions: [] }
@@ -104,6 +107,7 @@ export async function clearBrowserRoutePartitionStorageForEnvironment(
 export async function clearBrowserRoutePartitionStorageForLocalSshTarget(
   targetId: string
 ): Promise<BrowserRoutePartitionStorageClear> {
+  await whenBrowserRoutePartitionsReady()
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     return { clearedPartitions: [], livePartitions: [] }
@@ -127,9 +131,6 @@ function storageDependencies(): BrowserRoutePartitionStorageDependencies {
 
 function reportStorageFailures(stage: string, failures: readonly unknown[]): void {
   for (const failure of failures) {
-    console.warn(
-      `[browser-route-partition] ${stage} failed:`,
-      failure instanceof Error ? failure.message : String(failure)
-    )
+    console.warn(`[browser-route-partition] ${stage} failed:`, errorMessage(failure))
   }
 }

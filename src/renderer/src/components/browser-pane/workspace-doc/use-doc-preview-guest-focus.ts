@@ -1,4 +1,10 @@
-import { useEffect, type MutableRefObject } from 'react'
+import { useEffect, useRef, type MutableRefObject } from 'react'
+import {
+  isTabStripPointerGestureActive,
+  onTabStripPointerGestureRelease
+} from '../../tab-bar/strip/tab-strip-pointer-gesture'
+import { useWebviewDragPassthroughActive } from '../host-guest/drag/use-webview-drag-passthrough-active'
+import { isWebviewDragPassthroughActive } from '../host-guest/drag/webview-drag-passthrough'
 
 const GUEST_FOCUS_FRAMES = 10
 
@@ -16,14 +22,24 @@ export function useDocPreviewGuestFocus({
   previewId: string
   remintCount: number
 }): void {
+  const dragPassthroughActive = useWebviewDragPassthroughActive(holdsGuestFocus)
+  const offeredPreviewKeyRef = useRef<string | null>(null)
+
   useEffect(() => {
     if (!holdsGuestFocus || !ready) {
+      offeredPreviewKeyRef.current = null
       return
     }
+    if (dragPassthroughActive) {
+      return
+    }
+    const previewKey = `${previewId}:${remintCount}`
+    const alreadyOffered = offeredPreviewKeyRef.current === previewKey
     let frameId = 0
     let attempts = 0
     let claimedOnly = false
     let offerPending = false
+    let unsubscribeGestureRelease: (() => void) | null = null
     const focusGuest = (): void => {
       offerPending = false
       const webview = webviewRef.current
@@ -37,6 +53,7 @@ export function useDocPreviewGuestFocus({
         return
       }
       try {
+        offeredPreviewKeyRef.current = previewKey
         webview?.focus()
       } catch {
         // Why swallowed: WebViewElement.focus() reads null internals once the guest is destroyed.
@@ -55,14 +72,25 @@ export function useDocPreviewGuestFocus({
       offerPending = true
       frameId = window.requestAnimationFrame(focusGuest)
     }
-    // Why assertive: the reader just made this preview their surface, so the handoff is the point.
-    offerFocus(false)
+    // Why assertive on first handoff only: passthrough-only restarts (e.g., divider resize) must yield to user-claimed inputs.
+    // Defer while a tab-strip pointer gesture is open so pointerdown focusGroup() cannot blur a drag before threshold.
+    if (isTabStripPointerGestureActive()) {
+      unsubscribeGestureRelease = onTabStripPointerGestureRelease(() => {
+        unsubscribeGestureRelease?.()
+        unsubscribeGestureRelease = null
+        if (!isWebviewDragPassthroughActive() && document.hasFocus()) {
+          offerFocus(alreadyOffered)
+        }
+      })
+    } else if (document.hasFocus()) {
+      offerFocus(alreadyOffered)
+    }
     // A press in the embedder owns focus until release: guest focus blurs the window, which ends divider drags.
     let pressed = false
     let offerOnRelease = false
     // Window focus returns to the embedder after app switching; offer unclaimed focus back to the guest.
     const reofferFocus = (): void => {
-      if (pressed) {
+      if (pressed || isTabStripPointerGestureActive()) {
         offerOnRelease = true
         return
       }
@@ -70,8 +98,8 @@ export function useDocPreviewGuestFocus({
     }
     const onPress = (): void => {
       pressed = true
-      // A re-offer still waiting for its frame belongs to the focus this press brought.
-      if (claimedOnly && offerPending) {
+      // Any offer still waiting for its frame must wait until release so guest focus cannot blur an active press or drag.
+      if (offerPending) {
         window.cancelAnimationFrame(frameId)
         offerPending = false
         offerOnRelease = true
@@ -84,10 +112,16 @@ export function useDocPreviewGuestFocus({
         offerFocus(true)
       }
     }
-    // A release that lands in another app never arrives; the blur it follows ends the press.
+    // A release that lands in another app never arrives; the blur it follows ends the press and any pending offer.
     const onWindowBlur = (): void => {
       pressed = false
       offerOnRelease = false
+      unsubscribeGestureRelease?.()
+      unsubscribeGestureRelease = null
+      if (offerPending) {
+        window.cancelAnimationFrame(frameId)
+        offerPending = false
+      }
     }
     window.addEventListener('focus', reofferFocus)
     window.addEventListener('blur', onWindowBlur)
@@ -95,6 +129,7 @@ export function useDocPreviewGuestFocus({
     window.addEventListener('pointerup', onRelease, true)
     window.addEventListener('pointercancel', onRelease, true)
     return () => {
+      unsubscribeGestureRelease?.()
       window.removeEventListener('focus', reofferFocus)
       window.removeEventListener('blur', onWindowBlur)
       window.removeEventListener('pointerdown', onPress, true)
@@ -102,5 +137,5 @@ export function useDocPreviewGuestFocus({
       window.removeEventListener('pointercancel', onRelease, true)
       window.cancelAnimationFrame(frameId)
     }
-  }, [holdsGuestFocus, previewId, ready, remintCount, webviewRef])
+  }, [dragPassthroughActive, holdsGuestFocus, previewId, ready, remintCount, webviewRef])
 }

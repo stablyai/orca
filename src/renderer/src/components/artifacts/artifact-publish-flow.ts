@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import type {
-  ArtifactCloudOperation,
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../../../shared/artifacts/artifacts'
@@ -27,9 +26,29 @@ export type ArtifactPublishPreparationErrorCode =
   | 'binary'
 
 export class ArtifactPublishPreparationError extends Error {
-  constructor(readonly code: ArtifactPublishPreparationErrorCode) {
-    super(code)
+  constructor(
+    readonly code: ArtifactPublishPreparationErrorCode,
+    options?: ErrorOptions
+  ) {
+    super(code, options)
+    this.name = 'ArtifactPublishPreparationError'
   }
+}
+
+const POSIX_ERRNO_RE =
+  /\b(ENOENT|EACCES|EPERM|EISDIR|ENOTDIR|ELOOP|ENAMETOOLONG|EIO|EBUSY|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH)\b/
+
+function describeErrorCause(cause: unknown): { name?: string; code?: string } | undefined {
+  if (cause === undefined) {
+    return undefined
+  }
+  if (cause instanceof Error) {
+    const explicitCode =
+      'code' in cause && typeof cause.code === 'string' && cause.code ? cause.code : undefined
+    const code = explicitCode ?? cause.message.match(POSIX_ERRNO_RE)?.[1]
+    return { name: cause.name, ...(code ? { code } : {}) }
+  }
+  return { name: typeof cause }
 }
 
 export function validateArtifactPublishRequest(
@@ -69,11 +88,7 @@ export async function publishArtifactFromSurface(
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactPublishResult>>(
-        LOCAL_RUNTIME,
-        'artifacts.publish',
-        request
-      )
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
         showArtifactPublishedToast(result.value)
         return result.value
@@ -100,7 +115,15 @@ export async function publishArtifactFromSurface(
       return null
     }
   } catch (error) {
-    console.error('Failed to publish artifact:', error)
+    if (error instanceof ArtifactPublishPreparationError) {
+      const cause = describeErrorCause(error.cause)
+      console.error('Failed to publish artifact:', {
+        code: error.code,
+        ...(cause ? { cause } : {})
+      })
+    } else {
+      console.error('Failed to publish artifact:', error)
+    }
     toast.error(
       translate(
         'auto.components.artifacts.artifact-publish-flow.54b1805328',
@@ -152,7 +175,7 @@ function artifactPreparationErrorDescription(code: ArtifactPublishPreparationErr
     case 'unreadable':
       return translate(
         'auto.components.artifacts.artifact-publish-flow.e2ed5acd8c',
-        "Orca couldn't read this file. Open it from a workspace and try again."
+        "Orca couldn't read this file. Check that it still exists and you can open it, then try again."
       )
     case 'visual-unreadable':
       return translate(

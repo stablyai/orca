@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { TAB_DRAG_ACTIVATION_DISTANCE_PX } from '../../tab-group/drag/useTabDragSplit'
-import { beginTabStripPointerGesture } from './tab-strip-pointer-gesture'
-import { isAgentInputMovingFocus } from '../../browser-pane/host-guest/input/agent-input-focus-guard'
+import {
+  beginTabStripPointerGesture,
+  createEmbedderWindowFocusGuard
+} from './tab-strip-pointer-gesture'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 
 /** Activate from release displacement, not asynchronously cleared drag state, so drags stay inactive and post-drag clicks still work. */
-function isGuestHoldingKeyboard(): boolean {
-  return typeof document !== 'undefined' && document.activeElement?.tagName === 'WEBVIEW'
-}
 
 export function useTabStripActivation({
   onActivate,
@@ -46,8 +45,7 @@ export function useTabStripActivation({
       const startX = event.clientX
       const startY = event.clientY
       const releaseTabStripPointerGesture = beginTabStripPointerGesture()
-      // Forgive one focus restoration when a press starts in a guest-blurred embedder; that press is leaving the guest.
-      let pendingGuestFocusHandoff = isGuestHoldingKeyboard()
+      const focusGuard = createEmbedderWindowFocusGuard()
 
       const cleanup = (): void => {
         window.removeEventListener('pointerup', onPointerUp)
@@ -71,22 +69,14 @@ export function useTabStripActivation({
       const onPointerCancel = (): void => {
         cleanup()
       }
-      // Pair an agent-caused blur with its focus, which can arrive after the guard settles.
-      let agentBlurPending = false
-      const onWindowBlur = (): void => {
-        if (isAgentInputMovingFocus()) {
-          agentBlurPending = true
+      const onWindowBlur = (blurEvent: FocusEvent): void => {
+        if (focusGuard.onWindowBlur(blurEvent)) {
           return
         }
         cleanup()
       }
-      const onWindowFocus = (): void => {
-        if (agentBlurPending || isAgentInputMovingFocus()) {
-          agentBlurPending = false
-          return
-        }
-        if (pendingGuestFocusHandoff) {
-          pendingGuestFocusHandoff = false
+      const onWindowFocus = (focusEvent: FocusEvent): void => {
+        if (focusGuard.onWindowFocus(focusEvent)) {
           return
         }
         cleanup()

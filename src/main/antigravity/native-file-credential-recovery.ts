@@ -67,6 +67,23 @@ async function cleanupTransientStageEntries(
   }
 }
 
+// agy treats an empty token as no login, so all-empty holds are an interrupted placeholder displacement.
+async function isEmptyLoginWithEmptyHolds(
+  path: string,
+  paths: CredentialStagePaths,
+  classified: ClassifiedStageEntries,
+  readRaw: (file: string) => Promise<string | null>
+): Promise<boolean> {
+  const holds = [
+    ...classified.prePublishHolds.map(({ entry }) => entry),
+    ...classified.postPublishHolds,
+    ...classified.rollbackEntries
+  ]
+  const metas = await Promise.all(holds.map((entry) => lstatOrNull(join(paths.stageDir, entry))))
+  const holdsEmpty = metas.every((meta) => !meta || (meta.isFile() && meta.size === 0))
+  return holdsEmpty && (await readRaw(path).catch(() => undefined)) === null
+}
+
 export async function reconcileStaleStageUnlocked(
   path: string,
   paths: CredentialStagePaths,
@@ -94,7 +111,7 @@ export async function reconcileStaleStageUnlocked(
   assertLockHeld(isCompromised)
   if (targetMeta) {
     const liveCredential = await readValidLiveCredential(path, readRaw, parseCredential)
-    if (!liveCredential) {
+    if (!liveCredential && !(await isEmptyLoginWithEmptyHolds(path, paths, classified, readRaw))) {
       throw new Error(RECOVERY_CONFLICT)
     }
     await bestEffortFsyncDirectory(paths.dir)
@@ -144,8 +161,10 @@ export async function reconcileStaleStageUnlocked(
       assertLockHeld(isCompromised)
       await chmod(primaryHeld, 0o600)
     }
+    // An empty hold is a displaced no-login placeholder; restore it as it was.
     if (
       heldMeta.isFile() &&
+      heldMeta.size > 0 &&
       !(await readValidLiveCredential(primaryHeld, readRaw, parseCredential))
     ) {
       throw new Error(RECOVERY_CONFLICT)
