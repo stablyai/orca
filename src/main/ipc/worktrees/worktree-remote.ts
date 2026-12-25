@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
@@ -426,13 +427,18 @@ async function adoptExistingForkRemoteForBranch(
     !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
   ) {
     // Bound this network fetch like the full-mint path.
-    await gitExecFileAsync(
+    await fetchDespiteSubmoduleFailure(
       [
         'fetch',
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
-      { cwd: repoPath, ...gitOptions, timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS }
+      (args) =>
+        gitExecFileAsync(args, {
+          cwd: repoPath,
+          ...gitOptions,
+          timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS
+        })
     )
   }
   const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)
