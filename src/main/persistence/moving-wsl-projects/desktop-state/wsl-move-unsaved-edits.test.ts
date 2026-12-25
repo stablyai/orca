@@ -220,6 +220,7 @@ it('keeps a newer text whose tab goes to another window while the moved one stil
   keepEdits(partitions, 'move-1', [draft('moved')])
   commit(partitions, 'move-1')
   reloadPending = true
+  expect(read(partitions)).toEqual([[HOST_FILE, 'moved']])
   const newer = { ...draft('newer', HOST_FILE), worktreeId: HOST_ID }
   partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: newer } })
   partitions.applyDesktopOverlayPatch(
