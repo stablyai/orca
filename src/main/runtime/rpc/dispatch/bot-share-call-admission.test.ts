@@ -41,7 +41,7 @@ import { defineMethod } from '../core'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { RpcDispatcher } from '../dispatcher'
-import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../methods/rpc-method-registry'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from '../methods/structured-sessions/catalog/structured-agent-session-options-read'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from '../methods/structured-sessions/conversation/structured-agent-session-prompt-response'
 import { BOT_METHODS } from '../methods/bots'
@@ -54,6 +54,8 @@ import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { BOT_ITEMS_METHODS } from '../methods/bots-items'
 import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
 import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const SHARED = { id: 'bot-shared', folderWorkspaceId: 'home-shared' }
 const OTHER = { id: 'bot-other', folderWorkspaceId: 'home-other' }
@@ -414,6 +416,7 @@ describe('the share guard', () => {
             status: record.status
           })),
         events: async () => [],
+        eventsBefore: async () => [],
         changed: () => {},
         sendOwedMail: async () => {}
       } as never)
@@ -756,28 +759,20 @@ describe('the share guard', () => {
       liveTabCount: 0,
       liveLeafCount: 0
     })
-    const shared = new Set([
-      'runtimeId',
-      'rendererGraphEpoch',
-      'graphStatus',
-      'authoritativeWindowId',
-      'liveTabCount',
-      'liveLeafCount',
-      'runtimeProtocolVersion',
-      'minCompatibleRuntimeClientVersion',
-      'capabilities',
-      'appVersion',
-      'protocolVersion',
-      'minCompatibleMobileVersion'
-    ])
+    const shared = new Set(
+      'runtimeId rendererGraphEpoch graphStatus authoritativeWindowId liveTabCount liveLeafCount runtimeProtocolVersion minCompatibleRuntimeClientVersion capabilities appVersion protocolVersion minCompatibleMobileVersion'.split(
+        ' '
+      )
+    )
     expect(Object.keys(status ?? {}).filter((key) => !shared.has(key))).toEqual([])
   })
 
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
-    const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
-    const shared = botShareMethodNames().filter((name) => !connectors.test(name))
+    const shared = botShareMethodNames(ALL_RPC_METHODS).filter(
+      (name) => !/^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./.test(name)
+    )
     expect(shared.sort()).toEqual(
       [
         'agentSession.cancel',
@@ -805,6 +800,7 @@ describe('the share guard', () => {
         'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
+        'agentSession.subscribeTurnCompletions',
         'agentSession.unsubscribe',
         'agentSessionAttachment.read',
         'agentSessionAttachment.readTextChunk',
@@ -837,6 +833,7 @@ describe('the share guard', () => {
         'botShare.revokePhone',
         'pairing.getEndpoints',
         'pairing.provisionRelay',
+        'pairing.renewPhonePass',
         'status.get',
         'bots.activity',
         'bots.discord.state',
@@ -853,9 +850,9 @@ describe('the share guard', () => {
         'bots.update'
       ].sort()
     )
-    const scoped = ALL_RPC_METHODS.filter(
-      (method) => method.share !== 'not-shared' && method.share.kind === 'scoped'
-    ).map((method) => method.name)
+    const scoped = ALL_RPC_METHODS.flatMap((m) =>
+      m.share !== 'not-shared' && m.share.kind === 'scoped' ? [m.name] : []
+    )
     expect(scoped.sort()).toEqual([...BOT_SHARE_SCOPED_METHODS].sort())
   })
 })

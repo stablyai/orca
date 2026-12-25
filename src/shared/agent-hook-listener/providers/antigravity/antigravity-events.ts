@@ -232,15 +232,13 @@ export function normalizeAntigravityEvent(
 
   const stopStillBusy = eventName === 'Stop' && isAntigravityStopStillBusy(hookPayload)
   const stopFailed = eventName === 'Stop' && isAntigravityStopFailed(hookPayload)
+  const stopCanceled = eventName === 'Stop' && isAntigravityStopCanceled(hookPayload)
   const childWork = state.antigravityChildWorkByPaneKey.get(paneKey)
   const activeFeedback = activeAntigravityFeedbackTool(childWork?.openFeedbackTools)
   // swarm_wait ends the coordinator's turn via TERMINAL_CUSTOM_HOOK while waiting for swarm posts;
   // it can report fullyIdle=true even though the swarm is not finished.
   const stopParkedBySwarmWait =
-    eventName === 'Stop' &&
-    childWork?.swarmWaitParked === true &&
-    !stopFailed &&
-    !isAntigravityStopCanceled(hookPayload)
+    eventName === 'Stop' && childWork?.swarmWaitParked === true && !stopFailed && !stopCanceled
   const stopContinuesRun = stopStillBusy || stopParkedBySwarmWait
   // agy ends the parent's turn with fullyIdle=false while its helpers run, or on swarm_wait while
   // parked for swarm posts; either way helpers hold the pane open.
@@ -269,6 +267,7 @@ export function normalizeAntigravityEvent(
   }
 
   const failed = stateName === 'done' && stopFailed
+  const canceled = stateName === 'done' && stopCanceled
   const stopError = failed ? readFirstString(hookPayload, ['error']) : undefined
   const model =
     readFirstString(hookPayload, ['model', 'modelId', 'model_id', 'modelName']) ??
@@ -298,12 +297,13 @@ export function normalizeAntigravityEvent(
     ...(model ? { model } : {}),
     ...snapshot,
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
+    ...(canceled ? { interrupted: true } : {}),
     mainAgent:
-      failed || heldOpenByHelpers || heldOpenByCommands
+      failed || canceled || heldOpenByHelpers || heldOpenByCommands
         ? {
             state: 'done',
             stateStartedAt: Date.now(),
-            outcome: failed ? 'failure' : undefined,
+            outcome: failed ? 'failure' : canceled ? 'cancellation' : undefined,
             ...(stopError ? { failure: { error: 'error', message: stopError } } : {})
           }
         : undefined

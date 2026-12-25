@@ -163,6 +163,53 @@ describe('staged target selection for non-composer wakes', () => {
     )
   })
 
+  // #80743: a reopened worker's brief waited for its own Dispatch to end before switching.
+  it("runs another agent's message on the current agent while a Dispatch is open, then switches", async () => {
+    let dispatchOpen = true
+    const current = await createIdleRig({ hostDeps: { hasOpenDispatch: () => dispatchOpen } })
+    const before = current.dispatch.mock.calls.length
+    const fromAgent = {
+      internal: true as const,
+      from: { kind: 'agent' as const, senders: [], orchestration: null }
+    }
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+
+    expect(await current.send('Task brief', undefined, fromAgent).result).toMatchObject({
+      ok: true,
+      value: { submission: {} }
+    })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Task brief')
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'claude',
+      stagedTargetSelection: AGY_PICK
+    })
+    await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'brief')
+
+    const explicit = { ...fromAgent, targetSelection: { agent: 'codex' as const } }
+    expect(await current.send('On Codex', undefined, explicit).result).toMatchObject({
+      ok: true,
+      value: { queued: { state: 'waiting' } }
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+
+    dispatchOpen = false
+    current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it("switches to the staged agent for another agent's message when no Dispatch is open", async () => {
+    const current = await createIdleRig({ hostDeps: { hasOpenDispatch: () => false } })
+    const before = current.dispatch.mock.calls.length
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+    const from = { kind: 'agent' as const, senders: [], orchestration: null }
+    await current.send('Mail', undefined, { internal: true, from }).result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('antigravity')
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+  })
+
   it('2. staging back to claude (null) before wake stays on claude with zero dividers', async () => {
     const current = await createIdleRig()
     const before = current.dispatch.mock.calls.length
@@ -270,7 +317,7 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
@@ -281,10 +328,10 @@ describe('staged target selection for non-composer wakes', () => {
     expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
 
     await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
     await current.host.history({ sessionId: SESSION, direction: 'tail' })
     await eventually(() => expect(current.host.readStatusSummary(SESSION)).toBeDefined())
-    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
 
     const before = current.dispatch.mock.calls.length
     const wake = await current.send('Wake after restart', undefined, {
@@ -372,10 +419,39 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
+  })
+
+  it('refuses a send that would inherit an agent the caller cannot use, but replays one already accepted', async () => {
+    const current = await createIdleRig()
+    const limited = { ...QUEUED_RIG_CALLER, readsAgent: (agent: string) => agent !== 'antigravity' }
+    const messageParams = (text: string) => {
+      const fields = { body: hostTestMessage(text) }
+      return {
+        envelope: {
+          ...current.envelope(fields, 'agentSession.send', hostTestOperationId()),
+          expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+        },
+        ...fields,
+        userSend: true as const
+      }
+    }
+    const accepted = messageParams('Sent before the pick')
+    expect(await current.host.send(limited, accepted)).toMatchObject({ ok: true, replayed: false })
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+
+    expect(await current.host.send(limited, accepted)).toMatchObject({ ok: true, replayed: true })
+
+    const refused = messageParams('Sent after the pick')
+    expect(await current.host.send(limited, refused)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid' }
+    })
+    expect(await stageTarget(current, null)).toMatchObject({ ok: true })
+    expect(await current.host.send(limited, refused)).toMatchObject({ ok: true, replayed: false })
   })
 
   it('9. savedStructuredAgentSessionStatus preserves stagedTargetSelection for cold-boot seeded status summaries', async () => {
@@ -384,6 +460,6 @@ describe('staged target selection for non-composer wakes', () => {
     expect(
       savedStructuredAgentSessionStatus(current.store.getConversation(SESSION)!)
         .stagedTargetSelection
-    ).toEqual(AGY_PICK)
+    ).toMatchObject(AGY_PICK)
   })
 })

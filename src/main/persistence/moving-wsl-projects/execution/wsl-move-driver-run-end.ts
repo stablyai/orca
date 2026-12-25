@@ -39,7 +39,7 @@ export async function reportWslMoveRunEnd(
   if (result.outcome !== 'moved') {
     // Nothing moved: the window may take back the focus the pause cleared.
     const paused = result.outcome === 'refused' || result.outcome === 'reset' ? pausedFocus() : null
-    // E9: selecting the workspace wakes its terminals, so a distro that stopped mid-move gets nothing
+    // Selecting the workspace wakes its terminals, so a distro that stopped mid-move gets nothing
     // back. The running list is read without booting anything.
     const focus = paused && (await isWslDistroRunningForBackgroundWork(distro)) ? paused : null
     deps.progress({ distro, step: lastStep, result, ...(focus ? { focusBeforePause: focus } : {}) })

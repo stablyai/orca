@@ -6,31 +6,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
+import * as hygiene from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import * as gitOptions from '../../../workspaces/execution-host/project-runtime-git-options'
+import * as wslGate from '../../../wsl/filesystem/wsl-unc-access-gate'
+import * as admin from './repo-worktree-admin-fingerprint'
+import * as resolution from './repo-worktree-resolution-scan'
+import { peekWorktreeCatalog } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 
-const { listRepoWorktreesForDetectedScan, createLocalAdminFingerprintVerifier } = vi.hoisted(
-  () => ({
-    listRepoWorktreesForDetectedScan: vi.fn(),
-    createLocalAdminFingerprintVerifier: vi.fn()
-  })
-)
-
+const listRepoWorktreesForDetectedScan = vi.hoisted(() => vi.fn())
 vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreesForDetectedScan
-}))
-vi.mock('./repo-worktree-admin-fingerprint', () => ({
-  createLocalAdminFingerprintVerifier
 }))
 
 import {
   invalidateDetectedWorktreeScanCache,
-  listDetectedGitWorktrees
+  listDetectedGitWorktrees,
+  readDesktopWorktreeCatalog
 } from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import {
   adaptiveWorktreeScanTtlMs,
+  isFreshForNotification,
   MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
 } from './runtime-worktree-scan-cache'
-import { WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS } from './worktree-scan-admin-budget'
+import {
+  setWorktreeAdminWatchCoveragePredicate,
+  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
+} from './worktree-scan-admin-budget'
 
 function makeWorktrees(count: number, repoTag: string, commitSeq: number): GitWorktreeInfo[] {
   const head = String(commitSeq).padStart(40, '0')
@@ -61,10 +64,125 @@ describe('adaptive worktree scan TTL performance contract', () => {
     // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
     setWorktreeCatalogRouteResolver(null)
     listRepoWorktreesForDetectedScan.mockReset()
-    createLocalAdminFingerprintVerifier.mockReset()
   })
   afterEach(() => {
+    setWorktreeAdminWatchCoveragePredicate(null)
+    vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  class CatalogRuntime extends OrcaRuntimeService {
+    read(repo: Repo, claimsHygiene = false) {
+      return this.readRepoWorktreeCatalog(repo, undefined, 'local:default', claimsHygiene)
+    }
+  }
+
+  let sequence = 0
+  function fixture(count = 1_000) {
+    const id = `watched-${++sequence}`
+    const repo: Repo = { id, path: `/repos/${id}`, displayName: id, badgeColor: '', addedAt: 0 }
+    const runtime = new CatalogRuntime(null)
+    const watch = vi.fn(() => true)
+    setWorktreeAdminWatchCoveragePredicate(watch)
+    const rows = makeWorktrees(count, id, 1)
+    const scan = vi
+      .spyOn(resolution, 'scanLocalRepoWorktreesForResolution')
+      .mockResolvedValue({ ok: true, worktrees: rows })
+    const read = (claimsHygiene = false) => runtime.read(repo, claimsHygiene)
+    const desktop = (verifyNow = false) =>
+      readDesktopWorktreeCatalog(minimalStore(), repo, 'local:default', {}, false, verifyNow)
+    listRepoWorktreesForDetectedScan.mockResolvedValue(rows)
+    return { repo, read, desktop, scan, watch }
+  }
+
+  it('reuses a watched large listing through 60s without adding a watch lookup or renewing notification freshness', async () => {
+    const { repo, read, scan, watch } = fixture()
+    const first = await read()
+    for (const time of [1_000, 31_000, 60_000]) {
+      vi.setSystemTime(time)
+      watch.mockClear()
+      expect(await read()).toBe(first)
+      expect(watch).toHaveBeenCalledTimes(2)
+    }
+    expect(isFreshForNotification(repo, peekWorktreeCatalog(repo, 'local:default')!)).toBe(false)
+    vi.setSystemTime(60_001)
+    const [next, joined] = await Promise.all([read(), read()])
+    expect(next).not.toBe(first)
+    expect(joined).toBe(next)
+    expect(scan).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [513, 31_000, 2],
+    [514, 31_000, 1],
+    [4_000, 75_000, 1]
+  ])('respects the existing size and duration bounds for %i rows', async (count, time, scans) => {
+    const { read, scan } = fixture(count)
+    await read()
+    vi.setSystemTime(time)
+    await read()
+    expect(scan).toHaveBeenCalledTimes(scans)
+  })
+
+  it.each(['watch loss', 'invalidation', 'hygiene', 'WSL', 'fingerprint'])(
+    'retains the original refresh gate for %s',
+    async (reason) => {
+      const { repo, read, watch, scan } = fixture()
+      if (reason === 'WSL') {
+        vi.spyOn(gitOptions, 'getLocalProjectWorktreeGitOptionsForRuntime').mockReturnValue({
+          wslDistro: 'Ubuntu'
+        })
+        vi.spyOn(wslGate, 'blockedWslDistroForPath').mockResolvedValue(null)
+      }
+      if (reason === 'fingerprint') {
+        vi.spyOn(admin, 'createLocalAdminFingerprintVerifier').mockReturnValueOnce({
+          ceilingMs: 300_000,
+          probe: async () => ({ fingerprint: 'before' })
+        })
+      }
+      await read()
+      vi.setSystemTime(reason === 'invalidation' ? 2_000 : 31_000)
+      if (reason === 'hygiene') {
+        vi.spyOn(hygiene, 'needsWorktreeCatalogHygieneClaim').mockReturnValue(() => false)
+      }
+      if (reason === 'watch loss') {
+        watch.mockReturnValue(false)
+      }
+      if (reason === 'invalidation') {
+        invalidateDetectedWorktreeScanCache(repo.id)
+      }
+      await read(reason === 'hygiene')
+      expect(scan).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('respects shorter desktop reads, forced verification and a later desktop failure', async () => {
+    const { read, desktop, scan } = fixture()
+    await read()
+    vi.setSystemTime(21_000)
+    await desktop()
+    vi.setSystemTime(23_000)
+    await desktop(true)
+    expect(listRepoWorktreesForDetectedScan).toHaveBeenCalledTimes(2)
+    vi.setSystemTime(25_000)
+    listRepoWorktreesForDetectedScan.mockRejectedValueOnce(new Error('transient'))
+    await desktop(true)
+    vi.setSystemTime(54_000)
+    await read()
+    expect(scan).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries a failed runtime refresh after the original 30s backoff', async () => {
+    const { read, scan } = fixture()
+    await read()
+    vi.setSystemTime(61_000)
+    scan.mockResolvedValueOnce({ ok: false, worktrees: [], error: new Error('transient') })
+    expect((await read()).ok).toBe(false)
+    vi.setSystemTime(90_000)
+    expect((await read()).ok).toBe(false)
+    vi.setSystemTime(92_000)
+    expect((await read()).ok).toBe(true)
+    expect(scan).toHaveBeenCalledTimes(3)
   })
 
   it('bounds rescans on a 2,900-worktree repo with noisy refs while keeping small repos at 5s and invalidation immediate', async () => {
@@ -93,7 +211,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
     let giantProbes = 0
     let fingerprintSeq = 0
 
-    createLocalAdminFingerprintVerifier.mockImplementation((repo: Repo) => ({
+    vi.spyOn(admin, 'createLocalAdminFingerprintVerifier').mockImplementation((repo) => ({
       ceilingMs: 5 * 60_000,
       probe: async () => {
         if (repo.id === giantRepo.id) {

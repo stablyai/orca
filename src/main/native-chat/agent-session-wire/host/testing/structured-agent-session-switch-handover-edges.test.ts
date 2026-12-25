@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -8,6 +9,8 @@ import type { AgentSessionExecutionOptions } from '../../../../../shared/agent-s
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
+import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -18,9 +21,11 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -511,6 +516,78 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
+  it.each([
+    { wakes: 'none' as const, switches: true },
+    { wakes: undefined, switches: false }
+  ])(
+    'holds a pick while a subagent runs, then switches only if no wake-up can follow (wakes: $wakes)',
+    async ({ wakes, switches }) => {
+      let childWork: AgentChildWorkView[] = []
+      const current = await createRig({
+        agent: undefined,
+        hostDeps: {
+          agents: new StructuredAgentRegistry(
+            claudeAndCodexDeclared()
+              .registrations()
+              .map(({ definition, adapter }) => ({
+                definition:
+                  definition.agent === 'codex' && wakes === undefined
+                    ? { ...definition, wakesOnBackgroundExit: undefined }
+                    : definition,
+                adapter
+              }))
+          ),
+          statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+        }
+      })
+      await current.settleAccepted(await current.workingSend(), 'running')
+      const handle = { idKind: 'task_id', id: 'sub-1' } as const
+      current.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: HOST_TEST_NOW,
+          child: {
+            handle,
+            kind: 'agent',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+      const deliveries = current.dispatch.mock.calls.length
+      const pick = await current.send('On Claude', undefined, {
+        targetSelection: { agent: 'claude' }
+      }).result
+      if (!pick.ok || !('queued' in pick.value)) {
+        throw new Error('expected pick to queue while the subagent runs')
+      }
+      const { messageId } = pick.value.queued
+      expect(await current.sendNow(messageId)).toMatchObject({
+        ok: false,
+        refusal: { details: { reason: 'backgroundTasksRunning' } }
+      })
+
+      const settledAt = HOST_TEST_NOW + 60_000
+      childWork = [childRecord({ id: 'sub-1', kind: 'agent', state: 'done', settledAt })]
+      current.host.publishChildWorkEvidence(SESSION, [
+        { type: 'ended', observedAt: settledAt, handle, outcome: 'succeeded' }
+      ])
+      if (switches) {
+        await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+        expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+        expect(await current.drafts()).toEqual([])
+      } else {
+        expect(await current.sendNow(messageId)).toMatchObject({
+          ok: false,
+          refusal: { details: { reason: 'backgroundTasksRunning' } }
+        })
+        expect(current.dispatch.mock.calls).toHaveLength(deliveries)
+        expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      }
+    }
+  )
+
   it('switches away from an exited agent whose child work settled after its last turn', async () => {
     let childWork: AgentChildWorkView[] = []
     const current = await createRig({
@@ -531,6 +608,150 @@ describe('send-bound in-chat switching edge invariants', () => {
       targetSelection: { agent: 'codex' }
     }).result
     expect(pick).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('switches away from a live usage-limited agent whose subagents settled after its failed turn', async () => {
+    let childWork: AgentChildWorkView[] = []
+    const current = await createRig({
+      hostDeps: {
+        statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      }
+    })
+    await eventually(() =>
+      expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    const { journal } = await current.host.conversation(SESSION)
+    const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: HOST_TEST_NOW + 60_000 })
+    childWork = [
+      childRecord({ id: 'sub-1', kind: 'agent', state: 'done', settledAt: HOST_TEST_NOW + 60_000 })
+    ]
+    const deliveries = current.dispatch.mock.calls.length
+    const pick = await current.send('continue', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(pick).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('counts a reattached relay run usage limit from before the reattach as spending its live agent', async () => {
+    let childWork: AgentChildWorkView[] = []
+    const current = await createRig({
+      hostDeps: {
+        statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      }
+    })
+    const child = () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child
+    await eventually(() => expect(child()?.phase).toBe('ready'))
+    const { store } = current
+    const launchFence = store.getRecord(SESSION)!.lease.runtimeFence
+    const { journal } = await current.host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, { fence: launchFence, resetsAt: HOST_TEST_NOW + 60_000 })
+    await current.host.close(SESSION, 'evict')
+    const attached = await current.host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(store.getConversation(SESSION)!.currentFence, {
+        provider: 'claude',
+        agent: 'claude',
+        accountHome: claudeHome,
+        providerHandle: { kind: 'claude', sessionId: THREAD, leafUuid: null }
+      })
+    )
+    expect(attached).toMatchObject({ ok: true })
+    await eventually(() => expect(child()?.phase).toBe('ready'))
+    const fence = child()!.fence
+    expect(fence).toBeGreaterThan(launchFence)
+    // The relay kept the agent launched at `launchFence` and reattached it at `fence`.
+    const readRecord = store.getRecord.bind(store)
+    vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+      const record = readRecord(id)
+      return (
+        record && {
+          ...record,
+          lastRunPlacement: {
+            fence,
+            kind: 'relayed',
+            launchFence,
+            relayId: 'relay-1',
+            daemon: { instance: 'daemon-1', pid: 1, startedAtMs: 1 },
+            agent: { hostId: 'local', pid: 2, processStartTimeMs: null, spawnToken: 'agent-1' }
+          }
+        }
+      )
+    })
+    childWork = [
+      childRecord({ id: 'sub-1', kind: 'agent', state: 'done', settledAt: HOST_TEST_NOW + 60_000 })
+    ]
+    const deliveries = current.dispatch.mock.calls.length
+    const pick = await current.send('continue', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(pick).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(readRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('keeps blocking a live usage-limited switch for an open background command, then switches past an open subagent', async () => {
+    const liveChild = (id: string, kind: 'agent' | 'command'): AgentChildWorkEvidence => ({
+      type: 'live',
+      observedAt: HOST_TEST_NOW,
+      child: {
+        handle: { idKind: 'task_id', id },
+        kind,
+        residency: 'background',
+        state: 'working',
+        stoppable: true
+      }
+    })
+    const current = await createRig()
+    await eventually(() =>
+      expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    const { journal } = await current.host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, {
+      fence: current.store.getRecord(SESSION)!.lease.runtimeFence,
+      resetsAt: HOST_TEST_NOW + 60_000
+    })
+    current.host.publishChildWorkEvidence(SESSION, [
+      liveChild('sub-1', 'agent'),
+      liveChild('cmd-1', 'command')
+    ])
+    const picked = await current.send('continue', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
+    if (!picked.ok || !('queued' in picked.value)) {
+      throw new Error('expected pick to queue while background command is open')
+    }
+    expect(await current.sendNow(picked.value.queued.messageId)).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'backgroundTasksRunning' }
+      }
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+
+    const deliveries = current.dispatch.mock.calls.length
+    // Real adapters emit session-ended when closing the evicted child, clearing its open-child-work tracker.
+    current.closeSession.mockImplementationOnce(async () => {
+      current.host.publishChildWorkEvidence(SESSION, [
+        { type: 'session-ended', observedAt: HOST_TEST_NOW + 10_000 }
+      ])
+      return true
+    })
+    current.host.publishChildWorkEvidence(SESSION, [
+      {
+        type: 'ended',
+        observedAt: HOST_TEST_NOW + 10_000,
+        handle: { idKind: 'task_id', id: 'cmd-1' },
+        outcome: 'succeeded'
+      }
+    ])
+    current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })

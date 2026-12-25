@@ -1,5 +1,6 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import type { FolderWorkspaceCreateResult } from '../../../../shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
@@ -15,13 +16,22 @@ import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): RepoSlice['createFolderWorkspace'] {
   return async (args, options) => {
     try {
       // Why: a new folder has no row yet, so creation goes to the host the caller picked.
       const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
+      const threadHome = args.projectGroupId === THREAD_HOME_REQUEST
+      const profile = get().activeOrcaProfileId
+      const registration = () =>
+        target.kind === 'environment'
+          ? getRuntimeEnvironmentRegistration(target.environmentId)
+          : undefined
+      const owner = registration()
+      const stale = () =>
+        threadHome && (profile !== get().activeOrcaProfileId || owner !== registration())
       await assertWorkspaceAttachmentWriteCapability(target, args)
       if (
         target.kind === 'environment' &&
@@ -32,6 +42,9 @@ export function createFolderWorkspaceCreateAction(
           WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
           'Update the remote runtime to link Jira'
         )
+      }
+      if (stale()) {
+        return null
       }
       const result =
         target.kind === 'local'
@@ -47,6 +60,9 @@ export function createFolderWorkspaceCreateAction(
                   : {})
               }
             )
+      if (stale()) {
+        return null
+      }
       const workspace = result.folderWorkspace
       const { projectGroups } = get()
       const ownedWorkspace = adoptFromEndpoint(target, {
@@ -62,7 +78,9 @@ export function createFolderWorkspaceCreateAction(
         ),
         folderWorkspacePathStatuses: {}
       }))
-      holdCreatedSidebarWorkspace({ folderWorkspace: ownedWorkspace })
+      if (!threadHome) {
+        holdCreatedSidebarWorkspace({ folderWorkspace: ownedWorkspace })
+      }
       return { ...result, folderWorkspace: ownedWorkspace }
     } catch (err) {
       console.error('Failed to create folder workspace:', err)

@@ -62,7 +62,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
       return true
     }
     if (!opts?.bypassScheduler) {
-      const priority = session.isActiveSplitPane() ? 'active' : 'inactive'
+      const priority = session.isActiveSplitPane?.() ? 'active' : 'inactive'
       if (priority === 'inactive') {
         if (!session.hiddenOutputRestoreScheduled) {
           session.hiddenOutputRestoreScheduled = true

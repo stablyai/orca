@@ -8,6 +8,7 @@ import {
   clearHostQuitPending,
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
+import * as incarnationEvidence from '../../endpoint/identity/daemon-incarnation-evidence'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import * as processIdentityQuery from '../../endpoint/identity/daemon-process-identity-query'
 import {
@@ -100,7 +101,7 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
   })
   try {
     // 1) Cached X -> raw hello to A (cache stays X) -> teardown for A MUST clear A's panes & relays,
-    //    and acknowledged shutdownIfIdle followed by immediate disconnect MUST still report retiring (M4).
+    //    and acknowledged shutdownIfIdle followed by immediate disconnect MUST still report retiring.
     await srvX.start()
     await adapter.establishLifecycleLease()
     await idleAdapter.establishLifecycleLease()
@@ -219,13 +220,21 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
   }
 })
 
+// A signal-live or EPERM PID alone proves nothing; argv and start time identify the live daemon.
+const proveSignalLivePidIsDaemon = () =>
+  vi.spyOn(incarnationEvidence, 'probeDaemonProcessIdentity').mockResolvedValue({
+    state: 'present',
+    reason: 'macos_identity_match',
+    evidenceSources: ['process_command_line']
+  })
+
 it('distinguishes unverified/skewed start time from exit, handles missing/torn expected records, and preserves PID claims on unknown/logging errors', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-stale-r34-'))
   const socketPath = getDaemonSocketPath(dir)
   const tokenPath = getDaemonTokenPath(dir)
   const pidPath = getDaemonPidPath(dir)
   try {
-    // M1 + M3 + L1: PID 2_147_483_647 exceeds Linux pid_max so /proc/<pid>/cmdline never collides;
+    // PID 2_147_483_647 exceeds Linux pid_max so /proc/<pid>/cmdline never collides;
     // both unavailable and skewed (3500ms) OS start time with matching live argv/nonce return 'unknown'
     // and never trigger onOwnerConfirmedAbsent.
     const liveOwner = { pid: 2_147_483_647, startedAtMs: 10_000, launchNonce: 'r34-unverified' }
@@ -243,15 +252,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         try {
           if (process.platform !== 'win32') {
             expect(
-              await pidIdentity.inspectDaemonProcessIdentity(
-                liveOwner.pid,
+              await pidIdentity.inspectDaemonProcessIdentity(liveOwner.pid, {
                 socketPath,
                 tokenPath,
-                liveOwner.startedAtMs,
-                undefined,
-                undefined,
-                liveOwner.launchNonce
-              )
+                recorded: liveOwner,
+                requiredLaunchNonce: liveOwner.launchNonce
+              })
             ).toBe('unknown')
           }
         } finally {
@@ -276,7 +282,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         expect(absentCalls).toBe(0)
         expect(existsSync(pidPath)).toBe(true)
 
-        // M3 (initial unknown + missing socket + throwing console.warn): MUST preserve PID claim.
+        // Initial unknown + unverifiable socket + throwing console.warn: MUST preserve PID claim.
         const warnThrow = vi.spyOn(console, 'warn').mockImplementation(() => {
           throw new Error('broken stderr')
         })
@@ -284,7 +290,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
           expect(
             await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
               expectedOwner: liveOwner,
-              probeEndpoint: async () => 'refused',
+              probeEndpoint: async () => 'unknown',
               onOwnerConfirmedAbsent: () => {
                 absentCalls++
               }
@@ -295,13 +301,21 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         } finally {
           warnThrow.mockRestore()
         }
+        // An owner that cannot be identified stops blocking once nothing can serve the endpoint.
+        expect(
+          await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            expectedOwner: liveOwner,
+            probeEndpoint: async () => 'refused'
+          })
+        ).toEqual({ killed: false, liveOwnerSurvived: false })
       } finally {
         inspectUnknown.mockRestore()
       }
 
-      // Round 34 M2: captured live expectedOwner with missing or empty/torn pidPath on missing socket
+      // Captured live expectedOwner with missing or empty/torn pidPath on missing socket
       // MUST preserve liveOwnerSurvived=true and keep the empty record intact.
       await rm(pidPath, { force: true })
+      const inspectLive = proveSignalLivePidIsDaemon()
       expect(
         await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
           expectedOwner: liveOwner,
@@ -325,11 +339,11 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       ).toEqual({ killed: false, liveOwnerSurvived: true })
       expect(absentCalls).toBe(0)
       expect(existsSync(pidPath)).toBe(true)
+      inspectLive.mockRestore()
     } finally {
       killLiveSpy.mockRestore()
     }
 
-    // Round 34 M1 + Round 33 M2 + L2:
     // - ENOENT and torn/empty pidPath with requiredLaunchNonce + ESRCH still notify onOwnerConfirmedAbsent.
     // - Final pre-signal recheck ESRCH notifies onOwnerConfirmedAbsent while preserving ownership guard.
     // - Preflight independent liveness check fires confirmedAbsentOnly even when initial inspection was 'unknown'
@@ -385,7 +399,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         inspectM2.mockRestore()
       }
 
-      // L2: unknown initial inspection (no onOwnerConfirmedAbsent callback fired) -> ESRCH only at
+      // Unknown initial inspection (no onOwnerConfirmedAbsent callback fired) -> ESRCH only at
       // recoverUnresponsivePreflightIncumbent's independent liveness check.
       await rm(pidPath, { force: true })
       publishDaemonPidFile(pidPath, deadA)
@@ -426,7 +440,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       killEsrch.mockRestore()
     }
 
-    // M3 (post-SIGTERM unknown + missing socket + throwing console.warn): MUST preserve PID claim.
+    // Post-SIGTERM unknown + missing socket + throwing console.warn: MUST preserve PID claim.
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
     const m3Owner = { pid: 9_203, startedAtMs: 1_000, launchNonce: 'r34-m3-warn' }
     await rm(pidPath, { force: true })
@@ -466,8 +480,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       vi.useRealTimers()
     }
 
-    // Round 35 H1 + M1 + M2:
-    // H1: manual missing-socket preflight requires approved nonce (never signals recycled PID running --launch-nonce B).
+    // Manual missing-socket preflight requires approved nonce (never signals recycled PID running --launch-nonce B).
     const ownerH1 = { pid: 2_147_483_647, startedAtMs: 10_000, launchNonce: 'h1-nonce-A' }
     await rm(pidPath, { force: true })
     publishDaemonPidFile(pidPath, ownerH1)
@@ -513,11 +526,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       killH1.mockRestore()
     }
 
-    // M1: vanished/torn pidPath with null initialOwner still guards known live/EPERM owner without signaling or retiring.
+    // Vanished/torn pidPath with null initialOwner still guards known live/EPERM owner without signaling or retiring.
     const guardA = { pid: 9_210, startedAtMs: 1_000, launchNonce: 'm1-guard-A' }
     const killEperm = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
+    const inspectGuardA = proveSignalLivePidIsDaemon()
     try {
       for (const variant of ['restart-enoent', 'stale-torn'] as const) {
         await rm(pidPath, { force: true })
@@ -555,9 +569,10 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       }
     } finally {
       killEperm.mockRestore()
+      inspectGuardA.mockRestore()
     }
 
-    // M2: adopted process passes initial signal 0 then exits (ESRCH) during async ps lookup -> 'mismatch' (not 'unknown').
+    // Adopted process passes initial signal 0 then exits (ESRCH) during async ps lookup -> 'mismatch' (not 'unknown').
     let m2KillCalls = 0
     const killRaceM2 = vi.spyOn(process, 'kill').mockImplementation(() => {
       if (++m2KillCalls === 1) {
@@ -571,15 +586,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
     try {
       if (process.platform !== 'win32') {
         expect(
-          await pidIdentity.inspectDaemonProcessIdentity(
-            2_147_483_647,
+          await pidIdentity.inspectDaemonProcessIdentity(2_147_483_647, {
             socketPath,
             tokenPath,
-            1_000,
-            undefined,
-            undefined,
-            'm2-nonce'
-          )
+            recorded: { startedAtMs: 1_000 },
+            requiredLaunchNonce: 'm2-nonce'
+          })
         ).toBe('mismatch')
       }
     } finally {
@@ -606,7 +618,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
       let spawner!: DaemonSpawner
       spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           step++
           if (step === 1) {
             return {
@@ -665,7 +677,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
     let tSpawner!: DaemonSpawner
     tSpawner = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         tStep++
         if (tStep === 1) {
           return {

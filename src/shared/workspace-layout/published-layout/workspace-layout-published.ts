@@ -21,6 +21,7 @@ import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-
 import {
   tabsInOrder,
   type LayoutBrowserTab,
+  type LayoutClosedTab,
   type LayoutEditorFile,
   type LayoutTab,
   type LayoutTerminalCreation,
@@ -90,6 +91,7 @@ export type PublishedTab = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
@@ -115,6 +117,8 @@ export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { create
 /** Addressed by its workspace key alone; which partition owns it stays the host's routing. */
 export type PublishedWorkspaceLayout = {
   worktreeId: string
+  /** Desktop windows use main's close records to distinguish a closed tab from a missing one. */
+  closedTerminalTabs?: Record<string, LayoutClosedTab>
   /** In canonical tab order. */
   groups: { id: string; tabIds: string[] }[]
   groupLayout?: TabGroupLayoutNode
@@ -142,6 +146,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'sourceControlOwnerHostId',
         'readOnly'
       ])
     }
@@ -184,6 +189,7 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

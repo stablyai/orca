@@ -15,6 +15,8 @@ export type LinkedProjectSkill = {
   description: string
   /** The SKILL.md with links resolved, so an agent that reads it from the index finds it. */
   skillFile: string
+  /** Model invocation is off; the fallback index lists it by name only, after auto skills. */
+  manualOnly?: true
 }
 
 /** A project a bot links for skills, as a chat about to start loads it. */
@@ -42,28 +44,61 @@ export type LinkedSkillListing = Pick<LinkedSkillProject, 'name' | 'skills'>
 const INDEX_MAX_CHARS = 12_000
 
 function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
-  const lines = ['These are not loaded as your skills. When one fits, read its SKILL.md first:']
-  let size = lines[0]!.length
+  const lines: string[] = []
+  let size = 0
   const fits = (line: string): boolean => size + line.length + 1 <= INDEX_MAX_CHARS
-  for (const [projectIndex, project] of projects.entries()) {
-    const header = `- ${project.name}:`
-    if (!fits(header)) {
-      lines.push(`- ${projects.length - projectIndex} more projects not listed`)
-      break
+  const push = (line: string): void => {
+    lines.push(line)
+    size += line.length + 1
+  }
+  const listBlock = (
+    intro: string,
+    manualOnly: boolean,
+    entry: (skill: LinkedProjectSkill) => string
+  ): void => {
+    const listed = projects
+      .map((project) => ({
+        name: project.name,
+        skills: project.skills.filter((skill) => (skill.manualOnly === true) === manualOnly)
+      }))
+      .filter((project) => project.skills.length > 0)
+    if (listed.length === 0) {
+      return
     }
-    lines.push(header)
-    size += header.length + 1
-    for (const [index, skill] of project.skills.entries()) {
-      const line = `  - ${skill.name}: ${skill.description} → ${skill.skillFile}`
-      if (!fits(line)) {
-        lines.push(`  - ${project.skills.length - index} more not listed`)
-        size += 30
-        break
+    if (!fits(intro)) {
+      const count = listed.reduce((total, project) => total + project.skills.length, 0)
+      push(`- ${count} more, only for when the user names one, not listed`)
+      return
+    }
+    push(intro)
+    for (const [projectIndex, project] of listed.entries()) {
+      const header = `- ${project.name}:`
+      if (!fits(header)) {
+        push(`- ${listed.length - projectIndex} more projects not listed`)
+        return
       }
-      lines.push(line)
-      size += line.length + 1
+      push(header)
+      for (const [index, skill] of project.skills.entries()) {
+        const line = entry(skill)
+        if (!fits(line)) {
+          push(`  - ${project.skills.length - index} more not listed`)
+          break
+        }
+        push(line)
+      }
     }
   }
+  // Auto skills first so manual-only ones, listed without descriptions, never crowd them out.
+  listBlock(
+    'These are not loaded as your skills. When one fits, read its SKILL.md first:',
+    false,
+    (skill) => `  - ${skill.name}: ${skill.description} → ${skill.skillFile}`
+  )
+  listBlock(
+    'Use these only when the user names one; read its SKILL.md first:',
+    true,
+    (skill) => `  - ${skill.name} → ${skill.skillFile}`
+  )
   return lines
 }
 
@@ -78,6 +113,7 @@ export function linkedSkillsSection(
     return null
   }
   const names = projects.map((project) => project.name).join(', ')
+  const index = skillIndex(unloaded)
   return [
     '## Skills from linked projects',
     '',
@@ -93,6 +129,6 @@ export function linkedSkillsSection(
             )
         ]
       : []),
-    ...(unloaded.length > 0 ? ['', ...skillIndex(unloaded)] : [])
+    ...(index.length > 0 ? ['', ...index] : [])
   ].join('\n')
 }

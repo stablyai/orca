@@ -56,7 +56,7 @@ export const customizeOpen = defineFixture({
 
 export const skillsOn = defineFixture({
   width: 300,
-  setup: () => echoSettingsWrites({ showSkillsButton: true }),
+  setup: () => echoSettingsWrites({ skillsPageAvailable: true, showSkillsButton: true }),
   render: () => <RailFrame height={TALL_PX} />,
   interact: openCustomize
 })
