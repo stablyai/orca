@@ -168,10 +168,11 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  { openBrowser = true, signInAgain }: { openBrowser?: boolean; signInAgain?: boolean } = {}
+  options: { openBrowser?: boolean; signInAgain?: boolean; retry?: boolean } = {}
 ): Promise<void> {
+  const { openBrowser = true, signInAgain, retry = false } = options
   const local = localFor(owner)
-  const repeat = signInAgain ?? local.retrySignInAgain
+  const repeat = signInAgain ?? (retry && local.retrySignInAgain)
   local.retrySignInAgain = repeat
   const ticket = ++local.starts
   const baseline = stateFor(owner)

@@ -462,3 +462,24 @@ it('handles cold-start Start rejections across owned running flows and historica
   expect(readAntigravityChatSignIn(cold.host).error).toBe('socket closed on second start')
   cold.release()
 })
+
+it('does not carry signInAgain from a settled attempt into a fresh sign-in', async () => {
+  const owner: RuntimeClientTarget = { kind: 'local' }
+  callMock.mockResolvedValueOnce({
+    result: {
+      flowId: 'signed-in-again',
+      status: {
+        revision: ++seq,
+        auth: 'signedIn',
+        flow: { flowId: 'signed-in-again', phase: 'signedIn', intent: 'changeAccount' }
+      }
+    },
+    _meta: { runtimeId: 'rt-1' }
+  })
+  await startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true })
+  expect(readAntigravityChatSignIn(owner).flow?.phase).toBe('signedIn')
+
+  callMock.mockRejectedValueOnce(new Error('offline'))
+  await startAntigravityChatSignIn(owner, 'signIn')
+  expect(callMock).toHaveBeenLastCalledWith(owner, 'Start', { intent: 'signIn' })
+})

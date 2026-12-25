@@ -197,13 +197,13 @@ export function useAntigravityChatSignInControls(props: {
       act(() =>
         startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, {
           openBrowser: false,
-          signInAgain: !changeAccount && action === 'retry' ? undefined : false
+          retry: !changeAccount && action === 'retry'
         })
       )
     },
     start: () => {
       onStart?.()
-      act(() => startAntigravityChatSignIn(owner, intent))
+      act(() => startAntigravityChatSignIn(owner, intent, { retry: verification !== null }))
     },
     /** Signs agy in again on an existing or expired Google account; the host saves both logins. */
     addAccount: () => {

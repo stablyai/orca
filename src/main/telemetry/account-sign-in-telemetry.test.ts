@@ -162,7 +162,7 @@ describe('account_sign_in_result telemetry', () => {
       'JENKINS_URL',
       'TEAMCITY_VERSION'
     ]) {
-      vi.stubEnv(envVar, '')
+      vi.stubEnv(envVar, undefined)
     }
     captured.length = 0
     const starts: (() => void)[] = []
@@ -217,6 +217,7 @@ describe('account_sign_in_result telemetry', () => {
   })
 
   it('drives ClaudeAccountService and HostAccountSignInFlows through all outcomes once each', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     const root = makeRoot()
     const store = makeStore(true)
     let nextRun: (
@@ -309,7 +310,7 @@ describe('account_sign_in_result telemetry', () => {
         way: 'browser',
         result: 'ok',
         runtime: 'local',
-        platform: process.platform
+        platform: 'linux'
       }),
       expect.objectContaining({
         provider: 'claude',
