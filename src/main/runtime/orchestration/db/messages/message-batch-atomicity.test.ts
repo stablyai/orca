@@ -75,7 +75,7 @@ describe('message batch atomicity', () => {
     expect(() =>
       method === 'markAsDelivered'
         ? db?.inbox.markAsDelivered(messageIds, 'recipient')
-        : db?.[method](messageIds, { kind: 'orca' })
+        : db?.inbox[method](messageIds, { kind: 'orca' })
     ).toThrow('blocked')
 
     const changed = sqlite.prepare(changedCountSql).get() as { count: number }
