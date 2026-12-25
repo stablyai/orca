@@ -12,6 +12,7 @@ import {
   UsageLimitProviderFallbackRunner
 } from './structured-agent-session-usage-limit-fallback'
 import {
+  FALLBACK_RETRY_MS,
   UsageLimitFallbackMoves,
   type UsageLimitFallbackAttempt
 } from './structured-agent-session-usage-limit-fallback-move-of'
@@ -44,6 +45,7 @@ function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
   let current: HostUsageLimitCut | null = limited
   let currentRecord = record
   let asleep = false
+  let clock = RESET_AT - 500
   const deps = {
     sessions: new Map(),
     readLoadedCut: async () => current,
@@ -83,7 +85,7 @@ function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
       return { ok: true }
     },
     publish: () => {},
-    now: () => RESET_AT - 500
+    now: () => clock
   } as unknown as UsageLimitContinueDeps
   const cold = {
     has: () => true,
@@ -103,7 +105,8 @@ function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
     setCut: (cut: HostUsageLimitCut | null) => (current = cut),
     setRecord: (next: AgentSessionRecord) => (currentRecord = next),
     setAsleep: (next: boolean) => (asleep = next),
-    setOrder: (next: Step[]) => (order = next)
+    setOrder: (next: Step[]) => (order = next),
+    advance: (ms: number) => (clock += ms)
   }
 }
 
@@ -267,16 +270,29 @@ describe('usage-limit provider fallback', () => {
 
   it('keeps a move whose admission read failed unsent and retryable', async () => {
     const rig = harness(['codex'])
+    const read = rig.cold.read
     ;(rig.cold as { read: unknown }).read = async () => {
       throw new Error('read failed')
     }
-    ;(rig.deps as { send: unknown }).send = async (params: { beforeRun?: () => Promise<void> }) => {
+    const sentAgents: unknown[] = []
+    ;(rig.deps as { send: unknown }).send = async (params: {
+      beforeRun?: () => Promise<void>
+      targetSelection?: { agent?: string }
+    }) => {
       await params.beforeRun!()
+      sentAgents.push(params.targetSelection?.agent)
       return { ok: true }
     }
     await rig.move()
+    expect(rig.attempts.get('chat-1')).toMatchObject({ count: 1 })
     expect(rig.attempts.get('chat-1')?.sent).toBeUndefined()
     expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+    expect(sentAgents).toEqual([])
+
+    ;(rig.cold as { read: unknown }).read = read
+    rig.advance(FALLBACK_RETRY_MS + 1)
+    expect(await rig.move()).toBe('sent')
+    expect(sentAgents).toEqual(['codex'])
   })
 
   it('takes a restart slot for the new agent even while the old one is live', async () => {
