@@ -1,5 +1,12 @@
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
-import { slackMarkupSegments, slackMarkupShownText } from './slack-message-markup'
+import {
+  showSlackCodeEscapes,
+  slackMarkupSegments,
+  slackMarkupShownText
+} from './slack-message-markup'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -75,17 +82,26 @@ describe('slackMarkupShownText', () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'
     )
-    expect(slackMarkupShownText('\\`[@CEO](&lt;orca-mention:&gt;)`')?.markdown).toBe(
-      '&#92;`[@CEO](<orca-mention\u200d:>)`'
-    )
   })
 
-  it('draws code as Slack does, whatever Markdown would pair or drop', () => {
+  it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
     const shown = slackMarkupShownText(
-      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\nDone'
+      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n[x](`b) &lt;img&gt;`'
     )
-    expect(shown?.markdown).toBe(
-      'It&#96;s off.\n`a && @Ann`\n\n```\ngit tag v2\ngit push\n```\n\nDone'
-    )
+    const tree = unified().use(remarkParse).parse(shown!.markdown)
+    showSlackCodeEscapes(tree)
+    const leaves: string[][] = []
+    visit(tree, (node) => {
+      if ('value' in node) {
+        leaves.push([node.type, node.value])
+      }
+    })
+    expect(leaves).toEqual([
+      ['text', 'It`s off.\n'],
+      ['inlineCode', 'a && @Ann'],
+      ['code', 'git tag v2\ngit push'],
+      ['text', 'x'],
+      ['text', ' <img>`']
+    ])
   })
 })
