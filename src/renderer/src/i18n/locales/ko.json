@@ -21741,6 +21741,7 @@
         "listLabel": "에이전트",
         "untitled": "제목 없는 에이전트",
         "dismissAll": "모두 무시",
+        "retry": "다시 시도",
         "stateStopped": "중지됨",
         "resumingOne": "재개하는 중: {{name}}…",
         "failedOne": "재개하지 못함: {{name}}",
@@ -21753,7 +21754,9 @@
         "agentsResumed_other": "에이전트 {{count}}개를 재개했습니다",
         "showAll": "모두 보기({{total}})",
         "waitingApproval_one": "{{count}}개 승인 대기 중",
-        "waitingApproval_other": "{{count}}개 승인 대기 중"
+        "waitingApproval_other": "{{count}}개 승인 대기 중",
+        "failedCount_one": "에이전트 {{count}}개 재개 실패",
+        "failedCount_other": "에이전트 {{count}}개 재개 실패"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL 배포판을 찾을 수 없음",

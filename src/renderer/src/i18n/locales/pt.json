@@ -24129,6 +24129,7 @@
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
         "dismissAll": "Descartar tudo",
+        "retry": "Tentar novamente",
         "stateStopped": "Parado",
         "resumingOne": "Retomando {{name}}…",
         "failedOne": "Não foi possível retomar {{name}}",
@@ -24145,7 +24146,10 @@
         "showAll": "Mostrar todos ({{total}})",
         "waitingApproval_one": "{{count}} aguardando aprovação",
         "waitingApproval_other": "{{count}} aguardando aprovação",
-        "waitingApproval_many": "{{count}} aguardando aprovação"
+        "waitingApproval_many": "{{count}} aguardando aprovação",
+        "failedCount_one": "{{count}} não retomado",
+        "failedCount_other": "{{count}} não retomados",
+        "failedCount_many": "{{count}} não retomados"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Nenhuma distribuição WSL encontrada",

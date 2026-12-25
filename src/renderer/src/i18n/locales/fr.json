@@ -22695,6 +22695,7 @@
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
         "dismissAll": "Tout ignorer",
+        "retry": "Réessayer",
         "stateStopped": "Arrêté",
         "resumingOne": "Reprise de {{name}}…",
         "failedOne": "Impossible de reprendre {{name}}",
@@ -22711,7 +22712,10 @@
         "showAll": "Tout afficher ({{total}})",
         "waitingApproval_one": "{{count}} en attente d’approbation",
         "waitingApproval_other": "{{count}} en attente d’approbation",
-        "waitingApproval_many": "{{count}} en attente d’approbation"
+        "waitingApproval_many": "{{count}} en attente d’approbation",
+        "failedCount_one": "{{count}} agent non repris",
+        "failedCount_other": "{{count}} agents non repris",
+        "failedCount_many": "{{count}} agents non repris"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",

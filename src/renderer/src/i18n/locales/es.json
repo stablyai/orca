@@ -22039,6 +22039,7 @@
         "listLabel": "Agentes",
         "untitled": "Agente sin título",
         "dismissAll": "Descartar todo",
+        "retry": "Reintentar",
         "stateStopped": "Detenido",
         "resumingOne": "Reanudando {{name}}…",
         "failedOne": "No se pudo reanudar {{name}}",
@@ -22055,7 +22056,10 @@
         "showAll": "Mostrar los {{total}}",
         "waitingApproval_one": "{{count}} esperando aprobación",
         "waitingApproval_other": "{{count}} esperando aprobación",
-        "waitingApproval_many": "{{count}} esperando aprobación"
+        "waitingApproval_many": "{{count}} esperando aprobación",
+        "failedCount_one": "{{count}} agente sin reanudar",
+        "failedCount_other": "{{count}} agentes sin reanudar",
+        "failedCount_many": "{{count}} agentes sin reanudar"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",

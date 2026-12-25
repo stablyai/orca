@@ -22746,6 +22746,7 @@
         "listLabel": "Ajanlar",
         "untitled": "Başlıksız ajan",
         "dismissAll": "Tümünü kaldır",
+        "retry": "Yeniden dene",
         "stateStopped": "Durdu",
         "resumingOne": "Devam ettiriliyor: {{name}}…",
         "failedOne": "Devam ettirilemedi: {{name}}",
@@ -22758,7 +22759,9 @@
         "agentsResumed_other": "{{count}} ajan devam ettirildi",
         "showAll": "Tümünü göster ({{total}})",
         "waitingApproval_one": "{{count}} onay bekliyor",
-        "waitingApproval_other": "{{count}} onay bekliyor"
+        "waitingApproval_other": "{{count}} onay bekliyor",
+        "failedCount_one": "{{count}} ajan devam etmedi",
+        "failedCount_other": "{{count}} ajan devam etmedi"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",

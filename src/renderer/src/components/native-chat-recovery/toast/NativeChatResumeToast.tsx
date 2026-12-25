@@ -118,7 +118,7 @@ export function NativeChatResumeToast({
     : view.phase === 'finished'
       ? {
           ids: view.retryable,
-          label: t('auto.components.NativeChatResumeToast.tryAgain', 'Try again')
+          label: t('auto.components.NativeChatResumeToast.retry', 'Retry')
         }
       : null
   // The word joiner keeps the chevron on the last word's line instead of wrapping alone.

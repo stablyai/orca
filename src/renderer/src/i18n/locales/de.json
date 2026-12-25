@@ -22816,6 +22816,7 @@
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
         "dismissAll": "Alle verwerfen",
+        "retry": "Wiederholen",
         "stateStopped": "Angehalten",
         "resumingOne": "Wird fortgesetzt: {{name}}…",
         "failedOne": "Nicht fortgesetzt: {{name}}",
@@ -22828,7 +22829,9 @@
         "agentsResumed_other": "{{count}} Agenten fortgesetzt",
         "showAll": "Alle {{total}} anzeigen",
         "waitingApproval_one": "{{count}} wartet auf Freigabe",
-        "waitingApproval_other": "{{count}} warten auf Freigabe"
+        "waitingApproval_other": "{{count}} warten auf Freigabe",
+        "failedCount_one": "Nicht fortgesetzt: {{count}}",
+        "failedCount_other": "Nicht fortgesetzt: {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",

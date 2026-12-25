@@ -32,7 +32,7 @@ export type ResumeToastView = Readonly<{
   }>
   /** What the offer's Resume sends: every chat a retry could still help. */
   resumable: readonly string[]
-  /** What Try again sends: failures a retry could fix, and anything a server's own launch left. */
+  /** What Retry sends: failures a retry could fix, and anything a server's own launch left. */
   retryable: readonly string[]
 }>
 

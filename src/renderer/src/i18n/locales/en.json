@@ -22895,6 +22895,7 @@
         "listLabel": "Agents",
         "untitled": "Untitled agent",
         "dismissAll": "Dismiss all",
+        "retry": "Retry",
         "stateStopped": "Stopped",
         "resumingOne": "Resuming {{name}}…",
         "failedOne": "Couldn’t resume {{name}}",
@@ -22909,8 +22910,7 @@
         "waitingApproval_one": "{{count}} waiting for approval",
         "waitingApproval_other": "{{count}} waiting for approval",
         "failedCount_one": "{{count}} agent didn’t resume",
-        "failedCount_other": "{{count}} agents didn’t resume",
-        "tryAgain": "Try again"
+        "failedCount_other": "{{count}} agents didn’t resume"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",

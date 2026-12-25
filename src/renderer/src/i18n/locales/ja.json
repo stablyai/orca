@@ -21700,6 +21700,7 @@
         "listLabel": "Agent",
         "untitled": "無題の Agent",
         "dismissAll": "すべて非表示",
+        "retry": "再試行",
         "stateStopped": "停止",
         "resumingOne": "再開中：{{name}}…",
         "failedOne": "再開できませんでした：{{name}}",
@@ -21713,7 +21714,9 @@
         "agentsResumed_one": "{{count}} 個の Agent を再開しました",
         "showAll": "すべて表示（{{total}}）",
         "waitingApproval_other": "{{count}} 件が承認待ち",
-        "waitingApproval_one": "{{count}} 件が承認待ち"
+        "waitingApproval_one": "{{count}} 件が承認待ち",
+        "failedCount_other": "{{count}} 件の Agent の再開に失敗",
+        "failedCount_one": "{{count}} 件の Agent の再開に失敗"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",
