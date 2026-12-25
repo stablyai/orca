@@ -1,4 +1,4 @@
-// Unreads shows unread news and to-dos, plus the row you opened until you open another.
+// Unreads shows unread news and to-dos, plus the row you opened: until you open another, or it left Needs you.
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
@@ -31,8 +31,8 @@ import type { ThreadReadFilter } from '../../../../../shared/agent-status/presen
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { withOpenedEntry } from './activity-inbox-opened'
+import { keptItemLeft } from './activity-inbox-opened'
+import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -166,15 +166,16 @@ export default function ActivityInbox({
       openedKey
     ]
   )
-  // An item that left Needs you stays only to anchor its open reply.
-  const keptEntry = opened?.kind === 'item' && popoverItemKey !== openedKey ? null : opened
-  const entries = useMemo(
-    () =>
-      withOpenedEntry(listedEntries, keptEntry, allThreads, (thread) =>
-        botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-      ),
-    [listedEntries, keptEntry, allThreads, bots]
-  )
+  const { entries, openedItemLeft } = useActivityInboxOpenedEntry({
+    listedEntries,
+    opened,
+    setOpened,
+    popoverItemKey,
+    countedBotsByKey,
+    itemsByBot,
+    allThreads,
+    bots
+  })
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
@@ -262,6 +263,7 @@ export default function ActivityInbox({
     selection,
     unreadsOnly,
     openedKey,
+    openedItemLeft,
     setOpened,
     setPopoverItem
   })
@@ -311,7 +313,7 @@ export default function ActivityInbox({
         setPopoverItem({ key, worktreeId: useAppStore.getState().activeWorktreeId, windowed })
         return
       }
-      if (restoreFocus && unreadsOnly) {
+      if (restoreFocus) {
         keyboard.restoreAfterDismiss(key)
       }
       setPopoverItem((current) => (current?.key === key ? null : current))
@@ -319,6 +321,9 @@ export default function ActivityInbox({
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
+  // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
+  const keptPastReply =
+    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -327,6 +332,7 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
+        keptLeft={keptPastReply ? keptItemLeft(entry) : undefined}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -337,6 +343,7 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
+      keptPastReply,
       handlePopoverOpenChange,
       closePopover,
       keyboard.onOpened,
@@ -405,10 +412,11 @@ export default function ActivityInbox({
               aria-label={t('appRail.activity', 'Activity')}
               data-picking={pickedEntries.length > 0 ? 'true' : undefined}
               className="group/inbox isolate"
-              onMouseDownCapture={unreadsOnly ? keyboard.onClickCapture : undefined}
-              onClickCapture={unreadsOnly ? keyboard.onClickCapture : undefined}
+              onMouseDownCapture={keyboard.onClickCapture}
+              onClickCapture={keyboard.onClickCapture}
               onKeyDown={keyboard.onKeyDown}
               onFocus={keyboard.onFocus}
+              onBlur={keyboard.onBlur}
             >
               <VirtualizedList
                 rows={shownEntries}

@@ -210,15 +210,27 @@ export function readActivityInboxBotKeys(botsEnabled: boolean): string {
 /**
  * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
  * Needs you count (which excludes snoozed items), nor an offline or unlisted host's: those come back.
- * Nor any bot of an empty list, which a host without its store answers.
+ * Nor any bot of an empty list, which a host without its store answers, unless `emptyDrops`.
  */
-export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
+export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops = false): boolean {
   const host = readBotHostIds().find((id) => id === hostId)
   if (host === undefined || readBotHostState(host) !== 'live' || !readBotHostListed(host)) {
     return false
   }
   const bots = readHostBots(host)
-  return bots.length > 0 && !bots.some((bot) => bot.id === botId)
+  return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
+}
+
+/** Whether none of the bot's items need you; false while its host is offline or unlisted, or the bot is paused. */
+export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>): boolean {
+  const bot = readHostBots(hostId).find((candidate) => candidate.id === id)
+  return (
+    bot !== undefined &&
+    !bot.paused &&
+    readBotHostState(hostId) === 'live' &&
+    readBotHostListed(hostId) &&
+    readBotItemsNeedingOwner(bot) === 0
+  )
 }
 
 /**

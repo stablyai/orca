@@ -53,6 +53,7 @@ export function useActivityInboxKeyboard({
   onClickCapture: (event: React.MouseEvent<HTMLElement>) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   onFocus: (event: React.FocusEvent<HTMLElement>) => void
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void
 } {
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   // A row moved to by key may be outside the virtual window; it mounts in the same commit, since the
@@ -87,9 +88,10 @@ export function useActivityInboxKeyboard({
     }
   }, [listRef, fallbackFocusRef, openedKey, unreadsOnly])
 
+  /** The row holding your focus, or taking it back from the reply you just closed. */
   const focusedRowKeyRef = useRef<string | null>(null)
   const lastOrderedKeysRef = useRef(orderedKeys)
-  // The opened row can leave with your focus on it or in its reply: hand focus to a neighbor.
+  // The opened row can leave with your focus: hand it to a neighbor.
   useLayoutEffect(() => {
     const lastOrderedKeys = lastOrderedKeysRef.current
     lastOrderedKeysRef.current = orderedKeys
@@ -119,6 +121,10 @@ export function useActivityInboxKeyboard({
 
   // Closing a reply can remount its row, or unmount one scrolled out of the virtual window.
   const restoreAfterDismiss = (key: string): void => {
+    focusedRowKeyRef.current = key
+    if (!unreadsOnly) {
+      return
+    }
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) {
         return
@@ -145,6 +151,13 @@ export function useActivityInboxKeyboard({
     // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
     const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
     setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
+  }, [])
+
+  // React sends no blur for a focused row it removes, so a blur means you moved on, or the whole window lost focus.
+  const onBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    if (document.activeElement !== event.target) {
+      focusedRowKeyRef.current = null
+    }
   }, [])
 
   const onKeyDown = useCallback(
@@ -259,5 +272,5 @@ export function useActivityInboxKeyboard({
     }
   }
 
-  return { focusedKey, restoreAfterDismiss, onKeyDown, onFocus, onOpened, onClickCapture }
+  return { focusedKey, restoreAfterDismiss, onKeyDown, onFocus, onBlur, onOpened, onClickCapture }
 }
