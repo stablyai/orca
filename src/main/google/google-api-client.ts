@@ -87,6 +87,8 @@ function parseBody(text: string): unknown {
 export type GoogleWrite = {
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   url: string
+  /** Refuse a change if the resource no longer has the version that was read. */
+  ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
@@ -236,6 +238,7 @@ export async function googleApi(
           method: write.method,
           url: write.url,
           lookup: write.lookup,
+          ...(write.ifMatch ? { headers: { 'if-match': write.ifMatch } } : {}),
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },
@@ -286,6 +289,9 @@ function failureSentence(
   body: unknown,
   projectId: string | undefined
 ): string {
+  if (service === 'calendar' && status === 412) {
+    return 'That event changed. Review the latest event before trying again.'
+  }
   const readiness = classifyGoogleApiError(service, readGoogleApiError(status, body), projectId)
   switch (readiness.state) {
     case 'api-disabled':
