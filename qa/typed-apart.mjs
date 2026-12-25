@@ -1,5 +1,6 @@
 // #82365: two windows show the same unsaved text of a host file and each types on. how: back (the second window's tab moves back) | stored (then the main tab, with the other text stored beside it, moves out) | early (after a restart the tab moves out before the stored text was recovered)
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { openIt, saved } from './drafts.mjs'
 const { step, log, js } = q
@@ -62,6 +63,14 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
     await openIt(cw); await out(); verdict('main tab moved out', await texts('main tab moved out'), 'SECOND', 'MAINTEXT'); await typeIn('*', 'MORE ')
     const X = await q.win('*'); for (const type of ['rawKeyDown', 'keyUp']) await X.send('Input.dispatchKeyEvent', { type, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, modifiers: 2 }); X.close(); await q.sleep(5000); kept('after saving in window 2'); log(`RESULT savetwo, on disk after saving ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))}`); verdict('saved', await texts('saved'), 'SECOND', 'MAINTEXT', 'MORE')
     for (const t of ['after a restart', 'after a second restart']) { await restart(t); kept(t); verdict(t + ' (MAINTEXT and MORE must be 0)', await texts(t), 'SECOND', 'MAINTEXT', 'MORE') }
+    // a normal Save of the older text must not replace what was saved in window 2
+    let Y = null; for (const k of ['*', 'main']) { const y = await q.win(k).catch(() => null); if (!y) continue; if (/SECOND/.test(await y.ev(`return ${VIEW}?.innerText`).catch(() => ''))) { Y = y; log(`SECOND is on screen in ${k}`); break } y.close() }
+    if (!Y) log('SETUP: SECOND is on screen in no window, Save not pressed'); else {
+      const see = () => Y.ev(`return {tab:g().openFiles.find(f=>f.id===g().activeFileId)?.filePath,editor:${VIEW}?.innerText,dirty:(g().openFiles||[]).filter(f=>f.isDirty).map(f=>f.filePath),disk:(document.body.innerText.match(/[^\\n]*(changed on disk|Overwrite|conflict|newer version)[^\\n]*/gi)||[]).slice(0,8),messages:[...document.querySelectorAll('[role=dialog],[role=alertdialog],[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))}`).catch(String)
+      const png = async (n) => { const c = await Y.send('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (c?.result?.data) writeFileSync(join(q.out, `${tag}-${n}.png`), Buffer.from(c.result.data, 'base64')) }
+      log('before Save ' + JSON.stringify(await see())); await png('before-save'); const p = await Y.ev(q.rect(VIEW)); await Y.clickAt(p); await q.sleep(500); for (const type of ['rawKeyDown', 'keyUp']) await Y.send('Input.dispatchKeyEvent', { type, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, modifiers: 2 }); await q.sleep(1500); log('1.5 s after Save ' + JSON.stringify(await see())); await png('after-save'); await q.sleep(5000)
+      log('6 s after Save ' + JSON.stringify(await see())); Y.close(); const d = q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`); log(`RESULT savetwo, normal Save of SECOND: on disk ${JSON.stringify(d)}, ${/MAINTEXT MORE/.test(d) && !/SECOND/.test(d) ? 'the saved text is kept' : 'THE SAVED TEXT WAS REPLACED'}`)
+    }
   }
   if (how === 'stored') {
     await restart('after the move out'); kept('after a restart'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
