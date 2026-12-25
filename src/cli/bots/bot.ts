@@ -16,10 +16,10 @@ import {
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { BOT_AGENTS } from '../../shared/bots/bot-agents'
-import { errorMessage } from '../../shared/errors/error-message'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
-import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
+import { BOT_AGENTS } from '#shared/bots/bot-agents'
+import { errorMessage } from '#shared/errors/error-message'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import type { AgentSendResult } from '#shared/agent-conversations/agent-conversation-contracts'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -108,11 +108,12 @@ function promptSendError(error: unknown, sessionId: string): RuntimeClientError 
   // Replaying the combined command could start another chat and send twice.
   delete data.originalCommand
   const requestId = data.orchestrationRequestId
+  const chatId = `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
   const next =
     typeof requestId === 'string'
-      ? `Check \`orca agent wait ${requestId}\` on the same host before sending again.`
-      : 'Check the chat before sending again.'
-  const message = `Chat ${ORCA_SESSION_ADDRESS_PREFIX}${sessionId} started, but prompt delivery could not be confirmed. ${cause.message} ${next}`
+      ? `On the same host, check the chat with \`orca agent read ${chatId}\`, or repeat only the prompt with \`orca agent send ${chatId} <text> --retry-request ${requestId}\`, which never sends it twice.`
+      : `Check the chat with \`orca agent read ${chatId}\` before sending again.`
+  const message = `Chat ${chatId} started, but prompt delivery could not be confirmed. ${cause.message} ${next}`
   if (cause instanceof RuntimeRpcFailureError) {
     return new RuntimeRpcFailureError({
       ...cause.response,
