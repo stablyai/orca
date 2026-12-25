@@ -47,14 +47,36 @@ export function mayDrawHostSections(args: {
 export function filterProjectGroupsForVisibleHosts(
   projectGroups: readonly ProjectGroup[],
   visibleHostIdSet: ReadonlySet<ExecutionHostId> | null,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  repos?: readonly Repo[]
 ): readonly ProjectGroup[] {
   if (!visibleHostIdSet) {
     return projectGroups
   }
-  return projectGroups.filter((group) =>
-    visibleHostIdSet.has(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
+  const visible = new Set(
+    projectGroups.filter((group) =>
+      visibleHostIdSet.has(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
+    )
   )
+  // Only keep a unique destination and its ancestors. Duplicate IDs can belong to a hidden host.
+  const byId = new Map<string, ProjectGroup | null>()
+  for (const group of projectGroups) {
+    byId.set(group.id, byId.has(group.id) ? null : group)
+  }
+  for (const repo of repos ?? []) {
+    if (
+      !repo.projectGroupId ||
+      !visibleHostIdSet.has(getWorktreeExecutionHostId({}, repo, defaultHostId))
+    ) {
+      continue
+    }
+    let group = byId.get(repo.projectGroupId)
+    while (group && !visible.has(group)) {
+      visible.add(group)
+      group = group.parentGroupId ? byId.get(group.parentGroupId) : null
+    }
+  }
+  return projectGroups.filter((group) => visible.has(group))
 }
 
 export function filterReposForVisibleHosts(

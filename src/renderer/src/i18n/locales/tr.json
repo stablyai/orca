@@ -3915,9 +3915,8 @@
           "wslMappedDriveBoundaryTitle": "{{name}}, bir sürücü harfi üzerinden açılan {{distro}} dosyalarıdır",
           "wslMappedDriveBoundaryDescription": "{{drive}}, bir ağ paylaşımı üzerinden {{distro}} dağıtımına eşlenir. Bu proje için Git, {{gitDistro}} içinde /mnt/{{letter}} üzerinden çalışır; bu yavaştır ve söz konusu sürücü oraya bağlı değilse başarısız olur.",
           "wslMappedDriveBoundaryNoHost": "Git’i kendi yolunda çalıştırmak için bunun yerine \\\\wsl.localhost\\{{distro}} konumundan ekleyin.",
+          "placementRetained": "Proje taşındı ancak kenar çubuğunda hâlâ kayıtlı bir konum gösteriliyor.",
           "moveProjectFailed": "Proje taşınamadı",
-          "moveToGroupOtherHost": "Proje gruba taşınamadı",
-          "moveToGroupOtherHostDesc": "Bu projenin çalıştığı bilgisayarda bu grup bulunmuyor. Bir proje yalnızca kendi bilgisayarında kayıtlı gruplara katılabilir.",
           "pendingRemovalRefused": "Sunucu, çevrimdışı olduğu sırada kaldırdığınız bir projeyi tutmaya devam etti",
           "removeProjectHostUnreachable": "Projenin sunucusuna ulaşılamıyor. Şimdi bu masaüstünden kaldırın; Orca yeniden bağlandığında sunucudan da kaldırır.",
           "removeProjectLocallyNow": "Şimdi bu masaüstünden kaldır",
@@ -10455,6 +10454,7 @@
           "showMore_one": "{{count}} satır daha göster",
           "showMore_other": "{{count}} satır daha göster"
         },
+        "projectMovedOrderFailed": "Proje gruptan çıkarıldı ancak sıralama kaydedilemedi.",
         "projectOrderSaveFailed": "Proje sırasının tamamı kaydedilemedi",
         "AddProjectMenu": {
           "changeProjectHost": "Proje sunucusu: {{host}}",

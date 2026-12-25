@@ -1,3 +1,4 @@
+import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -22,10 +23,14 @@ import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/st
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
+import {
+  normalizeProjectGroupMembershipOverrides,
+  type MembershipWrite
+} from '../../../../../shared/project/groups/project-group-membership-overrides'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'
-import { UI_STORAGE_KEY, readJson } from '../web-storage'
+import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export function mergeWebUIState(
   base: PersistedUIState,
@@ -39,6 +44,9 @@ export function mergeWebUIState(
   return {
     ...base,
     ...safeUpdates,
+    projectGroupMembershipOverrides: normalizeProjectGroupMembershipOverrides(
+      base.projectGroupMembershipOverrides
+    ),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       base.workspaceCleanup,
       safeUpdates.workspaceCleanup
@@ -73,6 +81,7 @@ export function mergeHostWebUIState(
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
     hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
+    projectGroupMembershipOverrides: local.projectGroupMembershipOverrides,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,
@@ -175,12 +184,45 @@ export function readLocalWebUIState<T>(
     )
   }
   const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
-      ...stored,
-      rightSidebarOpen:
-        typeof stored.rightSidebarOpen === 'boolean'
-          ? stored.rightSidebarOpen
-          : storedSettings.rightSidebarOpenByDefault
-    })
+    mergeWebUIState(
+      { ...base, projectGroupMembershipOverrides: readPlacements(stored) },
+      {
+        ...stored,
+        rightSidebarOpen:
+          typeof stored.rightSidebarOpen === 'boolean'
+            ? stored.rightSidebarOpen
+            : storedSettings.rightSidebarOpenByDefault
+      }
+    )
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
+}
+
+// Keep placement writes independent of host hydration and ordinary UI preference saves.
+const placementKey = `${UI_STORAGE_KEY}.projectGroups`
+
+function readPlacements(legacy: Partial<PersistedUIState>) {
+  return (
+    readJson<Partial<PersistedUIState>>(placementKey, {}).projectGroupMembershipOverrides ??
+    legacy.projectGroupMembershipOverrides
+  )
+}
+
+export async function saveSidebarMemberships({ expected, entries }: MembershipWrite) {
+  const save = () => {
+    const current = normalizeProjectGroupMembershipOverrides(
+      readPlacements(readJson(UI_STORAGE_KEY, {}))
+    )
+    if (!persistedUIValuesEqual(current, expected)) {
+      return { saved: false, entries: current }
+    }
+    writeJson(placementKey, { projectGroupMembershipOverrides: entries })
+    return { saved: true, entries }
+  }
+  return navigator.locks ? navigator.locks.request(placementKey, save) : save()
+}
+
+export function writeLocalWebUIState(base: PersistedUIState, updates: Partial<PersistedUIState>) {
+  const next = mergeWebUIState(base, updates)
+  writeJson(UI_STORAGE_KEY, next)
+  return next.uiZoomLevel
 }

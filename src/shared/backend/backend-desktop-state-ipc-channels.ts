@@ -37,6 +37,7 @@ export const BACKEND_UI_JIRA_FILTER_IPC_CHANNELS = [
 export const BACKEND_UI_IPC_INVOKE_CHANNELS = [
   'ui:get',
   'ui:set',
+  'ui:saveSidebarMemberships',
   'ui:patchActivityMarks',
   'ui:recordFeatureInteraction',
   ...BACKEND_UI_JIRA_FILTER_IPC_CHANNELS

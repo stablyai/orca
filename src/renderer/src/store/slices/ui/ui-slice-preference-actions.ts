@@ -106,6 +106,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ automationHostFilter: filter })
     },
     manualRepoOrder: [],
+    projectGroupMembershipOverrides: [],
 
     hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),

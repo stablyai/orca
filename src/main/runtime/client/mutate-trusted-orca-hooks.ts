@@ -216,3 +216,17 @@ export function updateStoreUIWithHookTrust(
 ): Promise<PersistedUIState> {
   return runDurableUIUpdate(store, () => updates)
 }
+
+export async function applyRendererUIUpdate(
+  store: HookTrustStore & Required<Pick<HookTrustStore, 'updateUI'>>,
+  updates: Partial<PersistedUIState>
+): Promise<void> {
+  if (updates.projectGroupMembershipOverrides !== undefined) {
+    throw new Error('Project placement requires a conditional write')
+  }
+  if (updates.trustedOrcaHooks !== undefined) {
+    await updateStoreUIWithHookTrust(store, updates)
+  } else {
+    store.updateUI(updates)
+  }
+}

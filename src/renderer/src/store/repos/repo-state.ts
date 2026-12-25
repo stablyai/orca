@@ -1,3 +1,4 @@
+import type { ProjectGroupMembershipOverride } from '../../../../shared/project/groups/project-group-membership-overrides'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -133,6 +134,7 @@ export type FolderWorkspacePathStatusCacheEntry = {
 }
 
 export type DeleteProjectGroupWithContainedProjectsOptions = {
+  confirmedProjectRows: readonly string[]
   removeContainedProjects: boolean
   // hostId disambiguates which host's group row to delete when the id exists on multiple hosts.
   hostId?: ExecutionHostId
@@ -290,13 +292,18 @@ export type RepoSlice = {
     groupId: string,
     options: DeleteProjectGroupWithContainedProjectsOptions
   ) => Promise<DeleteProjectGroupWithContainedProjectsResult>
+  changeRootPlacementOrder: (
+    repo: Repo,
+    expected: ProjectGroupMembershipOverride,
+    order?: number
+  ) => Promise<boolean>
   // The row itself, not its id: twins share an id, and a paired server's twins share a host too.
   moveProjectToGroup: (
     project: RepoHostTarget,
     groupId: string | null,
     order?: number,
     // options.errorFeedback defaults to 'toast'; 'silent' is for bulk callers that report their own summary.
-    options?: { errorFeedback?: 'toast' | 'silent' }
+    options?: { errorFeedback?: 'toast' | 'silent'; nativeOnly?: boolean }
   ) => Promise<boolean>
   // options.hostId is required: a bare id can resolve to another host's row (#13071). Removes nothing when that host has no row.
   // options.errorFeedback defaults to 'silent' so bulk/background callers keep their own aggregate reporting.

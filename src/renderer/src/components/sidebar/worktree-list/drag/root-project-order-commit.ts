@@ -1,3 +1,8 @@
+import type { AppState } from '@/store/types'
+import {
+  sidebarRepos,
+  matchesMembership
+} from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/project/groups/project-group-order-capability'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -47,12 +52,23 @@ export function planRootProjectDrop(
 
 export async function saveRootProjectOrderForSidebarDrop(
   args: RootProjectDrop & {
-    state: Pick<RepoSlice, 'repos' | 'projectGroups' | 'updateRepo' | 'updateProjectGroups'>
+    getState: () => Pick<
+      AppState,
+      | 'repos'
+      | 'projectGroups'
+      | 'updateRepo'
+      | 'updateProjectGroups'
+      | 'projectGroupMembershipOverrides'
+      | 'changeRootPlacementOrder'
+    >
     onCommit: () => void
   }
 ): Promise<boolean> {
-  const { state } = args
-  const { groupUpdates, repoUpdates } = planRootProjectDrop(state, args)
+  const state = args.getState()
+  const { groupUpdates, repoUpdates } = planRootProjectDrop(
+    { repos: sidebarRepos(state), projectGroups: state.projectGroups },
+    args
+  )
   if (!groupUpdates.length && !repoUpdates.length) {
     return true
   }
@@ -65,7 +81,10 @@ export async function saveRootProjectOrderForSidebarDrop(
   targets.push(
     ...repoUpdates.flatMap(({ repo }) => {
       const target = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo))
-      return repo.projectGroupOrder === undefined && target?.kind === 'environment'
+      const local = state.projectGroupMembershipOverrides?.some(
+        (entry) => entry.groupId === null && matchesMembership(entry, repo)
+      )
+      return !local && repo.projectGroupOrder === undefined && target?.kind === 'environment'
         ? [target.environmentId]
         : []
     })
@@ -76,7 +95,13 @@ export async function saveRootProjectOrderForSidebarDrop(
       runtimeEnvironmentSupportsCapability(environmentId, PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY)
     )
   )
-  if (supported.includes(false)) {
+  const live = args.getState()
+  if (
+    supported.includes(false) ||
+    live.repos !== state.repos ||
+    live.projectGroups !== state.projectGroups ||
+    live.projectGroupMembershipOverrides !== state.projectGroupMembershipOverrides
+  ) {
     return false
   }
   args.onCommit()
@@ -116,11 +141,33 @@ export async function saveRootProjectOrderForSidebarDrop(
     })
   }
   for (const { repo, order } of repoUpdates) {
+    const placement = state.projectGroupMembershipOverrides?.find(
+      (entry) => entry.groupId === null && matchesMembership(entry, repo)
+    )
+    if (placement) {
+      let applied = false
+      mutations.push({
+        save: async () => {
+          applied = await state.changeRootPlacementOrder(repo, placement, order)
+          return applied
+        },
+        restore: () =>
+          applied
+            ? state.changeRootPlacementOrder(repo, { ...placement, order }, placement.order)
+            : Promise.resolve(true)
+      })
+      continue
+    }
     const hostId = getRepoExecutionHostId(repo)
     mutations.push({
-      save: () => state.updateRepo(repo.id, { projectGroupOrder: order }, { hostId }),
+      save: () =>
+        state.updateRepo(repo.id, { projectGroupOrder: order }, { hostId, expectedRepo: repo }),
       restore: () =>
-        state.updateRepo(repo.id, { projectGroupOrder: repo.projectGroupOrder ?? null }, { hostId })
+        state.updateRepo(
+          repo.id,
+          { projectGroupOrder: repo.projectGroupOrder ?? null },
+          { hostId, expectedRepo: repo }
+        )
     })
   }
   const saved = await Promise.all(mutations.map((mutation) => mutation.save().catch(() => false)))
@@ -132,18 +179,12 @@ export async function saveRootProjectOrderForSidebarDrop(
   return false
 }
 
-type RootProjectOrderState = Parameters<typeof saveRootProjectOrderForSidebarDrop>[0]['state']
-const rootProjectOrderCommitChains = new WeakMap<() => RootProjectOrderState, Promise<void>>()
+type RootOrderRequest = Parameters<typeof saveRootProjectOrderForSidebarDrop>[0]
+const rootProjectOrderCommitChains = new WeakMap<RootOrderRequest['getState'], Promise<void>>()
 
-export function enqueueRootProjectOrderForSidebarDrop(
-  args: Omit<Parameters<typeof saveRootProjectOrderForSidebarDrop>[0], 'state'> & {
-    getState: () => RootProjectOrderState
-  }
-): Promise<boolean> {
+export function enqueueRootProjectOrderForSidebarDrop(args: RootOrderRequest): Promise<boolean> {
   const previous = rootProjectOrderCommitChains.get(args.getState) ?? Promise.resolve()
-  const saved = previous.then(() =>
-    saveRootProjectOrderForSidebarDrop({ ...args, state: args.getState() })
-  )
+  const saved = previous.then(() => saveRootProjectOrderForSidebarDrop(args))
   rootProjectOrderCommitChains.set(
     args.getState,
     saved.then(

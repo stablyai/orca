@@ -2840,12 +2840,11 @@
           "wslMappedDriveBoundaryTitle": "{{name}} 是通过盘符打开的 {{distro}} 自身文件",
           "wslMappedDriveBoundaryDescription": "{{drive}} 通过网络共享映射到 {{distro}}。此项目的 Git 在 {{gitDistro}} 中通过 /mnt/{{letter}} 运行，速度较慢，且如果该驱动器未挂载到此处则会失败。",
           "wslMappedDriveBoundaryNoHost": "请改从 \\\\wsl.localhost\\{{distro}} 添加，以在其自身路径上运行 Git。",
-          "moveToGroupOtherHost": "无法将项目移动到分组",
-          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
           "removeProjectHostUnreachable": "无法连接其服务器。现在从此桌面移除，Orca 会在服务器重新连接后将其从服务器移除",
           "removeProjectLocallyNow": "现在从此桌面移除",
           "removeProjectHostDisconnected": "其服务器已断开连接。现在从此桌面移除，重新连接后 Orca 会将其从服务器移除",
+          "placementRetained": "项目已移动，但侧边栏仍显示已保存的位置。",
           "actionNotLoaded": "请重试。如果仍然失败，请重启 Orca",
           "moveProjectFailed": "无法移动项目"
         },
@@ -9441,6 +9440,7 @@
           "showMore_other": "再显示 {{count}} 行",
           "showMore_one": "再显示 {{count}} 行"
         },
+        "projectMovedOrderFailed": "项目已移出分组，但未能保存排序。",
         "projectOrderSaveFailed": "无法保存完整的项目顺序"
       },
       "shared": {

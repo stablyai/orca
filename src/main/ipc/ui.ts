@@ -36,7 +36,7 @@ import { applyMainWindowUIUpdate, registerSharedUiHandlers } from './shared-ui-h
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import {
   onCommittedStoreTrustedOrcaHooks,
-  updateStoreUIWithHookTrust,
+  applyRendererUIUpdate,
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
 
@@ -156,11 +156,7 @@ export function registerUIHandlers(
           }
         }
         if (Object.keys(shared).length > 0) {
-          if (shared.trustedOrcaHooks !== undefined) {
-            await updateStoreUIWithHookTrust(store, shared)
-          } else {
-            store.updateUI(shared)
-          }
+          await applyRendererUIUpdate(store, shared)
         }
         return
       }

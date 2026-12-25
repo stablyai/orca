@@ -100,3 +100,17 @@ export function findRepoForHost<T extends RepoIdentityParts>(
   // Even focused hosts can contain duplicate IDs; refuse bare-ID ambiguity instead of guessing an owner.
   return focusedMatches.length === 1 ? focusedMatches[0] : null
 }
+
+// Paired servers accept a bare ID. Check uniqueness before dispatch and again on reply.
+export function matchesRegistration(
+  repos: readonly Repo[],
+  id: string,
+  hostId: string,
+  expected?: Repo
+): boolean {
+  if (!expected) {
+    return true
+  }
+  const matches = repos.filter((row) => repoMatchesHostIdentity(row, id, hostId))
+  return matches.length === 1 && isSameRepoTarget(matches[0], expected)
+}

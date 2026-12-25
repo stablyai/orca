@@ -1,3 +1,4 @@
+import { normalizeProjectGroupMembershipOverrides } from '../../../../../shared/project/groups/project-group-membership-overrides'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -42,6 +43,9 @@ export function hydrateWorkspaceFilters(
     // Why: a malformed or legacy filter value must degrade to All hosts, never throw during hydration.
     automationHostFilter: parsePersistedAutomationHostFilter(ui.automationHostFilter),
     manualRepoOrder,
+    projectGroupMembershipOverrides: normalizeProjectGroupMembershipOverrides(
+      ui.projectGroupMembershipOverrides
+    ),
     // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
     repos: orderedRepos,
     hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,

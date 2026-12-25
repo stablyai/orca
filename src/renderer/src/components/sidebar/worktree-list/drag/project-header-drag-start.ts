@@ -1,12 +1,8 @@
-import {
-  getRootProjectHeaderDragKeys,
-  measureRootProjectHeaderDragRects
-} from './root-project-header-drop'
+import { getRootProjectHeaderDragKeys } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
 import {
   getProjectHeaderDragBucketKey,
-  measureProjectHeaderDragRects,
   type ProjectHeaderDragBucketKey
 } from './project-header-drop'
 import {
@@ -21,6 +17,7 @@ export function createProjectHeaderDragSession(args: {
   repo: Repo
   canReorder: boolean
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<ProjectHeaderDragBucketKey, readonly string[]>
+  usesProjectGrouping: boolean
   rootProjectHeaderKeys?: readonly string[]
   getScrollContainer: () => HTMLElement | null
 }): ProjectHeaderDragSession | null {
@@ -37,16 +34,19 @@ export function createProjectHeaderDragSession(args: {
   const rootProjectHeaderHostId = args.rootProjectHeaderKeys?.some((key) => key.startsWith('host:'))
     ? args.event.currentTarget.dataset.rootProjectHeaderHost
     : undefined
-  const rootProjectHeaderKeys = getRootProjectHeaderDragKeys(
-    args.rootProjectHeaderKeys,
-    `repo:${args.repo.id}`,
-    rootProjectHeaderHostId
-  )
+  const rootProjectHeaderKeys =
+    bucketKey !== 'ungrouped'
+      ? undefined
+      : getRootProjectHeaderDragKeys(
+          args.rootProjectHeaderKeys,
+          `repo:${args.repo.id}`,
+          rootProjectHeaderHostId
+        )
   const sidebarRepoHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarRepoHeaderIdsByBucket.get(bucketKey) ?? []
   // A project with nowhere to go keeps its collapse click.
   if (
-    (!args.canReorder || sidebarRepoHeaderIds.length <= 1) &&
+    (!args.canReorder || (sidebarRepoHeaderIds.length <= 1 && !args.usesProjectGrouping)) &&
     !window.api?.ownership?.dropTarget
   ) {
     return null
@@ -61,22 +61,17 @@ export function createProjectHeaderDragSession(args: {
     repo: args.repo,
     bucketKey,
     sidebarRepoHeaderIds,
+    sidebarRepoHeaderIdsByBucket: args.sidebarRepoHeaderIdsByBucket,
+    usesProjectGrouping: args.usesProjectGrouping,
     pointerId: args.event.pointerId,
     pointerType: args.event.pointerType,
     aliasedPointerId: null,
     ignoredPenPointerIds: new Set(),
     rootProjectHeaderKeys,
     rootProjectHeaderHostId,
-    headerRects: rootProjectHeaderKeys
-      ? measureRootProjectHeaderDragRects(
-          container,
-          rootProjectHeaderKeys,
-          rootProjectHeaderHostId
-        ).map((rect) => ({
-          ...rect,
-          repoId: rect.key
-        }))
-      : measureProjectHeaderDragRects(container, bucketKey),
+    headerRects: [],
+    allProjectHeaderRects: [],
+    groupHeaderRects: [],
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,

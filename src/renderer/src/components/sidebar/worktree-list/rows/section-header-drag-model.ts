@@ -1,3 +1,4 @@
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type React from 'react'
 import {
   getHeaderDragRepo,
@@ -54,11 +55,12 @@ export function sectionHeaderDragModel({
       ? (row.anchorRepo ?? row.repo)
       : getHeaderDragRepo(row)
     : undefined
-  const repoBucket = repo && headerDrag.repoHeaderBucketByRepoId.get(repo.id)
+  const repoBucket = repo && headerDrag.repoHeaderBucketBySection.get(row.key)
   const isRepoDraggable = Boolean(
     repo?.id &&
     repoBucket &&
     (windowsAcceptDrops ||
+      headerDrag.canReorderProjectGroupHeaders ||
       (headerDrag.canReorderRepoHeaders &&
         (rootSiblingCount ?? headerDrag.sidebarRepoHeaderIdsByBucket.get(repoBucket)?.length ?? 0) >
           1))
@@ -77,6 +79,7 @@ export function sectionHeaderDragModel({
         0) > 1)
   )
 
+  const dragging = headerDrag.repoDrag.state.draggingRepo
   const handleAttributes = {
     'data-repo-header-drag-handle': isRepoDraggable ? '' : undefined,
     'data-project-group-header-drag-handle': isGroupDraggable ? '' : undefined
@@ -84,7 +87,7 @@ export function sectionHeaderDragModel({
   return {
     isDraggable: isRepoDraggable || isGroupDraggable,
     isDragging:
-      headerDrag.repoDrag.state.draggingRepoId === repo?.id ||
+      (!!dragging && !!repo && isSameRepoRow(dragging, repo)) ||
       (headerDrag.canReorderProjectGroupHeaders &&
         headerDrag.projectGroupDrag.state.draggingGroupId === groupId),
     headerAttributes: {
@@ -94,10 +97,10 @@ export function sectionHeaderDragModel({
         ? headerDrag.rootProjectHeaderSectionEndByKey.get(rootOccurrenceKey)
         : undefined,
       'data-repo-header-id': repo?.id,
-      'data-repo-header-index': repo && headerDrag.repoHeaderIndexByRepoId.get(repo.id),
+      'data-repo-header-index': repo && headerDrag.repoHeaderIndexBySection.get(row.key),
       'data-repo-header-bucket': repoBucket,
       'data-repo-header-section-end': repo?.id
-        ? headerDrag.repoHeaderSectionEndByRepoId.get(repo.id)
+        ? headerDrag.repoHeaderSectionEndBySection.get(row.key)
         : undefined,
       'data-project-group-header-id': groupId,
       'data-project-group-header-index':

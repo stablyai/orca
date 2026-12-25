@@ -27,21 +27,27 @@ export function getProjectHeaderDragBucketKey(
   return repo.projectGroupId ? `group:${repo.projectGroupId}` : 'ungrouped'
 }
 
-export function getSidebarOrderedRepoHeaderIdsByBucket(
-  rows: readonly Row[]
-): Map<ProjectHeaderDragBucketKey, string[]> {
-  const buckets = new Map<ProjectHeaderDragBucketKey, string[]>()
+// The same repo ID can have a different position in each visible group.
+export function indexProjectHeaders(rows: readonly Row[]) {
+  const repoHeaderIndexBySection = new Map<string, number>()
+  const repoHeaderBucketBySection = new Map<string, string>()
+  const sidebarRepoHeaderIdsByBucket = new Map<string, string[]>()
   for (const row of rows) {
-    const repo = row.type === 'header' ? getHeaderDragRepo(row) : undefined
+    if (row.type !== 'header') {
+      continue
+    }
+    const repo = getHeaderDragRepo(row)
     if (!repo) {
       continue
     }
-    const bucketKey = getProjectHeaderDragBucketKey(repo)
-    const list = buckets.get(bucketKey) ?? []
-    list.push(repo.id)
-    buckets.set(bucketKey, list)
+    const bucket = getProjectHeaderDragBucketKey(repo)
+    const ids = sidebarRepoHeaderIdsByBucket.get(bucket) ?? []
+    repoHeaderIndexBySection.set(row.key, ids.length)
+    repoHeaderBucketBySection.set(row.key, bucket)
+    ids.push(repo.id)
+    sidebarRepoHeaderIdsByBucket.set(bucket, ids)
   }
-  return buckets
+  return { sidebarRepoHeaderIdsByBucket, repoHeaderIndexBySection, repoHeaderBucketBySection }
 }
 
 export function getProjectGroupOrderForSidebarDrop(args: {

@@ -3951,9 +3951,8 @@
           "wslMappedDriveBoundaryTitle": "{{name}} 是透過磁碟機代號開啟的 {{distro}} 本身檔案",
           "wslMappedDriveBoundaryDescription": "{{drive}} 透過網路共用對應到 {{distro}}。此專案的 Git 在 {{gitDistro}} 中透過 /mnt/{{letter}} 執行，速度較慢，且若該磁碟機未掛載於此處則會失敗。",
           "wslMappedDriveBoundaryNoHost": "請改從 \\\\wsl.localhost\\{{distro}} 新增，以在其本身路徑上執行 Git。",
+          "placementRetained": "專案已移動，但側邊欄仍顯示已儲存的位置。",
           "moveProjectFailed": "無法移動專案",
-          "moveToGroupOtherHost": "無法將專案移至群組",
-          "moveToGroupOtherHostDesc": "執行此專案的電腦上沒有此群組。專案只能加入儲存在同一台電腦上的群組。",
           "pendingRemovalRefused": "伺服器仍保留在其離線期間移除的專案",
           "removeProjectHostUnreachable": "無法連線至此專案的伺服器。可立即從這台電腦移除，Orca 會在伺服器重新連線後將專案從伺服器移除。",
           "removeProjectLocallyNow": "立即從這台電腦移除",
@@ -10523,6 +10522,7 @@
           "running": "執行中",
           "idle": "閒置"
         },
+        "projectMovedOrderFailed": "專案已移出群組，但無法儲存排序。",
         "projectOrderSaveFailed": "無法儲存完整的專案排序",
         "hostSection": {
           "localWindows": "本機 Windows",

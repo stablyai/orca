@@ -33,6 +33,7 @@ export type WslMoveUiRoutingState = Pick<
   | 'explorerDisplayRootByWorktree'
   | 'workspaceCleanup'
   | 'manualRepoOrder'
+  | 'projectGroupMembershipOverrides'
   | 'workspaceHostScope'
   | 'visibleWorkspaceHostIds'
   | 'agentsVisibleHostIds'
@@ -99,9 +100,13 @@ export function rewriteWslMoveUiRouting(
   if (ui.workspaceCleanup && dismissals) {
     updates.workspaceCleanup = { ...ui.workspaceCleanup, dismissals }
   }
-  const repoOrder = rewriteManualRepoOrder(ui.manualRepoOrder, scope)
+  const repoOrder = withMovedHostRows(ui.manualRepoOrder, scope)
   if (repoOrder) {
     updates.manualRepoOrder = repoOrder
+  }
+  const placements = withMovedHostRows(ui.projectGroupMembershipOverrides, scope)
+  if (placements) {
+    updates.projectGroupMembershipOverrides = placements
   }
   // The legacy scalar scope stays: it is also the default host for new workspaces.
   const visible = withHostBesideLocal(
@@ -206,15 +211,17 @@ function rewriteDismissal(
   }
 }
 
-function rewriteManualRepoOrder(
-  order: ManualRepoOrderEntry[] | undefined,
+function withMovedHostRows<T extends ManualRepoOrderEntry & { connectionId?: string }>(
+  order: T[] | undefined,
   scope: WslMoveRewriteScope
-): ManualRepoOrderEntry[] | null {
+): T[] | null {
   if (!order?.some((entry) => isMovedLocalRepo(entry, scope))) {
     return null
   }
   const onHost = new Set(
-    order.filter((entry) => entry.hostId === scope.destinationHostId).map((entry) => entry.repoId)
+    order
+      .filter((entry) => entry.hostId === scope.destinationHostId && !entry.connectionId)
+      .map((entry) => entry.repoId)
   )
   let changed = false
   const next = order.flatMap((entry) => {
@@ -224,7 +231,7 @@ function rewriteManualRepoOrder(
     }
     onHost.add(entry.repoId)
     changed = true
-    return [entry, { hostId: scope.destinationHostId, repoId: entry.repoId }]
+    return [entry, { ...entry, hostId: scope.destinationHostId }]
   })
   return changed ? next : null
 }

@@ -178,6 +178,20 @@ export const UiUpdateFields = lazyZodSchema(() =>
       manualRepoOrder: z
         .array(z.object({ hostId: z.string(), repoId: z.string() }).strict())
         .optional(),
+      projectGroupMembershipOverrides: z
+        .array(
+          z
+            .object({
+              hostId: z.string(),
+              repoId: z.string(),
+              groupId: z.string().nullable(),
+              groupHostId: z.string().optional(),
+              connectionId: z.string().optional(),
+              order: z.number().finite().optional()
+            })
+            .strict()
+        )
+        .optional(),
       ...ClientUiWorkspaceFilterFields,
       // Part of App.tsx’s debounced writer; missing fields reject the whole paired-client payload.
       explorerDisplayRootByWorktree: z.record(z.string(), z.string()).optional(),

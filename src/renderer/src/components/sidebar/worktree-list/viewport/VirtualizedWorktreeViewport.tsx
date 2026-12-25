@@ -115,7 +115,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     renderRows,
     firstHeaderIndex,
     allRepoIds: props.allRepoIds,
-    repoMap,
     projectGroups,
     groupBy,
     projectOrderBy: props.projectOrderBy,

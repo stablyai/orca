@@ -5006,9 +5006,8 @@
           "wslMappedDriveBoundaryTitle": "{{name}} são arquivos próprios de {{distro}}, abertos por meio de uma letra de unidade",
           "wslMappedDriveBoundaryDescription": "{{drive}} é mapeado para {{distro}} por meio de um compartilhamento de rede. O Git deste projeto é executado em {{gitDistro}} por /mnt/{{letter}}, o que é lento e falha se essa unidade não estiver montada lá.",
           "wslMappedDriveBoundaryNoHost": "Adicione-o a partir de \\\\wsl.localhost\\{{distro}} para executar o Git em seu próprio caminho.",
+          "placementRetained": "O projeto foi movido, mas a barra lateral ainda mostra uma posição salva.",
           "moveProjectFailed": "Não foi possível mover o projeto",
-          "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
-          "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
           "pendingRemovalRefused": "O servidor manteve um projeto que você removeu enquanto ele estava offline",
           "removeProjectHostUnreachable": "O servidor dele está inacessível. Remova-o deste desktop agora, e o Orca o removerá do servidor quando ele se reconectar.",
           "removeProjectLocallyNow": "Remover deste desktop agora",
@@ -16604,6 +16603,7 @@
           "running": "Em execução",
           "idle": "Ocioso"
         },
+        "projectMovedOrderFailed": "O projeto saiu do grupo, mas não foi possível salvar a ordem.",
         "projectOrderSaveFailed": "Não foi possível salvar a ordem completa dos projetos",
         "hostSection": {
           "localWindows": "Windows local",

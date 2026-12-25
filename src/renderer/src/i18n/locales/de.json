@@ -3915,9 +3915,8 @@
           "wslMappedDriveBoundaryTitle": "{{name}} sind die eigenen Dateien von {{distro}}, geöffnet über einen Laufwerksbuchstaben",
           "wslMappedDriveBoundaryDescription": "{{drive}} ist über eine Netzwerkfreigabe mit {{distro}} verbunden. Git für dieses Projekt läuft in {{gitDistro}} über /mnt/{{letter}}, was langsam ist und fehlschlägt, wenn dieses Laufwerk dort nicht eingehängt ist.",
           "wslMappedDriveBoundaryNoHost": "Füge es stattdessen über \\\\wsl.localhost\\{{distro}} hinzu, damit Git auf seinem eigenen Pfad läuft.",
+          "placementRetained": "Das Projekt wurde verschoben, aber die Seitenleiste zeigt weiterhin eine gespeicherte Position an.",
           "moveProjectFailed": "Projekt konnte nicht verschoben werden",
-          "moveToGroupOtherHost": "Projekt konnte nicht in die Gruppe verschoben werden",
-          "moveToGroupOtherHostDesc": "Auf dem Computer, auf dem dieses Projekt ausgeführt wird, gibt es diese Gruppe nicht. Ein Projekt kann nur Gruppen zugeordnet werden, die auf demselben Computer gespeichert sind.",
           "pendingRemovalRefused": "Der Server hat ein Projekt beibehalten, das entfernt wurde, während er offline war",
           "removeProjectHostUnreachable": "Der Server ist nicht erreichbar. Das Projekt jetzt von diesem Desktop entfernen; Orca entfernt es vom Server, sobald die Verbindung wiederhergestellt ist.",
           "removeProjectLocallyNow": "Jetzt von diesem Desktop entfernen",
@@ -10439,6 +10438,7 @@
           "running": "Läuft",
           "idle": "Inaktiv"
         },
+        "projectMovedOrderFailed": "Das Projekt wurde aus der Gruppe verschoben, aber die Reihenfolge konnte nicht gespeichert werden.",
         "projectOrderSaveFailed": "Die vollständige Projektreihenfolge konnte nicht gespeichert werden",
         "hostSection": {
           "localWindows": "Lokaler Windows",

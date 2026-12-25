@@ -117,13 +117,12 @@ export function planSidebarFeedRows(
   rankedIdentities: readonly string[],
   extras: SidebarFeedWindowExtras = {}
 ): SidebarFeedPlan {
-  const { repos, projectGroups } = catalog
+  const { repos } = catalog
   const { defaultHostId, groupBy } = view
   const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
   const { worktreeMap, ancestorByIdentity, worktreesByRepo } = indexFeedWorktrees(allWorktrees)
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
-  const lineageById = NO_LINEAGE_MAP
   const retained = new Set(domains.retention?.retainedIds)
   const rankByIdentity = new Map(rankedIdentities.map((identity, rank) => [identity, rank]))
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
@@ -193,7 +192,7 @@ export function planSidebarFeedRows(
         return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
       }
     },
-    worktreeLineageById: lineageById,
+    worktreeLineageById: NO_LINEAGE_MAP,
     lineageParentIdentities: index.lineageParentIdentities,
     isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: effectiveFilters.filterRepoIds,
@@ -226,7 +225,7 @@ export function planSidebarFeedRows(
   const folderScope = resolveFeedFolderScope({
     projectWindowScope,
     folderWorkspaces,
-    projectGroups,
+    ...catalog,
     scopedRepos: visibleRepos,
     botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
     visibleHostIdSet,
@@ -266,6 +265,7 @@ export function planSidebarFeedRows(
     doneLaneOrder: extras.doneLaneOrder,
     repoMap,
     repos,
+    visibleRepos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
       prGroupOfReviewFact(domains.review.get(getWorktreeHostIdentity(worktree))),
@@ -273,7 +273,7 @@ export function planSidebarFeedRows(
     repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
     workspaceStatuses: view.workspaceStatuses,
     projectOrderBy: view.projectOrderBy,
-    lineageById,
+    lineageById: NO_LINEAGE_MAP,
     lineageParentIdentities: index.lineageParentIdentities,
     worktreeMap,
     nestLineage: true,
@@ -301,7 +301,7 @@ export function planSidebarFeedRows(
     visibleWorktrees,
     plan,
     worktreeMap,
-    lineageById,
+    lineageById: NO_LINEAGE_MAP,
     placeholderRepoIds,
     visibleProjectGroups,
     visibleFolderWorkspaces,

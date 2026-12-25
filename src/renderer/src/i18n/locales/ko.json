@@ -2840,9 +2840,8 @@
           "wslMappedDriveBoundaryTitle": "{{name}}은(는) 드라이브 문자를 통해 열린 {{distro}} 자체 파일입니다",
           "wslMappedDriveBoundaryDescription": "{{drive}}는 네트워크 공유를 통해 {{distro}}에 매핑됩니다. 이 프로젝트의 Git은 {{gitDistro}}에서 /mnt/{{letter}}를 통해 실행되므로 느리며, 해당 드라이브가 거기에 마운트되어 있지 않으면 실패합니다.",
           "wslMappedDriveBoundaryNoHost": "Git을 자체 경로에서 실행하려면 대신 \\\\wsl.localhost\\{{distro}}에서 추가하세요.",
+          "placementRetained": "프로젝트를 이동했지만 사이드바에는 저장된 위치가 계속 표시됩니다.",
           "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
-          "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
-          "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 추가할 수 있습니다.",
           "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버에서 유지했습니다",
           "removeProjectHostUnreachable": "서버에 연결할 수 없습니다. 지금 이 데스크톱에서 제거하면 다시 연결될 때 Orca가 서버에서도 제거합니다.",
           "removeProjectLocallyNow": "지금 이 데스크톱에서 제거",
@@ -9400,6 +9399,7 @@
           "running": "실행 중",
           "idle": "유휴"
         },
+        "projectMovedOrderFailed": "프로젝트를 그룹 밖으로 이동했지만 순서를 저장하지 못했습니다.",
         "projectOrderSaveFailed": "프로젝트 순서 전체를 저장하지 못했습니다",
         "hostSection": {
           "localWindows": "로컬 Windows",

@@ -1,3 +1,4 @@
+import { sectionOwnsRegistration } from './project-placement'
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
@@ -66,6 +67,11 @@ function getProjectHeaderHostScope(
       ? (repoId) => {
           const imported = ctx.importedWorktreesByRepo.get(repoId)?.repo
           const inbox = ctx.newExternalWorktreesInboxByRepo.get(repoId)?.repo
+          if (group.registrations) {
+            return [imported, inbox].filter((repo): repo is Repo =>
+              sectionOwnsRegistration(group, repo)
+            )
+          }
           if (imported && inbox) {
             return [imported, inbox]
           }
@@ -76,7 +82,10 @@ function getProjectHeaderHostScope(
         }
       : () => EMPTY_REPOS,
     hasPendingCreation:
-      ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
+      ctx.pendingByRepo.size > 0
+        ? (repoId) =>
+            ctx.pendingByRepo.has(repoId) && sectionOwnsRegistration(group, ctx.repoMap.get(repoId))
+        : () => false,
     defaultHostId: ctx.defaultHostId
   })
   if (!hostRepos) {
@@ -185,7 +194,7 @@ export function appendOrderedGroups(
                 : []
         for (const repoId of repoIds) {
           const candidate = importedWorktreesByRepo.get(repoId)
-          if (candidate) {
+          if (candidate && sectionOwnsRegistration(group, candidate.repo)) {
             result.push(
               buildImportedWorktreesCardRow(
                 candidate,
@@ -196,7 +205,7 @@ export function appendOrderedGroups(
         }
         for (const repoId of repoIds) {
           const candidate = newExternalWorktreesInboxByRepo.get(repoId)
-          if (candidate) {
+          if (candidate && sectionOwnsRegistration(group, candidate.repo)) {
             result.push(
               buildNewExternalWorktreesInboxRow(
                 candidate,
@@ -207,6 +216,9 @@ export function appendOrderedGroups(
         }
         // Place in-progress creates atop their own repo so the workspace appears where it will land.
         for (const repoId of repoIds) {
+          if (!sectionOwnsRegistration(group, repoMap.get(repoId))) {
+            continue
+          }
           for (const creation of pendingByRepo.get(repoId) ?? []) {
             result.push(buildPendingCreationRow(creation, repoMap))
           }

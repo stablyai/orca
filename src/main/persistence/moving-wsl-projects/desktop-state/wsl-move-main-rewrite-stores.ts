@@ -12,6 +12,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { drainSidebarMemberships } from '../../applying-settings/sidebar-membership-write'
 import type { Store } from '../../loading-store/store'
 import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
 import {
@@ -48,8 +49,9 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
     id: 'ui-routing',
     side: 'main',
     windowState: true,
-    run: (context) => {
+    run: async (context) => {
       holdWslMoveWindowWrites()
+      await drainSidebarMemberships(profile)
       const ui = profile.getUI()
       const automationHostFilter = wslMoveAutomationHostFilterUpdate(
         ui.automationHostFilter,

@@ -1,3 +1,4 @@
+import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { createContext, startTransition, useCallback, useMemo, useOptimistic } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -15,27 +16,34 @@ import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-
 
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
-  | { kind: 'repo'; project: Repo; order: number }
+  | {
+      kind: 'repo'
+      project: Repo
+      groupId: string | null
+      order: number
+      rebalance?: RootProjectDrop
+    }
   | {
       kind: 'group'
       ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
     }
   | { kind: 'root'; drop: RootProjectDrop }
-type Preview = (drop: Drop, save: () => Promise<boolean>) => void
+type Preview = (drop: Drop, save: () => Promise<boolean | 'moved'>) => void
 
 export const ProjectOrderPreview = createContext<Preview>((_drop, save) => void save())
 
 function previewOrder(catalog: Catalog, move: Drop): Catalog {
   const { repos, projectGroups } = catalog
   if (move.kind === 'repo') {
-    return {
+    const moved = {
       projectGroups,
       repos: repos.map((repo) =>
         isSameRepoRow(repo, move.project) && repo.projectGroupId === move.project.projectGroupId
-          ? { ...repo, projectGroupOrder: move.order }
+          ? { ...repo, projectGroupId: move.groupId, projectGroupOrder: move.order }
           : repo
       )
     }
+    return move.rebalance ? previewOrder(moved, { kind: 'root', drop: move.rebalance }) : moved
   }
   if (move.kind === 'group') {
     return {
@@ -69,8 +77,13 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
 }
 
 export function useSidebarProjectOrder() {
-  const repos = useAppStoreKey('repos')
+  const nativeRepos = useAppStoreKey('repos')
+  const projectGroupMembershipOverrides = useAppStoreKey('projectGroupMembershipOverrides')
   const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
+  const repos = useMemo(
+    () => sidebarRepos({ repos: nativeRepos, projectGroups, projectGroupMembershipOverrides }),
+    [nativeRepos, projectGroups, projectGroupMembershipOverrides]
+  )
   const catalog = useMemo(() => ({ repos, projectGroups }), [repos, projectGroups])
   // Keep the save queue's rollback snapshots free of unconfirmed ranks.
   const [shown, show] = useOptimistic(catalog, previewOrder)
@@ -79,7 +92,14 @@ export function useSidebarProjectOrder() {
       startTransition(async () => {
         show(drop)
         const saved = await save().catch(() => false)
-        if (!saved && drop.kind !== 'repo') {
+        if (saved === 'moved') {
+          toast.warning(
+            translate(
+              'auto.components.sidebar.projectMovedOrderFailed',
+              'Project moved out of the group, but its order could not be saved.'
+            )
+          )
+        } else if (!saved && drop.kind !== 'repo') {
           toast.error(
             translate(
               'auto.components.sidebar.projectOrderSaveFailed',

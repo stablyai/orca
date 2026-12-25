@@ -296,16 +296,15 @@ export class FolderWorkspacePersistenceOperations {
     if (!repo) {
       return null
     }
-    const normalizedGroupId =
-      groupId && (this.state.projectGroups ?? []).some((group) => group.id === groupId)
-        ? groupId
-        : null
+    if (groupId !== null && !this.state.projectGroups?.some((group) => group.id === groupId)) {
+      return null
+    }
     const siblingRepos = this.state.repos.filter((entry) => entry !== repo)
-    repo.projectGroupId = normalizedGroupId
+    repo.projectGroupId = groupId
     repo.projectGroupOrder =
       typeof order === 'number' && Number.isFinite(order)
         ? order
-        : getNextProjectGroupOrder(siblingRepos, normalizedGroupId)
+        : getNextProjectGroupOrder(siblingRepos, groupId)
     this.operations.scheduleSave(['repos'])
     return this.operations.hydrateRepo(repo)
   }

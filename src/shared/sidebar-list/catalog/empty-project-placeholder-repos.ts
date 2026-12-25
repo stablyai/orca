@@ -1,3 +1,4 @@
+import { createHostScopedRepoOf } from './host-scoped-repo'
 import type { Repo } from '../../repository/repo-types'
 import {
   isRepoHiddenFromProjects,
@@ -6,6 +7,20 @@ import {
 } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
 import type { WorktreeGroupBy } from '../row-types'
+
+// Section planning first groups by ID, then splits rows with different placements.
+class PlaceholderIds extends Set<string> {
+  readonly owners = new Set<Repo>()
+
+  include(repo: Repo): void {
+    this.add(repo.id)
+    this.owners.add(repo)
+  }
+}
+
+export function needsProjectPlaceholder(ids: ReadonlySet<string>, repo: Repo): boolean {
+  return ids instanceof PlaceholderIds ? ids.owners.has(repo) : ids.has(repo.id)
+}
 
 export function getEmptyProjectPlaceholderRepoIds(args: {
   groupBy: WorktreeGroupBy
@@ -25,7 +40,11 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const listedFilterIds = withoutHiddenFilterRepoIds(args.filterRepoIds, args.hiddenProjects)
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   let visibleRepoIds: Set<string> | undefined
-  const placeholderRepoIds = new Set<string>()
+  const placeholderRepoIds = new PlaceholderIds()
+  const byId = new Map(args.repos.map((repo) => [repo.id, repo]))
+  const repoOf = byId.size < args.repos.length ? createHostScopedRepoOf(args.repos, byId) : null
+  const visibleOwners = repoOf ? new Set(args.visibleWorktrees.map(repoOf)) : null
+  const occupied = new Map<string, Set<Repo | undefined>>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
     if (
@@ -36,8 +55,18 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
+    if (repoOf && !hasNoWorktrees) {
+      let owners = occupied.get(repo.id)
+      if (!owners) {
+        owners = new Set(args.worktreesByRepo[repo.id]?.map(repoOf))
+        occupied.set(repo.id, owners)
+      }
+      if (!owners.has(repo)) {
+        placeholderRepoIds.include(repo)
+      }
+    }
     if (hasNoWorktrees) {
-      placeholderRepoIds.add(repo.id)
+      placeholderRepoIds.include(repo)
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865).
@@ -48,8 +77,8 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
           visibleRepoIds.add(args.visibleWorktrees[j].repoId)
         }
       }
-      if (!visibleRepoIds.has(repo.id)) {
-        placeholderRepoIds.add(repo.id)
+      if (visibleOwners ? !visibleOwners.has(repo) : !visibleRepoIds.has(repo.id)) {
+        placeholderRepoIds.include(repo)
       }
     }
   }
