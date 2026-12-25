@@ -178,16 +178,28 @@ export function useMobileWorkerAutoClose(
   return { state, nowMs, keepOpen }
 }
 
-/** Whether the tab is itself a worker, from the reply the strip polls. */
-export function useMobileTabIsWorker(tab: MobileSessionTab | undefined): boolean {
+/** The countdown banner carries the Worker badge; a terminal bound to a worker is not one. */
+export function showsWorkerBadge(state: WorkerAutoCloseState | null): boolean {
+  return state !== null && !state.kept && state.closesAt !== null && !state.boundTo
+}
+
+/** Where a worker tab's one visible Worker label is; null when the tab is no worker. */
+export function useMobileWorkerLabelPlace(
+  tab: MobileSessionTab | undefined
+): 'banner' | 'header' | null {
   const subject = workerSubjectOf(tab)
   const key = subject ? JSON.stringify(subject) : null
   const subscribe = useCallback(
     (listener: () => void) => subscribeWorkerAutoClose(key, listener),
     [key]
   )
-  // A boolean snapshot, so the strip's polls and countdown don't re-render the header.
-  return useSyncExternalStore(subscribe, () => readPublishedIsWorker(key))
+  // A primitive snapshot, so the strip's polls and countdown don't re-render the header.
+  return useSyncExternalStore(subscribe, () => {
+    if (!readPublishedIsWorker(key)) {
+      return null
+    }
+    return showsWorkerBadge(readPublishedWorkerAutoClose(key)) ? 'banner' : 'header'
+  })
 }
 
 /** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */
