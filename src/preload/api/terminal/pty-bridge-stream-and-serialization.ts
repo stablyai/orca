@@ -30,6 +30,8 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
+  confirmShellForeground: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('pty:confirmShellForeground', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
     ipcRenderer.invoke('pty:isCodexOnSharedServer', { id }),
   disableCodexSharedServerAutoStart: (id: string): Promise<boolean> =>

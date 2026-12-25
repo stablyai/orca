@@ -160,7 +160,16 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
   session.paneForegroundAgentTracker = createPaneForegroundAgentTracker({
     getPtyId: () => session.transport.getPtyId(),
     isTrackablePtyId: session.isForegroundTrackingAllowed,
-    ...createPaneForegroundReaderDeps(session),
+    readForegroundProcess: (id, options) =>
+      isRemoteExecutionHostPtyId(id)
+        ? inspectRuntimeTerminalProcess(id, options)
+        : window.api.pty.getForegroundProcess(id),
+    confirmForegroundProcess: (id, options) =>
+      isRemoteExecutionHostPtyId(id)
+        ? inspectRuntimeTerminalProcess(id, options)
+        : window.api.pty.confirmForegroundProcess(id),
+    isRemotePtyId: isRemoteExecutionHostPtyId,
+    getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     publish: (entry) => useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
@@ -204,7 +213,9 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.paneForegroundAgentTracker.onVisiblePtyBound(expectsAgent)
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
+  session.shellReportsCommandEnd = false
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
+    session.shellReportsCommandEnd = true
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()

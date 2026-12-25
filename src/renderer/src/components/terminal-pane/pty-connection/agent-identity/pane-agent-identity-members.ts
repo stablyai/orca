@@ -22,6 +22,8 @@ export type PaneAgentIdentity = {
   }) => void
   isForegroundTrackingAllowed: (id: string) => boolean
   paneForegroundAgentTracker: PaneForegroundAgentTracker
+  /** The pane's shell sends OSC 133;D, seen at least once. */
+  shellReportsCommandEnd: boolean
   handleCommandFinished: (bestEffortExitCode: number | null) => void
   sampleVisiblePaneForegroundAgent: (forceRoutingConfirmation?: boolean) => void
   startAcceptedInferredCommand: (agent: TerminalAgent) => void

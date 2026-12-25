@@ -1,23 +1,28 @@
+import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import { CONFIRMED_SHELL_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { createPaneForegroundProcessReader } from '../agent-identity/foreground-process/pane-foreground-process-reader'
-import { createPaneForegroundReaderDeps } from '../agent-identity/foreground-process/pane-foreground-reader-deps'
-import { createStaleMouseTrackingGuard } from './stale-mouse-tracking-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import { createStaleMouseTrackingGuard } from './stale-mouse-tracking-guard'
+
+export type StaleMouseTrackingSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'isForegroundTrackingAllowed' | 'shellReportsCommandEnd' | 'writeInputModeGround'
+  >
 
 export function createSessionStaleMouseTrackingGuard(
-  session: ConnectPanePtySession
+  session: StaleMouseTrackingSession
 ): ReturnType<typeof createStaleMouseTrackingGuard> {
-  const readForegroundProcess = createPaneForegroundProcessReader(
-    createPaneForegroundReaderDeps(session)
-  )
   return createStaleMouseTrackingGuard({
-    getBinding: () => {
-      const ptyId = session.transport.getPtyId()
-      return ptyId ? { ptyId, incarnationId: session.remotePtyIncarnationId ?? null } : null
-    },
-    isTrackablePtyId: (ptyId) => session.isForegroundTrackingAllowed(ptyId),
-    isMouseTrackingArmed: () => session.pane.terminal.modes.mouseTrackingMode !== 'none',
-    readConfirmedForeground: (ptyId) => readForegroundProcess(ptyId, true),
-    groundToShell: () => session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
+    getPtyId: () => session.transport.getPtyId(),
+    mayBeStale: (ptyId) =>
+      session.pane.terminal.modes.mouseTrackingMode !== 'none' &&
+      // The daemon resets after OSC 133;D, so tracking armed there may be the shell's own.
+      !session.shellReportsCommandEnd &&
+      // Remote hosts and WSL do not expose the proof.
+      !isRemoteExecutionHostPtyId(ptyId) &&
+      session.isForegroundTrackingAllowed(ptyId),
+    confirmShellForeground: (ptyId) => window.api.pty.confirmShellForeground(ptyId),
+    resetInputModes: () => session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
   })
 }
