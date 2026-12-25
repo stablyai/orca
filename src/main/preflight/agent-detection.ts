@@ -5,7 +5,8 @@ import type {
 } from '../../shared/shell/launch/shell-path-hydration-types'
 import {
   hydrateShellPath,
-  mergePathSegments
+  mergePathSegments,
+  type ShellPathForce
 } from '../startup/shell-environment/hydrate-shell-path'
 import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
@@ -128,7 +129,7 @@ export type RefreshAgentsResult = {
 export async function refreshShellPathAndDetectAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions,
-  force: boolean | 'if-idle' = true
+  force: ShellPathForce = true
 ): Promise<RefreshAgentsResult> {
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
