@@ -1,7 +1,7 @@
 // Why: the single security boundary for the bundled CLI — auth-token enforcement, metadata publication, transport orchestration.
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 import { TeammateDeviceOffers } from './teammate-device-offers'
-import type { BotShareProvisionPhoneParams } from '../../../../shared/bots/bot-share-phone'
+import type { BotShareProvisionPhoneParams } from '../../../../shared/bots/sharing/bot-share-phone'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
 import { publishHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type {
@@ -182,6 +182,10 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcPairing implements BotShareD
 
   isOwnerDevice(deviceId: string): boolean {
     return this.teammateDevices.isOwnerDevice(deviceId)
+  }
+
+  isPairingGone(deviceId: string): boolean {
+    return this.teammateDevices.isPairingGone(deviceId)
   }
 
   teammateOfDevice(deviceId: string): { botId: string; accountId: string } | null {

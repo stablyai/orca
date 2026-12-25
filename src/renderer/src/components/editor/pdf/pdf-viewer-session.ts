@@ -292,9 +292,9 @@ export function createPdfViewerSession({
     }
   }
   try {
+    // PDFViewer sets up the find controller. An extra setDocument would reset queued searches.
     viewer.setDocument(doc)
     linkService.setDocument(doc)
-    findController.setDocument(doc)
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
   } catch (error) {
     dispose()
