@@ -89,7 +89,11 @@ export async function settleUnattachedProviderRelaySpawn(chatKey: string): Promi
 
 async function settle(chatKey: string, spawn: UnattachedSpawn): Promise<void> {
   if (!(await provenEnded(spawn))) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', {
+      relayId: spawn.relayId,
+      ...(spawn.instance ? { daemonInstance: spawn.instance } : {}),
+      ...(spawn.daemon ? { daemonPid: spawn.daemon.pid } : {})
+    })
   }
   if (unattached.get(chatKey) === spawn) {
     unattached.delete(chatKey)

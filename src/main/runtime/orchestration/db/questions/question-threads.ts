@@ -29,6 +29,7 @@ export function createQuestion(
         `Dispatch ${params.dispatchId} is not in Run ${params.runId}.`
       )
     }
+    this.workerDockSources.changedDispatchProgress(params.dispatchId)
     // A question is its own thread, set at insert so mail queued for a paired coordinator carries it.
     const id = generateId('msg')
     const message = this.insertMessage({
@@ -156,6 +157,7 @@ export function answerQuestion(
       return { question: exposeQuestionTimestamps(question), message, duplicate: true }
     }
 
+    this.workerDockSources.changedDispatchProgress(question.dispatch_id)
     const message = this.insertMessage({
       from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
       to: `dispatch:${question.dispatch_id}`,
@@ -204,6 +206,17 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
             )
        ) OR EXISTS (
+         -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
+         -- the small open set as the outer loop so the Dispatch's sent history is never scanned.
+         SELECT 1 FROM open_bot_requests o
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = o.message_id
+           CROSS JOIN messages asked ON asked.id = p.message_id
+          WHERE p.dispatch_id = ? AND asked.type = 'question'
+            AND NOT EXISTS (
+              SELECT 1 FROM messages m
+               WHERE m.to_handle = 'dispatch:' || p.dispatch_id AND m.sequence > asked.sequence
+            )
+       ) OR EXISTS (
          -- A paired worker's question lives at its Run home, so only its timestamp orders it here.
          SELECT 1 FROM remote_questions q
           WHERE q.dispatch_id = ? AND q.status = 'pending'
@@ -213,17 +226,27 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
             )
        ) AS pending`
     )
-    .get(dispatchId, dispatchId)
+    .get(dispatchId, dispatchId, dispatchId)
   return row?.pending === 1
+}
+
+export function listPendingQuestionIdsForDispatch(
+  this: OrchestrationDb,
+  dispatchId: string
+): string[] {
+  return this.db
+    .prepare(
+      "SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending' ORDER BY rowid"
+    )
+    .all(dispatchId)
+    .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
 }
 
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
-  const rows = this.db
-    .prepare("SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending'")
-    .all(dispatchId) as { message_id: string }[]
-  if (rows.length === 0) {
+  const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
+  if (questionIds.length === 0) {
     return []
   }
   this.db
@@ -231,13 +254,14 @@ export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: str
       "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
     )
     .run(dispatchId)
-  return rows.map((row) => row.message_id)
+  return questionIds
 }
 
 export type QuestionThreadsMethods = {
   createQuestion: typeof createQuestion
   getQuestion: typeof getQuestion
   getQuestionRaw: typeof getQuestionRaw
+  listPendingQuestionIdsForDispatch: typeof listPendingQuestionIdsForDispatch
   answerQuestion: typeof answerQuestion
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
@@ -248,6 +272,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     createQuestion,
     getQuestion,
     getQuestionRaw,
+    listPendingQuestionIdsForDispatch,
     answerQuestion,
     awaitsAnswerToLatestQuestion,
     closeQuestionsForDispatch

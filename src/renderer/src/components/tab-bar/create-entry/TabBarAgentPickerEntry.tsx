@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   useAgentPickerInventoryEntries,
@@ -33,7 +33,7 @@ export function TabBarAgentPickerEntry({
   botHome?: { bot: Bot; agents: BotNewChatAgent[] } | null
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
-  const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
+  const commandOverrides = useAppStoreKey('settings', (settings) => settings?.agentCmdOverrides)
   const launchOptions = useMemo(
     () => buildAgentPickerLaunchOptions(entries, commandOverrides),
     [entries, commandOverrides]

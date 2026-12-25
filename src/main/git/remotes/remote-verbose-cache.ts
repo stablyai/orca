@@ -1,3 +1,4 @@
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
@@ -40,7 +41,7 @@ function remoteVerboseCacheKey(
   effectiveWslDistro: string | undefined,
   hostGit: boolean
 ): string {
-  return `local:${effectiveWslDistro ?? 'host'}\0${hostGit ? 'hostGit' : 'auto'}\0${repoPath}`
+  return `local:${effectiveWslDistro ?? 'host'}\0${hostGit ? 'hostGit' : 'auto'}\0${normalizeRuntimePathForComparison(repoPath)}`
 }
 
 function pruneRemoteVerboseCache(now: number): void {

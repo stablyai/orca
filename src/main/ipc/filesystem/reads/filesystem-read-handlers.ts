@@ -6,9 +6,8 @@ import {
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../../shared/file-access/path-existence-batch'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../../shared/file-access/path-stat'
@@ -48,7 +47,7 @@ import {
 
 export function registerFilesystemReadHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
   registerSymlinkReadHandlers(context, ipc)
@@ -204,8 +203,9 @@ export function registerFilesystemReadHandlers(
         connectionId?: string
         access?: LocalFileAccess
         wakeWslDistro?: boolean
+        includeFileIdentity?: boolean
       }
-    ): Promise<PathStat> => {
+    ): Promise<PathStat & { fileIdentity?: string }> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -213,11 +213,24 @@ export function registerFilesystemReadHandlers(
         args.filePath,
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
+            const entry = await stat(filePath, { bigint: true })
+            return {
+              size: Number(entry.size),
+              isDirectory: entry.isDirectory(),
+              mtime: Number(entry.mtimeNs) / 1e6,
+              ctime: Number(entry.ctimeNs) / 1e6,
+              ...(entry.isFile() && entry.ino !== 0n
+                ? { fileIdentity: `${entry.dev}:${entry.ino}` }
+                : {})
+            }
+          }
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
           return {
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
+            ctime: stats.ctimeMs,
             mode: stats.mode & 0o777
           }
         },
@@ -230,12 +243,12 @@ export function registerFilesystemReadHandlers(
   ipc.handle(
     'fs:saveConvertedImage',
     async (
-      _event,
+      event,
       args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
     ) => {
-      const { saveConvertedAgentImage } =
+      const { saveConvertedImageForSender } =
         await import('../../../native-chat/image-conversion/converted-agent-image-save')
-      return saveConvertedAgentImage(args)
+      return saveConvertedImageForSender(event.sender, args)
     }
   )
   ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {

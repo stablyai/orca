@@ -168,35 +168,35 @@
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Slack",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Discord",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Google",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Linear",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "GitHub",
     "dynamic": false,
@@ -470,63 +470,18 @@
     "reason": "Shape of a Telegram bot token, not prose."
   },
   {
-    "filePath": "src/renderer/src/components/settings/advanced/network/AdvancedNetworkSettingsSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 9
+    "filePath": "src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueLinkPopover.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "https://",
+    "dynamic": false,
+    "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/agents/behavior/AgentCacheTimerSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 4
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/agents/launch/ZcodeCliSetupSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/floating-workspaces/FloatingWorkspacePane.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 9
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/general/GeneralPane.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 7
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/general/GeneralWorkspaceSettingsSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 30
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/general/WorkspaceDirectorySetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/input/InputPane.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 11
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/updates/AutomaticUpdatesSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 8
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/updates/GeneralRemoteServerUpdates.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 4
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/updates/GeneralUpdateSettingsSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 5
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/updates/UpdateDelaySetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 8
+    "filePath": "src/renderer/src/components/emulator-pane/devices/emulator-open-url-form.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "myapp://path",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a deep link, not prose."
   }
 ]

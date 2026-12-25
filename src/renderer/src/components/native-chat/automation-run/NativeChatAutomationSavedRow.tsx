@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
@@ -20,7 +19,7 @@ import {
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatAutomationCardDetails } from '../NativeChatAutomationCardDetails'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatWebhookSetupCard } from './NativeChatWebhookSetupCard'
@@ -74,7 +73,6 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(

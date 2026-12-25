@@ -1,18 +1,17 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
-export const getMachineNameSearchKeywords = createLocalizedCatalog(() => [
-  ...translateSearchKeyword(
-    'auto.components.settings.machine.name.search.machineName',
-    'machine name'
-  ),
-  ...translateSearchKeyword('auto.components.settings.machine.name.search.machine', 'machine'),
-  ...translateSearchKeyword('auto.components.settings.machine.name.search.hostname', 'hostname'),
-  ...translateSearchKeyword('auto.components.settings.machine.name.search.computer', 'computer'),
-  ...translateSearchKeyword('auto.components.settings.machine.name.search.rename', 'rename'),
-  ...translateSearchKeyword('auto.components.settings.machine.name.search.name', 'name')
-])
+export const getMachineNameSearchKeywords = createLocalizedCatalog(() =>
+  searchKeywords([
+    ['auto.components.settings.machine.name.search.machineName', 'machine name'],
+    ['auto.components.settings.machine.name.search.machine', 'machine'],
+    ['auto.components.settings.machine.name.search.hostname', 'hostname'],
+    ['auto.components.settings.machine.name.search.computer', 'computer'],
+    ['auto.components.settings.machine.name.search.rename', 'rename'],
+    ['auto.components.settings.machine.name.search.name', 'name']
+  ])
+)
 
 export const getMachineNameSearchEntries = createLocalizedCatalog(() => [
   {

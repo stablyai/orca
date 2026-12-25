@@ -37,7 +37,7 @@ export function formatBytesOneDecimal(bytes: number): string {
 
 /**
  * Whole KB rounded up below a megabyte, e.g. "2 KB"; one decimal from there, e.g. "1.9 MB", "1.5 GB", "5.0 TB".
- * `up` and `down` round every unit that way, so a required size never reads below its bytes and a measured one never above.
+ * `up` rounds every unit up so the printed value never reads below the real bytes; `down` never reads above them.
  */
 export function formatFileSize(bytes: number, rounding?: 'up' | 'down'): string {
   const kilobytes = rounding === 'down' ? Math.floor(bytes / 1024) : Math.ceil(bytes / 1024)

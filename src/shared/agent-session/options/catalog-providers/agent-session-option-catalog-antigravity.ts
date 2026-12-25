@@ -1,4 +1,10 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
+import { removeAgentArgOption } from '../launch/agent-session-option-agent-args'
+import {
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../../../agent-launch/startup/tui-agent-startup-shell'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
 /** agy lists each level of a model family as "<family>-<level>" or "<family>:<level>". */
@@ -21,6 +27,15 @@ export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
 /** A leveled Antigravity id names its effort, so no separate effort may override it (#45701). */
 export function isAntigravityLeveledModel(agent: string, modelId: string): boolean {
   return agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(modelId)
+}
+
+/** A `-<level>` id names its effort, unlike a gateway's `:<level>` id (#66043). */
+export function isAntigravityDashLeveledModel(agent: string, model: unknown): boolean {
+  return (
+    agent === 'antigravity' &&
+    typeof model === 'string' &&
+    parseAntigravityLevelModelId(model)?.separator === '-'
+  )
 }
 
 export function parseAntigravityLevelModelId(
@@ -48,6 +63,17 @@ export function composeAntigravityLaunchModel(modelId: string, effort: unknown):
 /** agy parses Go flags, where single- and double-dash spellings are the same flag. */
 export const ANTIGRAVITY_MODEL_FLAGS = ['--model', '-model'] as const
 export const ANTIGRAVITY_EFFORT_FLAGS = ['--effort', '-effort'] as const
+
+export function removeAntigravityEffortArgs(agentArgs: string, shell: AgentStartupShell): string {
+  const tokens = tokenizeStartupCommand(agentArgs, shell)
+  if (tokens.ok) {
+    const kept = removeAgentArgOption('antigravity', tokens.tokens, ANTIGRAVITY_EFFORT_FLAGS)
+    if (kept.length !== tokens.tokens.length) {
+      return kept.map((token) => quoteStartupArg(token, shell)).join(' ')
+    }
+  }
+  return agentArgs
+}
 
 const ANTIGRAVITY_EFFORT: CatalogOption = {
   id: 'effort',

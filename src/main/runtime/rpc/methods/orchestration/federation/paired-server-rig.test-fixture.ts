@@ -48,6 +48,7 @@ export function sessionCaller(address: string): OrchestrationSessionCaller {
  *  (unreachable), whether the server can send asks and a ready connection exists, and the pulls. */
 type RigState = {
   pairing: string
+  deviceId: string
   statusFailures: number
   offline: boolean
   refused: number
@@ -57,12 +58,14 @@ type RigState = {
   removed?: boolean
   /** Holds a refused ready-only call until it settles. */
   refusing?: Promise<void>
+  readyPullAnswered?: () => void
   pulls: Record<string, unknown>[]
 }
 
 function freshState(): RigState {
   return {
     pairing: 'fingerprint_a',
+    deviceId: 'device_a',
     statusFailures: 0,
     offline: false,
     refused: 0,
@@ -70,6 +73,7 @@ function freshState(): RigState {
     connected: true,
     removed: false,
     refusing: undefined,
+    readyPullAnswered: undefined,
     pulls: []
   }
 }
@@ -172,8 +176,8 @@ export function usePairedServerRig() {
           _meta: { runtimeId: server.runtime.getRuntimeId() }
         }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      return (await server.dispatcher.dispatch(
+      const answered = pull && send?.readyOnly ? state.readyPullAnswered : undefined
+      const response = await server.dispatcher.dispatch(
         {
           id: `from_computer_${method}`,
           authToken: 'computer-token',
@@ -183,10 +187,15 @@ export function usePairedServerRig() {
         },
         {
           authenticatedCallerFingerprint: state.pairing,
-          pairedDeviceId: 'device_a',
+          pairedDeviceId: state.deviceId,
           clientKind: 'runtime'
         }
-      )) as RuntimeRpcResponse<unknown>
+      )
+      if (response.ok) {
+        answered?.()
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      return response as RuntimeRpcResponse<unknown>
     }
   }
 

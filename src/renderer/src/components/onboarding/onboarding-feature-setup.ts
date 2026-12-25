@@ -13,6 +13,7 @@ import {
   BROWSER_USE_ENABLED_STORAGE_KEY
 } from '@/lib/browser/browser-use-setup-state'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
@@ -49,16 +50,6 @@ const FEATURE_SKILL_NAMES: Record<OnboardingFeatureSetupId, string> = {
   computerUse: COMPUTER_USE_SKILL_NAME,
   orchestration: ORCHESTRATION_SKILL_NAME,
   linearTickets: ORCA_LINEAR_SKILL_NAME
-}
-
-const FEATURE_TELEMETRY_IDS: Record<
-  OnboardingFeatureSetupId,
-  EventProps<'onboarding_feature_setup_toggled'>['feature']
-> = {
-  browserUse: 'browser_use',
-  computerUse: 'computer_use',
-  orchestration: 'orchestration',
-  linearTickets: 'linear_tickets'
 }
 
 export type OnboardingFeatureSetupWarning = {
@@ -99,12 +90,6 @@ export function onboardingFeatureSetupSkillNames(
   selection: OnboardingFeatureSetupSelection
 ): string[] {
   return selectedOnboardingFeatureSetupIds(selection).map((id) => FEATURE_SKILL_NAMES[id])
-}
-
-export function onboardingFeatureSetupTelemetryFeature(
-  id: OnboardingFeatureSetupId
-): EventProps<'onboarding_feature_setup_toggled'>['feature'] {
-  return FEATURE_TELEMETRY_IDS[id]
 }
 
 // Why: Linear ticket setup is a recommended add-on, not onboarding progress.
@@ -246,5 +231,5 @@ export async function runOnboardingFeatureSetup(
 }
 
 function formatFeatureSetupError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return readIpcErrorDetail(error) ?? String(error)
 }

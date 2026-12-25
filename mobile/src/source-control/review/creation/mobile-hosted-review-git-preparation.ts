@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
 import {
@@ -12,6 +13,9 @@ import {
   gitFastForwardRun,
   gitPushRun
 } from '../../git/mobile-git-mutation-operations'
+import { sendMobileGitCommit } from '../../git/send-mobile-git-commit'
+import { UnconfirmedCommitError } from '../../commits/unconfirmed-commit'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { gitStatusProjectionRead } from '../../git/mobile-git-read-operations'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -115,21 +119,26 @@ export function stageMobileHostedReviewPaths(
   )
 }
 
+// The Create PR sheet can't be closed while it commits.
+const CREATE_SHEET_RECONNECT_WAIT_MS = 60_000
+
 export async function commitMobileHostedReviewStagedChanges(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   message: string
-): Promise<MobileHostedReviewMutationResult> {
+): Promise<{ ok: true } | { ok: false; error: string; unconfirmed?: true }> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(
+    ;({ reply } = await sendMobileGitCommit(
       client,
-      { worktree: `id:${worktreeId}`, message },
-      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
-    )
+      worktreeId,
+      message,
+      CREATE_SHEET_RECONNECT_WAIT_MS
+    ))
   } catch (error) {
     return {
       ok: false,
+      ...(error instanceof UnconfirmedCommitError ? { unconfirmed: true } : {}),
       error:
         error instanceof Error
           ? error.message
@@ -153,9 +162,12 @@ export async function commitMobileHostedReviewStagedChanges(
     ? { ok: true }
     : {
         ok: false,
-        error: hostReplyErrorTextOrFallback(
-          outcome.error,
-          translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+        error: hostCopyCodedText(
+          outcome.errorCode,
+          hostReplyErrorTextOrFallback(
+            outcome.error,
+            translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+          )
         )
       }
 }

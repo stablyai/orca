@@ -5,11 +5,13 @@ import { Label } from '../../ui/label'
 
 export function CustomAgentCommandField({
   id,
+  errorId,
   value,
   onChange,
   description
 }: {
   id: string
+  errorId?: string
   value: string
   onChange: (value: string) => void
   description?: React.ReactNode
@@ -26,14 +28,14 @@ export function CustomAgentCommandField({
             <>
               {t(
                 'auto.components.settings.CommitMessageAiPane.4f722a5f53',
-                'Used by commit-message, pull-request, and branch-name recipes that select Custom command. Use'
+                'For custom commit, pull request and branch naming commands, use'
               )}{' '}
               <code className="font-mono">
                 {t('auto.components.settings.CommitMessageAiPane.b8b6fd55b4', '{prompt}')}
               </code>{' '}
               {t(
                 'auto.components.settings.CommitMessageAiPane.3f1b26cc91',
-                'to pass the command input as an argument; otherwise Orca pipes it on stdin.'
+                'to pass input as an argument or omit it to use stdin.'
               )}
             </>
           )}
@@ -41,6 +43,8 @@ export function CustomAgentCommandField({
       </div>
       <Input
         id={id}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"

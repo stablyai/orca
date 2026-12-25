@@ -7,13 +7,16 @@ import {
 } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { AgentSessionJournalError } from '../../../native-chat/agent-session-journal/writing/journal-write-guards'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
+import type { ProviderRelayStopReason } from '../../../provider-process/managed-provider-process'
 import { providerExecutableMissing } from '../../../provider-process/provider-executable-missing'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import type { CodexAppServerExit } from '../codex-app-server-connection-types'
 import { CodexAppServerExitError } from '../codex-app-server-exit-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
+import { codexServerExitCause } from '../codex-server-exit-cause'
 import type {
+  CodexServerMode,
   CodexSharedServerProblemFacts,
   CodexSharedServerProblemStage
 } from '../codex-server-launch-telemetry'
@@ -92,6 +95,10 @@ type ProblemContext = {
   readerPaused?: boolean
   launch?: CodexAppServerLaunch
   codexVersion?: string | undefined
+  mode?: CodexServerMode
+  relayed?: boolean
+  startedAt?: number
+  reattached?: boolean
 }
 
 export function codexSharedServerProblemFacts(
@@ -105,12 +112,29 @@ export function codexSharedServerProblemFacts(
   const leases = server?.leases.size ?? 0
   const exit = context.exit
   const signal = exit?.signal
-  const kept = server?.physicalConnection?.relay?.reattached ?? Boolean(server?.relayed?.attach)
-  const startedAt = server?.keep.serverStartTimeMs ?? (kept ? undefined : server?.startedAt)
+  const mode = context.mode ?? (server ? 'shared' : undefined)
+  const kept =
+    context.reattached ??
+    server?.physicalConnection?.relay?.reattached ??
+    Boolean(server?.relayed?.attach)
+  const relayed = server
+    ? server.physicalConnection
+      ? Boolean(server.relay)
+      : undefined
+    : context.relayed
+  const startedAt = server
+    ? (server.keep.serverStartTimeMs ?? (kept ? undefined : server.startedAt))
+    : kept
+      ? undefined
+      : context.startedAt
+  const cause = codexServerExitCause(stage, exit)
   return {
     props: {
       stage,
       error_class: errorClass(stage, context),
+      ...(exit?.relayStop && { relay_stop_reason: RELAY_STOP_REASON[exit.relayStop] }),
+      ...(exit?.code !== undefined &&
+        exit.code !== null && { exit_code: exitCodeBucket(exit.code) }),
       ...(exit && {
         exit_signal:
           signal === 'SIGKILL' ||
@@ -124,7 +148,10 @@ export function codexSharedServerProblemFacts(
               : 'none'
       }),
       codex_version: version && CODEX_PROBLEM_VERSION_PATTERN.test(version) ? version : 'unknown',
-      ...(server?.physicalConnection && { relayed: Boolean(server.relay) }),
+      ...(relayed !== undefined && { relayed }),
+      ...(mode && { mode }),
+      ...(kept && { reattached: true }),
+      ...(cause && { exit_cause: cause }),
       ...(startedAt !== undefined && { server_age: serverAge(Date.now() - startedAt) }),
       ...(leases > 0 && {
         chats_on_server: leases === 1 ? '1' : leases === 2 ? '2' : leases <= 5 ? '3_5' : '6_plus'
@@ -137,6 +164,35 @@ export function codexSharedServerProblemFacts(
 }
 
 type Props = CodexSharedServerProblemFacts['props']
+
+const RELAY_STOP_REASON: Record<
+  ProviderRelayStopReason,
+  NonNullable<Props['relay_stop_reason']>
+> = {
+  'line-too-large': 'line_too_large',
+  'line-unreadable': 'line_unreadable',
+  'line-undeliverable': 'line_undeliverable',
+  'spool-unreadable': 'spool_unreadable',
+  'idle-stopped': 'idle_stopped',
+  'cap-stopped': 'cap_stopped',
+  closed: 'closed'
+}
+
+function exitCodeBucket(code: number): NonNullable<Props['exit_code']> {
+  if (code === 0) {
+    return '0'
+  }
+  if (code === 1) {
+    return '1'
+  }
+  if (code === 2) {
+    return '2'
+  }
+  if (code === 101) {
+    return '101'
+  }
+  return code >= 128 ? '128_plus' : 'other'
+}
 
 function serverAge(ms: number): Props['server_age'] {
   if (ms < 15_000) {
@@ -161,8 +217,14 @@ function errorClass(
   if (exit?.endedBy === 'protocol') {
     return 'protocol'
   }
+  if (exit?.ownerLost) {
+    return 'owner_lost'
+  }
   if (providerOutcomeLost(error)) {
     return 'relay_lost'
+  }
+  if (exit?.relayStop) {
+    return 'relay_stopped'
   }
   if (exit?.signal) {
     return 'signal'

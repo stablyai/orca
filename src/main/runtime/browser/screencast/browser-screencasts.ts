@@ -163,7 +163,7 @@ export class RuntimeBrowserScreencasts {
           }
         },
         onError: failStream,
-        noFrameMessage: windowHost.noFrameMessage
+        ...windowHost.captureOptions
       })
       pendingRecord.lanes.push(
         createScreencastLane(

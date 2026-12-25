@@ -34,6 +34,8 @@ export type BotItemAutomations = () => readonly (Pick<
 > &
   Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
+type AutomationsById = ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
 /** A cache's entries by URL, indexed once per cache record instead of scanned per link: the host
@@ -132,14 +134,29 @@ export class BotItemLinkJoin {
     return reads
   }
 
-  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
-  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+  /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
+  async readCloseGuardLinkViews(
+    links: readonly BotItemLinkRecord[],
+    {
+      pullRequests = true,
+      openPrOnly = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean } = {}
+  ): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
-    const automationsById = links.some((link) => link.kind === 'automation')
+    const workers = await this.readLinkedWorkers(refs, {
+      pullRequests,
+      openPrOnly,
+      includeReports: false
+    })
+    const automationsById = this.automationsById(links)
+    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
+  }
+
+  /** One read of the host's automations for all of `links`: each read copies and sorts them all. */
+  automationsById(links: readonly BotItemLinkRecord[]): AutomationsById | undefined {
+    return links.some((link) => link.kind === 'automation')
       ? new Map(this.automations().map((entry) => [entry.id, entry]))
       : undefined
-    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
   }
 
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
@@ -220,7 +237,7 @@ export class BotItemLinkJoin {
   linkView(
     link: BotItemLinkRecord,
     read: WorkerRead | undefined,
-    automationsById?: ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+    automationsById?: AutomationsById
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
@@ -237,6 +254,9 @@ export class BotItemLinkJoin {
             ? { neverStarted: true as const }
             : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
+          ...(worker && worker.host && worker.host !== 'local'
+            ? { hostEnvironmentId: worker.host }
+            : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,

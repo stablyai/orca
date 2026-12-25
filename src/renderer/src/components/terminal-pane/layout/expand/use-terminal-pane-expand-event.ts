@@ -1,6 +1,11 @@
 import { useEffect } from 'react'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { createTabWindowEventRouter } from '../../mounting/terminal-tab-window-event-router'
+
+const registerToggleExpandHandler = createTabWindowEventRouter<{ tabId?: string }>(
+  TOGGLE_TERMINAL_PANE_EXPAND_EVENT
+)
 
 export function useTerminalPaneExpandEvent({
   tabId,
@@ -12,11 +17,7 @@ export function useTerminalPaneExpandEvent({
   toggleExpandPane: (paneId: number) => void
 }): void {
   useEffect(() => {
-    const onToggleExpand = (event: Event): void => {
-      const detail = (event as CustomEvent<{ tabId?: string }>).detail
-      if (!detail?.tabId || detail.tabId !== tabId) {
-        return
-      }
+    return registerToggleExpandHandler(tabId, () => {
       const manager = managerRef.current
       if (!manager) {
         return
@@ -30,9 +31,7 @@ export function useTerminalPaneExpandEvent({
         return
       }
       toggleExpandPane(pane.id)
-    }
-    window.addEventListener(TOGGLE_TERMINAL_PANE_EXPAND_EVENT, onToggleExpand)
-    return () => window.removeEventListener(TOGGLE_TERMINAL_PANE_EXPAND_EVENT, onToggleExpand)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId])
 }

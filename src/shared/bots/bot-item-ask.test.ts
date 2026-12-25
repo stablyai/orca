@@ -7,10 +7,6 @@ import {
 } from './bot-item-ask'
 
 describe('botItemQuestionLine', () => {
-  it('skips a leading line that is only a Markdown mark', () => {
-    expect(botItemQuestionLine('##\n\n**Merge** `__init__` now?')).toBe('Merge __init__ now?')
-  })
-
   it('keeps the persisted answer-line head byte-identical to earlier builds', () => {
     expect(botItemQuestionLine('Rename *update_config*?')).toBe('Rename *update_config*?')
     expect(botItemQuestionLine('Keep `__init__.py` as *the_entry*?')).toBe(

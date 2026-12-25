@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
@@ -212,12 +213,8 @@ export function TaskPageJiraBoardView({
         transitions: [],
         loading: false,
         error:
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.jiraIssue.loadStatusChangesFailed',
-                'Failed to load status changes.'
-              )
+          readIpcErrorDetail(error) ??
+          t('auto.components.jiraIssue.loadStatusChangesFailed', 'Failed to load status changes.')
       })
     }
   }

@@ -1,10 +1,13 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   AuthenticationLinearError,
   LinearError,
+  RateLimitedLinearError,
   ResponseUnreadableLinearError,
   isAuthFailurePayload,
-  isRecord,
+  isRateLimitPayload,
   normalizeGraphQLErrors,
   parseLinearError
 } from './linear-graphql-errors'
@@ -116,17 +119,17 @@ export class LinearGraphQLClient {
           this.requestInit.body ?? JSON.stringify({ query, ...(variables ? { variables } : {}) })
       })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       throw new LinearError(message, { cause: error })
     }
 
     let payload: Record<string, unknown> | null = null
     try {
       const parsed: unknown = await response.json()
-      payload = isRecord(parsed) ? parsed : null
+      payload = isPlainRecord(parsed) ? parsed : null
     } catch (parseError) {
       if (response.ok) {
-        const message = parseError instanceof Error ? parseError.message : String(parseError)
+        const message = errorMessage(parseError)
         throw new ResponseUnreadableLinearError(`Linear API response parse failed: ${message}`, {
           status: response.status,
           cause: parseError
@@ -143,13 +146,16 @@ export class LinearGraphQLClient {
       if (isAuthFailurePayload(response.status, errors)) {
         throw new AuthenticationLinearError(message, details)
       }
+      if (isRateLimitPayload(response.status, errors)) {
+        throw new RateLimitedLinearError(message, details, response.headers)
+      }
       throw new LinearError(message, details)
     }
 
     return {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GraphQL response matches caller's selected document shape.
       data: data as Data | undefined,
-      extensions: isRecord(payload?.extensions) ? payload.extensions : undefined,
+      extensions: isPlainRecord(payload?.extensions) ? payload.extensions : undefined,
       headers: response.headers,
       status: response.status
     }

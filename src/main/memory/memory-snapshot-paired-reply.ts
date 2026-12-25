@@ -24,6 +24,11 @@ export type PairedReplyParts = {
 
 const partsBySnapshot = new WeakMap<MemorySnapshot, PairedReplyParts>()
 const replyBySnapshot = new WeakMap<MemorySnapshot, MemorySnapshot>()
+const replyWithAgentsBySnapshot = new WeakMap<MemorySnapshot, MemorySnapshot>()
+
+export type PairedMemoryReplyOptions = {
+  includeAgents?: boolean
+}
 
 export function recordPairedReplyParts(snapshot: MemorySnapshot, parts: PairedReplyParts): void {
   partsBySnapshot.set(snapshot, parts)
@@ -60,11 +65,64 @@ function pairedRow(
   }
 }
 
+function stripRestoredPaneKeys(
+  wt: WorktreeMemory,
+  restored: ReadonlySet<string> | undefined
+): WorktreeMemory {
+  if (!restored) {
+    return wt
+  }
+  return {
+    ...wt,
+    sessions: wt.sessions.map((session) =>
+      restored.has(session.sessionId) ? { ...session, paneKey: null } : session
+    )
+  }
+}
+
+function toPairedMemoryReplyWithAgents(snapshot: MemorySnapshot): MemorySnapshot {
+  const cached = replyWithAgentsBySnapshot.get(snapshot)
+  if (cached) {
+    return cached
+  }
+  const parts = partsBySnapshot.get(snapshot)
+  // Always include agentProcesses when asked so callers can tell a zero-agent host from an older server.
+  const agentProcesses = snapshot.agentProcesses ?? {
+    cpu: 0,
+    memory: 0,
+    ...optionalCommitField(snapshot.processCommitMetric !== undefined, 0)
+  }
+  let worktrees: WorktreeMemory[] | undefined
+  if (parts && parts.restoredRows.length > 0) {
+    worktrees = snapshot.worktrees.slice()
+    for (const index of parts.restoredRows) {
+      const wt = snapshot.worktrees[index]
+      worktrees[index] = stripRestoredPaneKeys(wt, parts.restoredSessionIds.get(wt.worktreeId))
+    }
+  }
+  const reply: MemorySnapshot =
+    !worktrees && snapshot.agentProcesses
+      ? snapshot
+      : {
+          ...snapshot,
+          agentProcesses,
+          ...(worktrees ? { worktrees } : {})
+        }
+  replyWithAgentsBySnapshot.set(snapshot, reply)
+  return reply
+}
+
 /**
- * The snapshot a paired client receives: terminals only, as before chats were sampled, so a host's
- * reply is the size it always was. Rows that already match are sent as they are.
+ * The snapshot a paired client receives: terminals only by default, so older callers get the
+ * shape they always did, or full agent and chat detail when asked with `includeAgents: true`.
  */
-export function toPairedMemoryReply(snapshot: MemorySnapshot): MemorySnapshot {
+export function toPairedMemoryReply(
+  snapshot: MemorySnapshot,
+  options?: PairedMemoryReplyOptions
+): MemorySnapshot {
+  if (options?.includeAgents) {
+    return toPairedMemoryReplyWithAgents(snapshot)
+  }
   const parts = partsBySnapshot.get(snapshot)
   if (!parts) {
     return snapshot

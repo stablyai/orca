@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+
 export type PackageSubpathMode = 'import' | 'require'
 const MAX_TARGETS_PER_RULE = 16
 const MAX_TARGET_LENGTH = 512
@@ -7,10 +9,6 @@ const ACTIVE_CONDITIONS = new Set(['types', 'browser', 'node', 'default'])
 const ENCODED_SEP_RE = /%(?:2f|5c)/i
 const DOT_SEGMENT_RE = /^(?:\.|%2e){1,2}$/i
 const ANY_MODULE_CONDITIONS: readonly string[] = ['import', 'require']
-
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function hasForbiddenSegments(text: string): boolean {
   return (
@@ -39,7 +37,7 @@ export function collectRuleTargets(rawTarget: unknown, mode: PackageSubpathMode)
   return targets
 }
 
-/** Collects `./` targets in Node condition order; stops array fallbacks on `null` and ignores keys after `default`. */
+/** Collects `./` targets in Node condition order; array entries skip `null` fallbacks and keys after `default` are ignored. */
 function collectLocalTargets(
   value: unknown,
   out: string[],
@@ -61,15 +59,16 @@ function collectLocalTargets(
   }
   if (Array.isArray(value)) {
     const startLen = out.length
+    let excluded = value.length === 0
     for (const item of value) {
       if (out.length >= MAX_TARGETS_PER_RULE) {
         break
       }
       if (collectLocalTargets(item, out, moduleConditions, depth + 1)) {
-        return out.length === startLen
+        excluded = true
       }
     }
-    return value.length === 0
+    return excluded && out.length === startLen
   }
   if (isPlainRecord(value)) {
     const startLen = out.length

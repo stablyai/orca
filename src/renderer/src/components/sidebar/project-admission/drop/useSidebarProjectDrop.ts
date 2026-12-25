@@ -9,6 +9,7 @@ import {
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getFocusedDropRuntimeId,
   getSidebarProjectDropAffordance,
@@ -27,6 +28,7 @@ import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-pa
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings'>) {
   return listWslHostWindowsPathAccess(
@@ -108,7 +110,8 @@ export function useSidebarProjectDrop(): {
 } {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStore(
+  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStoreFields(
+    ['settings', 'runtimeEnvironments'],
     useShallow((s) => {
       const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
       const wslHostsEnabled = isWslHostsSettingOn(s.settings)
@@ -203,7 +206,7 @@ export function useSidebarProjectDrop(): {
                   'Could not add dropped folder.'
                 ),
                 {
-                  description: error instanceof Error ? error.message : String(error)
+                  description: readIpcErrorDetail(error) ?? String(error)
                 }
               )
             }

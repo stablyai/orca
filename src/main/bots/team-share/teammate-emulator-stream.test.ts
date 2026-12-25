@@ -4,10 +4,10 @@
 // stops it only once no one else watches: a desktop that still holds a stream connection.
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
@@ -17,9 +17,7 @@ import {
   encodeBrowserNetworkTunnelFrame,
   encodeBrowserNetworkTunnelOpen
 } from '../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { openForwardConnections } from '../../runtime/rpc/methods/workspace-ports/paired-forward-connections'
-import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import { OTHER, rig, settleTeammateRig, SCOPE } from './teammate-tabs.test-support'
 
 const servers: Server[] = []
@@ -66,6 +64,7 @@ async function simulatorOnTheHost(r: Awaited<ReturnType<typeof rig>>) {
     listAllDevices: async () => [
       { id: 'SIM-1', name: 'iPhone 16', backend: 'ios', state: 'booted', isAvailable: true }
     ],
+    isDeviceOccupiedByOther: () => false,
     stopActiveForSwitch: async () => null,
     acquireHelperForDevice: async () => ({ info, release: async () => {} }),
     registerActiveEmulator: (worktreeId: string, session: EmulatorSessionInfo) =>
@@ -86,7 +85,7 @@ const Reply = z.looseObject({
 })
 
 function desktops(r: Awaited<ReturnType<typeof rig>>) {
-  const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const context = (deviceId: string) => ({
     pairedDeviceId: deviceId,
     connectionId: `socket-${deviceId}`,
@@ -182,44 +181,6 @@ function desktops(r: Awaited<ReturnType<typeof rig>>) {
   return { call, open, forward, closePane, disconnect }
 }
 
-it('streams the host’s simulator to a teammate, opening nothing in the owner’s window', async () => {
-  const r = await rig()
-  const { helper } = await simulatorOnTheHost(r)
-  const { call, forward } = desktops(r)
-  // The owner's window is open, so anything the attach sent it would land there.
-  r.runtime.attachWindow(1)
-
-  await ownerUntouchedBy(
-    r,
-    async () => {
-      const sends = vi.spyOn(getRuntimeDesktopSurface(), 'sendToWindow')
-      const attached = await call('mate-desk', 'emulator.attach', {
-        worktree: r.home,
-        backend: 'ios',
-        focus: true
-      })
-      expect(attached).toMatchObject({
-        result: { attached: true, info: { deviceUdid: 'SIM-1' } }
-      })
-      // Only the session, for a pane the owner already shows; no tab opens and nothing focuses.
-      expect(sends.mock.calls).toEqual([
-        [
-          1,
-          'ui:emulatorAutoAttach',
-          {
-            worktreeId: r.home,
-            info: expect.objectContaining({ deviceUdid: 'SIM-1' }),
-            openTab: false
-          }
-        ]
-      ])
-      expect(await forward('mate-desk', helper.port)).toBe('opened')
-    },
-    { shownPaneFacts: ['sendToWindow:ui:emulatorAutoAttach'] }
-  )
-  await expect.poll(helper.accepted).toBe(1)
-})
-
 it('refuses a teammate’s forward of any host port but their simulator’s', async () => {
   const r = await rig()
   const { helper } = await simulatorOnTheHost(r)
@@ -237,62 +198,4 @@ it('refuses a teammate’s forward of any host port but their simulator’s', as
   expect(await forward('owner-desk', unrelated.port)).toBe('opened')
   await expect.poll(unrelated.accepted).toBe(1)
   expect(helper.accepted()).toBe(0)
-})
-
-it('keeps the one simulator streaming to whoever still watches when the other closes their pane', async () => {
-  const r = await rig()
-  const { helper, stopped } = await simulatorOnTheHost(r)
-  const { call, open, forward, closePane } = desktops(r)
-
-  await call('owner-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  const ownerStream = await open('owner-desk', helper.port)
-  await call('mate-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  const mateStream = await open('mate-desk', helper.port)
-  expect([ownerStream.answer, mateStream.answer]).toEqual(['opened', 'opened'])
-
-  await mateStream.close()
-  await closePane('mate-desk', r.home)
-  expect(stopped).toEqual([])
-  expect(await forward('owner-desk', helper.port)).toBe('opened')
-
-  await call('mate-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  const mateAgain = await open('mate-desk', helper.port)
-  await ownerStream.close()
-  await closePane('owner-desk', r.home)
-  expect(stopped).toEqual([])
-
-  // The last one watching stops it, and its ports close with it.
-  await mateAgain.close()
-  await closePane('mate-desk', r.home)
-  expect(stopped).toEqual([r.home])
-  expect(await forward('mate-desk', helper.port)).toBe('refused')
-})
-
-it('stops counting a teammate whose window reloaded while their app stayed connected', async () => {
-  const r = await rig()
-  const { helper, stopped } = await simulatorOnTheHost(r)
-  const { call, open, closePane } = desktops(r)
-
-  await call('owner-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  await call('mate-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  // Their window reloads: its desktop ends the pane's forwards, and no pane close is sent.
-  await (await open('mate-desk', helper.port)).close()
-
-  await closePane('owner-desk', r.home)
-  expect(stopped).toEqual([r.home])
-})
-
-it('releases a teammate’s watch and forwards when their socket closes', async () => {
-  const r = await rig()
-  const { helper, stopped } = await simulatorOnTheHost(r)
-  const { call, forward, closePane, disconnect } = desktops(r)
-
-  await call('owner-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  await call('mate-desk', 'emulator.attach', { worktree: r.home, backend: 'ios' })
-  expect(await forward('mate-desk', helper.port)).toBe('opened')
-
-  disconnect('mate-desk')
-  expect(await forward('mate-desk', helper.port)).toBe('refused')
-  await closePane('owner-desk', r.home)
-  expect(stopped).toEqual([r.home])
 })

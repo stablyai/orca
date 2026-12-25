@@ -40,7 +40,7 @@ export function WslMoveNotMovingList({
       </div>
       <ul className="space-y-1 text-xs">
         {lines.map((entry) => (
-          <li key={entry.name} className="text-muted-foreground">
+          <li key={entry.name} className="text-muted-foreground wrap-anywhere">
             <span className="text-foreground">{entry.name}</span>
             {' — '}
             {entry.why}

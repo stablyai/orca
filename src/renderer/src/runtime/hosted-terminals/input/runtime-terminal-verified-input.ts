@@ -6,7 +6,14 @@ import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/p
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
+import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import {
+  isOwnershipReleaseHeld,
+  isPtyDetachedFromWindow,
+  writeAcceptedPtyBatchOrHoldDuringRelease,
+  writeAcceptedPtyOrHoldDuringRelease
+} from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 
@@ -18,7 +25,13 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
+  options?: {
+    requireWriteSettlement?: true
+    requireStartupDialog?: string
+    owner?: RemotePtyOwner
+    isCancelled?: () => boolean
+    onAdmitted?: () => void
+  }
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -28,24 +41,43 @@ export async function sendRuntimePtyInputVerified(
     // Native chat controls and other runtime writes are user input too; they hold atlas rebuilds like typing.
     noteTerminalWebglAtlasTyping()
   }
-  const owner = getRemoteRuntimePtyOwner(ptyId)
+  if (options?.isCancelled?.() || (options?.owner && !options.owner.isCurrent())) {
+    return false
+  }
+  const owner = options?.owner ?? getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
-    if (options?.requireWriteSettlement) {
-      // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
-      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
-      if (accepted) {
-        recordRuntimeTerminalInputForPtyId(ptyId)
+    let accepted: boolean
+    if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
+      options?.onAdmitted?.()
+      accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+    } else if (isPtyDetachedFromWindow(ptyId)) {
+      return false
+    } else if (options?.requireWriteSettlement) {
+      // Only the provider options cross IPC. Renderer cancellation and admission stay local.
+      options?.onAdmitted?.()
+      accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, {
+        requireWriteSettlement: true,
+        requireStartupDialog: options.requireStartupDialog
+      })
+    } else {
+      options?.onAdmitted?.()
+      accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
+      if (!accepted) {
+        if (options?.isCancelled?.() || isPtyDetachedFromWindow(ptyId)) {
+          return false
+        }
+        if (isOwnershipReleaseHeld(ptyId)) {
+          accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+        } else {
+          // Direct SSH can only use the fire-and-forget fallback.
+          window.api.pty.write(ptyId, data, inputKind)
+          accepted = true
+        }
       }
-      return accepted
     }
-    const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
-    if (!accepted) {
-      window.api.pty.write(ptyId, data, inputKind)
-      // SSH/local fallback writes are fire-and-forget; boolean advances UX while hook telemetry proves actual turns.
+    if (accepted) {
       recordRuntimeTerminalInputForPtyId(ptyId)
-      return true
     }
-    recordRuntimeTerminalInputForPtyId(ptyId)
     return accepted
   }
 
@@ -63,7 +95,15 @@ export async function sendRuntimePtyInputVerified(
           ? { requireStartupDialog: options.requireStartupDialog }
           : {})
       },
-      { timeoutMs: 15_000 }
+      {
+        timeoutMs: 15_000,
+        beforeSend: () => {
+          if (options?.isCancelled?.()) {
+            throw new DOMException('Terminal input canceled', 'AbortError')
+          }
+          options?.onAdmitted?.()
+        }
+      }
     )
     if (result.send.accepted === true) {
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -79,4 +119,31 @@ export async function sendRuntimePtyInputVerified(
     }
     throw error
   }
+}
+
+/** Keep a multi-chunk local write transaction together in one held batch so detach cannot split it. */
+export async function sendRuntimePtyInputBatchVerified(
+  ptyId: string,
+  chunks: readonly string[],
+  inputKind: TerminalInputKind
+): Promise<boolean> {
+  if (isPtyDetachedFromWindow(ptyId)) {
+    return false
+  }
+  if (inputKind === 'driving') {
+    noteTerminalWebglAtlasTyping()
+  }
+  if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+    const accepted = await writeAcceptedPtyBatchOrHoldDuringRelease(ptyId, chunks, inputKind)
+    if (accepted) {
+      recordRuntimeTerminalInputForPtyId(ptyId)
+    }
+    return accepted
+  }
+  for (const chunk of chunks) {
+    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind))) {
+      return false
+    }
+  }
+  return true
 }

@@ -6,10 +6,11 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CornerDownRight } from 'lucide-react'
+import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
@@ -19,6 +20,7 @@ import {
 } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -60,10 +62,12 @@ export function BotItemCommentCard({
   onJump,
   liveAskId,
   notice,
+  offline = false,
   onRetry,
   onDiscard,
   quickReplies,
-  latest = false
+  latest = false,
+  grows = false
 }: {
   bot: Bot
   item: BotItem
@@ -73,12 +77,15 @@ export function BotItemCommentCard({
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
   notice?: BotItemPendingCommentNotice | null
+  offline?: boolean
   onRetry?: () => void
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
+  /** The answer a waiting card stood in for. */
+  grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -135,7 +142,10 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const viewerAccountId = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
@@ -151,6 +161,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
+      grows={grows}
       tag={waiting ? <NeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
@@ -226,17 +237,33 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it.
+              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
+              // lists widen their own start padding.
               className={
                 rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
                   : undefined
               }
             />
           )
         ) : null}
-        <BotItemCommentImages images={images} />
-        <BotItemCommentFiles paths={files} />
+        <BotItemCommentImages
+          images={images}
+          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+        />
+        {notice ? (
+          <NativeChatTextAttachmentScope
+            enabled
+            draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
+          >
+            <BotItemCommentFiles
+              paths={files}
+              stagedScope={botItemCommentDraftScope(bot, item.uid)}
+            />
+          </NativeChatTextAttachmentScope>
+        ) : (
+          <BotItemCommentFiles paths={files} />
+        )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}
@@ -270,7 +297,12 @@ export function BotItemCommentCard({
                 'Waiting for upload to finish…'
               )}
             </span>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
+            <button
+              type="button"
+              disabled={offline}
+              className="hover:underline disabled:pointer-events-none disabled:opacity-50"
+              onClick={onDiscard}
+            >
               {t('bots.items.activity.discard', 'Discard')}
             </button>
           </div>
@@ -280,8 +312,9 @@ export function BotItemCommentCard({
         ) : null}
         {notice?.kind === 'failure' ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>
+          <div className="mt-2 space-y-1.5 text-xs">
+            <div role="alert" className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
+              <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-destructive" />
               {notice.uploadFailureReason === 'stalled'
                 ? t(
                     'components.native-chat.composer.uploadStalled',
@@ -290,17 +323,27 @@ export function BotItemCommentCard({
                 : notice.uploadFailed
                   ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
                   : t('bots.items.activity.notSent', 'Not sent.')}
-            </span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={onRetry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={offline}
+                onClick={onRetry}
+              >
+                {t('bots.items.activity.retry', 'Retry')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="xs"
+                disabled={offline}
+                onClick={onDiscard}
+              >
+                {t('bots.items.activity.discard', 'Discard')}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

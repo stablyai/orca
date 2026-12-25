@@ -1,6 +1,7 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
-import { useResetOtherBotConnectorPage } from '../bot-connector-page'
+import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
+import { useResetOtherBotConnectorPage } from '../connectors/bot-connector-page'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
@@ -63,43 +64,55 @@ function Crumb({
     </span>
   )
   return (
-    <nav
-      aria-label={t('bots.settingsView.crumb', 'Bot settings')}
-      className={cn(
-        'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
-        host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
-      )}
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={back}
-        title={back}
-        onClick={() => go(page ? 'root' : 'exit')}
+    <>
+      {' '}
+      <nav
+        aria-label={t('bots.settingsView.crumb', 'Bot settings')}
+        className={cn(
+          'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
+          host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
+        )}
       >
-        <ChevronLeft />
-      </Button>
-      <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
-      {sep}
-      {page ? (
-        <>
-          <BreadcrumbButton
-            className="shrink-0 @max-[300px]/settings-view:hidden"
-            onClick={() => go('root')}
+        {host === 'panel' ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={back}
+            title={back}
+            onClick={() => go(page ? 'root' : 'exit')}
           >
+            <ChevronLeft />
+          </Button>
+        ) : null}
+        <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
+        {sep}
+        {page ? (
+          <>
+            <BreadcrumbButton
+              className="shrink-0 @max-[300px]/settings-view:hidden"
+              onClick={() => go('root')}
+            >
+              {settings}
+            </BreadcrumbButton>
+            <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
+            <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
+              {botSettingsPageTitle(page)}
+            </span>
+          </>
+        ) : (
+          <span aria-current="page" className="shrink-0 font-semibold">
             {settings}
-          </BreadcrumbButton>
-          <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
-          <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
-            {botSettingsPageTitle(page)}
           </span>
-        </>
-      ) : (
-        <span aria-current="page" className="shrink-0 font-semibold">
-          {settings}
-        </span>
-      )}
-    </nav>
+        )}
+      </nav>
+      {host === 'page' ? (
+        <SettingsSubpageHeading
+          label={back}
+          onBack={() => go(page ? 'root' : 'exit')}
+          title={page ? botSettingsPageTitle(page) : bot.name}
+        />
+      ) : null}
+    </>
   )
 }
 

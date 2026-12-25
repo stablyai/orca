@@ -1,18 +1,10 @@
-import { supportsAgentCliAutoUpdate } from '../runtime/host-runtime-capabilities'
-import { managesUpdates } from '../updater/releases/updater-release-policy'
 import { basename } from 'node:path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   effectiveAgentCliUpdateMode,
   agentCliUpdateSettingsForMode
 } from '../../shared/updater/agent-cli-update-mode'
-import {
-  getActiveAgentCliPolicy,
-  captureAgentCliPolicy,
-  getActivePolicyRefreshState,
-  getActiveTeamCapabilities,
-  isActiveManagedAuthBlocked
-} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { getActiveAgentCliPolicy } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import { CLAUDE_MANAGED_RUNTIME } from '../claude/managed-runtime/claude-managed-runtime'
 import { findOwnAgentCli } from './agent-cli-own-install'
@@ -32,32 +24,21 @@ export async function agentCliAutoUpdateOffer(
   if (!cli || !targetVersion) {
     return
   }
+  const mode = effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy())
   const candidate = {
+    explicitAuto:
+      mode === 'auto' &&
+      settings.agentCliUpdateMode === 'auto' &&
+      settings.checkAgentCliUpdates !== false &&
+      settings.agentCliAutoUpdateDefault !== 'on',
     remote,
     agent: 'claude',
-    settings: {
-      ...settings,
-      ...agentCliUpdateSettingsForMode(
-        effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy())
-      )
-    },
+    settings: { ...settings, ...agentCliUpdateSettingsForMode(mode) },
     release: { fresh: true, value: targetVersion },
     userEnv: await hostShellEnvironment()
   }
   const installedVersion = basename(cli.realPath)
   return (await isAgentCliAutoUpdateEligible({ ...candidate, cli, installedVersion }))
-    ? { candidate, cli, targetVersion, settings }
+    ? { candidate, cli, targetVersion, settings, installedVersion }
     : undefined
-}
-
-export function allowed(fence: ReturnType<typeof captureAgentCliPolicy>): boolean {
-  const policy = getActiveAgentCliPolicy()
-  return (
-    fence === captureAgentCliPolicy() &&
-    supportsAgentCliAutoUpdate() &&
-    getActivePolicyRefreshState() !== 'member' &&
-    !isActiveManagedAuthBlocked() &&
-    (policy === 'auto' ||
-      (policy === 'member' && !managesUpdates(getActiveTeamCapabilities()?.teamPolicy)))
-  )
 }

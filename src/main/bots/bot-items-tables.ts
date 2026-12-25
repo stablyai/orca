@@ -41,6 +41,9 @@ export class BotItemsTables {
     this.db.close()
   }
 
+  /** Hook run inside the transaction right before COMMIT. */
+  protected beforeActionCommit(_actionId: number | null): void {}
+
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
       const failure = botFailure('itemsReadOnly')
@@ -54,12 +57,15 @@ export class BotItemsTables {
     this.pendingAsks = pending
     try {
       const result = write()
+      this.beforeActionCommit(this.action)
       this.db.exec('COMMIT')
       this.pendingAsks = null
       keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     } finally {
       this.action = null
@@ -77,10 +83,8 @@ export class BotItemsTables {
     return row ? statusOf(row.status) : null
   }
 
-  byNumber(number: number): BotItemRecord | null {
-    const row = this.db
-      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
-      .get(number)
+  byNumber(n: number): BotItemRecord | null {
+    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
     return row ? itemRecordOf(row) : null
   }
 

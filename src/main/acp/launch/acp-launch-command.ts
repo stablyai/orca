@@ -12,6 +12,7 @@ import {
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
@@ -27,37 +28,57 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
   AcpLaunchSpec
 } from './acp-launch-contract'
 
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
+  spec.commandSettingArgs
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    : resolved
+
+const acpSearchPath = (
+  spec: AcpLaunchSpec,
+  env: Readonly<Record<string, string>>,
+  homePath: string
+): string =>
+  [
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+    ...spec.installDirectories({ env, homePath })
+  ]
+    .filter((entry): entry is string => Boolean(entry))
+    .join(delimiter)
+
+type AcpCommandOptions<R> = {
+  commandSettings?: StructuredAgentCommandSettings
+  resolveCommand?: R
+  homePath?: string
+  dataDirectory: string | null
+}
+
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
-  options: {
-    commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommand
-    homePath?: string
-    dataDirectory: string | null
-  }
+  options: AcpCommandOptions<typeof resolveCliCommand>
 ): StructuredAgentCommand & { version?: string } {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
-    .filter((entry): entry is string => Boolean(entry))
-    .join(delimiter)
+  const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const stock = {
+    command: spec.command,
+    ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+  }
   const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommand(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+    withCommandSettingArgs(
+      spec,
+      resolveStructuredAgentCommand(spec.agent, settings, { pathEnv: searchPath, homePath }, stock)
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -78,27 +99,24 @@ export function resolveAcpLaunchCommand(
 export async function resolveAcpLaunchCommandAsync(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
-  options: {
-    commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommandAsync
-    homePath?: string
-    dataDirectory: string | null
-  }
+  options: AcpCommandOptions<typeof resolveCliCommandAsync>
 ): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
-    .filter((entry): entry is string => Boolean(entry))
-    .join(delimiter)
+  const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommandAsync(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+  const stock = {
+    command: spec.command,
+    ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+  }
+  const resolve = async (searchPath: string) =>
+    withCommandSettingArgs(
+      spec,
+      await resolveStructuredAgentCommandAsync(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        stock
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -139,12 +157,14 @@ export function selectAcpHostAccountHomeForCatalog(
   settings: AcpHostBackendSettings,
   now = Date.now()
 ): Promise<AgentSessionAccountHome | null> {
+  const pathEnv = readWindowsDiscoveryPath(shellEnv) ?? shellEnv.PATH ?? shellEnv.Path
+  const homeEnv = shellEnv.HOME ?? shellEnv.USERPROFILE
   const key = JSON.stringify([
     stateDirectory,
     settings,
     spec.hostBackend?.selectionRevision?.(),
-    shellEnv.PATH ?? shellEnv.Path,
-    shellEnv.HOME ?? shellEnv.USERPROFILE
+    pathEnv,
+    homeEnv
   ])
   const remembered = catalogSelections.get(spec.agent)
   if (remembered?.key === key && now - remembered.at < CATALOG_SELECTION_MS) {
@@ -192,7 +212,7 @@ export async function findHostProgram(
   }
 ): Promise<string | null> {
   const homePath = env.HOME ?? env.USERPROFILE
-  const path = env.PATH ?? env.Path ?? null
+  const path = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   const combinedPath =
     installDirectories.length > 0
       ? [path, ...installDirectories].filter(Boolean).join(delimiter)
@@ -230,6 +250,7 @@ export async function acpHostBackendInput(
     return null
   }
   const env = { ...shellEnv }
+  inheritWindowsDiscoveryPath(shellEnv, env)
   const envToDelete = [
     ...STRUCTURED_CHILD_ENV_TO_DELETE,
     ...(backend.spec.scrubEnvironment?.(env, inherited) ?? [])
@@ -237,13 +258,40 @@ export async function acpHostBackendInput(
   Object.assign(env, backend.spec.env)
   const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
   const { command } = backend.spec
-  const found = await findHostProgram(
-    command,
-    env,
-    backend.spec.installDirectories({ env, homePath })
-  )
+  let resolvedCommand = command
+  let prefixArgs: string[] = []
+  let commandResolutionError: Error | undefined
+  const explicitCommand =
+    !backend.spec.ignoreAgentCommandSetting &&
+    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+  if (explicitCommand) {
+    try {
+      const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {
+        commandSettings: settings,
+        homePath,
+        dataDirectory: null
+      })
+      resolvedCommand = resolved.command
+      prefixArgs = resolved.prefixArgs
+    } catch (error) {
+      if (!isAgentSessionPreSpawnError(error)) {
+        throw error
+      }
+      commandResolutionError = error
+    }
+  } else {
+    const found = await findHostProgram(
+      command,
+      env,
+      backend.spec.installDirectories({ env, homePath })
+    )
+    resolvedCommand = found ?? command
+  }
   return {
-    command: found ?? command,
+    command: resolvedCommand,
+    ...(prefixArgs.length > 0 ? { prefixArgs } : {}),
+    ...(explicitCommand ? { explicitCommand: true } : {}),
+    ...(commandResolutionError ? { commandResolutionError } : {}),
     env,
     envToDelete,
     homePath,

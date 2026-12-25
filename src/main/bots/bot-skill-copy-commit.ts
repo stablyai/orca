@@ -90,49 +90,46 @@ function recordPendingBackupRecovery(
   item: StagedManagedSkillCopy,
   backupName: string
 ): void {
-  const previous = item.previous!
+  const { digest, previousDigest, cleanupBackups } = item.previous!
   recorded.set(item.entry, {
-    digest: previous.digest,
-    ...(previous.previousDigest ? { previousDigest: previous.previousDigest } : {}),
+    digest,
+    ...(previousDigest ? { previousDigest } : {}),
     pendingBackup: backupName,
-    ...(previous.cleanupBackups ? { cleanupBackups: previous.cleanupBackups } : {})
+    ...(cleanupBackups ? { cleanupBackups } : {})
   })
 }
 
-async function retirePublishedBackup(
-  home: string,
-  realHome: string,
-  agentSkillsDir: string,
-  parentIdentity: DirIdentity,
-  backupName: string,
-  expectedRecord: ManagedSkillCopyEntry,
+async function retirePublishedBackup(args: {
+  home: string
+  realHome: string
+  agentSkillsDir: string
+  parentIdentity: DirIdentity
+  backupName: string
+  expectedRecord: ManagedSkillCopyEntry
   backupDigest: string
-): Promise<ManagedSkillCopyBackupCleanup | null> {
+}): Promise<ManagedSkillCopyBackupCleanup | null> {
+  const { home, realHome, agentSkillsDir, parentIdentity, backupName, expectedRecord } = args
   const backup = join(agentSkillsDir, backupName)
   const unverified: ManagedSkillCopyBackupCleanup = {
     name: backupName,
     status: 'unverified',
-    digest: backupDigest
+    digest: args.backupDigest
   }
-  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+  const ok = () => verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)
+  if (!(await ok())) {
     return unverified
   }
   const state = await verifyPristineSkillTree(backup, expectedRecord)
-  if (state !== 'pristine') {
+  if (state !== 'pristine' || !(await ok())) {
     if (state === 'modified') {
-      console.warn(
-        '[bots] displaced skill copy backup has local edits after publish; preserving backup',
-        backupName
-      )
+      console.warn('[bots] displaced skill copy backup has local edits; preserving', backupName)
     }
     return unverified
   }
-  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-    return unverified
-  }
-  const removed = await rm(backup, { recursive: true, force: true })
-    .then(() => true)
-    .catch(() => false)
+  const removed = await rm(backup, { recursive: true, force: true }).then(
+    () => true,
+    () => false
+  )
   return removed ? null : { name: backupName, status: 'retiring' }
 }
 
@@ -145,15 +142,22 @@ async function swapStagedSkillCopy(args: {
   backupName: string | undefined
   recorded: ManagedSkillCopyMap
   platform: NodeJS.Platform
+  onIncomplete?: () => void
 }): Promise<boolean> {
   const { home, realHome, agentSkillsDir, parentIdentity, item, backupName, recorded, platform } =
     args
+  const fail = (restore = true): true => {
+    if (restore) {
+      restorePreviousRecord(recorded, item)
+    }
+    args.onIncomplete?.()
+    return true
+  }
   if (
     !(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)) ||
     !(await validateStagedBeforePublish(item))
   ) {
-    restorePreviousRecord(recorded, item)
-    return true
+    return fail()
   }
   if (item.mode === 'replace-copy') {
     const previous = item.previous!
@@ -162,24 +166,23 @@ async function swapStagedSkillCopy(args: {
       await renameWithWindowsRetry(item.dest, backup)
     } catch (error) {
       console.warn('[bots] a skill copy could not be displaced', item.entry, error)
-      restorePreviousRecord(recorded, item)
-      return true
+      return fail()
     }
     const displaced = await verifyPristineSkillTree(backup, previous)
     if (displaced !== 'pristine') {
-      const restored = await renameWithWindowsRetry(backup, item.dest)
-        .then(() => true)
-        .catch(() => false)
+      const restored = await renameWithWindowsRetry(backup, item.dest).then(
+        () => true,
+        () => false
+      )
       if (!restored) {
         recordPendingBackupRecovery(recorded, item, backupName!)
-      } else {
-        invalidateVerifiedTreeCache(item.dest, platform)
-        if (displaced === 'unreadable') {
-          restorePreviousRecord(recorded, item)
-        } else {
-          dropManagedCopyTracking(recorded, item.entry, previous)
-        }
+        return fail(false)
       }
+      invalidateVerifiedTreeCache(item.dest, platform)
+      if (displaced === 'unreadable') {
+        return fail()
+      }
+      dropManagedCopyTracking(recorded, item.entry, previous)
       return true
     }
     try {
@@ -187,28 +190,31 @@ async function swapStagedSkillCopy(args: {
       item.published = true
     } catch (error) {
       console.warn('[bots] a staged skill copy could not be published', item.entry, error)
-      const restored = await renameWithWindowsRetry(backup, item.dest)
-        .then(() => true)
-        .catch(() => false)
+      const restored = await renameWithWindowsRetry(backup, item.dest).then(
+        () => true,
+        () => false
+      )
       if (restored) {
         invalidateVerifiedTreeCache(item.dest, platform)
-        restorePreviousRecord(recorded, item)
-      } else {
-        recordPendingBackupRecovery(recorded, item, backupName!)
+        return fail()
       }
-      return true
+      recordPendingBackupRecovery(recorded, item, backupName!)
+      return fail(false)
     }
     invalidateVerifiedTreeCache(item.dest, platform)
     // Re-verify right before retirement so a late save through an open handle is never deleted.
-    const cleanup = await retirePublishedBackup(
+    const cleanup = await retirePublishedBackup({
       home,
       realHome,
       agentSkillsDir,
       parentIdentity,
-      backupName!,
-      previous,
-      item.liveDigest!
-    )
+      backupName: backupName!,
+      expectedRecord: previous,
+      backupDigest: item.liveDigest!
+    })
+    if (cleanup?.status === 'retiring') {
+      args.onIncomplete?.()
+    }
     recorded.set(item.entry, buildFinalEntry(item, cleanup ?? undefined))
     return true
   }
@@ -218,8 +224,7 @@ async function swapStagedSkillCopy(args: {
       item.mode === 'replace-link' &&
       !(await removeVerifiedLink(item.dest, item.source, platform))
     ) {
-      restorePreviousRecord(recorded, item)
-      return true
+      return fail()
     }
     await renameWithWindowsRetry(item.staged, item.dest)
     item.published = true
@@ -227,8 +232,7 @@ async function swapStagedSkillCopy(args: {
     return false
   } catch (error) {
     console.warn('[bots] a skill copy could not be published', item.entry, error)
-    restorePreviousRecord(recorded, item)
-    return true
+    return fail()
   }
 }
 
@@ -242,8 +246,10 @@ export async function commitManagedSkillCopies(args: {
   manifestDirty: boolean
   stagedCopies: StagedManagedSkillCopy[]
   platform: NodeJS.Platform
+  onIncomplete?: () => void
 }): Promise<void> {
   const { home, realHome, agentSkillsDir, parentIdentity, recorded, stagedCopies, platform } = args
+  const { onIncomplete } = args
   let dirty = args.manifestDirty
   try {
     if (stagedCopies.length > 0) {
@@ -253,26 +259,23 @@ export async function commitManagedSkillCopies(args: {
         if (item.previousName && item.previousName !== item.entry) {
           writeAhead.delete(item.previousName)
         }
-        if (item.mode === 'replace-copy') {
-          const backupName = skillCopyBackupName(item.entry)
-          backupNames.set(item, backupName)
-          writeAhead.set(item.entry, {
-            digest: item.stagedDigest,
-            previousDigest: item.liveDigest,
-            pendingBackup: backupName,
-            ...(item.previous?.cleanupBackups
-              ? { cleanupBackups: item.previous.cleanupBackups }
-              : {})
-          })
-        } else {
+        if (item.mode !== 'replace-copy') {
           writeAhead.set(item.entry, buildFinalEntry(item))
+          continue
         }
+        const backupName = skillCopyBackupName(item.entry)
+        backupNames.set(item, backupName)
+        const cleanupBackups = item.previous?.cleanupBackups
+        writeAhead.set(item.entry, {
+          digest: item.stagedDigest,
+          previousDigest: item.liveDigest,
+          pendingBackup: backupName,
+          ...(cleanupBackups ? { cleanupBackups } : {})
+        })
       }
       await writeManagedSkillCopies(home, realHome, writeAhead)
       recorded.clear()
-      for (const [key, value] of writeAhead) {
-        recorded.set(key, value)
-      }
+      writeAhead.forEach((value, key) => recorded.set(key, value))
       dirty = false
       for (const item of stagedCopies) {
         const changed = await swapStagedSkillCopy({
@@ -283,11 +286,10 @@ export async function commitManagedSkillCopies(args: {
           item,
           backupName: backupNames.get(item),
           recorded,
-          platform
+          platform,
+          onIncomplete
         })
-        if (changed) {
-          dirty = true
-        }
+        dirty ||= changed
       }
     }
     if (dirty) {

@@ -183,14 +183,8 @@ export function AgentDefaultSurfaceSection({
           }
           description={
             surface === 'chat'
-              ? t(
-                  'settings.chat.launch.chatDescription',
-                  'New agents will launch in chat mode by default.'
-                )
-              : t(
-                  'settings.chat.launch.cliDescription',
-                  'New agents will launch as CLI by default.'
-                )
+              ? t('settings.chat.launch.chatDescription', 'New agents open in chat by default.')
+              : t('settings.chat.launch.cliDescription', 'New agents open in the CLI by default.')
           }
           control={
             <Button
@@ -221,7 +215,7 @@ export function AgentDefaultSurfaceSection({
               ? getHostSettingUnsupportedNote(hostLabel, t)
               : t(
                   'settings.agents.defaultSurfaceServerDescription',
-                  "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+                  'Agents started by {{host}} use this default, including CLI and orchestration workers. Agents you open from this computer use this computer’s setting.',
                   { host: hostLabel }
                 )
         }

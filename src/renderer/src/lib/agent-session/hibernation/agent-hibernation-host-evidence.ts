@@ -92,12 +92,16 @@ function getTypedRuntimePtyId(terminal: RuntimeTerminalSummaryWithoutPreview): s
   return null
 }
 
-/** `onlyPaneKey` narrows the completed-agent evidence to that pane, for a one-pane re-check. */
+/**
+ * `onlyPaneKey` narrows the completed-agent evidence to that pane, for a one-pane re-check.
+ * `askRuntimeHosts: false` lists no runtime host, so runtime workspaces fail closed.
+ */
 export async function collectHostPtyEvidence(
   state: AppState,
   targetWorktreeId?: string,
   onlyPaneKey?: string,
-  targetOwner?: AgentHibernationRuntimeOwner
+  targetOwner?: AgentHibernationRuntimeOwner,
+  askRuntimeHosts = true
 ): Promise<HostPtyEvidence> {
   const targets = getRuntimeLivenessTargetWorktrees(state, targetWorktreeId, targetOwner)
   const runtimeLivePtyIdsByWorktreeId: Record<string, string[]> = {}
@@ -132,6 +136,7 @@ export async function collectHostPtyEvidence(
       // A one-pane check's completed tab is its own, in this workspace: no walk of the workspace's tabs.
       if (
         !runtimeEnvironmentId ||
+        !askRuntimeHosts ||
         (onlyPaneKey === undefined &&
           !state.tabsByWorktree[worktreeId]?.some((tab) => completedTabIds.has(tab.id)))
       ) {

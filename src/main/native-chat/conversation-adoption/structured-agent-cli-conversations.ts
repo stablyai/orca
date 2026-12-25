@@ -24,6 +24,8 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    providerSessionId?: string
+    transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
   /** Admission and lookup share one store path; null means this account has none. */
   conversationStore: (input: {
@@ -90,8 +92,16 @@ export function directoryTranscriptImport(directories: {
   }
 }
 
-/** null permits any conversation, e.g. bare --continue. */
-export type StructuredAgentResumeInvocation = { target: string | null }
+/** null permits any conversation, e.g. bare --continue.
+ *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
+ *  working directory (e.g. `claude --continue`).
+ *  `opensPicker` marks targetless invocations where the user picks inside the CLI, from any project
+ *  (e.g. bare `claude --resume`); only a chat that may still be writing refuses one. */
+export type StructuredAgentResumeInvocation = {
+  target: string | null
+  scope?: 'cwd'
+  opensPicker?: true
+}
 
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */
@@ -99,8 +109,10 @@ export type StructuredAgentSessionHistory = {
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
-  /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
+  /** Receives only the words before `--` unless `parseResumeAfterTerminator` is set. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
+  /** Pass full argv including `--` when the CLI can still parse resume flags after `--`. */
+  parseResumeAfterTerminator?: true
   /** Defaults to case-insensitive rowSessionId equality. */
   resumeTargetMatches?: (target: string, rowSessionId: string) => boolean
 }

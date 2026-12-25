@@ -24,6 +24,7 @@ export const longPathRefusal = defineFixture({
         ]
       }}
       notMoving={[]}
+      notMovingRefused={false}
       blockers={[]}
       onToggle={() => undefined}
       onSkip={() => undefined}

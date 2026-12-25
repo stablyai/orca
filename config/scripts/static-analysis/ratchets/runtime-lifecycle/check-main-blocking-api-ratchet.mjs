@@ -6,7 +6,10 @@ import { countSqliteCalls } from '../../process-boundaries/sqlite-call-use-colle
 import { isMainBlockingSource } from '../../process-boundaries/main-blocking-source-paths.mjs'
 import { propertyName } from '../../module-requests/static-module-specifiers.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
+import {
+  getParsedEventLoopSource,
+  readEventLoopSources
+} from '../../process-boundaries/main-blocking-import-graph.mjs'
 
 export const OFF_MAIN_ADVICE =
   'Move CPU or SQL work to a worker, utility process or the backend; async is right only for real I/O waits. Use asynchronous requests and replies for IPC.'
@@ -62,7 +65,7 @@ export function countBlockingApis(sources) {
     if (!isMainBlockingSource(file)) {
       continue
     }
-    const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+    const source = getParsedEventLoopSource(sources, file, contents)
     for (const [category, collector] of collectors) {
       const { count } = collector.collectUses(file, contents, source)
       if (count) {
@@ -72,6 +75,13 @@ export function countBlockingApis(sources) {
     const sql = countSqliteCalls(file, contents, source)
     if (sql) {
       counts.get('sqlite').set(file, sql)
+    }
+    if (
+      !contents.includes('sendSync') &&
+      !contents.includes('returnValue') &&
+      !contents.includes('\\')
+    ) {
+      continue
     }
     let ipc = 0
     function visit(node) {

@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { sourceControlActionAgentPicksModel } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import {
-  hostModelCatalogGeneration,
+  hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,
   subscribeHostModelCatalogForgotten
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -23,6 +23,7 @@ import {
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   agentPickerListsCliModels,
   readAgentPickerCliModelCatalog
@@ -52,11 +53,12 @@ export function useAgentSettingsModelCatalog(
 ): { catalog: AgentSessionModelCatalogResult | undefined; usesSeedModels: boolean } {
   const key = target ? `${structuredAgentSessionHostKey(target)}\u0000${agent}` : null
   // Same array until one changes: a new account or command lists different models.
-  const accountSettings = useAppStore(
+  const accountSettings = useAppStoreFields(
+    ['settings'],
     useShallow((state) => HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.map((name) => state.settings?.[name]))
   )
-  // A host can change account with no setting changing here, such as a paired host reconnecting.
-  const readGeneration = (): number => (target ? hostModelCatalogGeneration(target) : 0)
+  // A host can change account or refresh with no setting changing here, such as reconnect or Refresh.
+  const readGeneration = (): number => (target ? hostModelCatalogAgentGeneration(target, agent) : 0)
   const generation = useSyncExternalStore(subscribeHostModelCatalogForgotten, readGeneration)
   // A paired host's command and environment live in its own settings; re-read, keeping the shown list meanwhile.
   const [hostRevision, setHostRevision] = useState(0)

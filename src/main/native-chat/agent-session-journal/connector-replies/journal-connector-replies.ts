@@ -4,6 +4,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
+  type JournalConnectorFilledReply,
   type JournalConnectorReplyCut,
   type JournalConnectorReplyCutRows,
   type JournalConnectorReplyFill,
@@ -11,7 +12,7 @@ import {
   type JournalConnectorReplyRetryRows
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
-// The reply outbox's writes (design item 125 §2). Each runs on the journal's writer connection,
+// The reply outbox's writes. Each runs on the journal's writer connection,
 // inside the command or maintenance transaction that owns the change it follows.
 
 type Target = { sessionId: string; epoch: string }
@@ -32,8 +33,8 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id)
-    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id,binding_id)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
   const directed = new Map(
     stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
   )
@@ -48,7 +49,8 @@ export function recordJournalConnectorReplies(
       messageId,
       Number(queued),
       directed.get(deliveryId) ?? null,
-      directed.has(deliveryId) ? messageId : null
+      directed.has(deliveryId) ? messageId : null,
+      stamp.bindingId ?? null
     )
   }
 }
@@ -112,7 +114,7 @@ export function repointJournalConnectorClaim(
       AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
-/** The first fill wins (O7): a row already filled keeps its outcome, and a row in another state than
+/** The first fill wins: a row already filled keeps its outcome, and a row in another state than
  *  the fill expects keeps its own. */
 export function fillJournalConnectorReplies(
   db: Database.Database,
@@ -305,6 +307,28 @@ export function forgetJournalConnectorReplies(
   db.prepare(
     'DELETE FROM journal_connector_replies WHERE session_id=? AND sent_at IS NOT NULL'
   ).run(sessionId)
+}
+
+/** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); returns true once stored. */
+export function enqueueFilledJournalConnectorReply(
+  db: Database.Database,
+  row: JournalConnectorFilledReply
+): boolean {
+  db.prepare(`INSERT INTO journal_connector_replies
+      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,binding_id,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
+      VALUES(?,?,?,?,?,'','',0,?,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
+    row.account,
+    row.deliveryId,
+    row.conversation.source,
+    row.conversation.externalId,
+    row.sessionId,
+    row.bindingId ?? null,
+    row.deliveryId,
+    row.prose,
+    row.filledAt,
+    row.turnStartedAt ?? null
+  )
+  return true
 }
 
 /** The cloud accepted these rows: marked sent, then gone. */

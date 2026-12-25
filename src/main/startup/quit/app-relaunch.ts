@@ -21,6 +21,11 @@ export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undef
 /** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
 export async function restartApp(reason: AppRelaunchReason): Promise<void> {
   relaunchApp(reason)
+  await quitForRegisteredRelaunch()
+}
+
+/** Second half of restartApp, for callers that registered their relaunch already. */
+export async function quitForRegisteredRelaunch(): Promise<void> {
   await runBeforeRelaunchCleanup(beforeRelaunchHook)
   await announceRuntimeRelaunch()
   // Normal quit flushes daemon checkpoints and telemetry.
@@ -43,14 +48,20 @@ export function relaunchApp(
   options?: Electron.RelaunchOptions
 ): void {
   // Persist the cause before relaunch can exit this process.
-  recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
+  recordDurableCrashBreadcrumb(
+    'app_relaunch_requested',
+    { ...data, reason },
+    undefined,
+    undefined,
+    'sync'
+  )
   try {
     if (!runWithLaunchPath(() => relaunchWithoutNoNewPrivs(options ?? defaultRelaunchOptions()))) {
       throw new Error('Orca could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error
-    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause, undefined, 'sync')
     throw error
   }
 }

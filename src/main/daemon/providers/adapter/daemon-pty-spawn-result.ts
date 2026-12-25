@@ -57,6 +57,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         !isAgentSessionClaimedSpawnResult(spawnResult.agentSessionEnsure)
       ) {
         // A malformed claimed response may follow a spawn; retire only the requested session before rejecting.
+        this.focusTracker.forget(requestedSessionId)
         await this.client.request('kill', { sessionId: requestedSessionId }).catch(() => {})
         throw new Error('agent_session_claim_unavailable')
       }
@@ -76,6 +77,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
     if (attachOnly && result.isNew) {
       operation.ignoreNextExit = true
+      this.focusTracker.forget(requestedSessionId)
       await retireUnexpectedAttachOnlySpawn(requestedSessionId, () =>
         this.client.request('kill', { sessionId: requestedSessionId, immediate: true })
       )
@@ -117,7 +119,13 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     // StrictMode can spawn twice; cached cold restore must survive the second, non-new result.
     const cachedRestore = this.recoverCachedColdRestore(sessionId, result, historyRecovery)
+    const recordRestoredStart = (): void => {
+      if (result.isNew && effectiveCwd && !historyRecovery.identityChanged) {
+        this.historyManager?.recordRestoredStart(sessionId, effectiveCwd)
+      }
+    }
     if (cachedRestore?.kind === 'cold') {
+      recordRestoredStart()
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
@@ -214,6 +222,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           this.historyManager.suspendSession(sessionId, recoveryFreeze)
         }
       }
+      recordRestoredStart()
       if (coldRestore) {
         this.coldRestoreCache.set(sessionId, coldRestore)
         return finalizeSpawnResult({
@@ -280,6 +289,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     if (result.isNew || !result.snapshot) {
       return finalizeSpawnResult({
+        ...(result.appliedCell ? { appliedCell: result.appliedCell } : {}),
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,

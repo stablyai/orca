@@ -96,8 +96,10 @@ export function acpSelectByCategory(
   options: readonly SessionConfigOption[],
   category: string
 ): SelectOption | null {
-  const option = options.find(
-    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+  const option = options.find((entry) =>
+    category === 'model'
+      ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
+      : entry.category === category
   )
   return option?.type === 'select' ? option : null
 }

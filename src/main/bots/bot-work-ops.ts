@@ -6,6 +6,7 @@ import type { BotWorkStore } from './bot-work-store'
 export const BOT_WORK_OPS = [
   'live',
   'addressRows',
+  'hasAny',
   'liveRows',
   'isOpen',
   'isOpenBatch',

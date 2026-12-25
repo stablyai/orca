@@ -6,7 +6,7 @@ import { MAX_BATCHED_WATCHER_EVENTS } from '../../watchers/filesystem-watcher-ev
 import type {
   WatcherProcessDeliveryOptions,
   WatcherProcessEvent
-} from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
@@ -48,7 +48,10 @@ export async function prepareWatcherProcessEvents(
   }
   const pathsToStat = new Set<string>()
   for (const event of events) {
-    if (event.type !== 'delete') {
+    if (event.type === 'delete') {
+      // Skip stat when the path's latest event in this batch is a delete (temp-file churn).
+      pathsToStat.delete(event.path)
+    } else {
       pathsToStat.add(event.path)
     }
   }

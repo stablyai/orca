@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 
 type CopyTarget = 'web' | 'pairing'
 
@@ -12,6 +13,7 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
 } {
   const t = useTranslate()
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget | null>(null)
+  const latestWrite = useRef(0)
   const copiedTargetResetTimerRef = useRef<number | null>(null)
 
   const clearCopiedTargetResetTimer = useCallback((): void => {
@@ -26,6 +28,7 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
     (node: HTMLDivElement | null): void => {
       // Cancel surface-owned copy timers when Settings detaches.
       if (!node) {
+        latestWrite.current++
         clearCopiedTargetResetTimer()
       }
     },
@@ -33,9 +36,10 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
   )
 
   const copyGeneratedUrl = async (target: CopyTarget, value: string): Promise<void> => {
+    const write = ++latestWrite.current
     try {
       await window.api.ui.writeClipboardText(value)
-      if (mountedRef.current) {
+      if (mountedRef.current && write === latestWrite.current) {
         clearCopiedTargetResetTimer()
         setCopiedTarget(target)
         copiedTargetResetTimerRef.current = window.setTimeout(() => {
@@ -44,27 +48,17 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
             setCopiedTarget((current) => (current === target ? null : current))
           }
         }, 1400)
-        toast.success(
-          target === 'web'
-            ? t(
-                'auto.components.settings.RuntimePairingUrlGenerator.13704d635e',
-                'Copied web client URL.'
-              )
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.df0aa45a86',
-                'Copied pairing URL.'
-              )
-        )
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && write === latestWrite.current) {
+        clearCopiedTargetResetTimer()
+        setCopiedTarget(null)
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.d6c081adf4',
-                'Failed to copy URL.'
-              )
+          t(
+            'auto.components.settings.RuntimePairingUrlGenerator.d6c081adf4',
+            'Failed to copy URL.'
+          ),
+          { description: describeClipboardWriteFailure(error) }
         )
       }
     }

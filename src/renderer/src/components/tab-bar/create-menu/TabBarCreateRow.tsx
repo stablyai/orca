@@ -3,6 +3,7 @@ import { Settings } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
@@ -58,8 +59,8 @@ export function TabBarCreateRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const closeMenu = useDropdownMenuClose()
-  const keybindings = useAppStore((state) => state.keybindings)
-  const savedLayout = useAppStore((state) => state.settings?.[layoutSetting])
+  const keybindings = useAppStoreKey('keybindings')
+  const savedLayout = useAppStoreKey('settings', (settings) => settings?.[layoutSetting])
   const updateSettings = appStoreActions.updateSettings
   // Why: settings persist asynchronously; show a drop where it landed instead of snapping back.
   const [pendingLayout, setPendingLayout] = useState<NewTabMenuLayout | null>(null)

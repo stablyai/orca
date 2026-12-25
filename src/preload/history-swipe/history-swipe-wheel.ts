@@ -115,6 +115,17 @@ function effectiveViewportOverflow(
   return style[axis]
 }
 
+/** Whether the page keeps the user, though not a script, from scrolling its viewport on an axis. */
+export function isViewportScrollLocked(axis: 'overflowX' | 'overflowY'): boolean {
+  const html = document.documentElement
+  const htmlStyle = getComputedStyle(html)
+  const style =
+    htmlStyle.overflowX === 'visible' && htmlStyle.overflowY === 'visible'
+      ? viewportOriginStyle(html, htmlStyle)
+      : htmlStyle
+  return HIDDEN_OVERFLOW.test(style[axis])
+}
+
 function isHistorySwipeIgnored(path: EventTarget[]): boolean {
   for (const target of path) {
     if (
@@ -128,7 +139,7 @@ function isHistorySwipeIgnored(path: EventTarget[]): boolean {
   return false
 }
 
-function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
+export function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
   for (const target of path) {
     if (!(target instanceof Element)) {
       continue
@@ -151,7 +162,7 @@ function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
   return false
 }
 
-function isVerticalScroller(target: EventTarget): target is HTMLElement {
+export function isVerticalScroller(target: EventTarget): target is HTMLElement {
   if (!(target instanceof HTMLElement) || target.scrollHeight <= target.clientHeight) {
     return false
   }

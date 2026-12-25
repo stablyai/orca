@@ -1,6 +1,8 @@
 import path from 'node:path'
 import ts from 'typescript-api'
 import { createGatedCallCollector, isValueReference } from './gated-call-use-collector.mjs'
+import { getParsedEventLoopSource } from './main-blocking-import-graph.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 
 // Per-file call counts never see a new caller of an existing sync helper in another file; this
@@ -38,9 +40,9 @@ function scanBody(node) {
   return { references }
 }
 
-/** Top-level functions with their ranges, runtime references, export names and re-exports. */
-function scanDeclarations(file, contents) {
-  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+/** Top-level functions with their ranges, lazy runtime references, export names and re-exports. */
+function scanDeclarations(file, contents, parsedSource = undefined) {
+  const source = parsedSource ?? ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
   const functions = []
   const exportNames = new Map()
   const reexports = []
@@ -48,10 +50,10 @@ function scanDeclarations(file, contents) {
   const explicitExports = new Set()
   const exportAs = (local, exported) =>
     exportNames.set(local, [...(exportNames.get(local) ?? []), exported])
-  const targetModule = (specifier) =>
-    path.posix
-      .normalize(path.posix.join(path.posix.dirname(file), specifier))
-      .replace(/\.[cm]?[jt]sx?$/, '')
+  const targetModule = (statement) =>
+    statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+      ? sourceImportPath(file, statement.moduleSpecifier.text)?.replace(/\.[cm]?[jt]sx?$/, '')
+      : undefined
   const reserveBinding = (name) => {
     if (ts.isIdentifier(name)) {
       explicitExports.add(name.text)
@@ -64,7 +66,13 @@ function scanDeclarations(file, contents) {
     }
   }
   const addFunction = (name, node) => {
-    functions.push({ name, start: node.getStart(source), end: node.getEnd(), ...scanBody(node) })
+    functions.push({
+      name,
+      node,
+      start: node.getStart(source),
+      end: node.getEnd(),
+      references: null
+    })
   }
   for (const statement of source.statements) {
     const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword)
@@ -80,12 +88,11 @@ function scanDeclarations(file, contents) {
     }
     if (
       ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text.startsWith('.') &&
+      targetModule(statement) &&
       statement.importClause &&
       !statement.importClause.isTypeOnly
     ) {
-      const target = targetModule(statement.moduleSpecifier.text)
+      const target = targetModule(statement)
       const clause = statement.importClause
       if (clause.name) {
         imports.set(clause.name.text, { target, name: 'default' })
@@ -142,11 +149,9 @@ function scanDeclarations(file, contents) {
     } else if (
       ts.isExportDeclaration(statement) &&
       !statement.isTypeOnly &&
-      statement.moduleSpecifier &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text.startsWith('.')
+      targetModule(statement)
     ) {
-      const target = targetModule(statement.moduleSpecifier.text)
+      const target = targetModule(statement)
       const names =
         statement.exportClause && ts.isNamedExports(statement.exportClause)
           ? statement.exportClause.elements
@@ -186,7 +191,11 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
   const scans = new Map()
   const scan = (file) => {
     if (!scans.has(file)) {
-      scans.set(file, scanDeclarations(file, sources.get(file)))
+      const contents = sources.get(file)
+      scans.set(
+        file,
+        scanDeclarations(file, contents, getParsedEventLoopSource(sources, file, contents))
+      )
     }
     return scans.get(file)
   }
@@ -204,16 +213,23 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
       }
     }
     // A function calling a marked function in its own file reaches the same blocking call.
-    for (let changed = true; changed;) {
-      changed = false
+    if (marked.size > 0) {
       for (const fn of functions) {
-        if (marked.has(fn.name)) {
-          continue
+        if (fn.references === null) {
+          fn.references = scanBody(fn.node).references
         }
-        const via = [...fn.references].find((name) => marked.has(name))
-        if (via) {
-          marked.set(fn.name, marked.get(via))
-          changed = added = true
+      }
+      for (let changed = true; changed;) {
+        changed = false
+        for (const fn of functions) {
+          if (marked.has(fn.name)) {
+            continue
+          }
+          const via = [...fn.references].find((name) => marked.has(name))
+          if (via) {
+            marked.set(fn.name, marked.get(via))
+            changed = added = true
+          }
         }
       }
     }
@@ -227,7 +243,9 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
       markSites(file, sites)
     }
   }
-  const barrels = [...sources.keys()].filter((file) => scan(file).reexports.length > 0)
+  const barrels = [...sources.keys()].filter(
+    (file) => sources.get(file).includes('export') && scan(file).reexports.length > 0
+  )
   for (let round = 0; ; round++) {
     // module key -> exported name -> what it reaches
     const reachesByModule = new Map()
@@ -284,7 +302,11 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
     const uses = new Map()
     let grew = false
     for (const [file, contents] of sources) {
-      const { count, sites } = collector.collectUses(file, contents)
+      const { count, sites } = collector.collectUses(
+        file,
+        contents,
+        getParsedEventLoopSource(sources, file, contents)
+      )
       if (count === 0) {
         continue
       }

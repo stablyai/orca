@@ -17,7 +17,7 @@ let answeredMachinesKey = ''
 const listeners = new Set<() => void>()
 // Machines whose contact dropped since they last answered a list: what they listed may be out of
 // date (a host may have stopped idle meanwhile), so nothing automatic follows their hosts until a
-// fresh list answers (E9).
+// fresh list answers.
 let unverifiedMachines: ReadonlySet<string> = new Set()
 // Bumped at each contact drop and regain: a list read that started before a machine's latest one
 // may carry the pre-outage list, so only a read started since can vouch for it again.
@@ -32,6 +32,10 @@ function republish(): void {
 /** Taken when a host-list read starts; pass it back with the machines that read answered for. */
 export function relayedWslContactEpoch(): number {
   return contactEpoch
+}
+
+export function relayedWslMachineContactEpoch(pairedEnvironmentId: string): number {
+  return contactChangedAt.get(pairedEnvironmentId) ?? 0
 }
 
 /** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
@@ -50,6 +54,19 @@ export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string
   }
 }
 
+/** Paired machines removed: nothing of their contact outlives them, so a machine paired again
+ *  under the same id starts as any newly listed one does. */
+export function forgetRelayedWslMachineContact(pairedEnvironmentIds: readonly string[]): void {
+  for (const id of pairedEnvironmentIds) {
+    contactChangedAt.delete(id)
+  }
+  const next = new Set([...unverifiedMachines].filter((id) => !pairedEnvironmentIds.includes(id)))
+  if (next.size !== unverifiedMachines.size) {
+    unverifiedMachines = next
+    republish()
+  }
+}
+
 /** The machines a host-list read answered for, and when that read started. */
 export type RelayedWslMachinesListed = {
   machineIds: readonly string[]
@@ -64,7 +81,7 @@ function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<s
   }
   const next = new Set(unverifiedMachines)
   for (const id of listed.machineIds) {
-    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+    if (relayedWslMachineContactEpoch(id) <= listed.readStartedAt) {
       next.delete(id)
     }
   }
@@ -88,7 +105,7 @@ export function isRelayedWslMachineUnverified(pairedEnvironmentId: string): bool
 }
 
 /** Publishes a list, and verifies the machines it answered for in the same step: no listener ever
- *  sees a machine verified alongside the list from before it answered (E9). */
+ *  sees a machine verified alongside the list from before it answered. */
 export function setRelayedWslHosts(
   next: readonly RelayedWslHostView[],
   answeredMachineIds?: readonly string[],
@@ -146,7 +163,7 @@ export function isLoadableRelayedWslHost(host: RelayedWslHostView): boolean {
 }
 
 /** Whether nothing but a person's call may reach it: streams and bot reads open on their own, so
- *  they follow only a host that is loadable and awake, never one its machine stopped idle (E9). */
+ *  they follow only a host that is loadable and awake, never one its machine stopped idle. */
 export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
   return (
     isLoadableRelayedWslHost(host) &&
@@ -155,7 +172,7 @@ export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
   )
 }
 
-/** The relayed hosts anything automatic may read: never one its machine stopped idle (E9). */
+/** The relayed hosts anything automatic may read: never one its machine stopped idle. */
 export function followableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
   return hosts.filter(isFollowableRelayedWslHost).map((host) => host.environmentId)
 }

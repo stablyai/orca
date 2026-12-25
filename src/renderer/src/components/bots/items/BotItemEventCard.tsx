@@ -5,7 +5,6 @@ import { useContext, useState } from 'react'
 import {
   AlarmClock,
   AlarmClockOff,
-  ChevronRight,
   Hourglass,
   Link,
   Pencil,
@@ -13,8 +12,10 @@ import {
   UserRoundPen
 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { BotFoldChevron } from '../BotFoldChevron'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
@@ -34,7 +35,9 @@ import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssi
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
+import { BOT_ITEM_RAIL_ICON, BOT_ITEM_RAIL_ROW } from './bot-item-activity-rail'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
+import { BOT_ITEM_MARKDOWN_MUTED, BotItemMarkdown } from './BotItemMarkdown'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
@@ -54,7 +57,7 @@ function statusWord(value: unknown, t: Translate): string {
 
 function fieldName(field: string, t: Translate): string {
   return field === 'doneMeans'
-    ? t('bots.items.field.doneMeansLower', 'done means')
+    ? t('bots.items.field.doneMeans', 'Done means')
     : field === 'description'
       ? t('bots.items.field.description', 'description')
       : t('bots.items.field.title', 'title')
@@ -62,39 +65,35 @@ function fieldName(field: string, t: Translate): string {
 
 function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
   return (
-    <span className="mt-0.5 flex flex-col gap-px border-l-2 border-border pl-2">
+    <span className="mt-0.5 mb-1.5 ml-4 flex flex-col gap-px border-l-2 border-border pl-2 whitespace-pre-wrap">
       {from ? <del className="text-muted-foreground">{from}</del> : null}
       {to ? <span className="text-foreground">{to}</span> : null}
     </span>
   )
 }
 
-/** "changed done means ›": the before and after open on click, in the card's body. */
-function FieldChange({
-  by,
-  field,
-  open,
-  onToggle
-}: {
-  by: React.ReactNode
-  field: string
-  open: boolean
-  onToggle: () => void
-}): React.JSX.Element {
+function FieldChange({ field, change }: { field: string; change: unknown }): React.JSX.Element {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const label = fieldName(field, t)
+  const diff: { from?: unknown; to?: unknown } =
+    typeof change === 'object' && change !== null ? change : {}
   return (
-    <span className="block">
-      {by}{' '}
-      <button
+    <div>
+      <Button
         type="button"
+        variant="link-quiet"
+        size="inlineInherit"
         aria-expanded={open}
-        className="inline-flex items-center gap-0.5 hover:text-foreground"
-        onClick={onToggle}
+        aria-label={t('bots.items.activity.changed', 'changed {{field}}', { field: label })}
+        className="flex min-h-6 max-w-full text-left whitespace-normal"
+        onClick={() => setOpen(!open)}
       >
-        {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        <ChevronRight className={open ? 'size-3 rotate-90' : 'size-3'} />
-      </button>
-    </span>
+        <BotFoldChevron open={open} className="size-3" />
+        <span className="first-letter:uppercase">{label}</span>
+      </Button>
+      {open ? <Diff from={str(diff.from)} to={str(diff.to)} /> : null}
+    </div>
   )
 }
 
@@ -129,20 +128,16 @@ function otherBotName(e: BotItemEvent, item: BotItem, names: ReadonlyMap<string,
   )
 }
 
-/** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
+/** Events with their own card header leave the actor out of the body. */
 function EventBody({
   bot,
   actorName,
   event,
-  openFields,
-  onToggleField,
   statusGlyph = true
 }: {
   bot: Bot
   actorName: string
   event: BotItemEvent
-  openFields: ReadonlySet<string>
-  onToggleField: (field: string) => void
   /** Off where the row's own icon already shows the destination. */
   statusGlyph?: boolean
 }): React.JSX.Element | null {
@@ -156,14 +151,9 @@ function EventBody({
     case 'edited':
       return (
         <>
-          {editedFields(data).map(([field]) => (
-            <FieldChange
-              key={field}
-              by={by}
-              field={field}
-              open={openFields.has(field)}
-              onToggle={() => onToggleField(field)}
-            />
+          {showsBotItemSenderHeader(event.actor) ? null : by}
+          {editedFields(data).map(([field, change]) => (
+            <FieldChange key={field} field={field} change={change} />
           ))}
         </>
       )
@@ -291,50 +281,27 @@ function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null
   }
 }
 
-function EditDiffs({
-  event,
-  openFields
-}: {
-  event: BotItemEvent
-  openFields: ReadonlySet<string>
-}): React.JSX.Element[] {
-  const t = useTranslate()
-  const diffs =
-    event.kind === 'edited'
-      ? editedFields(event.data).filter(([field]) => openFields.has(field))
-      : []
-  return diffs.map(([field, change]) => {
-    const diff: { from?: unknown; to?: unknown } =
-      typeof change === 'object' && change !== null ? change : {}
-    // Each before and after under its field's name, so several read apart from their headings.
-    return (
-      <div key={field} className="mt-1 first:mt-0">
-        <div className="text-xs text-muted-foreground first-letter:uppercase">
-          {fieldName(field, t)}
-        </div>
-        <Diff from={str(diff.from)} to={str(diff.to)} />
-      </div>
-    )
-  })
-}
-
 /** Orca's own event: its glyph on the rail, the sentence and the time on one muted line. */
 function OrcaEventRow({
   event,
-  sentence,
-  openFields
+  sentence
 }: {
   event: BotItemEvent
   sentence: React.ReactNode
-  openFields: ReadonlySet<string>
 }): React.JSX.Element {
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
-    <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
+    <div
+      className={cn(
+        'relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground',
+        BOT_ITEM_RAIL_ROW
+      )}
+    >
       <span
         className={cn(
           'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
-          openFields.size === 0 && 'self-center'
+          event.kind !== 'edited' && 'self-center',
+          BOT_ITEM_RAIL_ICON
         )}
       >
         <EventIcon event={event} />
@@ -343,7 +310,6 @@ function OrcaEventRow({
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {sentence}
         {note ? `: ${note}` : null}
-        <EditDiffs event={event} openFields={openFields} />
       </div>
       {/* A narrow list puts the time under the line, so dates don't squeeze it. */}
       <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
@@ -370,8 +336,7 @@ export function BotItemEventCard({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)
-  const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const viewerAccountId = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.userId)
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
@@ -382,30 +347,19 @@ export function BotItemEventCard({
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
+    tag: event.kind === 'edited' ? <Pencil aria-hidden className="size-3" /> : null,
     at: event.at,
     quiet: true
   }
-  const sentence = (
-    <EventBody
-      bot={bot}
-      actorName={name}
-      event={event}
-      openFields={openFields}
-      statusGlyph={!orca}
-      onToggleField={(field) => {
-        const next = new Set(openFields)
-        if (!next.delete(field)) {
-          next.add(field)
-        }
-        setOpenFields(next)
-      }}
-    />
-  )
+  const sentence = <EventBody bot={bot} actorName={name} event={event} statusGlyph={!orca} />
   if (orca) {
-    return <OrcaEventRow event={event} sentence={sentence} openFields={openFields} />
+    return <OrcaEventRow event={event} sentence={sentence} />
   }
-  // A wait's end and an early return from snooze are whole sentences without their actor: it heads the card.
-  if (event.kind === 'wait_ended' || (event.kind === 'unsnoozed' && event.data.early)) {
+  if (
+    event.kind === 'edited' ||
+    event.kind === 'wait_ended' ||
+    (event.kind === 'unsnoozed' && event.data.early)
+  ) {
     return (
       <BotItemActivityCard {...card}>
         <div className={BOT_ITEM_EVENT_BODY}>{sentence}</div>
@@ -413,14 +367,11 @@ export function BotItemEventCard({
     )
   }
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
-  const opened =
-    event.kind === 'edited' && editedFields(event.data).some(([f]) => openFields.has(f))
   return (
     <BotItemActivityCard {...card} heading={sentence}>
-      {note || opened ? (
+      {note ? (
         <div className={BOT_ITEM_EVENT_BODY}>
-          {note}
-          <EditDiffs event={event} openFields={openFields} />
+          <BotItemMarkdown text={note} className={BOT_ITEM_MARKDOWN_MUTED} />
         </div>
       ) : null}
     </BotItemActivityCard>

@@ -61,7 +61,7 @@ export async function readBotGroupTranscript(
 export function earlierBotGroupPage(
   read: ReadRoom,
   apply: (action: BotGroupTranscriptAction) => void,
-  setError: (message: string) => void,
+  onError: (error: unknown) => void,
   isCurrent: () => boolean
 ) {
   let loading = false
@@ -72,7 +72,7 @@ export function earlierBotGroupPage(
     loading = true
     const before = data.messages[0]?.sequence
     const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
-      (error: unknown) => isCurrent() && setError(String(error))
+      (error: unknown) => isCurrent() && onError(error)
     )
     loading = false
     if (page && isCurrent()) {

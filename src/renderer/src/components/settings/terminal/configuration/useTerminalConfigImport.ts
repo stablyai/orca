@@ -9,6 +9,8 @@ import type {
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
 
 export type UseTerminalConfigImportReturn = {
   format: TerminalConfigImportFormat
@@ -25,7 +27,6 @@ export type UseTerminalConfigImportReturn = {
 }
 
 export function useTerminalConfigImport(
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
   // Accept unloaded settings so the parent retains stable hook order; defer applying until settings exist.
   settings: GlobalSettings | null
 ): UseTerminalConfigImportReturn {
@@ -64,9 +65,7 @@ export function useTerminalConfigImport(
       }
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
+        readIpcErrorDetail(err) ?? t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
       if (isCurrent()) {
         setPreview({ found: false, diff: {}, unsupportedKeys: [], error: message })
       }
@@ -109,19 +108,14 @@ export function useTerminalConfigImport(
     const merged = terminalConfigImportSettingsUpdate(settings, preview, getSystemPrefersDark())
     setApplyError(null)
     try {
-      // Await persistence before marking applied so rejected IPC cannot report success.
-      await updateSettings(merged)
+      await appStoreActions.updateSettingsOrThrow(merged)
       if (mountedRef.current && requestId === requestIdRef.current) {
         setApplied(true)
       }
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t(
-              'auto.components.settings.TerminalConfigImport.applyFailed',
-              'Failed to apply settings'
-            )
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.TerminalConfigImport.applyFailed', 'Failed to apply settings')
       if (mountedRef.current) {
         setApplyError(message)
       }
