@@ -63,3 +63,11 @@ it('preserves a move made in another window before creation finishes', () => {
   }
   expect(placeCreatedBotInFolder(layout, 'work', 'peer/new', [])).toBe(layout)
 })
+
+it('keeps a top-level position saved while creation was pending', () => {
+  const layout = {
+    folders: [{ id: 'work', name: 'Work', icon: 'Box', folded: true, keys: [] }],
+    loose: ['local/a', 'peer/new', 'folder:work']
+  }
+  expect(placeCreatedBotInFolder(layout, 'work', 'peer/new', [])).toBe(layout)
+})

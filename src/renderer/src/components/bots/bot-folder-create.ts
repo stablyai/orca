@@ -9,7 +9,11 @@ export function placeCreatedBotInFolder(
 ): FolderLayout {
   const folder = layout.folders.find((f) => f.id === folderId)
   // Another window can move the bot while its avatar is uploading.
-  if (!folder || layout.folders.some((item) => item.keys.includes(entryKey))) {
+  if (
+    !folder ||
+    layout.loose.includes(entryKey) ||
+    layout.folders.some((item) => item.keys.includes(entryKey))
+  ) {
     return layout
   }
   const moved = moveToFolder(layout, [entryKey], { folder: folderId }, looseOrder)

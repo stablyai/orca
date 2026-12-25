@@ -1,5 +1,7 @@
-import { useCallback, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
+import { botsExpect } from '@/lib/bot-catalog-snapshot'
+import type { BotRef } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -7,30 +9,62 @@ import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
 import { botSidebarHostShown } from '#shared/bots/bot-sidebar-host-filter'
 import { placeCreatedBotInFolder } from './bot-folder-create'
+import { subscribeBotFolders } from './bot-folder-preference'
+import { readFolderLayout } from './bot-sidebar-folders'
 import { saveFolders } from './bot-folder-storage'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
+// “No folder” leaves no key at the top level until manual ordering starts.
+function watchPreviousPlacements(remember: (key: string) => void): () => void {
+  return subscribeBotFolders((previous) => {
+    if (!previous) {
+      return
+    }
+    try {
+      const layout = readFolderLayout(previous)
+      layout.folders.forEach((folder) => folder.keys.forEach(remember))
+      layout.loose.forEach(remember)
+    } catch {
+      // A recovered layout may have replaced invalid storage.
+    }
+  })
+}
+
+function hostVisible(bot: BotRef): boolean {
+  return botSidebarHostShown(bot.hostId, useAppStore.getState().botsVisibleHostIds, isSharedBotHost)
+}
+
 async function savePlacement(
   folderId: string,
-  sidebarKey: string,
+  bot: BotRef,
   order: readonly string[],
-  listRef: RefObject<HTMLDivElement | null> | null
+  listRef: RefObject<HTMLDivElement | null>
 ): Promise<void> {
-  const saved = await saveFolders(
-    (layout) =>
-      placeCreatedBotInFolder(layout, folderId, sidebarKey, order, !isSecondaryAppWindow()),
-    { retry: () => void savePlacement(folderId, sidebarKey, order, listRef) }
-  )
-  if (!saved || !listRef) {
-    return
-  }
-  revealBotSidebarRow({
-    sidebarKey,
-    isCurrent: () => listRef.current !== null,
-    focusName: false,
-    getList: () => listRef.current
+  const sidebarKey = botSidebarEntryKey(bot)
+  let moved = false
+  const stop = watchPreviousPlacements((key) => {
+    if (key === sidebarKey) {
+      moved = true
+    }
   })
+  const saved = await saveFolders(
+    (layout) => {
+      if (moved || !botsExpect(bot.hostId, (entry) => entry.id === bot.id)) {
+        return layout
+      }
+      return placeCreatedBotInFolder(layout, folderId, sidebarKey, order, !isSecondaryAppWindow())
+    },
+    { offerRetry: true }
+  ).finally(stop)
+  if (saved) {
+    revealBotSidebarRow({
+      sidebarKey,
+      isCurrent: () => listRef.current !== null && hostVisible(bot),
+      focusName: false,
+      getList: () => listRef.current
+    })
+  }
 }
 
 export function useSidebarBotCreation({
@@ -50,24 +84,27 @@ export function useSidebarBotCreation({
   )
   const folderId = dialog?.folderId
 
+  const previous = useRef(new Set<string>())
+  useEffect(() => {
+    const keys = previous.current
+    keys.clear()
+    return folderId ? watchPreviousPlacements((key) => keys.add(key)) : undefined
+  }, [folderId])
+
   async function onCreated(bot: Bot): Promise<void> {
     if (!folderId) {
       return
     }
-    const sidebarKey = botSidebarEntryKey(bot)
-    const hidden = !botSidebarHostShown(
-      bot.hostId,
-      useAppStore.getState().botsVisibleHostIds,
-      isSharedBotHost
-    )
-    if (hidden) {
+    if (!hostVisible(bot)) {
       toast.info(
         t('bots.folders.hiddenByHost', 'The Hosts filter hides {{name}}.', {
           name: bot.name
         })
       )
     }
-    await savePlacement(folderId, sidebarKey, order, hidden ? null : listRef)
+    if (!previous.current.has(botSidebarEntryKey(bot))) {
+      await savePlacement(folderId, bot, order, listRef)
+    }
   }
 
   return {
