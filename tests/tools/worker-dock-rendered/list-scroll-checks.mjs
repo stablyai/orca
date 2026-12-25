@@ -12,8 +12,20 @@ export async function runListScrollChecks({ check, scene, assert, shot }) {
       const before = await last.textContent()
       await first.filter({ hasText: await first.textContent() }).waitFor({ state: 'detached' })
       assert((await last.textContent()) === before, 'clipped time changed with the visible one')
-      await last.scrollIntoViewIfNeeded()
-      await last.filter({ hasText: before }).waitFor({ state: 'detached' })
+      // Pause the shared interval so its next tick cannot mask a missed reveal notification.
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      try {
+        await last.scrollIntoViewIfNeeded()
+        await last.filter({ hasText: before }).waitFor({ state: 'detached' })
+      } finally {
+        await page.evaluate(() => {
+          delete document.visibilityState
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+      }
     })
   )
 
