@@ -1,4 +1,4 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 import { SESSION_ARCHIVE_SCHEMA_SQL } from '../session-archive/session-archive-schema-sql'
 import { FEDERATION_LEASE_SCHEMA_SQL } from '../federation/federation-lease-store'
 import { WAKE_HOLD_SCHEMA_SQL } from '../federation/wake-hold-store'
@@ -44,6 +44,6 @@ export const FLEET_SCHEMA_SQL: readonly string[] = [
   HOST_BOT_COPY_SCHEMA_SQL
 ]
 
-export function createFleetTables(db: OrchestrationDb): void {
-  db.db.exec(FLEET_SCHEMA_SQL.join('\n'))
+export function createFleetTables(db: Database.Database): void {
+  db.exec(FLEET_SCHEMA_SQL.join('\n'))
 }

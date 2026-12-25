@@ -19,7 +19,7 @@ export function awaitHomeAnswer(
   const db = runtime.getOrchestrationDb()
   const taskId = db.getDispatchContextById(dispatchId)?.task_id
   const runId = taskId ? db.getTask(taskId)?.run_id : undefined
-  if (!runId || !db.getPeerRun(runId)) {
+  if (!runId || !db.peerRuns.getPeerRun(runId)) {
     return null
   }
   const { holdId } = holdRestartedWorker(runtime, { dispatchId, heldAt: new Date().toISOString() })

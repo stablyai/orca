@@ -111,7 +111,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
     create: { spec: 'work' },
     creator: { kind: 'system' }
   })
-  const peerRun = server.admitPeerRun({
+  const peerRun = server.peerRuns.admitPeerRun({
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   })

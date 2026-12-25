@@ -7259,6 +7259,11 @@
           "copilotNoWslSignIn": "In WSL ({{distro}}) wurde keine Anmeldung für die GitHub Copilot CLI gefunden — führe dort `copilot login` aus.",
           "copilotUnexpectedUsageResponse": "Unerwartete Antwort von der GitHub Copilot-Nutzungs-API.",
           "copilotCreditsNotReadYet": "Copilot CLI-Anmeldung gefunden, aber AI-Credits konnten noch nicht gelesen werden. Führe einen Copilot CLI-Befehl aus oder melde dich mit `gh auth login` beim selben Konto an.",
+          "copilotCachedGhSignedOut": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Melde dich mit `gh auth login` an, um sie zu aktualisieren.",
+          "copilotCachedGhMissing": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Installiere die GitHub CLI und melde dich an, um sie zu aktualisieren.",
+          "copilotCachedGhMismatch": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI für @{{copilotLogin}}. Die GitHub CLI ist als @{{ghLogin}} angemeldet.",
+          "copilotCachedRefreshFailed": "Die GitHub CLI konnte die zwischengespeicherte Nutzung der Copilot CLI nicht aktualisieren.",
+          "copilotCachedWslGhSetup": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI aus WSL ({{distro}}). Melde die Windows-GitHub-CLI als @{{login}} an, um sie zu aktualisieren.",
           "grokRefreshCancelled": "Aktualisierung der Grok-Nutzung wurde abgebrochen.",
           "grokCapabilityCheckFailed": "Fähigkeitsprüfung der Grok CLI fehlgeschlagen",
           "grokUsageTimedOut": "Zeitüberschreitung bei der Grok-Nutzungsanfrage",
@@ -7544,7 +7549,19 @@
     },
     "connectorOffer": {
       "paused": "Pausiert, bis {{host}} bei Orca angemeldet ist.",
-      "connect": "{{service}} verbinden"
+      "connect": "{{service}} verbinden",
+      "slackWhy": "Schreib {{bot}} über Slack.",
+      "googleWhy": "Damit {{bot}} deine E-Mails, deinen Kalender und deine Dateien nutzen kann.",
+      "linearWhy": "Gib {{bot}} Issues aus Linear.",
+      "githubWhy": "Erwähne {{bot}} in Issues und Pull Requests.",
+      "ghSignedOut": "GitHub ist auf {{host}} abgemeldet",
+      "ghRunLogin": "Führe dort gh auth login aus.",
+      "copyCommand": "Befehl kopieren",
+      "addAccess": "Zugang hinzufügen",
+      "addMore": "{{bot}} mehr Zugriff auf {{service}} geben",
+      "moreGitHub": "Weitere Repositorys oder Organisationen",
+      "moreWorkspaces": "Weiterer Workspace",
+      "connectedCapsule": "{{service}} verbunden"
     },
     "groups": {
       "manageMembers": "Mitglieder verwalten",

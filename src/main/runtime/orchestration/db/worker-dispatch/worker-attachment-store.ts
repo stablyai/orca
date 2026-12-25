@@ -116,7 +116,7 @@ export function workerAttachmentFields(
 /** worker-show's fleet fields: why placement chose its host, and its attachments. */
 export function workerShowFleetFields(db: OrchestrationDb, dispatchId: string, runId: string) {
   return {
-    coordinatedFrom: db.getPeerRun(runId)?.home_label ?? null,
+    coordinatedFrom: db.peerRuns.getPeerRun(runId)?.home_label ?? null,
     placement: readDispatchPlacement(db, dispatchId),
     ...workerAttachmentFields(db, dispatchId)
   }

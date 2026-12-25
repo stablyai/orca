@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { hasColumn } from '../schema/schema-column-probes'
 
 /** Work a remote home owns that this host paused because it lost the coordinator's gateway: with no route
  *  to model or forge APIs it could only fail. Released by the host itself once the credential gateway answers.
@@ -22,7 +23,7 @@ function ensureConfirmedColumn(db: OrchestrationDb): void {
   if (withConfirmed.has(db)) {
     return
   }
-  if (!db.hasColumn('gateway_pauses', 'confirmed')) {
+  if (!hasColumn(db.db, 'gateway_pauses', 'confirmed')) {
     db.db.exec('ALTER TABLE gateway_pauses ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1')
   }
   withConfirmed.add(db)

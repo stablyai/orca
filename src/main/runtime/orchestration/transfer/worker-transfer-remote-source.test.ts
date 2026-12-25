@@ -50,7 +50,7 @@ function placedWorker() {
     create: { spec: 'work' },
     creator: { kind: 'system' }
   })
-  const peerRunId = server.admitPeerRun({
+  const peerRunId = server.peerRuns.admitPeerRun({
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   }).run_id

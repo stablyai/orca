@@ -99,7 +99,7 @@ async function withFleet(test: (pair: Pair) => Promise<void>): Promise<void> {
           }
         }
         const caller = peerCoordinatorCaller(
-          server.db.admitPeerRun({
+          server.db.peerRuns.admitPeerRun({
             peerFingerprint: 'fp_home',
             peerRun: meta!.orchestrationPeerRun!
           })

@@ -7422,6 +7422,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez-y `copilot login`.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l’API d’utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n’ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l’utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l’actualiser.",
+          "copilotCachedGhMissing": "Affichage de l’utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l’actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l’utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n’a pas pu actualiser l’utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l’utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l’actualiser.",
           "grokRefreshCancelled": "L’actualisation de l’utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "La demande d’utilisation de Grok a expiré",
@@ -7715,7 +7720,19 @@
     },
     "connectorOffer": {
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "connect": "Connecter {{service}}"
+      "connect": "Connecter {{service}}",
+      "slackWhy": "Écrivez à {{bot}} depuis Slack.",
+      "googleWhy": "Pour que {{bot}} puisse utiliser vos e-mails, votre agenda et vos fichiers.",
+      "linearWhy": "Confiez à {{bot}} des issues Linear.",
+      "githubWhy": "Mentionnez {{bot}} dans les issues et les pull requests.",
+      "ghSignedOut": "GitHub est déconnecté sur {{host}}",
+      "ghRunLogin": "Exécutez-y gh auth login.",
+      "copyCommand": "Copier la commande",
+      "addAccess": "Ajouter l'accès",
+      "addMore": "Donner à {{bot}} plus d'accès à {{service}}",
+      "moreGitHub": "Plus de dépôts ou d'organisations",
+      "moreWorkspaces": "Un autre espace de travail",
+      "connectedCapsule": "{{service}} connecté"
     },
     "groups": {
       "manageMembers": "Gérer les membres",

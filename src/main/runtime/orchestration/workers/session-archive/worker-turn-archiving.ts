@@ -45,7 +45,7 @@ export function archivesTurnsHere(db: OrchestrationDb, dispatchId: string): bool
   }
   const taskId = db.getDispatchContextById(dispatchId)?.task_id
   const runId = taskId ? db.getTask(taskId)?.run_id : undefined
-  return runId !== undefined && db.getPeerRun(runId) !== undefined
+  return runId !== undefined && db.peerRuns.getPeerRun(runId) !== undefined
 }
 
 /** A worker of this host rests at a turn fence: archive the turn. Errors are recorded, never thrown. */

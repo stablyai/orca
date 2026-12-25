@@ -17,6 +17,7 @@ import {
   TerminalUpdateAdmissionClosedError
 } from '../../../runtime/terminal/stop/terminal-update-admission'
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../../daemon/transport/client/daemon-client-listener-registry'
 import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import { spawnRelayedCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
 
@@ -222,6 +223,7 @@ function installTestRelay(
       launchNonce: 'test-daemon'
     }),
     onEvent: () => () => {},
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: () => () => {},
     request: async (type: string) =>
       type === 'probeProviderCwd' ? { outcome: 'ok' } : request(type)

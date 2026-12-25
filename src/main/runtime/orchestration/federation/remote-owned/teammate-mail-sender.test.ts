@@ -80,7 +80,7 @@ function attestedWorkers(orca: OrcaState, runId: string, handles: string[]) {
 /** A paired server running two workers of a Run another Orca coordinates. */
 function serverWithTwoWorkers() {
   const server = harness.setup(false)
-  const peer = server.db.admitPeerRun({
+  const peer = server.db.peerRuns.admitPeerRun({
     peerFingerprint: 'fingerprint_home',
     peerRun: { runId: 'run_home', conversationId: 'conv_home', label: 'Home' }
   })

@@ -67,7 +67,6 @@
 1 src/renderer/src/components/bots/groups/use-bot-group-room-read.ts:wildcard
 3 src/renderer/src/components/bots/home-chat/use-bot-home-status.ts:wildcard
 3 src/renderer/src/components/bots/hosts/use-bot-host-label.ts:wildcard
-1 src/renderer/src/components/bots/hosts/use-bot-host-read.ts:wildcard
 1 src/renderer/src/components/bots/panel/use-bot-panel-memory.ts:wildcard
 2 src/renderer/src/components/bots/sidebar/use-bot-sidebar-older-chats.ts:wildcard
 1 src/renderer/src/components/bots/work/use-bot-worker-statuses.ts:wildcard

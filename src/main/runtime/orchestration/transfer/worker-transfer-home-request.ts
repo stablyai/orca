@@ -68,7 +68,7 @@ export function queueTransferHome(
   const caller = callerDispatch(runtime, ctx, input.from)
   const source = input.dispatch ?? caller?.dispatchId
   const dispatch = source ? db.getDispatchContextById(source) : undefined
-  const peerRun = dispatch ? db.getPeerRun(dispatch.run_id) : undefined
+  const peerRun = dispatch ? db.peerRuns.getPeerRun(dispatch.run_id) : undefined
   if (!source || !dispatch || peerRun?.state !== 'open') {
     return null
   }

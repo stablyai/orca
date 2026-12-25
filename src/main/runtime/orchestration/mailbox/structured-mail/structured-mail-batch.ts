@@ -101,7 +101,7 @@ export function structuredMailBatchMessage(
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
       followUp,
-      peerMail: input.db,
+      senderRecords: input.db,
       reportItem: reportItem ?? undefined
     })
     const offset = text.length + 2

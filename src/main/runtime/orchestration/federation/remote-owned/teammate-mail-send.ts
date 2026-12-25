@@ -72,7 +72,7 @@ export function queueTeammateMailHome(
     runtime,
     ctx,
     send.from,
-    ({ runId }) => db.getPeerRun(runId)?.state === 'open'
+    ({ runId }) => db.peerRuns.getPeerRun(runId)?.state === 'open'
   )
   if (!sender) {
     return undefined
@@ -187,7 +187,7 @@ export async function deliverTeammateMailHere(
   const addressed = mail.to.slice(DISPATCH_PREFIX.length)
   // On the coordinator a finished worker's mail continues on its next Dispatch of the same task, as
   // a send's does; a host starts follow-ups only for its Run's coordinator.
-  const plan = db.getPeerRun(runId) ? undefined : planWorkerFollowUp(db, addressed)
+  const plan = db.peerRuns.getPeerRun(runId) ? undefined : planWorkerFollowUp(db, addressed)
   const deliverable =
     plan?.kind === 'start'
       ? { to: mail.to, runId: undefined }
