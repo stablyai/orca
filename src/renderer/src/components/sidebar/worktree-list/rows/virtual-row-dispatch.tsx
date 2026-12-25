@@ -1,11 +1,11 @@
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { isLiftedRowKey } from '@/lib/list-interaction/lifted-virtual-rows'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { isWorkspaceItemRow } from '../listing/renderable-rows'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -200,11 +200,9 @@ export function renderWorktreeVirtualRow(
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
   const itemKey = folder ? null : getWorktreeHostIdentity(row.worktree)
-  const guidesInDraggedRange = ctx.hiddenDragRanges.some(
+  const sourceHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => vItem.index >= start && vItem.index <= end
   )
-  const sourceHidden =
-    itemKey !== null && ctx.worktreeDragState.draggingWorktreeId !== null && guidesInDraggedRange
   const itemPreviewOffset =
     (itemKey
       ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
@@ -258,7 +256,7 @@ export function renderWorktreeVirtualRow(
             guides={frame.guides}
             before={frame.before}
             height={vItem.size}
-            hidden={guidesInDraggedRange || familyHidden}
+            hidden={sourceHidden || familyHidden}
           />
         )}
         <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
@@ -305,7 +303,7 @@ export function renderActiveFamilyBackdrops(
       if (vItem.index > rootFrame.end) {
         break
       }
-      if (!first) {
+      if (!first && !isLiftedRowKey(vItem.key)) {
         first = vItem
       }
       last = vItem
@@ -377,7 +375,9 @@ export function renderWorktreeVirtualRows(
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
-        return row ? renderWorktreeVirtualRow(ctx, row, vItem, t) : null
+        return row && !isLiftedRowKey(vItem.key)
+          ? renderWorktreeVirtualRow(ctx, row, vItem, t)
+          : null
       })}
     </>
   )

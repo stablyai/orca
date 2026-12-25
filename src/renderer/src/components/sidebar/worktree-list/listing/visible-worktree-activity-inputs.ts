@@ -5,14 +5,14 @@ import {
   getStructuredAgentSessionTabs,
   structuredTabPaneKey,
   type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
 export type TerminalActivityTab = Pick<TerminalTab, 'id'>
-export type BrowserActivityTab = Pick<BrowserWorkspace, 'id'>
+export type BrowserActivityTab = Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>
 
 export function createVisibleWorktreeTerminalActivityProjection(
   onInspectBucket?: (worktreeId: string) => void
@@ -33,8 +33,9 @@ export function getVisibleWorktreeTerminalActivityTabs(
 }
 
 const browserProjection = createWorktreeTabBucketProjection<BrowserWorkspace, BrowserActivityTab>({
-  projectTab: (tab) => ({ id: tab.id }),
-  isSameProjectedTab: (previousTab, nextTab) => previousTab.id === nextTab.id
+  projectTab: (tab) => ({ id: tab.id, isPairedDesktopPage: tab.isPairedDesktopPage }),
+  isSameProjectedTab: (previousTab, nextTab) =>
+    previousTab.id === nextTab.id && previousTab.isPairedDesktopPage === nextTab.isPairedDesktopPage
 })
 
 export function getVisibleWorktreeBrowserActivityTabs(

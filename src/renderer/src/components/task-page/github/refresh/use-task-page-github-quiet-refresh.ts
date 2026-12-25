@@ -23,9 +23,9 @@ export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandin
     githubWorkItemMutationQueryKey
   )
 
-  // Why: dedicated quiet revalidate path (K23) — never tasksFiltering / skeleton,
+  // Why: dedicated quiet revalidate path — never tasksFiltering / skeleton,
   // never blanks pages, never bumps taskRefreshNonce. Single-flight with backoff
-  // trailing; never clear confirmed authority (K21).
+  // trailing; never clear confirmed authority.
   const nextModel = model as typeof model & {
     quietRevalidateMountedRef: typeof quietRevalidateMountedRef
     quietRevalidateOwnerRef: typeof quietRevalidateOwnerRef

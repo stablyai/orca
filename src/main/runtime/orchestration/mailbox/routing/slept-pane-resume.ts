@@ -1,5 +1,9 @@
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { RuntimeMailWakeAdmission } from './runtime-mail-wake-admission'
+import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-contract'
+import type {
+  RestoredPane,
+  RestoredPaneTrigger
+} from '../../../terminal/recovery/restored-pane-start'
 
 export type SleptPaneResume = {
   /** Only checks the pane can be resumed; starts nothing. */
@@ -8,27 +12,29 @@ export type SleptPaneResume = {
   launchToken?: string
 }
 
+export type SleptPaneResumerHost = {
+  mainHoldsPane(worktreeId: string, paneKey: string): boolean
+  isGraphReady(): boolean
+  getNotifier(): Pick<RuntimeNotifier, 'resumeSleepingAgents'> | null
+  startPane(pane: RestoredPane, trigger: RestoredPaneTrigger): Promise<unknown>
+}
+
 /** One resume for a slept pane, whatever asked: main starts a pane its layout owns, with or without a
  *  window; the window resumes the rest. */
-export abstract class RuntimeSleptPaneResume extends RuntimeMailWakeAdmission {
+export class SleptPaneResumer {
+  constructor(private readonly host: SleptPaneResumerHost) {}
+
   /** True when the pane's agent was started, or for `prepareOnly`, when it can be. */
-  protected async resumeSleptPaneTerminal(
-    worktreeId: string,
-    paneKey: string,
-    opts: SleptPaneResume = {}
-  ): Promise<boolean> {
+  async resume(worktreeId: string, paneKey: string, opts: SleptPaneResume = {}): Promise<boolean> {
     const pane = parsePaneKey(paneKey)
-    if (!pane || !this.mainHoldsSleptPane(worktreeId, paneKey)) {
+    if (!pane || !this.host.mainHoldsPane(worktreeId, paneKey)) {
       // Main starts a pane it holds with no window; the window must have restored for the rest.
-      if (opts.prepareOnly && this.graphStatus !== 'ready') {
+      if (opts.prepareOnly && !this.host.isGraphReady()) {
         throw new Error('Window is still restoring')
       }
-      const resumed = this.notifier?.resumeSleepingAgents?.(
-        worktreeId,
-        paneKey,
-        opts.prepareOnly,
-        opts.launchToken
-      )
+      const resumed = this.host
+        .getNotifier()
+        ?.resumeSleepingAgents?.(worktreeId, paneKey, opts.prepareOnly, opts.launchToken)
       return (await resumed) === true
     }
     if (opts.prepareOnly) {
@@ -37,7 +43,7 @@ export abstract class RuntimeSleptPaneResume extends RuntimeMailWakeAdmission {
     const target = { worktreeId, tabId: pane.tabId, leafId: pane.leafId }
     const trigger = opts.launchToken ? { launchToken: opts.launchToken } : {}
     // Null when the pane closed meanwhile: there is nothing left to start.
-    const started = await this.ensureRestoredPaneStarted(target, trigger).catch(() => null)
+    const started = await this.host.startPane(target, trigger).catch(() => null)
     return started !== null
   }
 }
