@@ -1,5 +1,5 @@
 // The owner's one-click hook actions, shared by the card and the Webhooks row.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,6 +8,9 @@ import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks
 import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
+
+// Sample calls still unanswered: a replaced setup card must not let a second run start.
+const sendingSamples = new Map<string, Promise<void>>()
 
 export type WebhookActions = {
   busy: boolean
@@ -23,8 +26,17 @@ export function useWebhookActions(
 ): WebhookActions {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const [busy, setBusy] = useState(false)
   const { hookId } = summary
+  const [busy, setBusy] = useState(() => sendingSamples.has(hookId))
+
+  // Mounted while its hook's sample is still being sent: stay busy until that answer.
+  useEffect(() => {
+    const sending = sendingSamples.get(hookId)
+    if (sending) {
+      setBusy(true)
+      void sending.then(() => setBusy(false))
+    }
+  }, [hookId])
 
   const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
     setBusy(true)
@@ -41,15 +53,24 @@ export function useWebhookActions(
 
   return {
     busy,
-    sendSample: () =>
-      void run(
+    sendSample: () => {
+      if (sendingSamples.has(hookId)) {
+        return
+      }
+      // `run` never rejects, and the call times out on its own, so the hook is always released.
+      const sending = run(
         () =>
           callWebhookHost(target, 'webhooks.sample', {
             hookId,
             operationId: newWebhookOperationId()
           }),
         t('bots.webhooks.sample.sent', 'Sample call sent')
-      ),
+      ).finally(() => sendingSamples.delete(hookId))
+      sendingSamples.set(
+        hookId,
+        sending.then(() => {})
+      )
+    },
     setPaused: (paused) =>
       void run(
         () => callWebhookHost(target, 'webhooks.pause', { hookId, paused }),

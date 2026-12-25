@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { webhookRuleId } from '../../../../../../shared/connector-webhook-contract'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatSavedAutomationDrawsWebhookCard } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { webhookRuleId } from '#shared/connector-webhook-contract'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { createNativeChatMessageListProjection } from './native-chat-message-list-projection'
 
 const saved = (id: string, sequence: number): NativeChatMessage => ({

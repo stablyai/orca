@@ -8,6 +8,7 @@ import { webhookRuleId } from '../../../../../shared/connector-webhook-contract'
 import { automationWebhookUrlCopy } from '../../bots/webhooks/automation-webhook-url'
 import { setWebhookHostTransportForTests } from '../../bots/webhooks/webhook-host-client'
 import { webhookSummaryFixture } from '../../bots/webhooks/webhook-summary.test-fixture'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
 
@@ -79,19 +80,21 @@ const settle = (): Promise<void> =>
 function renderSaved(hookId: string): void {
   act(() =>
     root.render(
-      <NativeChatVisualOwnerContext.Provider value={OWNER}>
-        <NativeChatAutomationSavedRow
-          saved={{
-            change: 'created',
-            resultsTo: 'chat',
-            automation: {
-              ...automation,
-              on: [{ id: webhookRuleId(hookId), source: 'webhook', event: 'call' }]
-            }
-          }}
-          timestamp={0}
-        />
-      </NativeChatVisualOwnerContext.Provider>
+      <ConfirmationDialogProvider>
+        <NativeChatVisualOwnerContext.Provider value={OWNER}>
+          <NativeChatAutomationSavedRow
+            saved={{
+              change: 'created',
+              resultsTo: 'chat',
+              automation: {
+                ...automation,
+                on: [{ id: webhookRuleId(hookId), source: 'webhook', event: 'call' }]
+              }
+            }}
+            timestamp={0}
+          />
+        </NativeChatVisualOwnerContext.Provider>
+      </ConfirmationDialogProvider>
     )
   )
 }
@@ -141,4 +144,44 @@ it('offers no key panel when the hook cannot be read', async () => {
   await settle()
   expect(copyButton()).toBeDefined()
   expect(container.textContent).not.toContain('Key and signing secret')
+})
+
+it('keeps Send off on a card that replaces one still sending, until the host answers', async () => {
+  const sends: { resolve: () => void; reject: (error: Error) => void }[] = []
+  setWebhookHostTransportForTests((_target, method) => {
+    if (method === 'webhooks.card') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers webhooks.card, whose result is a WebhookSummary.
+      return Promise.resolve(webhookSummaryFixture({ hookId: HOOK }) as never)
+    }
+    return new Promise((resolve, reject) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers webhooks.sample, whose result is a call id.
+      sends.push({ resolve: () => resolve({ callId: 'call-1' } as never), reject })
+    })
+  })
+  const buttonNamed = (name: string): HTMLButtonElement =>
+    [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.startsWith(name)
+    )!
+  // A new root is a new card for the same hook, as a later save of the automation draws.
+  const replaceCard = async (): Promise<void> => {
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderSaved(HOOK)
+    await settle()
+    act(() => buttonNamed('Key and signing secret').click())
+  }
+
+  for (const answer of ['resolve', 'reject'] as const) {
+    await replaceCard()
+    act(() => buttonNamed('Send').click())
+    const sent = sends.length
+    await replaceCard()
+    expect(buttonNamed('Send').disabled).toBe(true)
+    act(() => buttonNamed('Send').click())
+    expect(sends.length).toBe(sent)
+
+    await act(async () => sends.at(-1)![answer](new Error('timeout')))
+    await settle()
+    expect(buttonNamed('Send').disabled).toBe(false)
+  }
 })

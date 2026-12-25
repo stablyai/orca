@@ -178,3 +178,43 @@ it('turns Copy link on when the hook cannot be read, with no key panel to open',
   expect(pill('Copy link')?.props.disabled).toBe(false)
   expect(pill(WORDS)).toBeUndefined()
 })
+
+const sendRow = () => tree!.root.findAll((node) => node.props.title === 'Sample call')[0]!
+
+/** Sends a sample call, then replaces the card as a newer save of its hook does. */
+async function replaceWhileSending(hookId: string) {
+  const first = mount(hookId)
+  first.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+  act(() => sendRow().props.onPress())
+  await flush()
+  expect(first.requests[1]?.method).toBe('webhooks.sample')
+  act(() => tree?.unmount())
+
+  const next = mount(hookId)
+  next.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+  expect(sendRow().props.disabled).toBe(true)
+  act(() => sendRow().props.onPress())
+  await flush()
+  expect(next.requests.map((request) => request.method)).toEqual(['webhooks.card'])
+  return first.requests[1]!
+}
+
+it('keeps Send off on the card that replaces one still sending, then says it went out', async () => {
+  const sent = await replaceWhileSending('wh_PhoneCardTest005')
+  sent.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
+  await flush()
+  expect(sendRow().props.disabled).toBe(false)
+  expect(text()).toContain('Sample call sent')
+})
+
+it('turns Send back on for the replacement card when the call it waits for fails', async () => {
+  const sent = await replaceWhileSending('wh_PhoneCardTest006')
+  sent.reject(new Error('Request timed out: webhooks.sample'))
+  await flush()
+  expect(sendRow().props.disabled).toBe(false)
+  expect(text()).not.toContain('Sample call sent')
+})

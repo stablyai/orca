@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { webhookRuleId } from '../../../../../../shared/connector-webhook-contract'
-import type { BotAutomationFacts } from '../../../../../../shared/bots/bot-automation-rows'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { webhookRuleId } from '#shared/connector-webhook-contract'
+import type { BotAutomationFacts } from '#shared/bots/bot-automation-rows'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   estimateNativeChatRowHeight,
   NATIVE_CHAT_ONE_LINE_ROW_PX,

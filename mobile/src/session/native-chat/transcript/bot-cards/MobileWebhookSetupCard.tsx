@@ -45,6 +45,11 @@ type Hook = {
 // Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
 
+type CardNote = { text: string; failed: boolean; hostUpdate?: true }
+
+// Sample calls still unanswered, so a card that replaces the sender can't start a second run.
+const sendingSamples = new Map<string, Promise<CardNote>>()
+
 export function MobileWebhookSetupCard({
   hookId,
   name,
@@ -63,11 +68,9 @@ export function MobileWebhookSetupCard({
   const clipboard = useClipboardWriter()
   const [hook, setHook] = useState<Hook | null>(null)
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(() => sendingSamples.has(hookId))
   // The last action's outcome, said under the card: a refusal, or that a sample went out.
-  const [note, setNote] = useState<{ text: string; failed: boolean; hostUpdate?: true } | null>(
-    null
-  )
+  const [note, setNote] = useState<CardNote | null>(null)
   // Only a refused link asks for its copy again; the key and the sample say so in the sheet.
   const [linkFailed, setLinkFailed] = useState(false)
   const sheet = useMobileNativeChatDetailsSheet()
@@ -146,7 +149,7 @@ export function MobileWebhookSetupCard({
       : { text: webhookErrorMessage(code, botName, t, ''), failed: true }
   // Copy or send, one at a time; a refusal or a sent sample is said under the card.
   const running = useRef(false)
-  const settle = (work: () => Promise<{ text: string; failed: boolean } | null>): void => {
+  const settle = (work: () => Promise<CardNote | null>): void => {
     running.current = true
     setBusy(true)
     setNote(null)
@@ -162,6 +165,13 @@ export function MobileWebhookSetupCard({
         setBusy(false)
       })
   }
+  // A card mounted while its hook's sample is still being sent waits for that answer.
+  useEffect(() => {
+    const sending = sendingSamples.get(hookId)
+    if (sending) {
+      settle(() => sending)
+    }
+  }, [hookId])
   const copy = (what: 'url' | 'key'): void => {
     if (!client || running.current) {
       return
@@ -195,15 +205,19 @@ export function MobileWebhookSetupCard({
     if (!client || running.current) {
       return
     }
-    settle(() =>
-      webhookSample
+    settle(() => {
+      const sending = webhookSample
         .request(client, { hookId, operationId: randomV4Uuid() }, WEBHOOK_WRITE)
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
             : refusalNote(webhookReplyErrorCode(reply.error.code))
         )
-    )
+        // The request times out on its own, so this always runs.
+        .finally(() => sendingSamples.delete(hookId))
+      sendingSamples.set(hookId, sending)
+      return sending
+    })
   }
 
   const pending = hook === null ? !readFailed : hook.state === 'pending'
