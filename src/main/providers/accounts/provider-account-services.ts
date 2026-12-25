@@ -34,9 +34,9 @@ import {
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
-export { installStatusBarUsagePolicySync, type ProviderAccountStatusBarVisibilitySource }
+export type { ProviderAccountStatusBarVisibilitySource }
 
-export type ProviderAccountServices = {
+type ProviderAccountServices = {
   rateLimits: RateLimitService
   codexRuntimeHome: CodexRuntimeHomeService
   codexAccounts: CodexAccountService

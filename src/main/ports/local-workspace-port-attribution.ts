@@ -171,6 +171,7 @@ export function enrichPort(
       pid: probe?.hostId === LOCAL_EXECUTION_HOST_ID && probe.instanceId ? port.pid : undefined,
       protocol: advertised?.protocol ?? base.protocol,
       kind: 'workspace',
+      ...(port.socketId ? { socketId: port.socketId } : {}),
       owner,
       ...(advertised ? { advertisedUrl: advertised.origin } : {})
     }

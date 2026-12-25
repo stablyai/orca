@@ -1,17 +1,17 @@
 import * as z from 'zod'
-import { BotImportedFromSchema } from './bot-import'
-import { BotSharedFromSchema } from './bot-shared-from'
-import { BotMoveSchema } from './bot-move'
+import { BotImportedFromSchema } from './create/bot-import'
+import { BotSharedFromSchema } from './sharing/bot-shared-from'
+import { BotMoveSchema } from './moving/bot-move'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { BotLookAroundSchema } from './bot-look-around'
-import { BotLaunchSchema } from './bot-launch'
-import { BotTidyUpSchema } from './bot-tidy-up'
-import { BotOfferAnswerSchema } from './bot-offer-answers'
-import { BotCancelledWaitSchema } from './bot-cancelled-waits'
-import { BotAvatarColorSchema } from './bot-avatar-color'
-import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import { BotLookAroundSchema } from './look-around/bot-look-around'
+import { BotLaunchSchema } from './chats/bot-launch'
+import { BotTidyUpSchema } from './soul-memory/bot-tidy-up'
+import { BotOfferAnswerSchema } from './requests/bot-offer-answers'
+import { BotCancelledWaitSchema } from './automations/bot-cancelled-waits'
+import { BotAvatarColorSchema } from './avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from './avatars/bot-avatar-outfit'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -266,6 +266,9 @@ export const BotSchema = lazyZodSchema(() =>
     itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
+    /** The one-time "you can ask me to do code work myself" line, `due` or `shown`; absent until the
+     *  bot's next worker start decides it. Older hosts drop it. */
+    codeWorkTip: z.enum(['due', 'shown']).optional().catch(undefined),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
@@ -309,9 +312,7 @@ export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
-export type BotGitHub = z.infer<typeof BotGitHubSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
-export type BotTelegramBot = z.infer<typeof BotTelegramBotSchema>
 export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>

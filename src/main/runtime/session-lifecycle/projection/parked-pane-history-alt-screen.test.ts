@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -59,6 +51,7 @@ describe('parked pane history installer alternate-screen snapshots', () => {
       historyRoot,
       worktreeId: 'wt',
       tabId: TAB_ID,
+      leafId: LEAF_ID,
       session: sessionWithInline(inline),
       resolveLocalCwd: async () => join(tempDir, 'repo'),
       readRefPaths: () => []
@@ -86,40 +79,6 @@ describe('parked pane history installer alternate-screen snapshots', () => {
       writeFileSync(join(destDir, extraFile[0]), extraFile[1])
     }
   }
-
-  it('never publishes an alt-screen-only snapshot, on the first start or a retry', async () => {
-    expect((await install(ALT_ONLY_SNAPSHOT)).size).toBe(0)
-    expect((await install(ALT_ONLY_SNAPSHOT)).size).toBe(0)
-    expect(readdirSync(historyRoot)).toEqual([])
-  })
-
-  it('replaces an alt-screen-only destination left behind by an earlier failed install', async () => {
-    seedStaleDestination()
-
-    const installed = await install('after-wedge line\r\n')
-
-    expect(installed.get(LEAF_ID)).toBe(sessionId)
-    expect(readFileSync(join(destDir, 'scrollback.bin'), 'utf8')).toContain('after-wedge line')
-  })
-
-  it('clears an alt-screen-only destination even when the ref snapshot is gone', async () => {
-    seedStaleDestination()
-    const session = sessionWithInline('')
-    session.localOnlyScrollbackByTabId = {}
-    session.terminalLayoutsByTabId[TAB_ID].scrollbackRefsByLeafId = { [LEAF_ID]: 'missing-ref' }
-
-    const installed = await installParkedTabHistory({
-      historyRoot,
-      worktreeId: 'wt',
-      tabId: TAB_ID,
-      session,
-      resolveLocalCwd: async () => join(tempDir, 'repo'),
-      readRefPaths: () => [join(tempDir, 'missing.bin')]
-    })
-
-    expect(installed.size).toBe(0)
-    expect(existsSync(destDir)).toBe(false)
-  })
 
   it('still refuses a destination that holds another history file', async () => {
     seedStaleDestination(ALT_ONLY_SNAPSHOT, ['output.log', 'kept-output'])

@@ -22,11 +22,10 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { noteComposerKey } from '../../prompts/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
-
-export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 
 export function NativeChatComposerField({
   editSession,
@@ -142,6 +141,7 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    noteComposerKey(event)
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(

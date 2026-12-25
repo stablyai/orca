@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotMove } from '../../../shared/bots/bot-move'
+import type { BotMove } from '../../../shared/bots/moving/bot-move'
 import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { remindAboutOldBots } from './bot-move-reminder'

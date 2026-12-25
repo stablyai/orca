@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { botRequestRefusal } from '../bot-request-policy'
-import type { BotMove } from '../../../shared/bots/bot-move'
+import { botRequestRefusal } from '../requests/bot-request-policy'
+import type { BotMove } from '../../../shared/bots/moving/bot-move'
 
 const old: BotMove = {
   id: 'm',

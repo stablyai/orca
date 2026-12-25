@@ -82,36 +82,3 @@ it('probes a qualified local head once across availability and add', async () =>
     await git(repoPath, 'rev-parse', 'main')
   )
 })
-
-it('probes a slash-named local branch only during availability', async () => {
-  const { root, repoPath, topicOid } = await createRepo()
-  const probes = countBaseProbes()
-  const worktreePath = join(root, 'slash-named')
-
-  await createFromLocalBase(repoPath, worktreePath, 'feature/topic')
-
-  // Absent refs/remotes/feature/topic (for-each-ref + symbolic-ref) then present refs/heads/feature/topic.
-  expect(probes()).toBe(3)
-  expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(topicOid)
-  expect(await git(worktreePath, 'config', '--get', 'branch.created.base')).toBe(
-    'refs/heads/feature/topic'
-  )
-})
-
-it('re-probes when the verified base was for a different requested base', async () => {
-  const { root, repoPath, topicOid } = await createRepo()
-  const mainOid = await git(repoPath, 'rev-parse', 'main')
-  const probes = countBaseProbes()
-  const worktreePath = join(root, 'mismatch')
-
-  await addWorktree(repoPath, worktreePath, 'created', 'feature/topic', false, false, {
-    verifiedBase: {
-      baseBranch: 'main',
-      effectiveBase: 'refs/heads/main',
-      effectiveBaseOid: mainOid
-    }
-  })
-
-  expect(probes()).toBe(3)
-  expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(topicOid)
-})

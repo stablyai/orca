@@ -1,17 +1,17 @@
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { createLineageSlotReader, type WorkspaceSlot } from './worktree-card-slot-range'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   toLineageSlotRecord,
   fromLineageSlotRecord,
-  mergeRecord,
   type LineageSlotRecord
 } from './worktree-card-slot-summary'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import type { WorkspaceActivityStampSlots } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -51,6 +51,13 @@ function worktreeForIdentity(
     getWorktreeIdFromHostIdentity(identity)
   ).find((row) => getWorktreeHostIdentity(row) === identity)
 }
+
+const lineageSummaryFields = [
+  ...lineageFields,
+  'worktreeActivityStamps',
+  'folderActivityStamps'
+] as const
+type LineageSummaryState = LineageState & WorkspaceActivityStampSlots
 
 const ownSlots = new Map<
   HostScopedWorktreeKey,
@@ -124,7 +131,7 @@ function ownSlot(
   return result
 }
 
-const { descendantSlots, descendantSlot } = createLineageSlotReader(ownSlot)
+const { descendantSlots, descendantSlot } = createLineageSlotReader(ownSlot, withLiveStamp)
 
 /** What the card shows as unread: its flag, or an agent result the user hasn't read. */
 export function selectWorkspaceShowsUnread(state: LineageState, worktree: Worktree): boolean {
@@ -137,40 +144,51 @@ export function selectWorkspaceShowsUnread(state: LineageState, worktree: Worktr
 }
 
 export function collectLineageSlotTargets(
-  state: LineageState,
+  state: LineageSummaryState,
   source: WorktreeLineageSource
 ): SlotTarget[] {
-  if (isLineageRange(source)) {
-    if (source.length === 0) {
-      return []
-    }
-    return descendantSlots(state, source.tree, source.index).flatMap((slot) => slot.targets)
+  if (source.length === 0) {
+    return []
   }
-  return source.flatMap((identity) => ownSlot(state, identity).targets)
+  const identities = [...lineageIdentities(source)]
+  const slots = isLineageRange(source)
+    ? descendantSlots(state, source.tree, source.index)
+    : source.map((identity) => ownSlot(state, identity))
+  return slots.flatMap((slot, index) => {
+    const stamp = liveStamp(state, identities[index]!)
+    return slot.targets.map((target) =>
+      isWorkspaceUnread(target) && stamp > (target.at ?? 0) ? { ...target, at: stamp } : target
+    )
+  })
 }
 
-export function selectCollapsedLineageSlots(
-  state: LineageState,
-  source: WorktreeLineageSource
-): LineageSlotRecord {
-  return selectLineageSlot(state, source).record
+function isWorkspaceUnread(target: SlotTarget): boolean {
+  return target.kind === 'unread' && target.paneKey === null
 }
 
-function selectLineageSlot(
-  state: LineageState,
-  source: WorktreeLineageSource
-): Pick<WorkspaceSlot, 'record' | 'latestAt'> {
-  if (isLineageRange(source)) {
-    return descendantSlot(state, source.tree, source.index)
+/** Cached slots hold record times; live stamps are laid over them so a stamp never re-projects a slot. */
+function liveStamp(stamps: WorkspaceActivityStampSlots, identity: HostScopedWorktreeKey): number {
+  return (
+    stamps.worktreeActivityStamps.table.byKey.get(identity) ??
+    stamps.folderActivityStamps.table.byKey.get(identity) ??
+    0
+  )
+}
+
+function withLiveStamp(
+  state: WorkspaceActivityStampSlots,
+  identity: HostScopedWorktreeKey,
+  slot: WorkspaceSlot
+): WorkspaceSlot {
+  const stamp = liveStamp(state, identity)
+  if (!stamp) {
+    return slot
   }
-  const record = toLineageSlotRecord([])
-  let latestAt = 0
-  for (const identity of lineageIdentities(source)) {
-    const slot = ownSlot(state, identity)
-    mergeRecord(record, slot.record)
-    latestAt = Math.max(latestAt, slot.latestAt ?? 0)
-  }
-  return { record, latestAt: latestAt || null }
+  const record =
+    stamp > (slot.record.unreadAt ?? 0) && slot.targets.some(isWorkspaceUnread)
+      ? { ...slot.record, unreadAt: stamp }
+      : slot.record
+  return { ...slot, record, latestAt: Math.max(slot.latestAt ?? 0, stamp) }
 }
 
 const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null } = Object.freeze({
@@ -180,18 +198,25 @@ const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null 
 
 function createLineageSlotSummarySelector(source: WorktreeLineageSource, collapsed: boolean) {
   let inputs: readonly unknown[] = []
+  let stamps: WorkspaceActivityStampSlots | null = null
   let summary: LineageSlotRecord & { latestAt: number | null } = {
     ...toLineageSlotRecord([]),
     latestAt: null
   }
-  return (state: LineageState) => {
+  return (state: LineageSummaryState) => {
     const next = worktreeAgentProjectionInputs(state)
-    if (!next.every((value, index) => value === inputs[index])) {
+    if (
+      !next.every((value, index) => value === inputs[index]) ||
+      stamps?.worktreeActivityStamps !== state.worktreeActivityStamps ||
+      stamps.folderActivityStamps !== state.folderActivityStamps
+    ) {
+      const { worktreeActivityStamps, folderActivityStamps } = state
+      stamps = { worktreeActivityStamps, folderActivityStamps }
       inputs = next
-      const slot = selectLineageSlot(state, source)
+      const live = descendantSlot(state, source)
       summary = {
-        ...(collapsed ? slot.record : toLineageSlotRecord([])),
-        latestAt: slot.latestAt
+        ...(collapsed ? live.record : toLineageSlotRecord([])),
+        latestAt: live.latestAt
       }
     }
     return summary
@@ -211,7 +236,7 @@ export function useLineageSlotSummary(
   )
   const summary = useAppStoreFieldsWhen(
     source.length > 0,
-    lineageFields,
+    lineageSummaryFields,
     useShallow(select),
     EMPTY_LINEAGE_SLOT_SUMMARY
   )
@@ -219,11 +244,4 @@ export function useLineageSlotSummary(
     () => ({ exceptions: fromLineageSlotRecord(summary), latestAt: summary.latestAt }),
     [summary]
   )
-}
-
-export function selectLineageLatestAt(
-  state: LineageState,
-  source: WorktreeLineageSource
-): number | null {
-  return selectLineageSlot(state, source).latestAt
 }

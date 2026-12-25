@@ -3,12 +3,12 @@ import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { isClosedPaneFenced } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { reconcilePaneOwner } from './stable-pane-attach'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { getProvider } from '../provider/registry'
+import { getProvider } from '../../../providers/pty/registry'
 import {
   joinPaneSpawn,
   makePaneSpawnReservationKey,
@@ -294,7 +294,7 @@ export function consumeExitedPaneOperation(
     ) {
       throw new Error('terminal_pane_owner_changed')
     }
-    if (!runtime?.hasTerminalPaneView?.(args.worktreeId, args.tabId, args.leafId)) {
+    if (!runtime?.terminalSplitSources?.hasPaneView(args.worktreeId, args.tabId, args.leafId)) {
       assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
     }
   }

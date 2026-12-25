@@ -150,11 +150,11 @@ export function restartMover(
     throw new Error('database is locked')
   }
   if (scenario === 'query fails') {
-    vi.spyOn(db, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
-    vi.spyOn(db, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
   }
   if (scenario === 'query fails' || scenario === 'query fails after capture') {
-    vi.spyOn(db, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
   }
   if (coldCases.some(([name]) => name === scenario)) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
@@ -169,11 +169,11 @@ export function restartMover(
       db.onClose(() => lock.close())
     }
     runtime['_orchestrationDb'] = null
-    runtime['orchestrationDbServicesStarted'] = false
+    runtime['orchestrationDatabase']['startedServices'] = false
     db.onClose(() => {
       const opened = runtime['_orchestrationDb']
       if (opened && opened !== db) {
-        void runtime['orchestrationCheckpoints']?.stop()
+        void runtime['orchestrationDatabase']['checkpoints']?.stop()
         opened.close()
       }
     })
@@ -210,7 +210,7 @@ export function expectRestartDatabase(
     expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
     expect(runtime['_orchestrationDb']).toBeNull()
   } else if (expected === 'continued') {
-    const assignment = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
+    const assignment = runtime['_orchestrationDb']?.dispatches.getDispatchContextById(dispatchId)
     const afterExit = scenario === 'opens after stop' || scenario === 'opens at spawn'
     expect(assignment?.status).toBe('dispatched')
     expect(assignment?.process_incarnation).toBe(

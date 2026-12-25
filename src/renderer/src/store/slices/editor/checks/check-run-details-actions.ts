@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { translate } from '@/i18n/i18n'
 import { checkRunDetailsReadError } from '@/store/github/checks/check-run-details-read-error'
@@ -8,7 +7,7 @@ import {
   getCheckRunDetailsTabLabel,
   isSameGitHubRepository,
   type CheckRunDetailsTabPatch
-} from '@/components/editor/check-details/actions/check-run-details-tab'
+} from '@/store/slices/editor/checks/check-run-details-tab'
 import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
@@ -22,10 +21,11 @@ import {
   isSameCheckRunDetailsOwner,
   resolveCheckRunDetailsOwnership
 } from './check-run-details-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCheckRunDetailsActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   'openCheckRunDetails' | 'patchOpenCheckRunDetails' | 'reloadOpenCheckRunDetailsTab'

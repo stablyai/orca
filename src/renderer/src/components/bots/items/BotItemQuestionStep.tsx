@@ -17,11 +17,11 @@ import {
   botItemQuestionLine,
   botItemSplitMultiAnswer,
   type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
@@ -48,9 +48,10 @@ export function BotItemAnswerLine({
   onClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const line = 'block w-full text-left text-[13px] leading-[19px] text-muted-foreground'
+  const line =
+    'block w-full text-left text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
   const lead = `${botItemQuestionLine(question)} → `
-  const answerClass = 'text-foreground/72 [overflow-wrap:anywhere]'
+  const answerClass = 'text-foreground/72'
   return onClick ? (
     <button
       type="button"

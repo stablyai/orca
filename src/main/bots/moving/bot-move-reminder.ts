@@ -1,9 +1,9 @@
 // The old bot's reminder: 7 days without a question, its owner hears it can go, and again every 7
 // days until they delete it or keep it.
-import { nextBotMove, oldBotReminderDue } from '../../../shared/bots/bot-move'
+import { nextBotMove, oldBotReminderDue } from '../../../shared/bots/moving/bot-move'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { runtimeBotOwnerNotice } from '../bot-could-not-finish'
+import { runtimeBotOwnerNotice } from '../automations/bot-could-not-finish'
 import { botOwnerNoticeText } from '../bot-owner-notice-copy'
 
 /** When the old bot last took a question, from Orca's own record of requests to it. */
