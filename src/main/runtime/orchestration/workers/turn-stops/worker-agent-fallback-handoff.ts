@@ -49,11 +49,11 @@ export function planWorkerAgentFallback(
   if (!trigger || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
     return null
   }
-  const worker = db.getWorkerDispatch(dispatch.id)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
   if (
     !worker ||
     WORKER_SETTLED_STATES.includes(worker.state) ||
-    db.isWorkerStopRequested(dispatch.id)
+    db.workerStops.isWorkerStopRequested(dispatch.id)
   ) {
     return null
   }

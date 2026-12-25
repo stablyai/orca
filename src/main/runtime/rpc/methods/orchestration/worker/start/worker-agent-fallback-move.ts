@@ -36,7 +36,7 @@ export async function moveWorkerToFallbackAgent(
   const from = creatorAddress(dispatch)
   const db = runtime.getOrchestrationDb()
   // The move runs later than the stop it answers: a worker stopped or settled since stays put.
-  const current = db.getDispatchContextById(dispatch.id)
+  const current = db.dispatches.getDispatchContextById(dispatch.id)
   if (!from || !current || !planWorkerAgentFallback(db, current, stop)) {
     move.report()
     return
@@ -127,7 +127,7 @@ export async function moveWorkerToFallbackAgent(
       },
       (handle, type) => runtime.notifyMessageArrived(handle, type)
     )
-    return db.getMessageById(id) !== undefined
+    return db.inbox.getMessageById(id) !== undefined
   })
 }
 
@@ -148,7 +148,7 @@ function attemptedDispatch(
       ...(receiptCircuitBroken(receipt) ? { circuitBroken: true as const } : {})
     }
   }
-  const latest = db.getDispatchContext(dispatch.task_id)
+  const latest = db.dispatches.getDispatchContext(dispatch.task_id)
   return latest && latest.id !== dispatch.id ? { id: latest.id, failed: false } : undefined
 }
 
@@ -211,7 +211,7 @@ function tellCreator(
       },
       (handle, type) => runtime.notifyMessageArrived(handle, type)
     )
-    return db.getMessageById(id) !== undefined
+    return db.inbox.getMessageById(id) !== undefined
   })
 }
 
