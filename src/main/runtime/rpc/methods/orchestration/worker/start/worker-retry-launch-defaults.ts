@@ -1,5 +1,5 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { WorkerSpeed } from './launch/worker-launch-speed'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -10,11 +10,12 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
-  resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
 import {
   retryRemoteHostMismatchError,
   retryWorkspaceGoneError,
@@ -38,6 +39,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    speed?: WorkerSpeed
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -104,55 +106,23 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
     !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  const inheritSpeed = !callerSpecifiedPreferences && sameAgent && !params.speed && prior.speed
+  if (
+    agent === params.agent &&
+    !inheritPreferences &&
+    !inheritSpeed &&
+    inherited.worktree === undefined
+  ) {
     return params
   }
   return {
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
+    ...(inheritSpeed ? { speed: inheritSpeed } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
     ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
-  }
-}
-
-export async function prepareRemoteOwnedRetryLaunch<
-  T extends {
-    agent?: string
-    model?: string
-    effort?: string
-    worktree?: string
-    inheritedLaunchPreferences?: boolean
-  }
->(
-  params: T,
-  serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
-): Promise<{ params: T; warning?: string }> {
-  if (!params.model && !params.effort) {
-    return { params }
-  }
-  const capabilities = (await supportsLaunchPreferences())
-    ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
-    : []
-  const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
-  try {
-    const plan = resolveFederatedWorkerLaunchPreferences({
-      params,
-      createsWorktree,
-      capabilities,
-      serverName
-    })
-    return {
-      params: { ...params, model: plan.model, effort: plan.effort },
-      ...(plan.warning ? { warning: plan.warning } : {})
-    }
-  } catch (error) {
-    if (error instanceof OrchestrationError) {
-      throw new OrchestrationError(error.code, error.message, { effectsApplied: false })
-    }
-    throw error
   }
 }
 
@@ -200,7 +170,10 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
       throw error
     }
     const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
-    const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
+    const nextLaunch = createPendingWorkerLaunchReceipt({
+      agent: fallbackReceipt.requested.agent,
+      speed: fallbackReceipt.requested.speed
+    })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
       result: await send({ model: undefined, effort: undefined }),

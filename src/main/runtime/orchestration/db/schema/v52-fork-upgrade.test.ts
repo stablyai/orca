@@ -145,7 +145,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(58)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(59)
         expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>

@@ -1,3 +1,4 @@
+import { assertWorkerStartTaskSpecWithinPromptBudget } from './admission/worker-start-prompt-budget'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -20,6 +21,25 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+}
+
+export async function prepareTaskLaunchInput(
+  params: WorkerStartInput,
+  task: TaskRow | null | undefined
+): Promise<WorkerStartInput> {
+  if (!task) {
+    return params
+  }
+  await assertWorkerStartTaskSpecWithinPromptBudget(task.spec)
+  if (params.terminal) {
+    return params
+  }
+  return {
+    ...params,
+    speed: params.speed ?? task.speed ?? undefined,
+    model: params.model ?? task.model ?? undefined,
+    effort: params.effort ?? (params.model === undefined ? (task.effort ?? undefined) : undefined)
+  }
 }
 
 export type LocalWorkerStartRequest = {
