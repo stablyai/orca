@@ -4,9 +4,9 @@ import {
   getCommitMessageAgentSpec,
   getCommitMessageModel,
   isCustomAgentId,
-  isNamingOnlyTextAgent,
   listCommitMessageAgentCapabilities,
-  resolveCommitMessageAgentChoice
+  resolveCommitMessageAgentChoice,
+  supportsTextAction
 } from './generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from './generation/commit-message-host-key'
 import {
@@ -87,6 +87,7 @@ const COMMAND_TEMPLATE_EMPTY = {
   pullRequest: 'commandTemplateEmptyPullRequest',
   branchName: 'commandTemplateEmptyBranchName',
   conversationName: 'commandTemplateEmptyChatName',
+  promptRewrite: 'promptRewriteSetup',
   dictationCleanup: 'commandTemplateEmptyDictationCleanup'
 } as const satisfies Record<AiTextOperation, TextGenerationFailureCode>
 
@@ -95,6 +96,7 @@ const AGENT_CANNOT_GENERATE = {
   pullRequest: 'agentCannotGeneratePullRequest',
   branchName: 'agentCannotGenerateBranchName',
   conversationName: 'agentCannotGenerateChatName',
+  promptRewrite: 'promptRewriteSetup',
   dictationCleanup: 'agentCannotGenerateDictationCleanup'
 } as const satisfies Record<AiTextOperation, TextGenerationFailureCode>
 
@@ -104,6 +106,7 @@ const AGENT_UNSUPPORTED = {
   pullRequest: 'sourceControlAgentUnsupported',
   branchName: 'sourceControlAgentUnsupported',
   conversationName: 'chatNameAgentUnsupported',
+  promptRewrite: 'promptRewriteSetup',
   dictationCleanup: 'dictationCleanupAgentUnsupported'
 } as const satisfies Record<AiTextOperation, TextGenerationFailureCode>
 
@@ -112,6 +115,7 @@ const CUSTOM_COMMAND_EMPTY = {
   pullRequest: 'sourceControlCustomCommandEmpty',
   branchName: 'sourceControlCustomCommandEmpty',
   conversationName: 'chatNameCustomCommandEmpty',
+  promptRewrite: 'promptRewriteSetup',
   // The custom command is set under Source Control AI for every action that isn't a chat name.
   dictationCleanup: 'sourceControlCustomCommandEmpty'
 } as const satisfies Record<AiTextOperation, TextGenerationFailureCode>
@@ -205,7 +209,7 @@ export function resolveSourceControlAiForOperation(
     return agentUnsupported()
   }
   const spec = getCommitMessageAgentSpec(resolvedAgent)
-  if (!spec || (input.operation !== 'conversationName' && isNamingOnlyTextAgent(resolvedAgent))) {
+  if (!spec || !supportsTextAction(resolvedAgent, input.operation)) {
     return resolveFailure(
       textGenerationFailure(AGENT_CANNOT_GENERATE[input.operation], {
         agent: spec?.label ?? resolvedAgent,

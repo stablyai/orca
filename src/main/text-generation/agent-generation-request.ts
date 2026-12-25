@@ -57,7 +57,10 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-suggestion',
+    toolFree:
+      input.operation === 'dictation-cleanup' ||
+      input.operation === 'prompt-rewrite' ||
+      input.operation === 'prompt-suggestion',
     ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {})
   }
   const prompt =
@@ -146,6 +149,7 @@ export async function runGenerationRequest(input: {
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
+    allowOmitSessionPersistence: input.operation !== 'prompt-rewrite',
     run: (attempt): Promise<InternalTextGenerationResult> => {
       if (
         attempt.strictMcp &&
@@ -225,6 +229,7 @@ export async function runGenerationRequest(input: {
   if (
     !result.success ||
     !isCustomAgentId(input.params.agentId) ||
+    input.operation === 'prompt-rewrite' ||
     input.operation === 'pull-request-fields' ||
     input.operation === 'jira-issue-summary' ||
     input.operation === 'bot-suggestions'

@@ -191,6 +191,20 @@ export function promptLeafText(node: ProseMirrorNode): string {
 export const { promptText, promptTextOffset, promptTextPosition } =
   createPromptTextMapping(promptLeafText)
 
+export function promptRangeIsPlainText(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let plain = true
+  doc.nodesBetween(
+    promptTextPosition(doc, from, 'before'),
+    promptTextPosition(doc, to, 'after'),
+    (node) => {
+      if (node.isInline && !node.isText && node.type.name !== 'hardBreak') {
+        plain = false
+      }
+    }
+  )
+  return plain
+}
+
 /** promptTextPosition for ascending offsets, in one walk of the document. */
 function promptTextPositions(
   doc: ProseMirrorNode,

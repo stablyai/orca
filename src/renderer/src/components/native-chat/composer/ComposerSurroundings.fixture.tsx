@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -22,6 +23,7 @@ import {
 // Dev-only: everything drawn around the message box, every neighbour on, in main's order.
 // Read composer/AGENTS.md before changing the composer or anything above or below it.
 type Scene = {
+  draft?: string
   /** The worker island's list open instead of its folded pill. */
   open?: boolean
   /** A question card stands in for the composer, as a chat's does. */
@@ -155,6 +157,7 @@ function scene(
     open = false,
     question = false,
     bare = false,
+    draft,
     usage,
     stopped = true,
     prompt,
@@ -167,6 +170,7 @@ function scene(
   const showMcp = trayRows ? Boolean(trayRows.mcp) : false
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
+    store: draft ? rewriteStore() : undefined,
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
@@ -195,7 +199,7 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: <RealComposer initialDraft={draft} />,
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -214,6 +218,33 @@ function scene(
 export const limit320 = scene(320, { usage: limitHit })
 export const limit390 = scene(390, { usage: limitHit })
 export const limit720 = scene(720, { usage: limitHit })
+const typed = {
+  usage: limitHit,
+  stopped: false,
+  draft: 'Find out why sign-in fails after a refresh'
+}
+export const draft320 = scene(320, typed)
+export const draft390 = scene(390, typed)
+export const draft720 = scene(720, typed)
+function rewriteStore() {
+  const settings = getDefaultSettings('/home/fixture')
+  settings.nativeChatPromptRewrite = { agentId: 'claude' }
+  return { settings }
+}
+
+export const rewritten720 = defineFixture({
+  ...draft720,
+  setup: () => {
+    window.api.nativeChat.rewritePrompt = async () => ({
+      status: 'ready',
+      text: 'Investigate why refreshing the page breaks sign-in. Identify where the session is lost and explain how to reproduce the failure.'
+    })
+  },
+  interact: async (frame) => {
+    await draft720.interact?.(frame)
+    frame.querySelector<HTMLButtonElement>('button[aria-label="Enhance prompt"]')?.click()
+  }
+})
 export const auto320 = scene(320, { usage: autoOn })
 export const auto390 = scene(390, { usage: autoOn })
 export const auto720 = scene(720, { usage: autoOn })

@@ -127,6 +127,8 @@ export async function runClaudeGenerationAttempts<T>(input: {
   agentId: string
   /** Orca sent its own `--effort`; otherwise the retry would repeat the same argv. */
   canOmitEffort: boolean
+  /** Prompt rewrites must not drop `--no-session-persistence` on older CLIs. */
+  allowOmitSessionPersistence?: boolean
   run: (attempt: ClaudeGenerationAttempt) => Promise<T>
   failedExit: (result: T) => ClaudeBackgroundFailedExit | undefined
 }): Promise<T> {
@@ -154,6 +156,7 @@ export async function runClaudeGenerationAttempts<T>(input: {
     ) {
       attempt = { ...attempt, omitEffort: true }
     } else if (
+      input.allowOmitSessionPersistence !== false &&
       !attempt.omitSessionPersistence &&
       isCompletedRefusal(failure, (f) => f.stderr, [SESSION_PERSISTENCE_REFUSAL])
     ) {
