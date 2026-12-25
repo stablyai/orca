@@ -116,7 +116,7 @@ export class ClaudeAccountSelection {
     return {
       accounts,
       activeAccountId: selection.host,
-      activeAccountIdsByRuntime: selection,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
       ...(login && { systemDefaultEmail: login.email }),
       ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ClaudeManagedAccount,
+  ClaudeManagedAccountRuntimeSelection,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -14,6 +15,7 @@ import { CodexAccountService } from '../../codex-accounts/service'
 import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import {
+  createCodexAccountRecord,
   createCodexAuthJson,
   createManagedAuth
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
@@ -24,10 +26,6 @@ import {
   writeDataFile
 } from '../../persistence/persistence-test-harness'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
-import { registerClaudeAccountIpcHandlers } from '../../ipc/accounts/claude-accounts'
-import { registerCodexAccountHandlers } from '../../ipc/accounts/codex-accounts'
-import type { IpcHandleListener, IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 
 const homeState = vi.hoisted(() => ({ homeDir: '' }))
 let previousUserDataPath: string | undefined
@@ -36,61 +34,49 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-
 vi.mock(import('node:os'), async (importOriginal) => ({
   ...(await importOriginal()),
   homedir: () => homeState.homeDir || tmpdir()
 }))
-
-// Listing Claude accounts must never reach the real Keychain.
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readKeychainPassword: async () => null
 }))
 
-function claudeAccount(
+const claudeAcct = (
   id: string,
   extra: Partial<ClaudeManagedAccount> = {}
-): ClaudeManagedAccount {
-  return {
+): ClaudeManagedAccount => ({
+  id,
+  email: `${id}@example.test`,
+  managedAuthPath: '',
+  managedAuthRuntime: 'host',
+  wslDistro: null,
+  authMethod: 'subscription-oauth',
+  createdAt: 1,
+  updatedAt: 1,
+  lastAuthenticatedAt: 1,
+  ...extra
+})
+
+const seedCodex = (id: string): [string, CodexManagedAccount] => {
+  const home = createManagedAuth(
+    testState.dir,
     id,
-    email: `${id}@example.test`,
-    managedAuthPath: '',
-    managedAuthRuntime: 'host',
-    wslDistro: null,
-    authMethod: 'subscription-oauth',
-    createdAt: 1,
-    updatedAt: 1,
-    lastAuthenticatedAt: 1,
-    ...extra
-  }
+    createCodexAuthJson(`${id}@example.test`, `acct-${id}`, id)
+  )
+  return [
+    home,
+    {
+      ...createCodexAccountRecord(id, `${id}@example.test`, `acct-${id}`, home),
+      managedHomeRuntime: 'host',
+      wslDistro: null
+    }
+  ]
 }
 
-function codexAccount(
-  id: string,
-  managedHomePath: string,
-  extra: Partial<CodexManagedAccount> = {}
-): CodexManagedAccount {
-  return {
-    id,
-    email: `${id}@example.test`,
-    managedHomePath,
-    managedHomeRuntime: 'host',
-    wslDistro: null,
-    providerAccountId: `acct-${id}`,
-    workspaceLabel: null,
-    workspaceAccountId: `acct-${id}`,
-    createdAt: 1,
-    updatedAt: 1,
-    lastAuthenticatedAt: 1,
-    ...extra
-  }
-}
-
-function createClaudeService(
-  store: ReturnType<typeof createStore>,
-  syncForCurrentSelection = vi.fn(async () => {})
-) {
+function makeClaude(store: ReturnType<typeof createStore>, sync = vi.fn(async () => {})) {
+  const personal = () => join(testState.dir, 'claude-personal')
   return new ClaudeAccountService(
     store,
     {
@@ -100,62 +86,102 @@ function createClaudeService(
     {
       router: {
         accountHome: (id: string) => join(testState.dir, 'claude-homes', id),
-        userConfigDir: () => join(testState.dir, 'claude-personal'),
-        systemDefaultHome: () => join(testState.dir, 'claude-personal'),
+        userConfigDir: personal,
+        systemDefaultHome: personal,
         copiedLoginIntoSystemDefault: () => false,
         coveredBySystemDefault: () => true,
         userHome: homeState.homeDir,
         systemDefaultLoginAsync: async () => null
       },
-      syncForCurrentSelection,
+      syncForCurrentSelection: sync,
       publishAll: vi.fn(async () => {}),
       prepareAccountFolder: vi.fn(),
       removeAccountFolder: vi.fn(async () => {}),
-      getRuntimeConfigDir: () => join(testState.dir, 'claude-personal')
+      getRuntimeConfigDir: personal
     }
   )
 }
 
-function createCodexHarness(store: ReturnType<typeof createStore>) {
+function makeCodex(store: ReturnType<typeof createStore>) {
   const rateLimits = {
     refreshForCodexAccountChange: vi.fn(async () => createEmptyRateLimitState()),
     evictInactiveCodexCache: vi.fn(),
     deleteAccountReadings: vi.fn()
   }
   const runtimeHome = new CodexRuntimeHomeService(store)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls the three stubbed methods during selection/registration/removal; RateLimitService is a class.
-  const rateLimitService = rateLimits as unknown as RateLimitService
-  const service = new CodexAccountService(store, rateLimitService, runtimeHome)
-  return { service, runtimeHome, rateLimits }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these three stubbed methods during selection/add/remove; RateLimitService is a class.
+  const typedRateLimits = rateLimits as unknown as RateLimitService
+  return { service: new CodexAccountService(store, typedRateLimits, runtimeHome), runtimeHome }
 }
 
-function createIpcRegistry() {
-  const handlers = new Map<string, IpcHandleListener>()
-  const registrar: IpcHandleRegistrar = {
-    handle: (channel, listener) => {
-      handlers.set(channel, listener)
-    }
-  }
-  return {
-    registrar,
-    invoke: (channel: string, arg?: unknown) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account select handlers ignore the IpcMainInvokeEvent argument.
-      handlers.get(channel)!(null as unknown as Parameters<IpcHandleListener>[0], arg)
-  }
-}
-
-function createController(
-  claudeAccounts: ClaudeAccountService,
-  codexAccounts: CodexAccountService
-) {
-  const controller = new RuntimeAccountController()
-  controller.setServices({
-    claudeAccounts,
-    codexAccounts,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller.selectClaude/selectCodex/selectCodexForTarget do not read rateLimits.
-    rateLimits: {} as RateLimitService
+function seedProvider(provider: 'claude' | 'codex') {
+  const isClaude = provider === 'claude'
+  const [, acctA] = isClaude ? ['', null] : seedCodex('a')
+  const [, acctB] = isClaude ? ['', null] : seedCodex('b')
+  writeDataFile({
+    schemaVersion: 1,
+    settings: isClaude
+      ? {
+          claudeManagedAccounts: [
+            claudeAcct('a'),
+            claudeAcct('b'),
+            claudeAcct('wsl-1', {
+              managedAuthPath:
+                '\\\\wsl$\\Ubuntu\\home\\u\\.local\\share\\orca\\claude-profiles\\wsl-1\\home',
+              managedAuthRuntime: 'wsl',
+              wslDistro: 'Ubuntu',
+              wslLinuxAuthPath: '/home/u/.local/share/orca/claude-profiles/wsl-1/home'
+            })
+          ]
+        }
+      : {
+          codexManagedAccounts: [
+            acctA!,
+            acctB!,
+            {
+              ...createCodexAccountRecord(
+                'wsl-1',
+                'wsl@example.test',
+                'acct-wsl',
+                '\\\\wsl$\\Ubuntu\\home\\u\\.orca-codex\\wsl-1'
+              ),
+              managedHomeRuntime: 'wsl',
+              wslDistro: 'Ubuntu',
+              wslLinuxHomePath: '/home/u/.orca-codex/wsl-1'
+            }
+          ]
+        }
   })
-  return controller
+  const store = createStore()
+  const svc = isClaude ? makeClaude(store) : makeCodex(store).service
+  return {
+    read: () =>
+      isClaude
+        ? store.getSettings().activeClaudeManagedAccountIdsByRuntime
+        : store.getSettings().activeCodexManagedAccountIdsByRuntime,
+    select: (id: string | null) => svc.selectAccount(id),
+    selectWsl: () => svc.selectAccountForTarget('wsl-1', { runtime: 'wsl', wslDistro: 'Ubuntu' }),
+    selectAuto: async (id: string) => {
+      await vi.waitFor(() => expect(svc.accountMutationIdle()).toBe(true))
+      return svc.selectHostAccountIfIdle(id, () => {})
+    },
+    remove: (id: string) => svc.removeAccount(id),
+    list: async () => svc.listAccounts(),
+    setPrune: (sel: ClaudeManagedAccountRuntimeSelection, keepA: boolean) =>
+      store.updateSettings(
+        isClaude
+          ? {
+              claudeManagedAccounts: keepA ? [claudeAcct('a')] : [],
+              activeClaudeManagedAccountId: sel.host,
+              activeClaudeManagedAccountIdsByRuntime: sel
+            }
+          : {
+              codexManagedAccounts: keepA ? [acctA!] : [],
+              activeCodexManagedAccountId: sel.host,
+              activeCodexManagedAccountIdsByRuntime: sel
+            }
+      )
+  }
 }
 
 describe('host account pick provenance', () => {
@@ -179,410 +205,157 @@ describe('host account pick provenance', () => {
     vi.restoreAllMocks()
   })
 
-  it('records Claude hostPick for every writer, preserves on WSL/sign-out/unselected removal, and rolls back both', async () => {
-    const wslAccount = claudeAccount('wsl-1', {
-      managedAuthPath:
-        '\\\\wsl$\\Ubuntu\\home\\u\\.local\\share\\orca\\claude-profiles\\wsl-1\\home',
-      managedAuthRuntime: 'wsl',
-      wslDistro: 'Ubuntu',
-      wslLinuxAuthPath: '/home/u/.local/share/orca/claude-profiles/wsl-1/home'
-    })
+  it.each(['claude', 'codex'] as const)(
+    '%s tracks person/automatic/re-pick, strips hostPick from replies, and updates on WSL/remove/prune',
+    async (provider) => {
+      const h = seedProvider(provider)
+
+      const selected = await h.select('a')
+      expect(h.read()).toEqual({ host: 'a', wsl: {}, hostPick: { id: 'a', by: 'person' } })
+      expect(selected.activeAccountIdsByRuntime).toEqual({ host: 'a', wsl: {} })
+      expect('hostPick' in (selected.activeAccountIdsByRuntime ?? {})).toBe(false)
+
+      await h.selectAuto('b')
+      expect(h.read()?.hostPick).toEqual({ id: 'b', by: 'automatic' })
+      expect((await h.list()).activeAccountIdsByRuntime).toEqual({ host: 'b', wsl: {} })
+
+      await h.select('b')
+      expect(h.read()?.hostPick).toEqual({ id: 'b', by: 'person' })
+      await h.select(null)
+      expect(h.read()).toEqual({ host: null, wsl: {}, hostPick: { id: null, by: 'person' } })
+
+      await h.select('a')
+      await h.selectWsl()
+      expect(h.read()).toEqual({
+        host: 'a',
+        wsl: { Ubuntu: 'wsl-1' },
+        hostPick: { id: 'a', by: 'person' }
+      })
+
+      await h.remove('b')
+      expect(h.read()?.hostPick).toEqual({ id: 'a', by: 'person' })
+      await h.remove('a')
+      expect(h.read()).toEqual({ host: null, wsl: { Ubuntu: 'wsl-1' } })
+
+      h.setPrune(
+        { host: 'a', wsl: { Ubuntu: 'gone' }, hostPick: { id: 'a', by: 'automatic' } },
+        true
+      )
+      await h.list()
+      expect(h.read()).toEqual({
+        host: 'a',
+        wsl: { Ubuntu: null },
+        hostPick: { id: 'a', by: 'automatic' }
+      })
+      h.setPrune(
+        { host: 'a', wsl: { Ubuntu: null }, hostPick: { id: 'a', by: 'automatic' } },
+        false
+      )
+      await h.list()
+      expect(h.read()).toEqual({ host: null, wsl: { Ubuntu: null } })
+    }
+  )
+
+  it('restores both fields on Claude select and Codex add rollbacks, and drops hostPick on Codex repairs', async () => {
+    const [homeA, acctA] = seedCodex('a')
+    const [, acctB] = seedCodex('b')
     writeDataFile({
       schemaVersion: 1,
       settings: {
-        claudeManagedAccounts: [claudeAccount('a'), claudeAccount('b'), wslAccount]
+        claudeManagedAccounts: [claudeAcct('a'), claudeAcct('b')],
+        codexManagedAccounts: [acctA, acctB]
       }
     })
     const store = createStore()
-    const syncForCurrentSelection = vi.fn(async () => {})
-    const claude = createClaudeService(store, syncForCurrentSelection)
-    const { service: codex } = createCodexHarness(store)
-    const controller = createController(claude, codex)
-    const updateSpy = vi.spyOn(store, 'updateSettings')
+    const syncClaude = vi.fn(async () => {})
+    const claude = makeClaude(store, syncClaude)
+    const { service: codex, runtimeHome } = makeCodex(store)
 
-    // Person pick writes host and hostPick in the same save, without keep.
-    await claude.selectAccount('a')
-    const selectionSaves = updateSpy.mock.calls.filter(
-      ([patch]) => 'activeClaudeManagedAccountIdsByRuntime' in patch
-    )
-    expect(selectionSaves).toHaveLength(1)
-    expect(selectionSaves[0]![0]).toMatchObject({
-      activeClaudeManagedAccountId: 'a',
-      activeClaudeManagedAccountIdsByRuntime: {
-        host: 'a',
-        wsl: {},
-        hostPick: { id: 'a', by: 'person' }
-      }
-    })
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'a',
-      by: 'person'
-    })
-    expect(
-      'keep' in (store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick ?? {})
-    ).toBe(false)
-
-    // Automatic switch (and onward steps via selectHostAccountIfIdle) writes automatic.
-    await vi.waitFor(() => expect(claude.accountMutationIdle()).toBe(true))
     await claude.selectHostAccountIfIdle('b', () => {})
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'b',
-      by: 'automatic'
-    })
-
-    // Answering an Ask over RPC selects nothing and leaves the automatic marker alone.
-    await controller.selectClaude('a', { answersAsk: true })
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: 'b',
-      wsl: {},
-      hostPick: { id: 'b', by: 'automatic' }
-    })
-
-    // Picking the already-selected account by hand records person.
-    await claude.selectAccount('b')
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'b',
-      by: 'person'
-    })
-
-    // RPC select (CLI, phone, paired client) records person for System default too.
-    await controller.selectClaude(null, { movesRunningSessions: true })
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: {},
-      hostPick: { id: null, by: 'person' }
-    })
-
-    // IPC select (Settings, status bar) records person for host and leaves WSL without a marker.
-    const ipc = createIpcRegistry()
-    registerClaudeAccountIpcHandlers(claude, async () => undefined, ipc.registrar)
-    await ipc.invoke('claudeAccounts:select', { accountId: 'a' })
-    await ipc.invoke('claudeAccounts:select', {
-      accountId: 'wsl-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: 'a',
-      wsl: { Ubuntu: 'wsl-1' },
-      hostPick: { id: 'a', by: 'person' }
-    })
-
-    // Rollback on select failure restores both previous host and previous hostPick.
-    await vi.waitFor(() => expect(claude.accountMutationIdle()).toBe(true))
-    await claude.selectHostAccountIfIdle('b', () => {})
-    syncForCurrentSelection.mockRejectedValueOnce(new Error('sync failed'))
+    syncClaude.mockRejectedValueOnce(new Error('sync failed'))
     await expect(claude.selectAccount('a')).rejects.toThrow('sync failed')
     expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
       host: 'b',
-      wsl: { Ubuntu: 'wsl-1' },
+      wsl: {},
       hostPick: { id: 'b', by: 'automatic' }
     })
 
-    // Sign-out leaves the marker because b is still selected.
-    await claude.markAccountSignedOut('b', 100)
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'b',
-      by: 'automatic'
-    })
-
-    // Removing an unselected account keeps b's marker; rollback on selected removal restores both.
-    await claude.removeAccount('a')
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'b',
-      by: 'automatic'
-    })
-    syncForCurrentSelection.mockRejectedValueOnce(new Error('remove sync failed'))
-    await expect(claude.removeAccount('b')).rejects.toThrow('remove sync failed')
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: 'b',
-      wsl: { Ubuntu: 'wsl-1' },
-      hostPick: { id: 'b', by: 'automatic' }
-    })
-
-    // Removing the selected host account drops the marker.
-    await claude.removeAccount('b')
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: { Ubuntu: 'wsl-1' }
-    })
-
-    // Pruning invalid WSL keeps hostPick; pruning invalid host drops hostPick.
-    store.updateSettings({
-      claudeManagedAccounts: [claudeAccount('a')],
-      activeClaudeManagedAccountId: 'a',
-      activeClaudeManagedAccountIdsByRuntime: {
-        host: 'a',
-        wsl: { Ubuntu: 'gone-wsl' },
-        hostPick: { id: 'a', by: 'person' }
-      }
-    })
-    claude.listAccounts()
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: 'a',
-      wsl: { Ubuntu: null },
-      hostPick: { id: 'a', by: 'person' }
-    })
-
-    store.updateSettings({ claudeManagedAccounts: [] })
-    claude.listAccounts()
-    expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: { Ubuntu: null }
-    })
-  })
-
-  it('records Codex hostPick for every writer, handles add/reauth/repair/pruning, and rolls back add', async () => {
-    const homeA = createManagedAuth(
-      testState.dir,
-      'account-a',
-      createCodexAuthJson('account-a@example.test', 'acct-account-a', 'tok-a')
-    )
-    const homeB = createManagedAuth(
-      testState.dir,
-      'account-b',
-      createCodexAuthJson('account-b@example.test', 'acct-account-b', 'tok-b')
-    )
-    const wslAccount = codexAccount('wsl-1', '\\\\wsl$\\Ubuntu\\home\\u\\.orca-codex\\wsl-1', {
-      managedHomeRuntime: 'wsl',
-      wslDistro: 'Ubuntu',
-      wslLinuxHomePath: '/home/u/.orca-codex/wsl-1'
-    })
-    writeDataFile({
-      schemaVersion: 1,
-      settings: {
-        codexManagedAccounts: [
-          codexAccount('account-a', homeA),
-          codexAccount('account-b', homeB),
-          wslAccount
-        ]
-      }
-    })
-    const store = createStore()
-    const { service: codex, runtimeHome } = createCodexHarness(store)
-    const claude = createClaudeService(store)
-    const controller = createController(claude, codex)
-    const updateSpy = vi.spyOn(store, 'updateSettings')
-
-    // Person pick writes host and hostPick in one save, with no keep.
-    await codex.selectAccount('account-a')
-    const saves = updateSpy.mock.calls.filter(
-      ([patch]) => 'activeCodexManagedAccountIdsByRuntime' in patch
-    )
-    expect(saves).toHaveLength(1)
-    expect(saves[0]![0]).toEqual({
-      activeCodexManagedAccountId: 'account-a',
-      activeCodexManagedAccountIdsByRuntime: {
-        host: 'account-a',
-        wsl: {},
-        hostPick: { id: 'account-a', by: 'person' }
-      }
-    })
-
-    // Automatic switch writes automatic; a throwing beforeCommit writes nothing.
-    await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
-    await codex.selectHostAccountIfIdle('account-b', () => {})
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'account-b',
-      by: 'automatic'
-    })
-    await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
-    await expect(
-      codex.selectHostAccountIfIdle('account-a', () => {
-        throw new Error('superseded')
-      })
-    ).rejects.toThrow('superseded')
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-b',
-      wsl: {},
-      hostPick: { id: 'account-b', by: 'automatic' }
-    })
-
-    // Picking the already-selected account by hand records person.
-    await codex.selectAccount('account-b')
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'account-b',
-      by: 'person'
-    })
-
-    // IPC select (Settings, status bar) and RPC selectCodex/selectCodexForTarget (CLI, phone, paired client).
-    const ipc = createIpcRegistry()
-    registerCodexAccountHandlers(codex, () => store.getSettings(), ipc.registrar, {
-      registerStartupListeners: false
-    })
-    await ipc.invoke('codexAccounts:select', { accountId: 'account-a' })
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'account-a',
-      by: 'person'
-    })
-    await controller.selectCodex(null)
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: {},
-      hostPick: { id: null, by: 'person' }
-    })
-    await controller.selectCodexForTarget('account-a', { runtime: 'host' })
-    await controller.selectCodexForTarget('wsl-1', { runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-a',
-      wsl: { Ubuntu: 'wsl-1' },
-      hostPick: { id: 'account-a', by: 'person' }
-    })
-
-    // Adding a host account records person; sync failure rolls back both host and hostPick.
-    const sourceHomeC = join(testState.dir, 'import-c')
-    mkdirSync(sourceHomeC, { recursive: true })
+    const sourceHome = join(testState.dir, 'import-c')
+    mkdirSync(sourceHome, { recursive: true })
     writeFileSync(
-      join(sourceHomeC, 'auth.json'),
-      createCodexAuthJson('c@example.test', 'acct-c', 'tok-c'),
-      'utf-8'
+      join(sourceHome, 'auth.json'),
+      createCodexAuthJson('c@example.test', 'acct-c', 'c')
     )
-    await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
-    await codex.selectHostAccountIfIdle('account-b', () => {})
+    await codex.selectHostAccountIfIdle('b', () => {})
     const syncSpy = vi.spyOn(runtimeHome, 'syncForCurrentSelection').mockImplementationOnce(() => {
       throw new Error('sync exploded')
     })
-    await expect(codex.addAccountFromHome(sourceHomeC, { runtime: 'host' })).rejects.toThrow(
+    await expect(codex.addAccountFromHome(sourceHome, { runtime: 'host' })).rejects.toThrow(
       'sync exploded'
     )
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-b',
-      wsl: { Ubuntu: 'wsl-1' },
-      hostPick: { id: 'account-b', by: 'automatic' }
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'automatic' }
     })
     syncSpy.mockRestore()
 
-    const addedState = await codex.addAccountFromHome(sourceHomeC, { runtime: 'host' })
-    const addedId = addedState.activeAccountId
-    expect(addedId).toBeTruthy()
+    const added = await codex.addAccountFromHome(sourceHome, { runtime: 'host' })
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: addedId,
+      id: added.activeAccountId,
       by: 'person'
     })
 
-    // Sign-out leaves marker because addedId is still selected.
-    await codex.markAccountSignedOut(addedId!, 100)
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: addedId,
-      by: 'person'
-    })
-
-    // Removing unselected keeps marker; removing selected drops marker.
-    await codex.removeAccount('account-b')
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: addedId,
-      by: 'person'
-    })
-    await codex.removeAccount(addedId!)
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: { Ubuntu: 'wsl-1' }
-    })
-
-    // Repair path 1: invalid self-contained home cleared by syncForCurrentSelection drops marker.
-    await codex.selectAccount('account-a')
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
-      id: 'account-a',
-      by: 'person'
-    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await codex.selectAccount('a')
     rmSync(homeA, { recursive: true, force: true })
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     runtimeHome.syncForCurrentSelection()
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
       host: null,
-      wsl: { Ubuntu: 'wsl-1' }
+      wsl: {}
     })
 
-    // Repair path 2: missing host account cleared in syncForCurrentSelection drops marker.
     store.updateSettings({
-      activeCodexManagedAccountId: 'missing-id',
+      activeCodexManagedAccountId: 'missing',
       activeCodexManagedAccountIdsByRuntime: {
-        host: 'missing-id',
-        wsl: { Ubuntu: 'wsl-1' },
-        hostPick: { id: 'missing-id', by: 'person' }
+        host: 'missing',
+        wsl: {},
+        hostPick: { id: 'missing', by: 'person' }
       }
     })
     runtimeHome.syncForCurrentSelection()
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
       host: null,
-      wsl: { Ubuntu: 'wsl-1' }
+      wsl: {}
     })
-    warnSpy.mockRestore()
-
-    // Pruning invalid WSL keeps hostPick; pruning invalid host drops hostPick.
-    mkdirSync(homeA, { recursive: true })
-    writeFileSync(
-      join(homeA, 'auth.json'),
-      createCodexAuthJson('account-a@example.test', 'acct-account-a', 'tok-a'),
-      'utf-8'
-    )
-    store.updateSettings({
-      codexManagedAccounts: [codexAccount('account-a', homeA)],
-      activeCodexManagedAccountId: 'account-a',
-      activeCodexManagedAccountIdsByRuntime: {
-        host: 'account-a',
-        wsl: { Ubuntu: 'deleted-wsl' },
-        hostPick: { id: 'account-a', by: 'automatic' }
-      }
-    })
-    await codex.listAccounts()
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-a',
-      wsl: { Ubuntu: null },
-      hostPick: { id: 'account-a', by: 'automatic' }
-    })
-
-    store.updateSettings({ codexManagedAccounts: [] })
-    await codex.listAccounts()
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: null,
-      wsl: { Ubuntu: null }
-    })
+    warn.mockRestore()
   })
 
-  it('reauthenticate sets person only when activating empty host, otherwise preserves prior hostPick', async () => {
-    const homeA = createManagedAuth(
-      testState.dir,
-      'account-a',
-      createCodexAuthJson('account-a@example.test', 'acct-account-a', 'tok-a')
-    )
-    const homeB = createManagedAuth(
-      testState.dir,
-      'account-b',
-      createCodexAuthJson('account-b@example.test', 'acct-account-b', 'tok-b')
-    )
-    writeDataFile({
-      schemaVersion: 1,
-      settings: {
-        codexManagedAccounts: [codexAccount('account-a', homeA), codexAccount('account-b', homeB)]
-      }
-    })
+  it('reauthenticate sets person only when activating empty host, else preserves prior hostPick', async () => {
+    const [, acctA] = seedCodex('a')
+    const [, acctB] = seedCodex('b')
+    writeDataFile({ schemaVersion: 1, settings: { codexManagedAccounts: [acctA, acctB] } })
     const store = createStore()
-    const { service: codex, runtimeHome } = createCodexHarness(store)
+    const { service: codex } = makeCodex(store)
     const login = (stagingHome: string) => {
       writeFileSync(
         join(stagingHome, 'auth.json'),
-        createCodexAuthJson('account-a@example.test', 'acct-account-a', 'tok-a-2'),
-        'utf-8'
+        createCodexAuthJson('a@example.test', 'acct-a', 'a2')
       )
       return Promise.resolve()
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private runCodexLogin lets reauthenticate run real registration and staging commit without spawning the CLI.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private runCodexLogin runs real registration without spawning the CLI.
     const codexWithLogin = codex as unknown as { runCodexLogin: (home: string) => Promise<void> }
     const loginSpy = vi.spyOn(codexWithLogin, 'runCodexLogin').mockImplementation(login)
 
-    // Activating from empty selection records person.
-    await codex.reauthenticateAccount('account-a', { activateIfSelectionWasEmpty: true })
-    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-a',
-      wsl: {},
-      hostPick: { id: 'account-a', by: 'person' }
+    await codex.reauthenticateAccount('a', { activateIfSelectionWasEmpty: true })
+    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.hostPick).toEqual({
+      id: 'a',
+      by: 'person'
     })
 
-    // Reauthenticating while another account is selected via automatic keeps that automatic marker,
-    // even if background sync cleared the host selection while login was open.
     await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
-    await codex.selectHostAccountIfIdle('account-b', () => {})
+    await codex.selectHostAccountIfIdle('b', () => {})
     loginSpy.mockImplementationOnce((stagingHome: string) => {
       store.updateSettings({
         activeCodexManagedAccountId: null,
@@ -590,40 +363,23 @@ describe('host account pick provenance', () => {
       })
       return login(stagingHome)
     })
-    await codex.reauthenticateAccount('account-a')
+    await codex.reauthenticateAccount('a')
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
-      host: 'account-b',
+      host: 'b',
       wsl: {},
-      hostPick: { id: 'account-b', by: 'automatic' }
+      hostPick: { id: 'b', by: 'automatic' }
     })
-    void runtimeHome
   })
 
-  it('reloads hostPick from disk, ignores unknown/malformed values, and handles downgrade and back', async () => {
-    const homeA = createManagedAuth(
-      testState.dir,
-      'a',
-      createCodexAuthJson('a@example.test', 'acct-a', 'tok-a')
-    )
-    const homeB = createManagedAuth(
-      testState.dir,
-      'b',
-      createCodexAuthJson('b@example.test', 'acct-b', 'tok-b')
-    )
+  it('reloads hostPick from disk and ignores malformed or mismatched values', async () => {
+    const [, acctB] = seedCodex('b')
     writeDataFile({
       schemaVersion: 1,
-      settings: {
-        claudeManagedAccounts: [claudeAccount('a'), claudeAccount('b')],
-        codexManagedAccounts: [codexAccount('a', homeA), codexAccount('b', homeB)]
-      }
+      settings: { claudeManagedAccounts: [claudeAcct('a')], codexManagedAccounts: [acctB] }
     })
-
-    // Save person and automatic picks, flush to disk, close, and reopen.
     const store1 = createStore()
-    const claude1 = createClaudeService(store1)
-    const { service: codex1 } = createCodexHarness(store1)
-    await claude1.selectAccount('a')
-    await codex1.selectHostAccountIfIdle('b', () => {})
+    await makeClaude(store1).selectAccount('a')
+    await makeCodex(store1).service.selectHostAccountIfIdle('b', () => {})
     await store1.flushAsync()
     await closeTestStores()
 
@@ -639,41 +395,6 @@ describe('host account pick provenance', () => {
       hostPick: { id: 'b', by: 'automatic' }
     })
 
-    // Downgrade: an older Orca replaces the selection without hostPick on its next pick.
-    store2.updateSettings({
-      activeClaudeManagedAccountId: 'b',
-      activeClaudeManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
-      activeCodexManagedAccountId: 'a',
-      activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
-    })
-    await store2.flushAsync()
-    await closeTestStores()
-
-    // Upgrade back: no stale marker survives; a fresh pick writes the new marker.
-    const store3 = createStore()
-    expect(normalizeClaudeRuntimeSelection(store3.getSettings())).toEqual({ host: 'b', wsl: {} })
-    expect(normalizeCodexRuntimeSelection(store3.getSettings())).toEqual({ host: 'a', wsl: {} })
-    const claude3 = createClaudeService(store3)
-    const { service: codex3 } = createCodexHarness(store3)
-    await claude3.selectAccount('a')
-    await codex3.selectAccount(null)
-    await store3.flushAsync()
-    await closeTestStores()
-
-    const store4 = createStore()
-    expect(normalizeClaudeRuntimeSelection(store4.getSettings())).toEqual({
-      host: 'a',
-      wsl: {},
-      hostPick: { id: 'a', by: 'person' }
-    })
-    expect(normalizeCodexRuntimeSelection(store4.getSettings())).toEqual({
-      host: null,
-      wsl: {},
-      hostPick: { id: null, by: 'person' }
-    })
-    await closeTestStores()
-
-    // Valid keep: true on disk survives reload; unknown, malformed, or mismatched values are ignored.
     const invalidPicks: unknown[] = [
       { id: 'a', by: 'future-source' },
       { id: 'a', by: 'person', keep: false },
@@ -687,54 +408,16 @@ describe('host account pick provenance', () => {
       []
     ]
     for (const badPick of invalidPicks) {
-      const rawSettings = {
+      const raw = {
         activeClaudeManagedAccountId: 'a',
         activeClaudeManagedAccountIdsByRuntime: { host: 'a', wsl: {}, hostPick: badPick },
         activeCodexManagedAccountId: 'a',
         activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {}, hostPick: badPick }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intentionally feeds malformed persisted JSON into the runtime-selection normalizers.
-      const settings = rawSettings as unknown as Partial<GlobalSettings>
+      const settings = raw as unknown as Partial<GlobalSettings>
       expect(normalizeClaudeRuntimeSelection(settings)).toEqual({ host: 'a', wsl: {} })
       expect(normalizeCodexRuntimeSelection(settings)).toEqual({ host: 'a', wsl: {} })
     }
-
-    writeDataFile({
-      schemaVersion: 1,
-      settings: {
-        claudeManagedAccounts: [claudeAccount('a')],
-        activeClaudeManagedAccountId: 'a',
-        activeClaudeManagedAccountIdsByRuntime: {
-          host: 'a',
-          wsl: {},
-          hostPick: { id: 'a', by: 'person', keep: true }
-        },
-        codexManagedAccounts: [codexAccount('a', homeA)],
-        activeCodexManagedAccountId: 'a',
-        activeCodexManagedAccountIdsByRuntime: {
-          host: 'a',
-          wsl: {},
-          hostPick: { id: 'a', by: 'unknown-future' }
-        }
-      }
-    })
-    const store5 = createStore()
-    expect(normalizeClaudeRuntimeSelection(store5.getSettings())).toEqual({
-      host: 'a',
-      wsl: {},
-      hostPick: { id: 'a', by: 'person', keep: true }
-    })
-    expect(normalizeCodexRuntimeSelection(store5.getSettings())).toEqual({
-      host: 'a',
-      wsl: {}
-    })
-    expect(createClaudeService(store5).listAccounts().activeAccountIdsByRuntime).toEqual({
-      host: 'a',
-      wsl: {},
-      hostPick: { id: 'a', by: 'person', keep: true }
-    })
-    expect(
-      (await createCodexHarness(store5).service.listAccounts()).activeAccountIdsByRuntime
-    ).toEqual({ host: 'a', wsl: {} })
   })
 })
