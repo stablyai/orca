@@ -108,7 +108,7 @@ function PdfDocumentViewer({
   const keybindings = useAppStoreKey('keybindings')
   const findShortcutLabel = useShortcutLabel('editor.find')
   const isCommandOwner = useContext(EditorCommandOwnerContext)
-  const eventBusRef = useRef<InstanceType<typeof EventBus> | null>(null)
+  const [eventBus, setEventBus] = useState<InstanceType<typeof EventBus> | null>(null)
   const findControllerRef = useRef<InstanceType<typeof PDFFindController> | null>(null)
   const pdfViewerRef = useRef<InstanceType<typeof PdfJsViewer> | null>(null)
   const sessionRef = useRef<ReturnType<typeof createPdfViewerSession> | null>(null)
@@ -210,7 +210,7 @@ function PdfDocumentViewer({
           onWheelZoom: recordScalePreference,
           onUserNavigation: onReaderNavigation
         })
-        eventBusRef.current = session.eventBus
+        setEventBus(session.eventBus)
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
         sessionRef.current = session
@@ -230,7 +230,7 @@ function PdfDocumentViewer({
           runSyncWithFinally(
             () => session.dispose(),
             () => {
-              eventBusRef.current = null
+              setEventBus(null)
               findControllerRef.current = null
               pdfViewerRef.current = null
               sessionRef.current = null
@@ -303,12 +303,9 @@ function PdfDocumentViewer({
   ])
 
   const closeFindBar = useCallback(() => {
-    const eventBus = eventBusRef.current
-    if (eventBus) {
-      eventBus.dispatch('findbarclose', { source: null })
-    }
+    eventBus?.dispatch('findbarclose', { source: null })
     setFindOpen(false)
-  }, [])
+  }, [eventBus])
 
   const stepZoom = useCallback(
     (direction: 'in' | 'out') => {
@@ -353,7 +350,7 @@ function PdfDocumentViewer({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBusRef={eventBusRef} />
+        <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
         <div style={{ all: 'revert' }}>
           <div

@@ -1,12 +1,10 @@
 import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
-import type { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
-
-type RegisteredMethod = (typeof ALL_RPC_METHODS)[number]
+import type { RegisteredRpcMethod } from '../methods/rpc-method-registry'
 
 type IsAny<T> = 0 extends 1 & T ? true : false
 
 type HostResult<Name extends keyof RpcResultByMethod> = Awaited<
-  ReturnType<Extract<RegisteredMethod, { readonly name: Name }>['handler']>
+  ReturnType<Extract<RegisteredRpcMethod, { readonly name: Name }>['handler']>
 >
 
 type MismatchedResult = {

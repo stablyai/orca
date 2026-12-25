@@ -121,7 +121,7 @@ export function openDetectedFilePath(
       }
     }
 
-    // Every route below asks the link's host; a distro last seen stopped is not asked (E9). Only a
+    // Every route below asks the link's host; a distro last seen stopped is not asked. Only a
     // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return

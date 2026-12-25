@@ -78,7 +78,7 @@ async function applyBotPermission(
     const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
-      : await (await import('./bot-structured-host')).requireStructuredHost(runtime)
+      : await (await import('./hosts/bot-structured-host')).requireStructuredHost(runtime)
     if (!host || host.deps.store.readOnly) {
       return changes
     }

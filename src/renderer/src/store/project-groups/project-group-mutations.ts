@@ -1,6 +1,5 @@
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
@@ -64,7 +63,7 @@ export function createProjectGroupMutationActions(
                 createdFrom: 'manual'
               })
             : (
-                await callRuntimeRpc<{ group: ProjectGroup }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.create',
                   { name, createdFrom: 'manual' },
@@ -112,7 +111,7 @@ export function createProjectGroupMutationActions(
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
             : (
-                await callRuntimeRpc<{ deleted: boolean }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.delete',
                   { groupId },
@@ -251,7 +250,7 @@ export function createProjectGroupMutationActions(
                 hostId: repoHostId
               })
             : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.moveProject',
                   // Why connectionId: the server's own twins differ only by their SSH target there.

@@ -18,7 +18,7 @@ type RuntimeGitHubReviewQueryCommandsDeps = {
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
-// A client's poll or open is passive; only an explicit `wakeWslDistro` may start a stopped distro (E9).
+// A client's poll or open is passive; only an explicit `wakeWslDistro` may start a stopped distro.
 export class RuntimeGitHubReviewQueryCommands {
   constructor(private readonly deps: RuntimeGitHubReviewQueryCommandsDeps) {}
 
