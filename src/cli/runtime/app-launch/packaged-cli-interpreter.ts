@@ -1,7 +1,7 @@
 import { isAbsolute, join } from 'node:path'
 import { accessSync, constants } from 'node:fs'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { stripInternalCompileCacheEnv } from '../../../main/worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
 import { RuntimeClientError } from '../connection/types'
 
 // Node has already read these; clear them before the CLI can start a child that inherits them.
