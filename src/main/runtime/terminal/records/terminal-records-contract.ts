@@ -57,7 +57,8 @@ export type TerminalRecords = {
   readonly topologyRevisionByRepo: Map<string, number>
   readonly intentionalPtyStops: TerminalIntentionalStops
   readonly terminalRunFacts: TerminalRunFactsRegister
-  readonly leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>
+  /** The incremental graph install patches this Map in place. Read it; do not write it elsewhere. */
+  readonly leavesByPtyId: Map<string, readonly RuntimeLeafRecord[]>
   /** An existing collaborator shared by two parts takes this Map itself. Read it; do not write it elsewhere. */
   readonly detachedPreAllocatedLeaves: Map<string, RuntimeLeafRecord>
   readonly terminalWaiters: RuntimeTerminalWaiterRegistry
