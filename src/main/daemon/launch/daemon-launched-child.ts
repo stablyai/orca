@@ -87,7 +87,7 @@ export async function launchDaemonChild(
       if (signal?.aborted || isTerminal(error)) {
         throw error
       }
-      if (rung.options.extractedGeneration?.jitRuntimePath) {
+      if (rung.options.extractedGeneration?.bunRuntimePath) {
         recordClassifiedDaemonBunAotFallback(
           error,
           attemptStartedAt,
