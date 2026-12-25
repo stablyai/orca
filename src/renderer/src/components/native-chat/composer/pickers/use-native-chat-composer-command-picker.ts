@@ -12,6 +12,7 @@ import {
 } from './use-native-chat-resume-command'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { useNativeChatSideChatCommand } from './use-native-chat-side-chat-command'
+import { useNativeChatRestartCommand } from './use-native-chat-restart-command'
 import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room'
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -63,11 +64,15 @@ export function useNativeChatComposerCommandPicker(
   )
   const menuAgent = pickedAgent ?? agent
   const reported = pickedAgent ? pickedMenu.commands : structuredTransport?.sessionCommands
+  // A launch or a queued-message edit has no live agent to restart; a terminal-backed chat runs
+  // the agent's own /restart.
+  const liveChat = mode === undefined && structuredTransport !== undefined
   const { agentCommands, sessionSkills } = useNativeChatComposerCatalog(
     agent,
     structuredTransport,
     menuAgent,
-    reported
+    reported,
+    liveChat
   )
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
   const hostSetsInteractionMode =
@@ -127,20 +132,36 @@ export function useNativeChatComposerCommandPicker(
     setNotice
   })
   const side = useNativeChatSideChatCommand({ structuredTransport, picker, editor })
-  // `/btw` and `/resume` never collide, so each draft and pick has at most one owner.
+  const restart = useNativeChatRestartCommand({
+    structuredTransport,
+    picker,
+    editor,
+    liveChat
+  })
+  // `/btw`, `/resume` and `/restart` never collide, so each draft and pick has at most one owner.
   const { consume: sideConsume, matchesDraft: sideMatches, interceptPick: sideIntercept } = side
   const {
     consume: resumeConsume,
     matchesDraft: resumeMatches,
     interceptPick: resumeIntercept
   } = resume
+  const { consume: restartConsume, matchesDraft: restartMatches } = restart
   const orcaCommands = useMemo(
     (): NativeChatResumeCommand => ({
-      matchesDraft: (draft) => sideMatches(draft) || resumeMatches(draft),
-      consume: (draft) => sideConsume(draft) || resumeConsume(draft),
+      matchesDraft: (draft) => sideMatches(draft) || resumeMatches(draft) || restartMatches(draft),
+      consume: (draft) => sideConsume(draft) || resumeConsume(draft) || restartConsume(draft),
       interceptPick: (pick) => sideIntercept(resumeIntercept(pick))
     }),
-    [resumeConsume, resumeIntercept, resumeMatches, sideConsume, sideIntercept, sideMatches]
+    [
+      resumeConsume,
+      resumeIntercept,
+      resumeMatches,
+      restartConsume,
+      restartMatches,
+      sideConsume,
+      sideIntercept,
+      sideMatches
+    ]
   )
   return {
     picker,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
+import { withNativeChatRestartCommands } from '../commands/native-chat-restart-command'
 import {
   buildNativeChatPickerItems,
   preferredNativeChatPickerIndex
@@ -53,5 +54,24 @@ describe('buildNativeChatPickerItems', () => {
     const decomposed = '한글'.normalize('NFD')
     const items = buildNativeChatPickerItems([{ name: decomposed }], [], '한글', '/')
     expect(items.map((item) => item.token)).toEqual([`/${decomposed}`])
+  })
+
+  it("keeps a disk-found restart skill Claude reports unclassified beside Orca's /restart", () => {
+    const commands = withNativeChatRestartCommands(
+      [{ name: 'restart', kindUnspecified: true }],
+      'Restart the agent'
+    )
+    const items = buildNativeChatPickerItems(
+      commands,
+      [skill('restart', '.agents/skills')],
+      'restart',
+      '/',
+      []
+    )
+    expect(items.map((item) => [item.kind, item.token])).toEqual([
+      ['command', '/restart'],
+      ['skill', '/restart']
+    ])
+    expect(items[0]).toMatchObject({ orcaOwned: true })
   })
 })
