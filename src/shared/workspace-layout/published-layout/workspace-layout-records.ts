@@ -290,6 +290,14 @@ export function applyWorkspaceLayoutRecordChange(
   )
 }
 
+/** A window gets no frame for a draft it cleared itself, so the file's close must drop it. */
+function withoutDraftsOfClosedFiles(
+  drafts: PublishedEditorDraftRecord[],
+  closedFiles: readonly string[] | undefined
+): PublishedEditorDraftRecord[] {
+  return closedFiles ? drafts.filter(({ key }) => !closedFiles.includes(key)) : drafts
+}
+
 export function applyPublishedLayoutRecordChanges(
   records: PublishedLayoutRecords,
   change: WorkspaceLayoutRecordChanges
@@ -301,7 +309,7 @@ export function applyPublishedLayoutRecordChanges(
     bindings: applyKind(records.bindings, change.bindings, RECORD_KEYS.bindings, false),
     editorFiles: applyKind(records.editorFiles, change.editorFiles, RECORD_KEYS.editorFiles, true),
     editorDrafts: applyKind(
-      records.editorDrafts,
+      withoutDraftsOfClosedFiles(records.editorDrafts, change.editorFiles?.removed),
       change.editorDrafts,
       RECORD_KEYS.editorDrafts,
       false
