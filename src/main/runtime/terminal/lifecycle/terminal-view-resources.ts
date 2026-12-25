@@ -1,8 +1,8 @@
+import type { TerminalSizeControl } from '../layout/terminal-size-control'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
-import type { PendingSoftLeaverEntry } from '../layout/terminal-layout-state'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -131,17 +131,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected abstract notifyRemoteTerminalViewPresenceChanged(ptyId: string): void
 
-  // Notify mobile when desktop restores fit, including disconnect and exit paths.
-  protected fitOverrideListeners = new Map<
-    string,
-    Set<
-      (event: {
-        mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
-        cols: number
-        rows: number
-      }) => void
-    >
-  >()
+  protected abstract readonly terminalSizes: TerminalSizeControl
 
   protected readonly subscriptions = new RuntimeSubscriptionRegistry()
 
@@ -293,23 +283,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts.
   protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
 
-  // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
-  protected terminalFitOverrides = new Map<
-    string,
-    {
-      mode: 'mobile-fit'
-      cols: number
-      rows: number
-      previousCols: number | null
-      previousRows: number | null
-      updatedAt: number
-      clientId: string
-    }
-  >()
-
-  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport.
-  protected mobileSubscribers = new Map<string, Map<string, PendingSoftLeaverEntry['record']>>()
-
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
       if (this.pendingPtyRegistrationIncarnations.has(ptyId) || parseAppSshPtyId(ptyId)) {
@@ -342,7 +315,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace.
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
-    hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
+    hasMobileSubscribers: (ptyId) => this.terminalSizes.phones.isActive(ptyId),
     ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
 

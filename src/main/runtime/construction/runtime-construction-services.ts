@@ -26,6 +26,7 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { ScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
 import type {
   RuntimeTerminalShow,
+  RuntimeTerminalListResult,
   RuntimeTerminalSummary
 } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -201,6 +202,11 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     pty: RuntimePtyWorktreeRecord,
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary
+  abstract listTerminals(
+    worktreeSelector?: string,
+    limit?: number,
+    opts?: { includeVisualLayouts?: boolean }
+  ): Promise<RuntimeTerminalListResult>
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   protected abstract selectReposBySelector(selector: string): Repo[]

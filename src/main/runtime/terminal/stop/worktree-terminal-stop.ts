@@ -1,5 +1,5 @@
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
-import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
+import { OrcaRuntimeWithClaudeAgentTeamLeads } from '../launch/claude-agent-team-leads-runtime'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -32,7 +32,7 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithResolveTerminalSplitSourceAuthority {
+export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithClaudeAgentTeamLeads {
   protected abstract sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
