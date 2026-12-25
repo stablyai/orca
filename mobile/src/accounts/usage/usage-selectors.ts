@@ -1,10 +1,5 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
-import {
-  formatResetCountdown,
-  validResetAt
-} from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { mobileUsageLimitClock } from '../../bots/core/mobile-usage-limit-copy'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
@@ -162,21 +157,10 @@ export function getUsageBarState(
   }
 }
 
-// Use desktop formatResetCountdown copy with injectable now; return null without reset timestamp to retain bars-only UI.
-export function getWindowResetLabel(
-  window: RateLimitWindow | null,
-  now: number,
-  t: Translate,
-  locale: string
-): string | null {
-  if (window?.resetsAt == null) {
+// Use desktop formatResetCountdown copy with injectable now; return null without a pending reset to retain bars-only UI.
+export function getWindowResetLabel(window: RateLimitWindow | null, now: number): string | null {
+  if (window?.resetsAt == null || window.resetsAt <= now) {
     return null
-  }
-  const resetAt = validResetAt(window.resetsAt)
-  if (resetAt !== null && resetAt <= now) {
-    return t('accounts.usage.resetAt', 'Reset at {{time}}', {
-      time: mobileUsageLimitClock(resetAt, now, locale)
-    })
   }
   return formatResetCountdown(window.resetsAt - now)
 }
