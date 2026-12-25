@@ -199,7 +199,7 @@ export function SessionRowTrailingActions({
                   size="icon-xs"
                   aria-label={t(
                     'components.agentSessionContinuation.handOffToAnotherAgent',
-                    'Hand off to agent'
+                    'Hand Off to Agent'
                   )}
                   draggable={false}
                   onClick={(event) => {
@@ -215,7 +215,7 @@ export function SessionRowTrailingActions({
               <TooltipContent side="top" sideOffset={4}>
                 {t(
                   'components.agentSessionContinuation.handOffToAnotherAgent',
-                  'Hand off to agent'
+                  'Hand Off to Agent'
                 )}
               </TooltipContent>
             </Tooltip>

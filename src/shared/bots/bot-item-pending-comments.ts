@@ -187,11 +187,11 @@ function deliver(
       update(key, id, eventId ? { eventId, failed: false } : null)
     } catch (error: unknown) {
       const replaced = toPost.questionId !== null && hasErrorCode(error, 'item_changed')
-      delivery.failed(error, replaced)
       if (replaced) {
         update(key, id, null)
         delivery.returnText(toPost.originalText ?? botItemPendingCommentText(toPost), toPost)
         delivery.refresh()
+        delivery.failed(error, replaced)
         return
       }
       update(
@@ -201,9 +201,15 @@ function deliver(
           ? { failed: true, mayHaveArrived: true }
           : { failed: true }
       )
+      delivery.failed(error, replaced)
     }
   })
-  queues.set(key, queued)
+  // Never rejects, so a throwing callback cannot strand the comments queued behind it.
+  const tail = queued.catch((error: unknown) =>
+    console.error('[bot-item-comments] delivery failed', error)
+  )
+  queues.set(key, tail)
+  void tail.then(() => queues.get(key) === tail && queues.delete(key))
 }
 
 /** The hook takes each app's own React, as the phone's bundle resolves `react` apart from this file's. */

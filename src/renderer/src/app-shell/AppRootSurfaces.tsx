@@ -21,7 +21,9 @@ import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
@@ -185,6 +187,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
+        <WslHostSetAsideDialogHost />
         {/* Opened by toast, SSH host row and terminal pane. */}
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
@@ -291,6 +294,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingVisible={onboardingGate.shouldRender}
       />
       <PluginInstallTrustDialogHost />
+      <WslMoveTypingLockDialog />
       {/* Mount once per session; the internal gate selects pre-telemetry users. */}
       <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
         <TelemetryFirstLaunchSurface />

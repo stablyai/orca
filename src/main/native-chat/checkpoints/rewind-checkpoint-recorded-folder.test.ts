@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-schema'

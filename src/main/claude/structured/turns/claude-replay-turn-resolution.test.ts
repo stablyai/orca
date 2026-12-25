@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
+import { claudeHeldSends } from './claude-command-lifecycle'
+import {
+  resolveClaudeReplayTurn,
+  withClaudeReplaySettlements
+} from './claude-replay-turn-resolution'
 import {
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
@@ -11,9 +16,9 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { SEND_HANDED_OVER_SQL } from '../../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
-import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/journal-sql-command-dispatch'
+import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/writing/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../../../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 
@@ -425,4 +430,18 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
+})
+
+it('reports waiter changes made while publishing a frame without settlements', async () => {
+  const session = replaySession()
+  const changes: string[][] = []
+  reportClaudeHeldSends(session, () => changes.push([...claudeHeldSends(session)]))
+  const publish = (action: () => void) => withClaudeReplaySettlements(session, [], action, () => {})
+  publish(() => {
+    waitForReplay(session, false, SENT, 'key', 'client-1', null)
+  })
+  await Promise.resolve()
+  publish(() => resolveClaudeReplayTurn(session, lifecycle('cancelled')))
+  await Promise.resolve()
+  expect(changes).toEqual([['client-1'], []])
 })

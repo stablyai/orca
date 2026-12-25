@@ -1668,7 +1668,27 @@
       "taskCount_one": "タスク {{count}} 件",
       "taskCount_other": "タスク {{count}} 件",
       "workerCount_one": "ワーカー {{count}} 件",
-      "workerCount_other": "ワーカー {{count}} 件"
+      "workerCount_other": "ワーカー {{count}} 件",
+      "workflow": "ワークフロー",
+      "doneCount": "{{count}} 件完了",
+      "endedTitle": "完了",
+      "workflowsSection": "ワークフロー",
+      "workflowFailed": "失敗",
+      "workflowRunning": "実行中",
+      "workflowQueued": "待機中",
+      "workflowStopped": "停止",
+      "workflowUnknown": "状態不明",
+      "workflowNotRun": "未実行",
+      "workflowDone": "完了",
+      "workflowAgents": "Agent",
+      "workflowMore": "他 {{count}} 件",
+      "workflowRunFailed": "実行に失敗しました",
+      "workflowProgress": "割り当て済み Agent {{total}} 件中 {{done}} 件が完了",
+      "workflowCount_one": "ワークフロー {{count}} 件",
+      "workflowCount_other": "ワークフロー {{count}} 件",
+      "workflowPhaseNumber": "フェーズ {{number}}",
+      "workflowNotListed": "他 {{count}} 件は未掲載",
+      "workflowPhasePosition": "フェーズ {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "コマンド {{count}} 件の完了待ち",
@@ -5310,7 +5330,8 @@
     },
     "commitRunners": {
       "actionFailed": "ソース管理の操作に失敗しました。",
-      "commitFailed": "コミットに失敗しました。"
+      "commitFailed": "コミットに失敗しました。",
+      "unconfirmed": "コミットを確認できませんでした。再度コミットする前にコミット履歴を確認してください。"
     },
     "conflictAbort": {
       "abortMerge": "マージを中止する",
@@ -5474,6 +5495,7 @@
       "discardButton": "破棄",
       "discardConfirmMessage": "「{{path}}」への変更を破棄しますか？この操作は取り消せません。",
       "discardTitle": "変更を破棄",
+      "loadBranchesFailed": "ブランチを読み込めませんでした",
       "openPrMessage": "ブラウザで開きますか？",
       "openPrWithWarning": "ブラウザで開きますか？\n\n{{warning}}",
       "prCreatedTitle": "PR を作成しました",
@@ -6393,6 +6415,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira への接続に失敗しました",
       "connectLinearFailed": "Linear への接続に失敗しました",
+      "createIssueUnconfirmed": "作成を確認できませんでした。再作成する前に Issue を確認してください。",
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",

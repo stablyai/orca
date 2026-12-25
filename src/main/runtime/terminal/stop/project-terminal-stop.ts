@@ -7,6 +7,9 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { PtyList } from '../records/runtime-terminal-state-records'
+import { hostSleepKey, listSleepWorkspaceId } from './worktree-terminal-sleep-key'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
@@ -70,7 +73,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
    * admission still lets through an attach to `reattachSessionId`, calling `requireAttachOnly` so
    * the caller spawns attach-only.
    */
-  override async acquireWorktreeTerminalSpawn(
+  async acquireWorktreeTerminalSpawn(
     target: HostWorktreeTarget | undefined,
     opts: WorktreeTerminalSpawnLeaseOptions = {}
   ): Promise<() => void> {
@@ -86,7 +89,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     target: HostWorktreeTarget | undefined,
     opts: WorktreeTerminalSpawnLeaseOptions
   ): Promise<() => void> {
-    const release = await super.acquireWorktreeTerminalSpawn(target, opts)
+    const release = await this.acquireSpawnWakingWorktree(target, opts)
     const repoId = target ? getRepoIdFromWorktreeId(target.id) : null
     const removedHosts = repoId ? this.removedProjectHosts.get(repoId) : undefined
     // Recheck removal under the lease after queued spawns; another host's same-id repo cannot admit this host's spawn.
@@ -98,6 +101,37 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     ) {
       release()
       throw new Error('repo_not_found')
+    }
+    return release
+  }
+
+  /** `target` is the spawn's own workspace copy: the host whose provider runs it. */
+  private async acquireSpawnWakingWorktree(
+    target: HostWorktreeTarget | undefined,
+    opts: { refuseSleptWorktree?: boolean; list?: PtyList }
+  ): Promise<() => void> {
+    if (!target) {
+      return () => {}
+    }
+    const worktreeId = target.id
+    const release = await this.acquireWorktreeTerminalMutation(worktreeId, 'shared')
+    const key = hostSleepKey(target.hostId, listSleepWorkspaceId(worktreeId, opts.list))
+    const sleepState = this.terminalSleepStateByHostWorktree.get(key)
+    // Why: re-checked under the lock, since a sleep can commit while an automatic spawn waits for it.
+    if (sleepState && opts.refuseSleptWorktree) {
+      release()
+      throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
+    }
+    if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
+      this.terminalSleepStateByHostWorktree.delete(key)
+      this.emitClientEvent({
+        type: 'worktreeTerminalSleepState',
+        worktreeId: sleepState.worktreeId,
+        generation: sleepState.generation,
+        phase: 'woken',
+        ptyIds: sleepState.ptyIds,
+        terminalHandles: sleepState.terminalHandles
+      })
     }
     return release
   }
@@ -133,21 +167,22 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     }
   }
 
-  /** Browser pages and failed-launch records of a removed project's workspaces on this host. */
+  /** Browser pages, emulators and failed-launch records of a removed project's workspaces on this host. */
   private releaseProjectHostSessions(repoId: string, knownWorktreeIds: readonly string[]): void {
     // Why: page records carry no host, so a surviving same-id row's pages are indistinguishable.
     if (this.rowsRunHere().some((row) => row.id === repoId)) {
       return
     }
-    const pageOwners = [
+    const sessionOwners = [
       ...getRuntimeBrowserPageRegistry(this)
         .everyPage()
         .map((page) => page.workspaceId),
       ...listFailedAgentLaunchWorktreeIds(),
+      ...this.edgeCommands.emulatorWorktreeIds(),
       ...(this.agentBrowserBridge?.tabWorktreeIds?.() ?? []).map((id) => id ?? '')
     ]
     const worktreeIds = new Set(
-      [...knownWorktreeIds, ...pageOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
+      [...knownWorktreeIds, ...sessionOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
     )
     for (const worktreeId of worktreeIds) {
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'project-removal')

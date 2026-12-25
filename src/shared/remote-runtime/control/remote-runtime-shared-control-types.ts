@@ -78,7 +78,8 @@ export type RemoteRuntimeSharedSubscription = {
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 

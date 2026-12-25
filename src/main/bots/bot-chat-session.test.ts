@@ -17,14 +17,14 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { readBotOwnWork } from './bot-own-chat-panes'
 import { searchBotChats } from './bot-chat-search-host'
-import { readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
-import { BotShareNameChanges } from './bot-share-name-changes'
+import { readBotChatTreeParts, type BotChatTreeHost } from './chat-tree/bot-chat-tree-host'
+import { BotShareNameChanges } from './sharing/bot-share-name-changes'
 import { retitleTeammateHomes } from './bot-view-change-publication'
-import { createBotChatTreeIndex } from './bot-chat-tree-index'
-import { readBotChatInputs } from './bot-chat-tree-base'
+import { createBotChatTreeIndex } from './chat-tree/bot-chat-tree-index'
+import { readBotChatInputs } from './chat-tree/bot-chat-tree-base'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionNamingSnapshot } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
-import { answerBotShare, resolveBotShareInvite } from './bot-team-share-deliveries'
+import { answerBotShare, resolveBotShareInvite } from './sharing/bot-team-share-deliveries'
 import { botShareAsker } from './team-share/bot-share-chats'
 import { isBotHomeTab } from '../../shared/bots/bot-home-tab'
 import { botShareListedBots } from './team-share/bot-share-access'
@@ -149,7 +149,12 @@ describe('a Home Chat for each person', () => {
       shareNames.saved(before, next)
     }
     const created: { sessionId: string; of: BotHomeOf }[] = []
-    const showTab = vi.fn(async () => {})
+    const listed = new Set<string>()
+    const showTab = vi.fn(async (_bot: Bot, sessionId: string) => {
+      listed.add(sessionId)
+    })
+    // Moves of what showed a replaced Home: the new Home, and whether its tab was listed by then.
+    const places: { moves: [string, boolean][] } = { moves: [] }
     // The chat whose tab is the bot's home's active one; closing it makes another tab active.
     let activeTab: string | null = null
     const activateTab = vi.fn(async (_bot: Bot, sessionId: string) => {
@@ -201,6 +206,9 @@ describe('a Home Chat for each person', () => {
         await attach(sessionId)
       },
       showTab,
+      holdTabPlace: () => (next) => {
+        places.moves.push([next, listed.has(next)])
+      },
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
       activateTab,
       closeChat: async (sessionId) => {
@@ -220,6 +228,7 @@ describe('a Home Chat for each person', () => {
       switchInChat,
       created,
       showTab,
+      places,
       activateTab,
       makeActive: (sessionId: string) => {
         activeTab = sessionId
@@ -274,6 +283,13 @@ describe('a Home Chat for each person', () => {
     expect(raw(next)?.conversationName).toBeUndefined()
     expect(rig!.store.getConversation(next)?.conversationName).toBe('Alice’s Home')
     expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
+  })
+
+  it('moves a device to the new Home once its tab is listed, even if the first listing fails', async () => {
+    const { chats, showTab, places } = await setup()
+    showTab.mockRejectedValueOnce(new Error('tab_list_failed'))
+    const next = await chats.reset('bot-1', 'owner')
+    expect(places.moves).toEqual([[next, true]])
   })
 
   // The record as stored, not as reads title it.
