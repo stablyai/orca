@@ -2,7 +2,7 @@ import { OrcaRuntimeWithOnClientDisconnected } from '../layout/terminal-client-d
 import { PtyExitFacts } from './pty-exit-facts'
 import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
