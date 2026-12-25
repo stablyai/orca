@@ -34882,6 +34882,7 @@
         "step2Title": "加入 Discord",
         "step2Desc": "將 Orca 應用程式安裝到伺服器，或與伺服器管理員分享一次性邀請連結。",
         "existingServers": "已安裝 Orca 的伺服器",
+        "newServers": "邀請後新增的伺服器",
         "addToServer": "新增",
         "step2InviteHint": "此邀請僅用於安裝 Orca 應用程式，不會連結任何人的 Discord 帳戶。你可以自行核准，或將這個一次性邀請連結傳給伺服器管理員。",
         "preparingLink": "正在準備邀請連結…",

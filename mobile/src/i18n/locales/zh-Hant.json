@@ -1051,6 +1051,7 @@
         "update": "更新來自",
         "message": "訊息來自",
         "notSentYet": "尚未傳送",
+        "workerWaiting": "等待中",
         "notTakenYet": "尚未接收",
         "namesAndMore": "{{names}} 及另外 {{count}} 個"
       },

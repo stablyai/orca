@@ -19,6 +19,7 @@ import type {
 import type { GitHubPRFileContents, IssueInfo } from '../../github/pull-requests/pull-request-types'
 import type { PRSnapshotReply } from '../../github/pull-requests/refresh/pull-request-refresh-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { GitHubPreviewRefused } from '../../github/work-items/work-item-preview-refusal'
 import type { GitHubWorkItem, ListWorkItemsResult } from '../../github/work-items/work-item-types'
 import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
 import type { GitHubCreateIssueResult } from '../../work-items/issue-mutation-types'
@@ -66,5 +67,5 @@ export type GitHubRpcResults = {
   'github.updatePRTitle': boolean
   'github.validateAccountBinding': GhAccountBindingValidationResult
   'github.workItem': GitHubHostWorkItem | null
-  'github.workItemByOwnerRepo': GitHubHostWorkItem | null
+  'github.workItemByOwnerRepo': GitHubHostWorkItem | GitHubPreviewRefused | null
 }
