@@ -1,6 +1,7 @@
 import {
   getPreparedQuickOpenFiles,
   NON_ASCII,
+  prepareQuickOpenFiles,
   rankQuickOpenFiles,
   QUICK_OPEN_RESULT_LIMIT
 } from '../../../../../shared/quick-open/quick-open-path-search'
@@ -60,7 +61,9 @@ export function rankQuickOpenFilesWithHistory(
   query: string,
   files: readonly string[],
   history: readonly string[],
-  hostFoldsUnicodeSpellings: () => boolean
+  hostFoldsUnicodeSpellings: () => boolean,
+  /** The host's best matches, for a listing that stopped at its cap. */
+  hostMatches: readonly string[] = []
 ): { path: string; score: number }[] {
   const eligibleHistory = listedHistoryPaths(files, history, hostFoldsUnicodeSpellings)
   const recent = rankQuickOpenFiles(
@@ -71,10 +74,14 @@ export function rankQuickOpenFilesWithHistory(
   const recency = new Map(eligibleHistory.map((path, index) => [path, index]))
   recent.sort((a, b) => (recency.get(a.path) ?? 0) - (recency.get(b.path) ?? 0))
   const recentPaths = new Set(recent.map((item) => item.path))
-  return [
-    ...recent,
-    ...rankQuickOpenFiles(query, getPreparedQuickOpenFiles(files)).filter(
-      (item) => !recentPaths.has(item.path)
-    )
-  ].slice(0, QUICK_OPEN_RESULT_LIMIT)
+  let ranked = rankQuickOpenFiles(query, getPreparedQuickOpenFiles(files))
+  if (hostMatches.length > 0) {
+    // Rank two short lists: a merged copy of the capped listing would be prepared again per query.
+    const shortlist = new Set([...ranked.map((item) => item.path), ...hostMatches])
+    ranked = rankQuickOpenFiles(query, prepareQuickOpenFiles([...shortlist]))
+  }
+  return [...recent, ...ranked.filter((item) => !recentPaths.has(item.path))].slice(
+    0,
+    QUICK_OPEN_RESULT_LIMIT
+  )
 }
