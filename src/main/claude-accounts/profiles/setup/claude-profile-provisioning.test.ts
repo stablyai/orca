@@ -522,6 +522,31 @@ it('drops copied project MCP servers when default omits mcpServers or removes pr
   })
 })
 
+it('keeps copied project MCP servers while the default projects are malformed', async () => {
+  const fixture = profileFixture()
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const record = join(fixture.profileHome, '..', 'claude-state-sync.json')
+  const servers = { copy: { command: 'old' } }
+  writeFileSync(source, JSON.stringify({ projects: { repo: { mcpServers: servers } } }))
+  await provisionClaudeProfile(fixture)
+  const saved = [readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]
+
+  for (const malformed of [
+    '{"projects":{"repo":',
+    '{"projects":[]}',
+    '{"projects":{"repo":null}}'
+  ]) {
+    writeFileSync(source, malformed)
+    await provisionClaudeProfile(fixture)
+    expect([readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]).toEqual(saved)
+  }
+
+  writeFileSync(source, '{"projects":{}}')
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ projects: {} })
+})
+
 it('keeps MCP servers added on the account when no record of copies exists', async () => {
   const fixture = profileFixture()
   const target = join(fixture.profileHome, '.claude.json')
