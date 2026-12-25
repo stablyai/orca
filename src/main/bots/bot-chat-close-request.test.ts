@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -221,7 +221,7 @@ describe('orca bot chats close', () => {
 
   it("closes another of the owner's bots' chats, and never across to or from a teammate", async () => {
     const { r, d, bots, close, place } = await setup()
-    d.recordBotConversationActsFor(MATE_CHAT, { actsFor: [MATE] })
+    d.botConversationActsFor.recordBotConversationActsFor(MATE_CHAT, { actsFor: [MATE] })
     expect(await attachChat(r.host, MATE_CHAT, 'thread-mate')).toMatchObject({ ok: true })
     await r.host.setSessionTabVisibility(MATE_CHAT, true)
     bots[0] = {

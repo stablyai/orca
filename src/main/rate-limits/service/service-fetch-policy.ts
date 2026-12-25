@@ -193,7 +193,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!this.isClaudeOAuthUsageEnabled()) {
       return this.claudeUsageWithoutOAuth()
     }
-    this.lastClaudeCheckCompletedAt = fresh.updatedAt
+    this.recordClaudeCheck(fresh)
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
     if (
@@ -212,10 +212,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    if (keptLive) {
-      return keptLive
-    }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    return keptLive ?? this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -322,7 +319,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       this.liveClaudeUsage = null
     }
-    this.lastClaudeAuthSnapshot = snapshot
+    const last = this.lastClaudeAuthSnapshot
+    this.lastClaudeAuthSnapshot =
+      last?.provenance === snapshot.provenance && last.configDir === snapshot.configDir
+        ? { ...snapshot, checkedAt: last.checkedAt }
+        : snapshot
   }
 
   protected claudeWatchConfigDir(

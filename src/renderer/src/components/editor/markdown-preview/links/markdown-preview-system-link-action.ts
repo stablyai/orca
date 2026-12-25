@@ -24,12 +24,14 @@ export function handleMarkdownPreviewSystemLinkClick({
   event,
   href,
   filePath,
-  context
+  context,
+  clickOrder
 }: {
   event: React.MouseEvent
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext
+  clickOrder: number
 }): boolean {
   const { isMac, sourceOwner, sourceRoutingWorktreeId, worktreeRoot } = context
   if (!isMarkdownPreviewSystemBrowserModifier(event, isMac)) {
@@ -67,7 +69,7 @@ export function handleMarkdownPreviewSystemLinkClick({
   }
   if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
     const absolutePath = classified.absolutePath
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(clickOrder)
     void openRemoteMarkdownFileWithSystemDefault({
       sourceOwner,
       sourceWorktreeId: sourceRoutingWorktreeId,
