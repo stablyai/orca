@@ -33,10 +33,7 @@ import { buildExecutionHostRegistry } from '../../../../shared/execution-host/ex
 import type { ExecutionHostRegistryEntry } from '../../../../shared/execution-host/execution-host-registry-entry'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type {
-  RuntimeTerminalListResultWithoutPreview,
-  RuntimeTerminalSummaryWithoutPreview
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 type FloatingWorkspaceHostMenuActions = {
@@ -58,7 +55,7 @@ function useHostFloatingTerminals(
       return
     }
     let current = true
-    void callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
+    void callRuntimeRpc(
       { kind: 'environment', environmentId },
       'terminal.list',
       {
