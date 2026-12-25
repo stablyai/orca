@@ -289,9 +289,10 @@ export function BotSidebarRow({
                     dimReadTitle={!isWindowMarker}
                     className={cn(
                       'text-[13px] leading-5',
-                      isUnread || isWindowMarker
-                        ? 'text-worktree-sidebar-foreground'
-                        : 'text-worktree-sidebar-foreground/80'
+                      !isWindowMarker &&
+                        (isUnread
+                          ? 'text-worktree-sidebar-foreground'
+                          : 'text-worktree-sidebar-foreground/80')
                     )}
                     editingClassName="flex-1"
                     editingPresentation="field"

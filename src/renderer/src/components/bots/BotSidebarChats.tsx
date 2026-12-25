@@ -394,7 +394,10 @@ function BotSidebarChat({
           >
             <span
               className={cn(
-                'min-w-0 truncate text-worktree-sidebar-foreground',
+                'min-w-0 truncate',
+                active
+                  ? 'text-sidebar-accent-foreground'
+                  : 'text-worktree-sidebar-foreground group-hover/bot-chat:text-sidebar-accent-foreground',
                 (chat.unread || active) && 'font-semibold'
               )}
             >
