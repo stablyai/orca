@@ -455,7 +455,7 @@ export async function mobileWebAppRouteClosure(routeModule) {
 
 // Measure source-module closure via metafile.inputs, distinct from browser static download closure.
 // Support standalone components or layout+component; multi-entry builds need splitting:false and per-path output names.
-// Parity pins use the C1.6 method, so divergence from this closure is a finding to investigate.
+// Parity pins use the same method, so divergence from this closure is a finding to investigate.
 export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } = {}) {
   const base = mobileWebAppBuildOptions(MOBILE_WEB_PAGE_ROUTES)
   const result = await esbuild.build({

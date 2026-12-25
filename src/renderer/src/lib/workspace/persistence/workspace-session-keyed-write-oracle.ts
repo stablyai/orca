@@ -155,7 +155,7 @@ export function verifyKeyedSessionWriteOracle(
   const localDiff = acknowledged.diff(LOCAL_EXECUTION_HOST_ID, localSlice)
 
   completeSecondarySelectionFields(localDiff.patch, state)
-  // Switch-on keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
+  // Keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
   if (!Object.hasOwn(actualByHost, LOCAL_EXECUTION_HOST_ID)) {
     const patchRecord: Readonly<Record<string, unknown>> = patch
     for (const [field, value] of Object.entries(localDiff.patch.fields)) {

@@ -211,7 +211,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.detachRelayHostsChanges = detachers.length
       ? () => detachers.forEach((detach) => detach())
       : null
-    this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
+    this.runtime.activeWorkspaceContext.setPairedSource(this.mobileRelayHostCatalog)
   }
 
   protected listRelayedPhones(): DelegatedPhone[] | null {
@@ -320,16 +320,6 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       webClientUrl:
         this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null,
       offerExpiresAt: device.offerExpiresAt ?? null
-    }
-  }
-
-  protected queueOrRetainRelayDeviceRevoke(deviceId: string, binding: RelayDeviceBinding): void {
-    if (!this.queueRelayDeviceRevoke(binding)) {
-      try {
-        this.deviceRegistry?.setRelayBinding(deviceId, binding)
-      } catch (error) {
-        console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
-      }
     }
   }
 }

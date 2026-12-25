@@ -190,16 +190,18 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'src/main/windows/'
 ]
 
-// Cloud-only code must run check-test-file-runners: cloud is neither linted nor format-checked, and any source can register tests.
-const CLOUD_TEST_RUNNER_INPUT = /^cloud\/(?:.+\.[cm]?[jt]sx?|(?:.+\/)?package\.json)$/
+// Cloud-only code must run lint and check-test-file-runners: cloud is not format-checked, and any source can register tests.
+const CLOUD_STATIC_ANALYSIS_INPUT =
+  /^cloud\/(?:.+\.[cm]?[jt]sx?|(?:.+\/)?package\.json|\.oxlintrc\.json)$/
 
-export function isCloudTestRunnerInput(file) {
-  return CLOUD_TEST_RUNNER_INPUT.test(file)
+export function isCloudStaticAnalysisInput(file) {
+  return CLOUD_STATIC_ANALYSIS_INPUT.test(file)
 }
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/crashpad-pipe-state.win32.test.ts',
+  'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
@@ -213,6 +215,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/power/windows-power-request.win32.test.ts',
+  'src/main/wsl/filesystem/windows-drive-connections.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
@@ -228,6 +231,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
   'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
+  'src/main/automations/launch/automation-terminal-prompt-carry.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
@@ -289,6 +293,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/persistence/profile-state/',
   'src/main/plugins/workers/',
   'src/main/power/windows-power-request',
+  'src/main/pty/shell-startup/omp-shell-wrapper',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',

@@ -41,7 +41,7 @@ const replacement = command('replacement', { type: 'worker' }, 'floatingWorkspac
 const unrelated = command('unrelated', { type: 'built-in', action: 'sidebar.left.toggle' })
 
 describe('plugin commands while the floating workspace is inactive', () => {
-  // Policy (K3 ruling): a worker replacement is the plugin's own command on its own chord, so it keeps dispatching.
+  // Policy: a worker replacement is the plugin's own command on its own chord, so it keeps dispatching.
   it('drops only aliases of an inactive floating action from dispatch; worker replacements still run', () => {
     const find = (commands: ActivePluginCommand[], active: boolean) =>
       findPluginCommandForKeybinding(commands, CHORD, 'darwin', {}, true, {}, active)?.id ?? null

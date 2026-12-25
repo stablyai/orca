@@ -13,6 +13,12 @@ import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import { OrcaRuntimeWithControllerKnowsPtyIsLive } from './terminal-input-dispatch'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
+  AgentPromptReceipts,
+  type AgentPromptBinding,
+  type AgentPromptReceiptsHost
+} from './agent-prompt-receipts'
+import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
+import {
   agentPromptHookApplies,
   runAgentPromptPluginHook,
   runTerminalSendPluginHook,
@@ -28,6 +34,25 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
  *  await. */
 export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRuntimeWithControllerKnowsPtyIsLive {
   protected readonly pluginHookOrder = new TerminalPluginHookOrder()
+
+  protected readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+
+  protected readonly agentPromptReceipts = new AgentPromptReceipts({
+    correlation: this.agentPromptCorrelation,
+    getBinding: (handle) => this.getTerminalPromptRequestBinding(handle),
+    getActivity: (handle, ptyId, waitTextCache) =>
+      this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+    getExplicitStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
+    getPty: (ptyId) => this.ptysById.get(ptyId)
+  })
+
+  protected abstract getAgentPromptActivity(
+    ...args: Parameters<AgentPromptReceiptsHost['getActivity']>
+  ): ReturnType<AgentPromptReceiptsHost['getActivity']>
+
+  protected abstract getFreshExplicitAgentStatusForHandle(
+    ...args: Parameters<AgentPromptReceiptsHost['getExplicitStatus']>
+  ): ReturnType<AgentPromptReceiptsHost['getExplicitStatus']>
 
   async sendTerminal(
     handle: string,
@@ -159,5 +184,46 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
       () => this.ensureStructuredAgentSessionHost(),
       ptyId ? () => this.resolveTerminalResumeScopeByPtyId(ptyId) : undefined
     )
+  }
+
+  getTerminalPromptRequestBinding(handle: string): AgentPromptBinding {
+    const live = this.getLivePtyForHandle(handle)
+    const ptyId = live?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+    if (!ptyId) {
+      throw new Error('terminal_not_writable')
+    }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(ptyId)?.incarnationId
+    return {
+      ptyId,
+      processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
+      generation
+    }
+  }
+
+  registerCarriedLaunchPromptDelivery(
+    ...args: Parameters<AgentPromptReceipts['registerCarriedLaunch']>
+  ): ReturnType<AgentPromptReceipts['registerCarriedLaunch']> {
+    return this.agentPromptReceipts.registerCarriedLaunch(...args)
+  }
+
+  forgetTerminalAgentPromptRequest(...args: Parameters<AgentPromptReceipts['forget']>): void {
+    this.agentPromptReceipts.forget(...args)
+  }
+
+  observeTerminalAgentPrompt(
+    ...args: Parameters<AgentPromptReceipts['observe']>
+  ): ReturnType<AgentPromptReceipts['observe']> {
+    return this.agentPromptReceipts.observe(...args)
+  }
+
+  readTerminalAgentPromptAftermath(
+    ...args: Parameters<AgentPromptReceipts['readAftermath']>
+  ): ReturnType<AgentPromptReceipts['readAftermath']> {
+    return this.agentPromptReceipts.readAftermath(...args)
+  }
+
+  protected clearAgentPromptCorrelationForPty(ptyId: string): void {
+    this.agentPromptCorrelation.clearForPty(ptyId)
   }
 }

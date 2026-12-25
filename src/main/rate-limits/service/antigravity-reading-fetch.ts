@@ -3,6 +3,7 @@ import {
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -115,7 +116,8 @@ export async function finishAccountRead(
   read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
   target: RateLimitRuntimeTarget,
   limits: ProviderRateLimits,
-  signal: AbortSignal
+  signal: AbortSignal,
+  savedAccounts?: number
 ) {
   const { accounts, login, readDirect, recorder } = read
   const mustVerify =
@@ -126,11 +128,35 @@ export async function finishAccountRead(
   try {
     finish = login ? await recorder.finish(target, login, limits, signal) : null
   } catch (error) {
-    if (!mustVerify) {
+    if (!mustVerify && savedAccounts === undefined) {
       throw error
     }
   }
-  return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
+  if (finish || mustVerify) {
+    return finish ?? { switched: true, account: null, accounts: accounts ?? [] }
+  }
+  return savedAccounts !== undefined &&
+    limits.status === 'ok' &&
+    (savedAccounts > 0 || login !== null)
+    ? { switched: true, unconfirmed: true, account: null, accounts: accounts ?? [] }
+    : null
+}
+
+export async function readAntigravitySnapshotDecision(
+  target: RateLimitRuntimeTarget,
+  targetKey: string,
+  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
+) {
+  const snapshot = (await readSnapshot().catch(() => undefined)) ?? null
+  const ok =
+    snapshot !== null &&
+    (snapshot.accounts.length === 0 ||
+      snapshot.login !== null ||
+      (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
+  return {
+    snapshot,
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey)
+  }
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */

@@ -28,8 +28,8 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
   ): boolean
 
   abstract currentLocalStructuredSessionPresentation(
-    ...args: Parameters<ChatPresentation['currentLocalStructuredSessionPresentation']>
-  ): ReturnType<ChatPresentation['currentLocalStructuredSessionPresentation']>
+    sessionId: string
+  ): { worktreeId: string; tabId: string } | null
 
   abstract captureStructuredAgentSessionPresentation(
     ...args: Parameters<ChatPresentation['captureStructuredAgentSessionPresentation']>
@@ -55,7 +55,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
     if (graphFence !== undefined) {
       this.assertRendererGraphFence(graphFence)
     }
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId)
+    this.pairedRendererTerminals.restoreLive(worktreeId)
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (options.reason !== undefined && options.reason !== 'user' && observedPtyIds === null) {
       // Keep-on-unknown must restore the mirror the caller already pruned.
@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         if (
           remainingSnapshot &&
           remainingTab &&
-          this.isRuntimeOwnedHeadlessMobileTab(worktreeId, remainingTab)
+          this.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, remainingTab)
         ) {
           const remainingPtyCloseAuthority = options.expectedPtyCloseAuthority
             ? this.resolvePtyTabCloseSurfaceAuthority(options.expectedPtyCloseAuthority)
@@ -244,14 +244,14 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           this.republishMobileSessionTabsSnapshot(worktreeId)
           return refusedMobileSessionTabClose('stale-terminal', { snapshotRepublished: true })
         }
-        this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
+        this.sessionPtyOwnership.releaseTab(worktreeId, snapshot, tab.parentTabId)
         return finishCommittedClose()
       }
       if (closingWholeParent) {
         // Notifiers without acknowledged relay may offer raw close only; runtime parents still need kill and de-persist.
         if (
           !this.notifier?.closeTerminal ||
-          this.isRuntimeOwnedHeadlessMobileTab(worktreeId, tab)
+          this.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, tab)
         ) {
           await this.closeHeadlessMobileTerminalTab(worktreeId, snapshot, tab, {
             force: options.force,
@@ -261,7 +261,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           return finishCommittedClose()
         }
         this.notifier.closeTerminal(tab.parentTabId, worktreeId)
-        this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
+        this.sessionPtyOwnership.releaseTab(worktreeId, snapshot, tab.parentTabId)
         return delegatedMobileSessionTabClose()
       }
       await this.closeMobileSessionTerminalPane(worktreeId, tab)

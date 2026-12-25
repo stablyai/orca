@@ -16,6 +16,7 @@ import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distr
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
@@ -34,7 +35,7 @@ const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /**
- * Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane.
+ * `afterMainStart` attaches to the terminal main just started for the pane.
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 type ReattachOptions = {
@@ -52,7 +53,7 @@ export function startDeferredSessionReattach(
   void prepareDeferredSessionReattach(session, deferredReattachSessionId, options).catch(
     (error: unknown) => {
       if (!session.disposed) {
-        session.reportError(error instanceof Error ? error.message : String(error))
+        session.reportError(errorMessage(error))
       }
     }
   )
@@ -282,7 +283,7 @@ function connectDeferredSessionReattach(
     })
     .catch(async (err): Promise<HeldPaneReopenOutcome> => {
       await abandonPendingSerializer()
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (!isCurrentReattach()) {
         return NOT_REOPENED
       }

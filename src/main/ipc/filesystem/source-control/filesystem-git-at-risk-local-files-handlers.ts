@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
@@ -12,7 +11,7 @@ import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 /** Delete-preview ignored-file scans; a closed or retargeted preview cancels its queued or running scan. */
 export function registerFilesystemGitAtRiskLocalFilesHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   // Request tokens are unique per scan, so these share the sender-scoped status registry.
   const { store, gitStatusCancellations: cancellations } = context

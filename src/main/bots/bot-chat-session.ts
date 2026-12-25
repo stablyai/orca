@@ -11,12 +11,12 @@ import {
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
-export { requireStructuredHost } from './bot-structured-host'
+import { botStructuredHost, requireStructuredHost } from './hosts/bot-structured-host'
+export { requireStructuredHost } from './hosts/bot-structured-host'
 import {
   botMessageBody,
   deliver,

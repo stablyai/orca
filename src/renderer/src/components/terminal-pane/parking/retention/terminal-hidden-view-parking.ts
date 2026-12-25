@@ -81,13 +81,11 @@ export function isSnapshotBackedTerminalPty(ptyId: string | null, worktreeId: st
 }
 
 export type TerminalParkRestorePolicy = {
-  /** settings.terminalSshViewParking !== false — the C1 SSH-parking kill switch. */
+  /** settings.terminalSshViewParking !== false — the SSH-parking kill switch. */
   sshParkingEnabled?: boolean
   /** Exact paired environments whose host advertises bounded snapshot restore. */
   pairedRuntimeParkingEnvironmentIds?: ReadonlySet<string>
 }
-
-import './paired-runtime-parking-capabilities'
 
 // SSH uses local main’s model; paired PTYs require their exact host’s bounded-restore capability.
 export function isParkRestorableTerminalPty(

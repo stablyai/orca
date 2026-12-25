@@ -17,12 +17,6 @@ import { createAgentStatusRecoveryActions } from './sleep-recovery/agent-status-
 
 // Keep this path as the public contract for callers while implementation details live beside it.
 
-import './sleep-recovery/agent-status-recovery-collection'
-import './sleep-recovery/agent-status-sleeping-records'
-import './retirement/agent-status-drop-reducer'
-import './live-status/agent-status-capacity-eviction'
-import './pane-authority/agent-status-pane-keyed-records'
-
 export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusSlice> = (
   storeSet,
   storeGet

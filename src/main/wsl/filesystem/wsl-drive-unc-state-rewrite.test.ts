@@ -209,4 +209,75 @@ describe('rewriteWslDriveUncState', () => {
       unc.at('/home/dev/remote')
     ])
   })
+
+  describe('a folder group whose members convert in separate passes', () => {
+    const parentAfter = (state: PersistedState) => state.projectGroups[0]?.parentPath
+
+    it('follows them once the last one converts', () => {
+      const first = convert(folderGroupProfile(), ['repo-a']).state
+      expect(parentAfter(first)).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work')
+      const second = convert(first, [], ['folder-b']).state
+      expect(second.repos[0]?.path).toBe('C:\\work\\a')
+      expect(second.folderWorkspaces[0]?.folderPath).toBe('C:\\work\\b')
+      expect(parentAfter(second)).toBe('C:\\work')
+    })
+
+    it.each([
+      ['on the distro drive', { path: unc.at('/work/c') }],
+      ['inside the distro', { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\c' }],
+      ['on another host', { path: 'C:\\work\\c', connectionId: 'ssh-1' }]
+    ])('stays while a member is %s', (_where, member) => {
+      const before = folderGroupProfile()
+      before.repos.push({ ...repo('repo-c', ''), ...member, projectGroupId: 'group-1' })
+      const { state } = convert(convert(before, ['repo-a']).state, [], ['folder-b'])
+      expect(parentAfter(state)).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work')
+    })
+
+    it('stays when the pass converts none of its members', () => {
+      const before = folderGroupProfile()
+      before.folderWorkspaces = []
+      before.repos = [
+        { ...repo('repo-a', 'C:\\work\\a'), projectGroupId: 'group-1' },
+        repo('repo-c', unc.at('/other/c'))
+      ]
+      expect(convert(before, ['repo-c']).state.projectGroups).toBe(before.projectGroups)
+    })
+  })
 })
+
+function folderGroupProfile(): PersistedState {
+  const row = { createdAt: 0, updatedAt: 0 }
+  return {
+    ...getDefaultPersistedState('/home/me'),
+    repos: [{ ...repo('repo-a', unc.at('/work/a')), projectGroupId: 'group-1' }],
+    folderWorkspaces: [
+      {
+        ...row,
+        id: 'folder-b',
+        projectGroupId: 'group-1',
+        name: 'b',
+        folderPath: unc.at('/work/b'),
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0
+      }
+    ],
+    projectGroups: [
+      {
+        ...row,
+        id: 'group-1',
+        name: 'work',
+        parentPath: unc.at('/work'),
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null
+      }
+    ]
+  }
+}
