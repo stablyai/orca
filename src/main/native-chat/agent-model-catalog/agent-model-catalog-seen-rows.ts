@@ -31,11 +31,15 @@ function listedUnderNewSpelling(
 
 /** A bare single-model id can return as a grouped selector slug: same label, the family's levels
  *  as its effort menu. One unique effort-bearing selector per label proves the old id is gone
- *  (#81469); an effort-less or ambiguous label is unknown, not absence. */
+ *  (#81469); an effort-less or ambiguous label is unknown, not absence. A remembered row with
+ *  efforts may be another gateway's model of the same name. */
 function listedAsGroupedSelector(
   row: AgentSessionModelOption,
   listed: readonly AgentSessionModelOption[]
 ): boolean {
+  if (row.efforts.length > 0) {
+    return false
+  }
   const [match, rival] = listed.filter(
     ({ label, efforts, effortsKnown, runningOnly }) =>
       label === row.label && effortsKnown !== false && !runningOnly && efforts.length > 0

@@ -147,6 +147,19 @@ it('a short probe keeps a bare row whose label only lists without efforts, or un
   expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', 'a-slug', 'b-slug', 'legacy-9']))
 })
 
+it("a short probe that omits one gateway's grouped model keeps it beside another gateway's namesake", () => {
+  const { write, ids } = catalog()
+  const viaGateway = (id: string) => ({
+    id,
+    label: 'Model X',
+    isDefault: false,
+    efforts: [{ value: 'high', label: 'High' }]
+  })
+  write([viaGateway('g1/m'), viaGateway('g2/m')], 'discovery')
+  write([viaGateway('g2/m')], 'discovery')
+  expect(ids().toSorted()).toEqual(['g1/m', 'g2/m'])
+})
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')
