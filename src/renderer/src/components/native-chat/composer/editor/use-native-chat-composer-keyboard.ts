@@ -4,6 +4,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { useNativeChatPlanMode } from '../controls/NativeChatComposerPlanChip'
+import { noteComposerKey } from '../../prompts/native-chat-prompt-card-draft-handoff'
 import { handleNativeChatPlanModeShortcut } from './native-chat-plan-mode-shortcut'
 import {
   acceptNativeChatPromptSuggestion,
@@ -68,6 +69,7 @@ export function useNativeChatComposerKeyboard({
   })
   const keybindings = useAppStoreKey('keybindings')
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    noteComposerKey(event)
     if (imeEnterGesture.ownsKeyDown(event)) {
       return
     }
