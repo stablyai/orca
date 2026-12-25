@@ -250,6 +250,18 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "keywords": {
+          "description": "Search keywords copied from the manifest. At most 12 unique terms; invalid or extra items are ignored.",
+          "x-orca-since": "1.4.322",
+          "uniqueItems": true,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
         "license": {
           "description": "SPDX license expression.",
           "x-orca-since": "1.4.245",

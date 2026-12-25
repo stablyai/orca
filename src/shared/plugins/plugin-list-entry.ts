@@ -74,6 +74,8 @@ export type PluginHostListEntry = {
   publisher: string
   managedByTeams?: string[]
   description?: string
+  /** Search keywords from the manifest; absent when none are declared or on older hosts. */
+  keywords?: string[]
   /** The verified execution profile from the installed manifest; absent for invalid entries and
    *  on hosts that predate it. Never infer it from the plugin's contents. */
   execution?: PluginExecutionProfile
