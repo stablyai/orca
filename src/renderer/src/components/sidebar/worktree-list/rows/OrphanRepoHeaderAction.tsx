@@ -30,6 +30,7 @@ import {
   stopRepoHeaderKeyboardToggle,
   stopRepoHeaderMenuEvent
 } from './header-event-guards'
+import { orphanProjectActionHostId } from './orphan-project-action-host'
 
 async function runOrphanProjectRemoval(
   onRemoveOrphanProject: OrphanRepoHeaderActionsMenuProps['onRemoveOrphanProject'],
@@ -183,8 +184,7 @@ export const OrphanRepoHeaderAction = React.memo(function OrphanRepoHeaderAction
   row: GroupHeaderRow
   label: string
 }): React.JSX.Element | null {
-  const orphanHostId =
-    row.hostId ?? (row.hostWorktreeIds?.size === 1 ? [...row.hostWorktreeIds.keys()][0] : undefined)
+  const orphanHostId = orphanProjectActionHostId(row.hostWorktreeIds)
   if (
     ctx.groupBy !== 'repo' ||
     row.repo ||
