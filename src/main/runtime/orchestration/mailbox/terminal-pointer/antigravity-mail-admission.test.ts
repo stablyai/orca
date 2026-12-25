@@ -67,14 +67,14 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     await vi.advanceTimersByTimeAsync(10_000)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
     expect(pointerCount(write)).toBe(0)
-    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
     // Clearing the draft lets the recheck flush the queued notice cleanly.
     runtime.onPtyData(PTY_ID, composer(), 3)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
-    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
   } finally {
     db.close()
   }
@@ -143,7 +143,7 @@ it('does not send Esc to dismiss an announcement banner over a composer draft', 
 
     expect(escWriteCount(write)).toBe(0)
     expect(pointerCount(write)).toBe(0)
-    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
   } finally {
     db.close()
   }
@@ -180,7 +180,7 @@ it('delivers queued mail to a statusless agy terminal with running background ta
     runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     await vi.advanceTimersByTimeAsync(10_000)
 
-    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     expect(pointerCount(write)).toBe(1)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
   } finally {

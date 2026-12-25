@@ -53,7 +53,9 @@ export class BotDispatchChanges {
     const db = this.deps.db()
     let links: DispatchCreatorLink[]
     try {
-      const byId = new Map(db.listDispatchLinksByIds(ids).map((link) => [link.id, link]))
+      const byId = new Map(
+        db.dispatchLinks.listDispatchLinksByIds(ids).map((link) => [link.id, link])
+      )
       links = ids.flatMap((id) => byId.get(id) ?? [])
     } catch (error) {
       console.warn('[bots] could not read changed Dispatches', error)
