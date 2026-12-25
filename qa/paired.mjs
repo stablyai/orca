@@ -126,7 +126,7 @@ Object.assign(cases, {
 // #82770 on a paired server: the second Orca is under test. The server is the first Orca on the same runner
 let R
 const retired = () => R ??= texts({ X: C, tag: 'pc' + W0, row: 'desk', w: W0, open: () => openOnClient(W0, 6000), repair: () => pair('repair') })
-Object.assign(cases, Object.fromEntries(['one', 'two', 'three', 'four', 'five'].map((k) => ['texts' + k, async () => { log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); await retired()[k]() }])))
+Object.assign(cases, Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'changed'].map((k) => ['texts' + k, async () => { log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); await retired()[k]() }])))
 Object.assign(cases, { async textssix() { await retired().six(); await step('server Orca ends', () => H.quitApp()); await H.killApp().catch(() => ''); await step('start, server gone', () => C.startApp('pc' + W0, OFF)); await sleep(20000); log('row ' + short(await R.page())); await R.remove('6 server unreachable') } })
 // a pane may start a new terminal at once, which would keep the host awake: end them until none is left
 const endTerms = async () => { for (let i = 0; i < 5; i++) { log('terminals ended ' + root(`for x in $(ps -eo pid=,comm= | awk '$2 ~ /^orca-terminal/ {print $1}'); do kill -9 $x && echo $x; done; pkill -KILL -f shell-ready/bash/rcfile; echo done`)); await sleep(8000); const l = ps(); log('left ' + l); if (!/orca-terminal|shell-ready/.test(l)) break } }
