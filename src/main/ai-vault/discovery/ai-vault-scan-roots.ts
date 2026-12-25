@@ -61,6 +61,10 @@ export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoo
 export async function resolveLocalAiVaultScanRoots(options?: {
   includeAntigravitySummaryReaders?: boolean
   includeAntigravityIdeSessions?: boolean
+  /** Path-only callers (history.listScanRoots) get directories without preparing WSL
+   *  OpenCode readers: preparation can download and install a guest runtime, which a
+   *  path listing must never trigger. Actual scans keep the default preparation. */
+  pathOnly?: boolean
 }): Promise<{
   roots: LocalAiVaultScanRoots
   wslConfirmed: boolean
@@ -100,12 +104,15 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
         : {}),
-      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
-        ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
-          join(dir, 'sessions.db')
-        ),
-        ...wslAntigravitySummaryDbs
-      ]),
+      wslOpenCodeReaders:
+        options?.pathOnly === true
+          ? []
+          : await prepareOpenCodeWslReaders(wsl.homes, [
+              ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
+                join(dir, 'sessions.db')
+              ),
+              ...wslAntigravitySummaryDbs
+            ]),
       // Runtime-addressed callers restamp host-local results at the RPC edge instead of rescanning.
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
