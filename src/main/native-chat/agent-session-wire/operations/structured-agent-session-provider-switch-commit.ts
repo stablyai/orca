@@ -57,12 +57,13 @@ export type ProviderSwitchHostContext = Pick<
 }
 
 export function hostSupportsTargetAgent(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter'>,
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter' | 'isBotHome'>,
   record: AgentSessionRecord,
   agent: StructuredAgentId
 ): boolean {
   return (
     deps.agents.definition(agent) !== null &&
+    !pc.botChatRefusesAgent(deps, record, agent) &&
     adapterSupportsCreateIfDeclared(deps.adapter, record.location, agent)
   )
 }

@@ -1,5 +1,6 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
@@ -67,6 +68,8 @@ export class AcpSessionTitleTracker {
     | (PersistedAcpProviderTitle & { sessionId: string; providerTitle: ProviderTitleStore })
     | null = null
 
+  constructor(private readonly dialect: Pick<AcpDialect, 'placeholderTitle'> = {}) {}
+
   private knows(id: string): boolean {
     return this.confirmed.has(id) || this.inFlight.has(id) || this.failedRetry.has(id)
   }
@@ -96,14 +99,16 @@ export class AcpSessionTitleTracker {
       return
     }
     const normalized = normalizeAgentSessionConversationName(update.title)
-    if (normalized === null) {
-      return
-    }
-    if (resumed && !this.knows(id)) {
-      const saved = providerTitle?.read(sessionId, id)
+    const untitled = this.dialect.placeholderTitle?.(update)
+    if ((resumed || untitled) && !this.knows(id)) {
+      // Once seen untitled, the next title is new, not a stale snapshot.
+      const saved = providerTitle?.read(sessionId, id) ?? (untitled ? '' : undefined)
       if (saved !== undefined) {
         this.confirmed.set(id, saved)
       }
+    }
+    if (normalized === null || untitled) {
+      return
     }
     const unacknowledgedRename =
       requestedRename !== null &&
