@@ -6,7 +6,7 @@ const scope = 'scope: unverifiable — this host does not report which hosts it 
 
 describe('formatWorktreePs', () => {
   it('shows other bots when no worktrees match', () => {
-    const output = formatWorktreePs(emptyResult, Date.now(), [
+    const output = formatWorktreePs(emptyResult, 0, [
       {
         id: 'bot-1',
         name: 'helper',
@@ -24,6 +24,6 @@ describe('formatWorktreePs', () => {
   })
 
   it('keeps the previous output when there are no other bots', () => {
-    expect(formatWorktreePs(emptyResult, Date.now(), [])).toBe(`No worktrees found.\n${scope}`)
+    expect(formatWorktreePs(emptyResult, 0, [])).toBe(`No worktrees found.\n${scope}`)
   })
 })
