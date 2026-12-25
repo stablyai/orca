@@ -182,7 +182,7 @@ export class BotItemsTables {
   }
 
   /** The owner bot only, on an open item: every field and status write. `reopenTo` lets the bot
-   *  reopen its own closed item, unless its owner canceled it. */
+   *  reopen its own closed item; one its owner canceled, only after they commented on it since. */
   protected requireOwnerWrite(
     item: BotItemRecord,
     actor: BotItemActor,
@@ -195,15 +195,16 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) and reopen it only if they agree there.`
       )
     }
   }
 
+  /** Their own later comment is the answer the refusal asks for; a teammate's is not. */
   private canceledByOwner(uid: string): boolean {
-    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
-    const row = this.db.prepare(sql).get(uid)
-    return row !== undefined && eventRecordOf(row).actor.kind === 'owner'
+    const sql = `SELECT kind = 'status' AND json_extract(actor, '$.kind') = 'owner' AS held FROM item_events WHERE item_uid = ? AND (kind = 'status' OR
+      (kind = 'commented' AND json_extract(actor, '$.kind') = 'owner' AND json_extract(actor, '$.person.accountId') IS NULL)) ORDER BY id DESC LIMIT 1`
+    return Number(this.db.prepare(sql).get(uid)?.held) === 1
   }
 
   /** Status, keeping the Needs you question only while it is Needs you and the close note only while
