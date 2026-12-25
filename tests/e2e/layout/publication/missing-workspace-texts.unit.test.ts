@@ -18,6 +18,18 @@ import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persis
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
 import { getLocalWorktreeCatalogVersion } from '../../../../src/main/workspaces/catalog/local-worktree-scan-generation'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
+import { onOwnershipItemGone } from '../../../../src/main/persistence/window-ownership-item-gone'
+import { WindowOwnershipService } from '../../../../src/main/runtime/window-ownership/window-ownership'
+import { createNoopWindowOwnershipPorts } from '../../../../src/main/runtime/window-ownership/window-ownership-validation'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../../src/shared/window-ownership/window-claims'
+import { wt } from '../../../../src/shared/window-ownership/window-ownership.test-fixture'
+import {
+  currentWindowKey,
+  setWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
@@ -134,7 +146,10 @@ function tabOf(filePath: string, relativePath: string): Partial<WorkspaceSession
 }
 
 /** The window shows the file with `saved` as main has it, then the user types. */
-async function typeAfterSave(saved: string | undefined): Promise<void> {
+async function typeAfterSave(
+  saved: string | undefined,
+  second?: Awaited<ReturnType<typeof popOut>> | null
+): Promise<void> {
   const state = getDefaultPersistedState(profileDir)
   state.repos = [repo]
   state.workspaceSession = {
@@ -178,17 +193,74 @@ async function typeAfterSave(saved: string | undefined): Promise<void> {
   onTestFinished(() => frames.close())
   frames.start()
   const sub = stream.subscribeForWindow({
-    windowKey: 'main',
-    shareOf: () => ({ kind: 'all' }),
+    windowKey: currentWindowKey(),
+    shareOf: second?.shareOf ?? (() => ({ kind: 'all' })),
     onEvent: (event) => frames.receive(event)
   })
   onTestFinished(sub.unsubscribe)
+  second?.watchMainWindow()
   frames.receive({ type: 'snapshot', epoch: sub.epoch, seq: sub.seq, workspaces: sub.snapshot })
   recoverStrandedEditorDrafts()
   await framesArrive()
   expect(shownTexts()).toEqual(saved === undefined ? [] : [saved])
   useAppStore.getState().setEditorDraft(FILE, 'typed later')
   useAppStore.getState().markFileDirty(FILE, true)
+}
+
+/** This window becomes the second one, holding `workspaceKey`; main's own registry says who holds what. */
+async function popOut(workspaceKey: string) {
+  const ownership = new WindowOwnershipService()
+  const ports = createNoopWindowOwnershipPorts()
+  ownership.setPorts({
+    ...ports,
+    windows: {
+      ...ports.windows,
+      isLive: () => true,
+      isReady: () => true,
+      openWindow: () => true,
+      waitUntilReady: async () => true
+    },
+    catalog: {
+      ...ports.catalog,
+      findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+      getMembershipInput: () => ({ rows: [wt(HERE, 'repo'), wt(AWAY, 'repo')] })
+    }
+  })
+  const claimed = await ownership.claim(
+    { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey },
+    'new-window',
+    { cause: 'user' }
+  )
+  if (!claimed.ok) {
+    throw new Error('expected the claim to succeed')
+  }
+  onTestFinished(onOwnershipItemGone(ownership.itemGone))
+  vi.stubGlobal('window', {
+    ...window,
+    api: { ...window.api, ownership: { windowKey: claimed.windowKey, windowKind: 'workspace' } }
+  })
+  setWindowOwnershipSnapshot(ownership.claimsSnapshot(), { hydrated: true })
+  onTestFinished(() => setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }))
+  const shareFor = (windowKey: string) => (key: string) =>
+    ownership.shareOf(windowKey, workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key))
+  const mainWindowFrames: unknown[] = []
+  return {
+    shareOf: shareFor(claimed.windowKey),
+    watchMainWindow: () => {
+      const { unsubscribe } = stream.subscribeForWindow({
+        windowKey: MAIN_WINDOW_KEY,
+        shareOf: shareFor(MAIN_WINDOW_KEY),
+        onEvent: (event) => mainWindowFrames.push(event)
+      })
+      onTestFinished(unsubscribe)
+    },
+    mainWindowFrames,
+    owner: () =>
+      ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, workspaceKey)) ===
+      claimed.windowKey
+        ? 'second'
+        : 'main'
+  }
 }
 
 /** Main's answer to the window's open. */
@@ -289,27 +361,34 @@ it.each(['before', 'after'])(
   }
 )
 
-it('keeps the recovered file open when main shows its tab before the waiting copy is gone', async () => {
-  let save = (): void => {}
-  const saved = new Promise<void>((resolve) => (save = resolve))
-  registerSessionWriteFlush(async () => {
-    await saved
+it.each(['in one window', 'with a second window holding the workspace'])(
+  'keeps the recovered file open while main still has the waiting copy, %s',
+  async (windows) => {
+    let save = (): void => {}
+    const saved = new Promise<void>((resolve) => (save = resolve))
+    registerSessionWriteFlush(async () => {
+      await saved
+      savedTexts()
+    })
+    const second = windows === 'in one window' ? null : await popOut(AWAY)
+    await typeAfterSave('typed', second)
     savedTexts()
-  })
-  await typeAfterSave('typed')
-  savedTexts()
-  await mainScans(HERE)
-  await windowLists(HERE)
-  await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
-  await mainScans(HERE, AWAY)
-  await windowLists(HERE, AWAY)
-  await vi.waitFor(() => expect(created).toEqual([AWAY]))
-  addTabInMain('/away/recovered-1.md')
-  await framesArrive()
-  save()
-  await windowLists(HERE, AWAY)
-  expect(shownTexts()).toEqual(['typed later'])
-  expect(toast.warning).toHaveBeenCalledOnce()
-  expect(created).toEqual([AWAY])
-  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
-})
+    await mainScans(HERE)
+    await windowLists(HERE)
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
+    await mainScans(HERE, AWAY)
+    await windowLists(HERE, AWAY)
+    await vi.waitFor(() => expect(created).toEqual([AWAY]))
+    addTabInMain('/away/recovered-1.md')
+    await framesArrive()
+    save()
+    await windowLists(HERE, AWAY)
+    expect(shownTexts()).toEqual(['typed later'])
+    expect(toast.warning).toHaveBeenCalledOnce()
+    expect(created).toEqual([AWAY])
+    await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+    // The main window neither gets the workspace nor sees any of its texts.
+    expect(second?.owner() ?? 'second').toBe('second')
+    expect(JSON.stringify(second?.mainWindowFrames ?? [])).not.toContain('typed')
+  }
+)
