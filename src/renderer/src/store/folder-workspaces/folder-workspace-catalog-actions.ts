@@ -6,6 +6,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { recordHostFoldersFailure, recordHostFoldersLoad } from './host-folder-load-timing'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRuntimeTargetHostId,
@@ -32,15 +33,18 @@ import {
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
 
-function readHostProjectGroups(get: AppStoreGet, target: RuntimeClientTarget): Promise<boolean> {
+function readHostProjectGroups(
+  get: AppStoreGet,
+  target: RuntimeClientTarget
+): Promise<{ ok: true } | { ok: false; error: unknown }> {
   return get()
     .fetchProjectGroups({
       runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
       throwOnError: true
     })
     .then(
-      () => true,
-      () => false
+      () => ({ ok: true as const }),
+      (error: unknown) => ({ ok: false as const, error })
     )
 }
 
@@ -148,19 +152,20 @@ export function createFolderWorkspaceCatalogActions(
     readsByHost.set(fence.key, reads)
     reads.out += 1
     reads.newest = Math.max(reads.newest, fence.generation)
+    const startedAt = withGroups && target.kind === 'environment' ? performance.now() : null
     const groupsPromise =
       withGroups && target.kind === 'environment' ? readHostProjectGroups(get, target) : null
-    let groupsSucceeded = !withGroups
+    let groupsOutcome: { ok: true } | { ok: false; error: unknown } = { ok: true }
     let applied = false
     let folderError: unknown
     let hasFolderError = false
     try {
       if (withGroups && target.kind === 'local') {
-        groupsSucceeded = await readHostProjectGroups(get, target)
+        groupsOutcome = await readHostProjectGroups(get, target)
       }
       const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
       if (groupsPromise) {
-        groupsSucceeded = await groupsPromise
+        groupsOutcome = await groupsPromise
       }
       applied = applyCatalog(catalog, fence)
     } catch (err) {
@@ -181,15 +186,25 @@ export function createFolderWorkspaceCatalogActions(
       if (groupsPromise) {
         await groupsPromise
       }
+      if (startedAt !== null && isHostCatalogIdentityCurrent(get(), fence)) {
+        recordHostFoldersFailure(folderError)
+      }
       throw folderError
+    }
+    if (startedAt !== null && applied) {
+      if (groupsOutcome.ok) {
+        recordHostFoldersLoad(performance.now() - startedAt)
+      } else {
+        recordHostFoldersFailure(groupsOutcome.error)
+      }
     }
     // Dropped for another reason than a newer read (the host changed): as before, nothing to wait for.
     if (applied || reads.landed > fence.generation || reads.newest === fence.generation) {
-      return { applied, groupsSucceeded }
+      return { applied, groupsSucceeded: groupsOutcome.ok }
     }
     return {
       applied,
-      groupsSucceeded,
+      groupsSucceeded: groupsOutcome.ok,
       newerLanded:
         reads.out > 0
           ? new Promise((resolve) => reads.waiters.push(resolve))
