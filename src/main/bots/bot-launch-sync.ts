@@ -18,7 +18,7 @@ import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
-import { requireStructuredHost } from './bot-structured-host'
+import { requireStructuredHost } from './hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
 const launchSyncQueues = new Map<string, Promise<void>>()

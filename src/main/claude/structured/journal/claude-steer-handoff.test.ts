@@ -34,6 +34,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   const sent: Record<string, unknown>[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalItemBody>()
+  const heldChanges: string[][] = []
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
@@ -48,6 +49,9 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   let tick = 10_000
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onHeldSendsChanged: ({ sessionId }) => {
+      heldChanges.push([...(adapter.heldSends(sessionId) ?? [])])
+    },
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
     },
@@ -227,7 +231,8 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     turnWrites,
     finalTurns,
     failureKinds,
-    lateSettlements
+    lateSettlements,
+    heldChanges
   }
 }
 
@@ -673,5 +678,17 @@ describe('Claude steer during automatic compaction', () => {
     expect(session.compacting).toBe(true)
     observeClaudeCompaction(session, frame)
     expect(session.compacting).toBe(false)
+  })
+})
+
+describe('the sends a running Claude holds', () => {
+  it('are reported once when a send is handed over and once when its echo settles it', async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.openFirstTurn()
+    // Reading them, as each captured chat frame does, reports nothing.
+    h.adapter.heldSends('chat-1')
+    await Promise.resolve()
+    expect(h.heldChanges).toEqual([['client-1'], []])
   })
 })

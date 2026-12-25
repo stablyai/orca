@@ -97,7 +97,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       typeof event.connectionId === 'string' && event.connectionId.trim().length > 0
         ? event.connectionId.trim()
         : null
-    const worktreeId = this.filedHookWorkspace(
+    const worktreeId = this.rowFiling.workspaceFor(
       paneKey,
       event.worktreeId?.trim() || undefined,
       connectionId

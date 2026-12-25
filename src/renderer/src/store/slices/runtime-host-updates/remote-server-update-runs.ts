@@ -1,4 +1,4 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -9,12 +9,13 @@ import {
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { createRemoteServerUpdateObserver } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import {
   runOwedRecheck,
   type RemoteServerUpdatesInFlight,
-  type RemoteServerUpdatesSet,
   type RemoteServerUpdatesSlice
 } from './remote-server-updates'
 
@@ -33,7 +34,7 @@ export type RemoteServerUpdateRuns = Pick<
 
 /** Check and update runs; remote-server-updates.ts loads them on first use, off the boot graph. */
 export function createRemoteServerUpdateRuns(
-  set: RemoteServerUpdatesSet,
+  set: AppStoreSet,
   get: () => AppState,
   inFlight: RemoteServerUpdatesInFlight
 ): RemoteServerUpdateRuns {
@@ -186,10 +187,15 @@ export function createRemoteServerUpdateRuns(
           async (entry) => {
             let shown = queued.get(entry.environmentId)!
             const pastLiveTerminals = startOptions?.updateAnyway ? entry.updateAnyway : undefined
-            await runRemoteServerUpdate(
+            const observer = createRemoteServerUpdateObserver(
               entry,
-              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
+              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined)
+            )
+            const run = runRemoteServerUpdate(
+              entry,
+              observer.transport,
               (progress) => {
+                observer.noteProgress(progress)
                 replaceOwnEntry(get, set, shown, progress)
                 shown = progress
               },
@@ -198,6 +204,7 @@ export function createRemoteServerUpdateRuns(
                 ...(pastLiveTerminals ? { pastLiveTerminals } : {})
               }
             )
+            await observer.watch(run, () => ownsEntry(get, shown)())
           }
         )
       } finally {
@@ -228,7 +235,7 @@ export function createRemoteServerUpdateRuns(
             next = {
               ...own,
               phase: 'offline',
-              error: error instanceof Error ? error.message : String(error)
+              error: errorMessage(error)
             }
           }
           replaceOwnEntry(get, set, own, next)
