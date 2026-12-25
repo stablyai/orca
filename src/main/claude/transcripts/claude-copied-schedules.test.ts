@@ -25,6 +25,12 @@ const every = (id: string, extra: object = {}) =>
   call('CronCreate', `Scheduled ${id}`, { id, recurring: true, maxAgeMs: 30 * DAY, ...extra })
 const once = (id: string, nextFireAt: number) =>
   call('CronCreate', `Scheduled ${id}`, { id, recurring: false, nextFireAt })
+const carry = (attachment: object): SessionStoreEntry => ({
+  type: 'attachment',
+  uuid: 'carry',
+  parentUuid: 'parent',
+  attachment: { type: 'session_cron_carry', ...attachment }
+})
 const keeps = (source: SessionStoreEntry[], copied = source) =>
   leaveSchedulesWithSource(source, copied, NOW).sourceKeepsSchedules
 
@@ -57,6 +63,19 @@ it('leaves a copy no schedule Claude would re-arm, tells its agent, and changes 
   expect(entries.slice(2)).toEqual(others)
 })
 
+it('leaves behind schedules Claude carried past a compaction or out of a subagent', () => {
+  const task = { id: 'a', recurring: true, createdAt: NOW - DAY, maxAgeMs: 30 * DAY }
+  const source = [carry({ tasks: [task], wakeup: { prompt: 'p' }, forCalls: true })]
+  expect(leaveSchedulesWithSource(source, source, NOW)).toEqual({
+    entries: [carry({ tasks: [], forCalls: true })],
+    sourceKeepsSchedules: true
+  })
+  expect(keeps([...source, carry({ tasks: [], ended: ['a'] })])).toBe(false)
+  expect(keeps([carry({ tasks: [{ ...task, maxAgeMs: DAY }] })])).toBe(false)
+  const oneShot = carry({ tasks: [{ id: 'b', recurring: false, createdAt: NOW - DAY }] })
+  expect(keeps([...once('b', NOW - 1), oneShot])).toBe(false)
+})
+
 it('reports only schedules that were still live in the source', () => {
   const deleted = [...every('a'), ...call('CronDelete', 'Cancelled', { id: 'a' })]
   expect(keeps(every('a'))).toBe(true)
@@ -69,6 +88,7 @@ it('reports only schedules that were still live in the source', () => {
   expect(keeps(once('a', NOW + 1))).toBe(true)
   expect(keeps(once('a', NOW - 1))).toBe(false)
   expect(keeps(every('a', { maxAgeMs: DAY }))).toBe(false)
+  expect(keeps(every('a', { maxAgeMs: 0 }))).toBe(true)
   expect(keeps(every('a', { durable: true }))).toBe(false)
   expect(keeps([...every('a'), ...call('CronList', 'None', { jobs: [] })])).toBe(false)
   expect(keeps([...every('a'), ...call('CronList', 'a', { jobs: [{ id: 'a' }] })])).toBe(true)

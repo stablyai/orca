@@ -34,10 +34,40 @@ function scheduleResultReader(): (entry: SessionStoreEntry) => ScheduleResult | 
   }
 }
 
+/** What Claude re-arms after a compaction, or for a schedule a subagent created. */
+function carriedSchedules(entry: SessionStoreEntry): Record<string, unknown> | null {
+  const attachment = claudeRecord(entry.attachment)
+  return attachment?.type === 'session_cron_carry' ? attachment : null
+}
+
+function carriedTasks(carried: Record<string, unknown>): Record<string, unknown>[] {
+  const tasks: unknown[] = Array.isArray(carried.tasks) ? carried.tasks : []
+  return tasks.flatMap<Record<string, unknown>>((task) => claudeRecord(task) ?? [])
+}
+
+/** A `maxAgeMs` of 0 never ends; older CLIs give no end at all. */
+function scheduleEnd(schedule: Record<string, unknown>, createdAt: number): number {
+  return schedule.recurring === false
+    ? Number(schedule.nextFireAt) || Infinity
+    : createdAt + (Number(schedule.maxAgeMs) || Infinity) || Infinity
+}
+
 function liveSchedules(source: readonly SessionStoreEntry[], now: number): Set<string> {
   const endsAt = new Map<string, number>()
   const read = scheduleResultReader()
   for (const entry of source) {
+    const carried = carriedSchedules(entry)
+    if (carried) {
+      for (const task of carriedTasks(carried)) {
+        const id = String(task.id)
+        // A carried one-shot has no run time, so its own creation result wins.
+        endsAt.set(id, endsAt.get(id) ?? scheduleEnd(task, Number(task.createdAt)))
+      }
+      for (const id of Array.isArray(carried.ended) ? carried.ended : []) {
+        endsAt.delete(String(id))
+      }
+      continue
+    }
     const schedule = read(entry)
     if (!schedule) {
       continue
@@ -53,11 +83,7 @@ function liveSchedules(source: readonly SessionStoreEntry[], now: number): Set<s
     } else if (tool === 'CronDelete') {
       endsAt.delete(String(result.id))
     } else if (tool === 'CronCreate') {
-      const end =
-        result.recurring === false
-          ? Number(result.nextFireAt)
-          : Date.parse(String(entry.timestamp)) + Number(result.maxAgeMs)
-      endsAt.set(String(result.id), Number.isNaN(end) ? Infinity : end)
+      endsAt.set(String(result.id), scheduleEnd(result, Date.parse(String(entry.timestamp))))
     }
   }
   return new Set([...endsAt].flatMap(([id, end]) => (end > now ? [id] : [])))
@@ -86,8 +112,8 @@ function withNote(message: unknown, callId: string): unknown {
 }
 
 /**
- * Claude re-arms each CronCreate it finds a structured result for, so a copy would run the source
- * chat's tasks a second time. Durable tasks live in the project's own file, not the transcript.
+ * Claude re-arms each CronCreate it finds a structured result for, and each task it carried, so a
+ * copy would run the source chat's tasks a second time. Durable tasks live in the project's own file, not the transcript.
  */
 export function leaveSchedulesWithSource(
   source: readonly SessionStoreEntry[],
@@ -97,6 +123,12 @@ export function leaveSchedulesWithSource(
   const omitted: string[] = []
   const read = scheduleResultReader()
   const entries = copied.map((entry) => {
+    const carried = carriedSchedules(entry)
+    if (carried) {
+      omitted.push(...carriedTasks(carried).map((task) => String(task.id)))
+      const { wakeup: _, ...attachment } = carried
+      return { ...entry, attachment: { ...attachment, tasks: [] } }
+    }
     const schedule = read(entry)
     if (schedule?.tool !== 'CronCreate' || schedule.result.durable === true) {
       return entry
