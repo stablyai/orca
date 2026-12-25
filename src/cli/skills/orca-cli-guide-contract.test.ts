@@ -80,6 +80,7 @@ describe('orca-cli guide contract', () => {
       'browser',
       'links',
       'messages',
+      'owner-questions',
       'plugins',
       'search',
       'skill-sharing',
