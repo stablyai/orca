@@ -3914,9 +3914,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "No volver a mostrar",
-        "titleOne": "macOS acaba de mostrar un aviso de archivos",
+        "fileAccessTitle": "macOS solicitó acceso a archivos",
         "titleMany": "macOS mostró {{count}} avisos de archivos",
-        "subtitle": "El Acceso total al disco detiene estos avisos.",
+        "subtitle": "El Acceso total al disco puede reducir estos avisos.",
         "enable": "Activar Acceso total al disco",
         "close": "Cerrar"
       },
@@ -30914,7 +30914,8 @@
       "mappedDriveUnverifiable": "Orca no pudo comprobar una letra de unidad en la que están guardados algunos proyectos. Asegúrate de que la unidad esté conectada y vuelve a intentarlo.",
       "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué.",
       "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de estos archivos. Guárdalos o ciérralos e inténtalo de nuevo:",
-      "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo."
+      "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
+      "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana."
     },
     "step": {
       "preparing": "Preparando",

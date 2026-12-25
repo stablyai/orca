@@ -4964,9 +4964,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Nicht mehr anzeigen",
-        "titleOne": "macOS hat gerade eine Dateiabfrage angezeigt",
+        "fileAccessTitle": "macOS hat nach Dateizugriff gefragt",
         "titleMany": "macOS hat {{count}} Dateiabfragen angezeigt",
-        "subtitle": "Mit „Festplattenvollzugriff“ entfallen diese Abfragen.",
+        "subtitle": "Festplattenvollzugriff kann diese Abfragen reduzieren.",
         "enable": "Festplattenvollzugriff aktivieren",
         "close": "Schließen"
       },
@@ -29487,7 +29487,8 @@
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
       "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
       "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
-      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
+      "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Erneut versuchen. Wenn das weiterhin passiert, schließen Sie zuerst dieses Fenster."
     },
     "step": {
       "preparing": "Vorbereiten",
