@@ -62,7 +62,7 @@ export function registerPreflightHandlers(
     }
   )
 
-  // Background and picker detection must not start a stopped distro (E9); only an explicit refresh wakes it.
+  // Background and picker detection must not start a stopped distro; only an explicit refresh wakes it.
   ipc.handle(
     'preflight:detectAgents',
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>

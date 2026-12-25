@@ -6,7 +6,7 @@ import { isBackendUnavailableError, subscribeWslDistroRunning } from './wsl-dist
 export const REFUSED_WSL_READ_REPOLL_MS = 30_000
 
 /**
- * Runs `read` and, while a stopped WSL distro refuses it (E9), re-asks once that distro runs: on
+ * Runs `read` and, while a stopped WSL distro refuses it, re-asks once that distro runs: on
  * main's running signal for this app's repos, or for a paired host (whose signal never reaches
  * this window) on window focus and every 30 s while visible. Returns a cancel.
  */

@@ -20,12 +20,12 @@ import {
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
-import { insertJournalDomainImportedSubmission } from '../../native-chat/agent-session-journal/journal-domain-import-submissions'
-import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/items/journal-domain-item'
+import { insertJournalDomainImportedSubmission } from '../../native-chat/agent-session-journal/history-import/journal-domain-import-submissions'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from '../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
-import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
-import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import {
   CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
   usageLimitContinueMessageId,

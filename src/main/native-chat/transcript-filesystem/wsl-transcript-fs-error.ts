@@ -46,7 +46,7 @@ export function wslTranscriptFsProcessFailureError(detail: unknown): WslTranscri
   )
 }
 
-/** Reading would boot the distro (E9), or WSL couldn't say it runs; nothing touched its files. */
+/** Reading would boot the distro, or WSL couldn't say it runs; nothing touched its files. */
 export function wslTranscriptFsDistroNotRunningError(
   distro: string,
   state: 'stopped' | 'unverifiable'

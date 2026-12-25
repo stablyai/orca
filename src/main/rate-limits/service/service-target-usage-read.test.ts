@@ -193,6 +193,21 @@ it('tells a renewed login from a replaced one while automatic usage is off', asy
     expect(await changed()).toEqual([true, true])
     expect(claudeFetch).toHaveBeenCalledTimes(1)
     expect(codexFetch).toHaveBeenCalledTimes(1)
+
+    // A login that was unreadable at Refresh is learned by the first check that can read it.
+    const unknown = { claude: null, codex: null }
+    const learn = () => service.readUsageForRuntimeTarget(ubuntu, both, selection, false, unknown)
+    const skipped = { accountId: null, reading: null, automaticUsageOff: true }
+    const signedOut = { ...skipped, heldLoginChanged: true }
+    expect(await learn()).toEqual({ claude: signedOut, codex: signedOut })
+    signIn('a@example.com', 4)
+    expect(await learn()).toEqual({
+      claude: { ...skipped, login: held.claude },
+      codex: { ...skipped, login: held.codex }
+    })
+    writeFileSync(join(home, '.claude.json'), '{"oauthAcc')
+    writeFileSync(join(home, '.codex/auth.json'), '{"tok')
+    expect(await learn()).toEqual({ claude: skipped, codex: skipped })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

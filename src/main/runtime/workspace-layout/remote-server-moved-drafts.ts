@@ -1,0 +1,212 @@
+// Unsaved edits a project move carries to a paired server, kept in overlay buckets of their own.
+
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlay
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
+  foldRepeatedEditorFile,
+  holdsUnsavedText,
+  unsavedDraftFiles,
+  withUnsavedTexts
+} from '../../../shared/workspace-session/repeated-editor-files'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  emptyOverlayBucket,
+  isOverlayBucketEmpty,
+  isStagedDraftsKey,
+  sameOverlayDraft,
+  STAGED_KEY_PREFIX,
+  type PersistedServerOverlay,
+  type WindowOverlayBucket
+} from './remote-server-desktop-overlay-parse'
+
+const MOVED_KEY_PREFIX = '__moved__:'
+/** Moved edits the server's saved session holds too: before the first settle its text is the truth. */
+const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
+
+/** A move's edits as they are now, by server workspace; null while its windows may not read them. */
+export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null | 'put-back'
+
+export type MovedDrafts = {
+  migrationId: string
+  /** By the workspace's id on the server; a file listed without unsaved text was saved since. */
+  drafts: NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
+  isMovedWorkspace: (worktreeId: string) => boolean
+}
+
+export const isMovedDraftsKey = (windowKey: string): boolean =>
+  windowKey.startsWith(MOVED_KEY_PREFIX)
+
+/**
+ * Lays newer texts over a move's staged ones. The further texts of a file stay, and so does an edit
+ * missing from the newer ones: a window that does not list a file says nothing about it.
+ */
+function withNewerDrafts(
+  staged: WindowOverlayBucket,
+  newer: MovedDrafts['drafts']
+): WindowOverlayBucket {
+  const drafts = { ...staged.drafts }
+  for (const [worktreeId, files] of Object.entries(newer)) {
+    for (const file of files) {
+      const tabKey = pureClientDraftTabKey(worktreeId, file.filePath)
+      const next = withUnsavedTexts(file, drafts[tabKey]?.strandedDrafts ?? [])
+      if (holdsUnsavedText(next)) {
+        drafts[tabKey] = next
+      } else {
+        delete drafts[tabKey]
+      }
+    }
+  }
+  return { ...staged, drafts }
+}
+
+/** Repeatable until the edits are handed over. Returns how to take this staging back. */
+export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDrafts): () => void {
+  for (const [key, bucket] of Object.entries(entry.byWindow)) {
+    if (isMovedDraftsKey(key)) {
+      // The project was taken back since, so this computer's newer text replaces what it carried.
+      for (const [tabKey, file] of Object.entries(bucket.drafts)) {
+        if (moved.isMovedWorkspace(file.worktreeId)) {
+          delete bucket.drafts[tabKey]
+        }
+      }
+      if (isOverlayBucketEmpty(bucket)) {
+        delete entry.byWindow[key]
+      }
+    }
+  }
+  const stagedKey = `${STAGED_KEY_PREFIX}${moved.migrationId}`
+  const before = entry.byWindow[stagedKey]
+  // Also with nothing unsaved yet: text typed while the commit is out is taken up on release.
+  entry.byWindow[stagedKey] = withNewerDrafts(before ?? emptyOverlayBucket(), moved.drafts)
+  return () => {
+    if (before) {
+      entry.byWindow[stagedKey] = before
+    } else {
+      delete entry.byWindow[stagedKey]
+    }
+  }
+}
+
+/**
+ * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. Those of
+ * a move that was put back go: this computer's own windows still hold them.
+ */
+export function releaseStagedDrafts(
+  entry: PersistedServerOverlay,
+  readMovedDrafts: ReadMovedDrafts
+): boolean {
+  let changed = false
+  for (const [key, bucket] of Object.entries(entry.byWindow)) {
+    const migrationId = isStagedDraftsKey(key) ? key.slice(STAGED_KEY_PREFIX.length) : null
+    const latest = migrationId ? readMovedDrafts(migrationId) : null
+    if (!migrationId || !latest) {
+      continue
+    }
+    delete entry.byWindow[key]
+    changed = true
+    if (latest === 'put-back') {
+      continue
+    }
+    entry.movesWithEditsHandled = [...(entry.movesWithEditsHandled ?? []), migrationId]
+    const released = withNewerDrafts(bucket, latest)
+    if (!isOverlayBucketEmpty(released)) {
+      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = released
+    }
+  }
+  return changed
+}
+
+/** The unsaved texts a saved session holds for a draft's file, as one record of it. */
+function savedDraftOf(
+  saved: WorkspaceSessionState | null | undefined,
+  { worktreeId, filePath, runtimeEnvironmentId }: PersistedOpenFile
+): PersistedOpenFile | undefined {
+  const rows = (saved?.openFilesByWorktree?.[worktreeId] ?? []).filter(
+    (file) => file.filePath === filePath
+  )
+  return unsavedDraftFiles(rows)
+    .map((file) => ({ ...file, worktreeId, runtimeEnvironmentId }))
+    .reduce<PersistedOpenFile | undefined>(
+      (held, file) => (held ? foldRepeatedEditorFile(held, file) : file),
+      undefined
+    )
+}
+
+const textsOf = (file: PersistedOpenFile | undefined): (string | undefined)[] =>
+  file ? unsavedDraftFiles([file]).map((text) => text.dirtyDraftContent) : []
+
+export const followsSavedSession = (entry: PersistedServerOverlay): boolean =>
+  Object.keys(entry.byWindow).some((key) => key.startsWith(SAVED_KEY_PREFIX))
+
+/**
+ * Until the first settle windows save edits to the server's saved session, not here. So a moved edit
+ * it once held takes its text from there, and goes when it was discarded there. `settled`: for the
+ * last time, since windows save here from then on.
+ */
+export function followSavedSession(
+  entry: PersistedServerOverlay,
+  saved: WorkspaceSessionState | null | undefined,
+  settled: boolean
+): boolean {
+  let changed = false
+  for (const [key, bucket] of Object.entries(entry.byWindow)) {
+    if (!isMovedDraftsKey(key)) {
+      continue
+    }
+    const followed = key.startsWith(SAVED_KEY_PREFIX)
+    const migrationId = key.slice((followed ? SAVED_KEY_PREFIX : MOVED_KEY_PREFIX).length)
+    const targetKey = `${settled ? MOVED_KEY_PREFIX : SAVED_KEY_PREFIX}${migrationId}`
+    for (const [tabKey, file] of Object.entries(bucket.drafts)) {
+      const savedDraft = savedDraftOf(saved, file)
+      const savedTexts = textsOf(savedDraft)
+      if (!followed && (settled || !textsOf(file).every((text) => savedTexts.includes(text)))) {
+        continue
+      }
+      // A saved session that no longer names the workspace says nothing about its files.
+      const isNamed = Boolean((saved?.unifiedTabs ?? saved?.tabGroups)?.[file.worktreeId])
+      const isDiscarded = !savedDraft && isNamed
+      if (key === targetKey && savedDraft && sameOverlayDraft(file, savedDraft)) {
+        continue
+      }
+      if (key === targetKey && !savedDraft && !isDiscarded) {
+        continue
+      }
+      changed = true
+      delete bucket.drafts[tabKey]
+      if (!isDiscarded) {
+        const target = (entry.byWindow[targetKey] ??= emptyOverlayBucket())
+        target.drafts[tabKey] = savedDraft ?? file
+      }
+    }
+    if (isOverlayBucketEmpty(bucket)) {
+      delete entry.byWindow[key]
+    }
+  }
+  return changed
+}
+
+/**
+ * A draft already on the server's side keeps its tab; a different moved text travels on it. `saved`:
+ * the session windows still save to, before the first settle.
+ */
+export function mergeMovedDrafts(
+  entry: PersistedServerOverlay,
+  draftsByKey: Map<string, PersistedOpenFile>,
+  saved?: WorkspaceSessionState
+): void {
+  for (const [key, bucket] of Object.entries(entry.byWindow)) {
+    if (!isMovedDraftsKey(key)) {
+      continue
+    }
+    for (const [tabKey, file] of Object.entries(bucket.drafts)) {
+      const held = draftsByKey.get(tabKey) ?? savedDraftOf(saved, file)
+      const merged = held ? foldRepeatedEditorFile(held, file) : file
+      draftsByKey.set(tabKey, { ...merged, fromProjectMove: true })
+    }
+  }
+}

@@ -1,4 +1,4 @@
-// A paired client's GitLab list read must not boot the stopped WSL distro its glab runs in (E9);
+// A paired client's GitLab list read must not boot the stopped WSL distro its glab runs in;
 // the client's Refresh or Retry carries the wake.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

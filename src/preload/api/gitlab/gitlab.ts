@@ -42,7 +42,7 @@ export const glApi = {
       page?: number
       perPage?: number
       query?: string
-      /** A user's Retry: may start the repo's stopped WSL distro (E9). */
+      /** A user's Retry: may start the repo's stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listWorkItems', args),

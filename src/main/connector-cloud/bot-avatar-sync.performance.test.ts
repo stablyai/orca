@@ -2,7 +2,7 @@
 // the profile read behind `signedInAccount()`, however many bots a pass sends.
 import { expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
+import { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { ConnectorCloud } from './connector-cloud'
 import type { ConnectorResult } from './connector-cloud-request'
