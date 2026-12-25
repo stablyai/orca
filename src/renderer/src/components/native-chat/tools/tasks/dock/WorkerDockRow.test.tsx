@@ -133,7 +133,7 @@ function rowText(row: WorkerDockRowView) {
 }
 
 const QUESTION = 'Use the sample data?'
-// Line 2 plain, with a note, with a question, with both; blank ones count as none.
+// The detail plain, with a note, with a question, with both; blank ones count as none.
 const EXTRAS = [
   {},
   { progressNote: 'A note' },
@@ -142,53 +142,21 @@ const EXTRAS = [
   { progressNote: '  ', question: '  ' }
 ]
 const always = (line: string) => EXTRAS.map(() => line)
-it.each<
-  [state: WorkerDockRowView['state'], spoken: string, lines: string[], linesWithModel: string[]]
->([
-  [
-    'running',
-    'Working',
-    ['', 'A note', '', 'A note', ''],
-    ['|Opus 5.6', 'A note|Opus 5.6', '|Opus 5.6', 'A note|Opus 5.6', '|Opus 5.6']
-  ],
-  ['idle', 'Idle', always(''), always('')],
-  ['failed', 'Failed', always(''), always('')],
-  ['starting', 'Starting', always(''), always('')],
-  ['saving', 'Saving result…', always(''), always('')],
-  [
-    'needs-you',
-    'Waiting on you',
-    ['Waiting on you', 'Waiting on you', '', '', 'Waiting on you'],
-    ['Waiting on you|Opus 5.6', 'Waiting on you|Opus 5.6', '', '', 'Waiting on you|Opus 5.6']
-  ],
-  [
-    'unexpected',
-    'Stopped unexpectedly',
-    always('Stopped unexpectedly'),
-    always('Stopped unexpectedly|Opus 5.6')
-  ],
-  ['stopping', 'Stopping…', always('Stopping…'), always('Stopping…|Opus 5.6')],
-  [
-    'waiting',
-    'Waiting on coordinator',
-    always('Waiting on coordinator'),
-    always('Waiting on coordinator|Opus 5.6')
-  ],
-  [
-    'coordinator',
-    'Waiting on coordinator',
-    always('Waiting on coordinator'),
-    always('Waiting on coordinator|Opus 5.6')
-  ],
-  [
-    'unavailable',
-    'Status unavailable',
-    always('Status unavailable'),
-    always('Status unavailable|Opus 5.6')
-  ]
+it.each<[state: WorkerDockRowView['state'], spoken: string, lines: string[]]>([
+  ['running', 'Working', ['', 'A note', '', 'A note', '']],
+  ['idle', 'Idle', always('')],
+  ['failed', 'Failed', always('')],
+  ['starting', 'Starting', always('')],
+  ['saving', 'Saving result…', always('')],
+  ['needs-you', 'Waiting on you', ['Waiting on you', 'Waiting on you', '', '', 'Waiting on you']],
+  ['unexpected', 'Stopped unexpectedly', always('Stopped unexpectedly')],
+  ['stopping', 'Stopping…', always('Stopping…')],
+  ['waiting', 'Waiting on coordinator', always('Waiting on coordinator')],
+  ['coordinator', 'Waiting on coordinator', always('Waiting on coordinator')],
+  ['unavailable', 'Status unavailable', always('Status unavailable')]
 ])(
-  'draws line 2 of a %s worker only when it adds to the mark and title, and always speaks the state and model',
-  (state, spoken, lines, linesWithModel) => {
+  "draws a %s worker's detail only when it adds to the mark and title, and always speaks the state and model",
+  (state, spoken, lines) => {
     const draw = (model: string | null) =>
       EXTRAS.map((extra) => {
         const { label } = rowText({ ...running, agent: 'claude', model, state, ...extra })
@@ -196,10 +164,10 @@ it.each<
         cleanup()
         expect(label).toContain(` · Claude · ${spoken}`)
         expect(label?.endsWith(' · Opus 5.6')).toBe(model !== null)
-        return model ? line.replace(/(?=Opus 5\.6$)/, '|') : line
+        return line
       })
     expect(draw(null)).toEqual(lines)
-    expect(draw('claude-opus-5-6')).toEqual(linesWithModel)
+    expect(draw('claude-opus-5-6')).toEqual(lines)
   }
 )
 
