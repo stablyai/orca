@@ -8,7 +8,6 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
-import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -30,6 +29,7 @@ import {
   forgetPublishedServerTabs,
   pruneDesktopCreatedServerTabs
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import { serverFrameTabHolds } from '@/store/workspace-layout/frames/paired-desktop-browser-tabs'
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
@@ -183,7 +183,7 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: heldServerTabs(store.getState),
+    heldTabs: serverFrameTabHolds(environmentId, store.getState, translator),
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.

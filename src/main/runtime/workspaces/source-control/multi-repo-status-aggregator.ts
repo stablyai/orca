@@ -4,6 +4,7 @@ import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
+import { readBranchNamedDetached } from '../../../git/source-control/resolve-git-dir'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
@@ -229,6 +230,7 @@ async function queryRepoStatus(
       )
     }
     const parsed = parsePorcelainV2Status(result.stdout)
+    parsed.branch ??= await readBranchNamedDetached(root.rootPath)
     return {
       rootPath: root.rootPath,
       relativePath: root.relativePath,

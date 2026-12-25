@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback, useMemo, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
@@ -14,7 +15,6 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type {
   AgentSmartKey,
   AgentSmartKeySet
@@ -50,23 +50,18 @@ const SHORTCUT_IDS = ['ctrlC', 'ctrlL', 'ctrlR', 'ctrlD', 'ctrlZ', 'ctrlW'] as c
 const EXTRA_SPECIAL_IDS = ['home', 'end', 'pageUp', 'pageDown']
 const PLAIN = { ctrl: false, alt: false, shift: false }
 
-type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
+type PreparedPress = ReturnType<MobileSessionGroups['accessorySelection']['prepareAccessoryPress']>
 
 export type MobileTerminalPhoneDockKeysController = Pick<
-  MobileSessionController,
-  | 'activeHandle'
-  | 'activeHandleRef'
-  | 'canSend'
-  | 'customKeys'
+  MobileSessionGroups,
+  | 'screenLayout'
+  | 'tabState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'liveInput'
+  | 'accessorySelection'
+  | 'attachments'
   | 'dockKeys'
-  | 'insets'
-  | 'isAttaching'
-  | 'isAttachmentBusy'
-  | 'prepareAccessoryPress'
-  | 'cancelAccessoryRepeat'
-  | 'setDeleteKeyTarget'
-  | 'setShowCustomKeyModal'
-  | 'attachImage'
 >
 
 /**
@@ -101,18 +96,14 @@ export function MobileTerminalPhoneDockKeys({
   const styles = useThemedStyles(terminalToolbarStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const {
-    activeHandle,
-    activeHandleRef,
-    canSend,
-    customKeys,
-    dockKeys,
-    insets,
-    isAttaching,
-    isAttachmentBusy,
-    prepareAccessoryPress,
-    cancelAccessoryRepeat
-  } = controller
+  const { activeHandle } = controller.tabState
+  const { activeHandleRef } = controller.selection
+  const { canSend } = controller.liveInput
+  const { customKeys } = controller.keyPreferences
+  const { dockKeys } = controller
+  const { insets } = controller.screenLayout
+  const { isAttaching, isAttachmentBusy } = controller.attachments
+  const { prepareAccessoryPress, cancelAccessoryRepeat } = controller.accessorySelection
   const screen = useWindowDimensions()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const regionRef = useRef<unknown>(null)
@@ -323,7 +314,7 @@ export function MobileTerminalPhoneDockKeys({
                   onLongPress={() => {
                     if (touch.stillArmed(id)) {
                       triggerMediumImpact()
-                      closeThen(() => controller.setDeleteKeyTarget(custom))
+                      closeThen(() => controller.keyPreferences.setDeleteKeyTarget(custom))
                     }
                   }}
                   delayLongPress={400}
@@ -350,7 +341,7 @@ export function MobileTerminalPhoneDockKeys({
                 styles.panelAddKey,
                 pressed && styles.pressed
               ]}
-              onPress={() => closeThen(() => controller.setShowCustomKeyModal(true))}
+              onPress={() => closeThen(() => controller.keyPreferences.setShowCustomKeyModal(true))}
               accessibilityRole="button"
               accessibilityLabel={t('session.terminalMoreKeys.addCustomKey', 'Add custom key')}
             >
@@ -365,14 +356,14 @@ export function MobileTerminalPhoneDockKeys({
               isAttaching
                 ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
                 : t('session.terminalMoreKeys.photo', 'Photo'),
-              forThisTerminal(() => void controller.attachImage('library', onCollapse)),
+              forThisTerminal(() => void controller.attachments.attachImage('library', onCollapse)),
               !canSend || isAttachmentBusy
             ),
             action(
               'file',
               Paperclip,
               t('session.terminalMoreKeys.file', 'File'),
-              forThisTerminal(() => void controller.attachImage('files', onCollapse)),
+              forThisTerminal(() => void controller.attachments.attachImage('files', onCollapse)),
               !canSend || isAttachmentBusy
             )
           ])}
