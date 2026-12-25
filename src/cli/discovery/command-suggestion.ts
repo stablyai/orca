@@ -171,11 +171,7 @@ export function unknownFlagData(
       ? [alternative]
       : suggestFlags(flag, sortedValid)
   const nextSteps: string[] = []
-  if (command === 'automations list' && flag === 'bot' && validFlags.includes('json')) {
-    nextSteps.push(
-      'List all automations with --json instead of --bot, then match the bot ID in result.automations[].bot.botId.'
-    )
-  } else if (suggestions.length > 0) {
+  if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)
   }
   nextSteps.push(`Valid flags: ${sortedValid.map((name) => `--${name}`).join(', ')}`)
