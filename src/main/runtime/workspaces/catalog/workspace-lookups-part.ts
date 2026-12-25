@@ -1,15 +1,15 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getRepoSshConnectionId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
 import { executionHostOfPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { floatingWorkspaceToWorktree } from '#shared/workspace/identity/floating-workspace-worktree'
-import type { DetectedWorktreeListResult } from '#shared/worktree/types'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimeApi } from '../../parts/part-api'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { TerminalWorkspaceTargets } from '../../terminal/launch/terminal-workspace-targets'
 import { workspaceIdentityFor } from '../../window-ownership/workspace-identity-resolution'
+import type { FileTargetRequest } from '../known-workspace-file-target'
 import { createLazyWorkspaceReferenceQueries } from '../references/lazy-workspace-reference-queries'
 import { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
 import { HostedReviewCheckouts } from '../source-control/hosted-review-checkouts'
@@ -31,23 +31,21 @@ import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
 import { visibleWorktreeSnapshot } from './visible-worktree-snapshot'
 import { workspaceAsWorktreeRow } from './workspace-as-worktree-row'
 import type {
-  WORKSPACE_LOOKUPS_API,
   WorkspaceLookups as Lookups,
   WorkspaceLookupsDeps
 } from './workspace-lookups-contract'
 
-type Service = OrcaRuntimeService
-
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
 
-export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPACE_LOOKUPS_API> {
+export class WorkspaceLookupsPart implements Lookups {
   readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
-  readonly repoScans = new RepoWorktreeScans({
+  private readonly storeAccess = {
     getStore: () => this.deps.host.store,
     requireStore: () => this.deps.host.requireStore()
-  })
+  }
+  readonly repoScans = new RepoWorktreeScans(this.storeAccess)
   readonly worktreeCatalog = new ResolvedWorktreeCatalog(
-    { getStore: () => this.deps.host.store, requireStore: () => this.deps.host.requireStore() },
+    this.storeAccess,
     this.repoScans,
     this.resolvedWorktrees
   )
@@ -152,10 +150,13 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
     })
   }
 
-  readonly readAgentWorkerWorkspaces: Service['readAgentWorkerWorkspaces'] = (botIds) =>
-    this.worktreeCatalog.readAgentWorkerWorkspaces(botIds)
-  readonly readAgentWorkspaceSet: Service['readAgentWorkspaceSet'] = (botId) =>
-    this.worktreeCatalog.readAgentWorkspaceSet(botId)
+  readAgentWorkerWorkspaces(botIds: readonly string[]) {
+    return this.worktreeCatalog.readAgentWorkerWorkspaces(botIds)
+  }
+
+  readAgentWorkspaceSet(botId: string) {
+    return this.worktreeCatalog.readAgentWorkspaceSet(botId)
+  }
 
   invalidateResolvedWorktreeCache(): void {
     this.resolvedWorktrees.invalidateResolved()
@@ -182,7 +183,7 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
     repoSelector?: string,
     limit = DEFAULT_WORKTREE_LIST_LIMIT,
     sourceDefaultsSupported = true
-  ): ReturnType<Service['listManagedWorktrees']> {
+  ) {
     return this.managedWorktreeQueries.list(repoSelector, limit, sourceDefaultsSupported)
   }
 
@@ -191,7 +192,7 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
     connectionId?: string | null,
     sourceDefaultsSupported?: boolean,
     acceptRepoCatalogKind?: boolean
-  ): Promise<DetectedWorktreeListResult> {
+  ) {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
       sourceDefaultsSupported,
@@ -202,8 +203,10 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
   readonly listDetectedWorktreesForResolvedRepo: Lookups['listDetectedWorktreesForResolvedRepo'] = (
     ...args
   ) => this.managedWorktreeQueries.listDetected(...args)
-  readonly listRetiredWorktreeNames: Service['listRetiredWorktreeNames'] = (repoSelector) =>
-    this.managedWorktreeQueries.listRetiredNames(repoSelector)
+  listRetiredWorktreeNames(repoSelector: string) {
+    return this.managedWorktreeQueries.listRetiredNames(repoSelector)
+  }
+
   readonly isRuntimeWorktreeVisible: Lookups['isRuntimeWorktreeVisible'] = (...args) =>
     this.managedWorktreeQueries.isVisible(...args)
   readonly buildRuntimeVisibilitySourceMatchersByRepoId: Lookups['buildRuntimeVisibilitySourceMatchersByRepoId'] =
@@ -221,23 +224,17 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
     return managedWorktreeDetails(this.deps.host.store, worktree)
   }
 
-  listCrossStoreLineage(): ReturnType<Service['listCrossStoreLineage']> {
+  listCrossStoreLineage() {
     return this.deps.host.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
   }
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const { store } = this.deps.host
-    if (!store) {
-      return false
+    const facts = {
+      resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
+      cachedGitRows: (repo: Repo) => this.repoScans.cachedSuccess(repo, 'notification')?.worktrees
     }
-    return isWorkspaceNotificationMuted(
-      {
-        store,
-        resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
-        cachedGitRows: (repo) => this.repoScans.cachedSuccess(repo, 'notification')?.worktrees
-      },
-      workspaceId
-    )
+    return store ? isWorkspaceNotificationMuted({ store, ...facts }, workspaceId) : false
   }
 
   // The workspace a selector names.
@@ -246,8 +243,10 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
   readonly resolveGitWorktreeSelector: Lookups['resolveGitWorktreeSelector'] = (...args) =>
     this.workspaceSelectors.resolveGitWorktree(...args)
 
-  readonly resolveManagedFolderWorkspace: Service['resolveManagedFolderWorkspace'] = (...args) =>
-    managedFolderWorkspace(this.deps.host.requireStore(), ...args)
+  resolveManagedFolderWorkspace(selector: string, requiredHostId?: ExecutionHostId) {
+    return managedFolderWorkspace(this.deps.host.requireStore(), selector, requiredHostId)
+  }
+
   readonly getValidatedExplicitWorktreeIdSelector: Lookups['getValidatedExplicitWorktreeIdSelector'] =
     (selector) => this.explicitIds.validated(selector)
   readonly getExplicitSessionWorktreeIdSelector: Lookups['getExplicitSessionWorktreeIdSelector'] = (
@@ -277,8 +276,11 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
   readonly resolveTerminalWorkspaceLaunchScope: Lookups['resolveTerminalWorkspaceLaunchScope'] = (
     ...args
   ) => this.terminalTargets.scopeOf(...args)
-  readonly resolveManagedTerminalWorkspaceTarget: Service['resolveManagedTerminalWorkspaceTarget'] =
-    (...args) => this.terminalTargets.managedTargetOf(...args)
+  resolveManagedTerminalWorkspaceTarget(
+    ...workspace: Parameters<TerminalWorkspaceTargets['managedTargetOf']>
+  ) {
+    return this.terminalTargets.managedTargetOf(...workspace)
+  }
 
   /**
    * Where a terminal workspace is, for every kind one can be: a git worktree, a folder workspace,
@@ -286,9 +288,7 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
    * way for all three — so a caller that reads only those must ask for this rather than demand a
    * worktree record it never reads and lose the floating workspace to a `selector_not_found`.
    */
-  async showTerminalWorkspaceLaunchScope(
-    worktreeSelector: string
-  ): ReturnType<Service['showTerminalWorkspaceLaunchScope']> {
+  async showTerminalWorkspaceLaunchScope(worktreeSelector: string) {
     return await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector)
   }
 
@@ -316,13 +316,18 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
   readonly getAgentLaunchPlatformForWorkspace: Lookups['getAgentLaunchPlatformForWorkspace'] = (
     scope
   ) => this.agentEnvironment.platformOf(scope)
-  readonly resolveProjectRuntimeForWorktree: Service['resolveProjectRuntimeForWorktree'] = (
-    worktreeId
-  ) => this.agentEnvironment.projectRuntimeOf(worktreeId)
-  readonly resolveAgentDetectionHost: Service['resolveAgentDetectionHost'] = (...args) =>
-    this.agentEnvironment.detectionHostOf(...args)
-  readonly detectProjectLaunchContext: Service['detectProjectLaunchContext'] = (...args) =>
-    this.agentEnvironment.projectLaunch.detect(...args)
+
+  resolveProjectRuntimeForWorktree(worktreeId: string | null | undefined) {
+    return this.agentEnvironment.projectRuntimeOf(worktreeId)
+  }
+
+  resolveAgentDetectionHost(worktreeId: string | null | undefined, repoId?: string) {
+    return this.agentEnvironment.detectionHostOf(worktreeId, repoId)
+  }
+
+  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
+    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  }
 
   // Files, references and hosted reviews of a workspace.
   readonly resolveRuntimeWorkspacePath: Lookups['resolveRuntimeWorkspacePath'] = (workspaceId) =>
@@ -332,13 +337,17 @@ export class WorkspaceLookupsPart implements Lookups, RuntimeApi<typeof WORKSPAC
   readonly resolveKnownWorkspaceFileTarget: Lookups['resolveKnownWorkspaceFileTarget'] = (
     ...args
   ) => this.deps.commands().workspaceFileTargets.resolveKnown(...args)
-  readonly peekPublishedWorkspaceFileTarget: Service['peekPublishedWorkspaceFileTarget'] = (
-    request
-  ) => this.deps.commands().workspaceFileTargets.peekPublished(request)
-  readonly listWorkspaceReferences: Service['listWorkspaceReferences'] = (selector, cwd) =>
-    this.references.list(selector, cwd)
-  readonly findWorkspaceReferences: Service['findWorkspaceReferences'] = (params) =>
-    this.references.find(params)
+  peekPublishedWorkspaceFileTarget(request: FileTargetRequest) {
+    return this.deps.commands().workspaceFileTargets.peekPublished(request)
+  }
+
+  listWorkspaceReferences(selector: string, cwd?: string) {
+    return this.references.list(selector, cwd)
+  }
+
+  findWorkspaceReferences(params: RuntimeReferenceFindParams) {
+    return this.references.find(params)
+  }
 
   readonly resolveHostedReviewTarget: Lookups['resolveHostedReviewTarget'] = (args) =>
     this.reviewCheckouts.targetOf(args)

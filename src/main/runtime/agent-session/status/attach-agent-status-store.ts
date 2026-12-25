@@ -1,5 +1,5 @@
 import { watchHookRowsForCrews } from '../../orchestration/crew/crew-changes'
-import type { RuntimeParts } from '../../parts/runtime-parts'
+import type { RuntimeParts } from '../../parts/runtime-part-list'
 import { hookRowWorkspace } from '../../session-tabs/person/hook-row-workspace'
 import type { AgentStatusStoreView } from '../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { subscribeHookStatusTitles } from '../../terminal/layout/hook-status-title-subscription'

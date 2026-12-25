@@ -9,7 +9,6 @@ import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admis
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { captureDesktopBrowserBridgeRequesterPin } from '../../desktop-browser-bridge/desktop-browser-bridge-requester'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { RuntimeAgentSessionCreation } from '../../session-construction/agent-session/runtime-agent-session-creation'
 import type { RuntimeAgentSessionResumption } from '../../session-construction/agent-session/runtime-agent-session-resumption'
 import { PaneRestartCommands } from '../../session-lifecycle/projection/pane-restart-commands'
@@ -39,18 +38,12 @@ import type { RuntimeAgentLaunchPreparation } from './runtime-agent-launch-prepa
 import { SavedTerminalLaunchResults } from './saved-terminal-launch-results'
 import type { SpawnedTerminals } from './spawned-terminals'
 import type { TerminalCreateOptions } from './terminal-create-options'
-import type {
-  TERMINAL_LAUNCHES_API,
-  TerminalLaunches,
-  TerminalLaunchesDeps
-} from './terminal-launches-contract'
+import type { TerminalLaunches, TerminalLaunchesDeps } from './terminal-launches-contract'
 import type { TerminalSplits } from './terminal-splits'
 import { createTerminalStartControls, type TerminalStartControls } from './terminal-start-controls'
 import type { WindowTabStartArgs } from './window-tab-starts'
 
-export class TerminalLaunchesPart
-  implements TerminalLaunches, RuntimeApi<typeof TERMINAL_LAUNCHES_API>
-{
+export class TerminalLaunchesPart implements TerminalLaunches {
   readonly paneRestartCommands: PaneRestartCommands
   readonly registeredLaunches: RegisteredLaunches
   readonly mobileTerminalCommands: RuntimeMobileTerminalCommands

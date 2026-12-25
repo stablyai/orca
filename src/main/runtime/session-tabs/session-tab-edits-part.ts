@@ -7,7 +7,6 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { ClientTabNavigation } from '../client/navigation/client-tab-navigation'
-import type { RuntimeApi } from '../parts/part-api'
 import { reportClientView } from '../view-facts/reported-client-view'
 import type { SessionTabProps } from './chat/structured-session-tab-rename'
 import type { CreatedBrowserTabSelection } from './layout/created-browser-tab-selection'
@@ -22,17 +21,14 @@ import { SessionTabPropertyEdits } from './layout/session-tab-property-edits'
 import { reopenClosedTab, type ClosedTabReopenHost } from './reopen/closed-tab-reopen'
 import { closedTabReopenSources, type ReopenCaller } from './reopen/closed-tab-reopen-sources'
 import { resolveLocalStructuredSessionSnapshotKey } from './restoration/mobile-session-structured-alias-merge'
-import type {
-  SESSION_TAB_EDITS_API,
-  SessionTabEdits,
-  SessionTabEditsDeps
-} from './session-tab-edits-contract'
+import type { SessionTabEdits, SessionTabEditsDeps } from './session-tab-edits-contract'
 import { SessionRowTerminals } from './terminal-retirement/session-row-terminals'
 
 /** What people and clients do to a tab short of closing it: activate, name, move and reopen it. */
-export class SessionTabEditsPart
-  implements SessionTabEdits, RuntimeApi<typeof SESSION_TAB_EDITS_API>
-{
+type ReportedView =
+  Parameters<typeof reportClientView> extends [unknown, ...infer Report] ? Report : never
+
+export class SessionTabEditsPart implements SessionTabEdits {
   readonly clientTabNavigation: ClientTabNavigation
   readonly sessionRowTerminals: SessionRowTerminals
   readonly mainLayoutLaunchTabs: MainLayoutLaunchTabs
@@ -75,7 +71,7 @@ export class SessionTabEditsPart
     )
   }
 
-  reportClientView(...report: Parameters<RuntimeApi<['reportClientView']>['reportClientView']>) {
+  reportClientView(...report: ReportedView): void {
     reportClientView(this.deps, ...report)
   }
 

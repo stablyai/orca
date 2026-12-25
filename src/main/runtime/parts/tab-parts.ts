@@ -1,13 +1,11 @@
-import {
-  RuntimeBrowserPart,
-  WorkspaceLayoutsPart,
-  SessionTabListsPart,
-  TerminalQueriesPart,
-  SessionTabEditsPart,
-  StructuredChatHostPart,
-  ChatTabsPart,
-  SessionTabClosingPart
-} from './unbuilt-parts'
+import { RuntimeBrowserPart } from '../browser/runtime-browser-part'
+import { WorkspaceLayoutsPart } from '../workspace-layout/workspace-layouts-part'
+import { SessionTabListsPart } from '../session-tabs/publication/session-tab-lists-part'
+import { TerminalQueriesPart } from '../terminal/query/terminal-queries-part'
+import { SessionTabEditsPart } from '../session-tabs/session-tab-edits-part'
+import { StructuredChatHostPart } from '../session-tabs/chat/structured-chat-host-part'
+import { ChatTabsPart } from '../session-tabs/chat/chat-tabs-part'
+import { SessionTabClosingPart } from '../session-lifecycle/close/session-tab-closing-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 import type { TerminalParts } from './terminal-parts'

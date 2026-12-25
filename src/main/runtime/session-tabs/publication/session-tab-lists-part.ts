@@ -13,7 +13,6 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { ClientHostedPageReconciliationWindow } from '../../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { RendererStatusBatches } from '../../session-graph/renderer-status-batches'
 import type { HostMobileTerminalTheme } from '../../session-lifecycle/projection/host-mobile-terminal-theme'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
@@ -29,11 +28,7 @@ import type { HostedPageListDelivery } from './hosted-page-list-delivery'
 import { listedBrowserTabsByPageId } from './listed-browser-tabs'
 import type { MobileSessionSnapshotsByWorktree } from './mobile-session-snapshots-by-worktree'
 import type { MobileSessionTabListeners } from './mobile-session-tab-listeners'
-import type {
-  SESSION_TAB_LISTS_API,
-  SessionTabLists,
-  SessionTabListsDeps
-} from './session-tab-lists-contract'
+import type { SessionTabLists, SessionTabListsDeps } from './session-tab-lists-contract'
 import { createTabListCollaborators, type TabListCollaborators } from './tab-list-collaborators'
 import type { TabListTouch } from './tab-list-touches'
 
@@ -42,7 +37,7 @@ type Method = (...args: never) => unknown
 type ArgumentsOf<Name extends keyof Lists> = Parameters<Extract<Lists[Name], Method>>
 
 /** The published tab list of each workspace: who writes it, who reads it, and who hears of a change. */
-export class SessionTabListsPart implements Lists, RuntimeApi<typeof SESSION_TAB_LISTS_API> {
+export class SessionTabListsPart implements Lists {
   readonly mobileSessionTabsByWorktree: Lists['mobileSessionTabsByWorktree']
   // Main touches advance stored versions; compare renderer resends against the last accepted renderer stamp.
   // Its occupant and inventory let a later frame name that inventory instead of resending every row.

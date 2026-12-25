@@ -1,7 +1,6 @@
-import type { RuntimeApi } from '../../parts/part-api'
-import type { PTY_EXITS_API, PtyExits, PtyExitsDeps } from './pty-exits-contract'
+import type { PtyExits, PtyExitsDeps } from './pty-exits-contract'
 
-export class PtyExitsPart implements PtyExits, RuntimeApi<typeof PTY_EXITS_API> {
+export class PtyExitsPart implements PtyExits {
   constructor(private readonly deps: PtyExitsDeps) {}
 
   /** Not async: the later steps run in the same tick, before the returned promise settles. */

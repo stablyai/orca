@@ -6,7 +6,6 @@ import type {
   RuntimeTerminalShow
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { LocalTerminalCensus } from '../../session-tabs/inventory/local-terminal-census'
 import type { RestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
 import type { LiveTerminalPlacement } from '../adoption/unshown-live-terminal-placement'
@@ -21,17 +20,11 @@ import { inspectTerminalProcess, type TerminalInspectionOptions } from './inspec
 import { resolveTerminalPane } from './resolve-terminal-pane'
 import { showTerminal } from './show-terminal'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from './terminal-list-limit'
-import type {
-  TERMINAL_QUERIES_API,
-  TerminalQueries,
-  TerminalQueriesDeps
-} from './terminal-queries-contract'
+import type { TerminalQueries, TerminalQueriesDeps } from './terminal-queries-contract'
 import { createTerminalQueryControls, type TerminalQueryControls } from './terminal-query-controls'
 import { TerminalSummaries } from './terminal-summaries'
 
-export class TerminalQueriesPart
-  implements TerminalQueries, RuntimeApi<typeof TERMINAL_QUERIES_API>
-{
+export class TerminalQueriesPart implements TerminalQueries {
   readonly restoredTerminals: RestoredTerminalPlacement
   readonly restoredHandlePanes: RestoredHandlePanes
   readonly terminalFocus: TerminalFocus

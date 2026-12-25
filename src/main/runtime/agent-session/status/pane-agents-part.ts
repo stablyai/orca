@@ -11,7 +11,6 @@ import { AgentTransitionDetector } from '../../../agent-hooks/observations/agent
 import type { LazyRuntimeTerminalAgentPresence } from '../../construction/lazy-runtime-terminal-io'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
 import type { RuntimeAgentOrchestrationProjection } from '../../orchestration/crew/runtime-agent-orchestration-projection'
-import type { RuntimeApi } from '../../parts/part-api'
 import { confirmRunTerminalShellAlone } from '../../terminal/lifecycle/run-terminal-client-use'
 import type { RuntimePtyForegroundAgent } from '../../terminal/lifecycle/runtime-pty-foreground-agent'
 import type { OpenCodeRunLifetimeStatus } from '../../terminal/output/opencode-run-lifetime-status'
@@ -40,9 +39,9 @@ import { createTerminalActivity } from './pane-agent-terminal-activity'
 import type { PaneAgentStatuses } from './pane-agent-statuses'
 import { recordManagementTitle } from './pane-agent-titles'
 import { PaneScreenClaims } from './pane-screen-claims'
-import type { PANE_AGENTS_API, PaneAgents, PaneAgentsDeps } from './pane-agents-contract'
+import type { PaneAgents, PaneAgentsDeps } from './pane-agents-contract'
 
-export class PaneAgentsPart implements PaneAgents, RuntimeApi<typeof PANE_AGENTS_API> {
+export class PaneAgentsPart implements PaneAgents {
   readonly agentTransitions: AgentTransitionDetector
   readonly agentProjections: PaneAgents['agentProjections']
   readonly agentOrchestrationProjection: RuntimeAgentOrchestrationProjection

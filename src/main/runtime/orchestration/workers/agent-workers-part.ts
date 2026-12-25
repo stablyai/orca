@@ -5,7 +5,6 @@ import {
 } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { ActiveWorkspaceContextResolver } from '../../terminal/wait/active-workspace-context'
 import type { ActiveWorkspaceContext } from '../../terminal/wait/active-worktree-context-fallback'
 import {
@@ -14,14 +13,14 @@ import {
 } from '../terminal-authority/release/worker-auto-release-activity'
 import type { WorkerTerminalResourceRow } from '../terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../terminal-authority/structured-sessions/structured-worker-authority'
-import type { AGENT_WORKERS_API, AgentWorkers, AgentWorkersDeps } from './agent-workers-contract'
+import type { AgentWorkers, AgentWorkersDeps } from './agent-workers-contract'
 import { createAgentWorkersControls } from './agent-workers-controls'
 import type { WorkerAgentLaunchers } from './launch/worker-agent-launchers'
 import type { TerminalExitFacts } from './lifecycle/external-worker-terminal-exit'
 import { disposeStrandedWorkerMailMonitor } from './reports/unread-worker-mail-bounce'
 import type { UnconfirmedStartDelivery } from './turn-stops/unconfirmed-start-evidence'
 
-export class AgentWorkersPart implements AgentWorkers, RuntimeApi<typeof AGENT_WORKERS_API> {
+export class AgentWorkersPart implements AgentWorkers {
   readonly workerTurnStopReportDeps: AgentWorkers['workerTurnStopReportDeps']
   readonly chatWorkerModelWait: AgentWorkers['chatWorkerModelWait']
   readonly unconfirmedWorkerStarts: AgentWorkers['unconfirmedWorkerStarts']

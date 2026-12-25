@@ -6,7 +6,6 @@ import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { botMemoryEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
 import { botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
-import type { RuntimeApi } from '../parts/part-api'
 import type { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
 import { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RuntimeWorkspaceArchive } from './archive/runtime-workspace-archive'
@@ -28,11 +27,7 @@ import {
   resolveRuntimeWorktreeRemovalTarget,
   type ResolveWorktreeRemovalTargetOptions
 } from './removal/runtime-worktree-removal-target'
-import type {
-  RUNTIME_WORKSPACES_API,
-  RuntimeWorkspaces,
-  RuntimeWorkspacesDeps
-} from './runtime-workspaces-contract'
+import type { RuntimeWorkspaces, RuntimeWorkspacesDeps } from './runtime-workspaces-contract'
 import { RecipeWorkspaceRemovals } from './sleep/recipe-workspace-removals'
 import type { WorkspaceSleepPlatform } from './sleep/workspace-sleep-platform'
 import { WorkspaceSleepCoordinator } from './sleep/workspace-sleep-runtime'
@@ -40,9 +35,7 @@ import type { ManagedWorktreeActivation } from './startup/managed-worktree-activ
 import type { ProvisionedTabLayout } from './startup/provisioned-tab-layout'
 import { createWorkspaceControls } from './workspace-controls'
 
-export class RuntimeWorkspacesPart
-  implements RuntimeWorkspaces, RuntimeApi<typeof RUNTIME_WORKSPACES_API>
-{
+export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   // Why: create and drift probes must share one fetch/freshness owner.
   readonly remoteFetches = new RuntimeRemoteFetchController()
   // Switch point: only a build where main produces the sidebar's inputs queues lifecycle commands.

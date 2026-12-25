@@ -1,7 +1,6 @@
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { NewerDaemonReopenResult } from '#shared/terminal/daemon/newer-daemon-hold'
 import { reopenNewerDaemonTerminals } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
-import type { RuntimeApi } from '../parts/part-api'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { isPublishedHeld, reopenHeldPanes } from '../terminal/recovery/held-pane-reopen'
@@ -15,13 +14,9 @@ import { startPaneForLayoutCommand } from './layout-command-pane-start'
 import { mainHoldsSleptPane } from './projection/slept-workspace-wake'
 import { storedPaneBindingForTab, storedPaneResumeRecordIn } from './projection/stored-pane-binding'
 import { RestoredPaneTerminals } from './restored-pane-terminals'
-import type {
-  RESTORED_PANES_API,
-  RestoredPanes,
-  RestoredPanesDeps
-} from './restored-panes-contract'
+import type { RestoredPanes, RestoredPanesDeps } from './restored-panes-contract'
 
-export class RestoredPanesPart implements RestoredPanes, RuntimeApi<typeof RESTORED_PANES_API> {
+export class RestoredPanesPart implements RestoredPanes {
   private restoredPanes: PaneStarter | null = null
   private readonly terminals: RestoredPaneTerminals
   private readonly sleptPaneLayout = {

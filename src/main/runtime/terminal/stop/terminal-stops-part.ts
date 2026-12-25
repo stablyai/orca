@@ -1,5 +1,4 @@
 import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-removal-pty-stop'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
@@ -8,16 +7,12 @@ import { AgentTerminalSleep } from './agent-terminal-sleep'
 import type { ExactTerminalStop } from './exact-terminal-stop'
 import type { SharedWorktreeSleeps } from './shared-worktree-sleeps'
 import { createTerminalStopControls, type TerminalStopControls } from './terminal-stop-controls'
-import type {
-  TERMINAL_STOPS_API,
-  TerminalStops,
-  TerminalStopsDeps
-} from './terminal-stops-contract'
+import type { TerminalStops, TerminalStopsDeps } from './terminal-stops-contract'
 import type { WorktreeTerminalClose } from './worktree-terminal-close'
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { WorktreeTerminalStops } from './worktree-terminal-stop'
 
-export class TerminalStopsPart implements TerminalStops, RuntimeApi<typeof TERMINAL_STOPS_API> {
+export class TerminalStopsPart implements TerminalStops {
   readonly removalPtys: WorktreeRemovalPtyStop
   readonly coordinatorPanes: CoordinatorPaneRetirement
   readonly terminalInventory: WorktreeTerminalInventory

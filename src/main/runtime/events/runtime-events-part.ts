@@ -11,19 +11,14 @@ import { AgentListVerdictMirror } from '../client/agent-list-verdict-mirror'
 import { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { RuntimeSubscriptionRegistry } from '../client/runtime-subscription-registry'
-import type { RuntimeApi } from '../parts/part-api'
 import { RuntimeMobileNotificationController } from '../push/notifications/runtime-mobile-notification-controller'
 import { WorkspaceChangeNotices } from '../workspaces/catalog/workspace-change-notices'
 import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
-import type {
-  RUNTIME_EVENTS_API,
-  RuntimeEvents,
-  RuntimeEventsDeps
-} from './runtime-events-contract'
+import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract'
 
-export class RuntimeEventsPart implements RuntimeEvents, RuntimeApi<typeof RUNTIME_EVENTS_API> {
+export class RuntimeEventsPart implements RuntimeEvents {
   /** First, because the fields below send on it. */
   readonly clientEvents = new RuntimeClientEventBus({
     makeTitleGateKey: (rawTitle, normalizedTitle) =>

@@ -6,7 +6,6 @@ import { type WorkspaceIdentity, workspaceIdentityOf } from '#shared/window-owne
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { Worktree } from '#shared/worktree/types'
 import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
-import type { RuntimeApi } from '../../parts/part-api'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan
@@ -19,19 +18,13 @@ import {
 import { GroupFolderCreation } from './group-folder-creation'
 import { ManagedWorktreeCreation } from './managed-worktree-creation'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
-import type {
-  WORKSPACE_CREATIONS_API,
-  WorkspaceCreations,
-  WorkspaceCreationsDeps
-} from './workspace-creations-contract'
+import type { WorkspaceCreations, WorkspaceCreationsDeps } from './workspace-creations-contract'
 import {
   WorktreeCreateIdempotencyLedger,
   type WorktreeCreateDedupeOptions
 } from './worktree-create-idempotency'
 
-export class WorkspaceCreationsPart
-  implements WorkspaceCreations, RuntimeApi<typeof WORKSPACE_CREATIONS_API>
-{
+export class WorkspaceCreationsPart implements WorkspaceCreations {
   readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
 
   // A phone changing networks or a CLI retry after a timeout repeats the same create.

@@ -44,7 +44,6 @@ import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { QuestionReconciler } from '../orchestration/mailbox/questions/question-reconciler'
 import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questions/question-reconciler-install'
 import { restoredMailNeedsRunningAgent } from '../orchestration/mailbox/structured-pointer/restored-mail-admission'
-import type { RuntimeApi } from '../parts/part-api'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
 import type { ManagedWorktreeMetadataUpdates } from '../workspaces/metadata/managed-worktree-metadata-updates'
 import { AgentQuestionChecks } from './bots/agent-question-checks'
@@ -55,11 +54,9 @@ import { forgetDeletedBot, leaveBotGroups, type BotMessagingHosts } from './bots
 import { BotWorkStores } from './bots/bot-work-stores'
 import { BotWorkspaces } from './bots/bot-workspaces'
 import { ConnectorCloudLink } from './bots/connector-cloud-link'
-import type { RUNTIME_BOTS_API, RuntimeBots, RuntimeBotsDeps } from './runtime-bots-contract'
+import type { RuntimeBots, RuntimeBotsDeps } from './runtime-bots-contract'
 
-export class RuntimeBotsPart
-  implements RuntimeBots, BotMessagingHosts, RuntimeApi<typeof RUNTIME_BOTS_API>
-{
+export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** Phones opened by sign-in; null on a host without Orca Cloud. */
   phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones' | 'teammates'> | null = null
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */

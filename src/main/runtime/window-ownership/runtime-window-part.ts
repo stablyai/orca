@@ -20,16 +20,11 @@ import {
   setWindowPtyRelayLists
 } from '../client/events/window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../construction/runtime-desktop-surface'
-import type { RuntimeApi } from '../parts/part-api'
 import { WindowGraphAuthority } from '../session-graph/window-graph-authority'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
-import type {
-  RUNTIME_WINDOW_API,
-  RuntimeWindow,
-  RuntimeWindowDeps
-} from './runtime-window-contract'
+import type { RuntimeWindow, RuntimeWindowDeps } from './runtime-window-contract'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowTarget } from './window-target'
 
@@ -38,7 +33,7 @@ type WindowGrids = Pick<
   'terminalGroupGridSizes' | 'singleGroupWorkspaceGridSize'
 >
 
-export class RuntimeWindowPart implements RuntimeWindow, RuntimeApi<typeof RUNTIME_WINDOW_API> {
+export class RuntimeWindowPart implements RuntimeWindow {
   readonly graphAuthority = new WindowGraphAuthority({
     getRendererEpoch: () => this.rendererGraphEpoch,
     isFrozenForQuit: () => this.isFrozenForQuit()

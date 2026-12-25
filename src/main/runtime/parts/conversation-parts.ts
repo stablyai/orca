@@ -1,4 +1,6 @@
-import { RuntimeBotsPart, PhoneAlertsPart, AgentMailPart } from './unbuilt-parts'
+import { RuntimeBotsPart } from '../agent-session/runtime-bots-part'
+import { PhoneAlertsPart } from '../push/notifications/phone-alerts-part'
+import { AgentMailPart } from '../orchestration/mailbox/agent-mail-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 import type { TerminalParts } from './terminal-parts'

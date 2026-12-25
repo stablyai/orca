@@ -1,18 +1,16 @@
-import {
-  TerminalStopsPart,
-  RuntimeCommandsPart,
-  AgentWorkersPart,
-  WorkerRecoveryPart,
-  AgentUsageLimitsPart,
-  CrewActivityPart,
-  WorkspaceRemovalPart,
-  RuntimeProjectsPart,
-  RuntimeWorkspacesPart,
-  WorkspaceOverviewPart,
-  HostMovesPart,
-  SidebarInputsPart,
-  WorkspaceCreationsPart
-} from './unbuilt-parts'
+import { TerminalStopsPart } from '../terminal/stop/terminal-stops-part'
+import { RuntimeCommandsPart } from '../construction/runtime-commands-part'
+import { AgentWorkersPart } from '../orchestration/workers/agent-workers-part'
+import { WorkerRecoveryPart } from '../orchestration/workers/worker-recovery-part'
+import { AgentUsageLimitsPart } from '../agent-session/agent-usage-limits-part'
+import { CrewActivityPart } from '../orchestration/crew/crew-activity-part'
+import { WorkspaceRemovalPart } from '../workspaces/removal/workspace-removal-part'
+import { RuntimeProjectsPart } from '../repositories/runtime-projects-part'
+import { RuntimeWorkspacesPart } from '../workspaces/runtime-workspaces-part'
+import { WorkspaceOverviewPart } from '../workspaces/process-listing/workspace-overview-part'
+import { HostMovesPart } from '../hosts/host-moves-part'
+import { SidebarInputsPart } from '../sidebar-inputs/sidebar-inputs-part'
+import { WorkspaceCreationsPart } from '../workspaces/creation/workspace-creations-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 import type { TerminalParts } from './terminal-parts'

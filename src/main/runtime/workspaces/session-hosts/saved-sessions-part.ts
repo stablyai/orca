@@ -20,7 +20,6 @@ import {
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
 import { crewWorkspaceNames } from '../../orchestration/crew/crew-workspace-names'
-import type { RuntimeApi } from '../../parts/part-api'
 import { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { commitRuntimeSessionEdit } from '../../terminal/stop/worktree-terminal-stop'
@@ -30,14 +29,10 @@ import type {
   ExactTerminalSurface
 } from '../persisted-surfaces/terminal-surface-identity'
 import { RuntimeWorkspaceSessionController } from './runtime-workspace-session-controller'
-import type {
-  SAVED_SESSIONS_API,
-  SavedSessions,
-  SavedSessionsDeps
-} from './saved-sessions-contract'
+import type { SavedSessions, SavedSessionsDeps } from './saved-sessions-contract'
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
-export class SavedSessionsPart implements SavedSessions, RuntimeApi<typeof SAVED_SESSIONS_API> {
+export class SavedSessionsPart implements SavedSessions {
   readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.deps.host.store,
     hasRuntimeOwnedPtyCandidate: (...args) => this.deps.ptyHost.hasOwnedPtyCandidate(...args),

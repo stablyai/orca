@@ -3,7 +3,6 @@ import {
   type TerminalCursorContext
 } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
-import type { RuntimeApi } from '../../parts/part-api'
 import type {
   RuntimeHeadlessTerminal,
   RuntimeTerminalBufferSnapshot
@@ -12,11 +11,7 @@ import { HeadlessTerminalRecovery } from '../view/headless-terminal-recovery'
 import type { RendererTerminalSerializer } from '../view/renderer-terminal-serializer'
 import { createHeadlessScreenModels } from './headless-screen-models'
 import { createHeadlessScreenReads } from './headless-screen-reads'
-import type {
-  HEADLESS_SCREENS_API,
-  HeadlessScreens,
-  HeadlessScreensDeps
-} from './headless-screens-contract'
+import type { HeadlessScreens, HeadlessScreensDeps } from './headless-screens-contract'
 import type { HeadlessTerminalLiveOutput } from './headless-terminal-live-output'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 import type { HeadlessTerminalReplacement } from './headless-terminal-replacement'
@@ -39,9 +34,7 @@ import type { TerminalScreens } from './terminal-screens'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
-export class HeadlessScreensPart
-  implements HeadlessScreens, RuntimeApi<typeof HEADLESS_SCREENS_API>
-{
+export class HeadlessScreensPart implements HeadlessScreens {
   readonly headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()
   readonly providerBuffers: ProviderTerminalBuffers
   readonly terminalScreens: TerminalScreens

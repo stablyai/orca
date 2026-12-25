@@ -30,15 +30,14 @@ import {
   RuntimeMachineName
 } from '../hosts/platform-probe/runtime-machine-name'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { RuntimeApi } from '../parts/part-api'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import { createAgentLaunchRecordWarmupGate } from './agent-launch-record-warmup-gate'
-import type { RUNTIME_HOST_API, RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
+import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
 import { readRuntimeStatus } from './runtime-status-read'
 import type { RuntimeStore } from './runtime-store-contract'
 
-export class RuntimeHostPart implements RuntimeHost, RuntimeApi<typeof RUNTIME_HOST_API> {
+export class RuntimeHostPart implements RuntimeHost {
   readonly runtimeId = randomUUID()
   readonly startedAt = Date.now()
   readonly service: OrcaRuntimeService

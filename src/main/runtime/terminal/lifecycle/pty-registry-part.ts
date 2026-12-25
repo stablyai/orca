@@ -1,6 +1,5 @@
 import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type {
   PtyRegistrationClaim,
@@ -10,9 +9,9 @@ import { refreshFloatingLiveness } from './floating-workspace-liveness'
 import { PtyRecordWriter } from './pty-record-writer'
 import { PtyRegistrar } from './pty-registrar'
 import type { PtyRegistrationClaims } from './pty-registration-claims'
-import type { PTY_REGISTRY_API, PtyRegistry, PtyRegistryDeps } from './pty-registry-contract'
+import type { PtyRegistry, PtyRegistryDeps } from './pty-registry-contract'
 
-export class PtyRegistryPart implements PtyRegistry, RuntimeApi<typeof PTY_REGISTRY_API> {
+export class PtyRegistryPart implements PtyRegistry {
   private readonly writer: PtyRecordWriter
   private readonly registrar: PtyRegistrar
 

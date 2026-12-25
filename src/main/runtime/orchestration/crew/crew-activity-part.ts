@@ -1,6 +1,5 @@
 import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
 import * as BotHosts from '../../construction/lazy-bot-runtime-hosts'
-import type { RuntimeApi } from '../../parts/part-api'
 import { ClaudeAgentTeamLeads } from '../../terminal/launch/claude-agent-team-leads'
 import type { OrchestrationChangeAnnouncements } from '../db/orchestration-change-announcements'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -8,12 +7,12 @@ import {
   notifyAgentQuestionLazy,
   startRestoredWorkerMailLazy
 } from '../restored-worker-mail-startup'
-import type { CREW_ACTIVITY_API, CrewActivity, CrewActivityDeps } from './crew-activity-contract'
+import type { CrewActivity, CrewActivityDeps } from './crew-activity-contract'
 import { createCrewOrchestrationChanges } from './crew-orchestration-changes'
 import { crewReadModelHost } from './crew-read-model-host'
 import type { RuntimeCrewReadModelHost } from './runtime-crew-read-model'
 
-export class CrewActivityPart implements CrewActivity, RuntimeApi<typeof CREW_ACTIVITY_API> {
+export class CrewActivityPart implements CrewActivity {
   readonly claudeTeamLeads: ClaudeAgentTeamLeads
 
   private readonly orchestrationChanges: OrchestrationChangeAnnouncements

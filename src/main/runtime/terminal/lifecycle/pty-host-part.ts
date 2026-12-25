@@ -1,8 +1,7 @@
-import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimeApi } from '../../parts/part-api'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { WorkerTerminalProcessExitProof } from '../../orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
 import { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
@@ -15,7 +14,7 @@ import { PtyInventoryReader } from './inventory/pty-inventory-reader'
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { PtyControllerListings } from './pty-controller-listings'
 import { PtyExitListeners } from './pty-exit-listeners'
-import type { PTY_HOST_API, PtyHost, PtyHostDeps } from './pty-host-contract'
+import type { PtyHost, PtyHostDeps } from './pty-host-contract'
 import { PtyLiveness } from './pty-liveness'
 import { PtyRegistrationClaims } from './pty-registration-claims'
 import type {
@@ -24,9 +23,7 @@ import type {
   RuntimePtyController
 } from './runtime-pty-controller-contract'
 
-type Service = OrcaRuntimeService
-
-export class PtyHostPart implements PtyHost, RuntimeApi<typeof PTY_HOST_API> {
+export class PtyHostPart implements PtyHost {
   ptyController: RuntimePtyController | null = null
   ptyControllerGeneration = 0
 
@@ -135,8 +132,11 @@ export class PtyHostPart implements PtyHost, RuntimeApi<typeof PTY_HOST_API> {
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
-  readonly acquireWorktreeTerminalSpawn: Service['acquireWorktreeTerminalSpawn'] = (...args) =>
-    this.projectSpawnAdmission.acquire(...args)
+  acquireWorktreeTerminalSpawn(
+    ...spawn: Parameters<ProjectTerminalSpawnAdmission['acquire']>
+  ): ReturnType<ProjectTerminalSpawnAdmission['acquire']> {
+    return this.projectSpawnAdmission.acquire(...spawn)
+  }
 
   // Which terminals run, as their hosts list them.
   readControllerInventory(
@@ -229,8 +229,11 @@ export class PtyHostPart implements PtyHost, RuntimeApi<typeof PTY_HOST_API> {
     return this.ptyExitListeners.waitForRecord(ptyId, timeoutMs)
   }
 
-  readonly inspectTerminalProcessIncarnationLiveness: Service['inspectTerminalProcessIncarnationLiveness'] =
-    (...args) => this.deps.workers().workerExitProof.inspectLiveness(...args)
+  inspectTerminalProcessIncarnationLiveness(
+    ...process: Parameters<WorkerTerminalProcessExitProof['inspectLiveness']>
+  ): ReturnType<WorkerTerminalProcessExitProof['inspectLiveness']> {
+    return this.deps.workers().workerExitProof.inspectLiveness(...process)
+  }
 
   recordInProcessPtyExit(processIncarnation: string): void {
     this.deps.workers().workerExitProof.recordInProcessExit(processIncarnation)

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { sendRestartContinuePrompt } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { sendRestartContinuePrompt } from '../../orchestration/workers/restart-resume/restart-continue-prompt'
 
 const COMPOSER = '\x1b[?2004h\x1b[?1049h› Ask Codex to do anything\r\n'
 // Codex's hooks review, opening over a brief that was already pasted.

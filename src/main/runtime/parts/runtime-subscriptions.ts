@@ -21,7 +21,7 @@ import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
 import { registerWorktreeCatalogRoutes } from '../workspaces/catalog/worktree-catalog-live-route'
-import type { RuntimeParts } from './runtime-parts'
+import type { RuntimeParts } from './runtime-part-list'
 
 /** Connects the built parts to each other and to the host. Each step may rely on the ones above it. */
 export function startRuntimeSubscriptions(parts: RuntimeParts): void {

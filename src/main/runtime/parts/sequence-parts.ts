@@ -1,11 +1,9 @@
-import {
-  PtyOutputIngestionPart,
-  PtyPruningPart,
-  PtyEndingPart,
-  PtyRegistryPart,
-  PtyExitsPart,
-  WindowGraphPart
-} from './unbuilt-parts'
+import { PtyOutputIngestionPart } from '../terminal/output/pty-output-ingestion-part'
+import { PtyPruningPart } from '../terminal/lifecycle/pty-pruning-part'
+import { PtyEndingPart } from '../terminal/lifecycle/pty-ending-part'
+import { PtyRegistryPart } from '../terminal/lifecycle/pty-registry-part'
+import { PtyExitsPart } from '../terminal/lifecycle/pty-exits-part'
+import { WindowGraphPart } from '../session-graph/window-graph-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 import type { TerminalParts } from './terminal-parts'

@@ -11,24 +11,17 @@ import { structuredAgentCreateSupportAt } from '../../agent-session/launch/struc
 import { ensureStructuredAgentModelCatalogOwner } from '../../agent-session/model-catalog/structured-agent-model-catalog-wiring'
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
-import type { RuntimeApi } from '../../parts/part-api'
 import { agentModelCatalogDeps } from './agent-model-catalog-deps'
 import { SelectedCodexHomeForChat } from './selected-codex-home-for-chat'
 import { startStructuredChatHost } from './start-structured-chat-host'
-import type {
-  STRUCTURED_CHAT_HOST_API,
-  StructuredChatHost,
-  StructuredChatHostDeps
-} from './structured-chat-host-contract'
+import type { StructuredChatHost, StructuredChatHostDeps } from './structured-chat-host-contract'
 import { StructuredAgentAccountHomes } from './structured-session-account-home'
 import { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
 import { StructuredSessionCreates } from './structured-session-creates'
 import { StructuredSessionLocations } from './structured-session-locations'
 import { StructuredSessionResumeCheck } from './structured-session-resume-check'
 
-export class StructuredChatHostPart
-  implements StructuredChatHost, RuntimeApi<typeof STRUCTURED_CHAT_HOST_API>
-{
+export class StructuredChatHostPart implements StructuredChatHost {
   readonly structuredSessionLocations = new StructuredSessionLocations({
     getStore: () => this.deps.host.store,
     requireStore: () => this.deps.host.requireStore(),

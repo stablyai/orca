@@ -19,7 +19,6 @@ import {
 } from '../../orchestration/mailbox/routing/slept-agent-controls'
 import type { SleptAgentPanes } from '../../orchestration/mailbox/routing/slept-agent-panes'
 import type { SleptAgentWakes } from '../../orchestration/mailbox/routing/slept-agent-wakes'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { AgentSessionResumeClaims } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import type { PaneMoveResumeRecords } from '../../session-lifecycle/projection/pane-move-resume-record'
 import type { PaneOwnedResume } from '../../session-lifecycle/projection/pane-owned-resume'
@@ -33,10 +32,10 @@ import type { AgentResumeRecords } from '../../terminal/stop/agent-resume-record
 import type { QuitResumeCapture } from '../../terminal/stop/quit-resume-capture'
 import { createResumeRecordControls } from '../../terminal/stop/resume-record-controls'
 import type { WorktreeSleepResumeCapturer } from '../../terminal/stop/worktree-sleep-resume-capture'
-import type { AGENT_RESUME_API, AgentResume, AgentResumeDeps } from './agent-resume-contract'
+import type { AgentResume, AgentResumeDeps } from './agent-resume-contract'
 import { assertAgentSleepAdmitted } from './agent-sleep-admission'
 
-export class AgentResumePart implements AgentResume, RuntimeApi<typeof AGENT_RESUME_API> {
+export class AgentResumePart implements AgentResume {
   readonly sleepResumeRecords: WorktreeSleepResumeCapturer
   readonly agentSessionResumeClaims: AgentSessionResumeClaims
   readonly providerSessionHolders: ProviderSessionHolders

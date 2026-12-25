@@ -1,11 +1,9 @@
-import {
-  RestoredPanesPart,
-  StartupPromptsPart,
-  TerminalLaunchesPart,
-  AgentResumePart,
-  MobileTerminalsPart,
-  PaneRestartsPart
-} from './unbuilt-parts'
+import { RestoredPanesPart } from '../session-lifecycle/restored-panes-part'
+import { StartupPromptsPart } from '../workspaces/startup/startup-prompts-part'
+import { TerminalLaunchesPart } from '../terminal/launch/terminal-launches-part'
+import { AgentResumePart } from '../agent-session/lifecycle/agent-resume-part'
+import { MobileTerminalsPart } from '../terminal/launch/mobile-terminals-part'
+import { PaneRestartsPart } from '../session-lifecycle/pane-restarts-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 import type { TerminalParts } from './terminal-parts'

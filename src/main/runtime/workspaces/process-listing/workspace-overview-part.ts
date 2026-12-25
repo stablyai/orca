@@ -2,15 +2,10 @@ import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimeApi } from '../../parts/part-api'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
-import type {
-  WORKSPACE_OVERVIEW_API,
-  WorkspaceOverview,
-  WorkspaceOverviewDeps
-} from './workspace-overview-contract'
+import type { WorkspaceOverview, WorkspaceOverviewDeps } from './workspace-overview-contract'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 
 type PsHelpers = Awaited<ReturnType<typeof loadWorktreePsHelpers>>
@@ -24,9 +19,7 @@ type OverviewDraft = {
   ptysById: ReturnType<WorkspaceOverviewDeps['records']['ptysVisibleTo']>
 }
 
-export class WorkspaceOverviewPart
-  implements WorkspaceOverview, RuntimeApi<typeof WORKSPACE_OVERVIEW_API>
-{
+export class WorkspaceOverviewPart implements WorkspaceOverview {
   constructor(private readonly deps: WorkspaceOverviewDeps) {}
 
   async getWorktreePs(

@@ -1,10 +1,11 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimeApi } from '../../parts/part-api'
+import { everyHandleOf } from '../identity/every-terminal-handle'
 import type { TerminalHandleLeaves } from '../identity/terminal-handle-leaves'
 import { LeafPtyAbsence } from '../input/leaf-pty-absence'
 import { vouchTerminalSpawn } from '../input/terminal-command-paint-record'
 import { PtyLifecycleGenerations } from '../lifecycle/pty-lifecycle-generations'
+import type { TerminalSpawnCommit } from '../lifecycle/terminal-run-facts'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { TerminalListHostScope } from '../query/terminal-list-host-scope'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
@@ -21,15 +22,9 @@ import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-term
 import type { TerminalAddresses } from './terminal-addresses'
 import type { TerminalIdentityReads } from './terminal-identity-reads'
 import { createTerminalRecordControls } from './terminal-record-controls'
-import type {
-  TERMINAL_RECORDS_API,
-  TerminalRecords as Records,
-  TerminalRecordsDeps
-} from './terminal-records-contract'
+import type { TerminalRecords as Records, TerminalRecordsDeps } from './terminal-records-contract'
 
-type Service = OrcaRuntimeService
-
-export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_RECORDS_API> {
+export class TerminalRecordsPart implements Records {
   readonly terminalIdentity: Records['terminalIdentity']
   readonly terminalWaiters: Records['terminalWaiters']
   readonly terminalLineCursors: Records['terminalLineCursors']
@@ -142,10 +137,12 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
     handle,
     expectedPtyId
   ) => this.named.assertNamesPty(handle, expectedPtyId)
-  readonly isTerminalLaunchStarting: Service['isTerminalLaunchStarting'] = (handle, agent) =>
-    this.named.isLaunchStarting(handle, agent)
-  readonly resolveTerminalIdentity: Service['resolveTerminalIdentity'] = (handle) =>
-    this.named.identityOf(handle)
+  isTerminalLaunchStarting(handle: string, agent: TuiAgent): boolean {
+    return this.named.isLaunchStarting(handle, agent)
+  }
+  resolveTerminalIdentity(handle: string) {
+    return this.named.identityOf(handle)
+  }
   readonly resolveLeafForHandle: Records['resolveLeafForHandle'] = (handle) =>
     this.handleLeaves.resolve(handle)
   readonly resolveLiveLeafForHandle: Records['resolveLiveLeafForHandle'] = (handle, context) =>
@@ -164,8 +161,12 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
     this.addresses.processIncarnationOf(...args)
   readonly teammateOfTerminalHandle: Records['teammateOfTerminalHandle'] = (handle) =>
     this.addresses.teammateOf(handle)
-  readonly resolveTerminalHandleByProcessIncarnation: Service['resolveTerminalHandleByProcessIncarnation'] =
-    (processIncarnation, hostScope) => this.addresses.handleOfProcess(processIncarnation, hostScope)
+  resolveTerminalHandleByProcessIncarnation(
+    processIncarnation: string,
+    serializedHostScope: string | null
+  ): string | null {
+    return this.addresses.handleOfProcess(processIncarnation, serializedHostScope)
+  }
 
   // Which terminal a pane holds.
   readonly paneOfPty: Records['paneOfPty'] = (pty) => this.panes.of(pty)
@@ -182,8 +183,9 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
   readonly getTerminalWorktreeIdForPaneKey: Records['getTerminalWorktreeIdForPaneKey'] = (
     paneKey
   ) => this.panes.worktreeIdOf(paneKey)
-  readonly ptyOfStatusPane: Service['ptyOfStatusPane'] = (paneKey) =>
-    this.panes.ptyOfStatus(paneKey)
+  ptyOfStatusPane(paneKey: string) {
+    return this.panes.ptyOfStatus(paneKey)
+  }
   readonly resolveRemotePaneTerminalHandle: Records['resolveRemotePaneTerminalHandle'] = (ptyId) =>
     this.panes.remoteHandleOf(ptyId, (handle) => this.resolveLiveLeafForHandle(handle)?.ptyId)
   readonly collectAgentStatusPaneKeysForPty: Records['collectAgentStatusPaneKeysForPty'] = (
@@ -207,33 +209,26 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
   readonly getExistingTerminalHandlesForPtyId: Records['getExistingTerminalHandlesForPtyId'] = (
     ptyId
   ) => this.terminalHandles.existingForPty(ptyId)
-  readonly preAllocateHandleForPty: Service['preAllocateHandleForPty'] = (ptyId) =>
-    this.terminalHandles.preAllocate(ptyId)
+  preAllocateHandleForPty(ptyId: string): string {
+    return this.terminalHandles.preAllocate(ptyId)
+  }
   readonly createPreAllocatedTerminalHandle: Records['createPreAllocatedTerminalHandle'] = () =>
     this.terminalHandles.create()
   readonly registerPreAllocatedHandleForPty: Records['registerPreAllocatedHandleForPty'] = (
     ...args
   ) => this.providerTerminalHandles.register(...args)
-  readonly continueSavedPaneLineCursors: Service['continueSavedPaneLineCursors'] = (...args) =>
-    this.terminalLineCursors.continueSavedPane(...args)
+  continueSavedPaneLineCursors(ptyId: string, tabId: string, leafId: string): number {
+    return this.terminalLineCursors.continueSavedPane(ptyId, tabId, leafId)
+  }
 
   /** Every handle a terminal answers to, given one if it has none; throws when the terminal is unknown. */
   getTerminalHandlesForPtyId(ptyId: string): string[] {
-    const handles = new Set(this.getExistingTerminalHandlesForPtyId(ptyId))
-    for (const leaf of this.getLeavesForPty(ptyId).filter((candidate) => candidate.connected)) {
-      handles.add(this.issueHandle(leaf))
-    }
-    const pty = this.deps.registry().ensurePtyRecord(ptyId)
-    if (!pty) {
-      throw Object.assign(new Error('terminal_worktree_sleep_handle_unavailable'), { ptyId })
-    }
-    if (handles.size === 0) {
-      handles.add(this.issuePtyHandle(pty))
-    }
-    return [...handles].sort()
+    return everyHandleOf(ptyId, this, this.deps.registry())
   }
 
-  readonly ptyRecordOf: Service['ptyRecordOf'] = (ptyId) => this.ptysById.get(ptyId)
+  ptyRecordOf(ptyId: string) {
+    return this.ptysById.get(ptyId)
+  }
 
   readonly ptysVisibleTo: Records['ptysVisibleTo'] = (viewer) =>
     ptysVisibleTo(viewer, this.ptysById)
@@ -326,8 +321,8 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
     this.terminalSpawnCommandsByPtyId.delete(ptyId)
   }
 
-  readonly noteTerminalSpawnCommit: Service['noteTerminalSpawnCommit'] = (commit, source) => {
-    this.terminalRunFacts.recordSpawnCommit(commit, source)
+  noteTerminalSpawnCommit(commit: TerminalSpawnCommit, expectedSourceBinding?: unknown): void {
+    this.terminalRunFacts.recordSpawnCommit(commit, expectedSourceBinding)
     this.intentionalPtyStops.noteSpawnCommit(commit.id)
   }
 
@@ -335,10 +330,15 @@ export class TerminalRecordsPart implements Records, RuntimeApi<typeof TERMINAL_
   readonly vouchSpawnedTerminal = (ptyId: string): void =>
     vouchTerminalSpawn(this.deps.registry().ensurePtyRecord(ptyId))
 
-  readonly startReattachedOutputClock: Service['startReattachedOutputClock'] = (ptyId, attached) =>
+  startReattachedOutputClock(
+    ptyId: string,
+    attached?: { pid?: number | null; incarnationId?: string }
+  ): void {
     startReattachedOutputClock(this.deps.registry().ensurePtyRecord(ptyId), attached)
+  }
 
   /** What a terminal's own spawn reported of its host's terminals; asks no host. */
-  readonly getSpawnHostTerminalUsage: Service['getSpawnHostTerminalUsage'] = (handle) =>
-    this.ptysById.get(this.handles.get(handle)?.ptyId ?? '')?.spawnHostTerminalUsage
+  getSpawnHostTerminalUsage(handle: string) {
+    return this.ptysById.get(this.handles.get(handle)?.ptyId ?? '')?.spawnHostTerminalUsage
+  }
 }

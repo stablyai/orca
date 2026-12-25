@@ -5,20 +5,15 @@ import { getMainHttpClient } from '../../network/http-client'
 import { CollapseWriteOrder } from '../client/settings/workspace-view-collapse-writes'
 import { requireSwitchedOn } from '../construction/require-sidebar-inputs-enabled'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
-import type { RuntimeApi } from '../parts/part-api'
 import { SidebarInputsFeed } from './feed/sidebar-inputs-feed'
 import { RepoIconDataUrls } from './repo-icons/repo-icon-data-urls'
 import { SidebarFacts } from './sidebar-facts'
-import type {
-  SIDEBAR_INPUTS_API,
-  SidebarInputs,
-  SidebarInputsDeps
-} from './sidebar-inputs-contract'
+import type { SidebarInputs, SidebarInputsDeps } from './sidebar-inputs-contract'
 import { sidebarInputsFeedDomains } from './sidebar-inputs-feed-domains'
 import { PairedServerRowsProducer } from './workspace-rows/paired-server-rows-producer'
 import { WorkspaceRowsProducer } from './workspace-rows/workspace-rows-producer'
 
-export class SidebarInputsPart implements SidebarInputs, RuntimeApi<typeof SIDEBAR_INPUTS_API> {
+export class SidebarInputsPart implements SidebarInputs {
   readonly sidebarFacts: SidebarFacts | null
   readonly workspaceRows: WorkspaceRowsProducer | null
 

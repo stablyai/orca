@@ -5,7 +5,6 @@ import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/o
 import { resolveNestedWorkerMaxDepth } from '#shared/orchestration/workers/nested-worker-depth'
 import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../workspaces/execution-host/local-project-runtime-resolution'
-import type { RuntimeApi } from '../parts/part-api'
 import { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-teams-service'
 import type { TerminalIdentityReadContext } from '../terminal/query/terminal-identity-read-context'
 import { AgentOrchestrationReads } from './crew/agent-orchestration-reads'
@@ -24,7 +23,6 @@ import type {
 import { LazyRuntimeOrchestrationFederation } from './federation/lazy-runtime-orchestration-federation'
 import { structuredMailboxCustody } from './mailbox/routing/structured-session-mail-target'
 import type {
-  RUNTIME_ORCHESTRATION_API,
   RuntimeOrchestration,
   RuntimeOrchestrationDeps
 } from './runtime-orchestration-contract'
@@ -47,9 +45,7 @@ import {
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
 
-export class RuntimeOrchestrationPart
-  implements RuntimeOrchestration, RuntimeApi<typeof RUNTIME_ORCHESTRATION_API>
-{
+export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
   readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   readonly crewStatusFreshness = new CrewChanges()

@@ -14,7 +14,6 @@ import type {
   RuntimeEdgeCommandSurface
 } from '../construction/runtime-edge-command-controller'
 import { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
-import type { RuntimeApi } from '../parts/part-api'
 import type { MobileBrowserTabClose } from '../session-lifecycle/close/mobile-browser-tab-close'
 import type { SavedBrowserTabClose } from '../session-lifecycle/close/saved-browser-tab-close'
 import type { HeadlessBrowserTabRows } from '../session-lifecycle/projection/headless-browser-tab-rows'
@@ -44,15 +43,11 @@ import { runtimeBrowserEngineSessionTabs } from './installation/runtime-browser-
 import { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
 import { PendingBrowserMetadata } from './pending-browser-metadata'
 import { releaseRemovedWorkspacePages } from './release-removed-workspace-pages'
-import type {
-  RUNTIME_BROWSER_API,
-  RuntimeBrowser,
-  RuntimeBrowserDeps
-} from './runtime-browser-contract'
+import type { RuntimeBrowser, RuntimeBrowserDeps } from './runtime-browser-contract'
 
 const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 
-export class RuntimeBrowserPart implements RuntimeBrowser, RuntimeApi<typeof RUNTIME_BROWSER_API> {
+export class RuntimeBrowserPart implements RuntimeBrowser {
   readonly heldPageStarts = new HeldPageStarts()
   readonly browserHostBindings = new RuntimeBrowserHostBindings()
   readonly serveBrowserTabs: ServeBrowserTabs

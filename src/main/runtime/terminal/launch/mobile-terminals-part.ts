@@ -1,5 +1,4 @@
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { WorkspaceAgentSessionResume } from '../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import type { PaneStartFact } from '../surface/pane-start-statuses'
@@ -8,16 +7,10 @@ import {
   type MobileTerminalControls
 } from './mobile-terminal-controls'
 import type { MobileTerminalCreates } from './mobile-terminal-creates'
-import type {
-  MOBILE_TERMINALS_API,
-  MobileTerminals,
-  MobileTerminalsDeps
-} from './mobile-terminals-contract'
+import type { MobileTerminals, MobileTerminalsDeps } from './mobile-terminals-contract'
 import type { OwnedMobileTerminals } from './owned-mobile-terminals'
 
-export class MobileTerminalsPart
-  implements MobileTerminals, RuntimeApi<typeof MOBILE_TERMINALS_API>
-{
+export class MobileTerminalsPart implements MobileTerminals {
   private readonly controls: MobileTerminalControls
 
   constructor(private readonly deps: MobileTerminalsDeps) {

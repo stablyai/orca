@@ -11,7 +11,6 @@ import type { Worktree } from '#shared/worktree/types'
 import type { RepoSearchRefSelectorForm } from '../../git/refs/resolution/legacy-ref-selectors'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
-import type { RuntimeApi } from '../parts/part-api'
 import { ProjectTerminalStop } from '../terminal/stop/project-terminal-stop'
 import { BotWorktreeLineageController } from '../workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
@@ -23,16 +22,10 @@ import type {
 import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-workspace-pty-teardown'
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
-import type {
-  RUNTIME_PROJECTS_API,
-  RuntimeProjects,
-  RuntimeProjectsDeps
-} from './runtime-projects-contract'
+import type { RuntimeProjects, RuntimeProjectsDeps } from './runtime-projects-contract'
 import { RuntimeRepositoryCommands } from './runtime-repository-commands'
 
-export class RuntimeProjectsPart
-  implements RuntimeProjects, RuntimeApi<typeof RUNTIME_PROJECTS_API>
-{
+export class RuntimeProjectsPart implements RuntimeProjects {
   readonly worktreeLineage: BotWorktreeLineageController
 
   readonly projectGroups = new RuntimeProjectGroupController({

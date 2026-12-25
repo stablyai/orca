@@ -18,7 +18,6 @@ import {
   type AgentSessionRecordStoreStartupOpen
 } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 import type { FocusEditorTabOptions } from '../../client/events/runtime-notifier-contract'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { ConversationInOtherTerminal } from '../../terminal/launch/conversation-in-other-terminal'
 import type { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-chat-fork-create'
 import type { PersonChatTabs } from '../person/person-chat-tabs'
@@ -27,7 +26,7 @@ import { createChatLaunchControls } from './chat-launch-controls'
 import { createChatTabControls } from './chat-tab-controls'
 import { holdChatTabPlace } from './chat-tab-place-hold'
 import type { ChatTabPublisher } from './chat-tab-publisher'
-import type { CHAT_TABS_API, ChatTabs, ChatTabsDeps } from './chat-tabs-contract'
+import type { ChatTabs, ChatTabsDeps } from './chat-tabs-contract'
 import type { LocalChatTabs } from './local-chat-tabs'
 import type { ModelCatalogWorkspaceFolder } from './model-catalog-workspace-folder'
 import { structuredConversationTabNamer } from './structured-conversation-tab-namer'
@@ -43,7 +42,7 @@ import { prepareStructuredWorkspaceAuthority } from './structured-workspace-auth
 import type { VisibleChatTabs } from './visible-chat-tabs'
 import type { WorkspaceChatRecords } from './workspace-chat-records'
 
-export class ChatTabsPart implements ChatTabs, RuntimeApi<typeof CHAT_TABS_API> {
+export class ChatTabsPart implements ChatTabs {
   readonly personChatTabs: PersonChatTabs
   readonly structuredSessionStartup: StructuredSessionStartup
   readonly structuredAgentSessionLaunchContinuation =

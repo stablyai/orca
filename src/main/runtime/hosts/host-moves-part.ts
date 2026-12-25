@@ -1,9 +1,8 @@
-import type { RuntimeApi } from '../parts/part-api'
 import { RuntimeWslMoveTerminalFacts } from '../workspaces/metadata/runtime-wsl-move-terminal-facts'
-import type { HOST_MOVES_API, HostMoves, HostMovesDeps } from './host-moves-contract'
+import type { HostMoves, HostMovesDeps } from './host-moves-contract'
 import { RuntimeOrcadMigrationImport } from './migration/runtime-orcad-migration-import'
 
-export class HostMovesPart implements HostMoves, RuntimeApi<typeof HOST_MOVES_API> {
+export class HostMovesPart implements HostMoves {
   readonly wslMoveTerminals = new RuntimeWslMoveTerminalFacts({
     getPty: (ptyId) => this.deps.records.ptysById.get(ptyId),
     paneKeyOf: (pty) => this.deps.records.paneOfPty(pty).paneKey,

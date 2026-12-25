@@ -1,6 +1,5 @@
 import type { RemoteLayoutSnapshot } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { RuntimeApi } from '../parts/part-api'
 import type {
   LayoutCommandRunOptions,
   RuntimeLayoutApplyRun,
@@ -16,15 +15,9 @@ import { RuntimeSplitWorkspaces } from '../window-ownership/runtime-split-worksp
 import { LayoutCommandWrites } from './layout-command-writes'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 import { WindowLayoutReadiness } from './window-layout-readiness'
-import type {
-  WORKSPACE_LAYOUTS_API,
-  WorkspaceLayouts,
-  WorkspaceLayoutsDeps
-} from './workspace-layouts-contract'
+import type { WorkspaceLayouts, WorkspaceLayoutsDeps } from './workspace-layouts-contract'
 
-export class WorkspaceLayoutsPart
-  implements WorkspaceLayouts, RuntimeApi<typeof WORKSPACE_LAYOUTS_API>
-{
+export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   readonly remoteServerLayouts = new RemoteServerLayoutManager((windowKey, ws) =>
     this.deps.window.windowOwnership.shareOf(windowKey, ws)
   )

@@ -1,11 +1,10 @@
 import { botGroupOfRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import * as BotHosts from '../../construction/lazy-bot-runtime-hosts'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { TerminalTurnStopTarget } from '../../terminal/stop/terminal-turn-stops'
 import { LazyPeerMailRelay } from '../federation/peer-mail/lazy-peer-mail-relay'
 import type { PeerServerAnswerStatus } from '../federation/peer-mail/peer-mail-relay'
 import { reconsiderCreatorRest } from '../workers/turn-stops/worker-presence-report'
-import type { AGENT_MAIL_API, AgentMail, AgentMailDeps } from './agent-mail-contract'
+import type { AgentMail, AgentMailDeps } from './agent-mail-contract'
 import { createAgentMailControls } from './agent-mail-controls'
 import type {
   ImmediateDeliveryHold,
@@ -19,7 +18,7 @@ import type { TerminalMailAdmission } from './terminal-mail-admission'
 import type { TerminalMailDelivery } from './terminal-mail-delivery'
 import type { DeferredReservedTypesByMailbox } from './terminal-pointer/mailbox-pointer-state'
 
-export class AgentMailPart implements AgentMail, RuntimeApi<typeof AGENT_MAIL_API> {
+export class AgentMailPart implements AgentMail {
   readonly mailPointerRepointScheduler: AgentMail['mailPointerRepointScheduler']
   readonly orchestrationMailboxOwner: AgentMail['orchestrationMailboxOwner']
   readonly orchestrationMailboxDeliveryTarget: AgentMail['orchestrationMailboxDeliveryTarget']

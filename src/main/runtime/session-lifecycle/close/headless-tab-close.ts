@@ -6,7 +6,7 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
-import type { WindowTarget } from '../../client/runtime-client-state'
+import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { liveTerminalsOfTab } from './closed-tab-terminal'

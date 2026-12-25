@@ -1,11 +1,10 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import type { RuntimeApi } from '../parts/part-api'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RestoredPane } from '../terminal/recovery/restored-pane-start'
 import { InPlacePaneRestarts } from './in-place-pane-restarts'
-import type { PANE_RESTARTS_API, PaneRestarts, PaneRestartsDeps } from './pane-restarts-contract'
+import type { PaneRestarts, PaneRestartsDeps } from './pane-restarts-contract'
 import { readAgentPaneForeground } from './projection/agent-pane-foreground-read'
 import { PaneRestartAdmission } from './projection/pane-restart-admission'
 import type { AgentPaneRestartResult } from './projection/restart-agent-pane-types'
@@ -13,7 +12,7 @@ import { RestartedPaneRows } from './projection/restarted-pane-rows'
 import type { AgentPaneRestarts, RunningAgentPanes } from './projection/running-agent-panes'
 import { ReplacedPaneStops } from './replaced-pane-stops'
 
-export class PaneRestartsPart implements PaneRestarts, RuntimeApi<typeof PANE_RESTARTS_API> {
+export class PaneRestartsPart implements PaneRestarts {
   readonly paneRestartAdmission: PaneRestartAdmission
   readonly runningAgentPanes: RunningAgentPanes
   readonly agentPaneRestarts: AgentPaneRestarts

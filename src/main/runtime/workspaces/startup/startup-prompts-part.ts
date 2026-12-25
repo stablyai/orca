@@ -3,7 +3,6 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import { RuntimeNativeChatDraftResolutions } from '../../agent-session/launch/runtime-native-chat-draft-resolutions'
-import type { RuntimeApi } from '../../parts/part-api'
 import {
   readPtyFreshComposerHold,
   type FreshComposerPtyHost,
@@ -21,14 +20,10 @@ import {
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
 import { pasteStartupDraftInCustody } from './startup-draft-custody'
-import type {
-  STARTUP_PROMPTS_API,
-  StartupPrompts,
-  StartupPromptsDeps
-} from './startup-prompts-contract'
+import type { StartupPrompts, StartupPromptsDeps } from './startup-prompts-contract'
 import { WorktreeStartupPlans } from './worktree-startup-plans'
 
-export class StartupPromptsPart implements StartupPrompts, RuntimeApi<typeof STARTUP_PROMPTS_API> {
+export class StartupPromptsPart implements StartupPrompts {
   readonly nativeChatDraftResolutions: RuntimeNativeChatDraftResolutions
   readonly getNativeChatLaunchDraftResolutionClientEventSnapshot: StartupPrompts['getNativeChatLaunchDraftResolutionClientEventSnapshot']
   readonly startupPlans: WorktreeStartupPlans

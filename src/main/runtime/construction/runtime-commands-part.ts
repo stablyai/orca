@@ -20,7 +20,6 @@ import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linea
 import { RuntimeLinearCommandsLoader } from '../integrations/linear/runtime-linear-commands-loader'
 import { createRuntimeSkillCommands } from '../integrations/skill/create-runtime-skill-commands'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
-import type { RuntimeApi } from '../parts/part-api'
 import { createRepositoryControls } from '../repositories/create-repository-controls'
 import type {
   LazyRuntimeRepositoryHooksCommands,
@@ -40,15 +39,9 @@ import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-f
 import type { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
 import { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
 import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
-import type {
-  RUNTIME_COMMANDS_API,
-  RuntimeCommands,
-  RuntimeCommandsDeps
-} from './runtime-commands-contract'
+import type { RuntimeCommands, RuntimeCommandsDeps } from './runtime-commands-contract'
 
-export class RuntimeCommandsPart
-  implements RuntimeCommands, RuntimeApi<typeof RUNTIME_COMMANDS_API>
-{
+export class RuntimeCommandsPart implements RuntimeCommands {
   readonly runtimeFileTargets: RuntimeWorkspaceFileTargets
   readonly workspaceFileTargets: RuntimeWorkspaceFileTargetLookup
   readonly files: RuntimeFileCommands

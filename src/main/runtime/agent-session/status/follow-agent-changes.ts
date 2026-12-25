@@ -5,7 +5,7 @@ import {
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
-import type { RuntimeParts } from '../../parts/runtime-parts'
+import type { RuntimeParts } from '../../parts/runtime-part-list'
 import { watchMovedWorkerResumeSessions } from '../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 
 /** Who hears that an agent started, stopped or changed its session. Subscription order is call order. */

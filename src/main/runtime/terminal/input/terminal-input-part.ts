@@ -11,7 +11,6 @@ import type {
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { LazyRuntimeTerminalWait } from '../../construction/lazy-runtime-terminal-io'
 import { RuntimeMessageWaiters } from '../../orchestration/mailbox/runtime-message-waiters'
-import type { RuntimeApi } from '../../parts/part-api'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
@@ -34,11 +33,7 @@ import { AgentPromptSends } from './agent-prompt-sends'
 import type { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
-import type {
-  TERMINAL_INPUT_API,
-  TerminalInput,
-  TerminalInputDeps
-} from './terminal-input-contract'
+import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
 import { createTerminalInputGuards } from './terminal-input-guards'
 import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import { readHandlePtyId } from './terminal-send-target'
@@ -46,7 +41,7 @@ import { TerminalTextSends } from './terminal-text-sends'
 import type { UnsentComposerText } from './unsent-composer-text'
 import type { WindowsAntigravityPromptFileTracker } from './windows-antigravity-prompt-file-tracker'
 
-export class TerminalInputPart implements TerminalInput, RuntimeApi<typeof TERMINAL_INPUT_API> {
+export class TerminalInputPart implements TerminalInput {
   readonly messageWaiters = new RuntimeMessageWaiters()
   readonly waitBlockedChecks: WaitBlockedChecks
   readonly agentPromptLifecycles: AgentPromptLifecycles

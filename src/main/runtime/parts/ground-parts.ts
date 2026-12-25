@@ -1,11 +1,9 @@
-import {
-  RuntimeWindowPart,
-  RuntimeHostPart,
-  RuntimeOrchestrationPart,
-  TerminalRecordsPart,
-  WorkspaceLookupsPart,
-  RuntimeEventsPart
-} from './unbuilt-parts'
+import { RuntimeWindowPart } from '../window-ownership/runtime-window-part'
+import { RuntimeHostPart } from '../construction/runtime-host-part'
+import { RuntimeOrchestrationPart } from '../orchestration/runtime-orchestration-part'
+import { TerminalRecordsPart } from '../terminal/records/terminal-records-part'
+import { WorkspaceLookupsPart } from '../workspaces/catalog/workspace-lookups-part'
+import { RuntimeEventsPart } from '../events/runtime-events-part'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeInputs } from './runtime-inputs'
 import type { LateParts } from './late'

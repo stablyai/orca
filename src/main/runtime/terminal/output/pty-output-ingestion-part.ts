@@ -1,27 +1,20 @@
 import type { ProcessedAgentStatusChunk } from '#shared/agent-status/transport/agent-status-osc'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import type { PtyTransientFact } from '../../../providers/pty/events'
-import type { RuntimeApi } from '../../parts/part-api'
 import { ObservedTerminalTitles } from './observed-terminal-titles'
 import {
   type PreScannedPtyChunkOscTitles,
   preScanPtyChunkOscTitles
 } from './pty-chunk-osc-title-prescan'
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
-import type {
-  PTY_OUTPUT_INGESTION_API,
-  PtyOutputIngestion,
-  PtyOutputIngestionDeps
-} from './pty-output-ingestion-contract'
+import type { PtyOutputIngestion, PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
 import { SeededTerminalTitles } from './seeded-terminal-titles'
 import { ShellCommandFinishes } from './shell-command-finishes'
 import type { ShellCommandMarks } from './shell-command-marks'
 import { TerminalChunkTails } from './terminal-chunk-tails'
 import { TerminalTitleTrackers } from './terminal-title-trackers'
 
-export class PtyOutputIngestionPart
-  implements PtyOutputIngestion, RuntimeApi<typeof PTY_OUTPUT_INGESTION_API>
-{
+export class PtyOutputIngestionPart implements PtyOutputIngestion {
   readonly seededTitles: SeededTerminalTitles
 
   private readonly shellCommandFinishes: ShellCommandFinishes

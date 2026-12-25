@@ -11,7 +11,7 @@ import type { LayoutClientVisibility } from '#shared/workspace-layout/client-vie
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
-import type { WindowTarget } from '../client/runtime-client-state'
+import type { WindowTarget } from './window-target'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { Late } from '../parts/late'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'

@@ -1,12 +1,10 @@
 import { TerminalViewsPart } from '../terminal/view/terminal-views-part'
-import {
-  PtyHostPart,
-  SavedSessionsPart,
-  TerminalOutputPart,
-  HeadlessScreensPart,
-  PaneAgentsPart,
-  TerminalInputPart
-} from './unbuilt-parts'
+import { PtyHostPart } from '../terminal/lifecycle/pty-host-part'
+import { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
+import { TerminalOutputPart } from '../terminal/output/terminal-output-part'
+import { HeadlessScreensPart } from '../terminal/output/headless-screens-part'
+import { PaneAgentsPart } from '../agent-session/status/pane-agents-part'
+import { TerminalInputPart } from '../terminal/input/terminal-input-part'
 import type { LateParts } from './late'
 import type { GroundParts } from './ground-parts'
 

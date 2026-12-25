@@ -3,15 +3,14 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeSyncWindowGraphResult
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeApi } from '../parts/part-api'
-import type { WINDOW_GRAPH_API, WindowGraph, WindowGraphDeps } from './window-graph-contract'
+import type { WindowGraph, WindowGraphDeps } from './window-graph-contract'
 import { WindowGraphInstaller } from './window-graph-installer'
 import { WindowGraphLifecycle } from './window-graph-lifecycle'
 import { windowGraphLifecycleHost } from './window-graph-lifecycle-wiring'
 import { WindowGraphSyncReplies } from './window-graph-sync-replies'
 import { connectedPtyIdsIn } from './windowless-terminal-handoff'
 
-export class WindowGraphPart implements WindowGraph, RuntimeApi<typeof WINDOW_GRAPH_API> {
+export class WindowGraphPart implements WindowGraph {
   readonly graphLifecycle: WindowGraphLifecycle
   private readonly graphSyncReplies: WindowGraphSyncReplies
   private readonly installer: WindowGraphInstaller

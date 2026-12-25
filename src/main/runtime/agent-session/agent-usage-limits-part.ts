@@ -10,25 +10,18 @@ import type {
 } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { createSupersededRunCheck } from '../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import { observeWithheldRestartContinue } from '../orchestration/workers/turn-stops/unconfirmed-worker-start'
-import type { RuntimeApi } from '../parts/part-api'
 import type {
   AntigravityHostSwitch,
   AntigravityUnheldTerminalsMove
 } from '../session-lifecycle/projection/antigravity-running-pane-move-types'
 import type { McpStaleTerminals } from '../session-lifecycle/projection/mcp-stale-terminal-restart'
 import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
-import type {
-  AGENT_USAGE_LIMITS_API,
-  AgentUsageLimits,
-  AgentUsageLimitsDeps
-} from './agent-usage-limits-contract'
+import type { AgentUsageLimits, AgentUsageLimitsDeps } from './agent-usage-limits-contract'
 import { usageLimitAutoContinueSwitchDeps } from './installation/usage-limit-account-usage'
 import { createAccountPaneMoves, type AccountPaneMoves } from './usage-limits/account-pane-moves'
 import { createAutomaticSwitch, type AutomaticSwitch } from './usage-limits/automatic-switch'
 
-export class AgentUsageLimitsPart
-  implements AgentUsageLimits, RuntimeApi<typeof AGENT_USAGE_LIMITS_API>
-{
+export class AgentUsageLimitsPart implements AgentUsageLimits {
   readonly antigravityPaneMoves: AgentUsageLimits['antigravityPaneMoves']
   readonly mcpStaleTerminals: McpStaleTerminals
   readonly terminalUsageLimit: TerminalUsageLimit

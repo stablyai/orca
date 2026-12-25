@@ -11,7 +11,6 @@ import {
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeApi } from '../../parts/part-api'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { TeammateWorkspaceEnding } from '../../session-tabs/person/teammate-workspace-frame'
 import { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
@@ -19,16 +18,10 @@ import { ManagedWorktreeRemoval } from './managed-worktree-removal'
 import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
 import { RuntimeNestedWorktreeRemoval } from './runtime-nested-worktree-removal'
-import type {
-  WORKSPACE_REMOVAL_API,
-  WorkspaceRemoval,
-  WorkspaceRemovalDeps
-} from './workspace-removal-contract'
+import type { WorkspaceRemoval, WorkspaceRemovalDeps } from './workspace-removal-contract'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './worktree-removal-agent-trust-cleanup'
 
-export class WorkspaceRemovalPart
-  implements WorkspaceRemoval, RuntimeApi<typeof WORKSPACE_REMOVAL_API>
-{
+export class WorkspaceRemovalPart implements WorkspaceRemoval {
   readonly teammateWorkspaceEnding = new TeammateWorkspaceEnding({
     getStore: () => this.deps.host.store,
     getPtys: () => this.deps.records.ptysById,

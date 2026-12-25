@@ -1,5 +1,5 @@
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
-import type { RuntimeParts } from '../parts/runtime-parts'
+import type { RuntimeParts } from '../parts/runtime-part-list'
 import { reconcileServerProjects } from './server-project-rows'
 import {
   watchBotsDisabledForOwnership,

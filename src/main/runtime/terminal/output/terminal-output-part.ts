@@ -16,7 +16,6 @@ import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-s
 import type { TerminalTitleFactMeta } from '#shared/terminal/output/terminal-output-side-effects'
 import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import {
   reattachedPaintEntry,
@@ -33,16 +32,12 @@ import {
 } from './runtime-terminal-stream-consumers'
 import { terminalLastOutput } from './tail/terminal-tail-read'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
-import type {
-  TERMINAL_OUTPUT_API,
-  TerminalOutput,
-  TerminalOutputDeps
-} from './terminal-output-contract'
+import type { TerminalOutput, TerminalOutputDeps } from './terminal-output-contract'
 import { createTerminalOutputPublishers } from './terminal-output-publishers'
 import { TerminalPublishedOutputRings } from './terminal-published-output-ring'
 import type { TerminalSideEffects } from './terminal-side-effects'
 
-export class TerminalOutputPart implements TerminalOutput, RuntimeApi<typeof TERMINAL_OUTPUT_API> {
+export class TerminalOutputPart implements TerminalOutput {
   readonly terminalStreamConsumers = new RuntimeTerminalStreamConsumers()
   /** Startup bytes kept for a draft paste that subscribes after the ready marker. */
   readonly recentPtyOutputs = new RecentPtyOutputs()

@@ -6,7 +6,6 @@ import type {
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import * as LazyTerminalIo from '../../construction/lazy-runtime-terminal-io'
 import { getPublicSshState } from '../../hosts/platform-probe/public-ssh-state'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import { terminalLastOutput } from '../../terminal/output/tail/terminal-tail-read'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -14,14 +13,10 @@ import type { LegacyWorkerTerminalRecoveryResult } from '../terminal-authority/s
 import { continueChatsAfterRestoration } from './restart-resume/restart-chat-continuation'
 import type { PaneRestartOwner } from './restart-resume/restart-resume-holds'
 import type { TerminalWorkerRestartOffers } from './restart-resume/terminal-worker-restart-offers'
-import type {
-  WORKER_RECOVERY_API,
-  WorkerRecovery,
-  WorkerRecoveryDeps
-} from './worker-recovery-contract'
+import type { WorkerRecovery, WorkerRecoveryDeps } from './worker-recovery-contract'
 import { createWorkerRecoveryControls } from './worker-recovery-controls'
 
-export class WorkerRecoveryPart implements WorkerRecovery, RuntimeApi<typeof WORKER_RECOVERY_API> {
+export class WorkerRecoveryPart implements WorkerRecovery {
   readonly lostWorkerReport: WorkerRecovery['lostWorkerReport']
   readonly legacyWorkerRecoveryPersistence: WorkerRecovery['legacyWorkerRecoveryPersistence']
   readonly legacyWorkerRecovery: WorkerRecovery['legacyWorkerRecovery']

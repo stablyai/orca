@@ -1,17 +1,16 @@
-import type { OrcaRuntimeService } from '../orca-runtime'
+import { RUNTIME_API } from './runtime-api'
+import type { RuntimeParts } from './runtime-part-list'
 
-/** The service's own signatures for the names a part takes over, so that a part cannot change one unnoticed. */
-export type RuntimeApi<Names extends readonly (keyof OrcaRuntimeService)[]> = Pick<
-  OrcaRuntimeService,
-  Names[number]
->
+/** Offers the parts' public names on the service. */
+export function forwardParts(service: object, parts: RuntimeParts): void {
+  let name: keyof typeof RUNTIME_API
+  for (name in RUNTIME_API) {
+    forward(service, parts[name], RUNTIME_API[name])
+  }
+}
 
-/** Offers a part's public names on the service, for callers that do not name the part yet. */
-export function forward<Part extends object>(
-  service: object,
-  part: Part,
-  names: readonly (keyof Part)[]
-): void {
+/** A method is bound; a field stays the part's own, so assigning it here changes the part. */
+function forward(service: object, part: object, names: readonly string[]): void {
   for (const name of names) {
     const method = prototypeMethod(part, name)
     Object.defineProperty(
@@ -22,10 +21,8 @@ export function forward<Part extends object>(
         : {
             configurable: true,
             enumerable: true,
-            get: () => part[name],
-            set: (value) => {
-              part[name] = value
-            }
+            get: () => Reflect.get(part, name),
+            set: (value) => Reflect.set(part, name, value)
           }
     )
   }

@@ -5,7 +5,6 @@ import {
 } from '#shared/terminal/input/terminal-input-kind'
 import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeApi } from '../../parts/part-api'
 import type { RuntimeTerminalDriverController } from '../driver/runtime-terminal-driver-controller'
 import type { LegacyPhoneResize } from '../layout/legacy-phone-resize'
 import type { MobileDisplayModes } from '../layout/mobile-display-modes'
@@ -23,14 +22,10 @@ import {
 import type { RemoteTerminalViewers } from './remote-terminal-viewers'
 import type { RuntimeTerminalViewSubscribers } from './runtime-terminal-view-subscribers'
 import { createTerminalViewControls } from './terminal-view-controls'
-import type {
-  TERMINAL_VIEWS_API,
-  TerminalViews,
-  TerminalViewsDeps
-} from './terminal-views-contract'
+import type { TerminalViews, TerminalViewsDeps } from './terminal-views-contract'
 import { readWindowTerminalFits, type WindowTerminalFits } from './window-terminal-fits'
 
-export class TerminalViewsPart implements TerminalViews, RuntimeApi<typeof TERMINAL_VIEWS_API> {
+export class TerminalViewsPart implements TerminalViews {
   readonly terminalDrivers: RuntimeTerminalDriverController
   readonly remoteDesktopFloor: RemoteDesktopTerminalFloor
   readonly mobileDisplayModes: MobileDisplayModes

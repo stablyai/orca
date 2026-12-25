@@ -8,14 +8,16 @@ import { createWorkParts } from './work-parts'
 import { createSequenceParts } from './sequence-parts'
 import type { LateParts } from './late'
 import type { RuntimeInputs } from './runtime-inputs'
-
-export type RuntimeParts = ReturnType<typeof createRuntimeParts>
+import type { RuntimeParts } from './runtime-part-list'
 
 /**
  * Builds the runtime's parts. Each part owns one job and its state, and may use any part built before it.
  * A part that must call one built after it gets that one from `later`, which throws if read while building.
  */
-export function createRuntimeParts(service: OrcaRuntimeService, inputs: RuntimeInputs) {
+export function createRuntimeParts(
+  service: OrcaRuntimeService,
+  inputs: RuntimeInputs
+): RuntimeParts {
   const later: LateParts = {
     records: () => ground.records,
     events: () => ground.events,

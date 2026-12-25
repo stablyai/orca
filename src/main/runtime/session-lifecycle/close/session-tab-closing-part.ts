@@ -1,7 +1,6 @@
 import { HOST_STATE_PERSON, type TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { RuntimeMobileSessionTabCloseResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeApi } from '../../parts/part-api'
 import {
   closeInPersonTabList,
   type PersonTabListCloseHost
@@ -26,20 +25,14 @@ import {
   type SessionTabCloseTarget
 } from './refuse-unattributed-mobile-session-tab-close'
 import { SavedTerminalClose } from './saved-terminal-close'
-import type {
-  SESSION_TAB_CLOSING_API,
-  SessionTabClosing,
-  SessionTabClosingDeps
-} from './session-tab-closing-contract'
+import type { SessionTabClosing, SessionTabClosingDeps } from './session-tab-closing-contract'
 import { TabCloseRefusals } from './tab-close-refusals'
 import { TerminalHandleClose } from './terminal-handle-close'
 import { TerminalPaneClose } from './terminal-pane-close'
 import { WindowTabClose } from './window-tab-close'
 
 /** Closes tabs and panes for people, clients and handles, and retires the surfaces they leave. */
-export class SessionTabClosingPart
-  implements SessionTabClosing, RuntimeApi<typeof SESSION_TAB_CLOSING_API>
-{
+export class SessionTabClosingPart implements SessionTabClosing {
   readonly terminalSurfaceRetirements: TerminalSurfaceRetirements
   readonly explicitTabClose: ExplicitTabClose
 
