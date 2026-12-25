@@ -6510,8 +6510,6 @@
     "hostedReview": {
       "priorityUrgent": "긴급",
       "noReviewers": "리뷰어 없음",
-      "unknownHead": "알 수 없는 head",
-      "base": "베이스",
       "closePullRequestTitle": "PR 닫기",
       "closePrConfirm": "PR #{{number}}을(를) 닫으시겠습니까?",
       "closePrLabel": "PR 닫기",
