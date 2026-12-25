@@ -1,11 +1,11 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { tokenizeStartupCommand } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
-} from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
+} from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   polytokenHostProfile,
   resolvePolytokenHookDirectory

@@ -1,4 +1,9 @@
 import { homedir } from 'node:os'
+import {
+  ensurePolytokenProfile,
+  polytokenHostProfile
+} from '../../../agent-hooks/installation/agent-home-login-shell'
+import { polytokenLaunchRoots } from '../../../polytoken/polytoken-launch-roots'
 import { getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
@@ -14,6 +19,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import type { SkillInstallDestinationAuthority } from '../../../skills/install/skill-install-destinations'
 import {
   resolveEnvironmentSkillProviderRoots,
+  polytokenSkillRoot,
   resolveWslSkillProviderRoots,
   withClaudeSkillProviderRoot
 } from '../../../skills/providers/skill-provider-runtime-roots'
@@ -84,9 +90,18 @@ export async function resolveSkillProviderRoots(
   if (destination.scope !== 'global') {
     return {}
   }
+  const discovery = purpose === 'discovery'
+  const launch = discovery ? polytokenLaunchRoots(host.getSettings()) : undefined
   const roots = destination.wslDistro
-    ? await resolveWslSkillProviderRoots(destination.wslDistro, purpose)
+    ? await resolveWslSkillProviderRoots(destination.wslDistro, purpose, undefined, launch)
     : resolveEnvironmentSkillProviderRoots()
+  if (discovery && !destination.wslDistro && process.platform !== 'win32') {
+    await ensurePolytokenProfile()
+    roots.polytoken = polytokenSkillRoot(polytokenHostProfile(), launch, destination.homeDirectory)
+  }
+  if (discovery && 'polytoken' in roots && !roots.polytoken) {
+    console.warn('[skills] Cannot resolve Polytoken configuration; skipping its home skills.')
+  }
   const config = host.getClaudeConfigDirectory?.(
     destination.wslDistro
       ? { runtime: 'wsl', wslDistro: destination.wslDistro }
@@ -113,7 +128,7 @@ export async function resolveSkillDiscoveryProviderRoots(
   )
   return target.kind === 'wsl'
     ? Object.fromEntries(
-        Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
+        Object.entries(roots).map(([provider, root]) => [provider, root && toLinuxPath(root)])
       )
     : roots
 }

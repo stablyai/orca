@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { readEnvironmentVariable } from '../../shell/launch/environment-overlay'
 
 /** CLIs that follow the XDG base-directory spec keep their config in `$XDG_CONFIG_HOME/<app>`,
@@ -25,5 +25,5 @@ export function polytokenConfigDirectory(environment: NodeJS.ProcessEnv, home: s
     return override
   }
   const xdg = environment.XDG_CONFIG_HOME
-  return join(xdg?.startsWith('/') ? xdg : join(home, '.config'), 'polytoken')
+  return posix.join(xdg?.startsWith('/') ? xdg : posix.join(home, '.config'), 'polytoken')
 }

@@ -54,6 +54,20 @@ it('uses the guest Polytoken root for discovery but keeps installation canonical
   }
   expect(await fromGuest('/home/u/custom', '/home/u/xdg')).toBe('/home/u/custom/skills')
   expect(await fromGuest('/home/u')).toBe('/home/u/skills')
+  expect(await fromGuest('/home')).toBe('/home/skills')
+  const saved = await resolveWslSkillProviderRoots('Ubuntu', 'discovery', probe, {
+    POLYTOKEN_CONFIG_PATH: '/custom'
+  })
+  expect(parseWslUncPath(saved.polytoken ?? '')?.linuxPath).toBe('/custom/skills')
+  const unresolved = await resolveWslSkillProviderRoots('Ubuntu', 'discovery', async () => null)
+  expect(
+    buildSkillDiscoverySources({
+      pathApi: posix,
+      homeDir: '/home/u',
+      includeCwd: false,
+      providerRootOverrides: unresolved
+    }).some((r) => r.id === 'home-polytoken')
+  ).toBe(false)
   expect(await fromGuest('/')).toBeUndefined()
   expect(await fromGuest('', '/home/u/xdg ')).toBe('/home/u/xdg /polytoken/skills')
   const roots = await resolveWslSkillProviderRoots('Ubuntu', 'discovery', probe)

@@ -18,12 +18,7 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
-import { polytokenHostProfile } from '../../agent-hooks/installation/agent-home-login-shell'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import {
-  polytokenConfigDirectory,
-  resolveXdgAppConfigDirectory
-} from '../../../shared/agent-launch/environment/xdg-app-config-directory'
+import { configSkillHomeRoots } from './config-skill-home-roots'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
@@ -165,14 +160,6 @@ export function buildSkillDiscoverySources(
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
-  const env = {
-    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME
-  }
-  const configRoots = [
-    ['polytoken', 'Polytoken', () => polytokenConfigDirectory(polytokenHostProfile() ?? {}, home)],
-    ['muse', 'Muse', resolveXdgAppConfigDirectory],
-    ['opencode', 'OpenCode', resolveOpenCodeConfigDirectory]
-  ] as const
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -223,17 +210,9 @@ export function buildSkillDiscoverySources(
       ['agent-skills'],
       'qwen-code'
     ),
-    ...configRoots.map(([agent, name, resolveConfig]) =>
-      source(
-        `home-${agent}`,
-        `${name} home`,
-        args.pathApi
-          ? (providerRootOverrides[agent] ?? pathApi.join(home, '.config', agent, 'skills'))
-          : join(resolveConfig(env, home, agent), 'skills'),
-        'home',
-        ['agent-skills'],
-        agent
-      )
+    ...configSkillHomeRoots(home, providerRootOverrides, args.pathApi).flatMap(
+      ([agent, name, root]) =>
+        root ? [source(`home-${agent}`, `${name} home`, root, 'home', ['agent-skills'], agent)] : []
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.

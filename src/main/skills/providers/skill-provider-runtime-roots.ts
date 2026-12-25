@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { resolvePolytokenHookDirectory } from '../../agent-hooks/installation/agent-home-login-shell'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import { normalizedOmpProfile } from '../../../shared/agent-launch/startup/omp-profile'
@@ -211,8 +212,8 @@ async function probeWslProviderHomes(distro: string): Promise<string | null> {
   return WSL_PROVIDER_HOMES_PROBE.readStdout(result.stdout)
 }
 
-function cleanWslPath(value: string, literal = false): string | null {
-  const candidate = literal ? value : value.trim()
+function cleanWslPath(value: string): string | null {
+  const candidate = value.trim()
   if (
     !candidate ||
     candidate.length > WSL_ENV_PROBE_VALUE_MAX_LENGTH ||
@@ -228,36 +229,49 @@ function cleanWslPath(value: string, literal = false): string | null {
   return posix.resolve(candidate)
 }
 
+export function polytokenSkillRoot(
+  profile: NodeJS.ProcessEnv | null,
+  launch: NodeJS.ProcessEnv | null | undefined,
+  home: string
+): string | undefined {
+  const directory = resolvePolytokenHookDirectory(profile, launch, home)
+  if (!directory || posix.resolve(directory) === '/') {
+    return undefined
+  }
+  const skills = posix.join(directory, 'skills')
+  return isUsableProviderHome(skills, home, posix) ? skills : undefined
+}
+
 /** Read every table homeEnv in one guest login-shell probe. */
 export async function resolveWslSkillProviderRoots(
   distro: string,
   purpose: 'install' | 'discovery' = 'install',
-  probe: WslEnvironmentProbe = probeWslProviderHomes
+  probe: WslEnvironmentProbe = probeWslProviderHomes,
+  launch?: NodeJS.ProcessEnv | null
 ): Promise<SkillProviderRootOverrides> {
+  // An explicit unresolved root prevents discovery from falling back to an inactive directory.
+  const unresolved = purpose === 'discovery' ? { polytoken: undefined } : {}
   try {
     // HOME, XDG, Polytoken, then provider homes, all NUL-terminated.
     const fields = (await probe(distro))?.split('\0') ?? []
     if (fields.length !== PROVIDER_HOME_ENVS.length + 4 || fields.at(-1) !== '') {
-      return {}
+      return unresolved
     }
     const [rawUserHome, rawXdg, rawPolytoken, ...values] = fields
     // Without the guest home the root/home/ancestor guard cannot run.
     const userHome = cleanWslPath(rawUserHome)
     if (!userHome) {
-      return {}
+      return unresolved
     }
     const roots: SkillProviderRootOverrides = {}
     // Polytoken reads its own skill tree but installs into the shared .agents root.
     if (purpose === 'discovery') {
-      const xdg = cleanWslPath(rawXdg, true)
-      const home = cleanWslPath(rawPolytoken, true) ?? (xdg && posix.join(xdg, 'polytoken'))
-      if (
-        home &&
-        home !== '/' &&
-        (home === userHome || isUsableProviderHome(home, userHome, posix))
-      ) {
-        roots.polytoken = toWindowsWslPath(posix.join(home, 'skills'), distro)
-      }
+      const skills = polytokenSkillRoot(
+        { POLYTOKEN_CONFIG_PATH: rawPolytoken, XDG_CONFIG_HOME: rawXdg },
+        launch,
+        userHome
+      )
+      roots.polytoken = skills ? toWindowsWslPath(skills, distro) : undefined
     }
     PROVIDER_HOME_ENVS.forEach(({ id }, index) => {
       const home = cleanWslPath(values[index])
@@ -267,6 +281,6 @@ export async function resolveWslSkillProviderRoots(
     })
     return roots
   } catch {
-    return {}
+    return unresolved
   }
 }

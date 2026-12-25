@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
-import { polytokenConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { polytokenConfigDirectory } from '#shared/agent-launch/environment/xdg-app-config-directory'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
@@ -87,6 +87,18 @@ export async function readPolytokenProfile(
 }
 
 let polytokenProfile: NodeJS.ProcessEnv | null | undefined
+
+let pendingProfile: Promise<void> | undefined
+
+export async function ensurePolytokenProfile(): Promise<void> {
+  if (process.platform === 'win32' || polytokenProfile !== undefined) {
+    return
+  }
+  pendingProfile ??= readPolytokenProfile(resolveLoginShell()).then((profile) => {
+    polytokenProfile = profile
+  })
+  await pendingProfile
+}
 
 export function polytokenHostProfile(): NodeJS.ProcessEnv | null {
   return polytokenProfile === undefined ? process.env : polytokenProfile

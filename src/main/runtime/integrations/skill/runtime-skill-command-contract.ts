@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   AgentSkillShareOperation,
   AgentSkillShareRequest
@@ -155,7 +156,9 @@ export type RuntimeSkillCommandHost = {
   getRuntimeId(): string
   getUserDataPath(): string
   isPackaged(): boolean
-  getSettings(): { agentSkillSharingEnabled?: boolean }
+  getSettings(): Partial<
+    Pick<GlobalSettings, 'agentSkillSharingEnabled' | 'agentDefaultEnv' | 'agentCmdOverrides'>
+  >
   listRepos(): {
     id: string
     path: string
