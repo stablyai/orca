@@ -69,6 +69,7 @@ export const TerminalListParams = lazyZodSchema(() =>
   z.object({
     worktree: OptionalString,
     limit: OptionalFiniteNumber,
+    ptyId: z.string().trim().min(1).max(512).optional(),
     handles: z
       .array(requiredString('Missing terminal handle').pipe(z.string().max(256)))
       .max(64)
