@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import {
   getGitDiffEncodingOptions,
   type GitDiffEncodingOptions
@@ -15,6 +14,7 @@ import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-co
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
+import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
@@ -49,7 +49,7 @@ import {
 
 export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, gitStatusCancellations } = context
   ipc.handle(
@@ -193,10 +193,11 @@ export function registerFilesystemGitStatusHandlers(
 
   ipc.handle(
     'git:appendGitignore',
-    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      return appendFolderToGitignore(worktreePath, args.folderName)
-    }
+    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> =>
+      // The toast's Add click is a user act, so it may start a stopped WSL distro.
+      readWorktreeGitUnlessWslStopped(store, args.worktreePath, true, (worktreePath, gitOptions) =>
+        appendFolderToGitignore(worktreePath, args.folderName, gitOptions)
+      )
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
@@ -258,23 +259,29 @@ export function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getDiff(
-            worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
-            args.staged,
-            args.compareAgainstHead,
+        (worktreePath, gitOptions, repo) =>
+          readFolderAwareDiff(
+            store,
+            repo,
             {
-              ...gitOptions,
-              admissionTier: 'interactive',
-              ...getGitDiffEncodingOptions(
-                args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
-              ),
-              ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
-                : {})
-            }
+              staged: args.staged,
+              gitOptions,
+              worktreePath,
+              filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
+              oldPath: args.oldPath
+                ? validateGitRelativeFilePath(worktreePath, args.oldPath)
+                : undefined
+            },
+            (paths) =>
+              getDiff(paths.worktreePath, paths.filePath, args.staged, args.compareAgainstHead, {
+                ...gitOptions,
+                admissionTier: 'interactive',
+                ...getGitDiffEncodingOptions(
+                  args.encoding?.fileEncoding,
+                  args.encoding?.guessFileEncoding
+                ),
+                ...(paths.oldPath ? { oldPath: paths.oldPath } : {})
+              })
           ),
         args.taskFolderWorktreeId
       )

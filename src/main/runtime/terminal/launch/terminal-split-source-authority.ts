@@ -13,12 +13,7 @@ import {
 } from './claude-agent-teams-shim-env'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { splitPanePendingError } from './terminal-split-retry'
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
-import {
-  SPLIT_PANE_APPEAR_TIMEOUT_MS,
-  SPLIT_PANE_START_TIMEOUT_MS
-} from './terminal-split-wait-timeout'
 
 export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends OrcaRuntimeWithSplitPaneInMain {
   abstract getTerminalHandleForPaneKey(
@@ -136,7 +131,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
         allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
         readTerminal: (handle, opts) => this.readTerminal(handle, opts),
         sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
-        focusTerminal: (handle) => this.focusTerminal(handle),
+        focusTerminal: (handle) => this.terminalFocus.focus(handle),
         closeTerminal: (handle) => this.closeTerminal(handle),
         showTerminal: (handle) => this.showTerminal(handle),
         probeTerminalSource: (handle) => {
@@ -169,6 +164,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
 
   async prepareClaudeAgentTeamsLeader(args: {
     paneKey: string
+    admit?: (ptyId: string) => Promise<void>
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
   }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
@@ -176,8 +172,28 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
     }
+    const livePtyId = () => {
+      const id =
+        this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+      return id && this.getPtyLivenessVerdict(id)?.status !== 'exited' ? id : null
+    }
+    const ptyId = livePtyId()
+    if (!ptyId) {
+      throw new Error(TERMINAL_HANDLE_STALE_ERROR)
+    }
+    const incarnation = this.ptysById.get(ptyId)?.incarnationId
+    await args.admit?.(ptyId)
     return await this.prepareClaudeAgentTeamsLeaderForHandle({
       handle,
+      checkLeader: () => {
+        if (
+          this.getTerminalHandleForPaneKey(args.paneKey) !== handle ||
+          livePtyId() !== ptyId ||
+          this.ptysById.get(ptyId)?.incarnationId !== incarnation
+        ) {
+          throw new Error(TERMINAL_HANDLE_STALE_ERROR)
+        }
+      },
       baseEnv: args.baseEnv,
       prepareAuth: args.prepareAuth
     })
@@ -185,6 +201,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
 
   async prepareClaudeAgentTeamsLeaderForHandle(args: {
     handle: string
+    checkLeader?: () => void
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
   }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
@@ -196,6 +213,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
+    args.checkLeader?.()
     const launch = this.claudeAgentTeams.createLaunchEnv({
       leaderHandle: args.handle,
       baseEnv,
@@ -214,57 +232,5 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
   // or close path to evict its team, so the abandoning caller must release it.
   releaseClaudeAgentTeamsLeaderForHandle(handle: string): void {
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-  }
-
-  /** Give panes one deadline to appear and a longer deadline to bind once starting; never infer closure from absence. */
-  protected waitForLeafInTab(
-    tabId: string,
-    leafId: string,
-    timeouts: { appearMs?: number; startMs?: number } = {}
-  ): Promise<string> {
-    const appearMs = timeouts.appearMs ?? SPLIT_PANE_APPEAR_TIMEOUT_MS
-    const startMs = Math.max(appearMs, timeouts.startMs ?? SPLIT_PANE_START_TIMEOUT_MS)
-    const listedLeaf = () => this.leaves.get(this.getLeafKey(tabId, leafId))
-    const tryResolve = (): string | null => {
-      const leaf = listedLeaf()
-      return leaf?.ptyId !== null && leaf?.ptyId !== undefined ? this.issueHandle(leaf) : null
-    }
-
-    const existing = tryResolve()
-    if (existing) {
-      return Promise.resolve(existing)
-    }
-
-    return new Promise<string>((resolve, reject) => {
-      const stopWatching = (): void => {
-        clearTimeout(timer)
-        const idx = this.graphSyncCallbacks.indexOf(check)
-        if (idx !== -1) {
-          this.graphSyncCallbacks.splice(idx, 1)
-        }
-      }
-      // Absence never proves a close: an unbound pane leaves the graph while it remounts.
-      const giveUp = (): void => {
-        stopWatching()
-        reject(splitPanePendingError(tabId, leafId))
-      }
-      let timer = setTimeout(() => {
-        if (listedLeaf()) {
-          timer = setTimeout(giveUp, startMs - appearMs)
-        } else {
-          giveUp()
-        }
-      }, appearMs)
-
-      const check = (): void => {
-        const handle = tryResolve()
-        if (handle) {
-          stopWatching()
-          resolve(handle)
-        }
-      }
-      this.graphSyncCallbacks.push(check)
-      check()
-    })
   }
 }

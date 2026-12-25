@@ -5,7 +5,7 @@
 //! Why native: the `.cmd` form costs a cmd.exe start (plus the user's AutoRun) and
 //! a curl.exe start on every event, and only an executable runs the same way under
 //! Git Bash, PowerShell, and a direct CreateProcess (#20913). The `claude` contract
-//! mirrors the managed Windows script in src/main/claude/hook-script.ts. The `antigravity`
+//! mirrors the managed Windows script in src/main/claude/hooks/hook-script.ts. The `antigravity`
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 
@@ -25,7 +25,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ENDPOINT_FILE_BYTE_LIMIT: u64 = 64 * 1024;
 // Same cap as src/shared/agent-hook-listener/request-body.ts HOOK_REQUEST_MAX_BYTES.
-const REQUEST_BYTE_LIMIT: usize = 1_000_000;
+const REQUEST_BYTE_LIMIT: usize = 1280 * 1024;
 // agy writes its payload at spawn and kills the hook at 10 s, so stdin plus the post must
 // stay far below that even when a loaded host delays this process (#41298).
 const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
@@ -196,7 +196,7 @@ fn identity_value(
     }
 }
 
-/// The file src/shared/agent-hook-listener/endpoint-publication.ts writes, or "" if unreadable.
+/// The file src/shared/agent-hook-listener/transport/endpoint-publication.ts writes, or "" if unreadable.
 fn read_endpoint_file() -> String {
     let mut text = String::new();
     let read = File::open(var("ORCA_AGENT_HOOK_ENDPOINT")).and_then(|file| {

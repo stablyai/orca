@@ -1,3 +1,7 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
@@ -43,7 +47,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
-  getSharedLinkPaths?: () => readonly string[]
+  getSharedLinkPaths?: (purpose: 'read' | 'stage') => readonly string[] | Promise<readonly string[]>
 }
 
 /** Methods needing extra local inputs, such as repo paths or pinned diffs, retain their existing call sites. */
@@ -69,9 +73,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
   const { getSharedLinkPaths = () => [], diffContent, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
-    getStatus: (worktreePath, statusOptions) => {
+    getStatus: async (worktreePath, statusOptions) => {
       // Shared directory symlinks do not match Git directory-only ignore rules.
-      const sharedLinkPaths = getSharedLinkPaths()
+      const signal = base.signal ?? statusOptions?.signal
+      throwIfSignalAborted(signal)
+      const sharedLinkPaths = await waitForPromiseWithSignal(
+        Promise.resolve(getSharedLinkPaths('read')),
+        signal
+      )
       return getStatus(worktreePath, {
         ...statusOptions,
         ...base,
@@ -120,7 +129,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: getSharedLinkPaths()
+          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths('stage') : []
         })
         return
       }

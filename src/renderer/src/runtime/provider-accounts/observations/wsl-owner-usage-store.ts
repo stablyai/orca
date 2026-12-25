@@ -1,7 +1,9 @@
 import type {
+  AttributedProviderUsage,
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { manualLoginsHeld, manualUsageAfterSkip } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
 export type WslProviderUsage =
@@ -18,6 +20,9 @@ export type WslProviderUsageEntry = {
   attempts: number
   /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
   errorStreak?: number
+  /** Set on an explicit reading taken while automatic usage was off: its login. Automatic skips keep
+   *  the reading only while the distro still holds that login; null once another replaced it. */
+  manualLogin?: string | null
 }
 
 /** The account each wanted provider currently has selected for the distro. */
@@ -139,11 +144,30 @@ function copilotEntryForStore(
   }
 }
 
+function storeAttributed(
+  provider: TargetUsageReadProvider,
+  key: string,
+  { reading, automaticUsageOff, login }: AttributedProviderUsage,
+  loginChanged: boolean,
+  force: boolean,
+  touched: Set<string>
+): number {
+  const kept =
+    automaticUsageOff && !force && reading === null
+      ? manualUsageAfterSkip(provider, entries.get(key), loginChanged, Date.now())
+      : null
+  const forcedLogin = automaticUsageOff && force ? login : undefined
+  const manualLogin = kept ? kept.login : forcedLogin
+  const usage = { kind: 'read', reading: kept?.reading ?? reading } as const
+  return store(provider, key, usage, touched, manualLogin)
+}
+
 function store(
   provider: TargetUsageReadProvider,
   key: string,
   usage: WslProviderUsage,
-  touched: Set<string>
+  touched: Set<string>,
+  manualLogin?: string | null
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
@@ -157,7 +181,7 @@ function store(
     ? { usage, expiresAt: Infinity, retryAt, attempts: 0, errorStreak: 0 }
     : provider === 'copilot'
       ? copilotEntryForStore(key, usage, now, retryAt)
-      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0 }
+      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0, manualLogin }
   entries.set(key, entry)
   touched.add(key)
   return retryAt
@@ -178,7 +202,8 @@ function markUnattributed(key: string, touched: Set<string>, retryAt = 0): void 
     usage: existing?.usage ?? { kind: 'pending' },
     expiresAt: due,
     retryAt: retained,
-    attempts: attempts + 1
+    attempts: attempts + 1,
+    manualLogin: existing?.manualLogin
   })
   touched.add(key)
 }
@@ -260,9 +285,12 @@ function readWslUsageBatch(
   const target = { runtime: 'wsl', wslDistro: distro } as const
   const rateLimits = window.api.rateLimits
   const providers = [...due.keys()]
+  const heldLogins = force ? null : manualLoginsHeld(due, entries, Date.now())
   const read = force
     ? rateLimits.readUsageForRuntimeTarget(target, providers, true)
-    : rateLimits.readUsageForRuntimeTarget(target, providers)
+    : heldLogins
+      ? rateLimits.readUsageForRuntimeTarget(target, providers, false, heldLogins)
+      : rateLimits.readUsageForRuntimeTarget(target, providers)
   const request = read
     .then(
       (read) => {
@@ -272,12 +300,9 @@ function readWslUsageBatch(
             store(provider, requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
-            const retryAt = store(
-              provider,
-              key,
-              { kind: 'read', reading: attributed.reading },
-              touched
-            )
+            // Why requested: the held login was sent for that key, so it says nothing about another.
+            const loginChanged = attributed.heldLoginChanged === true && key === requested
+            const retryAt = storeAttributed(provider, key, attributed, loginChanged, force, touched)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)

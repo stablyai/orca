@@ -1,3 +1,4 @@
+import type { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -51,6 +52,12 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     executionHostId: ExecutionHostId
     relativePath: string
   } | null>
+  protected abstract isRuntimeWorktreeVisible(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['isVisible']>
+  ): boolean
+  protected abstract buildRuntimeVisibilitySourceMatchersByRepoId(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
+  ): ReturnType<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
   protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
@@ -175,4 +182,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
+  protected readonly workspacesAwaitingAgentTab = new Set<string>()
 }

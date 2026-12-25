@@ -1,6 +1,11 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WorkspaceCleanupScanError } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+
+// Why: past this the notice crowds the workspace list and footer out of the dialog.
+const MAX_SHARED_REASON_REPO_NAMES = 10
 
 function isDisconnectedRemoteScanError(message: string): boolean {
   return (
@@ -20,13 +25,35 @@ export function formatWorkspaceCleanupScanNotice(
   if (visibleErrors.length === 0) {
     return null
   }
-  if (visibleErrors.length === 1) {
-    const error = visibleErrors[0]
-    const repoName = formatScanErrorRepoName(error, repoNameById, t)
+  // Repos refused for the same stopped distro share one reason; naming it says how to start it (E9).
+  const oneRefusal =
+    visibleErrors.every((error) => isWslDistroNotRunningRefusal(error.message)) &&
+    new Set(visibleErrors.map((error) => error.message)).size === 1
+  if (visibleErrors.length === 1 || oneRefusal) {
+    const repoNames = visibleErrors
+      .slice(0, MAX_SHARED_REASON_REPO_NAMES)
+      .map((error) => formatScanErrorRepoName(error, repoNameById, t))
+      .join(', ')
+    const reason = formatScanErrorReason(visibleErrors[0].message, t)
+    const moreCount = visibleErrors.length - MAX_SHARED_REASON_REPO_NAMES
+    if (moreCount > 0) {
+      return t(
+        'components.workspace.cleanup.scan.sharedReasonWithMore',
+        'Could not check {{count}} repositories ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.',
+        {
+          count: visibleErrors.length,
+          names: repoNames,
+          moreCount,
+          reason,
+          defaultValue_one:
+            'Could not check {{count}} repository ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.'
+        }
+      )
+    }
     return t(
       'components.workspace.cleanup.scan.singleError',
       'Could not check {{value0}}: {{value1}}. Some workspaces may be missing. Refresh to try again.',
-      { value0: repoName, value1: formatScanErrorReason(error.message, t) }
+      { value0: repoNames, value1: reason }
     )
   }
   const repoNames = visibleErrors
@@ -85,5 +112,6 @@ function formatScanErrorReason(message: string | undefined, t: Translate = trans
   if (!message || message === 'Could not scan workspace cleanup for this repository.') {
     return t('components.workspace.cleanup.scan.gitListFailed', 'Git could not list worktrees')
   }
-  return message.replace(/\.$/, '')
+  // Main's refusal text carries its matching code (e.g. an offline WSL bridge); show the locale's copy.
+  return (unwrapIpcErrorMessage(message, t) ?? message).replace(/\.$/, '')
 }
