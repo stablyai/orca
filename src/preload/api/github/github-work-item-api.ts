@@ -81,6 +81,7 @@ export type GithubWorkItemApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
+    speculative?: boolean
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
