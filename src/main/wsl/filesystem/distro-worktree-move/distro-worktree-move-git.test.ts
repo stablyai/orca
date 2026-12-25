@@ -175,6 +175,14 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     }
   )
 
+  it('does not give back a branch that points elsewhere now', async () => {
+    await moveBranchToTarget(git, move)
+    await git(['worktree', 'remove', move.targetPath], move.repoPath)
+    await git(['branch', '-f', 'feat', 'main'], move.repoPath)
+    expect(await recoverBranchMove(git, move)).toBe('left')
+    expect(await commitOf(old)).toBe(move.commit)
+  })
+
   it('refuses when the old folder got a commit or another branch since the check', async () => {
     await git(['commit', '-q', '--allow-empty', '-m', 'since'], old)
     await expect(moveBranchToTarget(git, move)).rejects.toThrow()

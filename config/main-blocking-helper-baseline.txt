@@ -1709,6 +1709,7 @@
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts # one-shot: a small journal, written on the user's click and read once at startup before the profile loads
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
