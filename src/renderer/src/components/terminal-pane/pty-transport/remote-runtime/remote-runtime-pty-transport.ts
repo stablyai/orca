@@ -408,7 +408,12 @@ export function createRemoteRuntimePtyTransport(
   const inputJournal = createRemoteRuntimeInputJournal({
     currentStream: sequencedInputTarget,
     // Why: a refusal that never clears would drop every keystroke behind a connected-looking pane.
-    onRefusalsPersist: () => notifyWriteUnavailable()
+    onRefusalsPersist: () => notifyWriteUnavailable(),
+    onHostReplaced: (droppedInput) => {
+      if (takeUnconfirmedOneShotInput() || droppedInput) {
+        reportTypingLostToReplacement()
+      }
+    }
   })
   const disconnectedInputGrace = createRemoteRuntimeDisconnectedInputGrace()
   let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
@@ -2002,10 +2007,33 @@ export function createRemoteRuntimePtyTransport(
 
   // Sent to the old terminal but never confirmed, so it may be lost; the new one must not get it.
   function discardUnconfirmedInput(): void {
-    const mayBeLost = inputJournal.hasUnacknowledgedInput()
+    const mayBeLost = takeUnconfirmedOneShotInput() || inputJournal.hasUnacknowledgedInput()
     inputJournal.discard()
     if (mayBeLost) {
       reportTypingLostToReplacement()
+    }
+  }
+
+  // Input sent without a stream has no replay copy: a failed send is lost, a pending one may be.
+  const oneShotInputInFlight = new Set<symbol>()
+  let oneShotInputFailed = false
+  function takeUnconfirmedOneShotInput(): boolean {
+    const mayBeLost = oneShotInputFailed || oneShotInputInFlight.size > 0
+    oneShotInputFailed = false
+    oneShotInputInFlight.clear()
+    return mayBeLost
+  }
+  async function trackOneShotInput<TResult>(send: Promise<TResult>): Promise<TResult> {
+    const id = Symbol('one-shot input')
+    oneShotInputInFlight.add(id)
+    try {
+      const result = await send
+      oneShotInputInFlight.delete(id)
+      return result
+    } catch (error) {
+      // Why only if still listed: a replacement meanwhile has already reported it.
+      oneShotInputFailed ||= oneShotInputInFlight.delete(id)
+      throw error
     }
   }
 
@@ -2066,6 +2094,8 @@ export function createRemoteRuntimePtyTransport(
   ): void {
     if (stream.acknowledgesInput()) {
       inputJournal.resume(stream, heldInputEndpoint(boundHandle))
+      // The same terminal on the same host is back, so nothing was replaced.
+      oneShotInputFailed = false
     } else {
       // Why: without acks, delivery of earlier bytes is unknown; replaying could run them twice.
       inputJournal.discard()
@@ -2309,14 +2339,18 @@ export function createRemoteRuntimePtyTransport(
           return false
         }
         // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
-        const result = await trackTerminalSend(
-          targetHandle,
-          callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
-            terminal: targetHandle,
-            text: chunk,
-            client: { id: clientId, type: 'desktop' },
-            ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
-          })
+        const result = await trackOneShotInput(
+          trackTerminalSend(
+            targetHandle,
+            callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+              terminal: targetHandle,
+              text: chunk,
+              client: { id: clientId, type: 'desktop' },
+              ...(desiredViewport
+                ? { viewport: desiredViewport, claimViewport: true as const }
+                : {})
+            })
+          )
         )
         if (result.send.accepted !== true) {
           return false
@@ -2393,7 +2427,7 @@ export function createRemoteRuntimePtyTransport(
       return true
     }
     fallbackSendsInFlight += 1
-    void trackTerminalSend(
+    const send = trackTerminalSend(
       targetHandle,
       callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
         terminal: targetHandle,
@@ -2402,6 +2436,7 @@ export function createRemoteRuntimePtyTransport(
         ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
       })
     )
+    void (queryReply ? send : trackOneShotInput(send))
       .then((result) => {
         fallbackInputRefused = result.send.accepted !== true
         if (

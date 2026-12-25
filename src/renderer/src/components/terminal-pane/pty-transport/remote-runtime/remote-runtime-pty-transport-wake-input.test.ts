@@ -334,6 +334,7 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
   it.each([
     { how: 'binds another terminal', replacedBy: 'publish', notices: 1 },
     { how: 'gets its expired SSH terminal replaced', replacedBy: 'recoverPane', notices: 1 },
+    { how: 'finds its host restarted', replacedBy: 'restart', notices: 1 },
     { how: 'comes back to the same terminal', replacedBy: null, notices: 0 }
   ])(
     'reports $notices losses for keys the host never confirmed when the pane $how',
@@ -383,6 +384,63 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
 
       await vi.waitFor(() => expect(sentText()).toContain('echo after\r'))
       expect(sentText()).toBe('echo after\r')
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
+    }
+  )
+
+  it.each([
+    { how: 'another terminal', handle: 'terminal-2', ledger: 'ledger-2', notices: 1 },
+    {
+      how: 'the same terminal name on a restarted host',
+      handle: 'terminal-1',
+      ledger: 'ledger-2',
+      notices: 1
+    },
+    { how: 'the same terminal', handle: 'terminal-1', ledger: 'ledger-1', notices: 0 }
+  ])(
+    'reports $notices losses for a line typed after a relay dropped the stream when the pane gets $how',
+    async ({ handle, ledger, notices }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1, 'ledger-1')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      let failSend = (): void => {}
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation((request: { method: string }) =>
+        request.method === 'terminal.send'
+          ? new Promise((resolve) => {
+              failSend = () =>
+                resolve({
+                  ok: false,
+                  error: {
+                    code: 'remote_runtime_unavailable',
+                    message: 'The host is not available.'
+                  }
+                })
+            })
+          : answer(request)
+      )
+      // Any other refusal leaves the pane bound without a stream, so typing goes out as a single call.
+      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
+      transport.sendInput('echo typed\r', 'driving')
+      await vi.waitFor(() =>
+        expect(runtimeCall).toHaveBeenCalledWith(
+          expect.objectContaining({ method: 'terminal.send' })
+        )
+      )
+      resolvedPaneHandle = handle
+      failSend()
+      await completeSubscribe(2, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
       expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
     }
   )
