@@ -8,6 +8,9 @@ import { BOT_GROUP_MAIL_NEVER_STARTED, settleDeadGroupMailTurns } from './bot-gr
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { botMailOwner, type BotGroupRuntime } from './bot-group-runtime'
 
+// Later than any check the turns remember, so every read checks again.
+const PAST_RECHECK = Date.UTC(2100, 0, 1)
+
 afterEach(() => {
   setStructuredAgentSessionHost(null)
 })
@@ -89,10 +92,9 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
   const line = appendMailLine(groups, group, mailId, 'op-1')
   const sendAnswer = vi.fn(async () => ({ kind: 'refused' }))
   installSendAnswer(sendAnswer)
-  const baseNow = Date.now()
 
   // (a) Undelivered unread mail is still owed and must not ask the chat.
-  settleDeadGroupMailTurns(groups, [line], baseNow)
+  settleDeadGroupMailTurns(groups, [line], PAST_RECHECK)
   await vi.waitFor(() => expect(groups.mailTurnChecks.get('op-1')?.state).toBe('open'))
   expect(sendAnswer).not.toHaveBeenCalled()
   expect(store.message(line.id)?.turns[0].error).toBeUndefined()
@@ -106,7 +108,7 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
     minted_at_ms: 1
   }
   expect(db.structuredMailSends.reserveStructuredMailSend(attempt)).toBe(true)
-  settleDeadGroupMailTurns(groups, [line], baseNow + 20_000)
+  settleDeadGroupMailTurns(groups, [line], PAST_RECHECK)
   await vi.waitFor(() => expect(groups.mailTurnChecks.get('op-1')?.state).toBe('open'))
   expect(sendAnswer).not.toHaveBeenCalled()
   expect(store.message(line.id)?.turns[0].error).toBeUndefined()
@@ -129,7 +131,7 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
   expect(db.getMessageById(mailId)?.read).toBe(0)
   expect(db.getMessageById(mailId)?.delivered_at).not.toBeNull()
 
-  settleDeadGroupMailTurns(groups, [line], baseNow + 40_000)
+  settleDeadGroupMailTurns(groups, [line], PAST_RECHECK)
   await vi.waitFor(() =>
     expect(store.message(line.id)?.turns[0].error).toBe(BOT_GROUP_MAIL_NEVER_STARTED)
   )
@@ -177,7 +179,7 @@ it('handles mail retired via retireStructuredMailSend without read=1', async () 
     kind: operationId === 'op-withdrawn' ? 'withdrawn' : 'rejected'
   }))
 
-  settleDeadGroupMailTurns(groups, [lineWithdrawn, lineRejected], Date.now())
+  settleDeadGroupMailTurns(groups, [lineWithdrawn, lineRejected], PAST_RECHECK)
   await vi.waitFor(() =>
     expect(store.message(lineWithdrawn.id)?.turns[0].error).toBe(BOT_GROUP_MAIL_NEVER_STARTED)
   )
