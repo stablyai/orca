@@ -7,6 +7,8 @@ export type ReadClipboardPasteContentOptions = ReadClipboardTextOptions & {
   skipFilePaths?: boolean
   /** When to check for an image: always, only with no text, or only for copied files with no text. Omitted: never. */
   imageProbe?: ClipboardPasteImageProbe
+  /** macOS, after `sourceIsSlow`: wait for the source in a helper process. The caller holds later input. */
+  viaHelper?: boolean
 }
 
 export type ClipboardPasteImageProbe = 'always' | 'without-text' | 'files-without-text'
@@ -41,4 +43,8 @@ export type ClipboardPasteContent = {
   hasImage: boolean | null
   /** Why the image check failed; text and files are still usable. */
   imageProbeError?: string
+  /** macOS: a recent read was held up by the app that owns the clipboard. */
+  sourceIsSlow?: boolean
+  /** This paste's own copy is gone or was refused; the clipboard now belongs to a later one. */
+  nothingElseToPaste?: boolean
 }

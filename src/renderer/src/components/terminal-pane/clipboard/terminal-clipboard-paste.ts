@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/clipboard/clipboard-paste-content'
 import { textOnlyLabelsCopiedFiles } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { TERMINAL_PASTE_MAX_BYTES } from '../input/paste/terminal-paste-limits'
+import { noteClipboardSource } from '../input/paste/terminal-slow-source-paste'
 import type { TerminalPasteTextOptions } from '../input/paste/terminal-paste-model'
 
 type SaveClipboardImageAsTempFile = (args?: {
@@ -83,6 +84,7 @@ export async function pasteTerminalClipboard({
     }
     // Image-only clipboards can reject text reads; still try the screenshot path.
   }
+  noteClipboardSource(content)
   const { text } = content
   const copiedFilePaths = content.filePaths.length > 0 ? content.filePaths : eventCopiedFilePaths
   // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
@@ -111,6 +113,9 @@ export async function pasteTerminalClipboard({
     }
   }
 
+  if (content.nothingElseToPaste) {
+    return { status: 'skipped', reason: 'empty' }
+  }
   try {
     const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
     if (!filePath) {

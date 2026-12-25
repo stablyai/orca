@@ -7,6 +7,7 @@ import {
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import { clipboardFormatSnapshot } from './clipboard-formats'
+import { noteClipboardRead } from './clipboard-slow-source'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardNativeImage } from './clipboard-native-image'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
@@ -19,7 +20,9 @@ export async function readClipboardImagePng(): Promise<Buffer | null> {
   if (!source && process.platform !== 'darwin') {
     return null
   }
+  const imageReadAt = performance.now()
   const image = await readClipboardNativeImage(reader)
+  noteClipboardRead(imageReadAt)
   if (!image.isEmpty()) {
     return encodeClipboardNativeImagePng(image)
   }

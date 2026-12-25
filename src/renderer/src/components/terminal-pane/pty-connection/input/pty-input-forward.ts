@@ -18,6 +18,10 @@ import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
+import {
+  holdInputBehindPaste,
+  isAwaitingSlowSource
+} from '../../input/paste/terminal-slow-source-paste'
 import { isCodexPaneStale } from './codex-pane-stale'
 import {
   installTerminalSelectionFitGuard,
@@ -222,6 +226,18 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // Rescale before deferral so the report uses the geometry xterm measured the click on.
       const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
+      if (wasUserInput && isAwaitingSlowSource(session.pane.terminal)) {
+        const typedForPtyId = session.transport.getPtyId()
+        const sendLater = (): void => {
+          const samePty = typedForPtyId === null || session.transport.getPtyId() === typedForPtyId
+          if (samePty && !session.disposed) {
+            forward(data)
+          }
+        }
+        if (holdInputBehindPaste(session.pane.terminal, data, sendLater)) {
+          return
+        }
+      }
       if (session.deps.deferPtyInput) {
         session.deps.deferPtyInput(session.pane.id, data, forward)
         return
