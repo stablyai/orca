@@ -93,7 +93,7 @@ export function NewWorktreeQuickPick(props: {
               <ListRow
                 key={pick.id}
                 title={pick.label}
-                subtitle={pick.hostLabel}
+                subtitle={pick.detail}
                 leading={<HostKindIcon hostId={getRepoExecutionHostId(pick.repo)} size={18} />}
                 onPress={() => {
                   setQuery('')
