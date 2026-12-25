@@ -1,1 +1,1 @@
-[{"name":"81641-n1","sha":"317f864f081fc374b25f82dee905f558105b3ee8"},{"name":"81641-n2","sha":"317f864f081fc374b25f82dee905f558105b3ee8","old":"9e12cc377aed17dce62f0a9e59c9e2fa64c8efad"}]
+[{"name":"81641-old","sha":"9e12cc377aed17dce62f0a9e59c9e2fa64c8efad","serverOnly":true},{"name":"81641-n1","sha":"317f864f081fc374b25f82dee905f558105b3ee8"},{"name":"81641-n2","sha":"317f864f081fc374b25f82dee905f558105b3ee8","old":"81641-old"}]
