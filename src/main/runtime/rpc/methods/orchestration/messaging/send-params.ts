@@ -44,6 +44,8 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
       chat: OptionalString,
+      /** With `to: bot:<name>` and `chat: 'new'`, nests the new chat under this parent chat id (`self` for the caller chat). */
+      parent: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
@@ -124,6 +126,21 @@ export const SendParams = lazyZodSchema(() =>
           message: WORKER_DONE_BLANK_BODY_ERROR,
           path: ['body']
         })
+      }
+      if (params.parent !== undefined) {
+        if (params.chat !== 'new') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--parent requires --chat new.',
+            path: ['parent']
+          })
+        } else if (params.on !== undefined || params.onClient !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--parent is not supported with --on or --on-client peer mail.',
+            path: ['parent']
+          })
+        }
       }
     })
     // Both names of a background-task wake are stored as Orca's one sender.

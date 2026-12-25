@@ -42,6 +42,22 @@ export function useBotsRevealSettle(entryKey: string, settled: boolean): void {
   }, [nonce, settled, settle])
 }
 
+/** Chat holding a reveal request's root worker line, matched by host-qualified identity regardless of fold state. */
+export function findRevealWorkerChatId(
+  chats: readonly BotSidebarChatView<Worktree>[],
+  revealWorker: SidebarBotsRevealTarget['worker']
+): string | undefined {
+  if (!revealWorker) {
+    return undefined
+  }
+  const identity = revealWorker.ancestors[0]
+    ? getWorktreeHostIdentity(revealWorker.ancestors[0])
+    : revealWorker.identity
+  return chats.find((chatView) =>
+    chatView.lines.some((line) => getWorktreeHostIdentity(line) === identity)
+  )?.chat.chatId
+}
+
 /** Folded chat holding a reveal request's root worker line, matched by host-qualified identity. */
 export function findFoldedRevealChatId(
   chats: readonly BotSidebarChatView<Worktree>[],

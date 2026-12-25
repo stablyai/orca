@@ -33,6 +33,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
     ].join('  '),
+    ...(chat.parentChatId ? [`  parent: ${BOT_CHAT_ID_PREFIX}${chat.parentChatId}`] : []),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : [])
   ].join('\n')

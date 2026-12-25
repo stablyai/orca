@@ -33027,7 +33027,13 @@
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。",
+      "moveUnderChat": "移至對話下",
+      "moveToTopLevel": "移至頂層",
+      "newSubchat": "新增子對話",
+      "dropToTopLevel": "拖放至此處移至頂層",
+      "subchatCount_one": "{{count}} 個子對話",
+      "subchatCount_other": "{{count}} 個子對話"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",

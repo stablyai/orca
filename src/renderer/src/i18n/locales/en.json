@@ -34336,7 +34336,13 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "moveUnderChat": "Move under chat",
+      "moveToTopLevel": "Move to top level",
+      "newSubchat": "New sub-chat",
+      "subchatCount_one": "{{count}} subchat",
+      "subchatCount_other": "{{count}} subchats",
+      "dropToTopLevel": "Drop here to move to top level"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

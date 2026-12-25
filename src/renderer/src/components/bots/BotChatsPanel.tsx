@@ -315,6 +315,7 @@ export function BotChatsTab({
                   bot={bot}
                   workspaceId={workspaceId}
                   chat={chat}
+                  allChats={chats}
                   hidePerson={!entries || pick.kind !== 'everyone'}
                   unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
                   limit={workers.get(chat.chatId)?.limit}

@@ -1,5 +1,6 @@
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
 import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import { sanitizeBotChatParents } from '../chats/bot-chat-hierarchy'
 import {
   createWorkspaceOriginChatResolver,
   type BotSidebarWorkspaceLike
@@ -151,7 +152,37 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
       held ? Number.POSITIVE_INFINITY : Math.max(datedAt, focusedAt) + OLDER_BOT_CHAT_AGE_MS
     )
   }
+  // Propagate holds/activity upward so a parent with a recent or held child chat never folds away.
+  propagateBotChatParentFoldTimes(chats, times)
   return times
+}
+
+/** Propagates later or infinite fold times from child chats up to every valid ancestor chat. */
+export function propagateBotChatParentFoldTimes(
+  chats: readonly Pick<BotChatTreeChat, 'chatId' | 'parentChatId'>[],
+  times: Map<string, number>
+): void {
+  const listedIds = new Set(chats.map((chat) => chat.chatId))
+  const rawParents = new Map<string, string>()
+  for (const chat of chats) {
+    if (chat.parentChatId) {
+      rawParents.set(chat.chatId, chat.parentChatId)
+    }
+  }
+  const validParents = sanitizeBotChatParents(listedIds, rawParents)
+  for (const chat of chats) {
+    const childTime = times.get(chat.chatId) ?? Number.POSITIVE_INFINITY
+    let ancestor = validParents.get(chat.chatId)
+    const seen = new Set<string>([chat.chatId])
+    while (ancestor !== undefined && !seen.has(ancestor)) {
+      seen.add(ancestor)
+      const current = times.get(ancestor) ?? Number.POSITIVE_INFINITY
+      if (childTime > current) {
+        times.set(ancestor, childTime)
+      }
+      ancestor = validParents.get(ancestor)
+    }
+  }
 }
 
 function addTo(map: Map<string, Set<string>>, key: string, value: string): void {

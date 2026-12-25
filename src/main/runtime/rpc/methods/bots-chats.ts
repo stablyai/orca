@@ -50,6 +50,8 @@ export {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
+import { BOT_CHATS_SET_PARENT_METHOD } from './bots-chats-parent'
+import { sanitizeBotChatParents } from '#shared/bots/chats/bot-chat-hierarchy'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -145,7 +147,8 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_CLOSE_METHOD,
-  BOT_CHATS_OPEN_METHOD
+  BOT_CHATS_OPEN_METHOD,
+  BOT_CHATS_SET_PARENT_METHOD
 ]
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
@@ -299,23 +302,29 @@ export function listBotChats(
     rows.flatMap(({ row, sessionId }) => (running(sessionId).kind === 'here' ? [row.id] : []))
   )
   const context = { ...createStructuredSessionReachContext(store, parties), running }
-  return rows
-    .filter(({ sessionId }) => {
-      if (view === 'sessions') {
-        return true
-      }
-      const party = localSessionParty(running(sessionId), parties, store)
-      return party === undefined || party?.terminalHandle === null
-    })
+  const visibleRows = rows.filter(({ sessionId }) => {
+    if (view === 'sessions') {
+      return true
+    }
+    const party = localSessionParty(running(sessionId), parties, store)
+    return party === undefined || party?.terminalHandle === null
+  })
+  const visibleChatIds = new Set(visibleRows.map(({ row }) => row.id))
+  const rawParents =
+    db.botChatParents?.listBotChatParentsByChatIds([...visibleChatIds]) ?? new Map<string, string>()
+  const validParents = sanitizeBotChatParents(visibleChatIds, rawParents)
+  return visibleRows
     .map(({ row, sessionId }): BotChatRow => {
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const parentChatId = validParents.get(row.id)
       return {
         ...row,
         self: row.id === self,
         closed: refusal !== null,
-        ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
+        ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {}),
+        ...(parentChatId ? { parentChatId } : {})
       }
     })
     .sort((a, b) => b.lastActivityAt - a.lastActivityAt)

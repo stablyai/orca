@@ -96,7 +96,14 @@ export function botChatTreeForViewer(
   const account = viewer.person === 'owner' ? null : viewer.person.accountId
   const chats = tree.chats.flatMap((chat): BotChatTreeChat[] => {
     const of = chat.whoseHome
-    const wire = { ...wireChat(chat, viewer), chatId: viewerChatId(chat.chatId, viewer.person) }
+    const baseWire = wireChat(chat, viewer)
+    const wire: BotChatTreeChat = {
+      ...baseWire,
+      chatId: viewerChatId(chat.chatId, viewer.person),
+      ...(baseWire.parentChatId !== undefined
+        ? { parentChatId: viewerChatId(baseWire.parentChatId, viewer.person) }
+        : {})
+    }
     if (!of) {
       return [wire]
     }

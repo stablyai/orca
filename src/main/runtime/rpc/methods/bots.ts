@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -19,6 +20,7 @@ import {
 } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
+import { resolveBotChatParentForNewChat } from '../../../bots/bot-chat-parent'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
@@ -42,7 +44,7 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { namedOrCallerBot } from './bots-caller-bot'
 import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
-import { defineMethod, type RpcContext, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -244,6 +246,9 @@ export const BOT_METHODS = [
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
       if (share) {
+        if (params.parentChatId !== undefined) {
+          throw new InvalidArgumentError('Nested sub-chats are not supported on shared bots.')
+        }
         // A teammate picks from the agents the owner's + menu offers, and no other.
         if (
           onAgent.agent !== bot.agent &&
@@ -253,18 +258,53 @@ export const BOT_METHODS = [
         }
         return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
       }
-      // Like a blank page: an empty chat already open is the new chat, not one more.
+      // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
+      const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
+      const db = runtime.getOrchestrationDb()
+      if (params.parentChatId !== undefined) {
+        const parentChatId = await resolveBotChatParentForNewChat(
+          runtime,
+          bot,
+          params.parentChatId,
+          null
+        )
+        const sessionId = randomUUID()
+        // Record the parent link before publishing the session so the first chatTree push already
+        // renders this sub-chat under its parent with zero top-level flicker.
+        db.botChatParents.setBotChatParent(bot.id, sessionId, parentChatId)
+        try {
+          await startBotSession(runtime, onAgent, { sessionId, actsFor })
+        } catch (error) {
+          db.botChatParents.setBotChatParent(bot.id, sessionId, null)
+          throw error
+        }
+        await showBotSessionTab(runtime, onAgent, sessionId, { activate: true }).catch(
+          (error: unknown) => console.error('[bots] new sub-chat tab was not activated:', error)
+        )
+        runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
+        return { sessionId }
+      }
+      // Like a blank page: an empty top-level chat already open is the new chat, not one more.
+      const isNestedChat = (chatId: string): boolean => {
+        if (typeof db.botChatParents?.listBotChatParentsByChatIds === 'function') {
+          return db.botChatParents.listBotChatParentsByChatIds([chatId]).has(chatId)
+        }
+        if (typeof db.botChatParents?.listBotChatParentsForBot === 'function') {
+          return db.botChatParents.listBotChatParentsForBot(bot.id).has(chatId)
+        }
+        return false
+      }
+      const reusable = emptyChatReusableBy(runtime, null)
       const empty = await openEmptyBotChat(
         runtimeBotChatTreeHost(runtime),
         onAgent,
-        emptyChatReusableBy(runtime, null)
+        (chatId) => !isNestedChat(chatId) && reusable(chatId)
       ).catch((error: unknown) => {
         console.error('[bots] failed to look for an empty chat to reuse:', error)
         return null
       })
-      // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
-      const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      if (empty === null) {
+      // Revalidate after async lookup in case another request nested the candidate mid-flight.
+      if (empty === null || isNestedChat(empty)) {
         return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>

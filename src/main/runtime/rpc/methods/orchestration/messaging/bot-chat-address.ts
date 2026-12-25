@@ -44,7 +44,7 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
   input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
-    params: { chat?: string; item?: string; files?: string[] }
+    params: { chat?: string; item?: string; files?: string[]; parent?: string }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
@@ -64,6 +64,9 @@ export async function routeBotMail(
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
+  if (mail.params.parent !== undefined && !newChat) {
+    throw new OrchestrationError('invalid_argument', '--parent requires --chat new.')
+  }
   if (newChat) {
     assertNewChatAddress(to, mail.params.type)
   } else if (chat) {

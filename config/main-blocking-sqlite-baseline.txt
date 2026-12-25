@@ -82,6 +82,7 @@
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+10 src/main/runtime/orchestration/db/bot-requests/bot-chat-parents-store.ts # indexed primary-key/bot-id queries on bot_chat_parents in orchestration.sqlite alongside existing bot-requests stores
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts

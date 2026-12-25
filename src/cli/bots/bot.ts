@@ -185,6 +185,47 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
   },
+  'bot chats set-parent': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const rawParent = getPresentStringFlag(flags, 'parent')
+    if (rawParent === undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --parent <chat-id|self|none>')
+    }
+    const caller = callerChat()
+    let parentChatId: string | null
+    if (rawParent === 'none') {
+      parentChatId = null
+    } else if (rawParent === 'self') {
+      if (!caller.callerSessionId) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--parent self requires running from a chat of the target bot.'
+        )
+      }
+      parentChatId = caller.callerSessionId
+    } else {
+      parentChatId = rawParent
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      parentChatId: string | null
+    }>(client, 'bots.chats.setParent', {
+      ...caller,
+      ...(bot ? { bot } : {}),
+      chatId,
+      parentChatId
+    })
+    printResult(result, json, (value) =>
+      value.parentChatId
+        ? `Nested chat:${value.chatId} under chat:${value.parentChatId} in ${value.bot}.`
+        : `Moved chat:${value.chatId} to the top level in ${value.bot}.`
+    )
+  },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{

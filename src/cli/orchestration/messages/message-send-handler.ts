@@ -62,6 +62,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const type = getPresentStringFlag(flags, 'type')
     const toFlag = getPresentStringFlag(flags, 'to')
     const chat = getPresentStringFlag(flags, 'chat')
+    const parent = getPresentStringFlag(flags, 'parent')
     const item = getPresentStringFlag(flags, 'item')
     const run = getPresentStringFlag(flags, 'run')
     const threadId = getPresentStringFlag(flags, 'thread-id')
@@ -124,6 +125,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       from,
       to,
       chat,
+      ...(parent !== undefined ? { parent } : {}),
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,

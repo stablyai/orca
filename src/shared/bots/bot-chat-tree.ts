@@ -101,6 +101,8 @@ export type BotChatTreeChat = {
   finishedTotal: number
   /** Of `finishedTotal`, how many failed, for the folded line. */
   failedTotal: number
+  /** Optional parent chat id when nested under another chat of the same bot. Absent when top-level or from older hosts. */
+  parentChatId?: string
 }
 
 /** `bots.chatTree`'s full read. */
