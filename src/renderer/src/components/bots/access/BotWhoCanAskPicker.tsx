@@ -249,14 +249,15 @@ export function BotWhoCanAskPicker({
     ) : null
 
   return (
-    <Command shouldFilter={false}>
+    <Command shouldFilter={false} className="h-auto min-h-0">
       <CommandInput
         autoFocus
+        wrapperClassName="shrink-0"
         value={query}
         onValueChange={setQuery}
         placeholder={service.searchPlaceholder}
       />
-      <CommandList>
+      <CommandList className="min-h-0">
         {selectedGroup}
         {selectedGroup && peopleGroup ? <CommandSeparator className="mx-0" /> : null}
         {peopleGroup}
@@ -265,7 +266,7 @@ export function BotWhoCanAskPicker({
         ) : null}
         {accessGroup}
       </CommandList>
-      <div className="space-y-0.5 px-3 py-2">
+      <div className="shrink-0 space-y-0.5 px-3 py-2">
         <p className="text-xs text-muted-foreground tabular-nums">
           {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
             count: added.size + picked.length,
@@ -282,7 +283,7 @@ export function BotWhoCanAskPicker({
         ) : null}
       </div>
       {picked.length > 0 ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border p-2 pl-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border p-2 pl-3">
           <span className="text-xs text-muted-foreground">
             {t('bots.whoCanAsk.selected', '{{count}} selected', {
               count: picked.length

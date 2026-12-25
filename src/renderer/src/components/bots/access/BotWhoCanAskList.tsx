@@ -208,7 +208,11 @@ export function BotWhoCanAskList({
           {t('bots.whoCanAsk.add', 'Add')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align={compact ? 'end' : 'start'} className="w-80">
+      <PopoverContent
+        align={compact ? 'end' : 'start'}
+        collisionPadding={8}
+        className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
+      >
         {pickerOpen ? (
           <BotWhoCanAskPicker
             bot={bot}
