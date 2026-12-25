@@ -5,7 +5,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { closedThread } from './closed-thread'
 import { findChatTab } from './use-settled-chat-stops'
 import {

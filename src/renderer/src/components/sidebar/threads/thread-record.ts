@@ -9,7 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (

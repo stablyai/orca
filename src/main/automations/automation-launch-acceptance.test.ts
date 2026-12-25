@@ -396,7 +396,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
         lookingUp = true
         return new Promise(() => {})
       },
-      markAutomationRunTab: async () => {},
+      mainLayoutRenames: { markAutomationRunTab: async () => {} },
       canOpenRunTerminals: () => true,
       openedAgentSessionRecordStore: () => null,
       setAutomationService: () => {},
@@ -439,8 +439,10 @@ describe('a launch counts as taken once its agent has the prompt', () => {
           opts.onStartupPromptCarry(true)
           return { handle: 'terminal-1', tabId: 'tab-1', paneKey: 'tab-1:1', ptyId: 'pty' }
         },
-        markAutomationRunTab: async (run: { terminalPaneKey: string }) => {
-          marks.push(run.terminalPaneKey)
+        mainLayoutRenames: {
+          markAutomationRunTab: async (run: { terminalPaneKey: string }) => {
+            marks.push(run.terminalPaneKey)
+          }
         },
         showManagedWorktree: async () => ({}),
         canOpenRunTerminals: () => true,

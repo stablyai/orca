@@ -298,11 +298,11 @@ describe('main-owned session.tabs.setTabProps', () => {
       agent: 'claude'
     })
     expect(chat.ok).toBe(true)
-    await fixture.runtime.markAutomationRunTab({
+    await fixture.runtime.mainLayoutRenames.markAutomationRunTab({
       workspaceId: WORKTREE_ID,
       terminalPaneKey: `${TAB_ID}:${LEAF_A}`
     })
-    await fixture.runtime.markAutomationRunTab({
+    await fixture.runtime.mainLayoutRenames.markAutomationRunTab({
       workspaceId: WORKTREE_ID,
       chatSessionId: 'chat-1'
     })
