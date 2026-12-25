@@ -197,17 +197,31 @@ async function hydrateLocalPtyRegistry(
       alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
     }
 
-    publishRows(
-      connectedOnly
-        ? inventory.sessions.filter(({ info }) => {
-            const repoId = splitWorktreeId(
-              parsePtySessionId(info.sessionId).worktreeId ?? ''
-            )?.repoId
-            const repo = repoId ? reposById.get(repoId) : undefined
-            return !repo || isFolderRepo(repo)
-          })
-        : inventory.sessions
-    )
+    if (connectedOnly) {
+      const currentReposById = getLocalRepoCatalog(store.getRepos()).byId
+      const registeredNow = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+      publishRows(
+        inventory.sessions.filter(({ info }) => {
+          const repoId = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')?.repoId
+          const repo = repoId ? reposById.get(repoId) : undefined
+          const currentRepo = repoId ? currentReposById.get(repoId) : undefined
+          if (
+            repo &&
+            isFolderRepo(repo) &&
+            currentRepo &&
+            !isFolderRepo(currentRepo) &&
+            !registeredNow.has(info.sessionId)
+          ) {
+            // A folder converted during enumeration needs fresh Git membership proof on retry.
+            complete = false
+            return false
+          }
+          return !repo || isFolderRepo(repo)
+        })
+      )
+    } else {
+      publishRows(inventory.sessions)
+    }
     if (connectedOnly && complete) {
       // The first observation and Git proofs authorized only the rows already published.
       // A fresh inventory is a completeness check, never a second publication pass.
