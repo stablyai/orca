@@ -106,7 +106,8 @@ export function agentSessionUnresolvedFailureRows(
     }
     answered ||= showsModelAnswering(item)
     const failure = body.kind === 'status' && isAgentSessionResolvableFailureRow(body)
-    failed ||= failure
+    // A subagent's own turn error does not fail the turn that is answering.
+    failed ||= failure && (isRootAgentJournalItem(item) || !isUnclassifiedTurnErrorRow(body))
     if (failure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
       rows.push(item.itemId)
     }
