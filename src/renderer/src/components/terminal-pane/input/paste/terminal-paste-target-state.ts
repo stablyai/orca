@@ -1,3 +1,4 @@
+import { pasteWaitsOutsideTheApp } from './terminal-typing-behind-paste'
 import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/input/browser-keyboard'
 
 type TerminalPastePaneIdentity = {
@@ -75,6 +76,22 @@ export function isTerminalPanePasteFocusCurrent({
   }
   // Blur to body, overlays and external dictation move focus mid-paste; cancel only if another typing surface took it.
   return !isOtherPasteTarget(activeElement)
+}
+
+/** Call once a slow clipboard read ends: having moved on during it must not cost the paste its own terminal. */
+export function pasteFocusAfterRead(
+  activeElementAtDispatch: Element | null,
+  paneContainer: Element
+): Element | null {
+  const movedOn =
+    pasteWaitsOutsideTheApp() &&
+    paneContainer.contains(activeElementAtDispatch) &&
+    !isTerminalPanePasteFocusCurrent({
+      requireSameFocusedElement: true,
+      activeElementAtDispatch,
+      paneContainer
+    })
+  return movedOn ? null : activeElementAtDispatch
 }
 
 export function isOtherPasteTarget(element: Element | null): boolean {

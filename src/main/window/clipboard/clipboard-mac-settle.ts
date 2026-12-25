@@ -8,8 +8,9 @@ const HELPER_MAX_WAIT_MS = 130_000
 const EXIT_REPLACED = 3
 const EXIT_OWNER_TIMED_OUT = 4
 
-/** Repeated Cmd+V on a stuck clipboard shares one helper. */
-const running = new Map<'text' | 'content', Promise<number | null>>()
+/** Each paste reads for itself, so none can pick up a copy made after it; only a held-down Cmd+V shares. */
+const MAX_HELPERS = 8
+const running: Promise<number | null>[] = []
 
 /**
  * macOS apps can promise clipboard data and deliver it on first read, blocking the reader for up to
@@ -20,25 +21,18 @@ export async function settleMacClipboard(content: 'text' | 'content'): Promise<v
   if (process.platform !== 'darwin') {
     return
   }
-  for (;;) {
-    const joined = running.get(content)
-    const code = await (joined ?? startSettleHelper(content))
-    // The joined run may predate the copy this paste was pressed for.
-    if (joined && code === EXIT_REPLACED) {
-      continue
-    }
-    if (code === EXIT_REPLACED || code === EXIT_OWNER_TIMED_OUT) {
-      throw new ClipboardUnresponsiveError()
-    }
-    return
+  const latest = running.length < MAX_HELPERS ? undefined : running.at(-1)
+  const code = await (latest ?? startSettleHelper(content))
+  if (code === EXIT_REPLACED || code === EXIT_OWNER_TIMED_OUT) {
+    throw new ClipboardUnresponsiveError()
   }
 }
 
 function startSettleHelper(content: 'text' | 'content'): Promise<number | null> {
   const run = runSettleHelper(content)
     .catch(() => null)
-    .finally(() => running.delete(content))
-  running.set(content, run)
+    .finally(() => running.splice(running.indexOf(run), 1))
+  running.push(run)
   return run
 }
 

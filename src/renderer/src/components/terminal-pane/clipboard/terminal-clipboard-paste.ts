@@ -104,6 +104,10 @@ async function pasteClipboardInTurn(
       settleFirst: true
     })
   } catch (error) {
+    if (!(await turn.ready())) {
+      turn.drop()
+      return { status: 'skipped', reason: 'cancelled' }
+    }
     if (isClipboardTextTooLargeError(error)) {
       turn.drop()
       onTextPasteError?.(error)
@@ -116,6 +120,7 @@ async function pasteClipboardInTurn(
     // Image-only clipboards can reject text reads; still try the screenshot path.
   }
   if (!(await turn.ready())) {
+    turn.drop()
     return { status: 'skipped', reason: 'cancelled' }
   }
   // A path is typed once its file is ready: at once locally, but an upload must not hold the keyboard.
@@ -137,7 +142,12 @@ async function pasteClipboardInTurn(
       : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
   ) {
     releaseTypingBeforeLongDelivery()
-    await copiedFiles.paste(copiedFilePaths)
+    try {
+      await copiedFiles.paste(copiedFilePaths)
+    } catch (error) {
+      turn.drop()
+      throw error
+    }
     return { status: 'pasted', kind: 'file-paths' }
   }
   if (text) {

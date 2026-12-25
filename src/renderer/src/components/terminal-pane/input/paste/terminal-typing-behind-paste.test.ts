@@ -48,6 +48,8 @@ it('writes slow pastes and later typing in the order they were entered', async (
   type('a')
   const first = paste()
   type('b')
+  type('\x1b[<0;1;1M')
+  type('\x1b[<35;2;1M')
   const second = paste()
   type('\r')
   second.deliver('SECOND')
@@ -56,7 +58,7 @@ it('writes slow pastes and later typing in the order they were entered', async (
   first.deliver('FIRST')
   await Promise.all([first.done, second.done])
   type('c')
-  expect(pty).toEqual(['a', 'FIRST', 'b', 'SECOND', '\r', 'c'])
+  expect(pty).toEqual(['a', 'FIRST', 'b', '\x1b[<0;1;1M', 'SECOND', '\r', 'c'])
 })
 
 it('lets Ctrl+C through at once and drops the paste it abandoned', async () => {

@@ -10,7 +10,8 @@ import {
 } from './terminal-paste-runtime'
 import {
   isTerminalPanePasteFocusCurrent,
-  isTerminalPanePasteTargetCurrent
+  isTerminalPanePasteTargetCurrent,
+  pasteFocusAfterRead
 } from './terminal-paste-target-state'
 import {
   pasteTextIntoTerminalPane,
@@ -20,7 +21,6 @@ import {
   formatClipboardImagePasteError,
   formatTerminalPasteExecutionError
 } from './terminal-paste-errors'
-import { pasteWaitsOutsideTheApp } from './terminal-typing-behind-paste'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
@@ -74,17 +74,6 @@ export function createTerminalPanePasteExecution(
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
       source === 'keyboard' || source === 'paste-event' || source === 'app-menu'
-    const isFocusCurrent = (): boolean =>
-      isTerminalPanePasteFocusCurrent({
-        requireSameFocusedElement: keyboardOwnedPaste,
-        activeElementAtDispatch,
-        paneContainer: pane.container
-      })
-    // Moving on during a slow clipboard read must not cost the paste its own pane.
-    const movedOnDuringRead =
-      pasteWaitsOutsideTheApp() &&
-      pane.container.contains(activeElementAtDispatch) &&
-      !isFocusCurrent()
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -102,7 +91,11 @@ export function createTerminalPanePasteExecution(
         if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
           return false
         }
-        return movedOnDuringRead || isFocusCurrent()
+        return isTerminalPanePasteFocusCurrent({
+          requireSameFocusedElement: keyboardOwnedPaste,
+          activeElementAtDispatch,
+          paneContainer: pane.container
+        })
       },
       canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
       planOptions: options
@@ -164,11 +157,15 @@ export function createTerminalPanePasteExecution(
       worktreeId,
       paneTransportsRef.current.get(pane.id)
     )
-    const activeElementAtDispatch = document.activeElement
+    let pasteFocus = document.activeElement
     void pasteTerminalClipboard({
       terminal: pane.terminal,
       getPtyId: () => paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
-      readClipboardContent,
+      readClipboardContent: async (options) => {
+        const content = await readClipboardContent(options)
+        pasteFocus = pasteFocusAfterRead(pasteFocus, pane.container)
+        return content
+      },
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       eventCopiedFilePaths,
@@ -176,8 +173,7 @@ export function createTerminalPanePasteExecution(
       runtimeEnvironmentId,
       onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       protectedMultilineTextPasteOptions: resolvePaneProtectedMultilinePasteOptions(pane),
-      pasteText: (text, options) =>
-        executePanePasteText(pane, source, activeElementAtDispatch, text, options),
+      pasteText: (text, options) => executePanePasteText(pane, source, pasteFocus, text, options),
       onTextPasteError: () =>
         setTerminalError(formatTerminalPasteExecutionError('payload-too-large')),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))

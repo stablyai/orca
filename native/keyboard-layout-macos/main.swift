@@ -111,12 +111,14 @@ enum SettleExit: Int32 {
 
 final class PasteboardSettler {
   private let board = NSPasteboard.general
-  private var delivered: [NSPasteboard.PasteboardType: Data] = [:]
+  private var text: String?
+  private var delivered: [(item: Int, type: NSPasteboard.PasteboardType, data: Data)] = []
   private var ownerTimedOut = false
 
   /// Reads what Orca's paste will read, in the same order and no more: asking makes the owner do work.
   func settle(wholeContent: Bool) -> SettleExit {
     let generation = board.changeCount
+    let offered = offeredTypes()
     let hasText = resolveText()
     if wholeContent || !hasText {
       resolve(["public.url", "public.url-name", "public.file-url", "NSFilenamesPboardType"])
@@ -131,23 +133,22 @@ final class PasteboardSettler {
     if ownerTimedOut {
       return .ownerTimedOut
     }
-    return board.changeCount == generation || stillHoldsWhatWasDelivered() ? .ready : .replaced
+    return board.changeCount == generation || (offeredTypes() == offered && stillHoldsWhatWasDelivered()) ? .ready : .replaced
   }
 
   private func resolveText() -> Bool {
-    let text = timed { board.string(forType: .string) }
-    delivered[.string] = text.flatMap { $0.data(using: .utf8) }
+    text = timed { board.string(forType: .string) }
     return !(text ?? "").isEmpty
   }
 
   private func resolve(_ types: [String]) {
-    for item in board.pasteboardItems ?? [] {
+    for (index, item) in (board.pasteboardItems ?? []).enumerated() {
       for type in types.map({ NSPasteboard.PasteboardType($0) }) where item.types.contains(type) {
         if ownerTimedOut {
           return
         }
         if let data = timed({ item.data(forType: type) }) {
-          delivered[type] = delivered[type] ?? data
+          delivered.append((index, type, data))
         }
       }
     }
@@ -165,10 +166,15 @@ final class PasteboardSettler {
 
   /// Clipboard sync and history tools can republish the same copy while it is being delivered.
   private func stillHoldsWhatWasDelivered() -> Bool {
-    !delivered.isEmpty && delivered.allSatisfy { type, data in
-      type == .string
-        ? board.string(forType: type)?.data(using: .utf8) == data : board.data(forType: type) == data
+    guard text != nil || !delivered.isEmpty, board.string(forType: .string) == text else {
+      return false
     }
+    let items = board.pasteboardItems ?? []
+    return delivered.allSatisfy { $0.item < items.count && items[$0.item].data(forType: $0.type) == $0.data }
+  }
+
+  private func offeredTypes() -> [[NSPasteboard.PasteboardType]] {
+    (board.pasteboardItems ?? []).map(\.types)
   }
 }
 
@@ -202,7 +208,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "settle-pastebo
     exit(SettleExit.ready.rawValue)
   }
   exitWhenReplaced()
-  exit(PasteboardSettler().settle(wholeContent: CommandLine.arguments[2] == "content").rawValue)
+  _exit(PasteboardSettler().settle(wholeContent: CommandLine.arguments[2] == "content").rawValue)
 }
 
 for _ in 0..<2 {

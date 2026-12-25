@@ -230,7 +230,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
         }
         forward(data)
       }
-      if (!wasUserInput || isXtermMouseReport(data)) {
+      if (!wasUserInput) {
         deliver()
         return
       }

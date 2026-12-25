@@ -5,13 +5,15 @@ import { planTerminalPasteWithYield } from '@/components/terminal-pane/input/pas
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
 import {
   beginTerminalPaste,
-  pasteWaitsOutsideTheApp,
   writePasteAheadOfHeldTyping,
   type TerminalPasteTurn
 } from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/input/paste/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
-import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
+import {
+  isTerminalPanePasteFocusCurrent,
+  pasteFocusAfterRead
+} from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 
@@ -47,23 +49,16 @@ export function createPreviewClipboardPaster(deps: {
     if (!(await turn.ready()) || !pasteTerminal || !text) {
       return
     }
-    const isFocusCurrent = (): boolean =>
-      activeElementAtDispatch !== null &&
-      isTerminalPanePasteFocusCurrent({
-        requireSameFocusedElement: true,
-        activeElementAtDispatch,
-        paneContainer: deps.container
-      })
-    // Moving on during a slow clipboard read must not cost the paste its own terminal.
-    const movedOnDuringRead =
-      pasteWaitsOutsideTheApp() &&
-      activeElementAtDispatch !== null &&
-      deps.container.contains(activeElementAtDispatch) &&
-      !isFocusCurrent()
+    const pasteFocus = pasteFocusAfterRead(activeElementAtDispatch, deps.container)
     const targetIsCurrent = (): boolean =>
       !deps.isDisposed() &&
       deps.getTerminal() === pasteTerminal &&
-      (movedOnDuringRead || isFocusCurrent())
+      activeElementAtDispatch !== null &&
+      isTerminalPanePasteFocusCurrent({
+        requireSameFocusedElement: true,
+        activeElementAtDispatch: pasteFocus,
+        paneContainer: deps.container
+      })
     if (!targetIsCurrent()) {
       turn.drop()
       return

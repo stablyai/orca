@@ -23,6 +23,12 @@ let terminalWritingPaste: object | null = null
 
 const INTERRUPT_INPUTS = ['\x03', '\x1b[99;5u', '\x1b[99;5:1u']
 
+/** Pointer motion with no button held; replaying a slow paste's worth of it would only flood the program. */
+function isHoverReport(data: string): boolean {
+  const button = data.startsWith('\x1b[<') ? Number.parseInt(data.slice(3), 10) : 0
+  return (button & 0b1100011) === 0b0100011
+}
+
 function drain(terminal: object, queue: (PendingPaste | HeldInput)[]): void {
   for (let head = queue[0]; head; head = queue[0]) {
     if (!('send' in head)) {
@@ -102,7 +108,7 @@ export function beginTerminalPaste(
   }
 }
 
-/** Sends typed input now, or after the paste the terminal is still waiting for. */
+/** Sends typed or clicked input now, or after the paste the terminal is still waiting for. */
 export function sendTypingBehindPaste(terminal: object, data: string, send: () => void): void {
   abandonPastesForReplacedShell(terminal)
   const queue = queues.get(terminal)
@@ -111,7 +117,9 @@ export function sendTypingBehindPaste(terminal: object, data: string, send: () =
     return
   }
   if (!INTERRUPT_INPUTS.includes(data)) {
-    queue.push({ send })
+    if (!isHoverReport(data)) {
+      queue.push({ send })
+    }
     return
   }
   // Ctrl+C abandons the line, so nothing waiting for the clipboard may reach the prompt after it.
