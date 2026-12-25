@@ -23,8 +23,8 @@ export function workspaceForkSessions(
   hostId: ExecutionHostId,
   selectedPaneKey?: string,
   rows = {
-    live: workspaceLiveForkRows(state, worktreeId),
-    sleeping: workspaceSleepingForkRows(state, worktreeId)
+    live: workspaceLiveForkRows(state.agentStatusByPaneKey, worktreeId),
+    sleeping: workspaceSleepingForkRows(state.sleepingAgentSessionsByPaneKey, worktreeId)
   }
 ): WorkspaceForkSession[] {
   const sessions = new Map<string, WorkspaceForkSession>()
@@ -108,15 +108,16 @@ export function workspaceForkSessions(
   return [...sessions.values()]
 }
 
-export function workspaceLiveForkRows(state: AppState, worktreeId: string): AgentStatusEntry[] {
-  return state.agentStatusByPaneKey.projection.entries(worktreeId, state.agentStatusByPaneKey)
+export function workspaceLiveForkRows(
+  statuses: AppState['agentStatusByPaneKey'],
+  worktreeId: string
+): AgentStatusEntry[] {
+  return statuses.projection.entries(worktreeId, statuses)
 }
 
 export function workspaceSleepingForkRows(
-  state: AppState,
+  records: AppState['sleepingAgentSessionsByPaneKey'],
   worktreeId: string
 ): SleepingAgentSessionRecord[] {
-  return sleepingAgentRecordIndex
-    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)
+  return sleepingAgentRecordIndex.entries(records, worktreeId).map(([, record]) => record)
 }

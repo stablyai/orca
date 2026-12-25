@@ -40,3 +40,9 @@ export function resolveWorkspaceForkSource(state: AppState, source: WorkspaceFor
   }
   return { worktree, repo, hostId, target }
 }
+
+/** Direct SSH targets have no Orca host to create the fork on. */
+export function isWorkspaceForkOnDirectSsh(state: AppState, source: WorkspaceForkSource): boolean {
+  const owner = resolveOwner(state, { workspaceId: source.worktreeId, hostId: source.hostId })
+  return owner.kind === 'resolved' && owner.owner.at !== 'local'
+}

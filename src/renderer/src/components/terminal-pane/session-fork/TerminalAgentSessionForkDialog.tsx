@@ -2,8 +2,6 @@ import { ChevronRight, GitFork } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { useShallow } from '@/store/shallow'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -36,13 +34,13 @@ import {
 import { createWorkspaceAgentFork, type WorkspaceAgentForkPhase } from './workspace-agent-fork'
 import { useWorkspaceForkCarryDecision } from './use-workspace-fork-carry-decision'
 import { WorkspaceForkCarryFailureDialog } from './WorkspaceForkCarryFailureDialog'
-import { resolveWorkspaceForkSource, type WorkspaceForkSource } from './workspace-fork-source'
-import { readWorkspaceForkStatus, workspaceForkHostSupportsCarry } from './workspace-fork-git'
 import {
-  workspaceForkSessions,
-  workspaceLiveForkRows,
-  workspaceSleepingForkRows
-} from './workspace-fork-sessions'
+  isWorkspaceForkOnDirectSsh,
+  resolveWorkspaceForkSource,
+  type WorkspaceForkSource
+} from './workspace-fork-source'
+import { readWorkspaceForkStatus, workspaceForkHostSupportsCarry } from './workspace-fork-git'
+import { useWorkspaceForkSessions } from './use-workspace-fork-sessions'
 
 type ForkDialogProps = {
   source: WorkspaceForkSource
@@ -53,14 +51,12 @@ type ForkDialogProps = {
 const NO_AGENT = 'none'
 const TERMINAL_CONTEXT = 'transcript'
 
-function readForkSource(source: WorkspaceForkSource) {
-  return resolveWorkspaceForkSource(useAppStore.getState(), source)
-}
-
-function readForkSessions(
-  ...args: Parameters<typeof workspaceForkSessions> extends [unknown, ...infer Rest] ? Rest : never
-) {
-  return workspaceForkSessions(useAppStore.getState(), ...args)
+function readForkSource(ref: WorkspaceForkSource) {
+  const state = useAppStore.getState()
+  return {
+    initialSource: resolveWorkspaceForkSource(state, ref),
+    sshRouteUnavailable: isWorkspaceForkOnDirectSsh(state, ref)
+  }
 }
 
 export function TerminalAgentSessionForkDialog({
@@ -84,18 +80,15 @@ export function TerminalAgentSessionForkDialog({
 export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogProps) {
   const t = useTranslate()
   const id = useId()
-  const resolved = useAppStore(
-    (state) => resolveWorkspaceForkSource(state, source)?.worktree ?? null
-  )
   const { worktreeId, hostId } = source
-  const sshRouteUnavailable = useAppStore((state) => {
-    const owner = resolveOwner(state, { workspaceId: worktreeId, hostId })
-    return owner.kind === 'resolved' && owner.owner.at !== 'local'
-  })
   const paneKey = fork?.paneKey
-  const initialSource = useMemo(() => readForkSource({ worktreeId, hostId }), [worktreeId, hostId])
+  // Read once on open: creating the fork resolves the source again.
+  const { initialSource, sshRouteUnavailable } = useMemo(
+    () => readForkSource({ worktreeId, hostId }),
+    [worktreeId, hostId]
+  )
   const [name, setName] = useState(() =>
-    resolved ? slugifyForWorkspaceName(`${resolved.displayName}-fork`) : ''
+    initialSource ? slugifyForWorkspaceName(`${initialSource.worktree.displayName}-fork`) : ''
   )
   const [asChild, setAsChild] = useState(true)
   const [carry, setCarry] = useState(false)
@@ -107,18 +100,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
   const { carryFailure, ask, decide } = useWorkspaceForkCarryDecision()
   const phaseLock = useRef(false)
   const mounted = useRef(false)
-  const live = useAppStore(useShallow((state) => workspaceLiveForkRows(state, worktreeId)))
-  const sleeping = useAppStore(useShallow((state) => workspaceSleepingForkRows(state, worktreeId)))
-  const sessions = useMemo(
-    () =>
-      initialSource
-        ? readForkSessions(worktreeId, initialSource.hostId, paneKey, {
-            live,
-            sleeping
-          })
-        : [],
-    [initialSource, worktreeId, paneKey, live, sleeping]
-  )
+  const sessions = useWorkspaceForkSessions(worktreeId, initialSource?.hostId, paneKey)
   const sessionValue =
     selected ??
     (fork ? (sessions[0]?.key ?? (fork.prompt ? TERMINAL_CONTEXT : NO_AGENT)) : NO_AGENT)
@@ -166,7 +148,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    if (phaseLock.current || !resolved || !name.trim()) {
+    if (phaseLock.current || !initialSource || !name.trim()) {
       return
     }
     phaseLock.current = true
@@ -229,9 +211,9 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
         <DialogHeader>
           <DialogTitle>{t('components.agentSessionFork.title', 'Fork Agent Session')}</DialogTitle>
           <DialogDescription>
-            {resolved
+            {initialSource
               ? t('components.agentSessionFork.description', 'Create a workspace from {{name}}.', {
-                  name: resolved.displayName
+                  name: initialSource.worktree.displayName
                 })
               : sshRouteUnavailable
                 ? t(
@@ -245,7 +227,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={submit}>
-          {resolved && initialSource ? (
+          {initialSource ? (
             <>
               <div className="grid gap-2">
                 <Label htmlFor={`${id}-name`}>
@@ -363,7 +345,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
                       <CreateFromPicker
                         repoId={initialSource.repo.id}
                         repoMap={repoMap}
-                        worktrees={[resolved]}
+                        worktrees={[initialSource.worktree]}
                         value={base}
                         readOnly={busy}
                         onValueChange={setBase}
@@ -395,7 +377,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
             <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
               {t('components.agentSessionFork.cancel', 'Cancel')}
             </Button>
-            {resolved ? (
+            {initialSource ? (
               <Button type="submit" disabled={busy || !name.trim()}>
                 <GitFork className="size-4" />
                 {phaseLabel}
