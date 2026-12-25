@@ -7,6 +7,7 @@ import {
 } from '../../text/prose-url-boundary'
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
+const HTTP_SCHEME = /https?:\/\//iy
 const HTTP_URL_EXCLUDED_CHAR_PATTERN = new RegExp(`[${HTTP_URL_EXCLUDED_CHARS}]`)
 // Why a table built from the shared exclusion set: the scan checks every url character.
 const ASCII_HTTP_URL_BODY_TERMINATORS = Uint8Array.from({ length: 0x80 }, (_, code) =>
@@ -82,6 +83,11 @@ function findNextHttpSchemeIndex(lineText: string, searchStart: number): number 
   return relativeIndex === -1 ? -1 : searchStart + relativeIndex
 }
 
+function startsHttpScheme(lineText: string, index: number): boolean {
+  HTTP_SCHEME.lastIndex = index
+  return HTTP_SCHEME.test(lineText)
+}
+
 function hasHttpUrlWordBoundary(lineText: string, startIndex: number): boolean {
   return startIndex === 0 || !isAsciiWordCode(lineText.charCodeAt(startIndex - 1))
 }
@@ -99,6 +105,13 @@ function findHttpUrlCandidateEnd(lineText: string, startIndex: number): number {
       continue
     }
     if (!isHttpUrlBodyTerminator(code)) {
+      if (
+        (code === 0x2c || code === 0x3b) &&
+        startsHttpScheme(lineText, index + 1) &&
+        !hasHttpUrlPath(lineText, startIndex, index)
+      ) {
+        return index
+      }
       continue
     }
     if (endsHttpUrlAtTerminator(lineText, index, code)) {
@@ -138,7 +151,7 @@ function endsHttpUrlAtTerminator(lineText: string, index: number, code: number):
   return code !== 0x28 || lineText.charCodeAt(index - 1) === 0x5d
 }
 
-// Why only checked at a `(` or `!`: a per-character path check slowed the scan of every url.
+// Why only checked at a `(`, `!` or list separator: a per-character path check slowed the scan of every url.
 /** Whether a `/`, `?` or `#` after the scheme comes before endIndex. */
 function hasHttpUrlPath(lineText: string, startIndex: number, endIndex: number): boolean {
   for (let index = lineText.indexOf('://', startIndex) + 3; index < endIndex; index += 1) {

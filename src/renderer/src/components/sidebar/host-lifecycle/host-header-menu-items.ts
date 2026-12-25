@@ -31,7 +31,7 @@ export type HostHeaderMenuInput = {
   blockedReason?: RuntimeHostBlockedReason
   /** False for a server Orca pairs itself (over SSH), whose repair is Connect, not an access link. */
   repairableWithAccessLink?: boolean
-  /** A WSL host whose distro is stopped; Start is the one act that boots it (E9). */
+  /** A WSL host whose distro is stopped; Start is the one act that boots it. */
   wslDistroStopped?: boolean
   /** A WSL host held back by an earlier server's leftover files. */
   wslLeftoverServerFiles?: boolean
