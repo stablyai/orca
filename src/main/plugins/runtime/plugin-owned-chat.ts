@@ -3,7 +3,7 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { isBotBackgroundRun } from '../../bots/automations/bot-background-run-records'
 import { chatPersonOf } from '../../bots/team-share/chat-tab-person'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
