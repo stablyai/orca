@@ -137,47 +137,6 @@ function releaseAgentSessionRecordUserName(
   return { ...rest, updatedAt: now }
 }
 
-export async function setAgentSessionRecordUserNameThrough(
-  mutate: (
-    apply: (record: AgentSessionRecord) => AgentSessionRecord
-  ) => Promise<AgentSessionRecord>,
-  name: string,
-  write: AgentSessionUserNameWrite,
-  expectation?: AgentSessionUserNameExpectation
-): Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }> {
-  let applied = false
-  let changed = false
-  const record = await mutate((current) => {
-    const result = setAgentSessionRecordUserName(current, name, write, Date.now(), expectation)
-    applied = result.applied
-    changed = result.changed
-    return result.record
-  })
-  return { record, applied, changed }
-}
-
-/** Automatic naming's write: applies only while the name is still `expected` and the user has not
- *  named the conversation, so a stale generation never replaces a rename — even one back to the
- *  same text. */
-export async function compareAndSetAgentSessionRecordName(
-  mutate: (
-    apply: (record: AgentSessionRecord) => AgentSessionRecord
-  ) => Promise<AgentSessionRecord>,
-  name: string | null,
-  expected: string | null | undefined,
-  contextId: string | null = null
-): Promise<AgentSessionRecord | null> {
-  let matched = false
-  const record = await mutate((current) => {
-    matched =
-      current.conversationNameSource !== 'user' &&
-      (expected === undefined || (current.conversationName ?? null) === expected) &&
-      (current.providerContextBoundary?.operationId ?? null) === contextId
-    return matched ? setAgentSessionRecordConversationName(current, name, Date.now()) : current
-  })
-  return matched ? record : null
-}
-
 export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,

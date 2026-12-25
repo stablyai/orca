@@ -315,9 +315,10 @@ async function main() {
 
   // A live unrelated process whose pid the stale pid files point at — the
   // recycled-pid case where process.kill(pid, 0) succeeds and startup must
-  // run the expensive command-line disambiguation.
-  const recycled = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600_000)'], {
-    stdio: 'ignore'
+  // run the expensive command-line disambiguation. Its stdin pipe closes with
+  // this process, so it outlasts any run length yet can't be orphaned.
+  const recycled = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
+    stdio: ['pipe', 'ignore', 'ignore']
   })
   console.log(`[fixture] recycled-pid helper alive at pid ${recycled.pid}`)
 
@@ -342,6 +343,11 @@ async function main() {
           `legacyPidFilesAfter=${phases.legacyPidFilesAfter}`
       )
       killForkedDaemon(fixtureDir, recycled.pid)
+      if (recycled.exitCode !== null || recycled.signalCode !== null) {
+        throw new Error(
+          `recycled-pid helper exited during iteration ${i + 1}, so its timings are not comparable`
+        )
+      }
       await new Promise((resolveSleep) => setTimeout(resolveSleep, 1500))
     }
   } finally {

@@ -1,4 +1,4 @@
-// Main-written session rows of the window's own pages (layout-owner path): who to tell when a page's
+// Main-written session rows of the window's own pages: who to tell when a page's
 // row fields change, and each tab's mute, which outlives its freed pages as the window's tab strip does.
 
 export class WindowPageRows {
