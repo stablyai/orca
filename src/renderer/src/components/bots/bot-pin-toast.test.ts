@@ -4,7 +4,7 @@ import { hydrateBotPins, toggleBotPin } from './bot-pins'
 
 const KEY = 'orca.botSidebarPins.v1'
 
-const mocks = vi.hoisted(() => ({ toasts: [] as string[], errors: [] as string[] }))
+const mocks = vi.hoisted((): { toasts: string[]; errors: string[] } => ({ toasts: [], errors: [] }))
 vi.mock('sonner', () => ({
   toast: Object.assign((text: string) => mocks.toasts.push(text), {
     error: (text: string) => mocks.errors.push(text)
