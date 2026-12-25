@@ -419,6 +419,14 @@
       "bothUpdated": "Âme et mémoire mises à jour",
       "memoryUpdated": "Mémoire mise à jour"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nouvelle session {{agent}}",
+      "newSession": "Nouvelle session d'agent",
+      "historyNotCarried": "Les messages précédents n'ont pas été repris",
+      "earlierMessages": "Messages précédents",
+      "notCarriedOver": "Non repris",
+      "carriedOver": "Repris"
+    },
     "tidyUp": {
       "tidiedMemory": "Mémoire rangée",
       "changes_one": "{{count}} modification",
@@ -1481,7 +1489,11 @@
     "tidyUpOff": {
       "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
       "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
-      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}"
+      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+      "title": "Le rangement est désactivé",
+      "meta_one": "Le dernier rangement a échoué",
+      "meta_other": "Les {{count}} derniers rangements ont échoué",
+      "meta_many": "Les {{count}} derniers rangements ont échoué"
     },
     "mcp": {
       "status": {
@@ -1582,6 +1594,10 @@
     "lookAroundOff": {
       "turnedOff_one": "Exploration désactivée : la dernière tentative ({{count}}) a échoué. Réactivez-la dans les Paramètres.",
       "turnedOff_other": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres.",
+      "title": "Le tour d’horizon est désactivé",
+      "meta_one": "La dernière tentative a échoué",
+      "meta_other": "Les {{count}} dernières tentatives ont échoué",
+      "meta_many": "Les {{count}} dernières tentatives ont échoué",
       "turnedOff_many": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres."
     },
     "sharedHeld": {
@@ -1754,6 +1770,9 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "botNotice": {
+      "settings": "Paramètres"
     },
     "question": {
       "fromChat": "Du chat « {{chat}} »",
@@ -7629,7 +7648,8 @@
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "requests_many": "{{count}} demandes",
       "tidyEveryDayLine": "Tous les jours après {{time}}",
-      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}"
+      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}",
+      "backToChat": "Retour au chat"
     },
     "newHomeChat": {
       "action": "Nouveau chat principal",

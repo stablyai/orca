@@ -410,6 +410,14 @@
       "bothUpdated": "ソウルとメモリーを更新しました",
       "memoryUpdated": "メモリーを更新しました"
     },
+    "sessionDivider": {
+      "newAgentSession": "新規 {{agent}} セッション",
+      "newSession": "新規 Agent セッション",
+      "historyNotCarried": "以前のメッセージは引き継がれませんでした",
+      "earlierMessages": "以前のメッセージ",
+      "notCarriedOver": "引き継がれていません",
+      "carriedOver": "引き継ぎ済み"
+    },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
       "changes_one": "{{count}} 件の変更",
@@ -1468,7 +1476,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
-      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}"
+      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
+      "title": "整理はオフです",
+      "meta_one": "直近の整理に失敗しました",
+      "meta_other": "直近 {{count}} 回の整理に失敗しました"
     },
     "mcp": {
       "status": {
@@ -1530,7 +1541,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
-      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。"
+      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
+      "title": "見回りはオフです",
+      "meta_one": "直近の確認に失敗しました",
+      "meta_other": "直近 {{count}} 回の確認に失敗しました"
     },
     "sharedHeld": {
       "waiting": "{{owner}} さんのコンピューターを待機中",
@@ -1696,6 +1710,9 @@
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+    },
+    "botNotice": {
+      "settings": "設定"
     },
     "question": {
       "fromChat": "「{{chat}}」から",
@@ -7454,7 +7471,8 @@
       "useChatDefaults": "チャットのデフォルトを使用",
       "memoryFiles_one": "{{count}} 個のファイル",
       "tidyEveryDayLine": "毎日 {{time}} 以降",
-      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降",
+      "backToChat": "チャットに戻る"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
