@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -51,5 +52,29 @@ describe.skipIf(process.platform === 'win32')('PR conflict summary in a partial 
 
     // merge-tree exits 1 on a conflict; that complete output is the list.
     expect(summary?.files).toEqual(['f.txt'])
+  })
+
+  it("compares a fork's PR with the base branch of the PR's own repository", async () => {
+    fixture = await createPartialCloneFixture()
+    const { server, mergeBase, baseOid, headOid } = fixture
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: server })
+    git('remote', 'add', 'origin', 'https://github.com/contributor/app.git')
+    git('remote', 'add', 'project', 'https://github.com/acme/app.git')
+    git('update-ref', 'refs/remotes/origin/main', mergeBase)
+    git('update-ref', 'refs/remotes/project/main', baseOid)
+    setPRConflictSummaryRemoteFetches({
+      refreshRemoteTrackingBaseForPreview: async () => ({ ok: true })
+    })
+
+    const summary = await getPRConflictSummary(
+      server,
+      'main',
+      baseOid,
+      headOid,
+      {},
+      { owner: 'acme', repo: 'app', host: 'github.com' }
+    )
+
+    expect(summary).toMatchObject({ baseRemote: 'project', commitsBehind: 1, files: ['f.txt'] })
   })
 })
