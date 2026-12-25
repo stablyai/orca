@@ -1,16 +1,14 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
-import {
-  listTrackedFiles,
-  readTrackedSources,
-  stripComments
-} from '../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
 const SOURCE = /\.[cm]?[jt]sx?$/
+const TOOLING = /^(?:config|\.github)\//
 const GUARDED = /^(?:src|mobile)\//
 
 // Read by something this scan cannot see, or offered as a set.
@@ -32,6 +30,22 @@ const NOT_GUARDED = [
 const PLATFORM_VARIANT = /\.(?:web|native|ios|android)(?=\.[jt]sx?$)/
 const WORKERS = 4
 const BATCH = 250
+
+/** Untracked files count too: an import may sit in a file that is not staged yet. */
+function listSourceFiles(root) {
+  const pathspecs = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'].map((ext) => `*.${ext}`)
+  return execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--'].concat(
+      pathspecs,
+      'package.json',
+      '**/package.json'
+    ),
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+    .split('\0')
+    .filter((file) => file && existsSync(path.join(root, file)))
+}
 
 async function readFacts(root, files) {
   const facts = new Map()
@@ -61,14 +75,14 @@ async function readFacts(root, files) {
   return facts
 }
 
-/** Every tracked JavaScript and TypeScript file: its exports, and the files its reads resolve to. */
+/** Every JavaScript and TypeScript file: its exports, and the files its reads resolve to. */
 export async function readModuleGraph(root) {
-  const tracked = listTrackedFiles(root, []).filter((file) => existsSync(path.join(root, file)))
-  const files = tracked.filter((file) => SOURCE.test(file))
-  const resolve = createSourceModuleResolver(
-    new Set(files),
-    readTrackedSources(root, ['package.json', '**/package.json'])
-  )
+  const listed = listSourceFiles(root)
+  const files = listed.filter((file) => SOURCE.test(file))
+  const manifests = listed
+    .filter((file) => !SOURCE.test(file))
+    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+  const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = new Map()
   for (const [file, { exports, uses, stars }] of await readFacts(root, files)) {
     modules.set(file, {
@@ -124,12 +138,11 @@ export function readNames(modules) {
 }
 
 /** Build scripts name exports inside the source text they bundle, so any word there counts as a read. */
-function namesInTooling(root) {
+function wordsInTooling(root, files) {
   const words = new Set()
-  for (const text of readTrackedSources(root, ['config', '.github'], (file) =>
-    SOURCE.test(file)
-  ).values()) {
-    for (const word of text.match(/[A-Za-z_$][\w$]*/g) ?? []) {
+  for (const file of files.filter((name) => TOOLING.test(name))) {
+    for (const word of readFileSync(path.join(root, file), 'utf8').match(/[A-Za-z_$][\w$]*/g) ??
+      []) {
       words.add(word)
     }
   }
@@ -147,7 +160,7 @@ function isReadInOwnFile(text, { name, local }) {
 export async function findUnusedExports(root) {
   const modules = await readModuleGraph(root)
   const names = readNames(modules)
-  const tooling = namesInTooling(root)
+  const tooling = wordsInTooling(root, [...modules.keys()])
   const unused = []
   for (const [file, { exports }] of modules) {
     const known = names.get(file)

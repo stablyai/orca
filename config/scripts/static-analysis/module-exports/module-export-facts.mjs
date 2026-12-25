@@ -1,10 +1,7 @@
-import { parseSync, rawTransferSupported } from 'oxc-parser'
+import { parseSync } from 'rolldown/utils'
 
 export const ANY_NAME = '*'
 const DEFAULT = 'default'
-
-// Without raw transfer the parser serializes each syntax tree, which no caller here reads.
-const PARSE_OPTIONS = { experimentalRawTransfer: rawTransferSupported() }
 
 // A quoted module path outside an import statement: import(), require(), an import type, vi.importActual(), new URL().
 const PATH_STRING = /(['"`])((?:\.{1,2}\/|[@#]|(?:src|mobile|cloud)\/)[^'"`\n$]*)\1/g
@@ -70,7 +67,7 @@ function importCallNames(text, start, end) {
  * ANY_NAME reads everything) and `stars` (the specifiers of its `export *`).
  */
 export function readModuleExportFacts(file, text) {
-  const { module } = parseSync(file, text, PARSE_OPTIONS)
+  const { module } = parseSync(file, text)
   const exports = []
   const uses = []
   const stars = []
