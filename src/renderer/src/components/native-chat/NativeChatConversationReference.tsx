@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { NativeChatPromptPill } from './composer/editor/NativeChatPromptPill'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConversationReferenceMessage } from '../../../../shared/conversation-reference'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function NativeChatConversationReference({
   uri,
@@ -46,7 +47,7 @@ export function NativeChatConversationReference({
       setWarnings(page.warnings)
     } catch (failure) {
       if (generation.current === request) {
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(errorMessage(failure))
       }
     }
     if (generation.current === request) {

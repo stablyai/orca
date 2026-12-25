@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   conversationReferenceToken,
@@ -100,7 +101,7 @@ function reportDifferentHost(): void {
 }
 
 function reportError(error: unknown): void {
-  toast.error(error instanceof Error ? error.message : String(error))
+  toast.error(errorMessage(error))
 }
 
 /**
