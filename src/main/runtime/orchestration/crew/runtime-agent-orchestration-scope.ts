@@ -1,6 +1,9 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
-import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
+import {
+  createCanonicalSessionPaneResolver,
+  type AgentSessionRecordReader
+} from '../addressing/session-lineage/structured-session-lineage'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 
 export function createOrchestrationProjectionScope(
@@ -22,11 +25,14 @@ export function createOrchestrationProjectionScope(
         string,
         ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
       >()
-      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
-        if (!candidate.dispatch.assignee_orca_session_id) {
-          continue
+      const add = (
+        candidate: ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
+      ) => {
+        const sessionId = candidate.dispatch.assignee_orca_session_id
+        if (!sessionId) {
+          return
         }
-        const paneKey = resolve(candidate.dispatch.assignee_orca_session_id)
+        const paneKey = resolve(sessionId)
         const previous = destinations.get(paneKey)
         const active =
           candidate.dispatch.status === 'pending' || candidate.dispatch.status === 'dispatched'
@@ -39,6 +45,13 @@ export function createOrchestrationProjectionScope(
         ) {
           destinations.set(paneKey, candidate)
         }
+      }
+      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+        add(candidate)
+      }
+      const openSessions = openSessionIds(records, sessions)
+      for (const candidate of db?.listLineageSessionDispatches?.(openSessions) ?? []) {
+        add(candidate)
       }
       return destinations
     },
@@ -64,6 +77,35 @@ export function createOrchestrationProjectionScope(
       return panes.get(id) ?? []
     }
   }
+}
+
+/** Open chat sessions, following /clear predecessors so an old worker session still matches its tab. */
+function openSessionIds(
+  records: AgentSessionRecordReader | null,
+  sessions?: readonly string[]
+): string[] {
+  if (!records) {
+    return []
+  }
+  const listed = records.listVisibleSessionIds?.()
+  const visibility = listed ? undefined : records.getVisibleSessionTabIndex?.()
+  const seeds = [
+    ...(listed ?? (visibility?.present ? visibility.sessionIds : [])),
+    ...(records.listBackgroundSessionIds?.() ?? [])
+  ]
+  if (seeds.length === 0) {
+    return []
+  }
+  const open = new Set<string>()
+  const pending = [...seeds]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (open.has(id)) {
+      continue
+    }
+    open.add(id)
+    pending.push(...(records.listClearedFrom?.(id) ?? []))
+  }
+  return sessions ? [...open].filter((id) => sessions.includes(id)) : [...open]
 }
 
 /** Never publish stale process-local handles; re-resolve the durable pane key, retaining it while offline so restored rows can nest again. */
