@@ -2,6 +2,7 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useId, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
@@ -68,12 +69,38 @@ export function NativeChatQuestionAnswerField({
     onChange(next)
   }
   const pinnedCap = inline ? 'max-h-36 overflow-y-auto scrollbar-sleek' : 'overflow-y-hidden'
+  const compactField = compact && !inline
+  const placeholderTone = compactField
+    ? 'placeholder:text-question-answer-placeholder'
+    : 'placeholder:text-muted-foreground'
   return (
     <>
       <div
+        onPointerDown={(e) => {
+          const field =
+            e.button === 0 && !disabled ? e.currentTarget.querySelector('textarea') : null
+          if (
+            !field ||
+            e.target === field ||
+            (e.target instanceof Element && e.target.closest('button'))
+          ) {
+            return
+          }
+          e.preventDefault()
+          if (document.activeElement !== field) {
+            field.focus({ preventScroll: true })
+            field.setSelectionRange(field.value.length, field.value.length)
+          }
+          onPointerChoose()
+        }}
         className={cn(
-          'flex items-start gap-2.5 rounded-lg px-2 transition-colors hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
-          inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+          'flex items-start gap-2.5 rounded-lg transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
+          compactField
+            ? 'mx-4 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
+            : cn(
+                'px-2 hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2',
+                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+              )
         )}
       >
         {compact ? null : (
@@ -96,9 +123,19 @@ export function NativeChatQuestionAnswerField({
             onChange={(e) => take(e.target, false)}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
+            onKeyDown={(e) => {
+              const mod = isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+              if (e.key === 'Enter' && mod && !e.altKey && !e.shiftKey) {
+                e.preventDefault()
+                if (!e.repeat) {
+                  onEnter()
+                }
+              }
+            }}
             placeholder={placeholder}
             className={cn(
-              'min-h-16 min-w-0 flex-1 resize-none bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              'min-h-16 min-w-0 flex-1 resize-none bg-transparent [field-sizing:content] text-sm text-foreground outline-none disabled:cursor-default disabled:opacity-50',
+              placeholderTone,
               pinnedCap
             )}
           />
@@ -127,7 +164,8 @@ export function NativeChatQuestionAnswerField({
             }}
             placeholder={placeholder}
             className={cn(
-              'min-h-[1lh] min-w-0 flex-1 resize-none bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              'min-h-[1lh] min-w-0 flex-1 resize-none bg-transparent text-sm outline-none [field-sizing:content] disabled:cursor-default disabled:opacity-50',
+              placeholderTone,
               pinnedCap,
               chosen || !value ? 'text-foreground' : 'text-muted-foreground'
             )}

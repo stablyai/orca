@@ -1,7 +1,7 @@
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/chats/bot-home-of'
 import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorkspaceAgent } from '../bot-workspace'
+import { useWorkspaceAgent } from '../workspaces/bot-workspace'
 
 /** The person whose own workspace this is (a teammate's, or the owner's on a teammate's window), by
  *  their share's name; null for any other workspace. */

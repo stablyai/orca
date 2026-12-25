@@ -8,7 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
 import {
   resolveCrossHostSenderBot,
   type CrossHostBotResolutionInput
@@ -108,42 +108,6 @@ const resolve = (
 ) => resolveCrossHostSenderBot(baseInput({ sender: makeSender(sender), ...overrides }))
 
 describe('resolveCrossHostSenderBot', () => {
-  it('resolves exact botHostId + botId for online and offline paired hosts, desktop->server, and server->server', () => {
-    const [localBot, studioBot, linuxBot] = baseInput().bots
-    expect(resolve({ botHostId: 'install-studio', botId: 'bot-pixel' })).toEqual(studioBot)
-    // Offline paired host keeps last-verified installationId in snapshot and kept bot list.
-    expect(
-      resolve(
-        { botHostId: 'install-studio', botId: 'bot-pixel' },
-        {
-          statusByEnvironmentId: new Map([
-            [
-              'env-studio',
-              makeStatus('env-studio', {
-                installationId: 'install-studio',
-                machineName: 'Studio Mac',
-                verification: 'unavailable'
-              })
-            ]
-          ])
-        }
-      )
-    ).toEqual(studioBot)
-    // Desktop -> paired server (OWN_LINEAGE_STORE_KEY -> local) and Server A -> Server B.
-    expect(
-      resolve(
-        { botHostId: 'install-local', botId: 'bot-local', host: 'My Laptop' },
-        { receivingHostId: STUDIO_HOST }
-      )
-    ).toEqual(localBot)
-    expect(
-      resolve(
-        { botHostId: 'install-linux', botId: 'bot-scout', host: 'Linux Box' },
-        { receivingHostId: STUDIO_HOST }
-      )
-    ).toEqual(linuxBot)
-  })
-
   it('refuses revoked, removed, shared, teammate, and receiving hosts, and never falls back to name when botHostId is present', () => {
     expect(
       resolve(

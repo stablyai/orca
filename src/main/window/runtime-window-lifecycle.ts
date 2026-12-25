@@ -59,9 +59,9 @@ export function registerRuntimeWindowLifecycle(
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
     runtime.agentList.withhold()
-    const fence = runtime.markRendererReloading(mainWindow.id)
+    const fence = runtime.graphLifecycle.markRendererReloading(mainWindow.id)
     return () => {
-      if (fence && runtime.markRendererReloadCancelled(mainWindow.id, fence)) {
+      if (fence && runtime.graphLifecycle.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
@@ -82,7 +82,7 @@ export function registerRuntimeWindowLifecycle(
     releaseSleepingMailAvailability()
     runtime.agentList.set(null)
     rendererNotifications.close()
-    runtime.markGraphUnavailable(mainWindow.id)
+    runtime.graphLifecycle.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)
   })
 }

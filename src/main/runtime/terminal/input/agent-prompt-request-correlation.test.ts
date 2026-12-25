@@ -13,12 +13,16 @@ it('settles each turn start for the oldest waiting prompt, once, until the proce
   const acceptHook = (requestId: string, baseline: number | null, at: number): boolean =>
     correlation.acceptTurnStart('pty', 1, requestId, 0, baseline, {
       kind: 'hook',
-      workingStartedAt: at
+      workingSequence: 0,
+      workingStartedAt: at,
+      restedAt: null
     })
   const acceptLifecycle = (requestId: string, baseline: number | null, seq: number): boolean =>
     correlation.acceptTurnStart('pty', 1, requestId, 0, baseline, {
       kind: 'lifecycle',
-      workingSequence: seq
+      workingSequence: seq,
+      workingStartedAt: null,
+      restedAt: null
     })
 
   // A turn no prompt was waiting for settles nothing later.
@@ -45,4 +49,60 @@ it('settles each turn start for the oldest waiting prompt, once, until the proce
     register(`prompt-${turn}`, turn - 1)
     expect(acceptHook(`prompt-${turn}`, turn - 1, turn)).toBe(true)
   }
+})
+
+it('credits an edge still due before a hook report can pass to the next prompt', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  const activity = {
+    generation: 1,
+    permissionSequence: 0,
+    workingSequence: 0,
+    explicitWorkingStartedAt: null,
+    explicitRestedAt: null,
+    outputSequence: 0,
+    status: null
+  }
+  correlation.registerWatched('pty', 'first', activity, undefined)
+  correlation.registerWatched('pty', 'second', activity, undefined)
+  // The title edge settles the first prompt, so its turn's hook start is still to come.
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'first', 0, null, {
+      kind: 'lifecycle',
+      workingSequence: 1,
+      workingStartedAt: null,
+      restedAt: null
+    })
+  ).toBe(true)
+
+  const report = { ...activity, workingSequence: 1, explicitWorkingStartedAt: 1_000 }
+  correlation.settleHookReport('pty', report)
+
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'second', 0, null, {
+      kind: 'hook',
+      workingSequence: 1,
+      workingStartedAt: 1_000,
+      restedAt: null
+    })
+  ).toBe(false)
+})
+
+it('still reserves the title edge of a watched prompt that holds only its hook start', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  const activity = {
+    generation: 1,
+    permissionSequence: 0,
+    workingSequence: 0,
+    explicitWorkingStartedAt: null,
+    explicitRestedAt: null,
+    outputSequence: 0,
+    status: null
+  }
+  correlation.registerWatched('pty', 'first', activity, undefined)
+  const report = { ...activity, explicitWorkingStartedAt: 1_000 }
+  correlation.settleHookReport('pty', report)
+
+  expect(correlation.isEarlierPromptTurn('pty', activity, { ...report, workingSequence: 1 })).toBe(
+    true
+  )
 })

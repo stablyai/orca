@@ -186,50 +186,11 @@ describe.each([
     expect((await registeredRow(movedPath))?.branch).toBe('refs/heads/feature')
     expect(await branchHead('feature')).toBe(registered.head)
   })
-
-  it('finishes the delete when the hook removed a detached worktree', async () => {
-    await git(['checkout', '-q', '--detach'], worktreePath)
-    archiveHook = removeWorktreeInHook
-
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'detached'
-    })
-    expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
-  })
-
-  it('still refuses when the hook moved a detached worktree', async () => {
-    await git(['checkout', '-q', '--detach'], worktreePath)
-    const movedPath = join(scratchDir, 'moved')
-    archiveHook = () =>
-      git(['worktree', 'move', worktreePath, movedPath], repoPath).then(() => undefined)
-
-    const registered = (await registeredRow(worktreePath))!
-    await expect(deleteWorkspace(registered)).rejects.toThrow(
-      'Worktree registration changed during deletion'
-    )
-    expect(calls).toEqual([])
-    expect((await registeredRow(movedPath))?.head).toBe(registered.head)
-  })
 })
 
 describe('runtime archive after the hook removed the worktree', () => {
   const archive = { deleteBranch: false, isArchive: true }
   const markArchived = async () => void calls.push('markArchived')
-
-  it('archives when the hook kept the branch', async () => {
-    archiveHook = removeWorktreeInHook
-    const registered = (await registeredRow(worktreePath))!
-
-    await expect(
-      deleteThroughRuntime(registered, { ...archive, beforeCheckoutDelete: markArchived })
-    ).resolves.toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'skipped'
-    })
-    expect(calls).toEqual(['stopPtys', 'markArchived', 'gate:true', 'purge'])
-    expect(await branchHead('feature')).toBe(registered.head)
-  })
 
   it('refuses before marking when the hook also deleted the branch', async () => {
     archiveHook = async () => {

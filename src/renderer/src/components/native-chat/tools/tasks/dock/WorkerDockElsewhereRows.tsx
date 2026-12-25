@@ -5,8 +5,8 @@ import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orche
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { workerDockWorkerCount } from './worker-dock-labels'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
+import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
 import { useNativeChatVisualOwner } from '../../../media/visuals/native-chat-visual-owner'
 import { cn } from '@/lib/class-names'
 

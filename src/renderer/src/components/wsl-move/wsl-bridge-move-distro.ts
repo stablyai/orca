@@ -5,7 +5,7 @@ import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { addWslHostDistro } from '../sidebar/host-admission/wsl/add-wsl-host-distro'
-import { wslHostAddRefusalMessage } from '../sidebar/host-admission/wsl/wsl-host-failure-text'
+import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { runWslDistroAsHost } from '../sidebar/project-admission/host-selection/wsl-host-offer-actions'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { findWslHostForDistro } from './wsl-move-scope-rows'

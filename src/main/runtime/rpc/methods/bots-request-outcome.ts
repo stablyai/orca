@@ -1,6 +1,6 @@
 // How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
 import { BotRequestOutcomeParams } from '../../../../shared/rpc-contract/bots-look-around-params'
-import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
+import type { BotRequestCardReading } from '../../../../shared/bots/requests/bot-request-card'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isBotAnswerTo } from './orchestration/messaging/bot-request-outcome'
@@ -21,17 +21,20 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     if (onClient) {
       return readClientAskOutcome(db, messageId)
     }
-    const botRequest = db.getBotRequest(messageId)
+    const botRequest = db.botRequests.getBotRequest(messageId)
     if (!botRequest) {
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
-    const outcome = db.getBotRequestOutcome(messageId)
-    const request = db.getMessageById(messageId)
+    const outcome = db.botRequestOutcomes.getBotRequestOutcome(messageId)
+    const request = db.inbox.getMessageById(messageId)
     // Retiring a Run or resetting messages deletes the mail but keeps the request and its outcome.
     if (!request) {
       return { outcome, answer: null, mailIds: [], chatId: null }
     }
-    const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
+    const replies = db.inbox.getThreadMessagesFor(
+      request.thread_id ?? request.id,
+      request.from_handle
+    )
     // The newest answer: an acceptance first, then the result, which the card shows once it lands.
     const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
     return {

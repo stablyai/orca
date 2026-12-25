@@ -230,13 +230,17 @@ export async function getWorkItemDetails(
         const rendered = await withWorkItemDetailsPermit(() =>
           getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
         )
-        return rendered.bodyUnavailable && metadata ? metadata : rendered
+        // Files are read after the context, so a head from this later read could be newer than them.
+        return rendered.bodyUnavailable && metadata
+          ? metadata
+          : { ...rendered, ...metadata, body: rendered.body }
       })
+      const headPinned = detailContext.then(({ metadata }) => metadata ?? detailMetadata)
       const [context, metadata, files, comments] = await Promise.all([
         detailContext,
         detailMetadata,
         // Read fresh paths after pinning the head. Approval rechecks that same head before sending.
-        detailMetadata.then(() =>
+        headPinned.then(() =>
           withWorkItemDetailsPermit(() =>
             getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
               noCache: true
