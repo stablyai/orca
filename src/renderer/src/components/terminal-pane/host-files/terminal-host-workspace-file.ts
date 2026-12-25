@@ -21,6 +21,8 @@ import {
   type RuntimeTerminalPathResolution
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
+import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-preview'
+import type { ExplicitFileOpenDestination } from '../links/files/terminal-file-open-failure'
 import { isHtmlFilePath } from '../links/files/local-html-file-destinations'
 import {
   grantServesInPlace,
@@ -119,7 +121,8 @@ async function statClientLocalFile(
  */
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
-  clickedWorktreeId: string
+  clickedWorktreeId: string,
+  previewsInPlace: (absolutePath: string) => Promise<boolean>
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
   if (
@@ -140,8 +143,15 @@ async function resolveInClickedWorkspace(
     }
     throw error
   }
-  return inPlace.openTarget?.kind === 'absolute-file' && grantServesInPlace(inPlace.openTarget)
-    ? inPlace
+  const grant = inPlace.openTarget
+  if (grant?.kind !== 'absolute-file') {
+    return holder
+  }
+  if (grantServesInPlace(grant)) {
+    return inPlace
+  }
+  return (await previewsInPlace(grant.absolutePath))
+    ? { ...inPlace, openTarget: { ...grant, readOnly: true } }
     : holder
 }
 
@@ -202,6 +212,7 @@ export async function resolveHostWorkspaceFile(
     hostFileOnly?: boolean
     existenceOnly?: boolean
     openWithSystemDefault?: boolean
+    explicitDestination?: ExplicitFileOpenDestination
     /** Send pathText directly to the host (e.g. a relative path resolved against live terminal cwd). */
     forceHostResolve?: boolean
     /** Pane cwd fallback used by the host only when the terminal's live cwd is unavailable. */
@@ -240,7 +251,13 @@ export async function resolveHostWorkspaceFile(
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
     (await opensInPlace(environmentId))
-      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId)
+      ? await resolveInClickedWorkspace(
+          resolveOnHost,
+          context.worktreeId,
+          async (path) =>
+            source.explicitDestination !== 'editor' &&
+            (await grantPreviewsInPlace(environmentId, path))
+        )
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {

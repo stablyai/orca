@@ -154,6 +154,25 @@ export function ensurePluginPanelsLoaded(): void {
   }
 }
 
+/** The plugin list once its load settles, or null when it could not be read. */
+export async function loadedPluginList(): Promise<readonly PluginHostListEntry[] | null> {
+  ensurePluginPanelsLoaded()
+  const settled = await new Promise<PluginPanelsState>((resolve) => {
+    const current = usePluginPanelsStore.getState()
+    if (current.fetchStatus !== 'loading') {
+      resolve(current)
+      return
+    }
+    const unsubscribe = usePluginPanelsStore.subscribe((state) => {
+      if (state.fetchStatus !== 'loading') {
+        unsubscribe()
+        resolve(state)
+      }
+    })
+  })
+  return settled.fetchStatus === 'ready' ? settled.plugins : null
+}
+
 /** Enabled and consented, whether or not a worker runs: its contributions are offered. */
 export function isLivePlugin(plugin: PluginHostListEntry): boolean {
   return plugin.status === 'running' || plugin.status === 'restarting' || plugin.status === 'idle'
