@@ -478,6 +478,11 @@ describe('non-blocking async question state rule', () => {
     expect(await r.seam.answer(r.host, conversation, 'ask-repo-1', '1')).toEqual({
       outcome: 'accepted'
     })
+    // Refused before the prompt is looked up, so no kind of prompt can take it.
+    expect(await r.seam.answer(r.host, conversation, 'ask-repo-1', '1', { asker })).toEqual({
+      outcome: 'refused',
+      reason: 'github_repo_not_chosen'
+    })
   })
 
   it('survives turn end, omits duplicate turn-end text, answers via button and refuses second press', async () => {
