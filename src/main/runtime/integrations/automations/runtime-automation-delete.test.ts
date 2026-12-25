@@ -12,7 +12,7 @@ import { createAutomationLaunchGate } from '../../../automations/launch/automati
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
 import { botAutomationSessions } from '../../../bots/runs/bot-automation-sessions'
-import { botChatSessions } from '../../../bots/bot-chat-session'
+import { botChatSessions } from '../../../bots/chats/bot-chat-session'
 import { sendBotGroupAutomationRun } from '../../../bots/groups/bot-group-automation-run'
 import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'

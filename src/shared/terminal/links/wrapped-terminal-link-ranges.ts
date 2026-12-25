@@ -3,6 +3,7 @@ import {
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
   isClosedPathWrapper,
+  isFileListing,
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
@@ -219,7 +220,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
     }
 
     const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
-    for (let rowY = startY + 1; rowY < startY + maxRows; rowY++) {
+    for (let rowY = startY + 1; rowY < startY + maxRows && !isFileListing(sourceRows); rowY++) {
       const line = buffer.getLine(rowY)
       const row = line ? trimHardWrappedPathRow(line) : null
       if (!row) {
