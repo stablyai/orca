@@ -25682,6 +25682,7 @@
           "line_other": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}",
           "line_many": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}"
         },
+        "archiveHookOnlyInCheckout": "Le script d’archivage ne s’exécutera pas : il se trouve dans le fichier orca.yaml du checkout, mais la racine du projet n’a pas de fichier orca.yaml. Pour l’exécuter, enregistrez d’abord la même commande dans Paramètres du projet › Hooks.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ fichiers locaux",
           "count_one": "{{count}} fichier local",
@@ -27891,6 +27892,10 @@
       "madeWithCli": "Créé avec la CLI Orca",
       "stopPort": "Arrêter",
       "stopNamedPort": "Arrêter {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "Impossible de lancer la suppression",
+      "startFailedDetail": "Rien n'a été supprimé. Réessayez."
     }
   },
   "editor": {
@@ -29533,6 +29538,8 @@
       "failedHowToRun": "La suppression s’est tout de même poursuivie. Exécutez le script d’archivage manuellement depuis le dépôt, ou vérifiez Paramètres du projet › Hooks.",
       "failedToStart": "Le script d’archivage ne s’est pas exécuté : il n’a pas pu démarrer ou se terminer avant la suppression.",
       "manualHowToRun": "Exécutez le script d’archivage manuellement depuis le dépôt, ou vérifiez Paramètres du projet › Hooks.",
+      "checkoutOnly": "Le script d’archivage ne s’est pas exécuté : seul le fichier orca.yaml du checkout supprimé le contenait.",
+      "checkoutOnlyHowToRun": "Enregistrez la même commande dans Paramètres du projet › Hooks pour l’exécuter avant la prochaine suppression.",
       "checkoutMissing": "Le script d’archivage ne s’est pas exécuté : le checkout du worktree était déjà introuvable.",
       "checkoutMissingHowToRun": "Exécutez le script d’archivage manuellement depuis le dépôt si un nettoyage est encore nécessaire.",
       "hostUnsupported": "Le script d’archivage ne s’est pas exécuté : l’hôte de l’espace de travail doit être mis à jour pour exécuter les scripts d’archivage.",
