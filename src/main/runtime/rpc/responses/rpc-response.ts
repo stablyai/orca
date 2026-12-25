@@ -1,4 +1,4 @@
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/items/bot-item-error'
@@ -72,6 +72,9 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
 }
+
+/** An error answer already stamped with this runtime's id. */
+export type BuildRpcError = (id: string, code: string, message: string) => RpcFailure
 
 export function errorResponse(
   id: string,

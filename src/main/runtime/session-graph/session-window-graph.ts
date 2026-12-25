@@ -32,17 +32,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
   /** A serve or orcad host: no owner window here ever answers a card. */
   servesWithoutWindow = (): boolean => this.graphAuthority.servesHeadless
 
-  async syncWindowGraph(
-    windowId: number,
-    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
-    options?: { includeAgentSenders?: boolean; permanentHeadless?: boolean }
-  ): Promise<RuntimeSyncWindowGraphResult> {
-    return this.installWindowGraph(windowId, graph, options)()
-  }
-
   /** Installs the graph; the returned reply reads state as of the call. Main's own republish
    *  answers no one, so it never builds one. */
-  protected installWindowGraph(
+  protected installGraph(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
     options?: {

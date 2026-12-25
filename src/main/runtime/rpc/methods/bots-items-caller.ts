@@ -6,7 +6,7 @@ import { isBotBackgroundRun } from '../../../bots/automations/bot-background-run
 import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { BotItemError } from '../../../bots/items/bot-item-error'
-import type { BotItemBotActor } from '../../../bots/bot-items-input'
+import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
 import type { BotItemSource } from '../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'

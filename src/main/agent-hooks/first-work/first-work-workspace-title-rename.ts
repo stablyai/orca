@@ -41,7 +41,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     'local',
     'branchName',
     null,
-    deps.getCreatedWithAgent?.(worktreeId)
+    attempt.workspaceAgent ?? deps.getCreatedWithAgent?.(worktreeId)
   )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)

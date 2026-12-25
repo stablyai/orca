@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
-import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../shared/bots/core/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type {

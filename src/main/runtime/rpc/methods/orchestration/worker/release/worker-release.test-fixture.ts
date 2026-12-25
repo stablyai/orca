@@ -104,7 +104,7 @@ export function createWorkerReleaseFixture() {
     ptyKilled: true
   })
   vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-  const activeRunId = db.createRun({
+  const activeRunId = db.runs.createRun({
     objective: 'Release recovery test Run',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey
@@ -123,7 +123,7 @@ export function createWorkerReleaseFixture() {
   }
 
   async function startWorker(): Promise<{ taskId: string; dispatchId: string }> {
-    const task = db.createTask({ spec: 'release recovery fixture task', runId: activeRunId })
+    const task = db.tasks.createTask({ spec: 'release recovery fixture task', runId: activeRunId })
     const result: unknown = await call('orchestration.workerStart', {
       task: task.id,
       from: 'term_coord',
@@ -141,7 +141,7 @@ export function createWorkerReleaseFixture() {
   ): Promise<{ taskId: string; dispatchId: string }> {
     const worker = await startWorker()
     expect(
-      db.settleWorkerReport({
+      db.workerReports.settleWorkerReport({
         taskId: worker.taskId,
         dispatchId: worker.dispatchId,
         outcome,

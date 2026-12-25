@@ -53,14 +53,14 @@ export function resolveCommitMessageSettings(
   discoveryHostKey = LOCAL_COMMIT_MESSAGE_HOST_KEY,
   operation: AiTextOperation = 'commitMessage',
   repo?: Pick<Repo, 'sourceControlAi'> | null,
-  fallbackAgent?: TuiAgent
+  workspaceAgent?: string
 ): ResolveCommitMessageSettingsResult {
   const resolved = resolveSourceControlAiForOperation({
     settings,
     repo,
     operation,
-    discoveryHostKey,
-    fallbackAgent
+    workspaceAgent,
+    discoveryHostKey
   })
   return resolved.ok ? { ok: true, params: resolved.value.params } : resolved
 }

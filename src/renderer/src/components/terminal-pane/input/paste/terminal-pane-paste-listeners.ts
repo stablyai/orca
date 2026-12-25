@@ -30,24 +30,29 @@ import {
   resolveTerminalKeyboardPane,
   synchronizeTerminalKeyboardPane
 } from '../keyboard/terminal-keyboard-pane-resolution'
-import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
 import { formatClipboardImagePasteError } from './terminal-paste-errors'
 
 export function registerTerminalPanePasteListeners({
+  tabSurface,
+  paneHost,
+  errors,
+  config,
   container,
-  controller,
   execution,
   isMac,
   shortcutPlatform
-}: {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config'> & {
   container: HTMLDivElement
-  controller: TerminalPaneCloseController
   execution: TerminalPanePasteExecution
   isMac: boolean
   shortcutPlatform: NodeJS.Platform
 }): () => void {
-  const { keybindings, managerRef, paneTransportsRef, setTerminalError, worktreeId } = controller
+  const { worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { setTerminalError } = errors
+  const { keybindings } = config
   const {
     createPaneClipboardCopiedFiles,
     executePanePasteText,

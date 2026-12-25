@@ -1,6 +1,6 @@
 import type { RuntimeAutomationCommandSurface } from './integrations/automations/runtime-automation-command-surface'
-import type { BotSessionHooks } from '../bots/bot-turn-ended'
-import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
+import type { BotSessionHooks } from '../bots/turns/bot-turn-ended'
+import { UNSET_BOT_SESSION_HOOKS } from '../bots/chats/bot-session-hooks-unset'
 import { join } from 'node:path'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/access/bot-access-request-watch'
@@ -8,10 +8,10 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
-import { BotChangeNotices } from '../bots/bot-change-notices'
+import { BotChangeNotices } from '../bots/core/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/automations/bot-automation-agent-sync'
-import { BotController } from '../bots/bot-controller'
+import { BotController } from '../bots/core/bot-controller'
 import {
   BotLookAroundStore,
   lookAroundFileIo,
@@ -37,11 +37,11 @@ import type { PhoneAccountAccess } from '../phone-account-access/phone-account-a
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
 import { RuntimeWorkspaceCommands } from './construction/runtime-workspace-commands'
 import { watchBotSettingsChangeSources } from '../bots/settings/bot-settings-change-sources'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../shared/bots/core/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/chat-tree/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/chat-tree/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/hosts/paired-bot-rosters'
-import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
+import type { DispatchRowNotice } from './orchestration/db/worker-status-notice'
 import { runtimeBotItems } from '../bots/items/runtime-bot-items'
 import { botItemOfReport } from '../bots/items/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/items/bot-item-owner-admission'
@@ -279,7 +279,7 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     orchestrationDb: () => this.getExistingOrchestrationDb()
   })
 
-  protected override structuredMailReportItem = botItemOfReport(this.botItems)
+  protected structuredMailReportItem = botItemOfReport(this.botItems)
 
   /** Called while fields initialize, so an override must not read its own class's fields. Its worker
    *  entry is build output; test runtimes run the same handler in process instead. */
@@ -287,7 +287,7 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     return new BotsDbWorkerClient()
   }
 
-  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+  protected structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
   protected readonly botItemDispatchHolds = {
     writeRevision: () => this.botItems.itemWrites.value,
@@ -368,14 +368,16 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     }
   }
 
-  protected botDispatchChanged(dispatchId: string | null, change: DispatchRowChange): void {
+  protected botDispatchChanged(
+    ...[dispatchId, change, workerSessionId]: Parameters<DispatchRowNotice>
+  ): void {
     this.botChatTreeWorkers.rowChanged(dispatchId, change)
     this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
     if (change !== 'deleted') {
       this.botItems.dispatchChanged(dispatchId)
     }
     if (this.botChatTreeIndex) {
-      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
+      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change, workerSessionId)
     } else {
       this.botChangeNotices.changed({ kinds: ['workers'] })
     }

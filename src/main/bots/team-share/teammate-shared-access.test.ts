@@ -325,7 +325,7 @@ describe('teammate peer view', () => {
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
     })
-    server['loadPairingIdentity']()
+    server['parts'].identity.load()
     r.runtime.botShareDevices = devices
     const row = await server.getBotShareDevices()!.add({
       ...OTHER,
@@ -353,7 +353,7 @@ describe('teammate peer view', () => {
     } as unknown as AuthenticatedMobileSocket
     const call = async (method: string, params?: unknown) => {
       const replies: unknown[] = []
-      await server['handleWebSocketMessage'](
+      await server['parts'].webSocketRequests.handle(
         JSON.stringify({ id: `${method}-${randomUUID()}`, method, params }),
         (reply: string) => void replies.push(JSON.parse(reply)),
         () => true,
@@ -395,17 +395,16 @@ describe('teammate peer view', () => {
     expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
 
     // Mate's share is removed: the view's socket is closed, and any next call is refused.
-    const closeSockets = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server calls only closeSockets on its wiring here.
-    view.server['mobileSocketWiring'] = { closeSockets } as never
+    const closeSockets = vi.spyOn(view.server['parts'].sockets, 'close')
     await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
       shares: bot.shares!.filter(
         (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
       )
     }))
     const [ended] = closeSockets.mock.calls.at(-1)!
-    expect(ended({ device: view.device })).toBe(true)
-    expect(ended({ device: { ...view.device, teammateView: undefined } })).toBe(false)
+    expect(ended(view.socket)).toBe(true)
+    const plainDevice = { ...view.device, teammateView: undefined }
+    expect(ended({ ...view.socket, device: plainDevice })).toBe(false)
     expect(await list(view)).toMatchObject(refused)
   })
 
@@ -480,9 +479,9 @@ describe('teammate owner device view', () => {
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))
     })
-    server['loadPairingIdentity']()
+    server['parts'].identity.load()
     r.runtime.botShareDevices = devices
-    const row = server['deviceRegistry']!.addDevice('Owner laptop', 'runtime')
+    const row = server.getDeviceRegistry()!.addDevice('Owner laptop', 'runtime')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
     const socket = {
       connectionId: `socket-${row.deviceId}`,
@@ -499,7 +498,7 @@ describe('teammate owner device view', () => {
     } as unknown as AuthenticatedMobileSocket
     const call = async (method: string, params?: unknown) => {
       const replies: unknown[] = []
-      await server['handleWebSocketMessage'](
+      await server['parts'].webSocketRequests.handle(
         JSON.stringify({ id: `${method}-${randomUUID()}`, method, params }),
         (reply: string) => void replies.push(JSON.parse(reply)),
         () => true,

@@ -1,6 +1,5 @@
 import { isGlobalAiTextAction } from './recipes/source-control-ai-actions'
 import {
-  canGenerateForTextAction,
   CUSTOM_AGENT_ID,
   getCommitMessageAgentSpec,
   getCommitMessageModel,
@@ -25,6 +24,7 @@ import {
   getTextGenerationModels,
   listsAccountModels,
   resolveThinkingLevel,
+  resolveUnchosenWorkspaceAgent,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
 import {
@@ -79,9 +79,10 @@ type ResolveSourceControlAiInput = {
   settings: SourceControlAiSettingsInput
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
+  /** Agent running in the workspace; replaces the default agent when no agent was chosen. */
+  workspaceAgent?: string
   discoveryHostKey?: string
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-  fallbackAgent?: TuiAgent
 }
 
 const COMMAND_TEMPLATE_EMPTY = {
@@ -154,17 +155,21 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
-  const fallbackAgent =
-    !preferredAgent &&
-    input.fallbackAgent &&
-    canGenerateForTextAction(input.fallbackAgent, input.operation, input.settings.disabledTuiAgents)
-      ? input.fallbackAgent
-      : undefined
-  const agentChoice = resolveCommitMessageAgentChoice(
-    preferredAgent ?? fallbackAgent,
+  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaultAgent = resolveCommitMessageAgentChoice(
+    preferredAgent,
     input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
+  const agentChoice =
+    resolveUnchosenWorkspaceAgent({
+      ...input,
+      source,
+      repoOverrides,
+      hostKey,
+      recipe: actionRecipe,
+      defaultAgent
+    }) ?? defaultAgent
   if (!agentChoice) {
     return agentUnsupported()
   }
@@ -221,7 +226,6 @@ export function resolveSourceControlAiForOperation(
       })
     )
   }
-  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)

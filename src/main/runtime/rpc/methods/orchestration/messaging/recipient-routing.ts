@@ -1,6 +1,6 @@
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
 import { ownerRunReadableIn } from './recipient-owner-run-readable'
-import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type {
@@ -37,7 +37,7 @@ export function assertDispatchMailboxDeliverable(
   db: OrchestrationDb,
   dispatchId: string
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return
   }
@@ -73,16 +73,16 @@ export function currentDispatchAssigneeRun(
 ) {
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
-    () => Boolean(db.getFederatedDispatch(dispatch.id)),
+    () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
     (handle) => runtime.getLiveTerminalPaneKey(handle),
     (handle) => runtime.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
     : key.orcaSessionId !== null
-      ? db.getCurrentRunForCoordinator(key)
+      ? db.runs.getCurrentRunForCoordinator(key)
       : key.paneKey
-        ? db.getCurrentRunForPane(key.paneKey)
+        ? db.runs.getCurrentRunForPane(key.paneKey)
         : undefined
 }
 
@@ -131,7 +131,7 @@ export function resolveRunBoundDispatchRecipient(
   dispatchId: string,
   explicitRunId?: string
 ): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || !ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return undefined
   }
@@ -185,7 +185,7 @@ export function resolveReplyRecipient(params: {
   if (originalFrom.startsWith('dispatch:')) {
     const dispatchId = originalFrom.slice('dispatch:'.length)
     // Federation owns its own recipient and liveness checks.
-    if (db.getFederatedDispatch(dispatchId)) {
+    if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
       return unchanged
     }
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
@@ -261,19 +261,20 @@ export function resolveBareOrchestrationRecipient(params: {
     party.terminalHandle === null
       ? undefined
       : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
-  const dispatches = () => db.getActiveDispatchMailboxOwners(handle, paneKey)
+  const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,
     handle,
     boundRuns: () =>
       party.orcaSessionId !== null
-        ? db.runsBoundToCoordinator(party)
+        ? db.runs.runsBoundToCoordinator(party)
         : paneKey
-          ? db.runsBoundToPane(paneKey)
+          ? db.runs.runsBoundToPane(paneKey)
           : [],
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
-    ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownerRunIds: () =>
+      db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
     readsOwnMail: session
       ? party.terminalHandle === null
       : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),

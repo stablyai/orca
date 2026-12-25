@@ -1,0 +1,282 @@
+import { useEffect } from 'react'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
+import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
+import { useComposerAsyncState } from './async-composer-state'
+import { useAttachmentDropState } from './attachments/attachment-drop-state'
+import { useComposerNavigationActions } from './card-projection/composer-navigation-actions'
+import { useDerivedComposerState } from './derived-composer-state'
+import { useGitHubProviderSelection } from './linked-work-items/github-provider-selection'
+import { useGitHubSourceApplication } from './linked-work-items/github-source-application'
+import { useGitHubSubmitResolution } from './linked-work-items/github-submit-resolution'
+import { useGitLabProviderSelection } from './linked-work-items/gitlab-provider-selection'
+import { useIssueSourceActions } from './linked-work-items/issue-source-actions'
+import { useSourcePrefetchEffects } from './linked-work-items/source-prefetch-effects'
+import { useComposerSourceContextState } from './linked-work-items/source-context-state'
+import { useSourceIdentityActions } from './linked-work-items/source-identity-actions'
+import { useFolderSubmitOrchestration } from './submission/folder-submit-orchestration'
+import { useMultipleCreateReset } from './submission/multiple-create-reset'
+import { useQuickCreationExecution } from './submission/quick-creation-execution'
+import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
+import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
+import { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
+import { useComposerProviderRuntimeSync } from './workspace-setup/provider-runtime-sync'
+import { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
+import { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
+import {
+  type ComposerStateInput,
+  useComposerTargetStore
+} from './workspace-target/composer-target-store'
+import { useDraftTargetSync } from './workspace-target/draft-target-sync'
+import { useHostRuntimeEffects } from './workspace-target/host-runtime-effects'
+import { useComposerInitialTargetState } from './workspace-target/initial-target-state'
+import { useProjectTargetActions } from './workspace-target/project-target-actions'
+import { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
+import { useTargetChangeActions } from './workspace-target/target-change-actions'
+import type { ComposerGroups } from './composer-groups'
+
+// Top-level so React Compiler compiles the hook without dynamic-import bailouts.
+const preloadComposerSubmitPipeline = (): void => {
+  preloadWorktreeCreationExecute()
+  void import('./submission/quick-startup-plan').catch(() => undefined)
+  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+    () => undefined
+  )
+  void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
+}
+
+export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
+  useEffect(refreshGitBashBeforeCreate, [])
+  const composerTargetStore = useComposerTargetStore(options)
+  const initialTargetState = useComposerInitialTargetState({ composerTargetStore })
+  const runtimeTargetSelection = useComposerRuntimeTargetSelection({
+    composerTargetStore,
+    initialTargetState
+  })
+  const sourceContextState = useComposerSourceContextState({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection
+  })
+  const workspaceIdentityState = useWorkspaceIdentityState({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState
+  })
+  const asyncComposerState = useComposerAsyncState({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState
+  })
+  const providerRuntimeSync = useComposerProviderRuntimeSync({
+    composerTargetStore,
+    runtimeTargetSelection,
+    asyncComposerState
+  })
+  const derivedComposerState = useDerivedComposerState({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  useDraftTargetSync({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState
+  })
+  const hostRuntimeEffects = useHostRuntimeEffects({
+    composerTargetStore,
+    runtimeTargetSelection,
+    workspaceIdentityState,
+    asyncComposerState,
+    providerRuntimeSync
+  })
+  useSourcePrefetchEffects({
+    composerTargetStore,
+    runtimeTargetSelection,
+    workspaceIdentityState,
+    asyncComposerState,
+    derivedComposerState
+  })
+  const githubSourceApplication = useGitHubSourceApplication({
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const githubSubmitResolution = useGitHubSubmitResolution({
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const sourceIdentityActions = useSourceIdentityActions({
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const attachmentDropState = useAttachmentDropState({
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    providerRuntimeSync
+  })
+  const targetChangeActions = useTargetChangeActions({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const projectTargetActions = useProjectTargetActions({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    targetChangeActions
+  })
+  const branchStartPointActions = useBranchStartPointActions({
+    initialTargetState,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    githubSourceApplication,
+    sourceIdentityActions,
+    targetChangeActions
+  })
+  const githubProviderSelection = useGitHubProviderSelection({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    githubSourceApplication,
+    branchStartPointActions
+  })
+  const gitlabProviderSelection = useGitLabProviderSelection({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    sourceIdentityActions,
+    branchStartPointActions
+  })
+  const workItemSourceActions = useWorkItemSourceActions({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const issueSourceActions = useIssueSourceActions({
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  const composerNavigationActions = useComposerNavigationActions({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState
+  })
+  // Warm the create pipeline while the composer is open so Create starts without a chunk load.
+  useEffect(preloadComposerSubmitPipeline, [])
+  const folderSubmitOrchestration = useFolderSubmitOrchestration({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    derivedComposerState,
+    githubSubmitResolution,
+    composerNavigationActions
+  })
+  const multipleCreateReset = useMultipleCreateReset({
+    sourceContextState,
+    asyncComposerState,
+    issueSourceActions
+  })
+  const quickSubmitSourcePreparation = useQuickSubmitSourcePreparation({
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    derivedComposerState
+  })
+  const quickSubmitPreparation = useQuickSubmitPreparation({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    providerRuntimeSync,
+    derivedComposerState,
+    quickSubmitSourcePreparation
+  })
+  const quickCreationExecution = useQuickCreationExecution({
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    providerRuntimeSync,
+    derivedComposerState,
+    multipleCreateReset,
+    quickSubmitPreparation
+  })
+  const quickSubmitAction = useQuickSubmitAction({
+    composerTargetStore,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    derivedComposerState,
+    githubSubmitResolution,
+    branchStartPointActions,
+    folderSubmitOrchestration,
+    quickCreationExecution
+  })
+  return {
+    composerTargetStore,
+    initialTargetState,
+    runtimeTargetSelection,
+    sourceContextState,
+    workspaceIdentityState,
+    asyncComposerState,
+    providerRuntimeSync,
+    derivedComposerState,
+    hostRuntimeEffects,
+    githubSourceApplication,
+    githubSubmitResolution,
+    sourceIdentityActions,
+    attachmentDropState,
+    targetChangeActions,
+    projectTargetActions,
+    branchStartPointActions,
+    githubProviderSelection,
+    gitlabProviderSelection,
+    workItemSourceActions,
+    issueSourceActions,
+    composerNavigationActions,
+    folderSubmitOrchestration,
+    multipleCreateReset,
+    quickSubmitSourcePreparation,
+    quickSubmitPreparation,
+    quickCreationExecution,
+    quickSubmitAction
+  }
+}
