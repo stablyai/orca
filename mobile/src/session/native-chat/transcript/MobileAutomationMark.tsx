@@ -3,7 +3,7 @@ import type { AutomationRowMark } from '../../../../../src/shared/automations/au
 import {
   MobileConnectorSourceIcon,
   MobileGoogleMark
-} from '../../../bots/MobileConnectorSourceIcon'
+} from '../../../bots/connectors/MobileConnectorSourceIcon'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { NOTIFICATION_MARK } from './kit/MobileNativeChatNotificationRow'
 

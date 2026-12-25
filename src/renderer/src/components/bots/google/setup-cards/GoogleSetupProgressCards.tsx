@@ -21,6 +21,7 @@ import { GoogleBrandingLinks } from '../GoogleBrandingLinks'
 import { googleConsoleStepUrl } from '../../../../../../shared/google/google-console-setup'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import type { GoogleSetupFoundKey } from '../../../../../../shared/google/google-setup-ipc-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { type GoogleHostView, openInMyBrowser, refreshGoogle } from '../google-connect-client'
 import { googleStepNotes } from '../google-copy'
 import { GoogleSetupBlockerPanel } from './GoogleSetupBlockerPanel'
@@ -117,13 +118,13 @@ function useSetupKeyCapture(
 
 function answerAccount(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
   void answerGoogleSetup(bot, 'account', values, run).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   )
 }
 
 function answerStep(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
   void answerGoogleSetup(bot, 'step', values, run).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   )
 }
 
@@ -157,9 +158,7 @@ export function GoogleSetupProgressCard({
   const stop = (): void => {
     setStopping(true)
     void stopGoogleSetup(bot, run.id)
-      .catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error))
-      )
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setStopping(false))
   }
   const blocker = useGoogleSetupBlocker(bot)
@@ -308,9 +307,7 @@ export function GoogleSetupStepCard({
   const send = (values: string[]): void => {
     setBusy(true)
     void answerStepCard(bot, run, values)
-      .catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error))
-      )
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setBusy(false))
   }
   return (

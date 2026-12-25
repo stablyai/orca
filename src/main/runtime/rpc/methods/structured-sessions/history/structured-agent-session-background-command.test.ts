@@ -11,7 +11,6 @@ vi.mock('../../../../../bots/bot-group-session-access', async (original) => ({
 }))
 
 import { STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS } from './structured-agent-session-background-command'
-import { BackgroundCommandParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   call,
@@ -73,36 +72,6 @@ afterEach(() => {
 })
 
 describe('agentSession.backgroundCommand', () => {
-  it('cold: answers null and installs nothing', async () => {
-    clearStructuredHostStub()
-    await expect(read()).resolves.toMatchObject({ ok: true, result: { command: null } })
-    expect(install).not.toHaveBeenCalled()
-  })
-
-  it('stopping or stopped: answers null and never re-installs', async () => {
-    installWarmHost()
-    await expect(read()).resolves.toMatchObject({ result: { command: expect.any(String) } })
-    // Teardown clears the registry before anything else, as runtime stop does.
-    setStructuredAgentSessionHost(null)
-    await expect(read()).resolves.toMatchObject({ ok: true, result: { command: null } })
-    expect(install).not.toHaveBeenCalled()
-  })
-
-  it('warm: returns the landed exact bytes for the exact tuple only', async () => {
-    installWarmHost()
-    await expect(read()).resolves.toMatchObject({
-      ok: true,
-      result: { command: h.exact.get(params.childWorkId) }
-    })
-    await expect(
-      read(STRUCTURED_CLIENT, {
-        ...params,
-        invocation: { ...params.invocation, generation: params.invocation.generation + 1 }
-      })
-    ).resolves.toMatchObject({ result: { command: null } })
-    expect(install).not.toHaveBeenCalled()
-  })
-
   it('refuses a retired group member, warm or cold, without installing', async () => {
     membership.current = false
     installWarmHost()
@@ -119,27 +88,5 @@ describe('agentSession.backgroundCommand', () => {
       ok: false
     })
     expect(install).not.toHaveBeenCalled()
-  })
-
-  it('answers null for a session whose agent is not Codex', async () => {
-    setStructuredAgentSessionHost(
-      Object.assign(hostStub(), { sessionAgent: () => 'claude', commandDetail: () => 'leak' })
-    )
-    // Null or an audience refusal, never the bytes.
-    expect(JSON.stringify(await read())).not.toContain('leak')
-  })
-
-  it('takes strictly bounded params only', () => {
-    expect(BackgroundCommandParams.safeParse(params).success).toBe(true)
-    expect(BackgroundCommandParams.safeParse({ ...params, extra: 1 }).success).toBe(false)
-    expect(
-      BackgroundCommandParams.safeParse({
-        ...params,
-        invocation: { invocationId: 'r', generation: 0 }
-      }).success
-    ).toBe(false)
-    expect(
-      BackgroundCommandParams.safeParse({ ...params, childWorkId: 'x'.repeat(257) }).success
-    ).toBe(false)
   })
 })

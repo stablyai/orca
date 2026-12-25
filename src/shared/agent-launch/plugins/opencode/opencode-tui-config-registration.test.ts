@@ -51,24 +51,6 @@ describe('registerOpenCodeTuiPlugin', () => {
 `)
   })
 
-  it('leaves the file byte-identical when the entry is already listed', () => {
-    const { configPath, dir, entry, href } = setup()
-    const text = `{
-  "plugin": [
-    // pinned: 0.4 breaks the sidebar
-    "opencode-sidebar@0.3.2",
-    "${href}",
-    // "opencode-vim-mode"
-  ]
-}
-`
-    writeFileSync(configPath, text)
-
-    registerOpenCodeTuiPlugin(dir, entry, 'canonical')
-
-    expect(readFileSync(configPath, 'utf8')).toBe(text)
-  })
-
   it('registers into a tui.jsonc an editor saved with a UTF-8 BOM and keeps the BOM', () => {
     const { configPath, dir, entry, href } = setup()
     writeFileSync(

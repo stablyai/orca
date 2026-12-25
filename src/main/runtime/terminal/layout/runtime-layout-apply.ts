@@ -162,8 +162,24 @@ export async function applyWindowLayoutCommand(
     return reply
   }
   const { workspace, tabId, leafId } = command
-  // Cancel pending launches in user-closed panes, as legacy close did.
-  markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  // Cancel pending launches in user-closed panes, as legacy close did; a close that may be refused cancels none until admitted.
+  const cancelLaunches = (): void =>
+    markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  const admit = run?.admit
+  if (admit) {
+    run = {
+      ...run,
+      admit: (partitions) => {
+        const admitted = admit(partitions)
+        if (admitted) {
+          cancelLaunches()
+        }
+        return admitted
+      }
+    }
+  } else {
+    cancelLaunches()
+  }
   const closeCommand = {
     type: 'closePane' as const,
     workspace,
