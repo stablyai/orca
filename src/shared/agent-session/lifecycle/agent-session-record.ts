@@ -123,7 +123,7 @@ export type AgentSessionLease = {
 }
 
 export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns' | 'readThrough', string>
 >
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
@@ -176,7 +176,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   instructionsKey?: string
   /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */
   openedInstructionsKey?: string
-  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider
+   *  context holds, and the journal position whose senders MEMORY.md already names. */
   botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
