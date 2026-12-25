@@ -167,8 +167,10 @@ function routeManifestPlugin(manifestSource, routes) {
       if (routes.length === 0) {
         return
       }
+      // Rolldown matches filters against `/` paths, even on Windows; the plugin callback sees `\`.
+      const anySeparator = (pattern) => pattern.replace(/\\\\|\//g, '[\\\\/]')
       const routeImport = new RegExp(
-        `^(?:${routes.map(({ module }) => escapeRegExp(module)).join('|')})$`
+        `^(?:${routes.map(({ module }) => anySeparator(escapeRegExp(module))).join('|')})$`
       )
       build.onResolve({ filter: routeImport }, (args) =>
         args.kind === 'dynamic-import'

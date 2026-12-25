@@ -1,6 +1,6 @@
 // What bots.list carries beyond each bot's record: active waits, paired server prompts, and visible
 // Needs you counts with their snapshot and refresh times.
-import { listBotWaits } from '../../../../shared/bots/bot-list-waits'
+import { listBotWaits } from '../../../../shared/bots/automations/bot-list-waits'
 import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/paired-server-asks-store'

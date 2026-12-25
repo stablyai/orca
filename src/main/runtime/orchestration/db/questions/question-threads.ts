@@ -29,6 +29,7 @@ export function createQuestion(
         `Dispatch ${params.dispatchId} is not in Run ${params.runId}.`
       )
     }
+    this.workerDockSources.changedDispatchProgress(params.dispatchId)
     // A question is its own thread, set at insert so mail queued for a paired coordinator carries it.
     const id = generateId('msg')
     const message = this.insertMessage({
@@ -156,6 +157,7 @@ export function answerQuestion(
       return { question: exposeQuestionTimestamps(question), message, duplicate: true }
     }
 
+    this.workerDockSources.changedDispatchProgress(question.dispatch_id)
     const message = this.insertMessage({
       from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
       to: `dispatch:${question.dispatch_id}`,
