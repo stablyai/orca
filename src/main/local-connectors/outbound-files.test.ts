@@ -243,6 +243,37 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     expect(server.ops.map((op) => op.msgType)).toEqual(['file', 'file'])
   })
 
+  it('uploads .mp4 and .opus attachments as stream when sending them as Feishu file messages (#81582)', async () => {
+    const extId = larkConversationExternalId(APP_ID, 'oc_dm_wren')
+    const mp4Path = join(dir, 'demo-clip.mp4')
+    const upperMp4Path = join(dir, 'DEMO-UPPER.MP4')
+    const opusPath = join(dir, 'voice-note.opus')
+    const pdfPath = join(dir, 'summary.pdf')
+    writeFileSync(mp4Path, Buffer.from('\x00\x00\x00\x18ftypmp42'))
+    writeFileSync(upperMp4Path, Buffer.from('\x00\x00\x00\x18ftypisom'))
+    writeFileSync(opusPath, Buffer.from('OggSfakeopus'))
+    writeFileSync(pdfPath, '%PDF-1.4 fake pdf')
+
+    const call = makeRpc({ source: 'lark', externalId: extId })
+    const res = await call({ files: [mp4Path, upperMp4Path, opusPath, pdfPath] })
+    expect(res).toEqual({
+      ok: true,
+      result: { status: 'posted', place: 'the lark DM', local: true, files: 4, posts: 4 }
+    })
+    expect(server.uploads).toEqual([
+      { fileName: 'demo-clip.mp4', fileKey: 'file_v2_1', fileType: 'stream' },
+      { fileName: 'DEMO-UPPER.MP4', fileKey: 'file_v2_2', fileType: 'stream' },
+      { fileName: 'voice-note.opus', fileKey: 'file_v2_3', fileType: 'stream' },
+      { fileName: 'summary.pdf', fileKey: 'file_v2_4', fileType: 'pdf' }
+    ])
+    expect(server.ops.map((op) => [op.msgType, op.content])).toEqual([
+      ['file', JSON.stringify({ file_key: 'file_v2_1' })],
+      ['file', JSON.stringify({ file_key: 'file_v2_2' })],
+      ['file', JSON.stringify({ file_key: 'file_v2_3' })],
+      ['file', JSON.stringify({ file_key: 'file_v2_4' })]
+    ])
+  })
+
   it('refuses empty, oversized (>30 MB), and >10 file replies upfront without posting anything', async () => {
     const extId = larkConversationExternalId(APP_ID, 'oc_dm_wren')
     const emptyPath = join(dir, 'empty.txt')

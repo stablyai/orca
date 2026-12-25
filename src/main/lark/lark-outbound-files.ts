@@ -19,9 +19,10 @@ import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
-const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
-  '.opus': 'opus',
-  '.mp4': 'mp4',
+// sendLarkFiles delivers non-image attachments with msg_type='file', where Feishu only accepts
+// document types ('pdf'|'doc'|'xls'|'ppt') or 'stream'. Video ('mp4') and audio ('opus') uploads
+// are reserved for msg_type='media'/'audio' and rejected on msg_type='file', so keep them 'stream'.
+const FILE_TYPES: Readonly<Record<string, 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
   '.pdf': 'pdf',
   '.doc': 'doc',
   '.docx': 'doc',
