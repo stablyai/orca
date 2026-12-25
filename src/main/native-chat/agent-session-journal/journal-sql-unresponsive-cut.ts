@@ -8,7 +8,7 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import { orcaStopCauseOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { readJournalSqlRefusedSendCut } from './journal-sql-refused-send-cut'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { latestRequestBoundary } from './journal-sql-status-cuts'
 import { turnPickedByPerson } from './journal-sql-turn-pick'
 
