@@ -14,6 +14,7 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -89,16 +90,19 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext, ownerRepo: prRepo })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       patchProjectRowIfNeeded(state)
     },
     [
       item.id,
       item.repoId,
+      item.url,
       onStateChange,
       patchProjectRowIfNeeded,
       patchWorkItem,
-      prRepo,
       sourceContext
     ]
   )
@@ -137,7 +141,7 @@ export function PRActionsPanel({
       itemId: item.id,
       state: nextState,
       sourceContext,
-      ownerRepo: prRepo
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
     })
     applyStatePatch(nextState)
     try {
@@ -229,7 +233,7 @@ export function PRActionsPanel({
         itemId: item.id,
         state: 'merged',
         sourceContext,
-        ownerRepo: prRepo
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       })
       applyStatePatch('merged')
       if (mergeTarget.kind === 'environment') {

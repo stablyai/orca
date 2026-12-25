@@ -42,24 +42,43 @@ const CACHE_KEY = 'repo-1::all'
 function makePR(
   owner: string,
   repo: string,
-  state: GitHubWorkItem['state'] = 'open'
+  hosts = { web: 'github.com', api: 'github.com' }
 ): GitHubWorkItem {
   return {
     id: 'pr:42',
     type: 'pr',
     number: 42,
     title: `${owner}/${repo} PR 42`,
-    state,
-    url: `https://github.com/${owner}/${repo}/pull/42`,
+    state: 'open',
+    url: `https://${hosts.web}/${owner}/${repo}/pull/42`,
     labels: [],
     updatedAt: '2026-01-01T00:00:00Z',
     author: null,
     repoId: REPO_ID,
     headSha: 'abc123',
-    mergeable: true,
+    mergeable: 'MERGEABLE',
     mergeStateStatus: 'CLEAN',
-    prRepo: { owner, repo, host: 'github.com' }
+    prRepo: { owner, repo, host: hosts.api }
   }
+}
+
+function renderPanel(item: GitHubWorkItem) {
+  const onMutated = vi.fn()
+  render(
+    <TooltipProvider>
+      <PRActionsPanel
+        item={item}
+        headSha="abc123"
+        repoPath="/repo"
+        repoId={REPO_ID}
+        projectOrigin={undefined}
+        localState="open"
+        onStateChange={vi.fn()}
+        onMutated={onMutated}
+      />
+    </TooltipProvider>
+  )
+  return onMutated
 }
 
 describe('PRActionsPanel ownerRepo scoping', () => {
@@ -68,9 +87,8 @@ describe('PRActionsPanel ownerRepo scoping', () => {
     useAppStore.setState({
       workItemsCache: {
         [CACHE_KEY]: {
-          data: [makePR('org', 'upstream', 'open'), makePR('org', 'fork', 'open')],
-          fetchedAt: 0,
-          hasMore: false
+          data: [makePR('org', 'upstream'), makePR('org', 'fork')],
+          fetchedAt: 0
         }
       }
     })
@@ -91,23 +109,7 @@ describe('PRActionsPanel ownerRepo scoping', () => {
   })
 
   it('closes only the matching fork PR and scopes state authority to ownerRepo', async () => {
-    const onStateChange = vi.fn()
-    const onMutated = vi.fn()
-
-    render(
-      <TooltipProvider>
-        <PRActionsPanel
-          item={makePR('org', 'fork', 'open')}
-          headSha="abc123"
-          repoPath="/repo"
-          repoId={REPO_ID}
-          projectOrigin={undefined}
-          localState="open"
-          onStateChange={onStateChange}
-          onMutated={onMutated}
-        />
-      </TooltipProvider>
-    )
+    const onMutated = renderPanel(makePR('org', 'fork'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Close pull request' }))
 
@@ -136,23 +138,7 @@ describe('PRActionsPanel ownerRepo scoping', () => {
   })
 
   it('merges only the matching fork PR and scopes state authority to ownerRepo', async () => {
-    const onStateChange = vi.fn()
-    const onMutated = vi.fn()
-
-    render(
-      <TooltipProvider>
-        <PRActionsPanel
-          item={makePR('org', 'fork', 'open')}
-          headSha="abc123"
-          repoPath="/repo"
-          repoId={REPO_ID}
-          projectOrigin={undefined}
-          localState="open"
-          onStateChange={onStateChange}
-          onMutated={onMutated}
-        />
-      </TooltipProvider>
-    )
+    const onMutated = renderPanel(makePR('org', 'fork'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge pull request' }))
 
@@ -178,5 +164,24 @@ describe('PRActionsPanel ownerRepo scoping', () => {
         host: 'github.com'
       })
     ).toBe('merged')
+  })
+
+  it('patches the row when the API host differs from the web host', async () => {
+    const hosts = { web: 'ghe.example.com', api: 'api.ghe.example.com' }
+    useAppStore.setState({
+      workItemsCache: {
+        [CACHE_KEY]: {
+          data: [makePR('org', 'upstream', hosts), makePR('org', 'fork', hosts)],
+          fetchedAt: 0
+        }
+      }
+    })
+    const onMutated = renderPanel(makePR('org', 'fork', hosts))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close pull request' }))
+    await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
+
+    const cached = useAppStore.getState().workItemsCache[CACHE_KEY]?.data ?? []
+    expect(cached.map((row) => row.state)).toEqual(['open', 'closed'])
   })
 })
