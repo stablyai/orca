@@ -47,7 +47,7 @@ import {
   trackCodexAsyncQuestions
 } from './codex-async-questions'
 import { readCodexOpenQuestion } from './codex-open-question'
-import { reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
+import { parentReadDeferred, reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 
 export function buildCodexStatusPayload(
@@ -229,19 +229,19 @@ export function normalizeCodexEvent(
     }
   }
   const openQuestion = readCodexOpenQuestion(eventName, hookPayload)
-  if (transcriptPath && !agentId) {
-    const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
-    reconcileCodexSubagentTranscript(
-      transcriptState,
-      getOrCreateCodexSubagentRoster(state, paneKey),
-      transcriptPath
-    )
-    // Set after the read: Codex waits for this hook, so what it read may only reject an earlier question.
-    transcriptState.openQuestion = openQuestion
-  }
-  if (!agentId && (eventName === 'UserPromptSubmit' || eventName === 'SessionStart')) {
-    const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
-    if (transcript) {
+  const transcript = agentId
+    ? undefined
+    : transcriptPath
+      ? getOrCreateCodexSubagentTranscriptState(state, paneKey)
+      : state.codexSubagentTranscriptByPaneKey.get(paneKey)
+  if (transcript) {
+    if (transcriptPath) {
+      const roster = getOrCreateCodexSubagentRoster(state, paneKey)
+      reconcileCodexSubagentTranscript(transcript, roster, transcriptPath)
+    }
+    // Set after the read (unless deferred): unread pre-hook bytes may only reject an earlier question.
+    transcript.openQuestion = transcriptPath && !parentReadDeferred() ? openQuestion : undefined
+    if (eventName === 'UserPromptSubmit' || eventName === 'SessionStart') {
       transcript.rootTurn.interrupted = false
     }
   }
@@ -289,7 +289,6 @@ export function normalizeCodexEvent(
       ? 'waiting'
       : ownedState
   const previousLead = state.codexLeadStateByPaneKey.get(paneKey)
-  const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
   const turnId = readString(hookPayload, 'turn_id')
   const sessionId = readString(hookPayload, 'session_id')
   // Why: Codex fires no Stop for a failed turn, so a Stop for one is the rollout's end replayed.

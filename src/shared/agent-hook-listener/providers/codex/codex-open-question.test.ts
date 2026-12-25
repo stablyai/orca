@@ -5,6 +5,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createHookListenerState, type HookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { upsertBoundedAgentHookStatus } from '../../state/agent-hook-status-cache'
+import { transcriptPollUpdate } from '../../transcript-poll-policy'
+import {
+  createPrefetchedRolloutReads,
+  withPrefetchedRolloutReads
+} from './codex-rollout-prefetch-scope'
 import { pollCodexTranscriptStatus, readCodexTranscriptPoll } from './codex-transcript-poll'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -69,8 +74,9 @@ async function poll() {
   const reads = await readCodexTranscriptPoll(state, PANE_KEY)
   try {
     const row = pollCodexTranscriptStatus(state, original, body, 'env-1', reads)!
-    upsertBoundedAgentHookStatus(state, row)
-    return row.payload
+    const next = transcriptPollUpdate('codex', original, row) ?? original
+    upsertBoundedAgentHookStatus(state, next)
+    return next.payload
   } finally {
     reads.batch.release()
   }
@@ -123,4 +129,54 @@ it("clears a child's rejected question", async () => {
 
   write({ type: 'function_call_output', call_id: 'call_child', output: 'root only' }, childRollout)
   expect(await poll()).toMatchObject({ state: 'working', subagents: [{ state: 'working' }] })
+})
+
+it('publishes an open async question uncovered by a rejected blocking question', async () => {
+  const asyncQuestion = {
+    tool_name: 'request_user_input_async',
+    tool_use_id: 'async_0',
+    tool_input: { questions: [{ title: 'SQLite or Postgres?' }] }
+  }
+  post({ hook_event_name: 'PreToolUse', ...asyncQuestion })
+  post({ hook_event_name: 'PostToolUse', ...asyncQuestion })
+  ask('call_blocking')
+  expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.toolName).toBe('request_user_input')
+
+  write({
+    type: 'function_call_output',
+    call_id: 'call_blocking',
+    output: 'request_user_input is unavailable in Default mode'
+  })
+  expect(await poll()).toMatchObject({
+    state: 'waiting',
+    mainAgent: { state: 'waiting' },
+    toolName: 'request_user_input_async',
+    toolInput: 'SQLite or Postgres?'
+  })
+})
+
+it('keeps a question waiting when its hook deferred reading unread rollout bytes', async () => {
+  scriptOutput('Script error:\nrequest_user_input requires non-empty options for every question')
+  write({ type: 'custom_tool_call', call_id: 'call_script', input: ' '.repeat(300 * 1024) })
+  withPrefetchedRolloutReads(createPrefetchedRolloutReads(), () => {
+    ask('exec-2caeb346-c59d-45f7-bc9a-8cc7380b8c56')
+  })
+  expect(await poll()).toMatchObject({ state: 'waiting', mainAgent: { state: 'waiting' } })
+})
+
+it('does not let a prior question output clear a later approval that omits transcript_path', async () => {
+  ask('call_0')
+  post({
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'Bash',
+    tool_input: { command: 'rm -rf build' },
+    transcript_path: undefined
+  })
+  write({ type: 'function_call_output', call_id: 'call_0', output: '{"answers":{}}' })
+  expect(await poll()).toMatchObject({
+    state: 'waiting',
+    mainAgent: { state: 'waiting' },
+    toolName: 'Bash',
+    toolInput: 'rm -rf build'
+  })
 })

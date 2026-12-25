@@ -76,6 +76,8 @@ export function upsertCodexSubagent(
       existing.hookState = fields.state
       existing.hookStateAt = now
       existing.openQuestion = fields.openQuestion
+    } else if (fields.state !== 'waiting') {
+      existing.openQuestion = undefined
     }
     return
   }

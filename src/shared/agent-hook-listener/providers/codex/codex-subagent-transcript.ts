@@ -133,6 +133,7 @@ function beginCodexTranscriptReconcile(
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
   state.rateLimits = undefined
+  state.openQuestion = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
