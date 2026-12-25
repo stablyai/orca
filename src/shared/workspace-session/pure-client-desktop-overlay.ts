@@ -31,6 +31,8 @@ export type PureClientDesktopOverlayPatch = {
   readonly browserTabMetaRemove?: readonly string[]
   readonly draftsSet?: Readonly<Record<string, PersistedOpenFile>>
   readonly draftsRemove?: readonly string[]
+  /** Of `draftsRemove`: saved or discarded here, so no other window's tab takes the text over. */
+  readonly draftsEnded?: readonly string[]
   readonly tabSelectionSet?: Readonly<Record<string, PureClientTabSelection>>
 }
 

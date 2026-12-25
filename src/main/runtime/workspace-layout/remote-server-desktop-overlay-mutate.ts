@@ -136,7 +136,12 @@ export function applyOverlayPatchToEntry(
     }
     const ownedElsewhere = Object.entries(entry.byWindow).some(
       ([otherKey, otherBucket]) =>
-        otherKey !== windowKey && otherKey !== MIGRATED_WINDOW_KEY && wsId in otherBucket[kind]
+        otherKey !== windowKey &&
+        otherKey !== MIGRATED_WINDOW_KEY &&
+        // An older text still waiting to be recovered is no newer copy.
+        !isStagedDraftsKey(otherKey) &&
+        !isMovedDraftsKey(otherKey) &&
+        wsId in otherBucket[kind]
     )
     if (!ownedElsewhere) {
       const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
@@ -156,7 +161,7 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const tabKey of patch.draftsRemove ?? []) {
-    if (heldOutside?.draft?.(tabKey)) {
+    if (!patch.draftsEnded?.includes(tabKey) && heldOutside?.draft?.(tabKey)) {
       handOffToMigrated('drafts', tabKey)
       continue
     }

@@ -229,8 +229,42 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(kept?.dirtyDraftContent).toBe('in the tab')
     expect(kept).not.toHaveProperty('strandedDrafts')
     expect(
-      recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)?.draftsRemove
-    ).toEqual([KEY])
+      recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)
+    ).toMatchObject({ draftsRemove: [KEY], draftsEnded: [KEY] })
+  })
+
+  it('tells a text saved or discarded here from one that left with its tab', () => {
+    const FILE = '/srv/ws-1/a.txt'
+    const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
+    const file: AppState['openFiles'][number] = {
+      id: FILE,
+      filePath: FILE,
+      relativePath: 'a.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      mode: 'edit',
+      isDirty: true
+    }
+    const base = makeBaseState()
+    const unsaved = { ...base, openFiles: [file], editorDrafts: { [FILE]: 'typed' } }
+    const clean = { ...base, openFiles: [{ ...file, isDirty: false }] }
+    const removalAfter = (...changes: AppState[]): PureClientDesktopOverlayPatch | undefined => {
+      const patches: PureClientDesktopOverlayPatch[] = []
+      const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+        sendPatch: (_envId, patch) => patches.push(patch)
+      })
+      overlaySync.sync(unsaved, true)
+      changes.forEach((state) => overlaySync.sync(state))
+      overlaySync.flush(changes.at(-1)!)
+      overlaySync.dispose()
+      return patches[1]
+    }
+    expect(removalAfter(base)).toEqual({ draftsRemove: [KEY] })
+    // The tab closes right after Save or Don't Save, before anything was sent.
+    expect(removalAfter(clean, base)).toEqual({ draftsRemove: [KEY], draftsEnded: [KEY] })
+    const typedAgain = { ...unsaved, editorDrafts: { [FILE]: 'typed again' } }
+    expect(removalAfter(clean, typedAgain, base)).toEqual({ draftsRemove: [KEY] })
   })
 
   it('remembers across a restart that a draft came with a move', () => {

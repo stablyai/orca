@@ -10,6 +10,10 @@ import type {
   PublishedWorkspaceLayout
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
   isFrameDrawnServerWorkspace,
   isPureClientPartitionFrozenHost,
   setFrameDrawnServerWorkspaces,
@@ -567,6 +571,64 @@ describe('paired server layout frames lifecycle', () => {
           call.params.closed === true
       )
     ).toBe(true)
+  })
+
+  it("tells main at once when a frame takes a file's tab away, and not when it only names a tab", async () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    vi.stubGlobal('window', {
+      api: {
+        session: {
+          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
+            void patches.push(patch)
+        }
+      }
+    })
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const fileTab: PublishedTab = {
+      id: 'host-file-1',
+      kind: 'editor',
+      entityId: file.filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const withFile = { ...serverLayout([terminalTab, fileTab]), editorFiles: [file] }
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withFile }, 1))
+    await settle()
+    const [opened] = store.getState().openFiles
+    expect(opened?.filePath).toBe(file.filePath)
+    store.getState().markFileDirty(opened!.id, true)
+    store.getState().setEditorDraft(opened!.id, 'typed')
+    await vi.waitFor(() => expect(patches.at(-1)?.draftsSet).toBeDefined())
+    patches.length = 0
+
+    store.getState().setEditorDraft(opened!.id, 'typed on')
+    const renamed = serverLayout([{ ...terminalTab, customTitle: 'Renamed' }, fileTab])
+    mocks.streams!.send(
+      stream,
+      senderSnapshot(sender, { [WT]: { ...renamed, editorFiles: [file] } }, 2)
+    )
+    await settle()
+    expect(patches.filter((patch) => patch.draftsSet)).toEqual([])
+
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminalTab]) }, 3))
+    await settle()
+    expect(store.getState().openFiles).toEqual([])
+    const removal = patches.find((patch) => patch.draftsRemove)
+    expect(removal?.draftsRemove).toEqual([pureClientDraftTabKey(WT, file.filePath)])
+    expect(removal).not.toHaveProperty('draftsEnded')
   })
 
   it('does not open desktop-main paired layout streams in paired web clients', async () => {

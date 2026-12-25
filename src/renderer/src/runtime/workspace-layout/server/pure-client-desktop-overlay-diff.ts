@@ -126,7 +126,7 @@ export function recoveredDraftPatches(
         draftsRemove.push(key)
       }
     }
-    patches.set(environmentId, { draftsSet, draftsRemove })
+    patches.set(environmentId, { draftsSet, draftsRemove, draftsEnded: draftsRemove })
   }
   return patches
 }
@@ -135,8 +135,9 @@ export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  isInitialSync: boolean
-): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
+  isInitialSync: boolean,
+  ended: ReadonlySet<string>
+): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PersistedOpenFile> = {}
   const draftsRemove: string[] = []
   const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
@@ -160,9 +161,11 @@ export function diffDraftOverlayEntries(
       draftsRemove.push(tabKey)
     }
   }
+  const draftsEnded = draftsRemove.filter((tabKey) => ended.has(tabKey))
   return {
     ...(Object.keys(draftsSet).length > 0 ? { draftsSet } : {}),
-    ...(draftsRemove.length > 0 ? { draftsRemove } : {})
+    ...(draftsRemove.length > 0 ? { draftsRemove } : {}),
+    ...(draftsEnded.length > 0 ? { draftsEnded } : {})
   }
 }
 

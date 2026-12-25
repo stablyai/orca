@@ -7,6 +7,7 @@ import type {
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { trackEndedDrafts } from './ended-editor-drafts'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -61,6 +62,7 @@ export function createPureClientDesktopOverlaySync(
   let pendingState: AppState | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   const sentDrafts = new Map<string, TrackedDraft>()
+  const endedDrafts = new Set<string>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentSelection = new Map<string, PureClientTabSelection>()
@@ -72,10 +74,22 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
+  // At every change, not at the send: a tab closed right after Save or Don't Save is gone by then.
+  const noteEndedDrafts = (state: AppState): void => {
+    if (
+      lastSeenOpenFiles &&
+      lastSeenDrafts &&
+      (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
+    ) {
+      const previous = { openFiles: lastSeenOpenFiles, editorDrafts: lastSeenDrafts }
+      trackEndedDrafts(previous, state, environmentId, endedDrafts)
+    }
+  }
+
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
-    let draftPatch: Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> = {}
+    let draftPatch: ReturnType<typeof diffDraftOverlayEntries> = {}
     if (
       !initializedSent ||
       state.openFiles !== flushedOpenFiles ||
@@ -85,8 +99,15 @@ export function createPureClientDesktopOverlaySync(
       flushedOpenFiles = state.openFiles
       flushedDrafts = state.editorDrafts
       flushedStranded = state.strandedEditorDrafts
-      draftPatch = diffDraftOverlayEntries(state, environmentId, sentDrafts, !initializedSent)
+      draftPatch = diffDraftOverlayEntries(
+        state,
+        environmentId,
+        sentDrafts,
+        !initializedSent,
+        endedDrafts
+      )
     }
+    endedDrafts.clear()
     let browserPatch: Pick<
       PureClientDesktopOverlayPatch,
       'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
@@ -139,6 +160,7 @@ export function createPureClientDesktopOverlaySync(
       state.groupsByWorktree !== flushedGroups ||
       state.activeGroupIdByWorktree !== flushedActiveGroups
     ) {
+      noteEndedDrafts(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
       lastSeenAnnotations = state.browserAnnotationsByPageId
@@ -182,6 +204,7 @@ export function createPureClientDesktopOverlaySync(
       ) {
         return
       }
+      noteEndedDrafts(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
       lastSeenAnnotations = state.browserAnnotationsByPageId

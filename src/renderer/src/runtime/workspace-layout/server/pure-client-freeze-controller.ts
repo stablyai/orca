@@ -2,6 +2,7 @@
 
 import type { AppState } from '@/store/types'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 
@@ -22,8 +23,8 @@ export function createPureClientFreezeController(
 ): {
   settle: (live: boolean, hasPendingHandover: boolean) => void
   onStoreChange: (state: AppState, live: boolean) => void
-  /** Sends at once what a frame brought or took, so main's copy follows the tab. */
-  flush: () => void
+  /** Sends at once when a frame brought or took a file, so main's copy follows the tab. */
+  onFrameDrawn: () => void
   unfreeze: (notifyMain: boolean) => void
   close: (returnWorkspaces: boolean) => void
 } {
@@ -31,6 +32,7 @@ export function createPureClientFreezeController(
   let frozen = false
   let closed = false
   let stopFreezeWatch: (() => void) | null = null
+  let filesAtLastFrame: readonly string[] = []
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     readStateForUnload: () => (frozen ? getState() : null)
   })
@@ -90,7 +92,13 @@ export function createPureClientFreezeController(
         overlaySync.sync(state, performance.now() < sendAtOnceUntil)
       }
     },
-    flush: flushOverlay,
+    onFrameDrawn: () => {
+      const files = getState().openFiles.map((file) => file.id)
+      if (!sameValues(files, filesAtLastFrame)) {
+        filesAtLastFrame = files
+        flushOverlay()
+      }
+    },
     unfreeze: (notifyMain) => {
       if (handoverReported || frozen) {
         handoverReported = false

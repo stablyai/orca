@@ -215,6 +215,22 @@ it('strands a moved edit on the one the window already holds there', async () =>
   expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
 })
 
+it('keeps a newer text whose tab goes to another window while the moved one still waits', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('moved')])
+  commit(partitions, 'move-1')
+  reloadPending = true
+  const newer = { ...draft('newer', HOST_FILE), worktreeId: HOST_ID }
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: newer } })
+  partitions.applyDesktopOverlayPatch(
+    ENV,
+    'main',
+    { draftsRemove: [TAB_KEY] },
+    { draft: () => true }
+  )
+  expect(read(partitions)).toEqual([[HOST_FILE, 'newer', 'moved']])
+})
+
 it('replaces what an earlier move carried when the project was taken back and moves again', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('old'), draft('dropped', `${UNC}\\b.txt`)])
