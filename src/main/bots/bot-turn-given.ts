@@ -94,12 +94,12 @@ export function launchedBotTurnGiven(launch: {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
-  // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
-  const rewound =
+  // Compaction can also clear the rules receipt, but only a rewind drops the saved mode.
+  const lostRulesReceipt =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
-  const kept = resumed && !rewound ? prior : undefined
+  const kept = resumed && !lostRulesReceipt ? prior : undefined
   const memoryOnDemand =
-    (!delivered && !rewound ? (kept?.memoryOnDemand ?? lastKeys?.memoryOnDemand) : undefined) ??
+    (!delivered ? (kept?.memoryOnDemand ?? lastKeys?.memoryOnDemand) : undefined) ??
     botMemoryOnDemand(files.soul)
   const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null

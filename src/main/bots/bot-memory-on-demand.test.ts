@@ -1,4 +1,8 @@
-import { withCompactedAgentSessionContext } from '../runtime/agent-session/records/agent-session-instructions-receipt'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  withCompactedAgentSessionContext,
+  withoutAgentSessionInstructionsKey
+} from '../runtime/agent-session/records/agent-session-instructions-receipt'
 import { agentSessionRecordFixture } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   encodeAgentSessionRecord,
@@ -146,3 +150,56 @@ it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read'
   })
   expect(fresh.memoryOnDemand).toBe(false)
 })
+
+it.each([true, false])(
+  'distinguishes compaction after a rules update from rewind (on-demand: %s)',
+  (selected) => {
+    const marker = '<!-- orca:memory-on-demand -->'
+    const memory = '## Travel\n- private destination'
+    const launch = {
+      botId: 'example',
+      folder: '.',
+      memoryRecord: 0,
+      skillProjects: null,
+      files: { soul: selected ? marker : null, memory },
+      orcaRules: {
+        block: '',
+        name: 'Example',
+        agent: 'codex' as const,
+        delivered: true,
+        recorded: 'updated',
+        rebuilt: false
+      }
+    }
+    const prior = launchedBotTurnGiven({
+      ...launch,
+      delivered: true,
+      resumed: false,
+      prior: undefined
+    })
+    const record = {
+      ...agentSessionRecordFixture(),
+      openedInstructionsKey: 'original',
+      instructionsKey: 'updated',
+      botContextKeys: prior.launchedHomeKeys
+    }
+    const resume = (saved: AgentSessionRecord) =>
+      launchedBotTurnGiven({
+        ...launch,
+        delivered: false,
+        resumed: true,
+        prior: { ...prior, ...clearedBotTurnFiles(prior) },
+        files: { soul: selected ? null : marker, memory },
+        orcaRules: {
+          ...launch.orcaRules,
+          delivered: false,
+          recorded: saved.instructionsKey ?? null
+        },
+        recordedKeys: saved.botContextKeys
+      })
+    const compacted = withCompactedAgentSessionContext(record)
+    expect(compacted.instructionsKey).toBeUndefined()
+    expect(resume(compacted).memoryOnDemand).toBe(selected)
+    expect(resume(withoutAgentSessionInstructionsKey(record)).memoryOnDemand).toBe(!selected)
+  }
+)
