@@ -48,7 +48,7 @@ const { notifyOwnershipItemGone, notifyWorkspaceOwnershipGone } =
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 let home: string
-const wait = async (worktreeId = 'repo::/work/app', askedAt = Date.now()) => {
+const startPane = async (worktreeId = 'repo::/work/app', askedAt = 0) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
   const watch = watchPaneStart({} as never, { paneKey, worktreeId, askedAt })!
   const error = new LegacyWslInspectNotStartedError('timeout')
@@ -73,14 +73,14 @@ it.skipIf(process.platform === 'win32')(
       return { code: status, timedOut: false, stdout }
     }
     const legacyHome = join(home, '.local/share/orca/codex-runtime-home/home')
-    expect(await wait()).toEqual({ drainNeeded: false })
+    expect(await startPane()).toEqual({ drainNeeded: false })
     mkdirSync(join(legacyHome, '..'), { recursive: true })
     symlinkSync(join(home, 'gone'), legacyHome)
-    expect(await wait()).toEqual({ drainNeeded: true })
+    expect(await startPane()).toEqual({ drainNeeded: true })
     rmSync(legacyHome)
     mkdirSync(legacyHome)
     writeFileSync(join(legacyHome, 'auth.json'), '{}')
-    expect(await wait()).toEqual({ drainNeeded: true })
+    expect(await startPane()).toEqual({ drainNeeded: true })
   }
 )
 
@@ -115,7 +115,7 @@ const slowLaunches = async (
     const paneStartWatch = watchPaneStart({} as never, {
       paneKey: key,
       worktreeId: 'repo::/work/app',
-      askedAt: Date.now()
+      askedAt: 0
     })!
     const outcome = runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
       service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
@@ -237,10 +237,9 @@ it('waits when wsl.exe fails right after an inspect that was killed while WSL bo
 it('refuses a start asked for before the workspace slept, not one asked for after', async () => {
   const worktreeId = 'repo::/work/just-slept'
   wsl = async () => 'ORCA_WSL_ANSWERED\nORCA_NO_LEGACY_SIGN_IN\n'
-  const asked = Date.now()
   notifyWorkspaceSleep(worktreeId)
-  await expect(wait(worktreeId, asked)).rejects.toThrow('was put to sleep')
-  expect(await wait(worktreeId, Date.now() + 1)).toEqual({ drainNeeded: false })
+  await expect(startPane(worktreeId)).rejects.toThrow('was put to sleep')
+  expect(await startPane(worktreeId, Number.MAX_SAFE_INTEGER)).toEqual({ drainNeeded: false })
 })
 
 const ends: [string, (worktreeId: string) => void, string][] = [
@@ -268,7 +267,7 @@ it.each(ends)('ends wsl.exe and refuses the start when %s', async (when, end, re
         resolve('')
       })
     )
-  const waiting = wait(worktreeId)
+  const waiting = startPane(worktreeId)
   notifyWorkspaceSleep('repo::/work/other')
   notifyWorkspaceOwnershipGone('local', 'repo::/work/other')
   expect(ended).toBe(false)
