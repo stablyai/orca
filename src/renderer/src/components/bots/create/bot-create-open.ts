@@ -10,8 +10,8 @@ import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-owner
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botErrorText } from '../bot-presentation'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { botErrorText } from '../core/bot-presentation'
 
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
  *  Create again would make a second group. */

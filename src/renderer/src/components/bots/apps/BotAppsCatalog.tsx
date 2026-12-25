@@ -41,7 +41,7 @@ import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 

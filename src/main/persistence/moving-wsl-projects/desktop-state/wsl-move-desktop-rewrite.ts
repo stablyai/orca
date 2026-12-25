@@ -99,7 +99,12 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
   let committed: string[]
   try {
     committed = listWslMoveCutovers(options.userDataPath)
-      .filter((cutover) => cutover.phase === 'destination-committed')
+      .filter(
+        (cutover) =>
+          cutover.phase === 'destination-committed' &&
+          (options.environmentId === undefined ||
+            cutover.destinationEnvironmentId === options.environmentId)
+      )
       .map((cutover) => cutover.migrationId)
   } catch (error) {
     warn(

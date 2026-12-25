@@ -28,10 +28,7 @@ function assignmentCleanupSteps(
     ['abort-expired-regional-rehomes', () => assignments.abortExpiredRegionalRehomes()],
     ['reap-regional-rehome-attempts', () => assignments.reapRegionalRehomeAttempts()],
     ['release-expired-activity-leases', () => assignments.releaseExpiredActivityLeases()],
-    [
-      'prune-released-control-reservations',
-      () => assignments.pruneReleasedControlReservations()
-    ],
+    ['prune-released-control-reservations', () => assignments.pruneReleasedControlReservations()],
     ['release-expired-activity', () => assignments.releaseExpiredActivity()],
     ['release-expired-region-preferences', () => assignments.releaseExpiredRegionPreferences()],
     ['evacuate-dead-cells', () => assignments.evacuateDeadCells()]

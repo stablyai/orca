@@ -134,7 +134,12 @@ export function claudeRoutesElsewhere(input: ClaudeExternalAuthFacts): boolean {
   return (
     (apiProvider !== null
       ? apiProvider !== 'firstParty'
-      : flag('bedrockEnv') || flag('vertexEnv') || flag('foundryEnv')) || flag('customBaseUrl')
+      : flag('bedrockEnv') ||
+        flag('vertexEnv') ||
+        flag('foundryEnv') ||
+        flag('mantleEnv') ||
+        flag('anthropicAwsEnv') ||
+        flag('anthropicGoogleCloudEnv')) || flag('customBaseUrl')
   )
 }
 
