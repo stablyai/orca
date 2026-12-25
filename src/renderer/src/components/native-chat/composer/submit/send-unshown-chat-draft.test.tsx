@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { StructuredAgentSessionSendMutation } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { registerDictationComposerTarget } from '@/components/dictation/dictation-composer-registry'
 import {
@@ -21,6 +22,10 @@ import {
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { useAppStore } from '@/store'
+import {
+  addNativeChatPendingAttachment,
+  clearNativeChatPendingAttachments
+} from '../../attachments/chips/native-chat-pending-attachment-cache'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 import { clearDraftMemoryForTests } from '../../drafts/native-chat-composer-draft-memory'
 import {
@@ -28,6 +33,7 @@ import {
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { nativeChatPastedTextToken } from '../../paste/native-chat-pasted-text-reference'
 import { resetStructuredAgentSessionSendsForTests } from '../../session/structured/delivery/structured-agent-session-message-sender'
 import { sendUnshownChatDraft } from './send-unshown-chat-draft'
 
@@ -149,6 +155,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   resetStructuredAgentSessionSendsForTests()
+  clearNativeChatPendingAttachments(A)
   clearDraftMemoryForTests()
   setLocalRuntimeCapabilitiesForTests(null)
 })
@@ -174,7 +181,14 @@ it('gives the words back to that chat when its host refuses them', async () => {
 
 it.each([
   { name: 'a command stays a draft', draft: '/review', shows: [B], confirmed: true, toasts: 1 },
-  { name: 'unconfirmed words stay a draft', draft: '', shows: [B], confirmed: false, toasts: 0 }
+  { name: 'unconfirmed words stay a draft', draft: '', shows: [B], confirmed: false, toasts: 0 },
+  {
+    name: 'an unsaved paste stays a draft',
+    draft: `Look at ${nativeChatPastedTextToken('11111111-1111-4111-8111-111111111111')}`,
+    shows: [B],
+    confirmed: true,
+    toasts: 1
+  }
 ])('$name', async ({ draft, shows, confirmed, toasts }) => {
   hostAnswers(true)
   setDraft(A, draft)
@@ -183,6 +197,17 @@ it.each([
   expect(shownSends).toEqual([])
   expect(readNativeChatComposerDraft(A).text).toBe(`${draft} the diff`.trim())
   expect(toast.message).toHaveBeenCalledTimes(toasts)
+})
+
+it('a message whose image is still attaching stays a draft', async () => {
+  hostAnswers(true)
+  const draft = `Look ${imageReferenceToken('img-1')}`
+  setDraft(A, draft)
+  addNativeChatPendingAttachment(A, { id: 'img-1', path: '', pending: true })
+  await pressEnterThenShow([B], 'review this')
+  expect(sends).toEqual([])
+  expect(readNativeChatComposerDraft(A).text).toBe(`${draft} review this`)
+  expect(toast.message).toHaveBeenCalledTimes(1)
 })
 
 it('back in the chat before the words land, its composer alone sends them', async () => {

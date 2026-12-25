@@ -1,5 +1,6 @@
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { nativeChatPendingAttachmentSnapshot } from '../../attachments/chips/native-chat-pending-attachment-cache'
 import { captureNativeChatComposerSubmission } from '../../drafts/native-chat-composer-draft-memory'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import {
@@ -8,6 +9,7 @@ import {
   readNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
 import { emitNativeChatMessageSent } from '../../telemetry/native-chat-telemetry'
 import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { readNativeChatReplyTarget } from '../reply/native-chat-reply-target'
@@ -40,7 +42,12 @@ export async function sendUnshownChatDraft(
   }
   const scope = structuredAgentSessionDraftScopeKey(sessionId)
   const draft = readNativeChatComposerDraft(scope)
-  if (!isPlainMessage(draft) || readNativeChatReplyTarget(scope)) {
+  if (
+    !isPlainMessage(draft) ||
+    nativeChatPendingAttachmentSnapshot(scope).length > 0 ||
+    nativeChatPastedTextAdmission(scope) !== null ||
+    readNativeChatReplyTarget(scope)
+  ) {
     return false
   }
   const submission = captureNativeChatComposerSubmission(scope)
