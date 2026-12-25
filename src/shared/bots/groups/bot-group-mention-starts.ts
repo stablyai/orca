@@ -8,8 +8,68 @@ const GLUED_END =
 // Dashes may touch the next word. Possessives and dot runs need a boundary.
 const PUNCTUATION =
   /^(?:[\u2013\u2014]|(?:['\u2019][sS]|[.\u2026])[.\u2026]*(?=$|[\s,:;!?)\u2013\u2014]))/u
-const CLOSER =
-  /^(?:['\u2019][sS])?[.\u2026]*(\](?!:)|\*+)(?:\*+|\](?!:))?[.\u2026]*(?=$|[\s,:;!?)\u2013\u2014]|['\u2019][sS](?=$|[\s,:;!?)\u2013\u2014]))/u
+const AFTER_CLOSER = /^(?:$|[\s,:;!?)\u2013\u2014]|['\u2019][sS](?=$|[\s,:;!?)\u2013\u2014]))/u
+
+/** Matches a closing `]` or `*+` (optionally nested like `]**` or `**]`) before a boundary, in O(n). */
+function matchCloser(after: string): { kind: ']' | '*'; stars: number } | null {
+  let i = /^['\u2019][sS]/.test(after) ? 2 : 0
+  while (after[i] === '.' || after[i] === '\u2026') {
+    i++
+  }
+  const ch = after[i]
+  if ((ch !== ']' && ch !== '*') || (ch === ']' && after[i + 1] === ':')) {
+    return null
+  }
+  let stars = 0
+  if (ch === ']') {
+    i++
+    while (after[i] === '*') {
+      i++
+      stars++
+    }
+  } else {
+    while (after[i] === '*') {
+      i++
+      stars++
+    }
+    if (after[i] === ']' && after[i + 1] !== ':') {
+      i++
+    }
+  }
+  while (after[i] === '.' || after[i] === '\u2026') {
+    i++
+  }
+  return AFTER_CLOSER.test(after.slice(i, i + 3)) ? { kind: ch, stars } : null
+}
+
+/** Whether an unclosed run of `stars` asterisks opened earlier on `text`'s line before `start`. */
+function hasOpenEmphasis(text: string, start: number, stars: number): boolean {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1
+  let open = false
+  for (let i = lineStart; i < start;) {
+    if (text[i] !== '*') {
+      i++
+      continue
+    }
+    const runStart = i
+    while (i < start && text[i] === '*') {
+      i++
+    }
+    if (i - runStart !== stars) {
+      continue
+    }
+    const before = runStart === lineStart ? '' : text[runStart - 1]
+    const after = text[i] ?? ''
+    if (!open) {
+      if ((before === '' || /[\s(:,;[]/u.test(before)) && after !== '' && !/\s/u.test(after)) {
+        open = true
+      }
+    } else if (before !== '' && !/\s/u.test(before)) {
+      open = false
+    }
+  }
+  return open
+}
 
 /** Only the longest name spelled at an address can end at a glued character. */
 export function gluedEnd(
@@ -25,18 +85,21 @@ export function gluedEnd(
     return true
   }
   // Only close a matching opener: globs, indexed values and Markdown definitions stay data.
-  const opener = text[start - 1]
-  if (opener !== '[' && opener !== '*') {
+  const closer = matchCloser(after)
+  if (!closer) {
     return false
   }
-  let before = start - 2
-  while (text[before] === '*') {
-    before--
+  if (closer.kind === ']') {
+    if (text[start - 1] !== '[') {
+      return false
+    }
+    let before = start - 2
+    while (text[before] === '*') {
+      before--
+    }
+    return before < 0 || /[\s(:,;[]/u.test(text[before])
   }
-  return (
-    (before < 0 || /[\s(:,;[]/u.test(text[before])) &&
-    CLOSER.exec(after)?.[1]?.[0] === (opener === '[' ? ']' : '*')
-  )
+  return hasOpenEmphasis(text, start, closer.stars)
 }
 
 /** Every `@` in `text` that could start a mention, with the end of the word before its separator.

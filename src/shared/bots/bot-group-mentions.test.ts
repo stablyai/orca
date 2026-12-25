@@ -38,6 +38,9 @@ it.each([
 
 it.each([
   ['**@Alice** please check', ['bot-alice']],
+  ['**ask @Alice**', ['bot-alice']],
+  ['**ask @Alice.**', ['bot-alice']],
+  ['**ask @Alice...**', ['bot-alice']],
   ["**@Alice**'s fix looks right", ['bot-alice']],
   ['Ask **[@Alice]** and [**@Bob**]', ['bot-alice', 'bot-bob']],
   ['Ask @Alice\u2014she knows', ['bot-alice']],
@@ -47,7 +50,7 @@ it.each([
   ['**@everyone** heads up', ['bot-alice', 'bot-bob']],
   ["See @Alice.js @Alice\u2026js @everyone...**x **@Alice**'sx [@everyone](url)", ['bot-bob']],
   [
-    "Ignore '@everyone' ~~@everyone~~ @Alice*/file logs/**@everyone** @everyone* x[@everyone]",
+    "Ignore '@everyone' ~~@everyone~~ @Alice*/file logs/**@everyone** @everyone* x[@everyone] **done** @Alice** 2 * 3 @Alice*",
     ['bot-bob']
   ]
 ] as const)('%j previews and reaches the same recipients', (text, ids) => {
