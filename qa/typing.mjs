@@ -2,9 +2,9 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { saved } from './drafts.mjs'
-import { asPrerelease } from './released.mjs'
+import { asPrerelease, presence } from './released.mjs'
 import { spawn, spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest } = q
 const LOCK = `/Finishing the project move|Getting your projects ready/.test([...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText).join())`
@@ -51,15 +51,16 @@ async function start(tag, w, files = {}, auto = false, ready = null) {
   await step('projects', () => js(`const o=[];for(const p of A.p){const r=await g().addRepoPath(p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().fetchWorktrees(r.id);await zz(1500);o.push(g().worktreesByRepo[r.id].map(w=>w.path))}return o`, { p: [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `C:\\${w}o`] }))
   const t0 = Date.now(); await step('add host', () => q.addHost('qarun'), 200); const took = Date.now() - t0; serverId('after Add host')
   if (took > 60000) { log(`ADD HOST TOOK ${took} ms: the app is restarted once`); await step('quit', () => q.quitApp()); await step('start again', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('add host again', () => q.addHost('qarun'), 200); serverId('after the restart') }
-  if (auto) { asPrerelease(); await step('quit', () => q.quitApp()); await step('start, automatic moves on, hidden window counts as away', () => q.startApp(tag, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })) }
-  await step('open the moving project once', () => open(`/${w}/cw`, 'a.txt'))
+  if (auto) { asPrerelease(); await step('quit', () => q.quitApp()); await q.killApp(); for (const f of q.stateFiles(tag).filter((f) => /orchestrator.*\.json$/i.test(f))) { rmSync(f); log('automatic-move record of earlier test rounds removed: ' + f.split(/[\\/]/).pop()) }
+    await step('start, automatic moves on', () => q.startApp(tag, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })); log('user counted as present ' + JSON.stringify(await presence(true))) }
+  if (!auto) await step('open the moving project once', () => open(`/${w}/cw`, 'a.txt')); else log('still here: ' + JSON.stringify(await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path).filter(p=>p.includes(A.w))`, { w })))
   server('WARM'); await q.sleep(2500)
 }
 const fast = async (re, ms = 90000) => { const t = Date.now(), W = await q.win(); try { while (Date.now() - t < ms) { const r = await Promise.race([W.raw(`JSON.parse(sessionStorage.getItem('pg')||'[]').some(([,x])=>/${re}/.test(x))`).catch(() => false), q.sleep(1000)]); if (r === true) return Date.now() - t; await q.sleep(5) } } finally { W.close() } return 'not seen: ' + re }
 // starts the move and freezes the server in the copy step; thaw() lets it go on. The progress dialog is hidden with Escape, as a user would
 async function go({ freeze = true, auto = false, w } = {}) {
   await progress(); const born = await js('return performance.timeOrigin'); let done
-  if (auto) { await open(`/${w}/cw`, 'a.txt'); done = (async () => { for (const t = Date.now(); Date.now() - t < 400000; await q.sleep(1500)) { try { if ((await js('return performance.timeOrigin')) !== born) return 'window reloaded' } catch {} } return 'no reload in 400 s' })() } else done = q.moveAll('qarun').catch((e) => 'moveAll: ' + e.message)
+  if (auto) { log('user counted as away ' + JSON.stringify(await presence(false))); await open(`/${w}/cw`, 'a.txt'); done = (async () => { for (const t = Date.now(); Date.now() - t < 400000; await q.sleep(1500)) { try { if ((await js('return performance.timeOrigin')) !== born) return 'window reloaded' } catch {} } return 'no reload in 400 s' })() } else done = q.moveAll('qarun').catch((e) => 'moveAll: ' + e.message)
   const at = await fast('^copying', auto ? 420000 : 90000); if (freeze) server('STOP'); const t0 = Date.now(); log(`copy step seen after ${at} ms`); if (freeze && !auto) { await q.esc(); await js(`g().setActiveView('terminal');return 1`) }
   return { done, thaw: () => { server('CONT'); log(`server was frozen for ${Date.now() - t0} ms`) } }
 }
@@ -149,7 +150,7 @@ export const cases = {
   }),
   // #81641: a refused move, then the distro stops: going to the second window must not start it, a click there does
   asleep: (tag, w) => wrap(tag, async () => {
-    const { wrapStart, attempt } = mover(); await start(tag, w); await closeOthers(); log(await wrapStart()); gt('append', `t${w}/wt/a.txt`, 'changed')
+    const { wrapStart, attempt } = mover(); await start(tag, w); await closeOthers(); log(await wrapStart()); gt('append', `../../mnt/c/t${w}/wt/a.txt`, 'changed')
     await claim({ kind: 'workspace', hostId: 'local', workspaceKey: await step('open cw', () => open(cw(w), 'a.txt')) }, 'workspace'); gt('append', `${w}/cw/a.txt`, 'changed')
     await step('main window', () => open(`t${w}/wt`, 'a.txt')); const W = await edit(`t${w}/wt`, 'a.txt', 'diff'); await chars(W, 'INDIFF '); await q.sleep(1500); W.close(); log('diff ' + JSON.stringify(await js(`return g().openFiles.map(f=>[f.filePath,f.mode,f.isDirty])`))); await progress(); await inWindows('before')
     await attempt('move'); const moved = await js(`return Object.values(g().worktreesByRepo).flat().some(x=>x.path==='/home/u/'+A.w+'/cw')`, { w }); log(`moved: ${moved}`); if (moved) return log('NOT REFUSED: case not run')
@@ -184,10 +185,17 @@ export const cases = {
   staying: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, {}, auto); const m = await go({ auto, w }), W = await edit(`${w}o`, 'o.txt'), s = soon(5000, m.thaw); await typeUntil(W, 'project that stays'); await s; W.close(); await end(tag, w, m.done, tag); await step('open', () => open(`${w}o`, 'o.txt')); log('SHOWN ' + JSON.stringify(await js(`return ${VIEW}?.innerText?.slice(-60)`))) }),
   // saved during the copy: the old edit must not come back
   save: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, {}, auto); let W = await edit(cw(w), 'a.txt'); await chars(W, 'OLDEDIT '); W.close(); await q.sleep(8000); log('SAVED before\n' + texts(tag, w)); const m = await go({ auto, w }); W = await edit(cw(w), 'a.txt'); await chars(W, 'NEWER '); await W.press('s', 83, 2); await q.sleep(2500); log('after Ctrl+S: ' + JSON.stringify(await look(W)) + ' disk ' + gt('show', `${w}/cw/a.txt`)); W.close(); m.thaw(); await end(tag, w, m.done, tag); await step('open', () => open(cw(w), 'a.txt')); log('SHOWN ' + JSON.stringify(await js(`return ${VIEW}?.innerText`)) + ' disk ' + gt('show', `${w}/cw/a.txt`)) }),
+  // typing in the terminal of a project that stays, until the window reloads: every key sent before input closed must be in that terminal afterwards
+  terminal: (tag, w, auto) => wrap(tag, async () => {
+    await start(tag, w, {}, auto); await step('open the terminal that stays', () => open(`${w}o`, 'o.txt')); const show = () => js(`const w=Object.values(g().worktreesByRepo).flat().find(x=>x.path.replace(/\\\\/g,'/').endsWith('/'+A.w+'o'));g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(800);const t=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='terminal');if(t)g().activateTab?.(t.id);await zz(2500);const e=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,e.innerText.slice(-200)]`, { w })
+    const m = await go({ auto, w }), at = await show(); log('terminal ' + JSON.stringify(at)); if (!at) return log('NO TERMINAL: case not run'); const W = await q.win(); await W.clickAt(at); const born = (await look(W))?.born, s = soon(5000, m.thaw); let sent = '', lock = null, n = 0
+    for (const t0 = Date.now(); Date.now() - t0 < 60000; await q.sleep(25)) { const x = await Promise.race([look(W), q.sleep(1500).then(() => null)]); if (x && x.born !== born) { log(`reload ${Date.now() - t0} ms, sent ${sent.length}`); break } if (x?.lock && lock === null) { lock = sent; log(`input closed ${Date.now() - t0} ms, sent ${sent.length}`) } const c = 'abcdefghijklmnopqrstuvwxyz'[n++ % 26]; await Promise.race([W.char(c).catch(() => {}), q.sleep(1500)]); sent += c }
+    await s; W.close(); await end(tag, w, m.done, tag); await q.leaveSettings(); const after = await show(), text = String(after?.[2] ?? ''); const flat = (await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\\n/g,'')).join('|')`)); const must = lock ?? sent; let k = must.length; while (k && !flat.includes(must.slice(0, k))) k--; log(`RESULT terminal: ${must.length} keys before input closed, ${k} of them in the terminal in one piece after the move; it ends ${JSON.stringify(text.slice(-80))}`); await q.shot(tag + '-terminal')
+  }),
   // unsaved text in a diff stops the move before a terminal pauses, and names the file
   diff: (tag, w) => wrap(tag, async () => { await start(tag, w); gt('append', `${w}/cw/a.txt`, 'changed'); let W = await edit(cw(w), 'a.txt', 'diff'); await chars(W, 'INDIFF '); await q.sleep(1500); await q.shot(tag + '-before'); log('diff ' + JSON.stringify(await js(`return g().openFiles.map(f=>[f.filePath,f.mode,f.isDirty])`))); await progress(); const done = q.moveAll('qarun').catch(String); await end(tag, w, done, tag); await q.esc(); await js(`g().setActiveView('terminal');return 1`); W = await edit(cw(w), 'a.txt', 'diff'); await chars(W, 'MORE '); await q.sleep(1000); log('typing after it: ' + JSON.stringify(await look(W))); W.close() }),
   // a diff edited, or a new file opened, during the copy
-  opened: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, { 'n.txt': 'new' }, auto); const m = await go({ auto, w }), t = soon(9000, m.thaw); const W = await edit(cw(w), 'n.txt'); log('ON SCREEN ' + JSON.stringify(await js(`return [${VIEW}?.closest('.monaco-editor')?.getAttribute('data-uri'),${VIEW}?.innerText]`))); await chars(W, 'INNEW '); log(JSON.stringify(await look(W))); await t; await end(tag, w, m.done, tag); W.close() }),
+  opened: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, { [`../../../mnt/c/t${w}/wt/n.txt`]: 'new' }, auto); const m = await go({ auto, w }), t = soon(9000, m.thaw); const W = await edit(`t${w}/wt`, 'n.txt'); log('ON SCREEN ' + JSON.stringify(await js(`return [${VIEW}?.closest('.monaco-editor')?.getAttribute('data-uri'),${VIEW}?.innerText]`))); await chars(W, 'INNEW '); log(JSON.stringify(await look(W))); await t; await end(tag, w, m.done, tag); W.close() }),
   // cancelled during the copy
   cancel: (tag, w) => wrap(tag, async () => { await start(tag, w); const m = await go(), W = await edit(cw(w), 'a.txt'), c = soon(3000, async () => { log('cancel during the copy: ' + await js(`return window.api.wslMove.cancel('qarun')`)); m.thaw() }); await typeUntil(W, 'cancelled', null, { max: 30000 }); await c; W.close(); await end(tag, w, m.done, tag) }),
   // the distro stops while input is closed
