@@ -53,7 +53,8 @@ export function noteDraftsFromBeforeWindowChange(
 export function strandedDraftWorkspace(
   state: AppState,
   worktreeId: string,
-  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>,
+  validWorktrees = () => buildValidWorktreeIdsForSessionHydration(state, [worktreeId])
 ): StrandedDraftWorkspace {
   if (fromBeforeWindowChange.has(draft) || awaitsListing(worktreeId, draft)) {
     return 'wait'
@@ -71,8 +72,7 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating ||
-          buildValidWorktreeIdsForSessionHydration(state, [worktreeId]).has(worktreeId)
+        : isFloating || validWorktrees().has(worktreeId)
     return mayExist ? 'wait' : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)

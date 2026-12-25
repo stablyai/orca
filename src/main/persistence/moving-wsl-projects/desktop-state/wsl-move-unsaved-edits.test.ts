@@ -293,7 +293,7 @@ it('puts the hand-over on disk at once, so a crash cannot repeat it', async () =
 
 it('counts edits as handed over from the moment they are kept, for good once windows read them', async () => {
   const partitions = await launch()
-  const isHandedOver = (id: string): boolean => partitions.overlay.isMoveHandedOver(ENV, id)
+  const isHandedOver = (id: string): boolean => partitions.overlay.handedOverMoves(ENV).includes(id)
   expect(isHandedOver('move-1')).toBe(false)
   keepEdits(partitions, 'move-1', [draft('one')])
   expect(isHandedOver('move-1')).toBe(true)

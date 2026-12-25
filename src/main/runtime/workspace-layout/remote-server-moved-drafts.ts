@@ -92,15 +92,12 @@ export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDraf
   }
 }
 
-/** Whether a move's edits reached the windows of its host, or will at their next read. */
-export function isMoveHandedOver(
-  entry: PersistedServerOverlay | undefined,
-  migrationId: string
-): boolean {
-  return Boolean(
-    entry?.movesWithEditsHandled?.includes(migrationId) ||
-    entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+/** Every move whose edits reached the windows of its host, or will at their next read. */
+export function handedOverMoves(entry: PersistedServerOverlay | undefined): string[] {
+  const staged = Object.keys(entry?.byWindow ?? {}).flatMap((key) =>
+    key.startsWith(STAGED_KEY_PREFIX) ? [key.slice(STAGED_KEY_PREFIX.length)] : []
   )
+  return [...(entry?.movesWithEditsHandled ?? []), ...staged]
 }
 
 /**

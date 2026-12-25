@@ -23,7 +23,7 @@ import {
 import {
   followSavedSession,
   followsSavedSession,
-  isMoveHandedOver,
+  handedOverMoves,
   releaseStagedDrafts,
   stageMovedDrafts,
   type MovedDrafts
@@ -261,9 +261,9 @@ export class RemoteServerDesktopOverlayStore {
     }
   }
 
-  /** Whether a move's edits reached the windows of its host, or will at their next read. */
-  isMoveHandedOver(environmentId: string, migrationId: string): boolean {
-    return isMoveHandedOver(this.entries.get(environmentId), migrationId)
+  /** Every move whose edits reached the windows of this host, or will at their next read. */
+  handedOverMoves(environmentId: string): string[] {
+    return handedOverMoves(this.entries.get(environmentId))
   }
 
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
