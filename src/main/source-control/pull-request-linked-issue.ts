@@ -106,14 +106,14 @@ async function readGitHubIssue(
 
 async function readGiteaIssue(
   { repoPath, connectionId, localGitOptions }: LinkedIssueRequest,
-  number: number
+  linked: WorkspaceLinkedItem
 ): Promise<LinkedIssueRead['issue']> {
-  const { getGiteaIssue } = await import('../gitea/issues/gitea-issues')
+  const { getLinkedGiteaIssue } = await import('../gitea/issues/linked-gitea-issue')
   const wslDistro = localGitOptions?.wslDistro
-  const issue = await getGiteaIssue(
+  const issue = await getLinkedGiteaIssue(
     { repoPath, connectionId, localGitOptions: wslDistro ? { wslDistro } : undefined },
-    number
-  ).catch(() => null)
+    linked
+  )
   return issue && { title: issue.title, description: issue.body ?? '' }
 }
 
@@ -125,15 +125,15 @@ export async function loadPullRequestLinkedIssue(
   }
   const provider = inferIssueProvider(args.meta, args.provider)
   // Gitea issues are linked only through the workspace's linked work item.
-  const giteaItem = args.meta.linkedWorkItem
+  const linkedItem = provider === 'gitea' ? args.meta.linkedWorkItem : null
+  const giteaIssue =
+    linkedItem?.provider === 'gitea' && linkedItem.type === 'issue' ? linkedItem : null
   const number =
     provider === 'github'
       ? args.meta.linkedIssue
       : provider === 'gitlab'
         ? args.meta.linkedGitLabIssue
-        : giteaItem?.provider === 'gitea' && giteaItem.type === 'issue'
-          ? giteaItem.number
-          : null
+        : giteaIssue?.number
   if (!provider || !isLinkedIssueNumber(number)) {
     return null
   }
@@ -141,8 +141,8 @@ export async function loadPullRequestLinkedIssue(
   const read: LinkedIssueRead | undefined =
     provider === 'github'
       ? { issue: await readGitHubIssue(args, number) }
-      : provider === 'gitea'
-        ? { issue: await readGiteaIssue(args, number) }
+      : giteaIssue
+        ? { issue: await readGiteaIssue(args, giteaIssue) }
         : await (
             await import('../gitlab/issues/linked-gitlab-issue')
           ).getLinkedGitLabIssue(
