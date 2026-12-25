@@ -71,13 +71,29 @@ describe('BrowserGuestFaviconReader', () => {
     expect(execute).toHaveBeenCalledTimes(11)
   })
 
-  it('does not remember inline icons, whose address is the whole image', async () => {
-    const execute = vi.fn(async (_script: string) => PNG_16)
-    const reader = new BrowserGuestFaviconReader(execute)
-    const badge = `data:image/png;base64,${'A'.repeat(3000)}`
-    await expect(reader.read(badge)).resolves.toBe(PNG_16)
-    await expect(reader.read(badge)).resolves.toBe(PNG_16)
-    expect(execute).toHaveBeenCalledTimes(2)
+  it('reads only the newest inline icon of a burst, and remembers none', async () => {
+    vi.useFakeTimers()
+    try {
+      const execute = vi.fn(async (_script: string) => PNG_16)
+      const reader = new BrowserGuestFaviconReader(execute)
+      const badge = (count: number): string =>
+        `data:image/png;base64,${String(count).padStart(3000, 'A')}`
+      await expect(reader.read(badge(0))).resolves.toBe(PNG_16)
+      const burst = Array.from({ length: 100 }, (_, count) => reader.read(badge(count)))
+      await vi.runAllTimersAsync()
+      await expect(burst[0]).resolves.toBeNull()
+      await expect(burst[99]).resolves.toBe(PNG_16)
+      expect(execute).toHaveBeenCalledTimes(2)
+      expect(execute.mock.calls[1]?.[0]).toContain(badge(99))
+      await expect(reader.read(badge(99))).resolves.toBe(PNG_16)
+      expect(execute).toHaveBeenCalledTimes(3)
+      void reader.read(badge(1))
+      reader.forgetDocument()
+      await vi.runAllTimersAsync()
+      expect(execute).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps at most 32 icons', async () => {

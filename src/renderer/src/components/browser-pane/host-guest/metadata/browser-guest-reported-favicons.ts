@@ -1,4 +1,4 @@
-import { MAX_GUEST_READ_INLINE_FAVICON_LENGTH } from '../../../../../../shared/browser/browser-favicon-url'
+import { clientTabFavicon } from '../../../../../../shared/browser/browser-favicon-url'
 
 export type ReportedGuestFavicons = { favicons: string[]; documentUrl: string }
 
@@ -16,10 +16,10 @@ export function recordBrowserGuestFavicons(webview: Electron.WebviewTag): void {
       reportedByGuest.delete(webview)
       return
     }
-    reportedByGuest.set(webview, {
-      favicons: event.favicons.filter((url) => url.length <= MAX_GUEST_READ_INLINE_FAVICON_LENGTH),
-      documentUrl
-    })
+    // Keep only the icon the tab would use: a page can list any number of long inline ones.
+    const favicon = clientTabFavicon(event.favicons, documentUrl)
+    const iconUrl = favicon && ('url' in favicon ? favicon.url : favicon.guestReadUrl)
+    reportedByGuest.set(webview, { favicons: iconUrl ? [iconUrl] : [], documentUrl })
   })
 }
 

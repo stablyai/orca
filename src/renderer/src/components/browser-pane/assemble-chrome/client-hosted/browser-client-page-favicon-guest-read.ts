@@ -5,6 +5,7 @@ import { withTimeout } from '../../../../../../shared/concurrency/promise-timeou
 const MAX_UNANSWERED_GUEST_FAVICON_READS = 5
 const MAX_CACHED_GUEST_FAVICONS = 32
 const GUEST_FAVICON_READ_TIMEOUT_MS = 10_000
+const INLINE_FAVICON_READ_INTERVAL_MS = 250
 
 function guestFaviconReadScript(iconUrl: string): string {
   return `new Promise((resolve) => {
@@ -41,10 +42,38 @@ function guestFaviconReadScript(iconUrl: string): string {
 export class BrowserGuestFaviconReader {
   private readonly icons = new BoundedMap<string, string>({ maxEntries: MAX_CACHED_GUEST_FAVICONS })
   private readonly unanswered = new Map<string, Promise<string | null>>()
+  private nextInline: {
+    iconUrl: string
+    resolve: (icon: string | null | Promise<string | null>) => void
+  } | null = null
+  private inlinePause: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly execute: (script: string) => Promise<unknown>) {}
 
   read(iconUrl: string): Promise<string | null> {
+    return iconUrl.startsWith('data:') ? this.readInline(iconUrl) : this.readNow(iconUrl)
+  }
+
+  // A page can redraw an inline icon every frame, so reads are spaced and only the newest icon waits.
+  private readInline(iconUrl: string): Promise<string | null> {
+    this.nextInline?.resolve(null)
+    return new Promise((resolve) => {
+      this.nextInline = { iconUrl, resolve }
+      if (!this.inlinePause) {
+        this.readNextInline()
+      }
+    })
+  }
+
+  private readNextInline(): void {
+    const next = this.nextInline
+    this.nextInline = null
+    this.inlinePause =
+      next && setTimeout(() => this.readNextInline(), INLINE_FAVICON_READ_INTERVAL_MS)
+    next?.resolve(this.readNow(next.iconUrl))
+  }
+
+  private readNow(iconUrl: string): Promise<string | null> {
     const icon = this.icons.get(iconUrl)
     if (icon) {
       return Promise.resolve(icon)
@@ -79,6 +108,8 @@ export class BrowserGuestFaviconReader {
 
   /** Its unanswered reads may never settle, and the next document may serve another icon at the same URL. */
   forgetDocument(): void {
+    // A waiting icon would otherwise be handed to the next site's page.
+    this.nextInline = null
     this.icons.clear()
     this.unanswered.clear()
   }
