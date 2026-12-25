@@ -1,22 +1,5 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseFirefoxProfilesIni } from './firefox-profiles-ini'
-
-let sandbox: string
-
-beforeEach(() => {
-  sandbox = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-firefox-ini-')))
-  vi.stubEnv('HOME', sandbox)
-  vi.stubEnv('APPDATA', join(sandbox, 'AppData'))
-  vi.stubEnv('XDG_CONFIG_HOME', join(sandbox, '.config'))
-})
-
-afterEach(() => {
-  vi.unstubAllEnvs()
-  rmSync(sandbox, { recursive: true, force: true })
-})
 
 describe('parseFirefoxProfilesIni', () => {
   it('parses UTF-8 BOM, CRLF, comments, case-insensitive keys, and non-profile sections across platforms', () => {
@@ -65,7 +48,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'Shared',
+        name: undefined,
         folder: '\\\\fileserver\\profiles\\Shared',
         isDefault: false
       }
@@ -95,7 +78,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'dev',
+        name: undefined,
         folder: '/Users/alice/Library/Application Support/Firefox/Profiles/nested/dev',
         isDefault: false
       }

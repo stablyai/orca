@@ -1,5 +1,7 @@
+import { browserPickerSources } from '../../../../../../shared/browser/import/firefox-profile-labels'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserDetectProfilesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -15,8 +17,11 @@ import {
   clientHostCookieImportTarget,
   pageCookieImportHostId
 } from './browser-page-cookie-import-route'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { AppStoreGet, AppStoreSet } from '../../../types'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
   return {
@@ -32,6 +37,7 @@ export function createBrowserProfileImportActions(
   set: AppStoreSet,
   get: AppStoreGet
 ): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
+  const detections = new Map<ExecutionHostId, Promise<void>>()
   return {
     importCookiesToProfile: async (profileId, pageRoute?) => {
       if (pageRoute?.kind === 'ssh') {
@@ -109,14 +115,29 @@ export function createBrowserProfileImportActions(
     fetchDetectedBrowsers: async () => {
       const hostId = getBrowserSettingsHostId(get())
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
-      if (runtimeEnvironmentId) {
-        const hostLabel = selectExecutionHostDisplayLabel(get(), hostId)
-        try {
+      if (!runtimeEnvironmentId) {
+        const pending = detections.get(hostId)
+        if (pending || get().detectedBrowsersLoaded) {
+          return pending
+        }
+      }
+      const { promise, resolve } = Promise.withResolvers<void>()
+      detections.set(hostId, promise)
+      const isCurrent = (state: AppState): boolean =>
+        detections.get(hostId) === promise && getBrowserSettingsHostId(state) === hostId
+      try {
+        let browsers: BrowserDetectProfilesResult['browsers']
+        let detectedBrowsersHost: BrowserSlice['detectedBrowsersHost'] = null
+        if (runtimeEnvironmentId) {
+          const hostLabel = selectExecutionHostDisplayLabel(get(), hostId)
           // Import reads the page-hosting machine’s browsers: client-hosted means desktop, not headless remote.
           const clientHostBrowsers = await window.api.browser.sessionDetectBrowsersForClientHost({
             environmentId: runtimeEnvironmentId
           })
-          const browsers =
+          if (!isCurrent(get())) {
+            return
+          }
+          browsers =
             clientHostBrowsers ??
             (
               await callRuntimeRpc(
@@ -126,42 +147,40 @@ export function createBrowserProfileImportActions(
                 { timeoutMs: 15_000 }
               )
             ).browsers
-          // Why: retain which machine answered so import menus can say where imports read and store.
-          const detectedBrowsersHost = {
-            machine: clientHostBrowsers ? ('client' as const) : ('remote' as const),
+          detectedBrowsersHost = {
+            machine: clientHostBrowsers ? 'client' : 'remote',
             hostLabel
           }
-          set((s) =>
-            getBrowserSettingsHostId(s) === hostId
-              ? { detectedBrowsers: browsers, detectedBrowsersLoaded: true, detectedBrowsersHost }
-              : s
-          )
-        } catch {
-          set((s) =>
-            getBrowserSettingsHostId(s) === hostId
-              ? { detectedBrowsers: [], detectedBrowsersLoaded: true, detectedBrowsersHost: null }
-              : s
-          )
+        } else {
+          browsers = await window.api.browser.sessionDetectBrowsers()
         }
-        return
-      }
-      if (get().detectedBrowsersLoaded) {
-        return
-      }
-      try {
-        const browsers = await window.api.browser.sessionDetectBrowsers()
         set((s) =>
-          getBrowserSettingsHostId(s) === hostId
+          isCurrent(s)
             ? {
-                detectedBrowsers: browsers,
+                detectedBrowsers: browserPickerSources(browsers),
                 detectedBrowsersLoaded: true,
-                detectedBrowsersHost: null
+                detectedBrowsersHost
               }
             : s
         )
       } catch {
-        /* best-effort — empty list is acceptable fallback */
-        set((s) => (getBrowserSettingsHostId(s) === hostId ? { detectedBrowsersLoaded: true } : s))
+        set((s) => {
+          if (!isCurrent(s)) {
+            return s
+          }
+          return runtimeEnvironmentId
+            ? { detectedBrowsers: [], detectedBrowsersLoaded: true, detectedBrowsersHost: null }
+            : { detectedBrowsersLoaded: true }
+        })
+      } finally {
+        const latest = detections.get(hostId)
+        if (latest === promise) {
+          detections.delete(hostId)
+        } else {
+          // The import dialog treats a completed search without a result as a failure.
+          await latest
+        }
+        resolve()
       }
     }
   }
