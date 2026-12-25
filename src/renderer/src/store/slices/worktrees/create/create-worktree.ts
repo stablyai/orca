@@ -28,7 +28,11 @@ import { announcePerforceCopy } from '@/components/perforce-copies/perforce-copy
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import { localCompanionSetupApprovals, type WorktreeCreateRequest } from './worktree-create-payload'
+import {
+  localCompanionSetupApprovals,
+  type CreateWorktreeCall,
+  type WorktreeCreateRequest
+} from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -42,7 +46,7 @@ import {
 /** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
 export type CreateWorktreeBody = (
   callState: AppState,
-  ...args: Parameters<WorktreeSlice['createWorktree']>
+  call: CreateWorktreeCall
 ) => ReturnType<WorktreeSlice['createWorktree']>
 
 export function createCreateWorktree(
@@ -50,63 +54,9 @@ export function createCreateWorktree(
   get: AppStoreGet,
   readStatuses: () => RuntimeStatuses
 ): CreateWorktreeBody {
-  return async (
-    callState,
-    repoId,
-    name,
-    baseBranch,
-    setupDecision = 'inherit',
-    sparseCheckout,
-    telemetrySource,
-    displayName,
-    linkedIssue,
-    linkedPR,
-    pushTarget,
-    createdWithAgent,
-    linkedLinearIssue,
-    branchNameOverride,
-    workspaceStatus,
-    linkedGitLabMR,
-    linkedGitLabIssue,
-    startup,
-    pendingFirstAgentMessageRename,
-    creationId,
-    linkedLinearIssueWorkspaceId,
-    linkedLinearIssueOrganizationUrlKey,
-    linkedBitbucketPR,
-    linkedAzureDevOpsPR,
-    linkedGiteaPR,
-    compareBaseRef,
-    options
-  ) => {
-    const request: WorktreeCreateRequest = {
-      repoId,
-      name,
-      baseBranch,
-      setupDecision,
-      sparseCheckout,
-      telemetrySource,
-      displayName,
-      linkedIssue,
-      linkedPR,
-      pushTarget,
-      createdWithAgent,
-      linkedLinearIssue,
-      branchNameOverride,
-      workspaceStatus,
-      linkedGitLabMR,
-      linkedGitLabIssue,
-      startup,
-      pendingFirstAgentMessageRename,
-      creationId,
-      linkedLinearIssueWorkspaceId,
-      linkedLinearIssueOrganizationUrlKey,
-      linkedBitbucketPR,
-      linkedAzureDevOpsPR,
-      linkedGiteaPR,
-      compareBaseRef,
-      options
-    }
+  return async (callState, call) => {
+    const { repoId, name, setupDecision = 'inherit', branchNameOverride, options } = call
+    const request: WorktreeCreateRequest = { ...call, setupDecision }
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
     try {

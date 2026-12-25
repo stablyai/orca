@@ -2,6 +2,5 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 export type RegisteredWorktreeRootStore = Pick<RuntimeStore, 'getRepos'> &
-  Pick<ProjectRuntimeResolutionStore, 'getProjects' | 'getSettings'> &
-  // Optional: only Perforce copies of folder projects need the metadata listing.
-  Partial<Pick<RuntimeStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>>
+  Partial<Pick<RuntimeStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>> &
+  Pick<ProjectRuntimeResolutionStore, 'getProjects' | 'getSettings'>

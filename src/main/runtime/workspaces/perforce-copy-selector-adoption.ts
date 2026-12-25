@@ -7,13 +7,13 @@ import type { WorkspaceCopyListResult } from '../../../shared/perforce/workspace
 import { adoptCopyAtPath, resolveWithCopyAdoption } from '../../perforce/perforce-copy-worktrees'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
-import { RuntimeWorkspaceSelectors } from './workspace-selectors'
+import { RuntimeWorkspaceCatalog } from './catalog/runtime-workspace-catalog'
 
 /**
  * Lets a path: selector name a Perforce copy that Orca has not listed yet: the sidebar syncs a
  * project's copies once per session, so a copy made after that is adopted when first named.
  */
-export abstract class RuntimeWorkspaceSelectorsWithCopyAdoption extends RuntimeWorkspaceSelectors {
+export abstract class RuntimeWorkspaceCatalogWithCopyAdoption extends RuntimeWorkspaceCatalog {
   // Why this resolver: agent launches and workspace lookups both reach it, so every caller adopts.
   protected override resolveGitWorktreeSelector(
     selector: string,

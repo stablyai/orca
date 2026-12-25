@@ -222,6 +222,12 @@ export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSe
   }
 }
 
+/** The adapter's `awaitsSchedule`: a prompt due soon that only this process can start. */
+export function claudeAwaitsScheduleOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string, now: number): boolean =>
+    sessions.get(sessionId)?.schedules.dueSoon(now) === true
+}
+
 /** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */
 export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {

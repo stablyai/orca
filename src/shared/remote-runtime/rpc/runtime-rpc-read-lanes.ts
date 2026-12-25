@@ -17,7 +17,8 @@ export function isTerminalAttachRuntimeMethod(method: string): boolean {
   return (
     method === 'session.tabs.activate' ||
     method === 'session.tabs.list' ||
-    method === 'terminal.resolvePane'
+    method === 'terminal.resolvePane' ||
+    method === 'agentSession.history'
   )
 }
 

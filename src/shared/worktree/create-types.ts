@@ -191,7 +191,7 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
-  /** Window key owning the created workspace; lets non-owner creators skip local activation (§5.5, F8). */
+  /** Window key owning the created workspace; lets non-owner creators skip local activation. */
   ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null
@@ -268,6 +268,8 @@ export type RemoveWorktreeResult = {
   preservedBranch?: PreservedWorktreeBranch
   /** Only hosts that enforce a runtime-qualified branch selector return this. */
   preservedBranchRuntimeId?: string
+  /** The host saved no fork remote to prune on retry. Older hosts omit this. */
+  preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride

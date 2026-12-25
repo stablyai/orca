@@ -1,56 +1,230 @@
-import { clientOnboardingUI } from './client-onboarding-ui'
-import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
+import {
+  AdvertisedRuntimeCapabilities,
+  hostBrowserUnavailableCause,
+  windowsProcessStartTimeStatus
+} from '../hosts/advertised-runtime-capabilities'
+import { agentCliConsentOwner } from '../host-runtime-capabilities'
+import { buildRuntimeStatusDegradations } from '../hosts/runtime-status-degradations'
+import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
+import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../hosts/platform-probe/runtime-machine-name'
+import { resolveAvailableWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
+import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
+  RUNTIME_PROTOCOL_VERSION
+} from '#shared/remote-runtime/protocol/protocol-version'
+import { WorktreeRemovalPtyStop } from '../workspaces/removal/worktree-removal-pty-stop'
+import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { RuntimeNotifier } from './events/runtime-notifier-contract'
+import { NativeChatLaunchDraftOwner } from '../agent-session/launch/native-chat-launch-draft-owner'
+import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPerforceCommands } from './runtime-perforce-command-layer'
 import {
-  persistClientHostedBrowserPages,
-  rehydrateClientHostedBrowserPages
-} from '../browser/client-pages/client-hosted-browser-page-persistence'
+  guardDesktopSurface,
+  guardWindowRelays,
+  setWindowPtyRelayLists,
+  type WindowRelayLists
+} from './events/window-relay-guard'
+import { setRuntimeDesktopSurfaceGate } from '../construction/runtime-desktop-surface'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { windowOwns } from '../session-tabs/person/person-workspace-target'
+
+import { activityMarkRegistryForStore } from './activity-marks/activity-mark-registry'
+import { publishEveryonesActivityMarkChanges } from './activity-marks/teammate-activity-marks'
+import { ClientHostedBrowserPageSaves } from '../browser/client-pages/client-hosted-browser-page-saves'
+import { RuntimeClientUi } from './runtime-client-ui'
+import type { ActivityMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 import {
   type ExecutionHostId,
-  getSettingsFocusedExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
+  getSettingsFocusedExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
-import type {
-  AgentListPublication,
-  AgentListVerdictUpdate,
-  AgentPaneActivityChange
-} from '../../../shared/agent-status/presentation/agent-list-status'
-import {
-  AgentListVerdictMirror,
-  type AgentListChangeListener,
-  type AgentListFallbackMarks
-} from './agent-list-verdict-mirror'
-import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { AgentPaneActivityChange } from '../../../shared/agent-status/presentation/agent-list-status'
+import { AgentListVerdictMirror } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
-import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
-import type { TerminalQuickCommand } from '../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TerminalQuickCommandMutation } from '../../../shared/terminal/quick-commands/terminal-quick-commands'
-import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/native-chat/input/native-chat-session-options'
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
-import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { RemovalPtyStopOptions } from '../workspaces/catalog/runtime-worktree-selection'
-import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply-before-caller-stop'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
-export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithPerforceCommands {
-  abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
+/** A workspace, or a terminal whose tabs' workspace is its holder's list. */
+export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
-  abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
+/** What this host answers its windows and paired clients about itself, and its line to the desktop window. */
+export abstract class RuntimeClientState extends OrcaRuntimeWithPerforceCommands {
+  protected readonly nativeChatLaunchDraftOwner = new NativeChatLaunchDraftOwner({
+    getHandle: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
+    paneOf: (pty) => this.paneOfPty(pty)
+  })
+
+  setNotifier(notifier: RuntimeNotifier | null): void {
+    const lists = this.windowRelayLists()
+    this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
+    setRuntimeDesktopSurfaceGate(notifier ? (surface) => guardDesktopSurface(surface, lists) : null)
+    setWindowPtyRelayLists(notifier ? lists : null)
+    if (notifier) {
+      this.repositories.forkBackfill.start()
+      queueMicrotask(() => this.retrySleptMailboxWakes())
+    }
+  }
+
+  /** The CLI hooks notice, for the window showing this terminal. */
+  sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
+    this.notifier?.agentHookNotice?.(ptyId, notice)
+  }
+
+  /** The window's notifier for a workspace's tabs, or a terminal's; none for a teammate's own
+   *  workspace, which no window shows. */
+  protected windowNotifierFor(of: WindowTarget): RuntimeNotifier | null {
+    return windowOwns(this.tabWorkspaceOf(of)) ? this.notifier : null
+  }
+
+  /** The workspace whose tabs a target is: itself, or the one a terminal is filed under. */
+  protected tabWorkspaceOf(of: WindowTarget): string {
+    return typeof of === 'string' ? of : of.worktreeId
+  }
+
+  /** A live terminal's record, for where its facts go (`isOwnerPty`). */
+  ptyRecordOf(
+    ptyId: string
+  ): Pick<RuntimePtyWorktreeRecord, 'worktreeId' | 'title' | 'manualTitle'> | undefined {
+    return this.ptysById.get(ptyId)
+  }
+
+  protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+
+  /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
+  ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
+    const bound = this.getPtyRecordForPaneKey(paneKey)
+    if (bound) {
+      return bound
+    }
+    // Retired/re-filed PTYs leave live layout bindings while their records remain in ptysById.
+    const parsed = parsePaneKey(paneKey)
+    let fallback: RuntimePtyWorktreeRecord | null = null
+    for (const pty of this.ptysById.values()) {
+      if (
+        pty.paneKey === paneKey ||
+        (parsed && parsePaneKey(pty.paneKey ?? '')?.leafId === parsed.leafId)
+      ) {
+        if (pty.connected) {
+          return pty
+        }
+        fallback = pty
+      }
+    }
+    return fallback
+  }
+
+  protected countTerminalSideEffectConsumingClientEventListeners(): number {
+    return this.clientEvents.countTerminalSideEffectConsumers()
+  }
+
+  /** What the window guard reads to tell a teammate's own workspace's PTYs, pages and tabs. */
+  protected windowRelayLists(): WindowRelayLists {
+    return {
+      heldPty: (ptyId) => this.isTeammatePtyId(ptyId),
+      heldPage: (browserPageId) => {
+        const registry = getRuntimeBrowserPageRegistry(this)
+        const page = registry.getPage(browserPageId)
+        // Filed under a teammate's own workspace, or theirs while it starts.
+        return page ? !windowOwns(page.workspaceId) : registry.heldBy(browserPageId) !== null
+      }
+    }
+  }
+
+  private readonly advertisedCapabilities = new AdvertisedRuntimeCapabilities()
+  private headlessServer = false
+
+  /** Set once at startup by a host with no desktop app. */
+  markHeadlessServer(): void {
+    this.headlessServer = true
+  }
+
+  /** Sharing refusals name a headless server; null keeps a desktop's device wording. */
+  publishingServerName(): string | null {
+    return this.headlessServer ? this.readMachineName() : null
+  }
+
+  /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
+  getGraphStatus(): RuntimeStatus['graphStatus'] {
+    return this.graphStatus
+  }
+
+  getStatus(): RuntimeStatus {
+    // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
+    const hasRenderer = Boolean(this.hasAuthoritativeWindow())
+    const hasOffscreen = !hasRenderer && Boolean(this.browserHostBindings.offscreenBackend)
+    const settings = this.store?.getSettings?.()
+    const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
+    const capabilities = this.advertisedCapabilities.read({
+      hasRenderer,
+      hasOffscreen,
+      hasUsageRateLimits: this.getUsageRateLimits() !== null,
+      floatingWorkspaceEnabled,
+      consent: agentCliConsentOwner(this) !== undefined
+    })
+    const cause = hostBrowserUnavailableCause(this, hasRenderer || hasOffscreen)
+    const degradations = buildRuntimeStatusDegradations(
+      this,
+      cause,
+      this.canRecoverPersistentLocalPtysFn
+    )
+    const gitBashAvailable =
+      process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
+    const configuredShell = settings?.terminalWindowsShell ?? null
+    const terminalWindowsShell =
+      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
+    const peerFingerprint = this.agentProjections.readPeerFingerprint()
+    return {
+      runtimeId: this.runtimeId,
+      rendererGraphEpoch: this.rendererGraphEpoch,
+      graphStatus: this.graphStatus,
+      authoritativeWindowId: this.authoritativeWindowId,
+      desktopWindowStatus: hasRenderer ? 'available' : this.getDesktopWindowStatusFn(),
+      liveTabCount: this.tabs.size,
+      liveLeafCount: this.leaves.size,
+      runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+      minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
+      capabilities,
+      ...(degradations ? { degradations } : {}),
+      worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
+      ...windowsProcessStartTimeStatus(),
+      hostPlatform: process.platform,
+      machineName: this.readMachineName(),
+      ...(this.headlessServer ? { headlessServer: true as const } : {}),
+      ...(peerFingerprint ? { peerFingerprint } : {}),
+      terminalWindowsShell,
+      ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),
+      floatingWorkspaceEnabled,
+      protocolVersion: RUNTIME_PROTOCOL_VERSION,
+      minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
+    }
+  }
+
+  readMachineName(): string {
+    return this.machineName.read()
+  }
+
+  readPairedDeviceName(deviceId: string): string | null {
+    return this.getPairedDeviceNameFn(deviceId)
+  }
+
+  /** Bound machine-name lookup; slow lookups temporarily publish hostname, then their result on the next read. */
+  machineNameReady(): Promise<void> {
+    return this.machineName.readyWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
+  }
+
+  abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
 
   abstract forgetStructuredSessionMail(sessionId: string): void
 
@@ -58,19 +232,6 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     worktreeSelector: string,
     options: WorktreeTerminalStopOptions
   ): Promise<{ stopped: number }>
-
-  protected abstract setWorkspaceSessionForWorktree(
-    worktreeId: string,
-    session: WorkspaceSessionState
-  ): void
-
-  protected abstract getWorkspaceSessionForWorktree(
-    worktreeId: string
-  ): WorkspaceSessionState | null
-
-  get ptyForegroundProcessReads() {
-    return this.ptyForegroundAgent.getReads()
-  }
 
   refreshPtyForegroundAgentFromController(
     ptyId: string,
@@ -94,145 +255,27 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return agent && !GENERIC_PROCESS_NAME_AGENTS.has(agent) ? agent : null
   }
 
-  // Compatibility seam for diagnostics/tests that inspect waiter ownership.
-  get messageWaitersByHandle() {
-    return this.messageWaiters.map
-  }
+  protected readonly clientBrowserPageSaves = new ClientHostedBrowserPageSaves({
+    getStore: () => this.store,
+    getRegistry: () => getRuntimeBrowserPageRegistry(this),
+    getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
+    setWorkspaceSession: (list, session) => this.setWorkspaceSessionForWorktree(list, session)
+  })
 
-  /** Rehydrate before attach; fleet restarts can kill client guests too, leaving only persisted page records.
-   * Startup owns ordering and I/O so runtime construction stays free of persistence reads. */
+  /** Startup calls this before attach, so runtime construction stays free of persistence reads. */
   rehydrateClientHostedBrowserPages(): void {
-    if (!this.store?.getWorkspaceSession) {
-      return
-    }
-    try {
-      const registry = getRuntimeBrowserPageRegistry(this)
-      const liveRepoIds = new Set((this.store.getRepos?.() ?? []).map((repo) => repo.id))
-      rehydrateClientHostedBrowserPages(registry, {
-        listWorkspaceSessions: () => this.listWorkspaceSessionPartitions(),
-        // Match hydration's repo discriminant: stale sessions for removed repos must not resurrect tabs.
-        isKnownWorktree: (worktreeId) => {
-          const ownerRepoId = splitWorktreeIdForFilesystem(worktreeId)?.repoId
-          return !ownerRepoId || liveRepoIds.has(ownerRepoId)
-        }
-      })
-      for (const page of registry.everyPage()) {
-        this.persistedClientHostedBrowserWorktreeIds.add(page.workspaceId)
-      }
-    } catch (error) {
-      console.warn('[browser-host-lease] client page rehydration failed:', error)
-    }
-  }
-
-  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
-   *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
-  protected persistClientHostedBrowserPagesForWorktree(worktreeId: string): void {
-    const registry = getRuntimeBrowserPageRegistry(this)
-    const lists = new Set([worktreeId])
-    for (const id of [
-      ...this.persistedClientHostedBrowserWorktreeIds,
-      ...registry.everyPage().map((page) => page.workspaceId)
-    ]) {
-      if (toWireWorkspaceId(id) === worktreeId) {
-        lists.add(id)
-      }
-    }
-    for (const list of lists) {
-      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOf(list))
-    }
-  }
-
-  private persistClientHostedBrowserPagesOfList(
-    list: string,
-    pages: readonly RuntimeBrowserClientPage[]
-  ): void {
-    const hasPages = pages.length > 0
-    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(list)) {
-      return
-    }
-    if (hasPages) {
-      this.persistedClientHostedBrowserWorktreeIds.add(list)
-    } else {
-      this.persistedClientHostedBrowserWorktreeIds.delete(list)
-    }
-    persistClientHostedBrowserPages(
-      {
-        getWorkspaceSession: (id) => this.getWorkspaceSessionForWorktree(id),
-        setWorkspaceSession: (id, session) => this.setWorkspaceSessionForWorktree(id, session)
-      },
-      pages,
-      list
-    )
-  }
-
-  protected listWorkspaceSessionPartitions(): WorkspaceSessionState[] {
-    const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const repo of this.store?.getRepos?.() ?? []) {
-      hostIds.add(getRepoExecutionHostId(repo))
-    }
-    // The teammates' partition saves their own workspaces' pages.
-    return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
-      const session = this.store?.getWorkspaceSession?.(hostId)
-      return session ? [session] : []
-    })
+    this.clientBrowserPageSaves.rehydrate()
   }
 
   getLocalProvider(): IPtyProvider | null {
     return this.getLocalProviderFn ? this.getLocalProviderFn() : null
   }
 
-  /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the teardown. */
-  protected removalPtyStop(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
-    const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
-    return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
-      this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
-        allowUnverifiedStop: allow,
-        beforePtyStop,
-        beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
-      })
-  }
-
-  protected async stopPtysForDestructiveWorktreeRemoval(
-    worktreeId: string,
-    options: {
-      connectionId?: string
-      allowUnverifiedStop?: boolean
-      beforePtyStop?: () => Promise<void>
-      beforeCallerStop?: () => Promise<void>
-    } = {}
-  ): Promise<void> {
-    const { connectionId, allowUnverifiedStop, beforePtyStop, beforeCallerStop } = options
-    // This process has no SSH PTY provider and cannot stop that host's terminals.
-    const provider = connectionId ? null : this.getLocalProvider()
-    if (!provider) {
-      throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
-    }
-    // Last before the teardown, so the veto reads what the teardown would stop.
-    await beforePtyStop?.()
-    await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
-    const teardownResult = await killAllProcessesForWorktree(worktreeId, {
-      runtime: this,
-      // Host-fence path-derived ids so same-id workspaces on other connections survive.
-      resolvedWorktreeId: worktreeId,
-      localProvider: provider,
-      onPtyStopped: this.onPtyStopped ?? undefined,
-      requirePhysicalStop: true,
-      // #11960: only explicit Force Delete bypasses unverified-stop refusal.
-      ...(allowUnverifiedStop ? { allowUnverifiedStop: true } : {})
-    })
-    // Include structured chats in removal totals even when no PTY was stopped.
-    const structuredStopped = teardownResult.structuredStopped ?? 0
-    const total =
-      teardownResult.runtimeStopped +
-      teardownResult.providerStopped +
-      teardownResult.registryStopped +
-      structuredStopped
-    if (total > 0) {
-      console.info(
-        `[worktree-teardown] ${worktreeId} killed runtime=${teardownResult.runtimeStopped} provider=${teardownResult.providerStopped} registry=${teardownResult.registryStopped} structured=${structuredStopped}`
-      )
-    }
-  }
+  protected readonly removalPtys = new WorktreeRemovalPtyStop({
+    runtime: this,
+    getLocalProvider: () => this.getLocalProvider(),
+    getOnPtyStopped: () => this.onPtyStopped
+  })
 
   getStatsSummary(): StatsSummary | null {
     return this.stats?.getSummary() ?? null
@@ -245,63 +288,61 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return collectMemorySnapshot(this.store)
   }
 
+  readonly clientUi = new RuntimeClientUi({
+    getStore: () => this.store,
+    getWindowId: () => this.authoritativeWindowId
+  })
+
   getUIState(): PersistedUIState {
-    if (!this.store?.getUI) {
-      throw new Error('runtime_unavailable')
-    }
-    return clientOnboardingUI(this.store.getUI(), this.authoritativeWindowId)
+    return this.clientUi.read()
+  }
+
+  updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {
+    return this.clientUi.update(updates)
+  }
+
+  recordFeatureInteraction(id: FeatureInteractionId): PersistedUIState {
+    return this.clientUi.recordFeatureInteraction(id)
+  }
+
+  getCommittedTrustedOrcaHooks(): PersistedTrustedOrcaHooks {
+    return this.clientUi.readCommittedHookTrust()
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
     return this.store?.getWorkspaceSession?.(hostId) ?? null
   }
 
-  updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {
-    if (!this.store?.getUI || !this.store.updateUI) {
-      throw new Error('runtime_unavailable')
-    }
-    this.store.updateUI(updates)
-    return this.getUIState()
-  }
-
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
-  protected readonly agentList = new AgentListVerdictMirror((p) => this.emitAgentListChanged(p))
+  readonly agentList = new AgentListVerdictMirror((p) => this.emitAgentListChanged(p))
 
-  protected abstract emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void
-
-  readAgentListPublication(): AgentListPublication | null {
-    return this.agentList.read()
+  protected emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void {
+    const botIds = this.agentListChangedBotIds(paneKeys)
+    this.emitClientEvent(
+      botIds ? { type: 'agentListChanged', botIds } : { type: 'agentListChanged' }
+    )
   }
 
-  /** Reads and clears the owner's marks took without the window, by pane, until it publishes those panes. */
-  readAgentListFallbacks(): ReadonlyMap<string, AgentListFallbackMarks> {
-    return this.agentList.readFallbacks()
+  /** Bots whose chats' unread marks these panes may move; undefined when any bot's may have moved. */
+  protected agentListChangedBotIds(_paneKeys: ReadonlySet<string> | null): string[] | undefined {
+    return undefined
   }
 
-  noteAgentListFallback(patch: ActivityMarkPatch): void {
-    this.agentList.noteFallback(patch)
+  protected wireActivityMarkChanges(): void {
+    publishEveryonesActivityMarkChanges(this.store, (event, paneKeys) => {
+      this.emitClientEvent(event)
+      if (!event.accountId) {
+        this.agentList.noteMarksChanged(paneKeys ?? null)
+      }
+    })
   }
 
-  setAgentListPublication(next: AgentListPublication | null): void {
-    this.agentList.set(next)
-  }
-
-  applyAgentListUpdate(update: AgentListVerdictUpdate | null): void {
-    this.agentList.apply(update)
-  }
-
-  /** Hides the list while the window reloads; a cancelled reload restores it. */
-  withholdAgentList(): void {
-    this.agentList.withhold()
-  }
-
-  restoreAgentList(): void {
-    this.agentList.restore()
-  }
-
-  /** In-process readers that re-project only the panes whose verdicts changed. */
-  onAgentListChanged(listener: AgentListChangeListener): () => void {
-    return this.agentList.subscribe(listener)
+  /** The host's activity marks while no window owns verdicts (not even withheld during reload); null otherwise. */
+  readWindowlessMarks(): ActivityMarks | null {
+    if (this.agentList.hasPublication()) {
+      return null
+    }
+    return activityMarkRegistryForStore(this.store)?.marks() ?? null
   }
 
   /** Applies through the window's own Activity actions and keeps the verdicts it answers with, so the next worktree.ps already shows them. */
@@ -309,56 +350,15 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     if (!this.notifier?.applyAgentPaneActivity) {
       throw new Error('agent_activity_needs_desktop_window')
     }
-    this.setAgentListPublication(await this.notifier.applyAgentPaneActivity(change))
-  }
-
-  recordFeatureInteraction(id: FeatureInteractionId): PersistedUIState {
-    if (!this.store?.recordFeatureInteraction) {
-      throw new Error('runtime_unavailable')
-    }
-    return clientOnboardingUI(this.store.recordFeatureInteraction(id), this.authoritativeWindowId)
+    this.agentList.set(await this.notifier.applyAgentPaneActivity(change))
   }
 
   getClientSettings() {
     return this.clientSettings.get()
   }
 
-  async updateClientSettings(updates: RuntimeClientSettingsUpdate) {
-    return await this.clientSettings.update(updates)
-  }
-
-  getClientTerminalQuickCommands(): TerminalQuickCommand[] {
-    return this.clientSettings.getTerminalQuickCommands()
-  }
-
   /** The "New projects open on" host, which desktop's Linear and Jira pages read from. */
   getClientDefaultScopeHost(): ExecutionHostId {
     return getSettingsFocusedExecutionHostId(this.store?.getSettings?.())
-  }
-
-  getClientAgentLaunchSettings() {
-    return this.clientSettings.getAgentLaunch()
-  }
-
-  mutateClientAgentLaunchSettings(mutation: AgentLaunchSettingsMutation) {
-    return this.clientSettings.mutateAgentLaunch(mutation)
-  }
-
-  updateClientTerminalQuickCommands(
-    mutation: TerminalQuickCommandMutation
-  ): TerminalQuickCommand[] {
-    return this.clientSettings.updateTerminalQuickCommands(mutation)
-  }
-
-  updateClientPRBotAuthorOverride(args: { author: string; isBot: boolean }) {
-    return this.clientSettings.updatePRBotAuthorOverride(args)
-  }
-
-  updateClientNativeChatSessionOptions(mutation: NativeChatSessionOptionSettingsMutation): void {
-    this.clientSettings.updateNativeChatSessionOptions(mutation)
-  }
-
-  listAutomations(): Automation[] {
-    return this.automation.list()
   }
 }

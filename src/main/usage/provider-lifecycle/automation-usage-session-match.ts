@@ -51,3 +51,18 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
   })
   return { candidates, windowEnd }
 }
+
+export function pinnedSessionPredatesRun(
+  sessions: readonly AutomationUsageSession[],
+  run: { providerSessionId?: string | null; startedAt: number | null }
+): boolean {
+  if (!run.providerSessionId || run.startedAt === null) {
+    return false
+  }
+  const pinned = sessions.find((session) => session.sessionId === run.providerSessionId)
+  if (!pinned) {
+    return false
+  }
+  const first = new Date(pinned.firstTimestamp).getTime()
+  return Number.isFinite(first) && first < run.startedAt
+}

@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
+import { OrcaRuntimeWithPtyController } from '../terminal/lifecycle/orca-runtime-pty-controller'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -11,7 +11,7 @@ import { RuntimePerforceCopyCommands } from '../runtime-perforce-copy-commands'
 // Why a layer: runtime-client-state.ts is upstream's and sits at the max-lines limit, so the
 // Perforce command surface is installed one layer below it.
 export abstract class OrcaRuntimeWithPerforceCommands
-  extends OrcaRuntimeWithStateFields
+  extends OrcaRuntimeWithPtyController
   implements RuntimePerforceCommandSurface
 {
   // Installed by the constructor through installRuntimePerforceCommandSurface.
@@ -33,7 +33,7 @@ export abstract class OrcaRuntimeWithPerforceCommands
     removalHostId?: ExecutionHostId
   ): Promise<void>
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithStateFields>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithPtyController>) {
     super(...args)
     installRuntimePerforceCommandSurface(this, {
       workspaces: new RuntimePerforceCommands({

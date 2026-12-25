@@ -26,11 +26,11 @@ type RendererPageRegistry = {
   ): BrowserClientPageVisibleAttachment
   dispose(): void
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
+  guestDestroyed?(webContentsId: number): void
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
   mountPage(
     page: BrowserClientPageRendererRequest['page'],
-    metadataRevision?: number,
     restoresHistory?: boolean
   ): Promise<{ webContentsId: number }>
   rekeyPage(
@@ -173,11 +173,8 @@ export function installBrowserClientPageRenderer(
   ) {
     return null
   }
-  const subscribe =
-    options.subscribe ??
-    (typeof window === 'undefined'
-      ? undefined
-      : (window as unknown as { api?: Window['api'] }).api?.browser.onClientPageRendererRequest)
+  const browser = typeof window === 'undefined' ? undefined : window.api?.browser
+  const subscribe = options.subscribe ?? browser?.onClientPageRendererRequest
   if (typeof subscribe !== 'function') {
     return null
   }
@@ -193,6 +190,9 @@ export function installBrowserClientPageRenderer(
       }
     })
   const unsubscribe = subscribe((request) => handleRequest(registry, request))
+  const unsubscribeDestroyed = browser?.onClientPageGuestDestroyed?.((id) =>
+    registry.guestDestroyed?.(id)
+  )
   activeRendererPageRegistry = registry
   let disposed = false
   return {
@@ -202,6 +202,7 @@ export function installBrowserClientPageRenderer(
       }
       disposed = true
       unsubscribe()
+      unsubscribeDestroyed?.()
       if (activeRendererPageRegistry === registry) {
         activeRendererPageRegistry = null
       }
@@ -217,11 +218,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(
-        request.page,
-        request.metadataRevision,
-        request.restoresHistory
-      )
+      const mounted = await registry.mountPage(request.page, request.restoresHistory)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {
