@@ -1,5 +1,5 @@
+import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { SupersededClipboardWriteError } from '../../../../../shared/clipboard/clipboard-text'
 import {
   isStreamedBrowserClipboardKey,
@@ -95,11 +95,15 @@ export async function writeRemoteStreamedClipboardText(
   onCopied?: (text: string) => void
 ): Promise<void> {
   const text = readStreamedBrowserClipboardText(reply)
-  if (text === undefined) {
-    return
-  }
-  if (await copyClipboardText({ text, failureMessage: copyFailedGrabToastMessage() })) {
-    onCopied?.(text)
+  if (text !== undefined) {
+    await window.api.ui.writeClipboardText(text).then(
+      () => onCopied?.(text),
+      (error) => {
+        if (!(error instanceof SupersededClipboardWriteError)) {
+          toast.error(copyFailedGrabToastMessage())
+        }
+      }
+    )
   }
 }
 
