@@ -1,4 +1,4 @@
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   agentChildWorkProjectionCandidateFromBackgroundTask,
@@ -19,16 +19,21 @@ import {
   type AgentSubagentSnapshot
 } from '../../../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { mainAgentStatusEqual } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
-import { structuredChildWorkLegacySubagents } from '../../../../../../shared/agent-session/structured-agent-session-child-work-legacy'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredChildWorkLegacySubagents } from '../../../../../../shared/agent-session/background-tasks/structured-agent-session-child-work-legacy'
 import { structuredAgentSessionAgentStatus } from '../../../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import {
   structuredAgentSessionDatedMainAgent,
   structuredAgentSessionRowStateStartedAt
 } from '../../../../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/agent-status-contract'
-import type { StructuredTab } from './structured-agent-session-tabs'
+import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
+import type {
+  AgentStatusEntry,
+  AgentType
+} from '../../../../../../shared/agent-status/contracts/agent-status-types'
 
 /** Copy modern child views verbatim; convert legacy host task lists and retain the legacy live-agent roster. */
 function childWorkFor(summary: AgentSessionStatusSummary): {
@@ -56,7 +61,7 @@ function projectFailedStart(
   failedAt: number
 ): void {
   const store = transaction.getState()
-  const current = store.agentStatusByPaneKey?.[paneKey]
+  const current = store.agentStatusByPaneKey.get(paneKey)
   if (
     current?.state === 'done' &&
     agentMainAgentVerdict(current) === 'failure' &&
@@ -91,46 +96,60 @@ function projectFailedStart(
   })
 }
 
-export function projectStatus(
-  transaction: AgentStatusBatchTransaction,
-  tab: StructuredTab,
-  summary: AgentSessionStatusSummary | null,
-  observation: 'live' | 'unverifiable',
-  launchFailedAt: number | null
-): void {
-  const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
-  const store = transaction.getState()
-  if (!summary?.status) {
-    if (launchFailedAt !== null) {
-      projectFailedStart(transaction, tab, paneKey, launchFailedAt)
-    } else if (store.agentStatusByPaneKey?.[paneKey]) {
-      store.removeAgentStatus(paneKey)
-    }
-    return
+/** Match host continuity: monitoring/working labels are distinct states and must restart their own clocks.
+ *  An opened row keeps its first clock; the host dates every republish of an empty journal with now(). */
+function keptRowStateStartedAt(
+  current: AgentStatusEntry | undefined,
+  desired: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'sessionBoundary'>
+): number | undefined {
+  if (!current) {
+    return undefined
   }
+  const keeps = desired.sessionBoundary
+    ? current.sessionBoundary === true
+    : desired.state !== 'done' &&
+      current.state === desired.state &&
+      current.workingMode === desired.workingMode
+  return keeps ? current.stateStartedAt : undefined
+}
+
+/** Shared summary-to-status mapping used by both the live status bridge and popped-out bot feed readers. */
+export function projectStructuredSessionSummaryFields(
+  summary: AgentSessionStatusSummary,
+  fallbackAgent: AgentType | undefined,
+  observation: 'live' | 'unverifiable',
+  currentMainAgent?: AgentMainAgentStatus
+) {
+  // Before its first request a chat reads as a TUI after SessionStart: an idle session boundary, not a finished turn.
+  const opened = !summary.status
   const { children, subagents } = childWorkFor(summary)
   // Shared with `worktree ps`, so the CLI and this row cannot disagree about one session.
   const agentStatus = structuredAgentSessionAgentStatus({
-    status: summary.status,
+    status: summary.status ?? 'idle',
     childWork: children ?? summary.backgroundTasks,
     turnOutcome: summary.turnOutcome,
-    ...(summary.stopping ? { stopping: summary.stopping } : {})
+    ...(summary.stopping ? { stopping: summary.stopping } : {}),
+    ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
+    ...(summary.attentionAsksOnlyQuestions
+      ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
+      : {})
   })
-  const current = store.agentStatusByPaneKey?.[paneKey]
   // Same continuity rule as the host ingest, on the main agent's own clock.
   const mainAgent = continueMainAgentStatus(
-    current?.mainAgent,
+    currentMainAgent,
     structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
     summary.updatedAt
   )
-  const desired = {
+  const effectiveAgent = summary.agent || fallbackAgent
+  return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
+    ...(summary.commandOnly ? { commandOnly: true as const } : {}),
     mainAgent,
     // Derived from `mainAgent`, so the equality below needs no second check of it.
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
-    agentType: tab.agentSessionAgent,
+    agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
@@ -139,11 +158,41 @@ export function projectStatus(
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
     ...(subagents || children ? { subagentObservation: observation } : {}),
-    sessionBoundary: false
+    sessionBoundary: opened
   } as const
+}
+
+export function projectStatus(
+  transaction: AgentStatusBatchTransaction,
+  tab: StructuredTab,
+  summary: AgentSessionStatusSummary | null,
+  observation: 'live' | 'unverifiable',
+  launchFailedAt: number | null
+): void {
+  const paneKey = chatPaneKey(tab.entityId)
+  const store = transaction.getState()
+  if (!summary?.status && launchFailedAt !== null) {
+    projectFailedStart(transaction, tab, paneKey, launchFailedAt)
+    return
+  }
+  if (!summary) {
+    if (store.agentStatusByPaneKey.get(paneKey)) {
+      store.removeAgentStatus(paneKey)
+    }
+    return
+  }
+  const current = store.agentStatusByPaneKey.get(paneKey)
+  const desired = projectStructuredSessionSummaryFields(
+    summary,
+    tab.agentSessionAgent,
+    observation,
+    current?.mainAgent
+  )
+  const { subagents, children, agentType: effectiveAgent } = desired
   if (
     current?.state === desired.state &&
     current.workingMode === desired.workingMode &&
+    current.commandOnly === desired.commandOnly &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
     current.agentType === desired.agentType &&
@@ -162,11 +211,7 @@ export function projectStatus(
     current.worktreeId === tab.worktreeId &&
     current.terminalResumeEligible === false &&
     current.structuredHostOwned === summary.hostExecutionOwned &&
-    agentProviderSessionsEqual(
-      tab.agentSessionAgent,
-      current.providerSession,
-      summary.providerSession
-    )
+    agentProviderSessionsEqual(effectiveAgent, current.providerSession, summary.providerSession)
   ) {
     return
   }
@@ -178,14 +223,10 @@ export function projectStatus(
       updatedAt: summary.updatedAt,
       // This ordered host feed can correct a legacy publication clock after upgrade.
       allowOlderTimestamp: true,
-      // Match host continuity: monitoring/working labels are distinct states and must restart their own clocks.
       stateStartedAt:
         structuredAgentSessionRowStateStartedAt(desired, summary) ??
-        (desired.state !== 'done' &&
-        current?.state === desired.state &&
-        current.workingMode === desired.workingMode
-          ? current.stateStartedAt
-          : summary.updatedAt),
+        keptRowStateStartedAt(current, desired) ??
+        summary.updatedAt,
       // Child-only work outlives the lead’s journal clock; date its evidence by local observation, as host ingest does.
       evidenceObservedAt: isAgentStatusHeldOpenByChildWork(desired) ? Date.now() : summary.updatedAt
     },

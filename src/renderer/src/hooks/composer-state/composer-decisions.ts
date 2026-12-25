@@ -1,63 +1,22 @@
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace-name'
-import { normalizeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { shouldApplyWorkspaceSourceAutoName } from '../../../../shared/new-workspace/workspace-source'
 import { resolveGitHubWorkItemIdentity } from '../../../../shared/new-workspace/github-work-item-identity'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import {
   getGitHubLinkedWorkItemIdentity,
   type SmartGitHubPrStartPointSelection
-} from './source-selection-decisions'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+} from './linked-work-items/source-selection-decisions'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
-import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome-types'
-import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
+import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
-import type { WorkspaceCreationTargetHint } from '@/lib/project-host-workspace-target'
-
-export type ComposerDecisions = {
-  canResolveFolderSmartGitHubSubmit: (input: { hasFolderSourceRepos: boolean }) => boolean
-  getInitialAutoManagedWorkspaceName: (input: {
-    draftName?: string | null
-    draftLinkedWorkItem?: LinkedWorkItemSummary | null
-    initialName: string
-    initialLinkedWorkItem?: LinkedWorkItemSummary | null
-    jiraIssueKeyCasing?: JiraIssueKeyCasing
-  }) => string
-  getInitialGitHubPrStartPointSelection: (input: {
-    item: GitHubWorkItem | null | undefined
-    linkedWorkItem: LinkedWorkItemSummary | null | undefined
-    repoId: string | null | undefined
-  }) => SmartGitHubPrStartPointSelection | null
-  getMatchingLinkedTaskSourceContext: (
-    item: LinkedWorkItemSummary | null | undefined,
-    context: TaskSourceContext | null | undefined
-  ) => TaskSourceContext | null
-  isExplicitWorkspaceNameInput: (input: {
-    name: string
-    lastAutoName: string
-    lookupTextIsQuery?: boolean
-  }) => boolean
-  resolveInitialWorkspaceRunSeed: (input: InitialWorkspaceRunSeedInput) => {
-    projectId: string | null
-    hostId: ExecutionHostId | null
-    projectHostSetupId: string | null
-  }
-  resolveSmartGitHubCreateNames: (input: {
-    resolutionKind: 'metadata-only' | 'pr-start-point'
-    smartWorkspaceName: string
-    smartDisplayName: string | undefined
-    fallbackWorkspaceName: string
-    nameIsAutoManaged: boolean
-  }) => { workspaceName: string; displayName: string | undefined }
-  retargetGitHubPrStartPointSelection: (
-    selection: SmartGitHubPrStartPointSelection | null,
-    repoId: string
-  ) => SmartGitHubPrStartPointSelection | null
-}
+import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
 export function canResolveFolderSmartGitHubSubmit({
   hasFolderSourceRepos
@@ -106,10 +65,7 @@ function getLinkedWorkItemSeedName(
   if (!item) {
     return ''
   }
-  return (
-    getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing })?.seedName ??
-    getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({
@@ -134,7 +90,7 @@ export function getInitialAutoManagedWorkspaceName({
   return candidateName && seedName && candidateName === seedName ? candidateName : ''
 }
 
-export type InitialWorkspaceRunSeedInput = {
+type InitialWorkspaceRunSeedInput = {
   draftProjectId?: string | null
   draftHostId?: string | null
   draftProjectHostSetupId?: string | null

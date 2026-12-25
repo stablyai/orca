@@ -1,13 +1,17 @@
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
+  copilotSettingsMayPickModel,
+  cursorCliConfigMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 
@@ -101,12 +105,16 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   pi: {
     files: files(['.pi/settings.json'], piSettingsMayPickModel),
     codeFolders: ['.pi/extensions']
+  },
+  // Cursor merges .cursor/cli.json from the project root down to the folder it runs in.
+  cursor: { files: files(['.cursor/cli.json'], cursorCliConfigMayPickModel) },
+  // Copilot layers repo settings over the user's own.
+  copilot: {
+    files: files(
+      ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
+      copilotSettingsMayPickModel
+    )
   }
-}
-
-function isMissing(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 /** Unreadable files may override defaults; absent files cannot. */
@@ -118,7 +126,7 @@ async function fileMayPickModel(
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   return mayPickModel(text)
 }
@@ -131,7 +139,7 @@ async function agentFolderMayPickModel(folder: string, recursive: boolean): Prom
   try {
     entries = await readdir(folder, { withFileTypes: true, recursive })
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   const markdown = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
   if (markdown.length > MAX_AGENT_FILES) {
@@ -150,7 +158,7 @@ async function codeFolderMayPickModel(folder: string): Promise<boolean> {
   try {
     return (await readdir(folder)).some((name) => !name.startsWith('.'))
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
 }
 
@@ -175,7 +183,7 @@ async function directoryMayOverride(
   return found.some(Boolean)
 }
 
-function ancestry(cwd: string): string[] {
+export function ancestry(cwd: string): string[] {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     chain.push(dir)
@@ -185,9 +193,9 @@ function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok uses user, managed and environment config, not project model settings.
+// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok'
+  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {
@@ -198,6 +206,15 @@ export async function workspaceMayOverrideDefaultModel(input: {
   // Claude and Codex pickers follow the account wherever the chat runs.
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
+  }
+  if (input.agent === 'dsh') {
+    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
+    const mayLoadEnv = (dir: string) =>
+      stat(join(resolve(dir), '.env')).then(
+        () => true,
+        (error: unknown) => !isDefinitiveAbsence(error)
+      )
+    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

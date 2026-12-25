@@ -3,11 +3,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+} from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
+import {
+  teammateViewOperationRoute,
+  wslMovedOperationRoute,
+  type WslMovedOwnerState
+} from './fixed-workspace-operation-route'
 import {
   findIndexedDetectedWorktrees,
   findIndexedWorktrees,
@@ -17,7 +21,7 @@ import {
 } from './worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
 import { resolveExplicitWorktreeOperationRouteResult } from './worktree-operation-catalog-route'
-import { onPairedWebClientHost } from '../../paired-web-client-host'
+import { onPairedWebClientHost } from '../../../app-shell/platform/paired-web-client-host'
 import {
   findFolderWorkspaceOwner,
   getExecutionHostIdForFolderWorkspace,
@@ -28,15 +32,6 @@ import {
 export type WorktreeOperationRoute = {
   executionHostId: ExecutionHostId | null
   runtimeEnvironmentId: string | null
-}
-
-/** The floating workspace has no host record; its files always live on this machine. */
-export function getFloatingWorkspaceOperationRoute(
-  worktreeId: string
-): WorktreeOperationRoute | null {
-  return worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    ? { executionHostId: LOCAL_EXECUTION_HOST_ID, runtimeEnvironmentId: null }
-    : null
 }
 
 export type WorktreeOperationRouteResolution =
@@ -59,7 +54,7 @@ export type WorktreeOperationRouteState = Omit<FolderWorkspaceRuntimeOwnerState,
   detectedWorktreesByRepo?: Record<string, { worktrees: readonly WorktreeOperationOwnerRecord[] }>
   runtimeEnvironmentCatalogHydrated?: boolean
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
-}
+} & WslMovedOwnerState
 
 /** Active host selection proves identity, not transport. An SSH target can be proxied by a paired HUB; recover its runtime from matching owner rows (#11346). */
 function resolveActiveWorkspaceRouteResult(
@@ -79,6 +74,10 @@ export function resolveWorktreeOperationRouteResultForHost(
   worktreeId: string,
   executionHostId: ExecutionHostId
 ): WorktreeOperationRouteResolution {
+  const view = teammateViewOperationRoute(worktreeId)
+  if (view) {
+    return { kind: 'resolved', route: view }
+  }
   const host = parseExecutionHostId(executionHostId)
   // Why: an unparseable qualifier is not evidence of an owner — fail closed.
   return host ? resolveSelectedHostRoute(state, worktreeId, host) : { kind: 'missing' }
@@ -261,6 +260,10 @@ function resolveOwnerRouteResult(
   state: WorktreeOperationRouteState,
   worktreeId: string
 ): WorktreeOperationRouteResolution {
+  const fixed = teammateViewOperationRoute(worktreeId) ?? wslMovedOperationRoute(worktreeId, state)
+  if (fixed) {
+    return { kind: 'resolved', route: fixed }
+  }
   const activeResolution = resolveActiveWorkspaceRouteResult(state, worktreeId)
   if (activeResolution) {
     return activeResolution

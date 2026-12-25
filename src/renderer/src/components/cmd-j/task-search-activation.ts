@@ -1,17 +1,18 @@
-import { useAppStore } from '@/store'
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import { appStoreActions } from '@/store/actions'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import {
   getProvenWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
 } from '../../../../shared/workspace-attachments/workspace-reference-identity'
-import { getLinearIssueWorkspaceName } from '../../../../shared/workspace-name'
 import {
-  getLinkedWorkItemWorkspaceName,
-  getLinkedWorkItemSuggestedName,
-  type LinkedWorkItemSummary
-} from '@/lib/new-workspace'
-import { buildLinearIssueLinkedWorkItem } from '@/lib/work-items/linear/linear-linked-work-item'
+  getLinearIssueWorkspaceName,
+  getLinkedWorkItemWorkspaceName
+} from '../../../../shared/workspace/naming/workspace-name'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
+
+import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   haveConflictingTaskSourceAccounts,
@@ -54,7 +55,7 @@ export function findCmdJTaskWorkspace(
     return undefined
   }
   return workspaces
-    .filter((workspace) => !workspace.isArchived)
+    .filter((workspace) => !workspace.isArchived && !isWorktreeRetiredByRemoval(workspace))
     .find((workspace) =>
       getWorkspaceAttachments(workspace).some((item) => {
         if (
@@ -73,13 +74,11 @@ export function findCmdJTaskWorkspace(
 }
 
 export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = false): void {
-  const state = useAppStore.getState()
-  state.closeModal()
   const task = result.task
   if (createWorkspace) {
     const linkedWorkItem: LinkedWorkItemSummary =
       task.provider === 'linear'
-        ? buildLinearIssueLinkedWorkItem(task.issue)
+        ? buildLinearWorkspaceSource(task.issue)
         : {
             provider: task.provider,
             type: 'issue',
@@ -93,10 +92,9 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
         ? getLinearIssueWorkspaceName(task.issue)
         : task.provider === 'jira'
           ? getJiraIssueWorkspaceSeed(task.issue)
-          : (getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-            getLinkedWorkItemSuggestedName(linkedWorkItem))
+          : getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
     queueMicrotask(() =>
-      useAppStore.getState().openModal('new-workspace-composer', {
+      appStoreActions.openModal('new-workspace-composer', {
         linkedWorkItem,
         prefilledName,
         initialRepoId: result.initialRepoId,
@@ -110,7 +108,7 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
     taskSource: task.provider,
     ...(result.initialRepoId ? { preselectedRepoId: result.initialRepoId } : {})
   }
-  state.openTaskPage(
+  appStoreActions.openTaskPage(
     task.provider === 'linear'
       ? { ...common, openLinearIssue: task.issue, openLinearSourceContext: result.sourceContext }
       : task.provider === 'jira'

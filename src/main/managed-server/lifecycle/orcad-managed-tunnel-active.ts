@@ -1,10 +1,10 @@
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
+import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment,
   type RuntimeSshTunnelLink
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { PortForwardEntry, SshTarget } from '../../../shared/ssh-types'
+import type { PortForwardEntry, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { adoptSshConnection } from '../../ssh/connection/ssh-connection-attribution'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
@@ -12,6 +12,7 @@ import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-reg
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 
 export type ActiveOrcadTunnel = {
+  pairingRevision?: number
   connection: SshConnection
   forwardId: string
   localPort: number
@@ -151,4 +152,42 @@ class OrcadTunnelSupersededError extends Error {
 
 export function supersededTunnelError(): Error {
   return new OrcadTunnelSupersededError()
+}
+
+export function managedTunnelRelease(
+  active: Map<string, ActiveOrcadTunnel>,
+  generations: Map<string, number>,
+  managerGeneration: () => number,
+  remove: (forwardId: string) => Promise<unknown>
+) {
+  const replacements = new Map<string, symbol>()
+  function replace(id: string): Promise<void> {
+    replacements.set(id, Symbol())
+    return close(id)
+  }
+  async function close(id: string): Promise<void> {
+    generations.set(id, (generations.get(id) ?? 0) + 1)
+    const tunnel = active.get(id)
+    if (tunnel) {
+      active.delete(id)
+      await remove(tunnel.forwardId)
+    }
+  }
+
+  // Removing a stored pairing may race a rebuild or a new tunnel under the same ID.
+  function captureClose(id: string, revision: number): () => Promise<boolean> {
+    const manager = managerGeneration()
+    const owner = replacements.get(id)
+    const current = () => managerGeneration() === manager && replacements.get(id) === owner
+    const tunnel = active.get(id)
+    return async () => {
+      const live = active.get(id)
+      if (!current() || (live && live !== tunnel && live.pairingRevision !== revision)) {
+        return false
+      }
+      await close(id).catch(() => undefined)
+      return current() && !active.has(id)
+    }
+  }
+  return { close, replace, captureClose, dispose: () => replacements.clear() }
 }

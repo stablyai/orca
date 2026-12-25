@@ -1,4 +1,4 @@
-import type { RuntimeClientEvent } from '../../../../../../shared/runtime-client-events'
+import type { RuntimeClientEvent } from '../../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 
 type HostSleepPhase = Extract<RuntimeClientEvent, { type: 'worktreeTerminalSleepState' }>['phase']
 type ActiveHostSleepDisposition = {
@@ -35,10 +35,13 @@ export function shouldApplyHostSleepPhase(
   ) {
     return false
   }
-  if (disposition?.generation === generation) {
-    if (disposition.phase === 'committed' && phase !== 'committed' && phase !== 'woken') {
-      return false
-    }
+  if (
+    disposition?.generation === generation &&
+    disposition.phase === 'committed' &&
+    phase !== 'committed' &&
+    phase !== 'woken'
+  ) {
+    return false
   }
   if (prior?.generation === generation) {
     if (phase === 'started') {

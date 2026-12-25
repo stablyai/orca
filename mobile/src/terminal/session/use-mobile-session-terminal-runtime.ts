@@ -2,30 +2,45 @@ import {
   terminalPaneViewport,
   resolveTerminalPaneHandles,
   type TerminalPaneViewport
-} from './mobile-terminal-pane-layout'
+} from './pane-layout/mobile-terminal-pane-layout'
 import type { PendingSessionSelection } from '../../session/tabs/pending-session-selection'
 import { useState, useRef, useCallback } from 'react'
-import type { TerminalFrame } from '../terminal-webview-messages'
-import type { Keyboard, TextInput } from 'react-native'
+import type { TerminalFrame } from '../webview/terminal-webview-messages'
+import type { Keyboard } from 'react-native'
+import type { MobileTextInputHandle } from '../../platform/text-input/text-input-handle'
 import { useFocusEffect } from 'expo-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { TerminalModes, TerminalWebViewHandle } from '../terminal-webview-contract'
-import { useTerminalLiveInputFocus } from '../use-terminal-live-input-focus'
-import { reopensFocusedInputWhenKeyboardHidden } from '../terminal-live-input-keyboard-reopen'
-import type { TerminalLiveInputSender } from '../terminal-live-input-sender'
-import type { TerminalLiveInputFailure } from '../terminal-live-pending-flush-state'
-import { useTerminalLiveInputCommit } from '../use-terminal-live-input-commit'
-import { resolveMobileTerminalInputGate } from '../terminal-input-connection-gate'
-import { createInitialSessionAutoCreateState } from './use-initial-session-terminal-autocreate'
-import { TerminalViewportResubscribeBudget } from './mobile-terminal-viewport-resubscribe'
+import type { TerminalModes, TerminalWebViewHandle } from '../webview/terminal-webview-contract'
+import { useTerminalLiveInputFocus } from '../live-input/use-terminal-live-input-focus'
+import { reopensFocusedInputWhenKeyboardHidden } from '../keyboard/terminal-live-input-keyboard-reopen'
+import type { TerminalLiveInputSender } from '../live-input/terminal-live-input-sender'
+import type { TerminalLiveInputFailure } from '../live-input/terminal-live-pending-flush-state'
+import { useTerminalLiveInputCommit } from '../live-input/use-terminal-live-input-commit'
+import { resolveMobileTerminalInputGate } from '../input-delivery/terminal-input-connection-gate'
+import { createInitialSessionAutoCreateState } from './creation/use-initial-session-terminal-autocreate'
+import { TerminalViewportResubscribeBudget } from './streaming/mobile-terminal-viewport-resubscribe'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
-import { useMobileTerminalInventoryRecoveryBridge } from './use-mobile-terminal-inventory-recovery'
+import { useMobileTerminalInventoryRecoveryBridge } from './inventory/use-mobile-terminal-inventory-recovery'
 import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/mobile-session-tabs'
 import type { TerminalGestureInputBucket, TerminalGestureInputQueue } from './mobile-terminal-model'
 import type { MobileSessionScreenStateModel } from '../../session/use-mobile-session-screen-state'
 
-export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateModel) {
+type MobileSessionTerminalRuntimeScope = Pick<
+  MobileSessionScreenStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'connState'
+  | 'client'
+  | 'clientId'
+  | 'sessionTabs'
+  | 'terminals'
+  | 'setLiveInputCapture'
+  | 'activeHandle'
+  | 'activeSessionTabId'
+>
+
+export function useMobileSessionTerminalRuntime(scope: MobileSessionTerminalRuntimeScope) {
   const {
     hostId,
     worktreeId,
@@ -68,8 +83,11 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   )
   // The controller publishes the committed list, once native chat has had its say.
   const visibleTerminalHandlesRef = useRef<readonly string[]>(visibleTerminalHandles)
+  // False while another screen covers the session: no terminal view, recovery paths included, subscribes until it shows.
+  const routeShownRef = useRef(true)
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
-  const liveInputRef = useRef<TextInput>(null)
+  const liveInputRef = useRef<MobileTextInputHandle>(null)
+  const liveInputHiddenRef = useRef(false)
   const liveInputFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendLiveTerminalInputRef = useRef<TerminalLiveInputSender>(async () => false)
   const onLiveInputSendFailureRef = useRef<(failure: TerminalLiveInputFailure) => void>(() => {})
@@ -84,6 +102,8 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const dictationRouteContextRef = useRef<{ readonly handle: string } | null>(null)
   const terminalUnsubsRef = useRef<Map<string, () => void>>(new Map())
   const subscribingHandlesRef = useRef<Set<string>>(new Set())
+  // Track explicit user terminal opens across deferred WebView-ready/layout retries until subscribe sends.
+  const explicitOpenHandlesRef = useRef<Set<string>>(new Set())
   const leaseOnlyHandlesRef = useRef<Set<string>>(new Set())
   const initializedHandlesRef = useRef<Set<string>>(new Set())
   const terminalDiagnosticsRef = useRef(new MobileTerminalDiagnostics())
@@ -96,7 +116,9 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
-  const handleCreateBrowserRef = useRef<((rawUrl?: string) => Promise<boolean>) | null>(null)
+  const handleCreateBrowserRef = useRef<
+    ((rawUrl?: string, onBusy?: (ready: Promise<boolean>) => void) => Promise<boolean>) | null
+  >(null)
   const terminalInventoryRecoveryScope = JSON.stringify([hostId, worktreeId])
   const { registerTerminalInventoryRecoveryAction, signalTerminalInventoryRecovery } =
     useMobileTerminalInventoryRecoveryBridge(terminalInventoryRecoveryScope)
@@ -133,6 +155,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     framesLivePaste,
     onSendFailure: handleLiveInputSendFailure,
     connected: connState === 'connected',
+    fieldHiddenRef: liveInputHiddenRef,
     liveInputRef,
     sendLiveTerminalInputRef,
     setLiveInputCapture
@@ -144,7 +167,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   })
   const canCompose = inputGate.canCompose
   const canSend = inputGate.canSend && clientId !== null
-  const { handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
+  const { focusLiveInput, handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
     activeHandleRef,
     canSend,
     inputRef: liveInputRef,
@@ -181,8 +204,10 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     setSplitTerminalHandles,
     visibleTerminalHandles,
     visibleTerminalHandlesRef,
+    routeShownRef,
     terminalRefs,
     liveInputRef,
+    liveInputHiddenRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
     onLiveInputSendFailureRef,
@@ -191,6 +216,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     dictationRouteContextRef,
     terminalUnsubsRef,
     subscribingHandlesRef,
+    explicitOpenHandlesRef,
     leaseOnlyHandlesRef,
     initializedHandlesRef,
     terminalDiagnosticsRef,
@@ -221,6 +247,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     sendLiveInputClick,
     canCompose,
     canSend,
+    focusLiveInput,
     handleTerminalTap,
     resetLiveInputFocus,
     terminalInventoryRecoveryScope,

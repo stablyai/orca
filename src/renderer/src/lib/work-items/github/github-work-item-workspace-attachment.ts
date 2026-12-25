@@ -1,14 +1,38 @@
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
 import { getWorkspaceAttachmentUrlScope } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/links'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 type GitHubWorkItemType = GitHubWorkItem['type']
+
+export function buildGithubWorkItemWorkspaceAttachmentIndex(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, readonly Worktree[]> {
+  const index = new Map<string, Worktree[]>()
+  for (const worktree of worktrees) {
+    if (worktree.isArchived) {
+      continue
+    }
+    for (const item of getWorkspaceAttachments(worktree)) {
+      if (item.provider !== 'github' || item.number == null) {
+        continue
+      }
+      const key = `${item.type}:${item.number}`
+      const bucket = index.get(key)
+      if (!bucket) {
+        index.set(key, [worktree])
+      } else if (bucket.at(-1) !== worktree) {
+        bucket.push(worktree)
+      }
+    }
+  }
+  return index
+}
 
 export function findGithubWorkItemWorkspaceAttachment(
   worktrees: readonly Worktree[],

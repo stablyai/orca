@@ -1,4 +1,5 @@
-import type { IPtyProvider, PtyDataEvent } from '../../../providers/pty-provider-contract'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { PtyDataEvent } from '../../../providers/pty/events'
 
 type ExitListener = Parameters<IPtyProvider['onExit']>[0]
 type ExitEvent = Parameters<ExitListener>[0]
@@ -20,10 +21,22 @@ export class DegradedDaemonListeners {
     this.dataListeners.forEach((listener) => listener(payload))
   }
 
-  emitExit(payload: ExitEvent): void {
+  emitExit(payload: ExitEvent, options?: { isolateErrors?: boolean }): void {
+    const isolate =
+      options?.isolateErrors === true ||
+      payload.replacedByRestart === true ||
+      payload.hostLost === true
     // Listeners may unsubscribe during iteration.
     for (const listener of Array.from(this.exitListeners)) {
-      listener(payload)
+      if (!isolate) {
+        listener(payload)
+        continue
+      }
+      try {
+        listener(payload)
+      } catch {
+        // Keep restart/host-loss teardown fanout best-effort across remaining listeners and panes.
+      }
     }
   }
 }

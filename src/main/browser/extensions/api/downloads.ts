@@ -1,5 +1,6 @@
 import { webContents as allWebContents } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
@@ -25,19 +26,21 @@ const startsInFlight = new Map<string, Promise<unknown>>()
 /** A name inside Downloads, or with saveAs, the exact path the user chose. */
 type DownloadPlace = { filename?: string; savePath?: string }
 
-const optionsSchema = z
-  .object({
-    url: z.string().min(1),
-    filename: z.string(),
-    saveAs: z.boolean(),
-    method: z.enum(['GET', 'POST']),
-    headers: z.array(z.object({ name: z.string(), value: z.string() })),
-    body: z.string(),
-    conflictAction: z.enum(['uniquify', 'overwrite', 'prompt'])
-  })
-  .partial()
-  .required({ url: true })
-  .loose()
+const optionsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      url: z.string().min(1),
+      filename: z.string(),
+      saveAs: z.boolean(),
+      method: z.enum(['GET', 'POST']),
+      headers: z.array(z.object({ name: z.string(), value: z.string() })),
+      body: z.string(),
+      conflictAction: z.enum(['uniquify', 'overwrite', 'prompt'])
+    })
+    .partial()
+    .required({ url: true })
+    .loose()
+)
 
 type ChromeDownloadState = 'in_progress' | 'interrupted' | 'complete'
 
@@ -178,11 +181,11 @@ function startDownload(
       }
       clearTimeout(timer)
       caller.session.off('will-download', onWillDownload)
-      browserManager.markExtensionDownload(item)
+      browserManager.downloadClaims.markExtensionDownload(item)
       if (place.savePath !== undefined) {
-        browserManager.requestDownloadSavePath(item, place.savePath)
+        browserManager.downloadIntake.requestSavePath(item, place.savePath)
       } else if (place.filename !== undefined) {
-        browserManager.requestDownloadFilename(item, place.filename)
+        browserManager.downloadIntake.requestFilename(item, place.filename)
       }
       track(caller, id, item)
       resolve(id)

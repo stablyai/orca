@@ -1,4 +1,5 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import { copyAgentSessionContextFromPane } from '../clipboard/terminal-agent-session-context-copy'
 import {
@@ -6,7 +7,7 @@ import {
   type PreparedAgentSessionFork
 } from '../session-fork/terminal-agent-session-fork'
 import { prepareAgentSessionContinuationFromPane } from '../session-continuation/terminal-agent-session-continuation'
-import type { AgentSessionContinuationRequest } from '@/lib/agent-session/context/agent-session-continuation'
+import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 export type TerminalPaneMenuAgentSessionContext = {
   paneCwdRef: React.RefObject<PaneCwdMap>
@@ -32,16 +33,19 @@ export const forkAgentSessionFromMenuPane = async (
   }
 }
 
-export const continueAgentSessionFromMenuPane = (
+let latestContinuationRequestId = 0
+
+export const continueAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
-): void => {
+): Promise<void> => {
   if (!pane) {
     return
   }
+  const requestId = ++latestContinuationRequestId
   const { tabId, worktreeId, groupId, fallbackCwd } = context
   const initialCwd = context.paneCwdRef.current.get(pane.id)?.cwd || fallbackCwd
-  const request = prepareAgentSessionContinuationFromPane({
+  const request = await prepareAgentSessionContinuationFromPane({
     pane,
     tabId,
     worktreeId,
@@ -49,7 +53,10 @@ export const continueAgentSessionFromMenuPane = (
     workspacePath: fallbackCwd,
     initialCwd
   })
-  if (request) {
+  // A closed pane or a newer hand-off click makes this lookup's result stale.
+  const isCurrent =
+    requestId === latestContinuationRequestId && context.paneCwdRef.current.has(pane.id)
+  if (request && isCurrent) {
     context.onAgentSessionContinuationReady(request)
   }
 }
@@ -75,9 +82,29 @@ export function createTerminalPaneMenuAgentSessionActions({
     forkAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onContinueAgentSessionInNewSession = (): void =>
-    continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
+    void continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onCopyAgentSessionContext = async (): Promise<void> =>
     copyAgentSessionContextFromMenuPane(resolveMenuPane())
   return { onForkAgentSession, onContinueAgentSessionInNewSession, onCopyAgentSessionContext }
+}
+
+/** Copy Session ID shows whenever the pane names a provider session; Copy Orca Session ID only where
+ *  the pane's host can answer (see `canPaneOfferAgentId`). */
+export function terminalPaneMenuAgentIdProps(
+  contextMenu: {
+    onCopyAgentSessionId: () => Promise<void>
+    agentIdCopy: TerminalPaneAgentIdCopy
+  },
+  menuAgentIds: { sessionId: string | null; agentIdAvailable: boolean }
+): {
+  canCopyAgentSessionId: boolean
+  onCopyAgentSessionId: () => void
+  agentIdCopy?: TerminalPaneAgentIdCopy
+} {
+  return {
+    canCopyAgentSessionId: menuAgentIds.sessionId !== null,
+    onCopyAgentSessionId: () => void contextMenu.onCopyAgentSessionId(),
+    ...(menuAgentIds.agentIdAvailable ? { agentIdCopy: contextMenu.agentIdCopy } : {})
+  }
 }

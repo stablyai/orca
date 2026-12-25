@@ -9,7 +9,7 @@ export type BrowserExtensionContextMenuItem = {
   children: BrowserExtensionContextMenuItem[]
 }
 
-/** One extension's entries: a single item inline, several under a submenu named after it. */
+/** One extension's entries: a lone normal item inline, otherwise under a submenu named after it. */
 export type BrowserExtensionContextMenuGroup = {
   extensionId: string
   items: BrowserExtensionContextMenuItem[]

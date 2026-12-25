@@ -78,21 +78,23 @@ export function commitLegacyReplyOperation(
         )
       }
     } else {
+      this.workerDockSources.changedDispatchProgress(question.dispatch_id)
       message = this.insertMessage({
         from: principal.terminal_handle,
         to: question.asker_handle,
         subject: 'Re: Question',
         body: params.body,
         threadId: question.message_id,
+        replyTo: question.message_id,
         runId: principal.run_id,
         deliveryContract: 'legacy_direct'
       })
-      this.markAsRead([question.message_id])
+      this.markAsRead([question.message_id], { kind: 'reply' })
       this.db
         .prepare(
           `UPDATE question_threads
            SET status = 'answered', answer_message_id = ?, answer_body = ?,
-               answered_at = datetime('now')
+               answered_at = datetime('now'), awaiting = NULL
            WHERE message_id = ? AND status = 'pending'`
         )
         .run(message.id, params.body, question.message_id)

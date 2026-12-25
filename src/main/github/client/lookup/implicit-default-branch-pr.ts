@@ -1,15 +1,24 @@
-import type { OwnerRepo } from '../../gh-utils'
-import { githubRepoIdentityKey } from '../../../../shared/github/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import {
   getRemoteHeadBranchName,
-  getRepoDefaultBranchName
+  getRepoDefaultBranchName,
+  shouldHideNonOpenReviewOnDefaultBranch
 } from '../../../source-control/repo-default-branch'
-import type { GhExecOptions, HostedReviewLocalGitOptions } from './../github-exec-scope'
-import { ownerRepoFromPullRequestUrl } from './../github-exec-scope'
-import type { TrackedUpstreamBranch } from './tracked-upstream-cache'
+import { mapPRState } from '../../api/github-read-response'
+import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
+import {
+  type GhExecOptions,
+  type HostedReviewLocalGitOptions,
+  ownerRepoFromPullRequestUrl
+} from './../github-exec-scope'
+
+import type { BranchHead } from './branch-review-heads'
+import type { CheckedOutPR } from './checked-out-pull-request'
 import {
   pullRequestHeadRepository,
   pullRequestMatchesHeadRepository,
+  shouldHideMergedImplicitPR,
   type PullRequestLookupData,
   type PullRequestLookupPolicy
 } from './pull-request-lookup-data'
@@ -17,8 +26,11 @@ import { getRestPRByNumber } from './pr-number-lookup'
 
 export type ImplicitDefaultBranchPRContext = {
   originHeadRepo: OwnerRepo | null
-  trackedUpstream: { branch: TrackedUpstreamBranch; headRepo: OwnerRepo } | null
+  /** Heads beyond origin's same-named branch: the tracked upstream, then the configured push head. */
+  secondaryHeads: BranchHead[]
   branchName: string
+  /** Set when the branch records a checked-out PR: only a PR whose commits it holds may be shown. */
+  checkedOut?: CheckedOutPR | null
   linkedPRNumber?: number | null
   repoPath: string
   connectionId?: string | null
@@ -26,40 +38,106 @@ export type ImplicitDefaultBranchPRContext = {
   ghOptions: GhExecOptions
 }
 
+export async function shouldHideSettledBranchPR(input: {
+  context: ImplicitDefaultBranchPRContext
+  data: PullRequestLookupData
+  dataRepo: OwnerRepo | null
+  explicitCurrentHeadOid: string | null
+  fallbackPRNumber?: number | null
+  mergedBranchLookupNumber: number | null
+  acceptMergedFallbackPR?: boolean
+  mergedPRHeadRelationship: (
+    data: PullRequestLookupData,
+    dataRepo: OwnerRepo | null,
+    headOid: string
+  ) => Promise<MergedPRHeadRelationship>
+  hideMergedImplicitPR: (
+    data: PullRequestLookupData,
+    dataRepo: OwnerRepo | null
+  ) => Promise<boolean>
+}): Promise<boolean> {
+  const {
+    context,
+    data,
+    dataRepo,
+    explicitCurrentHeadOid,
+    fallbackPRNumber,
+    mergedBranchLookupNumber
+  } = input
+  const fallbackConfirmedMergedBranch =
+    typeof fallbackPRNumber === 'number' &&
+    mergedBranchLookupNumber === fallbackPRNumber &&
+    data.number === fallbackPRNumber
+  const explicitHeadHidesMergedImplicitPR =
+    explicitCurrentHeadOid !== null &&
+    shouldHideMergedImplicitPR(data, context.linkedPRNumber, explicitCurrentHeadOid) &&
+    !['contained', 'associated'].includes(
+      await input.mergedPRHeadRelationship(data, dataRepo, explicitCurrentHeadOid)
+    )
+  // Fallback preservation already checked head identity; repeating lazy-HEAD checks could hide valid deleted heads.
+  const shouldPreserveMergedFallback =
+    !explicitHeadHidesMergedImplicitPR &&
+    (fallbackConfirmedMergedBranch || input.acceptMergedFallbackPR === true)
+  // Refresh caller-preserved fallbacks after external merges or head-branch deletion.
+  if ((await input.hideMergedImplicitPR(data, dataRepo)) && !shouldPreserveMergedFallback) {
+    return true
+  }
+  // Default-branch non-open matches stay hidden even at merged HEAD; exact linked lookups remain exempt.
+  return shouldHideNonOpenReviewOnDefaultBranch({
+    state: mapPRState(data.state, data.isDraft),
+    reviewNumber: data.number,
+    linkedReviewNumber: context.linkedPRNumber,
+    branchName: context.branchName,
+    repoPath: context.repoPath,
+    connectionId: context.connectionId,
+    localGitOptions: context.localGitOptions
+  })
+}
+
 export function createImplicitDefaultBranchPRPolicy(
   context: ImplicitDefaultBranchPRContext
 ): PullRequestLookupPolicy {
-  const rejected = new Map<string, { data: PullRequestLookupData; prRepo: OwnerRepo }>()
+  type Rejection = { data: PullRequestLookupData; prRepo: OwnerRepo; notHeld?: boolean }
+  const rejected = new Map<string, Rejection>()
   // Tracking can identify a fork after branch discovery rejected it without head evidence.
-  const remainsRejected = (data: PullRequestLookupData, prRepo: OwnerRepo): boolean =>
-    data.headRefName !== context.branchName || isForeignSameNamedHead(context, data, prRepo)
+  const remainsRejected = ({ data, prRepo, notHeld }: Rejection): boolean =>
+    notHeld === true ||
+    data.headRefName !== context.branchName ||
+    isForeignSameNamedHead(context, data, prRepo)
+  const reject = (data: PullRequestLookupData, prRepo: OwnerRepo | null, notHeld: boolean) => {
+    const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
+    if (rejectedRepo) {
+      rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
+        data,
+        prRepo: rejectedRepo,
+        notHeld
+      })
+    }
+  }
   return {
     get rejectedPRUrls() {
       return new Set(
         [...rejected.values()]
-          .filter(({ data, prRepo }) => remainsRejected(data, prRepo))
+          .filter(remainsRejected)
           .map(({ data }) => data.url)
           .filter(Boolean)
       )
     },
+    reject: (data, prRepo) => reject(data, prRepo, true),
     async accepts(data, prRepo) {
+      const notHeld = context.checkedOut != null && !(await context.checkedOut.locate(data))
       const hidden =
+        notHeld ||
         isForeignSameNamedHead(context, data, prRepo) ||
         (await shouldHideImplicitDefaultBranchPR({ ...context, data, prRepo }))
       if (hidden) {
-        const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
-        if (rejectedRepo) {
-          rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
-            data,
-            prRepo: rejectedRepo
-          })
-        }
+        reject(data, prRepo, notHeld)
       }
       return !hidden
     },
     isRejected(prRepo, number) {
       const entry = rejected.get(`${githubRepoIdentityKey(prRepo)}#${number}`)
-      return Boolean(entry && remainsRejected(entry.data, entry.prRepo))
+      return Boolean(entry && remainsRejected(entry))
     }
   }
 }
@@ -70,9 +148,12 @@ function isForeignSameNamedHead(
   data: PullRequestLookupData,
   prRepo: OwnerRepo | null
 ): boolean {
-  const expectedHeads = [context.originHeadRepo, context.trackedUpstream?.headRepo].filter(
-    (head) => head != null
-  )
+  const expectedHeads = [
+    context.originHeadRepo,
+    ...context.secondaryHeads
+      .filter((head) => !head.configuredPush || head.branch.branchName === data.headRefName)
+      .map((head) => head.headRepo)
+  ].filter((head) => head != null)
   if (data.headRefName !== context.branchName) {
     return false
   }
@@ -103,11 +184,12 @@ async function shouldHideImplicitDefaultBranchPR(
   }
   const headRepoKey = githubRepoIdentityKey(headRepo)
   const remoteName =
-    input.trackedUpstream && githubRepoIdentityKey(input.trackedUpstream.headRepo) === headRepoKey
-      ? input.trackedUpstream.branch.remoteName
-      : input.originHeadRepo && githubRepoIdentityKey(input.originHeadRepo) === headRepoKey
-        ? 'origin'
-        : null
+    input.secondaryHeads.find(
+      (head) => !head.configuredPush && githubRepoIdentityKey(head.headRepo) === headRepoKey
+    )?.branch.remoteName ??
+    (input.originHeadRepo && githubRepoIdentityKey(input.originHeadRepo) === headRepoKey
+      ? 'origin'
+      : null)
   if (!remoteName) {
     try {
       // Removed tracking can leave a cached integration PR without a matching remote.

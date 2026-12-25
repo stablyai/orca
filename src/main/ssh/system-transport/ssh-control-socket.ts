@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join as pathJoin } from 'node:path'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 
 export type SystemSshResolvedConfig = Pick<
@@ -14,6 +14,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'identityAgent'
   | 'identitiesOnly'
   | 'forwardAgent'
+  | 'forwardAgentSocket'
   | 'proxyCommand'
   | 'proxyJump'
   | 'proxyUseFdpass'
@@ -55,6 +56,8 @@ export function getControlSocketPath(
       proxyCommand: target.proxyCommand || '',
       jumpHost: target.jumpHost || '',
       identityFile: target.identityFile || '',
+      identityFiles: target.identityFiles,
+      identityFileNone: target.identityFileNone || false,
       identityAgent: target.identityAgent || '',
       identitiesOnly: target.identitiesOnly || false
     },
@@ -118,6 +121,7 @@ function normalizeResolvedConfig(
     identityAgent: resolvedConfig.identityAgent || '',
     identitiesOnly: resolvedConfig.identitiesOnly || false,
     forwardAgent: resolvedConfig.forwardAgent || false,
+    forwardAgentSocket: resolvedConfig.forwardAgentSocket || '',
     proxyCommand: resolvedConfig.proxyCommand || '',
     proxyJump: resolvedConfig.proxyJump || '',
     proxyUseFdpass: resolvedConfig.proxyUseFdpass || false,

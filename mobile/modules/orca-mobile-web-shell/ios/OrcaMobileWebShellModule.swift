@@ -4,6 +4,7 @@ import UIKit
 
 public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
+  private weak var activePreviewController: QLPreviewController?
   private var memoryWarningObserver: NSObjectProtocol?
 
   public func definition() -> ModuleDefinition {
@@ -61,14 +62,12 @@ public class OrcaMobileWebShellModule: Module {
     }
 
     AsyncFunction("presentPdf") { (url: URL) in
-      guard let presenter = self.appContext?.utilities?.currentViewController() else {
-        throw PdfPresenterUnavailableException()
-      }
-      let preview = MobileWebShellPdfPreview(url: url)
-      let controller = QLPreviewController()
-      controller.dataSource = preview
-      self.pdfPreview = preview
-      presenter.present(controller, animated: true)
+      try self.presentQuickLook(url, kind: .pdf)
+    }.runOnQueue(.main)
+
+    // Quick Look reads the type from the file's extension, so Office files need no MIME type here.
+    AsyncFunction("presentDocument") { (url: URL, _: String) in
+      try self.presentQuickLook(url, kind: .office)
     }.runOnQueue(.main)
 
     AsyncFunction("shareImage") { (url: URL, _: String) in
@@ -83,7 +82,7 @@ public class OrcaMobileWebShellModule: Module {
     }
 
     View(OrcaMobileWebShellView.self) {
-      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe")
+      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe", "onInteractiveKeyboardDragChange")
 
       Prop("generationDirectory") { (view: OrcaMobileWebShellView, value: String) in
         view.setGenerationDirectory(value)
@@ -101,6 +100,10 @@ public class OrcaMobileWebShellModule: Module {
         view.setBackEdgeSwipe(value)
       }
 
+      Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
+        view.setChatDismissZone(value)
+      }
+
       AsyncFunction("postBridgeMessage") {
         (view: OrcaMobileWebShellView, json: String, promise: Promise) in
         try view.postBridgeMessage(json, promise: promise)
@@ -110,5 +113,51 @@ public class OrcaMobileWebShellModule: Module {
         view.propsDidUpdate()
       }
     }
+  }
+
+  private func presentQuickLook(_ url: URL, kind: MobileWebShellDocumentPreviewKind) throws {
+    guard let cachesDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+      throw DocumentPreviewInvalidFileException()
+    }
+    let validatedURL: URL
+    do {
+      validatedURL = try MobileWebShellDocumentPreviewPolicy.validatedFileURL(
+        url,
+        kind: kind,
+        cachesDirectory: cachesDirectory
+      )
+    } catch {
+      throw DocumentPreviewInvalidFileException()
+    }
+    guard QLPreviewController.canPreview(validatedURL as NSURL) else {
+      throw Exception(
+        name: "DocumentViewerUnavailableException",
+        description: "Quick Look cannot preview this file",
+        code: kind.noViewerCode
+      )
+    }
+    guard let presenter = appContext?.utilities?.currentViewController() else {
+      throw PdfPresenterUnavailableException()
+    }
+    // Preserve an active Quick Look data source; UIKit drops overlapping presentations silently.
+    if activePreviewController == nil {
+      pdfPreview = nil
+    }
+    guard activePreviewController == nil, presenter.presentedViewController == nil else {
+      throw DocumentPreviewBusyException()
+    }
+    let controller = QLPreviewController()
+    let preview = MobileWebShellPdfPreview(url: validatedURL) { [weak self, weak controller] in
+      guard let self, self.activePreviewController === controller || self.activePreviewController == nil else {
+        return
+      }
+      self.pdfPreview = nil
+      self.activePreviewController = nil
+    }
+    controller.dataSource = preview
+    controller.delegate = preview
+    pdfPreview = preview
+    activePreviewController = controller
+    presenter.present(controller, animated: true)
   }
 }

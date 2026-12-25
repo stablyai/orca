@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { getFeatureWallOpenSource } from './feature-wall-modal-helpers'
+import { getFeatureWallOpenSource } from './tour/feature-wall-open-source'
 import {
   Dialog,
   DialogContent,
@@ -7,15 +7,16 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FeatureWallTourSurface } from './FeatureWallTourSurface'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function FeatureWallModal(): JSX.Element | null {
   const t = useTranslate()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
   const isOpen = activeModal === 'feature-wall'
   const source = getFeatureWallOpenSource(modalData)
 

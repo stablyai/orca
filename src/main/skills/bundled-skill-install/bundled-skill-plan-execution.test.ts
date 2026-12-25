@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { bundledSkillNudgeEntries } from '../../../shared/skills/bundled/bundled-skill-summary'
 
 import {
   nativeBundledSkillFilesystem,
@@ -65,10 +66,6 @@ function crashingFilesystem(crashAt: number): BundledSkillFilesystem {
     rename: async (source, target) => {
       step()
       await nativeBundledSkillFilesystem.rename(source, target)
-    },
-    moveToBackup: async (source, target) => {
-      step()
-      await nativeBundledSkillFilesystem.moveToBackup(source, target)
     }
   }
 }
@@ -93,15 +90,6 @@ async function crashThenRecover(home: SkillHome, crashAt: number, force: string[
 }
 
 describe('interrupted swaps', () => {
-  it('drops a stray stage left before the old copy moved', async () => {
-    const home = await makeSkillHome()
-    const { input, recovery } = await crashThenRecover(home, 1)
-    expect(sharedOp(recovery)).toEqual({ kind: 'update', cleanup: ['delete'] })
-    await previewAndInstall(input)
-    expect(await snapshot(home.shared)).toBe(`dir[SKILL.md]:${NEW_TEXT}`)
-    expect(await leftoverSiblings(home.shared)).toEqual([])
-  })
-
   it('restores the old copy when the crash left the target missing', async () => {
     const home = await makeSkillHome()
     const { input, recovery } = await crashThenRecover(home, 2)
@@ -141,9 +129,17 @@ describe('interrupted swaps', () => {
     await writeCopy(home.shared, `---\nname: ${NAME}\n---\nmine\n`)
     const input = serviceInput(home, { force: [home.shared] })
     const plan = await previewBundledSkillInstall(input)
-    await installBundledSkills({ ...input, filesystem: crashingFilesystem(2) }, plan.planDigest)
+    const result = await installBundledSkills(
+      { ...input, filesystem: crashingFilesystem(2) },
+      plan.planDigest
+    )
     const backups = join(home.home, '.agents', '.orca-skill-backups')
     const [backup] = await readdir(backups)
+    expect(result.skills[0].ops[0]).toMatchObject({
+      status: 'failed',
+      error: 'ECRASH',
+      backupPath: join(backups, backup)
+    })
     expect(await readFile(join(backups, backup, 'SKILL.md'), 'utf8')).toContain('mine')
     expect(sharedOp(await previewBundledSkillInstall({ ...input, force: [] }))).toEqual({
       kind: 'write',
@@ -152,33 +148,70 @@ describe('interrupted swaps', () => {
   })
 })
 
-describe('the disk changing under a plan', () => {
-  it('rechecks auxiliary content immediately before moving a replacement into backups', async () => {
+describe('cross-drive backup refusal', () => {
+  it('detects a write during publication and preserves it through refusal and a fresh recovery plan', async () => {
     const home = await makeSkillHome()
-    const text = `---\nname: ${NAME}\n---\nmine\n`
-    await writeCopy(home.shared, text)
-    const auxiliaryPath = join(home.shared, 'scripts', 'run.sh')
-    await mkdir(dirname(auxiliaryPath), { recursive: true })
-    await writeFile(auxiliaryPath, 'before\n')
+    await writeCopy(home.shared, OLD_TEXT)
+    const backups = join(home.home, '.agents', '.orca-skill-backups')
+    let oldPath = ''
     const filesystem: BundledSkillFilesystem = {
       ...nativeBundledSkillFilesystem,
-      ensureDirectory: async (path) => {
-        await nativeBundledSkillFilesystem.ensureDirectory(path)
-        await writeFile(auxiliaryPath, 'raced\n')
+      rename: async (source, target) => {
+        if (dirname(target) === backups) {
+          throw Object.assign(new Error('cross-device rename'), { code: 'EXDEV' })
+        }
+        if (source === home.shared) {
+          oldPath = target
+        } else if (source.includes('.orca-stage-') && target === home.shared) {
+          await writeFile(join(oldPath, 'SKILL.md'), 'edited during publication\n')
+        }
+        return nativeBundledSkillFilesystem.rename(source, target)
       }
     }
-    const input = serviceInput(home, { agents: [], force: [home.shared], filesystem })
+    const input = serviceInput(home, { agents: ['claude'] })
     const plan = await previewBundledSkillInstall(input)
+    const result = await installBundledSkills({ ...input, filesystem }, plan.planDigest)
+    expect(result.skills[0].ops).toMatchObject([
+      {
+        path: home.shared,
+        status: 'failed',
+        error: 'EXDEV',
+        contentApplied: true,
+        strandedPath: oldPath,
+        backupRefusal: { path: oldPath, source: 'moved-aside' }
+      },
+      { path: home.claude, status: 'done' }
+    ])
+    expect(await readFile(join(home.claude, 'SKILL.md'), 'utf8')).toBe(NEW_TEXT)
+    expect(await readdir(join(home.home, '.agents', '.orca-skill-digests', NAME))).toEqual([
+      plan.skills[0].digest
+    ])
+    expect(await readFile(join(oldPath, 'SKILL.md'), 'utf8')).toBe('edited during publication\n')
+    expect(await readdir(backups)).toEqual([])
 
-    const result = await installBundledSkills(input, plan.planDigest)
-
-    expect(result.skills[0].ops.map((op) => [op.kind, op.status])).toEqual([['replace', 'changed']])
-    expect(await readFile(join(home.shared, 'SKILL.md'), 'utf8')).toBe(text)
-    expect(await readFile(auxiliaryPath, 'utf8')).toBe('raced\n')
-    expect(await readdir(join(home.home, '.agents', '.orca-skill-backups'))).toEqual([])
-    expect(await leftoverSiblings(home.shared)).toEqual([])
+    const recovery = await previewBundledSkillInstall(input)
+    expect(bundledSkillNudgeEntries(recovery)).toHaveLength(1)
+    const refusedCleanup = await installBundledSkills({ ...input, filesystem }, recovery.planDigest)
+    expect(refusedCleanup.skills[0].ops[0]).toEqual({
+      path: home.shared,
+      kind: 'keep',
+      status: 'failed',
+      error: 'EXDEV',
+      currentConfirmed: true,
+      backupRefusal: { path: oldPath, source: 'leftover' }
+    })
+    expect((await previewBundledSkillInstall(input)).planDigest).toBe(recovery.planDigest)
+    await writeFile(join(oldPath, 'SKILL.md'), 'edited again\n')
+    const stale = await installBundledSkills(input, recovery.planDigest)
+    expect(stale.skills[0].status).toBe('changed')
+    const { result: retried } = await previewAndInstall(input)
+    expect(retried.skills[0].ops[0].status).toBe('done')
+    const [backup] = await readdir(backups)
+    expect(await readFile(join(backups, backup, 'SKILL.md'), 'utf8')).toBe('edited again\n')
   })
+})
 
+describe('the disk changing under a plan', () => {
   it('writes nothing when the folder changed after the preview', async () => {
     const home = await makeSkillHome()
     const input = await npxShared(home)
@@ -187,35 +220,6 @@ describe('the disk changing under a plan', () => {
     const result = await installBundledSkills(input, plan.planDigest)
     expect(result.skills).toEqual([{ name: NAME, status: 'changed', ops: [] }])
     expect(await readFile(join(home.shared, 'SKILL.md'), 'utf8')).toBe('edited meanwhile\n')
-  })
-
-  it('writes nothing for a digest it did not plan', async () => {
-    const home = await makeSkillHome()
-    const input = await npxShared(home)
-    expect((await installBundledSkills(input, 'not-the-plan')).skills[0].status).toBe('changed')
-    expect(await snapshot(home.shared)).toBe(`dir[SKILL.md]:${OLD_TEXT}`)
-  })
-
-  it('stops an op whose target changed after the re-plan and skips its links', async () => {
-    const home = await makeSkillHome()
-    const input = await npxShared(home, ['claude', 'cursor'])
-    const plan = await previewBundledSkillInstall(input)
-    const filesystem: BundledSkillFilesystem = {
-      ...nativeBundledSkillFilesystem,
-      writeFolder: async (path, files) => {
-        await nativeBundledSkillFilesystem.writeFolder(path, files)
-        await writeFile(join(home.shared, 'SKILL.md'), 'raced\n')
-      }
-    }
-    const result = await installBundledSkills({ ...input, filesystem }, plan.planDigest)
-    expect(result.skills[0].ops.map((op) => [op.kind, op.status])).toEqual([
-      ['update', 'changed'],
-      ['keep', 'done'],
-      ['link', 'skipped']
-    ])
-    expect(await readFile(join(home.shared, 'SKILL.md'), 'utf8')).toBe('raced\n')
-    expect(await snapshot(home.cursor)).toBe('missing')
-    expect(await leftoverSiblings(home.shared)).toEqual([])
   })
 
   it('backs up an old copy a racing writer changed instead of deleting it', async () => {

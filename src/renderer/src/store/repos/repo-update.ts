@@ -1,23 +1,23 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repo-types'
-import { sanitizeRepoIcon } from '../../../../shared/repo-icon'
-import { normalizeRepoBadgeColor } from '../../../../shared/repo-badge-color'
-import { normalizeGhAccountBinding } from '../../../../shared/github/account-binding'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { sanitizeRepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
+import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { findRepoForHost, repoMatchesHostIdentity } from './repo-host-identity'
-import { getRepoHostIdentityForParts } from '../../../../shared/repo-host-identity'
+import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
+import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
-} from '../../../../shared/worktree/visibility-sources'
+} from '../../../../shared/worktree/visibility/visibility-sources'
 import type { RepoSlice, RepoUpdate } from './repo-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
+import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
@@ -106,8 +106,8 @@ export function getRepoUpdateChains(get: () => AppState): Map<string, Promise<bo
 }
 
 export function createRepoUpdateActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'updateRepo'> {
   return {
     updateRepo: async (projectId, updates, options) => {
@@ -129,6 +129,15 @@ export function createRepoUpdateActions(
       const ownerTarget = getProjectSetupRuntimeTarget(ownerHostId)
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
+        if (options?.expectedRepo) {
+          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
+          const matches = get().repos.filter((r) =>
+            repoMatchesHostIdentity(r, projectId, ownerHostId)
+          )
+          if (matches.length !== 1 || !isSameRepoTarget(matches[0], options.expectedRepo)) {
+            return false
+          }
+        }
         // Why at dispatch: an earlier queued update (an account change) may legitimately replace the owner.
         const sourceOwner = get().githubSourceCollections?.capture(
           get().repos.find((r) => repoMatchesHostIdentity(r, projectId, ownerHostId)) ?? ownerRepo
@@ -144,10 +153,10 @@ export function createRepoUpdateActions(
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
-                  await callRuntimeRpc<{ repo: Repo }>(
+                  await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: sanitizedUpdates },
+                    { repo: projectId, updates: repoUpdateForRuntimeRpc(sanitizedUpdates) },
                     { timeoutMs: 15_000 }
                   )
                 ).repo
@@ -163,6 +172,20 @@ export function createRepoUpdateActions(
             sanitizedUpdates.dictationTerms !== undefined &&
             JSON.stringify(updatedRepo?.dictationTerms ?? []) !==
               JSON.stringify(sanitizedUpdates.dictationTerms)
+          ) {
+            return false
+          }
+          // A host from before hidden projects drops the field, which would otherwise read as hidden.
+          if (
+            sanitizedUpdates.hiddenAt !== undefined &&
+            (updatedRepo?.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt
+          ) {
+            return false
+          }
+          // A host from before per-repo browser profiles drops the field and still answers with its row.
+          if (
+            sanitizedUpdates.browserProfileId !== undefined &&
+            (updatedRepo?.browserProfileId ?? null) !== sanitizedUpdates.browserProfileId
           ) {
             return false
           }
@@ -189,9 +212,12 @@ export function createRepoUpdateActions(
                 projectGroupOrder: _projectGroupOrder,
                 sourceControlAi,
                 externalWorktreeDiscoverySuppressedAt,
+                hiddenAt,
                 ghAccount,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
+                workspaceCleanupPolicy,
+                browserProfileId,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
@@ -225,11 +251,30 @@ export function createRepoUpdateActions(
               } else if (externalWorktreeDiscoverySuppressedAt !== undefined) {
                 mergedRepo = { ...mergedRepo, externalWorktreeDiscoverySuppressedAt }
               }
+              if (hiddenAt === null) {
+                const { hiddenAt: _hiddenAt, ...repoWithoutHiddenAt } = mergedRepo
+                mergedRepo = repoWithoutHiddenAt
+              } else if (hiddenAt !== undefined) {
+                mergedRepo = { ...mergedRepo, hiddenAt }
+              }
               if (ghAccount === null) {
                 const { ghAccount: _ghAccount, ...repoWithoutGhAccount } = mergedRepo
                 mergedRepo = repoWithoutGhAccount
               } else if (ghAccount !== undefined) {
                 mergedRepo = { ...mergedRepo, ghAccount }
+              }
+              if (workspaceCleanupPolicy === null) {
+                const { workspaceCleanupPolicy: _policy, ...repoWithoutCleanupPolicy } = mergedRepo
+                mergedRepo = repoWithoutCleanupPolicy
+              } else if (workspaceCleanupPolicy !== undefined) {
+                mergedRepo = { ...mergedRepo, workspaceCleanupPolicy }
+              }
+              if (browserProfileId === null) {
+                const { browserProfileId: _browserProfileId, ...repoWithoutBrowserProfile } =
+                  mergedRepo
+                mergedRepo = repoWithoutBrowserProfile
+              } else if (browserProfileId !== undefined) {
+                mergedRepo = { ...mergedRepo, browserProfileId }
               }
               return s.githubSourceCollections?.adopt(mergedRepo) ?? mergedRepo
             })

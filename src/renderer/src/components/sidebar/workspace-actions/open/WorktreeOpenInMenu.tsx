@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ExternalLink, FolderOpen } from 'lucide-react'
 import {
   DropdownMenuItem,
@@ -9,22 +9,23 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getLocalPathOpenOwnerForRoute,
   isRevealOrEditorOpenBlocked,
   showLocalPathOpenBlockedToast
-} from '@/lib/local-path-open-guard'
-import { getLocalFileManagerLabel } from '@/lib/local-file-manager-label'
-import { OpenInApplicationIcon } from '@/lib/open-in-app-catalog'
-import { getExternalEditorOpenCapability } from '@/lib/external-editor-open-capability'
+} from '@/lib/files/os-open/local-path-open-guard'
+import { getLocalFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
+import { OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'
+import { getExternalEditorOpenCapability } from '@/lib/files/os-open/external-editor-open-capability'
 import {
   getWorkspaceEditorSshHost,
   type WorkspaceEditorSshHost
-} from '@/components/file-actions/workspace-editor-ssh-target'
+} from '@/lib/files/os-open/workspace-editor-ssh-target'
 import type { WorkspaceOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
-import { NO_OPEN_IN_APPLICATIONS } from '@/lib/open-in-application-selection'
+import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
 import { showOpenFailureToast } from './worktree-open-failure-toast'
-import type { OpenInApplication } from '../../../../../../shared/ui-chrome-types'
+import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -233,8 +234,9 @@ export function WorktreeOpenInMenuItems({
     ownerUnresolved,
     workspace
   })
-  const openInApplications = useAppStore(
-    (s) => s.settings?.openInApplications ?? NO_OPEN_IN_APPLICATIONS
+  const openInApplications = useAppStoreKey(
+    'settings',
+    (settings) => settings?.openInApplications ?? NO_OPEN_IN_APPLICATIONS
   )
   const runtimeSshHost = useAppStore(useShallow((s) => getWorkspaceEditorSshHost(s, workspace)))
   const fileManagerLabel = getLocalFileManagerLabel()

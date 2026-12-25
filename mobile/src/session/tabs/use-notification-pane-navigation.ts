@@ -1,83 +1,65 @@
-import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/structured-session-notification-pane'
-import type { StructuredSessionOpenSource } from '../../../../src/shared/open-structured-agent-session'
-import { useEffect, useRef, useState } from 'react'
-import { useLocalSearchParams, useNavigation } from 'expo-router'
-import { firstParam } from '../../navigation/route-param-reader'
-import { usePageBridgeClient } from '../../transport/connection/client-context.web'
+import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
+import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
+import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { useEffect, useRef } from 'react'
+import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
+import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
+import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
+import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { notificationPaneTab } from './notification-pane-tab'
+import type { SwitchSessionTabOptions } from './use-mobile-session-tab-switching'
 
 // The document at / receives pane requests through shell init, except the opening tap of a session reached by an in-page hop.
-// Erase every arrival to repair lost clears, but switch once per value so replay cannot undo a later tab pick.
-// Keep pending requests in a ref until terminal inventory arrives, avoiding a stale selection render.
+// Apply each tap intent once, even when it targets the same pane as an earlier tap.
+// Retain the request until terminal inventory arrives.
 export function useNotificationPaneNavigation({
   sessionTabs,
   terminalsLoaded,
   connState,
   switchSessionTab,
   worktreeId,
-  openNativeSession
+  openNativeSession,
+  awaitingInitialRouteOpenRef
 }: {
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
   connState?: string
-  switchSessionTab: (tab: MobileSessionTab) => void
+  switchSessionTab: (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => void
   worktreeId?: string
-  openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
+  openNativeSession?: (
+    source: StructuredSessionOpenSource,
+    options?: OpenMobileNativeSessionOptions
+  ) => Promise<void>
+  awaitingInitialRouteOpenRef?: { current: boolean | string }
 }) {
-  const client = usePageBridgeClient()
-  // This screen's own navigation: a screen in a preloaded first commit mounts before the router's container reports ready.
-  const navigation = useNavigation<{ setParams: (params: { paneKey: undefined }) => void }>()
-  // An in-page hop (an agent row, a sender jump) carries the tap only in the page URL; the shell route never names it.
-  const urlPaneKey =
-    firstParam(useLocalSearchParams<{ paneKey?: string | string[] }>().paneKey) || null
-  // The shell's pane wins: the URL copied it at bootstrap and can be older than a later notification tap.
-  const pending = useRef(client.getShellSession()?.route?.params?.paneKey || urlPaneKey)
-  const applied = useRef<string | null>(null)
-  const [asked, setAsked] = useState(0)
+  const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const applied = useRef<typeof request>(null)
+  const optimisticAttemptRef = useRef(0)
 
-  // The mount's URL tap is already pending; one set later on this screen (the shell reopening the session already showing) asks again.
-  const mountUrlPaneKey = useRef(urlPaneKey)
+  useEffect(
+    () => () => {
+      optimisticAttemptRef.current += 1
+    },
+    [worktreeId, connState]
+  )
+
   useEffect(() => {
-    if (urlPaneKey === null) {
-      mountUrlPaneKey.current = null
+    const paneKey = request?.value
+    if (!request || applied.current === request || !paneKey) {
       return
     }
-    if (urlPaneKey !== mountUrlPaneKey.current) {
-      pending.current = urlPaneKey
-      applied.current = null
-      setAsked((count) => count + 1)
+    setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (!terminalsLoaded) {
+      return
     }
-    // Spend the URL's tap so a remount of this screen cannot replay it over a later tab pick.
-    navigation.setParams({ paneKey: undefined })
-  }, [navigation, urlPaneKey])
-
-  useEffect(() => {
-    // Acknowledge the initial init separately; read from the client to keep the effect keyed only on client.
-    const seed = client.getShellSession()?.route?.params?.paneKey ?? null
-    if (seed !== null && seed !== '') {
-      client.clearRouteParam('paneKey', seed)
-    }
-    return client.onRouteUpdate((route) => {
-      const paneKey = route?.params?.paneKey ?? ''
-      if (paneKey === '') {
-        // An erased route permits a later tap for the same pane.
-        applied.current = null
-        return
-      }
-      // Retry clear on every arrival so a lost acknowledgement is repaired even when switching is deduped.
-      client.clearRouteParam('paneKey', paneKey)
-      if (paneKey === applied.current) {
-        return
-      }
-      pending.current = paneKey
-      setAsked((count) => count + 1)
-    })
-  }, [client])
-
-  useEffect(() => {
-    const paneKey = pending.current
-    if (paneKey === null || paneKey === '' || !terminalsLoaded) {
+    const acknowledge = request.acknowledge
+    if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
+      applied.current = request
+      optimisticAttemptRef.current += 1
+      acknowledge?.()
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
@@ -89,34 +71,68 @@ export function useNotificationPaneNavigation({
     ) {
       return
     }
-    applied.current = paneKey
     // A pre-reconnect inventory can predate the pane named by the push.
     if (tab) {
-      pending.current = null
+      applied.current = request
+      const attempt = ++optimisticAttemptRef.current
       if (tab.type === 'agent-session' && openNativeSession && worktreeId) {
-        void openNativeSession({
-          kind: 'notification',
-          sessionId: tab.sessionId,
-          worktreeId,
-          agent: tab.agent
-        })
+        // A group member's chat opens as its room even when a tab for it is already here.
+        if (isStructuredAgentId(tab.agent) && !isBotGroupMemberSession(tab.sessionId)) {
+          // Switch to an already-known chat tab immediately; fall back to locate/reveal only if host activation rejects it.
+          switchSessionTab(tab, {
+            onActivationFailed: () => {
+              if (optimisticAttemptRef.current !== attempt) {
+                return
+              }
+              void openNativeSession(
+                {
+                  kind: 'notification',
+                  sessionId: tab.sessionId,
+                  worktreeId,
+                  agent: tab.agent
+                },
+                {
+                  failedTabId: tab.id,
+                  isCancelled: () => optimisticAttemptRef.current !== attempt
+                }
+              )
+            }
+          })
+          acknowledge?.()
+        } else {
+          void openNativeSession(
+            {
+              kind: 'notification',
+              sessionId: tab.sessionId,
+              worktreeId,
+              agent: tab.agent
+            },
+            { isCancelled: () => optimisticAttemptRef.current !== attempt }
+          ).then(acknowledge)
+        }
       } else {
         switchSessionTab(tab)
+        acknowledge?.()
       }
     } else if (openNativeSession && worktreeId) {
       const sessionId = structuredSessionIdFromNotificationPane(paneKey)
       if (sessionId) {
-        pending.current = null
-        void openNativeSession({ kind: 'notification', sessionId, worktreeId })
+        applied.current = request
+        const attempt = ++optimisticAttemptRef.current
+        void openNativeSession(
+          { kind: 'notification', sessionId, worktreeId },
+          { isCancelled: () => optimisticAttemptRef.current !== attempt }
+        ).then(acknowledge)
       }
     }
   }, [
-    asked,
+    request,
     connState,
     sessionTabs,
     switchSessionTab,
     terminalsLoaded,
     worktreeId,
-    openNativeSession
+    openNativeSession,
+    awaitingInitialRouteOpenRef
   ])
 }

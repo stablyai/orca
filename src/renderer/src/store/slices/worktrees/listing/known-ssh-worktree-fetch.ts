@@ -1,12 +1,11 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppStoreSet } from '../../../types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type {
   HostQualifiedKnownWorktreeResult,
   SshExecutionHostId
-} from '../../../../../../shared/detected-worktree-provider-contract'
-import { areDetectedWorktreeResultsEqual, areWorktreesEqual } from './worktree-catalog-visibility'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { areDetectedWorktreeResultsEqual } from './worktree-catalog-visibility'
+import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import {
   getProjectHostSetupForRepoHost,
   repoHasExactlyOneExecutionHostOwner,
@@ -19,7 +18,8 @@ import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { isDetectedWorktreeListResult } from './detected-worktree-provider-request'
 import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-removal-memory'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -71,7 +71,7 @@ const inflightKnownSshWorktreeFetches = new Map<
 
 // Deduplicate fallback reads/merges like authoritative scans; concurrent refresh triggers otherwise repeat the same repo/host IPC.
 export async function fetchKnownSshWorktreesForRepo(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {
@@ -88,7 +88,7 @@ export async function fetchKnownSshWorktreesForRepo(
 }
 
 export async function runKnownSshWorktreeFetch(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {
@@ -142,7 +142,7 @@ export async function runKnownSshWorktreeFetch(
       executionHostId,
       matchOptions
     )
-    const worktreesChanged = !areWorktreesEqual(state.worktreesByRepo[repoId], worktrees)
+    const worktreesChanged = !catalogRowsEqual(state.worktreesByRepo[repoId], worktrees)
     const detectedChanged = !areDetectedWorktreeResultsEqual(
       state.detectedWorktreesByRepo[repoId],
       detected
@@ -153,7 +153,7 @@ export async function runKnownSshWorktreeFetch(
     return {
       ...(worktreesChanged
         ? {
-            worktreesByRepo: { ...state.worktreesByRepo, [repoId]: worktrees },
+            worktreesByRepo: replaceRecordEntries(state.worktreesByRepo, [[repoId, worktrees]]),
             sortEpoch: state.sortEpoch + 1
           }
         : {}),

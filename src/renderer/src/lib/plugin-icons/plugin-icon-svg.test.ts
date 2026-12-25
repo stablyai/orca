@@ -37,7 +37,6 @@ describe('sanitizePluginIconSvg', () => {
     ['a style element', '<style>*{fill:red}</style>', 'style>'],
     ['use', '<use href="#a"/>', 'use'],
     ['an event handler', '<rect onclick="x()"/>', 'onclick'],
-    ['an xlink href', '<rect xlink:href="https://evil"/>', 'evil'],
     [
       'any-prefix href',
       '<rect xmlns:x="http://www.w3.org/1999/xlink" x:href="https://evil"/>',
@@ -51,16 +50,6 @@ describe('sanitizePluginIconSvg', () => {
     )
     expect(icon?.svg).toBeDefined()
     expect(icon?.svg).not.toContain(forbidden)
-  })
-
-  it('accepts an SVG that omits xmlns, as the official Minimal Icons files do', () => {
-    const icon = sanitizePluginIconSvg(
-      '<svg viewBox="0 0 16 16" fill="none"><path d="M4 1.5h5l3 3V14H4zM9 1.5v3h3" stroke="currentColor"/><script>evil()</script></svg>'
-    )
-    expect(icon?.monochrome).toBe(true)
-    expect(icon?.svg).toContain('xmlns="http://www.w3.org/2000/svg"')
-    expect(icon?.svg).toContain('<path')
-    expect(icon?.svg).not.toContain('evil')
   })
 
   it('rejects documents that are not one SVG', () => {

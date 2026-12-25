@@ -1,6 +1,9 @@
-import type { SshConnectionState, SshTarget } from '../../../../../../shared/ssh-types'
+import type {
+  SshConnectionState,
+  SshTarget
+} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../ui/dialog'
 import { sshHostServerStatusLine } from '@/ssh/ssh-host-server-status-copy'
@@ -49,7 +52,7 @@ export function SshTargetServerStatusLine({
         className={cn(
           'text-xs',
           line.tone === 'muted' && 'text-muted-foreground',
-          line.tone === 'warning' && 'text-status-warning',
+          line.tone === 'warning' && 'text-status-warning-text',
           line.tone === 'destructive' && 'text-destructive'
         )}
       >

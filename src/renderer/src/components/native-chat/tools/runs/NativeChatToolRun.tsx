@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
 import {
@@ -13,33 +13,38 @@ import {
   type NativeChatSubagentGroupBlock,
   type NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
-import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/native-chat-subagent-summary'
+import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
+import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
+import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
-import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/native-chat-ask-row'
+import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
 import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRun'
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
-import type {
-  NativeChatSubagentDisclosure,
-  NativeChatSubagentRosterState
-} from '../../subagents/native-chat-subagent-sections'
+import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-command-find'
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
-import { NativeChatToolRunMembers, revealNativeChatToolRunMember } from './NativeChatToolRunMembers'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 /** Insert keyed asides before their block or after the final block. */
 export type NativeChatToolRunAsides = {
   before: ReadonlyMap<NativeChatBlock, readonly React.JSX.Element[]>
   after: readonly React.JSX.Element[]
 }
+
+/** Work rows of one kind sit the transcript's small gap apart. */
+const WORK_ROWS_CLASS = 'flex flex-col gap-2'
 
 /** Stable empty default: a fresh array literal per render breaks memoization. */
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
@@ -52,8 +57,7 @@ export function NativeChatToolRun({
   revealedDiff,
   onRevealDiff,
   subagentGroups = NO_SUBAGENT_GROUPS,
-  subagentRoster,
-  subagentDisclosure,
+  onOpenSubagent,
   backgroundTasks = NO_BACKGROUND_TASKS,
   followsProse = true,
   expandSignal,
@@ -70,9 +74,8 @@ export function NativeChatToolRun({
   onRevealDiff?: (element: HTMLElement) => void
   /** Spawn-group rosters that belong with this run's activity, one row each. */
   subagentGroups?: NativeChatSubagentGroupBlock[]
-  /** The rosters' list state, and their children whose rows open below this run. */
-  subagentRoster?: NativeChatSubagentRosterState
-  subagentDisclosure?: NativeChatSubagentDisclosure
+  /** Opens one of the rosters' subagents in its own view. */
+  onOpenSubagent?: (agentId: string) => void
   /** Background tasks that belong with this run's activity, one row each. */
   backgroundTasks?: NativeChatBackgroundTaskBlock[]
   /** The row draws prose above this run, which the run then sits just under. */
@@ -89,24 +92,17 @@ export function NativeChatToolRun({
   runtimeContext?: RuntimeFileOperationArgs | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // This row owns the language subscription for its tool, diff, and task labels.
-  useTranslation()
   const spacing = followsProse ? 'mt-2' : undefined
-  // Rows drawn among the calls count as work too: a reader at the end follows them arriving.
-  const asideCount = useMemo(
-    () =>
-      asides
-        ? asides.after.length +
-          Array.from(asides.before.values()).reduce((count, rows) => count + rows.length, 0)
-        : 0,
-    [asides]
-  )
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.
   const runKey =
     disclosureId === undefined
       ? undefined
       : `run:${disclosureId}:${expandSignal}:${revealedDiff?.requestId ?? '-'}`
-  const { open, setOpen } = useNativeChatDisclosure(runKey, revealedDiff ? true : expandSignal)
+  const { open, setOpen, deferToolRunMount } = useNativeChatDisclosure(
+    runKey,
+    revealedDiff ? true : expandSignal
+  )
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
 
   // Share the renderability predicate with slot selection so childless groups cannot create empty margin wrappers.
   const subagentRows = subagentGroups
@@ -115,14 +111,8 @@ export function NativeChatToolRun({
       <NativeChatSubagentRun
         key={group.groupId}
         block={group}
-        open={subagentRoster?.open}
-        onSetOpen={
-          subagentRoster && subagentDisclosure && disclosureId !== undefined
-            ? (open) => subagentDisclosure.setRosterOpen(disclosureId, open)
-            : undefined
-        }
-        sections={subagentRoster?.sections}
-        onSetSectionOpen={subagentDisclosure?.setSectionOpen}
+        disclosureId={disclosureId}
+        onOpenSubagent={onOpenSubagent}
       />
     ))
   // Roster/task rows bypass tool-header hiding because they carry durable state beyond the originating turn.
@@ -138,6 +128,7 @@ export function NativeChatToolRun({
     callCount,
     fallbackLabel: fallbackKey,
     latestCallLabel,
+    latestCallCommand,
     iconName: settledHeaderIcon,
     succeeded: runSucceeded,
     failedCallCount,
@@ -146,20 +137,26 @@ export function NativeChatToolRun({
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  // A finished lone command names itself instead of "Ran 1 command"; a running one keeps the count, so another call changes no shape.
+  const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
+  const commandWords = live ? null : loneCommand?.text || null
+  const rowWords = commandWords ?? latestCallLabel
+  // An opened read, search or list line leaves its command out, so Find still needs it in the header.
+  const openLineHasCommand = useMemo(() => {
+    if (!open || !loneCommand) {
+      return false
+    }
+    const { fullCommand, commandDetail, target } = nativeChatToolLineLabel(loneCommand.call)
+    return fullCommand !== null || commandDetail !== null || target === loneCommand.command
+  }, [loneCommand, open])
+  const undrawnCommand = loneCommand?.command ?? (open ? null : latestCallCommand)
+  const found = useNativeChatCommandFind(rowWords, openLineHasCommand ? rowWords : undrawnCommand)
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
-  // A single command is more recognizable than its category summary. Its words read translate(), so key it on `t`.
+  // Its words read translate(), so key it on `t`.
   const runSentence = recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
-  // The card sits inside the run's own scroll box, so that box has to move too.
-  const revealDiff = useMemo(
-    () =>
-      onRevealDiff
-        ? (card: HTMLElement) => onRevealDiff(revealNativeChatToolRunMember(card))
-        : undefined,
-    [onRevealDiff]
-  )
   const fallbackLabel =
     fallbackKey === 'result'
       ? t('components.native-chat.tool.result', NATIVE_CHAT_TOOL_ACTIVITY_COPY.result)
@@ -170,12 +167,16 @@ export function NativeChatToolRun({
 
   // Standalone rosters/tasks have no tool calls for a header to summarize.
   if (blocks.length === 0) {
-    return standaloneRows.length > 0 ? <div className={spacing}>{standaloneRows}</div> : null
+    return standaloneRows.length > 0 ? (
+      <div className={cn(spacing, WORK_ROWS_CLASS)}>{standaloneRows}</div>
+    ) : null
   }
 
   return (
     <div className={spacing}>
-      {standaloneRows}
+      {standaloneRows.length > 0 ? (
+        <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
+      ) : null}
       {hasAskCall ? (
         <NativeChatAwaitingInputRow
           subject={askSubject}
@@ -190,14 +191,21 @@ export function NativeChatToolRun({
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
             type="button"
-            onClick={() => setOpen(!open)}
-            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => {
+              if (!open && !live) {
+                transcriptScroll?.readerLeavesEnd()
+              }
+              setOpen(!open)
+            }}
+            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             aria-expanded={open}
+            // Hover text, which screen readers read after the row's words.
+            title={loneCommand ? truncateToolDetail(loneCommand.command) : undefined}
             aria-live="polite"
             data-native-chat-tool-run-state={live ? 'live' : 'settled'}
           >
             {settledHeaderIcon ? (
-              <span className="flex h-[1lh] shrink-0 items-center">
+              <span className="flex h-[1lh] shrink-0 items-center self-start">
                 <NativeChatToolRunIcon
                   iconName={settledHeaderIcon}
                   className="text-chat-foreground-faint"
@@ -206,14 +214,19 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
+              ref={live ? observeOffscreenAnimation : undefined}
+              dir={commandWords ? 'auto' : undefined}
+              onAnimationStart={live ? handlePulseAnimationStart : undefined}
               className={cn(
-                'min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
+                'min-w-0 text-sm leading-relaxed transition-colors',
+                commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
+                !commandWords && 'line-clamp-2',
                 live
-                  ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
+                  ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
-              {runSentence ?? fallbackLabel}
+              {(commandWords && found) || commandWords || (runSentence ?? fallbackLabel)}
             </span>
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
@@ -221,15 +234,18 @@ export function NativeChatToolRun({
             />
             {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
             {!live && runSucceeded ? (
-              <span className="flex h-[1lh] shrink-0 items-center">
+              <span className="flex h-[1lh] shrink-0 items-center self-start">
                 <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
               </span>
             ) : null}
             {latestCallLabel ? (
-              <span className="flex h-[1lh] min-w-0 items-center">
-                <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
-                  {latestCallLabel}
-                </span>
+              <span
+                className={cn(
+                  'min-w-0 font-sans text-xs text-chat-foreground-faint',
+                  found === null ? 'truncate' : 'break-words'
+                )}
+              >
+                {found ?? latestCallLabel}
               </span>
             ) : null}
           </button>
@@ -242,23 +258,19 @@ export function NativeChatToolRun({
         runtimeContext={runtimeContext}
         className="mb-0 mt-1"
       />
-      <NativeChatExpandable open={open && showsHeader}>
-        <NativeChatToolRunMembers
-          followKey={blocks.length + asideCount}
-          startsAtEnd={live && !revealedDiff}
-          memoryKey={runKey}
-        >
-          <NativeChatToolRunMemberList
-            blocks={blocks}
-            headerBlocks={headerBlocks}
-            asides={asides}
-            previousTodoWrite={previousTodoWrite}
-            previousUpdatePlan={previousUpdatePlan}
-            revealedDiff={revealedDiff}
-            onRevealDiff={revealDiff}
-            disclosureId={disclosureId}
-          />
-        </NativeChatToolRunMembers>
+      <NativeChatMcpApps blocks={headerBlocks} />
+      <NativeChatExpandable deferMount={deferToolRunMount} open={open && showsHeader}>
+        <NativeChatToolRunMemberList
+          blocks={blocks}
+          headerBlocks={headerBlocks}
+          openedCommand={loneCommand?.call}
+          asides={asides}
+          previousTodoWrite={previousTodoWrite}
+          previousUpdatePlan={previousUpdatePlan}
+          revealedDiff={revealedDiff}
+          onRevealDiff={onRevealDiff}
+          disclosureId={disclosureId}
+        />
       </NativeChatExpandable>
     </div>
   )

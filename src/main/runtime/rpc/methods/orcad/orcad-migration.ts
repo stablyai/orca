@@ -3,22 +3,23 @@ import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
   OrcadMigrationCommitCatalogParams
-} from '../../../../../shared/rpc-contract/orcad-migration-params'
+} from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import { OrcadMigrationBlobChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import { assertOrcadMigrationManifestDigest } from '../../../../orcad/orcad-migration-manifest-digest'
-import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/orcad-migration-wsl-destination'
+import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
+import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'
 
 export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.stageCatalog',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.stageOrcadMigrationCatalog(migrationManifest(params), {
+      return context.runtime.orcadMigration.stageCatalog(migrationManifest(params), {
         signal: context.signal
       })
     }
@@ -26,10 +27,11 @@ export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.commitCatalog',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationCommitCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.commitStagedOrcadMigrationCatalog(migrationManifest(params), {
+      return context.runtime.orcadMigration.commitCatalog(migrationManifest(params), {
         signal: context.signal,
         ...(params.expectedBlobs ? { expectedBlobs: params.expectedBlobs } : {})
       })
@@ -38,10 +40,11 @@ export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.stageSnapshotChunk',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationSnapshotChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.stageOrcadMigrationSnapshotChunk(params)
+      return context.runtime.orcadMigration.stageSnapshotChunk(params)
     }
   }),
   // A separate method, not a field on stageSnapshotChunk: an older host would strip the field and
@@ -49,19 +52,21 @@ export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.stageBlobChunk',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationBlobChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.stageOrcadMigrationBlobChunk(params)
+      return context.runtime.orcadMigration.stageBlobChunk(params)
     }
   }),
   defineMethod({
     name: 'orcad.migration.abortCatalog',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.abortStagedOrcadMigrationCatalog(migrationManifest(params), {
+      return context.runtime.orcadMigration.abortCatalog(migrationManifest(params), {
         signal: context.signal
       })
     }
@@ -70,10 +75,11 @@ export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.abortCatalogByReference',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationCatalogReferenceParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.abortStagedOrcadMigrationCatalogByReference(params, {
+      return context.runtime.orcadMigration.abortCatalogByReference(params, {
         signal: context.signal
       })
     }
@@ -81,10 +87,11 @@ export const ORCAD_MIGRATION_METHODS = [
   defineMethod({
     name: 'orcad.migration.catalogState',
     permission: 'host-admin',
+    share: 'not-shared',
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.getOrcadMigrationCatalogState(migrationManifest(params))
+      return context.runtime.orcadMigration.getCatalogState(migrationManifest(params))
     }
   })
 ]

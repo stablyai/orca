@@ -1,5 +1,5 @@
 // A crashed host cannot settle its working rows. Reopen marks them unverifiable, preserving keys
-// for later runs; never invent exits (docs/reference/ssh-execution-boundary.md).
+// for later runs; never invent exits (docs/agents-md-refs/ssh-execution-boundary.md).
 
 import {
   agentJournalItemKey,
@@ -14,13 +14,13 @@ import {
   isSubagentGroupFallbackText,
   normalizeSubagentState,
   subagentGroupFallbackText
-} from '../../../../shared/native-chat/transcript/native-chat-subagent-summary'
+} from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   backgroundTaskFallbackText,
   isSettledBackgroundTaskState,
   normalizeBackgroundTaskState
-} from '../../../../shared/native-chat/input/native-chat-background-task-row'
-import { subagentFallbackText } from '../../../../shared/native-chat/transcript/native-chat-subagent-items'
+} from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { subagentFallbackText } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
   isBackgroundTaskBlock,
   isSubagentBlock,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeBaseStatusEvent } from '../../../../shared/worktree/base-ref-drift-types'
+import type { WorktreeBaseStatusEvent } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type {
@@ -142,7 +142,15 @@ export class RuntimeWorktreeBaseReconciliation {
         return
       }
       const { stdout: logStdout } = await gitExecFileAsync(
-        ['log', '--format=%s', '-n', '5', `${args.createdBaseSha}..${postFetchSha}`],
+        [
+          'log',
+          '--no-show-signature',
+          '--encoding=UTF-8',
+          '--format=%s',
+          '-n',
+          '5',
+          `${args.createdBaseSha}..${postFetchSha}`
+        ],
         { cwd: args.repoPath }
       )
       emit({

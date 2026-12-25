@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { usesCustomNotificationSound } from '../../../../../shared/notifications/notification-settings-types'
 import { Label } from '../../ui/label'
 import { Slider } from '../../ui/slider'
 import {
@@ -12,7 +13,7 @@ import {
   SelectValue
 } from '../../ui/select'
 import { FileAudio, Upload, Volume2 } from 'lucide-react'
-import { getNotificationSoundOptions } from '@/components/notification-sound-options'
+import { getNotificationSoundOptions } from '@/components/notifications/notification-sound-options'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -48,11 +49,12 @@ export function NotificationSoundSection({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const [isPickingSound, setIsPickingSound] = useState(false)
+  const soundLabelId = useId()
 
   const previewSound = async (
     customSoundId: GlobalSettings['notifications']['customSoundId']
   ): Promise<void> => {
-    if (customSoundId === 'system') {
+    if (!usesCustomNotificationSound(customSoundId)) {
       return
     }
     const result = await window.api.notifications.playSound({
@@ -97,11 +99,11 @@ export function NotificationSoundSection({
   const soundOptions = getNotificationSoundOptions(notificationSettings.customSoundPath)
 
   return (
-    <div className="space-y-2 py-2">
+    <div data-settings-row="" className="space-y-2 py-2">
       <div className="space-y-0.5">
         <div className="flex items-center gap-2">
           <FileAudio className="size-4" />
-          <Label>
+          <Label id={soundLabelId}>
             {t('auto.components.settings.NotificationsPane.b3c7207c8f', 'Notification sound')}
           </Label>
         </div>
@@ -117,7 +119,7 @@ export function NotificationSoundSection({
         disabled={!notificationsEnabled || isPickingSound}
         onValueChange={(value) => void handleSoundSelect(value as NotificationSoundSelectValue)}
       >
-        <SelectTrigger className="w-full max-w-[360px]" size="sm">
+        <SelectTrigger className="w-full max-w-[360px]" size="sm" aria-labelledby={soundLabelId}>
           <SelectValue
             placeholder={t(
               'auto.components.settings.NotificationsPane.c258cb96dc',
@@ -155,7 +157,7 @@ export function NotificationSoundSection({
           {notificationSettings.customSoundPath}
         </p>
       ) : null}
-      {selectedSoundId !== 'system' ? (
+      {usesCustomNotificationSound(selectedSoundId) ? (
         <div className="flex items-center gap-3 pt-1">
           <Volume2 className="size-4 text-muted-foreground" />
           <Slider
@@ -167,10 +169,7 @@ export function NotificationSoundSection({
             onValueChange={([value]) => onVolumeDraftChange(value)}
             onValueCommit={([value]) => onVolumeCommit(value)}
             className="flex-1"
-            aria-label={t(
-              'auto.components.settings.NotificationsPane.2a42dd8d6f',
-              'Notification sound volume'
-            )}
+            aria-label={t('auto.components.settings.NotificationsPane.2a42dd8d6f', 'Sound volume')}
           />
           <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
             {volumeDraft}%

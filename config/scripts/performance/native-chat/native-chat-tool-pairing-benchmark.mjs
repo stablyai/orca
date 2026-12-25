@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { buildCounterbalancedSchedule } from '../measurement/counterbalanced-benchmark-schedule.mjs'
 import { summarizeBenchmarkSamples } from '../measurement/benchmark-sample-summary.mjs'
 
-// git show <baseline>:src/shared/native-chat-tool-fold.ts | node config/scripts/native-chat-tool-pairing-benchmark.mjs
+// git show <baseline>:src/shared/native-chat/tools/native-chat-tool-pairs.ts | node config/scripts/performance/native-chat/native-chat-tool-pairing-benchmark.mjs
 const root = path.resolve(import.meta.dirname, '../../../..')
 async function load(source, sourcefile = 'src/shared/native-chat-tool-fold.ts') {
   const built = await build({
@@ -30,7 +30,7 @@ async function load(source, sourcefile = 'src/shared/native-chat-tool-fold.ts') 
             for (const [name, directory] of [
               ['native-chat-tool-pairs', 'src/shared/native-chat/tools'],
               ['native-chat-folded-tool-results', 'src/shared/native-chat/tools'],
-              ['native-chat-provider-frame-summary', 'src/shared/native-chat']
+              ['native-chat-provider-frame-summary', 'src/shared/native-chat/transcript/notices']
             ]) {
               const previous = path.join(root, 'src/shared', name)
               if (target === previous || target === `${previous}.ts`) {

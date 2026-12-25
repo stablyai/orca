@@ -1,6 +1,9 @@
 import { restorePersistedStructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-reload'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { getStructuredAgentSessionLaunchSelection } from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
+import {
+  getStructuredAgentSessionLaunchSelection,
+  type StructuredLaunchSelection
+} from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
 import {
   useStructuredAgentSessionLaunchFailure,
   useStructuredAgentSessionLaunchLifecycle
@@ -13,7 +16,10 @@ import {
   structuredAgentSessionLaunchHasRetainedInput,
   getStructuredAgentSessionLaunchResumes
 } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
-import { relaunchFailedStructuredAgentSessionWithMessage } from '../../../lib/agent-session/launch/structured-agent-session-launch-message'
+import {
+  relaunchFailedStructuredAgentSessionWithMessage,
+  sendMessageToStartingStructuredAgentSession
+} from '../../../lib/agent-session/launch/structured-agent-session-launch-message'
 import {
   relaunchFailedStructuredAgentSessionForMessage,
   retryStructuredAgentSessionLaunch
@@ -22,9 +28,13 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 
 export type StructuredAgentSessionLaunchView = {
   kind: 'new' | 'resume'
+  /** Agent this launch view was created for. */
+  agent?: string
   /** The encoded selection the launch seeded, shown until the host names the model. */
   seedOptions?: Readonly<Record<string, string>>
   explicitOptions?: Readonly<Record<string, string>>
+  /** The model choice kept for the picker and legacy sends after launch cleanup. */
+  publishedPick?: Readonly<Record<string, string>>
   /** Where the chat runs; its own config may replace the listed default. */
   worktree?: string
   /** Its paired server has not said what create seeds yet; picks wait for it. */
@@ -37,13 +47,20 @@ function useLaunchView(
   launching: boolean
 ): StructuredAgentSessionLaunchView | undefined {
   const owner = useMemo(() => {
-    let snapshot = getStructuredAgentSessionLaunchSelection(sessionId)
+    type Snapshot = StructuredLaunchSelection &
+      Pick<StructuredAgentSessionLaunchView, 'publishedPick'>
+    let snapshot: Snapshot | null = getStructuredAgentSessionLaunchSelection(sessionId)
     const read = () => {
       const current = getStructuredAgentSessionLaunchSelection(sessionId)
       if (current) {
         snapshot = current
       } else if (snapshot && !snapshot.seedPending) {
-        snapshot = { seed: snapshot.seed, seedPending: true }
+        snapshot = {
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          seed: snapshot.seed,
+          ...(snapshot.explicit?.model ? { publishedPick: snapshot.explicit } : {}),
+          seedPending: true
+        }
       }
       return snapshot
     }
@@ -81,13 +98,15 @@ function useLaunchView(
       intent.kind
         ? {
             kind: intent.kind,
+            ...(selection?.agent ? { agent: selection.agent } : {}),
             ...(selection?.seed ? { seedOptions: selection.seed } : {}),
             ...(seedPending ? { seedPending: true as const } : {}),
             ...(selection?.explicit ? { explicitOptions: selection.explicit } : {}),
+            ...(selection?.publishedPick ? { publishedPick: selection.publishedPick } : {}),
             ...(worktreeId ? { worktree: toRuntimeWorktreeSelector(worktreeId) } : {})
           }
         : undefined,
-    [intent.kind, selection?.seed, selection?.explicit, seedPending, worktreeId]
+    [intent.kind, selection, seedPending, worktreeId]
   )
 }
 
@@ -117,7 +136,12 @@ export function useNativeChatProvisionalLaunch(
       send: () => boolean | 'queued'
     ): boolean | 'queued' => {
       if (starting) {
-        return false
+        // Attachments and skills are prepared against the live chat, so only plain text waits for it.
+        return (
+          !requiresSession &&
+          !!worktreeId &&
+          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text) !== null
+        )
       }
       if (lifecycle !== 'failed' || !worktreeId) {
         return send()

@@ -1,26 +1,38 @@
 import type { BrowserWindow } from 'electron'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
-import { DEFAULT_REPO_BADGE_COLOR, getDefaultWorkspaceDir } from '../../../shared/constants'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { getEffectiveHostSetting } from '../../../shared/host-setting-overrides'
-import { probeGitAvailability } from '../../git/git-availability'
-import { gitExecFileAsync } from '../../git/runner'
-import { inspectGitRepoForRegistrationAsync } from '../../git/repo'
-import { getClonePathComparisonKey, getSavedProjectPathKeys } from '../../git/repo-clone-path'
-import { detectRepoIconAndUpstream } from '../../repository-icons/repo-icon-autodetect'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
+import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
+import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
+import {
+  getClonePathComparisonKey,
+  getSavedProjectPathKeys
+} from '../../git/repositories/cloning/repo-clone-path'
+import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
-import { repoCreateFailure, type RepoCreateFailure } from '../../../shared/repo-create-failure-copy'
+import {
+  repoCreateFailure,
+  type RepoCreateFailure
+} from '../../../shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
+import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -32,30 +44,18 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
   })
 }
 
-/** Ignore seeded workspaceDir: treating it as user intent nests projects inside the worktree root. */
-function getDefaultCreateProjectParent(store: Store): string {
-  const home = homedir()
-  const settings = store.getSettings()
-  const configured = getEffectiveHostSetting(
-    settings,
-    LOCAL_EXECUTION_HOST_ID,
-    'defaultWorktreeLocation',
-    settings.workspaceDir ?? ''
-  ).trim()
-  const isUntouchedDefault =
-    normalizeRuntimePathForComparison(configured) ===
-    normalizeRuntimePathForComparison(getDefaultWorkspaceDir(home))
-  if (configured && !isUntouchedDefault) {
-    return configured
-  }
-  return join(home, 'orca', 'projects')
-}
+export function registerRepoCreationHandlers(
+  mainWindow: BrowserWindow | null,
+  store: Store,
+  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
+  ipc.handle('repos:getDefaultCreateProjectParent', () =>
+    getDefaultCreateProjectParent(store.getSettings())
+  )
 
-export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: Store): void {
-  ipcMain.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
-  ipcMain.handle('repos:getDefaultCreateProjectParent', () => getDefaultCreateProjectParent(store))
-
-  ipcMain.handle(
+  ipc.handle(
     'repos:add',
     async (
       _event,
@@ -67,23 +67,26 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, result.repo)
+      } else {
+        void restoreOrphanedChats(store, result.repo)
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
+      enqueueMetadata([result.repo])
       emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
       return { repo: result.repo }
     }
   )
 
   // An initial commit gives Git projects the HEAD ref needed for worktrees.
-  ipcMain.handle(
+  ipc.handle(
     'repos:create',
     async (
       _event,
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = args.parentPath?.trim() ?? ''
+      const parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
@@ -121,7 +124,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
-        await mkdir(parentPath, { recursive: true })
+        await ensureDirectory(parentPath)
         await access(targetPath)
         targetExists = true
       } catch (err) {
@@ -134,7 +137,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
           code === 'ENOENT' ||
           (code === undefined && err instanceof Error && /ENOENT/.test(err.message))
         if (!looksLikeEnoent) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('targetInaccessible', { detail: message })
         }
       }
@@ -146,7 +149,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
             return repoCreateFailure('targetNotEmpty', { name })
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('readDirectoryFailed', { detail: message })
         }
       } else {
@@ -166,7 +169,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
               return { repo: raceWinner }
             }
           }
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('createDirectoryFailed', {
             detail: message
           })
@@ -195,7 +198,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
               force: true
             }).catch(() => {})
           }
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           if (
             step === 'commit' &&
             /Please tell me who you are|user\.name|user\.email/i.test(message)
@@ -222,7 +225,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
         repoKind === 'git'
           ? (await inspectGitRepoForRegistrationAsync(targetPath)).rootPath
           : targetPath
-      const detected = await detectRepoIconAndUpstream({
+      const detected = await detectRepoLocalMetadata({
         repoPath,
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
@@ -244,6 +247,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       store.addRepo(repo)
+      enqueueMetadata([repo])
       await prepareLocalWorktreeRootForRepo(store, repo)
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)

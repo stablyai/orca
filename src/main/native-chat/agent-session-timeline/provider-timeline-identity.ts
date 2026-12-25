@@ -72,12 +72,6 @@ export function providerTimelineTurnKeyPart(turnId: string): string | null {
   return parts.length === 3 && parts[0] === 'p' ? parts[2]! : null
 }
 
-export function isProviderTimelineTurnInNamespace(turnId: string, namespace: string): boolean {
-  return turnId.startsWith(`p:${providerTimelineKeyPart(namespace)}:`)
-}
-
-export { spelledProviderTimelineItemKey } from '../../../shared/provider-timeline-item-key'
-
 /** Preserve legacy turn-lifecycle prefixes and separate provider namespaces from minted keys. */
 export function createLegacyProviderTimelineIdentityScheme(input: {
   agent: AgentType

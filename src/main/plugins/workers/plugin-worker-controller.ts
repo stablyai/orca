@@ -1,17 +1,21 @@
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
-import type { ValidDiscoveredPlugin } from '../plugin-discovery'
-import { resolveContainedPluginArtifact } from '../plugin-artifact-validation'
-import type { PluginContentVerifier } from '../plugin-content-integrity'
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { resolveContainedPluginArtifact } from '../artifacts/plugin-contained-artifact'
+import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
+import { PluginWorkerManager } from './plugin-worker-manager'
+import type {
+  PluginWorkerFactory,
+  PluginWorkerSpawnSpec
+} from './worker-supervision/plugin-worker-startup'
 import {
-  PluginWorkerManager,
-  type PluginWorkerFactory,
-  type PluginWorkerSpawnSpec
-} from './plugin-worker-manager'
-import { buildPluginWorkerSpawnSpec, pluginWorkerSpawnSpecsEqual } from './plugin-worker-spawn-spec'
-import type { PluginWorkerHandle } from './plugin-host-process'
-import type { PluginRunState } from './plugin-supervisor'
+  buildPluginWorkerSpawnSpec,
+  pluginWorkerSpawnSpecsEqual
+} from './worker-admission/plugin-worker-spawn-spec'
+import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
+import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginWorkerControllerOptions = {
   entryPath: string
@@ -38,6 +42,7 @@ export class PluginWorkerController {
   private readonly manager: PluginWorkerManager
   private readonly activationErrors = new Map<string, string>()
   private readonly registeredSpecs = new Map<string, PluginWorkerSpawnSpec>()
+  private readonly stopTokens = new Map<string, number>()
   private reconcileGeneration = 0
 
   constructor(private readonly options: PluginWorkerControllerOptions) {
@@ -72,6 +77,7 @@ export class PluginWorkerController {
     if (!plugin.manifest.main) {
       throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
     }
+    const stopToken = this.stopTokens.get(plugin.pluginKey)
     try {
       const capabilities = this.options.capabilities(plugin.pluginKey)
       if (!capabilities) {
@@ -79,6 +85,8 @@ export class PluginWorkerController {
       }
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       this.assertCurrentApproved(spec)
+      // Why before file I/O: a reconcile during resolution must see this spec and bump its stop token.
+      this.registeredSpecs.set(plugin.pluginKey, spec)
       await resolveContainedPluginArtifact(plugin.rootDir, plugin.manifest.main)
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
@@ -113,13 +121,12 @@ export class PluginWorkerController {
         )
       }
       this.activationErrors.delete(plugin.pluginKey)
-      this.registeredSpecs.set(plugin.pluginKey, spec)
       return handle
     } catch (error) {
-      this.activationErrors.set(
-        plugin.pluginKey,
-        error instanceof Error ? error.message : String(error)
-      )
+      // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
+      if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
+        this.activationErrors.set(plugin.pluginKey, errorMessage(error))
+      }
       this.options.onStateChanged(plugin.pluginKey)
       throw error
     }
@@ -148,6 +155,7 @@ export class PluginWorkerController {
       }
       this.registeredSpecs.delete(pluginKey)
       this.activationErrors.delete(pluginKey)
+      this.bumpStopToken(pluginKey)
       await this.manager.deactivate(pluginKey)
       const updated = next && running.has(pluginKey) ? resolveUpdated?.(pluginKey) : null
       if (updated) {
@@ -164,7 +172,12 @@ export class PluginWorkerController {
   async deactivate(pluginKey: string): Promise<void> {
     this.registeredSpecs.delete(pluginKey)
     this.activationErrors.delete(pluginKey)
+    this.bumpStopToken(pluginKey)
     await this.manager.deactivate(pluginKey)
+  }
+
+  private bumpStopToken(pluginKey: string): void {
+    this.stopTokens.set(pluginKey, (this.stopTokens.get(pluginKey) ?? 0) + 1)
   }
 
   reapIdle(): void {

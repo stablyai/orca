@@ -1,10 +1,11 @@
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
-import { getRuntimePathBasename } from '../../cross-platform-path'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import {
   findOrcaDispatchPreambleStart,
   findOrcaDispatchTaskMarkerIndex,
+  getOrcaDispatchBriefPointerDispatchId,
   ORCA_DISPATCH_STATUS_TASK_MARKER
-} from '../../orca-dispatch-status-prompt'
+} from '../../orchestration/workers/orca-dispatch-status-prompt'
 
 const ORCA_DISPATCH_TASK_MARKER = ORCA_DISPATCH_STATUS_TASK_MARKER
 const ORCA_DISPATCH_TASK_ID_MARKER = 'Your task ID is:'
@@ -21,13 +22,21 @@ const PASTED_DATA_LEAD = /^(?:\{\s*"[^"]*"\s*:|\[\s*\{\s*"|\[\s*"[^"]*"\s*,|<\?x
 
 /** True when the live prompt is still an Orca dispatch turn (not sticky metadata alone). */
 export function isOrcaDispatchPrompt(prompt: string): boolean {
-  return findOrcaDispatchPreambleStart(prompt) !== -1
+  return (
+    findOrcaDispatchPreambleStart(prompt) !== -1 ||
+    getOrcaDispatchBriefPointerDispatchId(prompt) !== null
+  )
 }
 
-/** Only matching live dispatch task IDs may use sticky labels; missing IDs in truncated status prompts still trust labels. */
+/** Only matching live dispatch IDs (or legacy task IDs) may use sticky labels; missing legacy IDs in truncated status prompts still trust labels. */
 export function orchestrationLabelsMatchLiveDispatch(
   entry: Pick<AgentStatusEntry, 'orchestration' | 'prompt'>
 ): boolean {
+  const liveDispatchId = getOrcaDispatchBriefPointerDispatchId(entry.prompt)
+  if (liveDispatchId) {
+    const orchestrationDispatchId = entry.orchestration?.dispatchId?.trim()
+    return Boolean(orchestrationDispatchId && liveDispatchId === orchestrationDispatchId)
+  }
   if (!isOrcaDispatchPrompt(entry.prompt)) {
     return false
   }

@@ -1,9 +1,11 @@
+import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
+import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
 import {
-  ptyRecordForPaneKey,
-  type TerminalIdentityReadContext
-} from '../../../terminal/query/terminal-identity-read-context'
+  captureMainSurfacesPtysForPane,
+  mainSurfacesPtysForPane
+} from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
-import { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
+import { RuntimeSleepingMail } from './runtime-sleeping-mail'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
   isTerminalLeafId,
@@ -17,29 +19,104 @@ import {
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveStructuredWorkerAuthority } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+import { OrchestrationMailboxTerminals } from './mailbox-terminal-identity'
+import { StructuredSessionMail } from './structured-session-mail'
 import {
-  orchestrationMailNotice,
-  type AgentMessageSource
-} from '../../../../../shared/agent-session/agent-session-message-source'
-import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import {
+  chatMayHoldMailbox,
   structuredMailboxCustody,
-  structuredSessionIdleEdgeMailboxes,
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
-import { exitedChatDispatchesForSession } from '../../workers/lifecycle/chat-assignee'
-import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { SleptAgentPanes } from './slept-agent-panes'
+import { SleptAgentWakes } from './slept-agent-wakes'
+import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import { scanRestoredMailboxes } from './restored-mailbox-scan'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeWithPruneMobileSessionTabGroupLayout {
+export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleepingMail {
+  readonly sleptAgents = new SleptAgentPanes({
+    identity: this.terminalIdentity,
+    leafHandles: this.sleptLeafHandles,
+    recordIndex: this.sleptPaneRecords.index,
+    watchRecords: () => this.sleepingMail.watch(),
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    getGraphStatus: () => this.graphStatus,
+    ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    storedPaneBinding: (pane) => this.storedPaneBinding(pane),
+    continueLineCursors: (handle, ptyId) => this.terminalLineCursors.continueHandle(handle, ptyId)
+  })
+
+  protected readonly sleptAgentWakes = new SleptAgentWakes({
+    identity: this.terminalIdentity,
+    agents: this.sleptAgents,
+    resumer: this.sleptPaneResumer,
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    queueWorkspaceCommand: (workspace, command) =>
+      queueTerminalWorkspaceCommand(this, workspace, command),
+    waitForTerminal: (handle, options) => this.waitForTerminal(handle, options),
+    terminalWait: this.terminalWait
+  })
+
+  protected readonly mailboxTerminals = new OrchestrationMailboxTerminals({
+    identity: this.terminalIdentity,
+    getPtyForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    getPtyForHandle: (handle) => this.getTerminalPtyForHandle(handle).pty,
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+    getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
+    paneKeyOf: (pty) => this.paneOfPty(pty).paneKey
+  })
+
+  readonly structuredSessionMail = new StructuredSessionMail({
+    getPointerDelivery: () => this.orchestrationStructuredMailboxPointerDelivery,
+    getModelWait: () => this.chatWorkerModelWait,
+    getTurnStopReportDeps: () => this.workerTurnStopReportDeps,
+    getExistingDb: () => this.getExistingOrchestrationDb(),
+    // Recovery's own open publishes an idle edge: that must not lift the terms its pass runs under.
+    deliverMailbox: (mailbox) =>
+      this.restoredMailRedrive.delivering(mailbox)
+        ? this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(mailbox)
+        : this.deliverPendingMessagesForHandle(mailbox),
+    failDispatchOnExit: (handle, paneKey, cause) =>
+      this.failActiveDispatchOnExit(handle, paneKey, cause),
+    publishSleepingMail: (scope) => this.publishSleepingMail(scope)
+  })
+
+  wakeSleptAgentHandle(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string> | null {
+    return this.sleptAgentWakes.wake(handle, bounds)
+  }
+
+  sleptAgentHandleForPane(paneKey: string | null | undefined): string | null {
+    return this.sleptAgents.handleForPane(paneKey)
+  }
+
+  /** Agent Sleep never takes an agent owed orchestration mail or one a Dispatch is still handing work to. */
+  assertAgentSleepAdmitted(ptyId: string): void {
+    const terminal = this.mailboxTerminals.forPty(ptyId)
+    if (!terminal) {
+      return
+    }
+    const db = this._orchestrationDb
+    const handshake = terminal.paneKeys.some(
+      (paneKey) => db?.getActiveDispatchForIdentity(terminal.handle, paneKey)?.status === 'pending'
+    )
+    if (handshake || this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
+      throw new Error('orchestration_busy')
+    }
+  }
+
   protected terminalIdentitySources = () => ({
     handles: this.handles,
-    sshTerminals: this.orchestrationCompatibilitySshTerminals,
+    sshTerminals: this.orchestrationSshAttachments.terminals,
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,
-    capturePaneOf: () => this.captureTerminalPaneReader()
+    capturePaneOf: () => this.captureTerminalPaneReader(),
+    leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
+    capturePtysForPane: () => captureMainSurfacesPtysForPane(this)
   })
 
   protected getPtyRecordForPaneKey(
@@ -52,7 +129,9 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
         leaves: this.leaves,
         ptys: this.ptysById,
         leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
-        capturePaneOf: () => this.captureTerminalPaneReader()
+        capturePaneOf: () => this.captureTerminalPaneReader(),
+        leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
+        ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
       },
       context
     )
@@ -74,19 +153,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
     return makePaneKey(record.tabId, record.leafId)
   }
 
+  /** The workspace a terminal runs in (a teammate's own runs in its Home), as orchestration and
+   *  automations address it. */
   getTerminalWorktreeIdForHandle(
     handle: string,
     context?: TerminalIdentityReadContext
   ): string | null {
-    const livePty = this.getLivePtyForHandle(handle, context)
-    if (livePty?.pty.worktreeId) {
-      return livePty.pty.worktreeId
-    }
     const record = this.handles.get(handle)
-    if (!record || record.runtimeId !== this.runtimeId) {
-      return null
-    }
-    return record.worktreeId
+    const filed =
+      this.getLivePtyForHandle(handle, context)?.pty.worktreeId ||
+      (record?.runtimeId === this.runtimeId ? record.worktreeId : null)
+    return filed ? physicalWorkspaceOf(filed) : null
   }
 
   protected setPtyManagementTitleFromObservedTitle(
@@ -122,7 +199,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
   ): Promise<boolean> {
-    return this.terminalAgentPresence.isRunning(handle, options)
+    // A slept agent is an idle one to every caller: input wakes it in place.
+    return (
+      this.sleptAgents.paneForHandle(handle) !== null ||
+      this.terminalAgentPresence.isRunning(handle, options)
+    )
   }
 
   async isTerminalRunningSettledPromptAgent(handle: string): Promise<boolean> {
@@ -147,6 +228,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
         return false
       }
       trackedPty.foregroundAgent = agent
+      this.releaseScreenIdle(ptyId, agent)
       return true
     } catch {
       return false
@@ -166,92 +248,25 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
   }
 
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    this.restoredMailRedrive.taken(handle)
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
-  /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
-  notifyStructuredSessionJournalActivity(sessionId: string): void {
-    this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)
-  }
-
-  /** Retry parked mail on working/idle edges; at idle re-derive owned mailboxes for workers and chats. */
-  onStructuredSessionStatusForMail(summary: {
-    sessionId: string
-    status: 'working' | 'attention' | 'idle' | null
-  }): void {
-    // A repeat (a streamed revision republishes the same status) is nothing new to mail; what the
-    // journal changes, the parked mail's own watch hears.
-    const delivery = this.orchestrationStructuredMailboxPointerDelivery
-    if (
-      !delivery.statusChanged(summary.sessionId, summary.status) ||
-      summary.status === 'attention'
-    ) {
-      return
-    }
-    // Log failures without blocking the later first-turn workspace rename.
-    try {
-      // A working edge can follow a human answer, unblocking parked mail too.
-      this.notifyStructuredSessionJournalActivity(summary.sessionId)
-      if (summary.status === 'working') {
-        return
-      }
-      const openDb = () => this.getExistingOrchestrationDb()
-      const deliver = (mailbox: string) => this.deliverPendingMessagesForHandle(mailbox)
-      structuredSessionIdleEdgeMailboxes(summary.sessionId, openDb).forEach(deliver)
-    } catch (error) {
-      console.warn('[orchestration] structured session mail redrive failed', {
-        sessionId: summary.sessionId,
-        error: error instanceof Error ? error.message : String(error)
-      })
+  protected onAgentStatusRowChanged(paneKey: string): void {
+    this.agentProjections.orchestrationReply.invalidate()
+    const { holds } = this.orchestrationMailboxPointerDelivery
+    const ptyId = holds.hasAny() && this.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (ptyId) {
+      holds.agentTurnChanged(ptyId)
     }
   }
 
-  /** Settle ended chat Dispatches on tab hide; /clear successors retain their work. */
-  onStructuredSessionTabHidden(sessionId: string): void {
-    try {
-      const db = this.getExistingOrchestrationDb()
-      for (const dispatch of db ? exitedChatDispatchesForSession(sessionId, db) : []) {
-        this.failActiveDispatchOnExit(dispatch.assignee_handle, null, 0, OPERATOR_CLOSE_EXIT_CAUSE)
-      }
-    } catch (error) {
-      console.warn('[orchestration] settling a closed chat worker failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
-  }
-
-  /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
   forgetStructuredSessionMail(sessionId: string): void {
-    this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
+    this.structuredSessionMail.forget(sessionId)
   }
 
-  /** After a check, move, takeover or reset, delete the cards that would hand a chat mail it no
-   *  longer owes. Visible cleanup only: it never holds up the action that called it. `mailboxes`:
-   *  only those the action touched; without it, every mailbox (a reset, a store becoming readable). */
-  withdrawStaleChatMail(mailboxes?: Iterable<string>): void {
-    this.orchestrationStructuredMailboxPointerDelivery.withdrawStale(mailboxes)
-  }
-
-  /** Asked as a chat's queue hands over an agent's card, or, with `peek`, as it chooses its next card;
-   *  opening the database lets a restart's first handover decide. */
-  structuredChatMailOwed(
-    sessionId: string,
-    from: AgentMessageSource,
-    peek = false
-  ): QueuedMessageOwed {
-    if (!orchestrationMailNotice(from)) {
-      return 'owed'
-    }
-    let db: OrchestrationDb | null
-    try {
-      db = this.getExistingOrchestrationDb()
-    } catch {
-      return 'unavailable'
-    }
-    const delivery = this.orchestrationStructuredMailboxPointerDelivery
-    return peek
-      ? delivery.owedNow(sessionId, from, db)
-      : delivery.owedAtHandover(sessionId, from, db)
+  withdrawStaleChatMail(touched?: Iterable<string>): void {
+    this.structuredSessionMail.withdrawStale(touched)
   }
 
   /** Resolve every structured-owned mailbox here; declining Run or direct mail would leave both delivery lanes refusing it. */
@@ -265,38 +280,26 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeW
     return structuredMailboxCustody(mailboxHandle, this._orchestrationDb)
   }
 
+  /** Chats get this mail through the restored-mail redrive, which paces it and starts no agent that
+   *  must stay stopped; the timers are for terminals. */
   protected scheduleRestoredMessageRepoints(): void {
-    let handles: Set<string>
-    try {
-      const db = this._orchestrationDb
-      // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
-      handles = new Set([
-        ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-        ...(db?.getPendingMailboxPointerHandles?.() ?? []),
-        // Delivered mail a chat still holds: what became of it is read on this pass.
-        ...(db?.getStructuredMailSendMailboxes?.() ?? [])
-      ])
-    } catch (error) {
-      console.warn('[orchestration] failed to scan restored mailboxes', error)
+    const restored = scanRestoredMailboxes(this._orchestrationDb, this.orchestrationMailboxOwner)
+    if (!restored) {
       return
     }
-    for (const handle of handles) {
-      try {
-        if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-          this.mailPointerRepointScheduler.schedule(handle)
-          continue
-        }
-        const routed = this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
-        for (const mailbox of routed.mailboxes) {
-          this.mailPointerRepointScheduler.schedule(mailbox.mailboxHandle)
-        }
-        if (!routed.hasMore) {
-          this.mailPointerRepointScheduler.schedule(handle)
-        }
-      } catch (error) {
-        console.warn(`[orchestration] failed to restore mailbox ${handle}`, error)
-        this.mailPointerRepointScheduler.schedule(handle)
+    const { mailboxes, settling } = restored
+    mailboxes.forEach((mailbox) => this.mailPointerRepointScheduler.scheduleRestored(mailbox))
+    this.restoredMailRedrive.start([...mailboxes].filter(chatMayHoldMailbox), settling)
+  }
+
+  protected repointRestoredMessagesForHandle(handle: string): void {
+    try {
+      // A chat's, or one no store can place yet, is the redrive's.
+      if (this.structuredMailboxCustody(handle) === 'elsewhere') {
+        this.deliverPendingMessagesForHandle(handle)
       }
+    } catch {
+      // The unref'd repair can outlive a test/runtime-owned database during shutdown.
     }
   }
 

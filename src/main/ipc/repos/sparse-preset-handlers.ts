@@ -1,24 +1,29 @@
-import type { BrowserWindow } from 'electron'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
 import {
   normalizeSparsePresetDirectories,
   normalizeSparsePresetName
-} from './sparse-preset-validation'
+} from '../../workspaces/creation/sparse-preset-validation'
 import {
   SparsePresetValidationError,
   type SparsePresetFailure
-} from '../../../shared/worktree/sparse-preset-failure'
-import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+} from '../../../shared/worktree/creation/sparse-preset-failure'
+import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 
-export function registerSparsePresetHandlers(mainWindow: BrowserWindow, store: Store): void {
-  ipcMain.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
+export function registerSparsePresetHandlers(
+  mainWindow: BroadcastableWindow | null,
+  store: Store,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
     return store.getSparsePresets(args.repoId)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'sparsePresets:save',
     (
       _event,
@@ -58,7 +63,7 @@ export function registerSparsePresetHandlers(mainWindow: BrowserWindow, store: S
     }
   )
 
-  ipcMain.handle('sparsePresets:remove', (_event, args: { repoId: string; presetId: string }) => {
+  ipc.handle('sparsePresets:remove', (_event, args: { repoId: string; presetId: string }) => {
     const repo = store.getRepo(args.repoId)
     if (!repo) {
       throw new Error(`Repo "${args.repoId}" not found`)
@@ -69,8 +74,6 @@ export function registerSparsePresetHandlers(mainWindow: BrowserWindow, store: S
   })
 }
 
-function notifySparsePresetsChanged(mainWindow: BrowserWindow, repoId: string): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sparsePresets:changed', { repoId })
-  }
+function notifySparsePresetsChanged(mainWindow: BroadcastableWindow | null, repoId: string): void {
+  broadcastToFullWindowsOrFallback(mainWindow, 'sparsePresets:changed', { repoId })
 }

@@ -1,6 +1,8 @@
 import { useAppStore } from '@/store'
-import { resolveUnifiedTabLabel } from '../../../../../../shared/tab-title-resolution'
+import { resolveUnifiedTabLabel } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '../../../types'
 
 export function resolvePinnedTabLabel(
@@ -8,12 +10,31 @@ export function resolvePinnedTabLabel(
   worktreeId: string,
   visibleId: string
 ): string {
-  const tab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
+  const savedTab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) => candidate.id === visibleId || candidate.entityId === visibleId
   )
-  return tab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(tab, state)
-    : resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+  if (savedTab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(savedTab, state)
+  }
+  const tab = savedTab && {
+    ...savedTab,
+    label: readLiveTabLabel(savedTab.id, savedTab.label)
+  }
+  const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  if (tab?.contentType === 'terminal') {
+    const worktreeTerminalTabs = state.tabsByWorktree?.[worktreeId] ?? []
+    const terminalTab = worktreeTerminalTabs.find((candidate) => candidate.id === tab.entityId)
+    if (terminalTab) {
+      return resolveTerminalDisplayLabel({
+        tab,
+        worktreeTerminalTabs,
+        terminalTab,
+        generatedTitlesEnabled,
+        fallback: tab.label
+      })
+    }
+  }
+  return resolveUnifiedTabLabel(tab, generatedTitlesEnabled)
 }
 
 /** Check unified id/entityId pin state before running-process confirmation. */
@@ -28,21 +49,18 @@ export function shouldConfirmPinnedTabClose(state: AppState): boolean {
   return state.settings?.confirmClosePinnedTab ?? true
 }
 
-/** Centralize pin confirmation across keyboard/native/menu paths; unpinned or disabled-confirmation closes proceed immediately. */
+/** Centralize close confirmation across keyboard/native/menu/CLI paths: unsent browser notes always ask; pins ask unless turned off. */
 export function guardPinnedTabClose(params: {
   isPinned: boolean
   tabLabel: string
   onClose: () => void
   onCancel?: () => void
+  /** The tab holds browser notes the user has not sent; closing discards them. */
+  unsentNotes?: boolean
 }): (() => void) | undefined {
-  const { isPinned, tabLabel, onClose, onCancel } = params
-  if (!isPinned) {
-    onClose()
-    return undefined
-  }
-
+  const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
   const state = useAppStore.getState()
-  if (!shouldConfirmPinnedTabClose(state)) {
+  if (!unsentNotes && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
     onClose()
     return undefined
   }
@@ -50,7 +68,8 @@ export function guardPinnedTabClose(params: {
   const request = {
     tabLabel,
     onConfirm: onClose,
-    ...(onCancel ? { onCancel } : {})
+    ...(onCancel ? { onCancel } : {}),
+    ...(unsentNotes ? { unsentNotes: true as const } : {})
   }
   state.requestPinnedTabCloseConfirm(request)
   return () => state.cancelPinnedTabCloseRequest(request)

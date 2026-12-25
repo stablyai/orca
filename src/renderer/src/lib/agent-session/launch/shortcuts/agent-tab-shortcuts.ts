@@ -1,4 +1,4 @@
-import { acquireAgentLaunchChoices } from '../../../host-chat-program-acquisition'
+import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
 import { agentTabActionId } from '../../../../../../shared/keybindings/definitions'
 import type {
   AgentTabActionId,
@@ -17,7 +17,7 @@ import {
   type ProspectiveWorkspace,
   worktreeLaunchWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { agentChoiceMayOpenAsChat } from '@/lib/host-chat-program'
+import { agentChoiceMayOpenAsChat } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import {
   ensureAgentLaunchPreferences,
   readAgentLaunchPreferencesForWorktree
@@ -88,16 +88,26 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   getState: () => AppState,
   worktreeId: string
 ): Promise<TuiAgent | null> {
-  const { detected: detectedAgentIds } = await acquireAgentLaunchChoices(
-    worktreeLaunchWorkspace(worktreeId),
-    () => loadDetectedAgentsForWorktree(getState(), worktreeId)
-  )
-  // Why: preferences may change while the host answers; pick with the current ones.
-  const state = getState()
+  const workspace = worktreeLaunchWorkspace(worktreeId)
+  const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
+    acquireAgentLaunchChoices(
+      workspace,
+      () => loadDetectedAgentsForWorktree(getState(), worktreeId),
+      undefined,
+      false,
+      getState
+    ),
+    ensureAgentLaunchPreferences(getState(), workspace).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return readAgentLaunchPreferencesForWorktree(getState(), worktreeId)
+      }
+      throw error
+    })
+  ])
   return resolveDefaultAgentForNewTab({
-    ...readAgentLaunchPreferencesForWorktree(state, worktreeId),
+    ...preferences,
     detectedAgentIds,
-    chatIn: { store: state, worktreeId }
+    chatIn: { store: getState(), worktreeId }
   })
 }
 

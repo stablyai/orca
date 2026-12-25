@@ -1,8 +1,16 @@
+import { refreshRelayedWslHosts } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import { followableRelayedWslHostIds } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { AppState } from '../types'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { isRemovedRuntimeHostId } from './removed-runtime-host-rows'
 import { getEnvironmentSshStateGeneration } from '../slices/ssh/runtime-environment-ssh'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
+import {
+  readSharedBotHosts,
+  sharedBotHostsAnswered
+} from '../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { HostIdentityFence } from '../../runtime/rpc/environment-revisions/host-identity-fence'
 import {
   captureHostIdentityFence,
@@ -11,14 +19,14 @@ import {
 
 export type HostCatalogKind = 'repos' | 'project-groups' | 'folder-workspaces'
 
-/** Identity fence plus data generations: guards reads that apply a host's catalog snapshot. */
-export type HostCatalogFence = {
-  key: string
-  generation: number
+export type HostCatalogIdentity = {
   target: RuntimeClientTarget
   identity: HostIdentityFence
   sshStateGeneration: number | null
 }
+
+/** Identity fence plus data generations: guards reads that apply a host's catalog snapshot. */
+export type HostCatalogFence = HostCatalogIdentity & { key: string; generation: number }
 
 type CatalogFenceStore = () => Pick<AppState, 'removedRuntimeEnvironmentIds'>
 
@@ -54,17 +62,55 @@ export function isHostCatalogFenceCurrent(
   if (latestHostCatalogGenerationByStore.get(get)?.get(fence.key) !== fence.generation) {
     return false
   }
+  return isHostCatalogIdentityCurrent(get(), fence)
+}
+
+export function isHostCatalogIdentityCurrent(
+  state: Pick<AppState, 'removedRuntimeEnvironmentIds'>,
+  fence: HostCatalogIdentity
+): boolean {
   if (fence.target.kind !== 'environment') {
     return true
   }
   return (
     !isRemovedRuntimeHostId(
       getRuntimeTargetHostId(fence.target),
-      get().removedRuntimeEnvironmentIds
+      state.removedRuntimeEnvironmentIds
     ) &&
     getEnvironmentSshStateGeneration(fence.target.environmentId) === fence.sshStateGeneration &&
     isHostIdentityFenceCurrent(fence.identity)
   )
+}
+
+// A newer request can fail. Follow-up reads belong to the last published catalog until replaced.
+const publishedFences = new WeakMap<HostCatalogIdentity, HostCatalogFence>()
+
+export function isPublishedRepoCatalogCurrent(
+  state: Pick<AppState, 'repoCatalogByHost' | 'removedRuntimeEnvironmentIds'>,
+  fence: HostCatalogFence
+): boolean {
+  const catalog = state.repoCatalogByHost[getRuntimeTargetHostId(fence.target)]
+  return (
+    !!catalog &&
+    publishedFences.get(catalog) === fence &&
+    isHostCatalogIdentityCurrent(state, fence)
+  )
+}
+
+export function withHostCatalogIdentity(
+  catalogs: Partial<Record<ExecutionHostId, HostCatalogIdentity>>,
+  hostId: ExecutionHostId,
+  fence: HostCatalogFence
+): Partial<Record<ExecutionHostId, HostCatalogIdentity>> {
+  const next: HostCatalogIdentity = {
+    target: fence.target,
+    identity: fence.identity,
+    sshStateGeneration: fence.sshStateGeneration
+  }
+  const current = catalogs[hostId]
+  const identity = current && structuralValuesEqualIgnoringUndefined(current, next) ? current : next
+  publishedFences.set(identity, fence)
+  return identity === current ? catalogs : { ...catalogs, [hostId]: identity }
 }
 
 async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[] | null> {
@@ -74,6 +120,10 @@ async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[]
     console.warn('Failed to list runtime environments for all-host load:', err)
     return null
   }
+}
+
+function sharedBotHostEnvironmentIds(): string[] {
+  return readSharedBotHosts().map((host) => host.environmentId)
 }
 
 /** Claim each runtime fence before listing; stale loads claim none and callers own settlement. */
@@ -88,18 +138,38 @@ export async function loadRuntimeHostCatalogs(
   /** Called only when the environment list itself answered, so absence from it is authoritative. */
   onListed?: (environmentIds: readonly string[]) => void
 ): Promise<void> {
-  const listed = await listRuntimeEnvironmentsForAllHostLoad()
+  // Relayed WSL hosts list on their own, so no other host's load waits on their machines.
+  const relayedRefresh = refreshRelayedWslHosts()
+  // A shared agent's host lists its agent's workspaces here (its repos load for worker pages and
+  // stay out of Projects). Its shares are awaited, so a load at startup does not read them as gone.
+  const [listed] = await Promise.all([
+    listRuntimeEnvironmentsForAllHostLoad(),
+    sharedBotHostsAnswered()
+  ])
   if (!isCurrentLoad()) {
     return
   }
-  const environments = listed ?? []
-  if (listed) {
-    onListed?.(listed.map((environment) => environment.id))
+  const shared = sharedBotHostEnvironmentIds()
+  const environmentIds = [
+    ...new Set([...(listed ?? []).map((environment) => environment.id), ...shared])
+  ]
+  const loadHost = (environmentId: string): Promise<void> => {
+    const target = { kind: 'environment' as const, environmentId }
+    return load(target, claimHostCatalogFence(get, kind, target))
   }
-  await Promise.all(
-    environments.map((environment) => {
-      const target = { kind: 'environment' as const, environmentId: environment.id }
-      return load(target, claimHostCatalogFence(get, kind, target))
+  await Promise.all([
+    ...environmentIds.map(loadHost),
+    relayedRefresh.then(async (relayed) => {
+      if (!isCurrentLoad()) {
+        return
+      }
+      // A listed stopped host is never read; before its machine verifies, its restored owners still clear.
+      // One its machine stopped idle keeps its last workspaces: this load is automatic, and only a
+      // person's opening, Refresh or Wake may wake it.
+      if (listed) {
+        onListed?.([...environmentIds, ...relayed.map((host) => host.environmentId)])
+      }
+      await Promise.all(followableRelayedWslHostIds(relayed).map(loadHost))
     })
-  )
+  ])
 }

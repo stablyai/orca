@@ -1,15 +1,23 @@
-import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
 import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
-import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/approved-setup-hashes'
+import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
   CreateWorktreeArgs,
   CreateWorktreeResult
 } from '../../../../../../shared/worktree/create-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { WorkspaceKey } from '../../../../../../shared/workspace-scope'
+import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { WorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type {
   CrossStoreInferredSource,
   CrossStoreParentRef
@@ -17,9 +25,12 @@ import type {
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
 
-/** Trailing bag for `createWorktree` args that outgrew its positional list. */
+/** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Captured before background preparation so navigation cannot retarget creation. */
   executionHostId?: ExecutionHostId
   linkedWorkItem?: WorkspaceLinkedItem | null
@@ -34,6 +45,7 @@ export type CreateWorktreeCallOptions = {
   }
   legacyStartup?: () => WorktreeStartupLaunch | undefined
   setupOnly?: boolean
+  hookTrustContext?: 'vm'
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
@@ -52,14 +64,48 @@ export type CreateWorktreeCallOptions = {
   }
 }
 
+/** What a `createWorktree` caller chooses; `creationId` ties backend progress to a pending creation. */
+export type CreateWorktreeCall = Pick<
+  CreateWorktreeArgs,
+  | 'repoId'
+  | 'name'
+  | 'baseBranch'
+  | 'setupDecision'
+  | 'sparseCheckout'
+  | 'telemetrySource'
+  | 'displayName'
+  | 'linkedIssue'
+  | 'linkedPR'
+  | 'pushTarget'
+  | 'createdWithAgent'
+  | 'linkedLinearIssue'
+  | 'branchNameOverride'
+  | 'workspaceStatus'
+  | 'linkedGitLabMR'
+  | 'linkedGitLabIssue'
+  | 'startup'
+  | 'pendingFirstAgentMessageRename'
+  | 'creationId'
+  | 'linkedLinearIssueWorkspaceId'
+  | 'linkedLinearIssueOrganizationUrlKey'
+  | 'linkedBitbucketPR'
+  | 'linkedAzureDevOpsPR'
+  | 'linkedGiteaPR'
+  | 'compareBaseRef'
+> & { options?: CreateWorktreeCallOptions }
+
 export type HostAgentLaunch = {
   agent: TuiAgent
   prompt?: string
   launchSource?: string
 }
 
-/** `hostPlannedStartup`: the host was asked to build the agent launch, so no desktop plan may run. */
-export type CreatedWorktreeResult = CreateWorktreeResult & { hostPlannedStartup?: true }
+/** `hostPlannedStartup`: the host was asked to build the agent launch, so no desktop plan may run.
+ * `hostOwnsCreateSettings`: the host used its own create settings, so choices about them belong there. */
+export type CreatedWorktreeResult = CreateWorktreeResult & {
+  hostPlannedStartup?: true
+  hostOwnsCreateSettings?: true
+}
 
 /** Pack create inputs once for both transports; retry-specific fields live in WorktreeCreateAttempt. */
 export type WorktreeCreateRequest = Omit<CreateWorktreeArgs, 'parentWorkspace' | 'manualOrder'> & {
@@ -88,6 +134,12 @@ function sharedCreateFields(
     name: attempt.name,
     ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
     baseBranch: request.baseBranch,
+    ...(options?.selectedGitMemberIds
+      ? { selectedGitMemberIds: options.selectedGitMemberIds }
+      : {}),
+    ...(options?.memberBaseBranches && Object.keys(options.memberBaseBranches).length > 0
+      ? { memberBaseBranches: options.memberBaseBranches }
+      : {}),
     ...(request.compareBaseRef ? { compareBaseRef: request.compareBaseRef } : {}),
     ...(attempt.branchNameOverride ? { branchNameOverride: attempt.branchNameOverride } : {}),
     ...(request.branchIntent ? { branchIntent: request.branchIntent } : {}),
@@ -141,12 +193,48 @@ function sharedCreateFields(
   }
 }
 
+export function localCompanionSetupApprovals(
+  state: {
+    repos: readonly Repo[]
+    projects: readonly Project[]
+    projectHostSetups: readonly ProjectHostSetup[]
+    trustedOrcaHooks: PersistedTrustedOrcaHooks
+  },
+  anchorId: string
+): NonNullable<CreateWorktreeArgs['companionSetupApprovals']> {
+  const setup = state.projectHostSetups?.find(
+    (candidate) => candidate.repoId === anchorId && candidate.hostId === LOCAL_EXECUTION_HOST_ID
+  )
+  const members = setup && state.projects.find((project) => project.id === setup.projectId)?.members
+  const approvals: NonNullable<CreateWorktreeArgs['companionSetupApprovals']> = []
+  for (const { kind, repoId } of members ?? []) {
+    if (kind !== 'git' || !repoId || repoId === anchorId) {
+      continue
+    }
+    // Persisted approvals are keyed by ID, so a second host makes their owner ambiguous.
+    const matches = state.repos.filter((repo) => repo.id === repoId)
+    if (matches.length !== 1 || getRepoExecutionHostId(matches[0]) !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
+    const hashes = state.trustedOrcaHooks[repoId]?.all
+      ? 'all'
+      : approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')
+    if (hashes.length) {
+      approvals.push({ repoId, sourcePath: matches[0].path, hashes })
+    }
+  }
+  return approvals
+}
+
 export function buildLocalWorktreeCreateArgs(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt
 ): CreateWorktreeArgs {
   return {
     repoId: request.repoId,
+    ...(request.companionSetupApprovals?.length
+      ? { companionSetupApprovals: request.companionSetupApprovals }
+      : {}),
     ...sharedCreateFields(request, attempt),
     ...(request.startup ? { startup: request.startup } : {}),
     ...(request.creationId ? { creationId: request.creationId } : {})

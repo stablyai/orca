@@ -1,23 +1,20 @@
 import type { DetailComment } from './mobile-tasks-provider-detail-types'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
 import type { TaskProvider } from '../../../src/shared/work-items/task-providers'
-import type { GitHubProjectSettings, GitHubProjectRef } from './mobile-tasks-dependencies'
-import type { GitHubProjectSortDirection } from '../../../src/shared/github/project-types'
+import type { GitHubProjectSettings } from './project-board/github-project-reference'
+import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../src/shared/github/projects/project-identity'
+import type { GitHubProjectSortDirection } from '../../../src/shared/github/projects/project-types'
 import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
-export type GitHubMode = GitHubTaskKind | 'project'
-
-export type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
+type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
 
 export type GitLabView = 'project' | 'todos'
 
 export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
-
-export type LinearViewMode = 'list' | 'board'
 
 export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'
 
@@ -64,13 +61,6 @@ export type LinearWorkspace = {
   id: string
   organizationName?: string
   displayName?: string
-}
-
-export type LinearStatusResponse = {
-  connected?: boolean
-  workspaces?: LinearWorkspace[]
-  selectedWorkspaceId?: string | 'all' | null
-  activeWorkspaceId?: string | null
 }
 
 export type GitHubIssueType = {

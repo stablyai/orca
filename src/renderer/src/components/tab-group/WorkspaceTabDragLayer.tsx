@@ -1,8 +1,9 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core'
-import TabDragPreview from '../tab-bar/TabDragPreview'
-import { TabDragProvider } from './tab-drag-context'
-import TabPaneColumnSplitDragOverlay from './TabPaneColumnSplitDragOverlay'
-import { useTabDragSplit, type HoveredTabInsertion } from './useTabDragSplit'
+import TabDragPreview from './drag/TabDragPreview'
+import { TabDragProvider } from './drag/tab-drag-context'
+import TabPaneColumnSplitDragOverlay from './drag/TabPaneColumnSplitDragOverlay'
+import { useTabDragSplit } from './drag/useTabDragSplit'
+import type { HoveredTabInsertion } from './drag/tab-insertion'
 
 export type WorkspaceTabDragState = {
   isTabDragActive: boolean
@@ -27,6 +28,7 @@ export function WorkspaceTabDragLayer({
     <TabDragProvider
       isTabDragActive={dragSplit.activeDrag !== null}
       isTabDragActiveRef={dragSplit.isTabDragActiveRef}
+      activeDragVisibleTabId={dragSplit.activeDrag?.visibleTabId ?? null}
     >
       <DndContext
         sensors={dragSplit.sensors}
@@ -44,10 +46,12 @@ export function WorkspaceTabDragLayer({
           hoveredTabInsertion: dragSplit.hoveredTabInsertion,
           setDragRootNode: dragSplit.setDragRootNode
         })}
-        {/* Keep the source tab anchored while a portal ghost follows the cursor beyond the clipped strip. */}
-        <DragOverlay dropAnimation={null}>
-          {dragSplit.activeDrag ? <TabDragPreview drag={dragSplit.activeDrag} /> : null}
-        </DragOverlay>
+        {/* Unmount DragOverlay with activeDrag so dnd-kit's AnimationManager does not clone-and-teardown across extra commits when dropAnimation is null. */}
+        {dragSplit.activeDrag ? (
+          <DragOverlay dropAnimation={null}>
+            <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
+          </DragOverlay>
+        ) : null}
         {dragSplit.hoveredDropTarget &&
         dragSplit.hoveredDropTarget.zone !== 'center' &&
         dragSplit.hoveredDropTarget.panelRect ? (

@@ -1,6 +1,7 @@
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { AgentSessionAssociationObservation } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
-import { getRuntimeEnvironmentTransportGeneration } from '../runtime-environments/runtime-environment-transport-generation'
+import { getRuntimeEnvironmentTransportGeneration } from '../runtime-environments/connections/runtime-environment-transport-generation'
 
 type Authority = { identity: string; revision: number; references: number }
 const authorities = new Map<string, Authority>()
@@ -26,11 +27,13 @@ export function captureAiVaultProjectionDependency(
       authority = { identity: hostIdentity, revision: ++sequence, references: 0 }
       authorities.set(host, authority)
     }
+    const transportHost = pairingEnvironmentId(host)
     return {
       host,
+      transportHost,
       authority,
       revision: authority.revision,
-      transport: getRuntimeEnvironmentTransportGeneration(host)
+      transport: getRuntimeEnvironmentTransportGeneration(transportHost)
     }
   })
   const select = (selected: typeof held, owned: boolean): AiVaultProjectionDependency => {
@@ -61,10 +64,10 @@ export function captureAiVaultProjectionDependency(
       ),
       isCurrent: () =>
         selected.every(
-          ({ host, authority, revision, transport }) =>
+          ({ host, authority, revision, transportHost, transport }) =>
             authorities.get(host) === authority &&
             authority.revision === revision &&
-            getRuntimeEnvironmentTransportGeneration(host) === transport
+            getRuntimeEnvironmentTransportGeneration(transportHost) === transport
         ),
       retain,
       release: owned ? retain() : () => {},
@@ -97,16 +100,26 @@ export function createAiVaultAssociationObserver(
   }
 }
 
-export function captureRuntimeAiVaultProjectionDependency(
+export async function captureRuntimeAiVaultProjectionDependency(
   hosts: readonly string[],
   getUserDataPath?: () => string
-): AiVaultProjectionDependency {
-  return captureAiVaultProjectionDependency(hosts, (environmentId) => {
-    const path = getUserDataPath?.()
-    const environment = path ? resolveEnvironment(path, environmentId) : undefined
-    return JSON.stringify([
-      environment?.runtimeId,
-      environment?.pairingRevision ?? environment?.createdAt
-    ])
-  })
+): Promise<AiVaultProjectionDependency> {
+  const identities = new Map(
+    await Promise.all(
+      hosts.map(async (environmentId) => {
+        const path = getUserDataPath?.()
+        const environment = path
+          ? await resolveEnvironment(path, pairingEnvironmentId(environmentId))
+          : undefined
+        return [
+          environmentId,
+          JSON.stringify([
+            environment?.runtimeId,
+            environment?.pairingRevision ?? environment?.createdAt
+          ])
+        ] as const
+      })
+    )
+  )
+  return captureAiVaultProjectionDependency(hosts, (host) => identities.get(host)!)
 }

@@ -1,14 +1,18 @@
 /** Rewrite differing source/destination paths, such as WSL via \wsl.localhost; SSH identity rewriting must preserve payload bytes. */
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  decodeSavedLocalPtyId,
+  PTY_SESSION_ID_SEPARATOR
+} from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
   ORCAD_MIGRATION_PATH_FIELDS,
   type OrcadMigrationPathFieldKind,
   type OrcadMigrationPathForm
 } from './orcad-migration-path-fields'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type OrcadMigrationPathRewriter = {
   /** Must return anything it does not recognise as a source path unchanged. */
@@ -29,12 +33,21 @@ export function rewriteOrcadMigrationPayloadPaths(
   if (rewriter === IDENTITY_ORCAD_MIGRATION_PATH_REWRITER) {
     return copy
   }
-  for (const field of ORCAD_MIGRATION_PATH_FIELDS) {
+  rewriteOrcadMigrationFieldPaths(copy, ORCAD_MIGRATION_PATH_FIELDS, rewriter)
+  return copy
+}
+
+/** Rewrites `fields` of `node` in place. */
+export function rewriteOrcadMigrationFieldPaths(
+  node: object,
+  fields: typeof ORCAD_MIGRATION_PATH_FIELDS,
+  rewriter: OrcadMigrationPathRewriter
+): void {
+  for (const field of fields) {
     const map = (value: string): string =>
       rewriteOrcadMigrationPathValue(value, field.kind, rewriter)
-    visit(copy, parseFieldLocation(field.at), map)
+    visit(node, parseFieldLocation(field.at), map)
   }
-  return copy
 }
 
 type Step =
@@ -72,7 +85,7 @@ function visit(node: unknown, steps: Step[], map: (value: string) => string): un
     }
     return node
   }
-  if (!isRecord(node)) {
+  if (!isPlainRecord(node)) {
     return node
   }
   if (step.type === 'prop') {
@@ -151,16 +164,22 @@ function rewriteOwnerKey(value: string, rewriter: OrcadMigrationPathRewriter): s
 }
 
 function rewritePtySessionId(value: string, rewriter: OrcadMigrationPathRewriter): string {
-  const at = value.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
+  const physicalId = decodeSavedLocalPtyId(value)
+  const prefix = physicalId === value ? '' : 'local|'
+  const at = physicalId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
   if (at <= 0) {
     return value
   }
-  const owner = value.slice(0, at)
+  const owner = physicalId.slice(0, at)
   const mapped = rewriteOwnerKey(owner, rewriter)
-  return mapped === owner ? value : `${mapped}${value.slice(at)}`
+  return mapped === owner ? value : `${prefix}${mapped}${physicalId.slice(at)}`
 }
 
 function rewriteEditorFileId(value: string, rewriter: OrcadMigrationPathRewriter): string {
+  if (value.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
+    const documentId = value.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
+    return `${MARKDOWN_PREVIEW_ID_PREFIX}${rewriteEditorFileId(documentId, rewriter)}`
+  }
   const parts = value.split(':')
   if (parts[0] !== 'editor' || parts.length !== 4) {
     return rewriter.path(value, 'maybe-absolute')

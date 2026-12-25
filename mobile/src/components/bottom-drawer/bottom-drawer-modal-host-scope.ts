@@ -30,3 +30,6 @@ export function useBottomDrawerModalHostBackClaim(dismiss: (() => void) | null):
     return claimBack(() => latest.current?.())
   }, [claimBack, claimed])
 }
+
+/** True inside a drawer's content, which sits in a native Modal above any route a row would push. */
+export const InsideBottomDrawerContext = createContext(false)

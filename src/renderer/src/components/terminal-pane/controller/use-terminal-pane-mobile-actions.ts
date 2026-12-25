@@ -6,6 +6,8 @@ import type { TerminalPaneContextController } from './use-terminal-pane-context-
 export function useTerminalPaneMobileActions(controller: TerminalPaneContextController) {
   const {
     cwd,
+    expandedPaneIdRef,
+    isVisibleRef,
     managerRef,
     paneCwdRef,
     paneTransportsRef,
@@ -13,19 +15,27 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     setTerminalError,
     settingsRef,
     tabId,
+    toggleExpandPane,
     worktreeId
   } = controller
-  const {
-    getMobileOwnedTerminalPtyIds,
-    scheduleRestoredTerminalRefit,
-    restorePaneTerminalFit,
-    restoreAllTerminalFits
-  } = useMobileTerminalFitActions({ paneTransportsRef, refreshMobileOverlays, settingsRef })
+  const { restorePaneTerminalFit, restoreAllTerminalFits } = useMobileTerminalFitActions({
+    isVisibleRef,
+    managerRef,
+    paneTransportsRef,
+    refreshMobileOverlays,
+    settingsRef
+  })
   const {
     terminalShouldHandleMiddleClick,
     handlePrimarySelectionMiddleMouseDown,
     handlePrimarySelectionAuxClick
-  } = useTerminalPrimarySelectionActions({ managerRef, paneTransportsRef, setTerminalError, tabId })
+  } = useTerminalPrimarySelectionActions({
+    managerRef,
+    paneTransportsRef,
+    setTerminalError,
+    settingsRef,
+    tabId
+  })
   const { activatePaneTitleInteraction, splitTerminalPaneFromHeader, beginPaneDragFromHeader } =
     useTerminalPaneHeaderActions({
       managerRef,
@@ -33,12 +43,12 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       paneCwdRef,
       cwd,
       worktreeId,
-      tabId
+      tabId,
+      expandedPaneIdRef,
+      toggleExpandPane
     })
 
   return {
-    getMobileOwnedTerminalPtyIds,
-    scheduleRestoredTerminalRefit,
     restorePaneTerminalFit,
     restoreAllTerminalFits,
     terminalShouldHandleMiddleClick,

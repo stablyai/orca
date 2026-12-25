@@ -1,14 +1,15 @@
 import React from 'react'
 import { Activity } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { AgentQuestionIcon } from '@/components/AgentQuestionIcon'
-import { AgentStateDot } from '@/components/AgentStateDot'
-import { AgentWorkingSpinner } from '@/components/AgentWorkingSpinner'
+import { cn } from '@/lib/class-names'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
   StateIndicatorTooltip,
   type StateIndicatorTooltipSide
-} from '@/components/StateIndicatorTooltip'
-import { getWorktreeStatusLabel, type WorktreeStatus } from '@/lib/worktree-status'
+} from '@/components/agent/status/StateIndicatorTooltip'
+import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 
 export type Status = WorktreeStatus
 
@@ -45,7 +46,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <AgentWorkingSpinner className="size-2" />
+        <AgentWorkingSpinner size={8} />
       </span>
     )
   } else if (status === 'monitoring') {
@@ -54,7 +55,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <Activity className="size-3 text-agent-working" aria-hidden="true" />
+        <Activity className="size-3 text-agent-working-text" strokeWidth={2.4} aria-hidden="true" />
       </span>
     )
   } else if (status === 'failed') {

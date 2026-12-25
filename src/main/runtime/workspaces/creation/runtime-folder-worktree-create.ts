@@ -1,45 +1,48 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/wsl-distro-stopped-hold'
+import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree-first-surface'
+import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project-host-setup-lookup'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktree-display-name'
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
+import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
+  folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../catalog/runtime-folder-workspace'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from '../startup/runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
+import {
+  isPreparedFolderSetup,
+  prepareFolderWorktreeSetup,
+  startRuntimeFolderWorktreeSetupTerminals,
+  type RuntimeFolderWorktreeSetupDeps
+} from './runtime-folder-worktree-setup'
+import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
+import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import {
+  maybeMaterializePlainFolderTaskFolder,
+  persistWithTaskFolderRollback,
+  taskFolderMetaFields
+} from '../task-folder/plain-folder-task-folder-plan'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
-  ptySpawnAvailable: boolean
-  provisionInBackground?: () => boolean
-  createTerminal: (
-    selector: string,
-    options: TerminalCreateOptions
-  ) => Promise<RuntimeTerminalCreate>
-  pasteDraft: (handle: string, draft: WorktreeStartupDraftPaste) => void
-  sendFollowup: (
-    handle: string,
-    followup: WorktreeStartupFollowup,
-    terminal: RuntimeTerminalCreate
-  ) => void
+  /** The same terminal operations a worktree create uses; folder startup and setup share them. */
+  terminals: RuntimeLocalWorktreeTerminalPorts
   invalidateResolvedWorktrees: () => void
   notifyWorktreesChanged: (repoId: string) => void
   emitCreated: (event: {
@@ -55,6 +58,8 @@ type RuntimeFolderWorktreeCreateDeps = {
     startup?: WorktreeStartupLaunch,
     providesInitialSurface?: boolean
   ) => void
+  /** Absent where this host can't run the folder's setup script. */
+  setup?: RuntimeFolderWorktreeSetupDeps
 }
 
 export async function createRuntimeFolderWorktree(args: {
@@ -71,7 +76,6 @@ export async function createRuntimeFolderWorktree(args: {
   deps: RuntimeFolderWorktreeCreateDeps
 }): Promise<CreateWorktreeResult> {
   const { request, repo, deps } = args
-  // Inferred parents fall away here, as same-machine folder creates record none.
   if (request.lineage?.crossStoreParent && !request.lineage.crossStoreParentInferredFrom) {
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_CONFLICT',
@@ -90,56 +94,74 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const meta = deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-    instanceId,
-    ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
-    displayName: resolvedFolderDisplayName ?? request.name,
-    ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
-      ? { displayNameIsPinned: true }
-      : {}),
-    lastActivityAt: now,
-    createdAt: now,
-    orcaCreatedAt: now,
-    orcaCreationSource: 'runtime',
-    orcaCreationWorkspaceLayout: {
-      path: settings.workspaceDir,
-      nestWorkspaces: settings.nestWorkspaces
+  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+    store: deps.store,
+    repo,
+    settings: {
+      ...settings,
+      refreshLocalBaseRefOnWorktreeCreate:
+        request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
-    ...(request.automationProvenance ? { automationProvenance: request.automationProvenance } : {}),
-    ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
-    creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
-    ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
-    ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
-    ...(request.linkedLinearIssue !== undefined
-      ? { linkedLinearIssue: request.linkedLinearIssue }
-      : {}),
-    ...(request.linkedLinearIssueWorkspaceId !== undefined
-      ? { linkedLinearIssueWorkspaceId: request.linkedLinearIssueWorkspaceId }
-      : {}),
-    ...(request.linkedLinearIssueOrganizationUrlKey !== undefined
-      ? { linkedLinearIssueOrganizationUrlKey: request.linkedLinearIssueOrganizationUrlKey }
-      : {}),
-    ...(request.linkedGitLabIssue !== undefined
-      ? { linkedGitLabIssue: request.linkedGitLabIssue }
-      : {}),
-    ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
-    ...(request.linkedBitbucketPR !== undefined
-      ? { linkedBitbucketPR: request.linkedBitbucketPR }
-      : {}),
-    ...(request.linkedAzureDevOpsPR !== undefined
-      ? { linkedAzureDevOpsPR: request.linkedAzureDevOpsPR }
-      : {}),
-    ...(request.linkedGiteaPR !== undefined ? { linkedGiteaPR: request.linkedGiteaPR } : {}),
-    ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
-    ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
-    ...(request.linkedTaskSourceContext !== undefined
-      ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
-      : {}),
-    ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
-    ...(request.comment !== undefined ? { comment: request.comment } : {}),
-    ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
-    ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+    requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    baseBranch: request.baseBranch,
+    memberBaseBranches: request.memberBaseBranches,
+    selectedGitMemberIds: request.selectedGitMemberIds,
+    fallbackId: instanceId
   })
+  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
+    deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+      instanceId,
+      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
+      ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
+      ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
+        ? { displayNameIsPinned: true }
+        : {}),
+      lastActivityAt: now,
+      createdAt: now,
+      orcaCreatedAt: now,
+      orcaCreationSource: 'runtime',
+      orcaCreationWorkspaceLayout: {
+        path: settings.workspaceDir,
+        nestWorkspaces: settings.nestWorkspaces
+      },
+      automationProvenance: request.automationProvenance,
+      cliProvenance: request.cliProvenance,
+      orchestrationProvenance: request.orchestrationProvenance,
+      botOwner: request.botOwner,
+      creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
+      ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
+      ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
+      ...(request.linkedLinearIssue !== undefined
+        ? { linkedLinearIssue: request.linkedLinearIssue }
+        : {}),
+      ...(request.linkedLinearIssueWorkspaceId !== undefined
+        ? { linkedLinearIssueWorkspaceId: request.linkedLinearIssueWorkspaceId }
+        : {}),
+      ...(request.linkedLinearIssueOrganizationUrlKey !== undefined
+        ? { linkedLinearIssueOrganizationUrlKey: request.linkedLinearIssueOrganizationUrlKey }
+        : {}),
+      ...(request.linkedGitLabIssue !== undefined
+        ? { linkedGitLabIssue: request.linkedGitLabIssue }
+        : {}),
+      ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
+      ...(request.linkedBitbucketPR !== undefined
+        ? { linkedBitbucketPR: request.linkedBitbucketPR }
+        : {}),
+      ...(request.linkedAzureDevOpsPR !== undefined
+        ? { linkedAzureDevOpsPR: request.linkedAzureDevOpsPR }
+        : {}),
+      ...(request.linkedGiteaPR !== undefined ? { linkedGiteaPR: request.linkedGiteaPR } : {}),
+      ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
+      ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
+      ...(request.linkedTaskSourceContext !== undefined
+        ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
+        : {}),
+      ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
+      ...(request.comment !== undefined ? { comment: request.comment } : {}),
+      ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
+      ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+    })
+  )
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -148,25 +170,59 @@ export async function createRuntimeFolderWorktree(args: {
     kind: 'created',
     worktreeId: worktree.id,
     path: worktree.path,
-    branch: worktree.branch
+    branch: worktree.branch,
+    ...createdWorktreeLifecycleIdentity(worktree)
   })
+  const setupResult = deps.setup
+    ? await prepareFolderWorktreeSetup({
+        request,
+        repo,
+        worktree,
+        settings,
+        ...deps.setup,
+        store: deps.store
+      })
+    : undefined
+  const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
+  const warnings = (message?: string) => {
+    const warning = [message, materializedTaskFolder?.warning].filter(Boolean).join(' ')
+    return warning ? { warning } : {}
+  }
+  if (preparedSetup?.setup && deps.setup) {
+    const terminals = await startRuntimeFolderWorktreeSetupTerminals({
+      request,
+      repo,
+      worktree,
+      prepared: preparedSetup,
+      startup: args.startup,
+      startupFollowup: args.startupFollowup,
+      startupLaunchRuntime: args.startupLaunchRuntime,
+      createdWithAgent: args.createdWithAgent,
+      promisedAgentChat: args.promisedAgentChat,
+      draftPaste: args.draftPaste,
+      terminals: deps.terminals
+    })
+    return {
+      worktree: folderCreateResultWorktree(worktree),
+      ...terminals,
+      ...warnings(terminals.warning)
+    }
+  }
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning: string | undefined
-  let didSpawnStartup = false
+  let warning: string | undefined = setupResult?.warning
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
-  if (args.startup && (deps.ptySpawnAvailable || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+  if (args.startup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
-      const terminal = await deps.createTerminal(`id:${worktree.id}`, {
+      const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
+        ...(request.startupTitle ? { title: request.startupTitle } : {}),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
+        appliedSessionOptions: args.startup.sessionOptions,
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }
@@ -177,17 +233,16 @@ export async function createRuntimeFolderWorktree(args: {
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,
         // Keep failed main-owned starts visible in their panes.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
       request.onStartupTerminalCreated?.(terminal)
       if (args.draftPaste) {
-        deps.pasteDraft(terminal.handle, args.draftPaste)
+        deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
       }
       if (args.startupFollowup) {
-        deps.sendFollowup(terminal.handle, args.startupFollowup, terminal)
+        deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
       }
-      didSpawnStartup = true
       startupTerminal = {
         spawned: true,
         handle: terminal.handle,
@@ -198,10 +253,34 @@ export async function createRuntimeFolderWorktree(args: {
       }
     } catch (error) {
       const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
+        formatTerminalStartFailure(error) ?? errorMessage(error)
       )
       warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
+      console.warn(`[worktree-create] ${warning}`)
+    }
+  }
+  if (
+    (!shouldActivate ||
+      (!args.startup && request.terminalImageViewerSupported !== undefined) ||
+      deps.terminals.provisionInBackground?.() === true) &&
+    deps.terminals.canSpawn &&
+    shouldSeedWorktreePrimaryTerminal({
+      // Failed agents retain their panes; do not seed a shell beside them.
+      hasPrimarySurface: args.startup !== undefined,
+      // Background attribution-only creates have historically omitted the shell.
+      callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
+    })
+  ) {
+    try {
+      await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
+    } catch (error) {
+      const message = readableWslDistroHoldText(
+        formatTerminalStartFailure(error) ?? errorMessage(error)
+      )
+      const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
+      warning = warning
+        ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
+        : initialWarning
       console.warn(`[worktree-create] ${warning}`)
     }
   }
@@ -211,53 +290,20 @@ export async function createRuntimeFolderWorktree(args: {
       worktree.id,
       undefined,
       // Main retains failed startup presentation; the window must not take it over.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? undefined
-        : args.startup && !didSpawnStartup
-          ? args.startup
-          : undefined,
+      undefined,
       ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
     )
   }
-  if (
-    (!shouldActivate || deps.provisionInBackground?.() === true) &&
-    deps.ptySpawnAvailable &&
-    shouldSeedWorktreePrimaryTerminal({
-      // Failed agents retain their panes; do not seed a shell beside them.
-      hasPrimarySurface: didSpawnStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && Boolean(args.startup)),
-      // Background attribution-only creates have historically omitted the shell.
-      callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
-    })
-  ) {
-    try {
-      await deps.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
-    } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
-      warning = warning
-        ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
-        : initialWarning
-      console.warn(`[worktree-create] ${warning}`)
-    }
-  }
   return {
-    worktree: {
-      ...worktree,
-      parentWorktreeId: null,
-      childWorktreeIds: [],
-      lineage: null,
-      git: {
-        path: worktree.path,
-        head: worktree.head,
-        branch: worktree.branch,
-        isBare: worktree.isBare,
-        isMainWorktree: worktree.isMainWorktree
-      }
-    },
+    worktree: folderCreateResultWorktree(worktree),
     ...(startupTerminal ? { startupTerminal } : {}),
-    ...(warning ? { warning } : {})
+    ...(preparedSetup && request.awaitTerminalProvisioning
+      ? { setupReceipt: buildRuntimeSetupReceipt(preparedSetup, false, null) }
+      : {}),
+    // The window re-asks with this content, then runs the approved setup.
+    ...(preparedSetup?.setupTrustMismatch
+      ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
+      : {}),
+    ...warnings(warning)
   }
 }

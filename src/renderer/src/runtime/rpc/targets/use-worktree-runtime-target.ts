@@ -1,15 +1,12 @@
 import { useMemo } from 'react'
 import { useAppStore } from '../../../store/index'
 import { getExecutionHostIdForWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner'
-import { getRuntimeTargetForFileOwner } from '../../../lib/file-owner-runtime-target'
-import { getActiveWorkspaceOwnerTarget } from '../../../lib/resolved-worktree-execution-host'
+import { getRuntimeTargetForFileOwner } from '../../../lib/files/access/file-owner-runtime-target'
 import {
   runtimeRpcTargetForAuthorityKey,
-  runtimeTargetForOwnerEnvironment,
-  runtimeTargetEnvironmentId
+  runtimeTargetForOwnerEnvironment
 } from './runtime-client-target'
-import '../../provider-accounts/ownership/wsl-host-account-owner'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Target the workspace owner rather than the focused host or port scans hit the wrong machine. Direct-SSH owners return null. */
 export function useWorktreeRuntimeTarget(
@@ -36,15 +33,4 @@ export function useFileOwnerRuntimeTarget(
     () => (ownerKey === null ? null : runtimeTargetForOwnerEnvironment(ownerKey || null)),
     [ownerKey]
   )
-}
-
-/** {@link getActiveWorkspaceOwnerTarget}, else `fallback`; stable across renders. */
-export function useActiveWorkspaceOwnerTarget(fallback: RuntimeClientTarget): RuntimeClientTarget {
-  // Fresh target objects would rerender on every store write; select a stable string.
-  const ownerKey = useAppStore((state) => {
-    const target = getActiveWorkspaceOwnerTarget(state)
-    return target ? (runtimeTargetEnvironmentId(target) ?? '') : null
-  })
-  const environmentId = ownerKey === null ? runtimeTargetEnvironmentId(fallback) : ownerKey || null
-  return useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
 }

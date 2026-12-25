@@ -1,4 +1,4 @@
-import type { PtySpawnOptions } from '../../../providers/pty-provider-contract'
+import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import {
   isDaemonEndpointGoneError,
   TerminalSessionOwnerUnverifiedError
@@ -22,7 +22,13 @@ export async function findLegacySessionOwner(
     return current
   }
   const verdicts = await Promise.all(
-    legacy.map(async (adapter) => ({ adapter, ...(await probeOwnership(adapter, sessionId)) }))
+    legacy.map(async (adapter) => ({
+      adapter,
+      // A daemon that accepted idle retirement owns nothing, and probing it as it closes proves nothing.
+      ...(adapter.hasRetiredForIdle?.() === true
+        ? { live: false, endpointGone: false }
+        : await probeOwnership(adapter, sessionId))
+    }))
   )
   exitProof.record(legacy)
   const owner = verdicts.find(({ live }) => live === true)

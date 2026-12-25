@@ -1,22 +1,19 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { Project, ProjectHostSetup } from '../../shared/project-types'
-import type { Repo } from '../../shared/repo-types'
-import type { WorkspaceLineage, WorktreeLineage } from '../../shared/worktree/lineage-types'
-import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
+import type { WorktreeLineage } from '../../shared/worktree/lineage-types'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import type { PersistedState } from '../../shared/persisted-state-types'
-import { getDefaultPersistedState } from '../../shared/constants'
-import type { SshRemotePtyLease } from '../../shared/ssh-types'
-import { hydrateWorktreeMetaAliasProjection } from './loading-store/worktree-meta-alias-projection'
+import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import { hydrateWorktreeMetaAliasProjection } from './loading-store/worktree-metadata/worktree-meta-alias-projection'
 import { Store } from './loading-store/store'
 import { getDataFile, initDataPath } from './loading-store/user-data-path'
 import type { StoreRuntimeOptions } from './loading-store/store-runtime-state'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
-import { openProfileStateDatabaseReadOnly } from './profile-state/profile-state-database'
-import { profileStateDatabaseFile } from '../../shared/profile-state-storage-paths'
-import { exportProfileStateJson } from './profile-state/profile-state-documents'
+import { openProfileStateDatabaseReadOnly } from './profile-state/database/profile-state-database'
+import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { exportProfileStateJson } from './profile-state/documents/profile-state-documents'
 
 export const testState = { dir: '' }
 const stores = new Set<Store>()
@@ -81,18 +78,12 @@ export function readPersistedStateJson(path = dataFile(), profileId = 'persisten
   }
 }
 
-export function createStore(options: Pick<StoreRuntimeOptions, 'paneShellPath'> = {}): Store {
+export function createStore(
+  options: Pick<StoreRuntimeOptions, 'paneShellPath' | 'storageAuthority'> = {}
+): Store {
   installFakeAppEnvironment({ getPath: () => testState.dir })
   initDataPath()
   return createSqliteTestStore(Store, { ...options, dataFile: dataFile() })
-}
-
-/** Seed legacy relay leases before load; the store no longer creates them. */
-export function createStoreWithSshRemotePtyLeases(
-  leases: (Pick<SshRemotePtyLease, 'targetId' | 'ptyId' | 'state'> & Partial<SshRemotePtyLease>)[]
-): Store {
-  writeDataFile({ ...getDefaultPersistedState(testState.dir), sshRemotePtyLeases: leases })
-  return createStore()
 }
 
 export async function withPlatform<T>(platform: NodeJS.Platform, fn: () => Promise<T>): Promise<T> {
@@ -129,29 +120,10 @@ export function readPersistedState(
 }
 
 /** Restore aliases omitted by serialization, as Store.load does; use readPersistedState for raw state. */
-export function readDataFile(): unknown {
+export function readDataFile(): PersistedState {
   const parsed = readPersistedState()
   hydrateWorktreeMetaAliasProjection(parsed)
   return parsed
-}
-
-export function symlinkDirectorySync(target: string, linkPath: string): void {
-  symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
-}
-
-export function collectPropertyPaths(value: unknown, property: string, prefix = ''): string[] {
-  if (!value || typeof value !== 'object') {
-    return []
-  }
-  const paths: string[] = []
-  for (const [key, child] of Object.entries(value)) {
-    const path = prefix ? `${prefix}.${key}` : key
-    if (key === property) {
-      paths.push(path)
-    }
-    paths.push(...collectPropertyPaths(child, property, path))
-  }
-  return paths
 }
 
 export const makeRepo = (overrides: Partial<Repo> = {}): Repo => ({
@@ -166,14 +138,6 @@ export const makeRepo = (overrides: Partial<Repo> = {}): Repo => ({
 /** Stored layouts require registered repos to survive loading. */
 export function workspaceRepos(...worktreeIds: string[]): Repo[] {
   return [...new Set(worktreeIds.map(getRepoIdFromWorktreeId))].map((id) => makeRepo({ id }))
-}
-
-export function registerWorkspaceRepos(store: Store, ...worktreeIds: string[]): void {
-  for (const repo of workspaceRepos(...worktreeIds)) {
-    if (!store.getRepo(repo.id)) {
-      store.addRepo(repo)
-    }
-  }
 }
 
 export const makeProject = (overrides: Partial<Project> = {}): Project => ({
@@ -209,19 +173,6 @@ export const makeWorktreeLineage = (overrides: Partial<WorktreeLineage> = {}): W
   parentWorktreeInstanceId: 'parent-instance',
   origin: 'manual',
   capture: { source: 'manual-action', confidence: 'explicit' },
-  createdAt: 1,
-  ...overrides
-})
-
-export const makeWorkspaceLineage = (
-  overrides: Partial<WorkspaceLineage> = {}
-): WorkspaceLineage => ({
-  childWorkspaceKey: worktreeWorkspaceKey('r1::/path/child'),
-  childInstanceId: 'child-instance',
-  parentWorkspaceKey: folderWorkspaceKey('folder-1'),
-  parentInstanceId: null,
-  origin: 'cli',
-  capture: { source: 'env-workspace', confidence: 'inferred' },
   createdAt: 1,
   ...overrides
 })

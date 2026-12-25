@@ -75,9 +75,9 @@ describe('derived delivery migration', () => {
       acknowledged_at: null,
       status: 'fenced'
     })
-    expect(() => db.acknowledgeRunDelivery({ ...params, deliveryId: 'history_fence' })).toThrow(
-      expect.objectContaining({ code: 'consumer_fenced' })
-    )
+    expect(() =>
+      db.acknowledgeRunDelivery({ ...params, deliveryId: 'history_fence', taker: { kind: 'orca' } })
+    ).toThrow(expect.objectContaining({ code: 'consumer_fenced' }))
     expect(db.getOrCreateRunDelivery(params)?.messages.map((message) => message.id)).toEqual([
       next.id
     ])
@@ -89,49 +89,6 @@ describe('derived delivery migration', () => {
     expect(reopened.getOrCreateRunDelivery(params)?.messages.map((message) => message.id)).toEqual([
       next.id
     ])
-  })
-
-  it('shares a single batch across connections and rejects replaced consumers after it is consumed', () => {
-    const path = databasePath()
-    const first = open(path)
-    const run = first.createRun({
-      objective: 'connections',
-      coordinatorHandle: 'coord',
-      coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
-    })
-    const params = { runId: run.id, consumerGeneration: run.consumer_generation }
-    const message = first.insertMessage({
-      runId: run.id,
-      from: 'worker',
-      to: `run:${run.id}`,
-      subject: 'one'
-    })
-    const second = open(path)
-    const batch = first.getOrCreateRunDelivery(params)!
-    expect(second.getOrCreateRunDelivery(params)?.delivery.id).toBe(batch.delivery.id)
-    second.markAsRead([message.id])
-    const replacement = second.bindRun({
-      runId: run.id,
-      coordinatorHandle: 'replacement',
-      coordinatorPaneKey: 'other:22222222-2222-4222-9222-222222222222'
-    })!
-    expect(first.getDeliveryRaw(batch.delivery.id)).toMatchObject({
-      status: 'fenced',
-      acknowledged_at: null
-    })
-    first.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'next' })
-    expect(() => first.getOrCreateRunDelivery(params)).toThrow(
-      expect.objectContaining({ code: 'consumer_fenced' })
-    )
-    expect(() =>
-      first.acknowledgeRunDelivery({ ...params, deliveryId: batch.delivery.id })
-    ).toThrow(expect.objectContaining({ code: 'consumer_fenced' }))
-    expect(
-      second.getOrCreateRunDelivery({
-        ...params,
-        consumerGeneration: replacement.consumer_generation
-      })?.messages[0].subject
-    ).toBe('next')
   })
 
   it.each(['dispatch', 'attachment'] as const)(
@@ -174,7 +131,7 @@ describe('derived delivery migration', () => {
       const params = { runId: run.id, mailboxHandle, consumerGeneration: 0, consumerSource }
       const batch = db.getOrCreateMailboxDelivery(params)!
       const peer = open(path)
-      peer.markAsRead([message.id])
+      peer.markAsRead([message.id], { kind: 'orca' })
       const authority = {
         dispatchId,
         paneKey: 'other:22222222-2222-4222-9222-222222222222',
@@ -200,7 +157,11 @@ describe('derived delivery migration', () => {
         expect.objectContaining({ code: 'consumer_fenced' })
       )
       expect(() =>
-        db.acknowledgeMailboxDelivery({ ...params, deliveryId: batch.delivery.id })
+        db.acknowledgeMailboxDelivery({
+          ...params,
+          deliveryId: batch.delivery.id,
+          taker: { kind: 'orca' }
+        })
       ).toThrow(expect.objectContaining({ code: 'consumer_fenced' }))
       expect(
         peer.getOrCreateMailboxDelivery({ ...params, consumerGeneration: 1 })?.messages[0].subject

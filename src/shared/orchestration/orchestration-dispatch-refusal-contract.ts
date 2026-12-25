@@ -54,7 +54,7 @@ function taskNotStartableNextSteps(detail: TaskNotStartableDetail): string[] {
   }
   if (detail.retryOf) {
     return [
-      `--retry-of must name the latest settled Dispatch of a failed or blocked Task; check orca orchestration dispatch-show --task ${detail.taskId} --json and orca orchestration worker-show --dispatch ${detail.retryOf} --json.`
+      `--retry-of must name the latest settled Dispatch (whose worker ended failed, stopped, or abandoned; a failed context-only Dispatch with no worker; or a remote attempt abandoned locally) of a failed, blocked, or (when retrying a local attempt) ready Task; run \`orca orchestration dispatch-show --task ${detail.taskId} --json\` and \`orca orchestration worker-show --dispatch ${detail.retryOf} --json\`.`
     ]
   }
   if (detail.unmetDependencies.length > 0) {
@@ -82,8 +82,9 @@ export function buildInjectRejectionMessage(terminal: string): string {
   return (
     `Cannot dispatch --inject to terminal ${terminal}: no recognized agent detected. ` +
     `Orca detects these agent CLIs (${RECOGNIZED_AGENT_PROCESS_NAMES.join(', ')}). ` +
-    'Start one in the terminal and let it finish launching, ' +
-    'or dispatch without --inject and send the prompt manually.'
+    'Start one in the terminal, let it finish launching, then retry; ' +
+    `or have Orca start one in its workspace: take worktreeId from orca terminal show --terminal ${terminal} --json, ` +
+    'then run orca orchestration worker-start --task <task_id> --worktree id:<worktreeId> --agent <agent>.'
   )
 }
 
@@ -101,7 +102,7 @@ export function injectRejectedRefusal(
       reason,
       nextSteps: [
         'Start a recognized agent CLI in that terminal and wait for it to finish launching, or pick a terminal that already runs one.',
-        'Alternatively dispatch without --inject and deliver the prompt with orca terminal send --terminal <handle> --text <prompt> --enter --json.'
+        `Or have Orca start one in that terminal's workspace: take worktreeId from orca terminal show --terminal ${terminal} --json, then run orca orchestration worker-start --task <task_id> --worktree id:<worktreeId> --agent <agent> --json. Otherwise tell the user.`
       ]
     }
   }

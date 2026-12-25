@@ -4,9 +4,12 @@ import { useSyntheticPaneTitlePruning } from '../../titles/use-synthetic-pane-ti
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../store/index'
 
-import { serializeTerminalLayout } from '../terminal-layout-dom-serialization'
+import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-state'
-import { resolveTerminalLayoutActiveLeafId } from '../ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneStartupController } from '../../controller/use-terminal-pane-startup-actions'
@@ -15,13 +18,14 @@ import {
   mergeLayoutTitlesByLeafId,
   retainLayoutScrollback
 } from './terminal-pane-layout-snapshot-merge'
-import { retireLeavesFromTerminalLayout } from '../../../../../../shared/workspace-layout/terminal-layout-leaf-retirement'
+import { retireLeavesFromTerminalLayout } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 
 export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartupController) {
   const {
     clearedScrollbackLeafIdsRef,
     chatLeafId,
     containerRef,
+    initialLayoutRef,
     isChatViewMode,
     expandedPaneIdRef,
     managerRef,
@@ -40,6 +44,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   } = controller
   // Exclude host-dropped layouts from writes while their panes finish exiting, or persistence can resurrect them.
   const hostRetiredLeafIdsRef = useRef<ReadonlySet<string>>(new Set())
+  const suppressLayoutPersistRef = useRef(false)
   const chatOwnerRef = useRef({ chatLeafId, isChatViewMode })
   useLayoutEffect(() => {
     chatOwnerRef.current = { chatLeafId, isChatViewMode }
@@ -87,10 +92,12 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     if (Object.keys(mergedPtyIds).length > 0) {
       layout.ptyIdsByLeafId = mergedPtyIds
     }
+    const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
     layout.activeLeafId = resolveTerminalLayoutActiveLeafId({
       root: layout.root,
       activeLeafId: layout.activeLeafId,
-      ptyIdsByLeafId: mergedPtyIds
+      ptyIdsByLeafId: mergedPtyIds,
+      isLeafPending: (leafId) => hasPendingPaneStart(paneStarts, tabId, leafId)
     })
     const removedTitleLeafIds = removedTitleLeafIdsRef.current
     const titlesByLeafId = mergeLayoutTitlesByLeafId(
@@ -140,10 +147,19 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   ])
 
   useEffect(() => {
+    // During a tab drop the previous DOM tree can still omit the incoming chat.
+    if (
+      isChatViewMode &&
+      chatLeafId &&
+      managerRef.current?.getNumericIdForLeaf(chatLeafId) === null
+    ) {
+      return
+    }
     persistLayoutSnapshot()
-  }, [chatLeafId, isChatViewMode, persistLayoutSnapshot])
+  }, [chatLeafId, isChatViewMode, managerRef, persistLayoutSnapshot])
 
   const { clearPaneScrollback } = usePaneScrollbackClear({
+    initialLayoutRef,
     clearedScrollbackLeafIdsRef,
     paneTransportsRef,
     persistLayoutSnapshot
@@ -175,6 +191,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
 
   return {
     hostRetiredLeafIdsRef,
+    suppressLayoutPersistRef,
     persistLayoutSnapshot,
     clearPaneScrollback,
     changePaneTitle,

@@ -1,12 +1,16 @@
-import type { GhAccountBinding } from '../../../../shared/github/account-binding'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
-import type { GitHubPullRequestStateUpdate } from '../../../../shared/issue-mutation-types'
-import type { GitHubReactionContent } from '../../../../shared/github/comment-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubPullRequestStateUpdate } from '../../../../shared/work-items/issue-mutation-types'
+import type { GitHubReactionContent } from '../../../../shared/github/comments/comment-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { mergePR } from '../../../github/client/merge/merge-pr'
 import { markPRDraft, markPRReadyForReview } from '../../../github/client/update/pr-ready'
 import { removePRReviewers, requestPRReviewers } from '../../../github/client/update/pr-reviewers'
+import {
+  submitPRReview,
+  type SubmitPRReviewInput
+} from '../../../github/client/create/submit-pr-review'
 import { rerunPRChecks } from '../../../github/client/check/rerun-pr-checks'
 import { resolveReviewThread } from '../../../github/client/update/resolve-review-thread'
 import { setPRAutoMerge } from '../../../github/client/merge/pr-auto-merge'
@@ -14,7 +18,7 @@ import { setPRCommentReaction } from '../../../github/client/update/pr-comment-r
 import { setPRFileViewed } from '../../../github/client/update/pr-file-viewed'
 import { updatePRDetails, updatePRTitle } from '../../../github/client/update/pr-details'
 import { updatePRState } from '../../../github/client/update/pr-state'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -134,7 +138,8 @@ export class RuntimeGitHubReviewMutationCommands {
     repoSelector: string,
     prNumber: number,
     method?: 'merge' | 'squash' | 'rebase',
-    prRepo?: GitHubOwnerRepo | null
+    prRepo?: GitHubOwnerRepo | null,
+    expectedHeadSha?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return mergePR(
@@ -143,6 +148,7 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
+      expectedHeadSha ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
   }
@@ -243,6 +249,19 @@ export class RuntimeGitHubReviewMutationCommands {
       reviewers,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
+      ...this.deps.getLocalGitArgs(repo)
+    )
+  }
+
+  async submitRepoPRReview(
+    repoSelector: string,
+    input: SubmitPRReviewInput
+  ): Promise<Awaited<ReturnType<typeof submitPRReview>>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return submitPRReview(
+      repo.path,
+      input,
+      getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
   }

@@ -1,13 +1,9 @@
 /**
- * Undo's host step for automations: a released move's automations run here again, so the host's
- * copies turn off first, or each would run twice, once on each side of the same files.
+ * Host automation writes for a released move: its copies there turn off, and the ones an older
+ * build's refused undo left off turn back on.
  */
-import {
-  AUTOMATION_NOT_FOUND,
-  ShownAutomationSchema,
-  openWslHostAutomationApi,
-  type WslHostAutomationApi
-} from './wsl-host-automation-enable'
+import { openWslHostAutomationApi, type WslHostAutomationApi } from './wsl-host-automation-enable'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** A disable that refused partway and could not turn back on `leftOff`, which stay off. */
 export class WslHostAutomationsLeftOffError extends Error {
@@ -19,31 +15,6 @@ export class WslHostAutomationsLeftOffError extends Error {
   }
 }
 
-/** Each one's state on the host, the user's latest choice; one deleted there reads as off. */
-export async function readWslHostAutomationStates(
-  userDataPath: string,
-  environmentId: string,
-  automationIds: readonly string[]
-): Promise<Record<string, boolean>> {
-  const states: Record<string, boolean> = {}
-  if (automationIds.length === 0) {
-    return states
-  }
-  const request = await openWslHostAutomationApi(userDataPath, environmentId)
-  for (const id of automationIds) {
-    const shown = await request('automation.show', { id })
-    if (!shown.ok) {
-      if (!shown.error.message.includes(AUTOMATION_NOT_FOUND)) {
-        throw new Error(`wsl_move_automation_read_failed:${shown.error.message}`)
-      }
-      states[id] = false
-      continue
-    }
-    states[id] = ShownAutomationSchema.parse(shown.result).automation.enabled
-  }
-  return states
-}
-
 /**
  * Turns each off and returns them. On a refusal it turns back on the ones it had turned off,
  * then throws; any it could not turn back on ride the error as `leftOff`.
@@ -51,12 +22,13 @@ export async function readWslHostAutomationStates(
 export async function disableWslHostAutomations(
   userDataPath: string,
   environmentId: string,
-  automationIds: readonly string[]
+  automationIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<string[]> {
   if (automationIds.length === 0) {
     return []
   }
-  const request = await openWslHostAutomationApi(userDataPath, environmentId)
+  const request = await openWslHostAutomationApi(userDataPath, environmentId, signal)
   const turnedOff: string[] = []
   try {
     for (const id of automationIds) {
@@ -67,9 +39,9 @@ export async function disableWslHostAutomations(
       turnedOff.push(id)
     }
   } catch (error) {
-    // A refused undo leaves the host as it found it (X1), as far as the host lets it.
+    // A refused undo leaves the host as it found it, as far as the host lets it.
     const leftOff = await turnOnEach(request, turnedOff)
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw leftOff.length > 0 ? new WslHostAutomationsLeftOffError(message, leftOff) : error
   }
   return turnedOff
@@ -79,12 +51,13 @@ export async function disableWslHostAutomations(
 export async function restoreWslHostAutomations(
   userDataPath: string,
   environmentId: string,
-  automationIds: readonly string[]
+  automationIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<void> {
   if (automationIds.length === 0) {
     return
   }
-  const request = await openWslHostAutomationApi(userDataPath, environmentId)
+  const request = await openWslHostAutomationApi(userDataPath, environmentId, signal)
   const leftOff = await turnOnEach(request, automationIds)
   if (leftOff.length > 0) {
     throw new WslHostAutomationsLeftOffError('wsl_move_automation_enable_failed', leftOff)

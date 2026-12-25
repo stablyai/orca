@@ -1,24 +1,25 @@
-import { getSystemPrefersDark } from '@/lib/terminal-theme'
-import type { AppState } from '@/store/types'
+import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import {
   EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE,
-  EMPTY_AGENT_STATUS_BY_PANE_KEY,
   EMPTY_BROWSER_PAGES_BY_WORKSPACE,
   EMPTY_BROWSER_TABS_BY_WORKTREE,
   EMPTY_LAYOUT_BY_WORKTREE
 } from './graph-state'
-import { buildRuntimeMobileAgentStatusProjection } from './agent-status-projection'
 import {
   buildRuntimeMobileBrowserProjection,
   buildRuntimeMobileEditorDraftsProjection,
   buildRuntimeMobileOpenFilesProjection,
-  buildRuntimeMobileTabsProjection,
   getBrowserPagesByWorkspace,
   getBrowserTabsByWorktree
 } from './sync-projections'
-import { resolveMobileTerminalTheme } from './mobile-terminal-theme'
-import type { RuntimeMobileSessionSyncKey } from './types'
+import {
+  buildRuntimeMobileTabsProjection,
+  buildRuntimeMobileUnifiedTabsProjection
+} from './mobile-tabs-projection'
+import { resolveMobileTerminalTheme } from '../../../../shared/terminal-themes/mobile-terminal-theme'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { AppState } from '@/store/types'
+import type { RuntimeMobileSessionSyncKey } from './types'
 
 function getTerminalThemeSystemPrefersDark(
   state: Pick<AppState, 'settings'>,
@@ -54,16 +55,15 @@ export function canSkipRuntimeMobileSessionSyncKeyBuild(
     getBrowserPagesByWorkspace(state) === getBrowserPagesByWorkspace(previousState) &&
     (state.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE) ===
       (previousState.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE) &&
+    state.browserAudiblePageIds === previousState.browserAudiblePageIds &&
+    state.browserAudioMutedTabIds === previousState.browserAudioMutedTabIds &&
     state.openFiles === previousState.openFiles &&
     state.editorDrafts === previousState.editorDrafts &&
     state.settings === previousState.settings &&
     state.activeTabId === previousState.activeTabId &&
     state.terminalLayoutsByTabId === previousState.terminalLayoutsByTabId &&
-    state.runtimePaneTitlesByTabId === previousState.runtimePaneTitlesByTabId &&
     state.nativeChatLaunchDraftByTabId === previousState.nativeChatLaunchDraftByTabId &&
-    selectFolderWorkspaces(state) === selectFolderWorkspaces(previousState) &&
-    state.agentStatusEpoch === previousState.agentStatusEpoch &&
-    state.agentStatusByPaneKey === previousState.agentStatusByPaneKey
+    selectFolderWorkspaces(state) === selectFolderWorkspaces(previousState)
   )
 }
 
@@ -77,25 +77,23 @@ export function getRuntimeMobileSessionSyncKey(
   const themeSystemPrefersDark = getTerminalThemeSystemPrefersDark(state, systemPrefersDark)
   const browserTabsByWorktree = getBrowserTabsByWorktree(state)
   const browserPagesByWorkspace = getBrowserPagesByWorkspace(state)
-  const agentStatusByPaneKey = state.agentStatusByPaneKey ?? EMPTY_AGENT_STATUS_BY_PANE_KEY
   const previousBrowserTabsByWorktree = previousState
     ? getBrowserTabsByWorktree(previousState)
     : EMPTY_BROWSER_TABS_BY_WORKTREE
   const previousBrowserPagesByWorkspace = previousState
     ? getBrowserPagesByWorkspace(previousState)
     : EMPTY_BROWSER_PAGES_BY_WORKSPACE
-  const previousAgentStatusByPaneKey = previousState
-    ? (previousState.agentStatusByPaneKey ?? EMPTY_AGENT_STATUS_BY_PANE_KEY)
-    : EMPTY_AGENT_STATUS_BY_PANE_KEY
   return {
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-    runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     nativeChatLaunchDraftByTabId: state.nativeChatLaunchDraftByTabId,
     folderWorkspaces: selectFolderWorkspaces(state),
     groupsByWorktree: state.groupsByWorktree,
     activeGroupIdByWorktree: state.activeGroupIdByWorktree,
     layoutByWorktree: state.layoutByWorktree ?? EMPTY_LAYOUT_BY_WORKTREE,
-    unifiedTabsByWorktree: state.unifiedTabsByWorktree,
+    unifiedTabsProjection:
+      canReusePrevious && state.unifiedTabsByWorktree === previousState.unifiedTabsByWorktree
+        ? previousKey.unifiedTabsProjection
+        : buildRuntimeMobileUnifiedTabsProjection(state.unifiedTabsByWorktree),
     tabBarOrderByWorktree: state.tabBarOrderByWorktree,
     activeFileId: state.activeFileId,
     activeFileIdByWorktree: state.activeFileIdByWorktree,
@@ -104,11 +102,8 @@ export function getRuntimeMobileSessionSyncKey(
     activeTabId: state.activeTabId,
     activeBrowserTabIdByWorktree:
       state.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE,
-    agentStatusEpoch: state.agentStatusEpoch ?? 0,
-    agentStatusProjection:
-      canReusePrevious && agentStatusByPaneKey === previousAgentStatusByPaneKey
-        ? previousKey.agentStatusProjection
-        : buildRuntimeMobileAgentStatusProjection(agentStatusByPaneKey),
+    browserAudiblePageIds: state.browserAudiblePageIds,
+    browserAudioMutedTabIds: state.browserAudioMutedTabIds,
     generatedTabTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
     systemPrefersDark: themeSystemPrefersDark,
     terminalThemeProjection:
@@ -116,7 +111,7 @@ export function getRuntimeMobileSessionSyncKey(
       state.settings === previousState.settings &&
       previousKey.systemPrefersDark === themeSystemPrefersDark
         ? previousKey.terminalThemeProjection
-        : JSON.stringify(resolveMobileTerminalTheme(state, systemPrefersDark) ?? null),
+        : JSON.stringify(resolveMobileTerminalTheme(state.settings, systemPrefersDark) ?? null),
     tabsProjection:
       canReusePrevious && state.tabsByWorktree === previousState.tabsByWorktree
         ? previousKey.tabsProjection
@@ -164,13 +159,12 @@ export function runtimeMobileSessionSyncKeysEqual(
 ): boolean {
   return (
     a.terminalLayoutsByTabId === b.terminalLayoutsByTabId &&
-    a.runtimePaneTitlesByTabId === b.runtimePaneTitlesByTabId &&
     a.nativeChatLaunchDraftByTabId === b.nativeChatLaunchDraftByTabId &&
     a.folderWorkspaces === b.folderWorkspaces &&
     a.groupsByWorktree === b.groupsByWorktree &&
     a.activeGroupIdByWorktree === b.activeGroupIdByWorktree &&
     a.layoutByWorktree === b.layoutByWorktree &&
-    a.unifiedTabsByWorktree === b.unifiedTabsByWorktree &&
+    a.unifiedTabsProjection === b.unifiedTabsProjection &&
     a.tabBarOrderByWorktree === b.tabBarOrderByWorktree &&
     a.activeFileId === b.activeFileId &&
     a.activeFileIdByWorktree === b.activeFileIdByWorktree &&
@@ -178,8 +172,8 @@ export function runtimeMobileSessionSyncKeysEqual(
     a.activeTabTypeByWorktree === b.activeTabTypeByWorktree &&
     a.activeTabId === b.activeTabId &&
     a.activeBrowserTabIdByWorktree === b.activeBrowserTabIdByWorktree &&
-    a.agentStatusEpoch === b.agentStatusEpoch &&
-    a.agentStatusProjection === b.agentStatusProjection &&
+    a.browserAudiblePageIds === b.browserAudiblePageIds &&
+    a.browserAudioMutedTabIds === b.browserAudioMutedTabIds &&
     a.generatedTabTitlesEnabled === b.generatedTabTitlesEnabled &&
     a.systemPrefersDark === b.systemPrefersDark &&
     a.terminalThemeProjection === b.terminalThemeProjection &&

@@ -9,11 +9,9 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../../../shared/desktop-browser-bridge-protocol'
+import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RpcResponse } from '../../../runtime/rpc/core'
-import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
 import {
   assertLegacyRelayCliScope,
   resolveLegacyRelayCliCaller,
@@ -28,15 +26,19 @@ import {
   stringFlag
 } from './legacy-relay-cli-args'
 import type { LegacyRelayCliServer } from '../bridge/legacy-relay-client'
-import { CONNECTOR_REPLY_UNAVAILABLE } from '../../../../shared/rpc-contract/connector-params'
+import { CONNECTOR_REPLY_UNAVAILABLE } from '../../../../shared/rpc-contract/connectors/connector-params'
 import {
   cappedInboxLimit,
   cappedWait,
   isExactLegacyRelayCliReplay,
+  legacyRelayCliDispatcherFor,
+  loadLegacyRelayOrchestrationMethods,
   runLegacyRelayCliCall
 } from './legacy-relay-cli-call-limits'
-import { formatLegacyRelayCliResult, isRecord } from './legacy-relay-cli-output'
+import { formatLegacyRelayCliResult } from './legacy-relay-cli-output'
 import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
+import { orchestrationDbClassLoading } from '../../../runtime/orchestration/db/orchestration-db-class'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const METHODS: ReadonlySet<string> = new Set([
   'orchestration.check',
@@ -69,22 +71,6 @@ type LegacyRelayCliServerDeps = {
   /** The per-host switch, read on every call so turning it off applies to the next command. */
   remoteCliControl: () => boolean
   livePane: (paneKey: string) => LegacyRelayLivePane | null
-}
-
-const dispatchers = new WeakMap<OrcaRuntimeService, RpcDispatcher>()
-
-function dispatcherFor(runtime: OrcaRuntimeService): RpcDispatcher {
-  let dispatcher = dispatchers.get(runtime)
-  if (!dispatcher) {
-    dispatcher = new RpcDispatcher({
-      runtime,
-      // Restrict registration too, so upstream scope bugs cannot invoke unrelated methods.
-      methods: ALL_RPC_METHODS.filter((method) => METHODS.has(method.name)),
-      callerScope: { kind: 'runtime-paired', grants: [] }
-    })
-    dispatchers.set(runtime, dispatcher)
-  }
-  return dispatcher
 }
 
 function stringRecord(value: unknown): Record<string, string> {
@@ -120,6 +106,7 @@ function buildCall(
           inject: has('inject') ? true : undefined,
           compatibilityCliCommand: 'orca',
           run: flag('run'),
+          dispatch: flag('dispatch'),
           ack: flag('ack'),
           wait: has('wait') ? true : undefined,
           timeoutMs: cappedWait(numberFlag(flags, 'timeout-ms'))
@@ -196,8 +183,9 @@ async function dispatchAsCaller(
   call: LegacyRelayCliCall,
   requestId: string
 ): Promise<RpcResponse> {
+  const methods = await loadLegacyRelayOrchestrationMethods()
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
-  const authority = runtime.registerOrchestrationCompatibilitySshAttachment(
+  const authority = runtime.orchestrationSshAttachments.register(
     deps.targetId,
     `legacy-relay:${randomUUID()}`,
     {
@@ -208,11 +196,11 @@ async function dispatchAsCaller(
   )
   try {
     // Only exact committed mutations replay after assignment changes; all other calls remain scoped.
-    const exactReplay = isExactLegacyRelayCliReplay(runtime, fingerprint, requestId, call)
+    const exactReplay = isExactLegacyRelayCliReplay(runtime, fingerprint, requestId, call, methods)
     const db = runtime.getOrchestrationDb()
     assertLegacyRelayCliScope(db, caller, call, deps.livePane, exactReplay)
     const launchToken = env.ORCA_AGENT_LAUNCH_TOKEN?.trim()
-    return await dispatcherFor(runtime).dispatch(
+    return await legacyRelayCliDispatcherFor(runtime, methods, METHODS).dispatch(
       {
         id: `legacy-relay-cli-${requestId}`,
         authToken: 'legacy-relay-cli',
@@ -231,7 +219,7 @@ async function dispatchAsCaller(
       { signal, authenticatedCallerFingerprint: fingerprint }
     )
   } finally {
-    runtime.releaseOrchestrationCompatibilitySshAttachment(authority.attachmentId)
+    runtime.orchestrationSshAttachments.release(authority.attachmentId)
   }
 }
 
@@ -280,10 +268,11 @@ async function serveCli(
   }
   if (!COMMANDS.has(command)) {
     throw new Error(
-      command === 'connector reply' ? CONNECTOR_REPLY_UNAVAILABLE : LEGACY_RELAY_CLI_UNSUPPORTED
+      command === 'bot reply' ? CONNECTOR_REPLY_UNAVAILABLE : LEGACY_RELAY_CLI_UNSUPPORTED
     )
   }
   const retryRequestId = retryRequestFlag(flags)
+  await orchestrationDbClassLoading()
   const invocation = admit(deps, env, signal, retryRequestId)
   const call = buildCall(command, flags, invocation.caller)
   const requestId = retryRequestId ?? randomUUID()
@@ -297,9 +286,10 @@ async function servePostOutput(
   signal: AbortSignal
 ): Promise<unknown> {
   const env = stringRecord(params.env)
+  await orchestrationDbClassLoading()
   const invocation = admit(deps, env, signal)
   const { caller } = invocation
-  const post = isRecord(params.postOutput) ? params.postOutput : {}
+  const post = isPlainRecord(params.postOutput) ? params.postOutput : {}
   const ack =
     post.kind === 'legacy_check_ack' && Array.isArray(post.messageIds)
       ? {

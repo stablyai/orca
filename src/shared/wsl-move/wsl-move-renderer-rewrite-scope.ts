@@ -3,8 +3,12 @@
  * and what are that workspace's id and paths on the host. Ids keep their repo; only a UNC path of
  * the moved distro changes, as the main-side rewrite (wsl-move-rewrite-scope.ts) maps it.
  */
-import { parseWorkspaceKey } from '../workspace-scope'
-import { wslUncPathToLinux } from '../wsl-paths'
+import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+import {
+  wslMappedDriveComparisonKeyToLinux,
+  wslMappedDriveOf,
+  wslMoveSourcePathToLinux
+} from './wsl-mapped-drive-paths'
 import { getRepoIdFromWorktreeId, rewriteWorktreeIdPath } from '../worktree/id'
 import type { WslMovePendingRendererRewrite } from './wsl-move-renderer-rewrite-types'
 
@@ -13,6 +17,8 @@ export type WslMoveRendererRewriteScope = {
   hostWorktreeId: (worktreeId: string) => string | null
   /** The host's path for a UNC path of the moved distro; null for anything else. */
   hostPath: (path: string) => string | null
+  /** `hostPath` for a file that must run in the distro: nothing on a Windows drive counts. */
+  hostDistroPath: (path: string) => string | null
   /** Whether a host path lies in one of the moved projects' directories. */
   inMovedRoot: (hostPath: string) => boolean
   /** The host's route, in the shape the renderer resolves for a runtime-owned worktree. */
@@ -31,13 +37,21 @@ export function wslMoveRendererRewriteScope(
     | 'destinationHostId'
     | 'destinationEnvironmentId'
     | 'scopeRootPaths'
+    | 'mappedDrives'
+    | 'unmovedWorktreePaths'
   >
 ): WslMoveRendererRewriteScope {
   const repoIds = new Set(move.scopeRepoIds)
   const folderIds = new Set(move.scopeFolderWorkspaceIds)
   const distro = move.distro.toLowerCase()
+  const mappedDrives = move.mappedDrives ?? []
   const hostPath = (path: string): string | null => {
-    const linux = wslUncPathToLinux(path, distro)
+    if (move.unmovedWorktreePaths?.includes(path)) {
+      return null
+    }
+    // A folded `w:/…` key lost the case Linux needs; the moved roots restore it.
+    const key = wslMappedDriveComparisonKeyToLinux(path, distro, mappedDrives, move.scopeRootPaths)
+    const linux = key ?? wslMoveSourcePathToLinux(path, distro, mappedDrives)
     if (linux !== null) {
       return linux
     }
@@ -66,6 +80,8 @@ export function wslMoveRendererRewriteScope(
   return {
     hostWorktreeId,
     hostPath,
+    hostDistroPath: (path) =>
+      wslMappedDriveOf(path, mappedDrives)?.folder === undefined ? hostPath(path) : null,
     inMovedRoot: (path) =>
       move.scopeRootPaths.some(
         (root) => path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)

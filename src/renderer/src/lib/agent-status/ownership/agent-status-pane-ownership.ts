@@ -1,9 +1,11 @@
 import type { AppState } from '../../../store/types'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { collectLeafIdsInOrder } from '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '../../../store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '../../../store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceStatusConnectionId } from '../../workspace/ownership/folder-workspace-connection'
 
 /** Resolve pane liveness, title and owner to reject torn-down tabs or events from retired SSH connections. */
 export function resolvePaneKey(
@@ -61,7 +63,14 @@ export function resolvePaneKey(
   // Why: keep "resolved to a local repo" distinct from "not hydrated yet" so callers filter strictly post-hydration but still accept SSH snapshots during the startup ownership gap.
   let repoConnectionId: string | null = null
   let repoConnectionResolved = false
-  if (owningWorktreeId !== undefined) {
+  const scope = owningWorktreeId === undefined ? null : parseWorkspaceKey(owningWorktreeId)
+  if (scope?.type === 'folder') {
+    const connectionId = getFolderWorkspaceStatusConnectionId(store, scope.folderWorkspaceId)
+    if (connectionId !== undefined) {
+      repoConnectionId = connectionId
+      repoConnectionResolved = true
+    }
+  } else if (owningWorktreeId !== undefined) {
     const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(store)).get(owningWorktreeId)
     if (worktree) {
       const repo = getIndexedRepoMap(store.repos).get(worktree.repoId)
@@ -82,7 +91,7 @@ export function resolvePaneKey(
     }
   }
   // Why: an empty layout snapshot from a worktree switch (tab/PTY still live) counts as missing metadata; a non-empty layout lacking the leaf still means closed.
-  const leafExists = layout?.root ? collectLeafIdsInOrder(layout.root).includes(leafId) : true
+  const leafExists = layout?.root ? collectLayoutLeafIdsInOrder(layout.root).includes(leafId) : true
   if (!leafExists) {
     return {
       exists: false,

@@ -21,7 +21,8 @@ import {
   type HookRootAcquisition,
   type HookRootCompletion
 } from './hook-root-attempts'
-import { readTmuxHookPane, readTmuxHookPaneHint } from '../../tmux-client-attachment'
+import { readTmuxHookPane, readTmuxHookPaneHint } from './tmux-client-attachment'
+import { prefetchJcodeHelperSession } from '../providers/jcode/jcode-helper-sessions'
 
 function recordedOwner(
   previous: AgentHookEventPayload | undefined
@@ -80,6 +81,25 @@ export function readHookProcessVerdict(
   hook: { paneKey: string; process: AgentProcessIdentity | undefined }
 ): HookProcessVerdict | undefined {
   return readHookProcessEvidence(state, previous, hook)?.verdict
+}
+
+/** Whether this host could not tell if a local hook comes from the pane's own agent, as opposed to
+ *  reading that it does not. Windows hooks can lack a process identity (the `.cmd` form, or an
+ *  unrecognized launcher). A pane whose owner has a live process needs no guess. */
+export function isHookRootEvidenceUnavailable(
+  state: HookListenerState,
+  paneKey: string,
+  hook: Pick<AgentHookEventPayload, 'agentPresence'>
+): boolean {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  const owner = recordedOwner(previous)
+  if (owner?.process && !owner.ended) {
+    return false
+  }
+  const sender = hook.agentPresence?.process
+  return sender
+    ? readHookProcessEvidence(state, previous, { paneKey, process: sender })?.unavailable === true
+    : process.platform === 'win32'
 }
 
 /** Refuse before provider folds: the retired owner's own late hook, a process the execution host
@@ -208,7 +228,8 @@ export function restateHookRoot(
 }
 
 /** Confirm an old owner's exit on its execution host before accepting a replacement, then read
- *  whether a process acquiring the pane belongs to its job; both settle before provider folds. */
+ *  whether a process acquiring the pane belongs to its job, and whether a Jcode hook comes from a
+ *  swarm helper's session; all settle before provider folds. */
 export function checkHookOwnerPresence(
   state: HookListenerState,
   source: AgentHookSource,
@@ -221,6 +242,25 @@ export function checkHookOwnerPresence(
   if (!hook) {
     return undefined
   }
+  const { envelope } = hook
+  // Off the hook path: normalization reads the cached verdict synchronously.
+  const helperRead =
+    source === 'jcode'
+      ? prefetchJcodeHelperSession(envelope.hookPayloadRecord.session_id)
+      : undefined
+  const ownerCheck = checkHookOwner(state, source, hook, check, acquisition)
+  return helperRead && ownerCheck
+    ? Promise.all([helperRead, ownerCheck])
+    : (ownerCheck ?? helperRead)
+}
+
+function checkHookOwner(
+  state: HookListenerState,
+  source: AgentHookSource,
+  hook: NonNullable<ReturnType<typeof readHookPaneOwner>>,
+  check: (paneKey: string) => Promise<unknown>,
+  acquisition?: HookRootAcquisition
+): Promise<unknown> | undefined {
   const { envelope, sender } = hook
   const acquire = (): Promise<unknown> | undefined => {
     const process = sender.process

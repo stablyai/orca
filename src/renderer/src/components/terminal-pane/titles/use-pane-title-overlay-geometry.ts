@@ -1,10 +1,39 @@
 import { useCallback, useLayoutEffect } from 'react'
+import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import {
   arePaneTitleOverlayRectsEqual,
-  clearPaneTitleOverlayRects
+  clearPaneTitleOverlayRects,
+  computePaneTitleOverlayRect,
+  type PaneBorderInsets,
+  type PaneTitleOverlayRect
 } from './pane-title-overlay-rects'
-import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+
+function readPaneBorderInsets(paneContainer: HTMLElement): PaneBorderInsets {
+  // clientTop/clientLeft round to integers and overshoot Chromium's DPR-snapped 1px border.
+  const style = paneContainer.ownerDocument.defaultView?.getComputedStyle(paneContainer)
+  const left = style ? Number.parseFloat(style.borderLeftWidth) : Number.NaN
+  const right = style ? Number.parseFloat(style.borderRightWidth) : Number.NaN
+  const top = style ? Number.parseFloat(style.borderTopWidth) : Number.NaN
+  return {
+    left: Number.isFinite(left) ? left : paneContainer.clientLeft,
+    right: Number.isFinite(right) ? right : paneContainer.clientLeft,
+    top: Number.isFinite(top) ? top : paneContainer.clientTop
+  }
+}
+
+/** Where the overlay layer (the root's absolute inset-0 sibling) starts: the root's box minus its flush-edge
+ *  margins, which pull the root 1px past the layer on the left (terminal.css [data-flush-edges]). */
+function readOverlayLayerOrigin(root: HTMLElement): { left: number; top: number } {
+  const rect = root.getBoundingClientRect()
+  const style = root.ownerDocument.defaultView?.getComputedStyle(root)
+  const marginLeft = style ? Number.parseFloat(style.marginLeft) : Number.NaN
+  const marginTop = style ? Number.parseFloat(style.marginTop) : Number.NaN
+  return {
+    left: rect.left - (Number.isFinite(marginLeft) ? marginLeft : 0),
+    top: rect.top - (Number.isFinite(marginTop) ? marginTop : 0)
+  }
+}
 
 export function usePaneTitleOverlayGeometry({
   containerRef,
@@ -12,6 +41,7 @@ export function usePaneTitleOverlayGeometry({
   isolatedPaneKey,
   isVisible,
   managerRef,
+  terminalManager,
   paneCount,
   paneLayoutRevision,
   paneTitles,
@@ -20,12 +50,13 @@ export function usePaneTitleOverlayGeometry({
   setPaneTitleOverlayRects,
   shouldMeasureHiddenStartup
 }: Pick<
-  TerminalPaneCloseController,
+  TerminalPaneMountedController,
   | 'containerRef'
   | 'expandedPaneId'
   | 'isolatedPaneKey'
   | 'isVisible'
   | 'managerRef'
+  | 'terminalManager'
   | 'paneCount'
   | 'paneLayoutRevision'
   | 'paneTitles'
@@ -37,32 +68,32 @@ export function usePaneTitleOverlayGeometry({
   const syncPaneTitleOverlayRects = useCallback((): void => {
     const manager = managerRef.current
     const container = containerRef.current
-    if (!manager || !container) {
+    if (!terminalManager || manager !== terminalManager || !container) {
       setPaneTitleOverlayRects(clearPaneTitleOverlayRects)
       return
     }
-    const containerRect = container.getBoundingClientRect()
+    const containerRect = readOverlayLayerOrigin(container)
     const nextRects: Record<number, PaneTitleOverlayRect> = {}
     for (const pane of manager.getPanes()) {
       const paneRect = pane.container.getBoundingClientRect()
       if (paneRect.width <= 0 || paneRect.height <= 0) {
         continue
       }
-      nextRects[pane.id] = {
-        left: paneRect.left - containerRect.left,
-        top: paneRect.top - containerRect.top,
-        width: paneRect.width
-      }
+      nextRects[pane.id] = computePaneTitleOverlayRect(
+        paneRect,
+        containerRect,
+        readPaneBorderInsets(pane.container)
+      )
     }
     setPaneTitleOverlayRects((previous) =>
       arePaneTitleOverlayRectsEqual(previous, nextRects) ? previous : nextRects
     )
-  }, [containerRef, managerRef, setPaneTitleOverlayRects])
+  }, [terminalManager, containerRef, managerRef, setPaneTitleOverlayRects])
 
   useLayoutEffect(() => {
     const manager = managerRef.current
     const container = containerRef.current
-    if (!manager || !container) {
+    if (!terminalManager || manager !== terminalManager || !container) {
       setPaneTitleOverlayRects(clearPaneTitleOverlayRects)
       return
     }
@@ -86,7 +117,9 @@ export function usePaneTitleOverlayGeometry({
     for (const pane of manager.getPanes()) {
       resizeObserver.observe(pane.container)
     }
+    const stopWatchingDpr = watchDevicePixelRatio(scheduleSync)
     return () => {
+      stopWatchingDpr()
       resizeObserver.disconnect()
       if (frame !== null) {
         cancelAnimationFrame(frame)
@@ -105,6 +138,7 @@ export function usePaneTitleOverlayGeometry({
     syncPaneTitleOverlayRects,
     containerRef,
     managerRef,
+    terminalManager,
     setPaneTitleOverlayRects
   ])
 }

@@ -5,10 +5,13 @@ import type {
   SFTPWrapper,
   ShellOptions
 } from 'ssh2'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SystemSshBuildArgsOptions } from '../../system-transport/system-ssh-args'
-import { spawnSystemSshCommand } from '../../system-transport/system-ssh-command'
-import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
+import {
+  spawnSystemSshCommand,
+  type SystemSshCommandOptions
+} from '../../system-transport/system-ssh-command'
+import { prepareRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { openSshSessionChannelWithRetry, waitForSshChannelOpen } from './ssh-channel-open'
 import { tagSftpHandshakeCorruption } from '../../file-transfer/sftp/sftp-handshake-corruption'
 import { trackSshConnectionChannelLifetime } from './ssh-connection-channel-lifetime'
@@ -25,6 +28,10 @@ export type SshSessionChannelHost = {
   /** Owned by the connection so reconnect and disconnect can close every live system command. */
   systemCommandChannels: Set<ClientChannel>
 }
+
+/** env applies to system SSH only; on ssh2, closeStdin matters only with commandOverStdin. */
+export type SshExecChannelOptions = SshExecOptions &
+  Pick<SystemSshCommandOptions, 'closeStdin' | 'env'>
 
 /** Work after disconnect() fails with the operation abort error. */
 function assertNotDisposed(host: SshSessionChannelHost): void {
@@ -45,7 +52,7 @@ function reportUnhandledChannelError(
 export async function openSshExecChannel(
   host: SshSessionChannelHost,
   cmd: string,
-  options?: SshExecOptions
+  options?: SshExecChannelOptions
 ): Promise<ClientChannel> {
   assertNotDisposed(host)
   if (options?.signal?.aborted) {
@@ -62,21 +69,22 @@ export async function openSshExecChannel(
   if (!client) {
     throw new Error('Not connected')
   }
-  const remoteCommand =
-    options?.wrapCommand === false
-      ? cmd
-      : wrapRemoteCommandForPosixShell(cmd, { compress: options?.compressCommand === true })
-  return openSshSessionChannelWithRetry(() => {
+  const prepared = prepareRemoteCommandForPosixShell(cmd, options)
+  const channel = await openSshSessionChannelWithRetry(() => {
     assertNotDisposed(host)
-    return waitForSshChannelOpen(
+    return waitForSshChannelOpen<ClientChannel>(
       'SSH exec channel timed out',
-      (callback) => client.exec(remoteCommand, callback),
+      (callback) => client.exec(prepared.remoteCommand, callback),
       (channel) => channel.close(),
       options?.signal,
       true,
       reportUnhandledChannelError(host, 'exec')
     )
   }, options?.signal)
+  if (prepared.stdinPayload !== undefined) {
+    channel.end(prepared.stdinPayload)
+  }
+  return channel
 }
 
 /** Interactive login shell over a session channel with pty-req; ssh2 transport only. */
@@ -140,7 +148,7 @@ export async function openSshSftpChannel(
 export function spawnTrackedSystemSshChannel(
   host: SshSessionChannelHost,
   command: string,
-  options?: SshExecOptions
+  options?: SshExecChannelOptions
 ): ClientChannel {
   if (options?.signal?.aborted) {
     throw createSshOperationAbortError()

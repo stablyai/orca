@@ -1,39 +1,53 @@
+import { isThreadHomeGroup } from '../../repositories/thread-home'
 /** Client listings hide retained SSH/WSL source rows kept for downgrades; internal routing, selectors and migration use the full store. */
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project-group-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   createRepoRowExecutionHostLookup,
   resolveWorktreeExecutionHost
 } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import type { ProjectHostSetup } from '../../../../shared/project-types'
+import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import {
+  appUserDataPath,
+  hiddenRetainedSourceTargetIds,
+  visibleFolderWorkspace,
   visibleFolderWorkspaces,
+  visibleProjectCatalog,
   visibleProjectGroups,
   visibleProjectHostSetups,
   visibleRepos
-} from '../../../persistence/migrating-orcad-catalog/orcad-source-visibility'
+} from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import { botsRootFolder, isBotsProjectGroup } from '../../../bots/bot-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type CatalogSource = Pick<
   RuntimeStore,
-  'getRepos' | 'getProjectGroups' | 'getFolderWorkspaces' | 'getSshTargets' | 'getProjectHostSetups'
+  | 'getRepos'
+  | 'getProjectGroups'
+  | 'getProjectGroup'
+  | 'getFolderWorkspace'
+  | 'getFolderWorkspaces'
+  | 'getSshTargets'
+  | 'getProjectHostSetups'
 >
 
 // Headless orcad has no SSH targets, so nothing of its own is ever a retained source.
 function catalogStore(store: CatalogSource) {
   return {
     getRepos: () => store.getRepos(),
-    getProjectGroups: () => store.getProjectGroups?.() ?? [],
+    getProjectGroups: () => store.getProjectGroups(),
+    getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
+    getProjectGroup: (id: string) => store.getProjectGroup(id),
     getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
     getSshTargets: () => store.getSshTargets?.() ?? [],
-    getProjectHostSetups: () => store.getProjectHostSetups?.() ?? []
+    getProjectHostSetups: () => store.getProjectHostSetups()
   }
 }
 
@@ -42,15 +56,54 @@ export function runtimeVisibleRepos(store: CatalogSource | null): Repo[] {
 }
 
 export function runtimeVisibleProjectGroups(store: CatalogSource | null): ProjectGroup[] {
-  return store ? visibleProjectGroups(catalogStore(store)) : []
+  if (!store) {
+    return []
+  }
+  const botsRoot = botsRootFolder()
+  return visibleProjectGroups(catalogStore(store)).filter(
+    (group) => !isBotsProjectGroup(group, botsRoot) && !isThreadHomeGroup(group)
+  )
 }
 
 export function runtimeVisibleProjectHostSetups(store: CatalogSource | null): ProjectHostSetup[] {
   return store ? visibleProjectHostSetups(catalogStore(store)) : []
 }
 
+export function runtimeHiddenRetainedSourceTargetIds(store: CatalogSource | null): string[] {
+  return store ? hiddenRetainedSourceTargetIds(appUserDataPath, store.getSshTargets?.() ?? []) : []
+}
+
+export function runtimeVisibleProjectCatalog(
+  store: CatalogSource | null,
+  precomputedHiddenTargets?: readonly string[]
+): { repos: Repo[]; projectGroups: ProjectGroup[]; setups: ProjectHostSetup[] } {
+  if (!store) {
+    return { repos: [], projectGroups: [], setups: [] }
+  }
+  const catalog = visibleProjectCatalog(
+    catalogStore(store),
+    appUserDataPath,
+    precomputedHiddenTargets
+  )
+  const botsRoot = botsRootFolder()
+  return {
+    repos: catalog.repos,
+    projectGroups: catalog.projectGroups.filter(
+      (group) => !isBotsProjectGroup(group, botsRoot) && !isThreadHomeGroup(group)
+    ),
+    setups: catalog.setups
+  }
+}
+
 export function runtimeVisibleFolderWorkspaces(store: CatalogSource | null): FolderWorkspace[] {
   return store ? visibleFolderWorkspaces(catalogStore(store)) : []
+}
+
+export function runtimeVisibleFolderWorkspace(
+  store: CatalogSource | null,
+  folderWorkspaceId: string
+): FolderWorkspace | null {
+  return store ? visibleFolderWorkspace(catalogStore(store), folderWorkspaceId) : null
 }
 
 export type RuntimeHiddenRepos = {

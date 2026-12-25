@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { syncRuntimeGitForkDefaultBranch } from '../../runtime/source-control/git/runtime-git-sync-client'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 
@@ -57,7 +57,8 @@ export function scheduleSafeAutoForkSync(repos: readonly Repo[]): void {
         worktreePath: repo.path,
         connectionId: repo.connectionId ?? undefined
       },
-      repo.upstream
+      repo.upstream,
+      true
     )
       .then(() => undefined)
       .catch((error) => {

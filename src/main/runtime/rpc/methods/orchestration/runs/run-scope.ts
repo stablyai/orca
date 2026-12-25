@@ -8,7 +8,7 @@ import {
   hasRunBindingKey,
   mailboxAddressOf,
   runCoordinatorKey,
-  type OrchestrationSessionCaller
+  type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDeclaredCallerParty } from '../../../../orchestration/addressing/orchestration-party'
@@ -24,7 +24,7 @@ export type RunScopeParams = {
   callerTerminalHandle?: string
   callerPaneKey?: string
   /** Resolved at the dispatch entry; when set it is the caller, whatever the declared handle. */
-  callerSession: OrchestrationSessionCaller | undefined
+  callerSession: OrchestrationEntryCaller | undefined
   requireCurrentConsumer: boolean
   legacyCoordinatorRunId?: string
   // Attest user-supplied handles against this trusted handle.
@@ -56,7 +56,7 @@ export function orchestrationCallerIdentity(
   caller: {
     handle: string
     paneKey: string | null | undefined
-    session: OrchestrationSessionCaller | undefined
+    session: OrchestrationEntryCaller | undefined
   }
 ): OrchestrationCallerIdentity {
   if (caller.session) {
@@ -70,7 +70,7 @@ export type OrchestrationCallerParams = {
   callerTerminalHandle: string
   callerEvidence?: OrchestrationCompatibilityEvidence
   callerAuthority?: OrchestrationCompatibilityCallerAuthority
-  callerSession: OrchestrationSessionCaller | undefined
+  callerSession: OrchestrationEntryCaller | undefined
   /** Preserve legacy callers that treated a missing pane as an ordinary fence. */
   requireStablePane?: boolean
   /** Only skip attestation when the caller does it after the legacy-takeover check (run-use); omitting that reopens impersonation. */
@@ -124,6 +124,7 @@ function unboundCallerError(
   caller: OrchestrationCallerIdentity,
   explicit: RunRow | undefined
 ): OrchestrationError {
+  const worked = findCallerWorkerDispatches(db, caller)[0]
   if (explicit) {
     // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
     const holder = mailboxAddressOf(runCoordinatorKey(explicit))
@@ -131,10 +132,15 @@ function unboundCallerError(
       'consumer_fenced',
       holder
         ? `This caller is not bound to Run ${explicit.id}, which is bound to ${holder}. Nothing changed.`
-        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`
+        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`,
+      holder || worked
+        ? undefined
+        : {
+            effectsApplied: false,
+            recoveryCommand: `orca orchestration run-use --id ${explicit.id}`
+          }
     )
   }
-  const worked = findCallerWorkerDispatches(db, caller)[0]
   return new OrchestrationError(
     'run_required',
     worked ? unboundWorkerMessage(worked) : `${COORDINATOR_RUN_REQUIRED} No effects were applied.`,

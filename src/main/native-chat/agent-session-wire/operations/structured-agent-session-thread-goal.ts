@@ -7,16 +7,18 @@ import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
 } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/agent-session-thread-goal-wire'
+} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
+import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
   agentSessionAttachmentExpiredRefusal,
   type AgentSessionTurnContext,
@@ -24,8 +26,8 @@ import {
 } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { throwIfSignalAborted } from '../../../../shared/abort-signal-reason'
-import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 
 function refused(
   reason: AgentSessionRefusalReason<'agent_session_operation_invalid'>,
@@ -47,6 +49,21 @@ export function refuseThreadGoalUnsupported(
     : goalsUnsupported()
 }
 
+function startsGoalWork(change: AgentSessionThreadGoalChange): boolean {
+  return change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
+}
+
+export function prepareThreadGoalAgent(
+  context: StructuredAgentSessionMutationContext,
+  params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange },
+  agent: string | undefined
+) {
+  if (startsGoalWork(params.change)) {
+    assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+  }
+  return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
+}
+
 /** Operation identity makes replay upsert the same objective row. */
 function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity {
   return { provider: 'orca', clientMessageId: `thread-goal:${clientOperationId}` }
@@ -63,17 +80,16 @@ export async function performThreadGoalChange(
     return goalsUnsupported()
   }
   const { change } = input
-  const captured =
-    change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
-      ? captureStructuredExecutionOptions({
-          ...ctx,
-          persistedOptions: Object.fromEntries(
-            Object.entries(ctx.persistedOptions ?? {}).filter(
-              ([key]) => key === 'model' || key === 'effort'
-            )
+  const captured = startsGoalWork(change)
+    ? captureStructuredExecutionOptions({
+        ...ctx,
+        persistedOptions: Object.fromEntries(
+          Object.entries(ctx.persistedOptions ?? {}).filter(
+            ([key]) => key === 'model' || key === 'effort'
           )
-        })
-      : { options: undefined }
+        )
+      })
+    : { options: undefined }
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
@@ -81,7 +97,7 @@ export async function performThreadGoalChange(
   let replacesGoal = false
   if (change.kind === 'set') {
     // Read before the objective message lands; it is not a goal transition.
-    replacesGoal = ctx.journal.threadGoal() !== null
+    replacesGoal = (await ctx.journal.reads.threadGoalSource()).goal !== null
   }
   try {
     // Journal first: active goals start work immediately, which must follow the objective in the transcript.
@@ -97,7 +113,7 @@ export async function performThreadGoalChange(
             blocks: [{ type: 'text', text: change.objective }],
             sentAs: 'goal'
           },
-          { fence: ctx.fence, turnScope: contextStructuredAgentSessionCurrentWork(ctx).turnScope() }
+          { fence: ctx.fence, turnScope: await readContextStructuredAgentSessionTurnScope(ctx) }
         )
       } catch (error) {
         if (isAgentSessionAttachmentExpiredError(error)) {
@@ -105,6 +121,14 @@ export async function performThreadGoalChange(
         }
         throw error
       }
+    }
+    // A host resume joins its continue's running turn; a rejected or stopped continue left none.
+    if (
+      change.kind === 'status' &&
+      change.onlyFrom &&
+      (await ctx.journal.reads.runningTurn({ root: true })) === null
+    ) {
+      return refused('providerRejected', 'No running turn for the goal to join.')
     }
     const withdrawObjective = async (): Promise<void> => {
       if (change.kind === 'set') {
@@ -128,7 +152,7 @@ export async function performThreadGoalChange(
     })
     if (!result.ok) {
       await withdrawObjective()
-      return refused('providerRejected', result.rejected)
+      return refused(result.goalsDisabled ? 'goalsDisabled' : 'providerRejected', result.rejected)
     }
     return { ok: true, value: { change: change.kind } }
   } finally {
@@ -162,11 +186,17 @@ export function threadGoalPlan(params: {
 /** Report host-changeable goals separately from goals only the agent’s /goal can change. */
 export function structuredAgentSessionThreadGoalReport(
   hostChangesGoal: boolean,
-  current: AgentJournalThreadGoal | null,
-  contextFloor: { contextFloor?: AgentJournalCursor }
+  source: Pick<JournalThreadGoalSource, 'goal' | 'ownerFence'>,
+  scope: { contextFloor?: AgentJournalCursor; afterFence?: number }
 ): Pick<AgentSessionOptionsResult, 'threadGoal' | 'reportedThreadGoal'> {
+  const { afterFence, ...contextFloor } = scope
+  const current =
+    afterFence !== undefined && source.ownerFence !== undefined && source.ownerFence <= afterFence
+      ? null
+      : source.goal
   if (hostChangesGoal) {
     return { threadGoal: { current, ...contextFloor } }
   }
-  return current ? { reportedThreadGoal: { current, ...contextFloor } } : {}
+  // Sent without a goal too, so a goal the agent sets mid-turn shows from its first journal row.
+  return { reportedThreadGoal: { current, ...contextFloor } }
 }

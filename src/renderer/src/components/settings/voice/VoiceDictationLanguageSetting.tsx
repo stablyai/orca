@@ -1,14 +1,17 @@
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGE_AUTO,
+  DICTATION_LANGUAGE_TRADITIONAL_CHINESE,
   DICTATION_LANGUAGES,
   engineDictationLanguage
-} from '../../../../../shared/dictation-language'
+} from '../../../../../shared/speech/models/dictation-language'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { languageDisplayName, uiCollator } from '@/i18n/ui-intl-formatters'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
+import { speechModelLabel } from './speech-model-label'
+import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const NAME_COLLATOR: Intl.CollatorOptions = { sensitivity: 'base' }
@@ -21,22 +24,30 @@ function describeLanguageSetting(
   intlLocale?: string
 ): string {
   if (model && modelIgnoresLanguage) {
-    return t(
-      'components.settings.voice.dictationLanguage.ignored',
-      '{{model}} only transcribes the languages it was built for, so it ignores this setting.',
-      { model: model.label }
-    )
+    const label = speechModelLabel(model, t)
+    // Models without a language hint either know one language or work out which of theirs you speak.
+    return model.languages.length === 1
+      ? t(
+          'components.settings.voice.dictationLanguage.alwaysUses',
+          'The language you speak. {{model}} always uses {{language}}.',
+          { model: label, language: languageDisplayName(model.languages[0], intlLocale) }
+        )
+      : t(
+          'components.settings.voice.dictationLanguage.detectsItself',
+          'The language you speak. {{model}} detects it by itself.',
+          { model: label }
+        )
   }
   if (model && language !== DICTATION_LANGUAGE_AUTO && !engineDictationLanguage(model, language)) {
     return t(
       'components.settings.voice.dictationLanguage.unsupported',
       "{{model}} doesn't support {{language}}, so it detects the language itself.",
-      { model: model.label, language: languageDisplayName(language, intlLocale) }
+      { model: speechModelLabel(model, t), language: languageDisplayName(language, intlLocale) }
     )
   }
   return t(
-    'components.settings.voice.dictationLanguage.description',
-    'The language you speak. Auto-detect lets the model work it out each time.'
+    'components.settings.voice.dictationLanguage.rated',
+    'The language you speak. Quality is rated for it.'
   )
 }
 
@@ -44,12 +55,14 @@ type VoiceDictationLanguageSettingProps = {
   voiceSettings: VoiceSettings
   selectedModel: SpeechModelManifest | undefined
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
+  className?: string
 }
 
 export function VoiceDictationLanguageSetting({
   voiceSettings,
   selectedModel,
-  onUpdateVoiceSettings
+  onUpdateVoiceSettings,
+  className
 }: VoiceDictationLanguageSettingProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -60,6 +73,7 @@ export function VoiceDictationLanguageSetting({
     ...new Set([
       ...(language === DICTATION_LANGUAGE_AUTO ? [] : [language]),
       ...DICTATION_LANGUAGES,
+      DICTATION_LANGUAGE_TRADITIONAL_CHINESE,
       ...(selectedModel?.dictationLanguages ?? [])
     ])
   ]
@@ -67,11 +81,13 @@ export function VoiceDictationLanguageSetting({
   const options = codes
     .map((code) => ({ code, name: languageDisplayName(code, intlLocale) }))
     .sort((a, b) => collator.compare(a.name, b.name))
-  const label = t('components.settings.voice.dictationLanguage.a9df191aba', 'Dictation language')
+  const label = t('components.settings.voice.language.title', 'Language')
   const autoLabel = t('components.settings.voice.dictationLanguage.auto', 'Auto-detect')
 
   return (
     <SettingsRow
+      id={VOICE_SETTING_ANCHORS.language}
+      className={className}
       label={label}
       description={describeLanguageSetting(
         selectedModel,
@@ -83,6 +99,7 @@ export function VoiceDictationLanguageSetting({
       control={
         <SettingsSearchableSelect
           ariaLabel={label}
+          fitValue
           value={language}
           groups={[
             {

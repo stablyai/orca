@@ -1,8 +1,11 @@
 import type { ChildProcess } from 'node:child_process'
 import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-diagnostics'
-import { SearchSubprocessLineAccumulator } from '../../shared/search-subprocess-lines'
-import { throwIfSignalAborted, abortSignalReason } from '../../shared/abort-signal-reason'
+import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
+import {
+  throwIfSignalAborted,
+  abortSignalReason
+} from '../../shared/concurrency/abort-signal-reason'
 import {
   buildRgArgs,
   createAccumulator,
@@ -20,13 +23,15 @@ import {
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/wsl-paths'
+import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
 // NTFS permits POSIX-created names/types Windows rg cannot open (1/2/1920); skip them without truncating the search.
 const WINDOWS_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 1920])
+// EPERM (macOS privacy-protected folders), ENOENT (deleted mid-scan), EACCES (unreadable files).
+const POSIX_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 13])
 
 function ignoreCompletedSearchTerminationError(): void {}
 
@@ -57,10 +62,11 @@ export function runBundledRipgrepTextSearch({
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
+    // rg routed through wsl.exe runs on Linux and reports Linux errno values.
     const diagnostics = new RipgrepSearchDiagnostics(
       process.platform === 'win32' && !wslDistroForOutput
         ? WINDOWS_UNOPENABLE_PATH_OS_ERRORS
-        : undefined
+        : POSIX_UNOPENABLE_PATH_OS_ERRORS
     )
     let resolved = false
     let processErrorObserved = false

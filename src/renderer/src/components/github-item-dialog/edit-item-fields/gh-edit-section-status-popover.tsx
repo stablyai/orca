@@ -13,9 +13,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/task-page-github-status-actions'
+import { cn } from '@/lib/class-names'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 import { getStateTone } from '../load-item-details/work-item-state-badge'
@@ -61,6 +61,7 @@ export function GHEditSectionStatusPopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const isSidebar = variant === 'sidebar'
+  const searchPlaceholder = t('auto.components.TaskPage.searchIssues', 'Search issues')
   return (
     <Popover open={statusPopoverOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -120,7 +121,8 @@ export function GHEditSectionStatusPopover({
                     onDuplicateSearchSubmit()
                   }
                 }}
-                placeholder={t('auto.components.TaskPage.searchIssues', 'Search issues')}
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 className="h-9 pl-8 text-[12px]"
                 aria-invalid={duplicateError ? true : undefined}
               />

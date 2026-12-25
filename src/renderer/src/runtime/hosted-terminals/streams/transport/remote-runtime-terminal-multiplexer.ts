@@ -1,10 +1,14 @@
 import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../../shared/concurrency/abort-signal-reason'
+import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import { e2eDisableRemoteTerminalStallRecovery } from '@/lib/e2e-config'
-import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
+import { e2eDisableRemoteTerminalStallRecovery } from '@/app-shell/startup/e2e-config'
+import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { RemoteRuntimeTerminalBinaryController } from '../frames/remote-runtime-terminal-binary-controller'
 import { CONTROL_STREAM_ID } from '../frames/remote-terminal-multiplex-event'
 import { disposeRemoteTerminalStreamState } from '../remote-terminal-stream-disposal'
@@ -14,10 +18,13 @@ import type {
 } from '../remote-terminal-stream-contracts'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 import { createRemoteTerminalStreamWatchdog } from '../recovery/remote-terminal-stream-watchdog'
+import { translate } from '@/i18n/i18n'
 
 export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinaryController {
   async subscribeTerminal(args: {
     terminal: string
+    signal?: AbortSignal
+    beforeSubscribe?: () => void
     client: { id: string; type: 'desktop' | 'mobile' }
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
@@ -91,12 +98,12 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
         }
       })
     }
-    this.streams.set(streamId, state)
+    this.addStream(state)
 
     const stream: RemoteRuntimeMultiplexedTerminal = {
       streamId,
-      sendInput: (text, inputSeq) =>
-        this.isRegisteredStream(state) && this.sendInput(state, text, inputSeq),
+      sendInput: (text, inputSeq, queryReply) =>
+        this.isRegisteredStream(state) && this.sendInput(state, text, inputSeq, queryReply),
       acknowledgesInput: () => this.isRegisteredStream(state) && state.supportsInputAck,
       inputLedgerId: () => (this.isRegisteredStream(state) ? state.inputLedgerId : null),
       resize: (cols, rows) =>
@@ -133,15 +140,21 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
         if (this.isRegisteredStream(state)) {
           // Why after: a failed write closes the transport, whose message the pending snapshot must carry.
           this.sendFrame(streamId, TerminalStreamOpcode.Unsubscribe)
-          disposeRemoteTerminalStreamState(state, 'Remote terminal stream closed.')
-          this.streams.delete(streamId)
+          disposeRemoteTerminalStreamState(
+            state,
+            translate('auto.runtime.remoteTerminal.streamClosed', 'Remote terminal stream closed.')
+          )
+          this.removeStream(state)
           this.closeIfIdle()
         }
       }
     }
 
     try {
-      await this.ensureConnected()
+      throwIfSignalAborted(args.signal)
+      await waitForPromiseWithSignal(this.ensureConnected(), args.signal)
+      throwIfSignalAborted(args.signal)
+      args.beforeSubscribe?.()
       if (this.streams.get(streamId) !== state) {
         return stream
       }
@@ -161,7 +174,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             ...(args.reportsPaneVisibility ? { paneVisibility: 1 } : {}),
             writeUnavailable: 1,
             ...(args.client.type === 'desktop'
-              ? { desktopViewportClaims: 1, endpointLossNotice: 1 }
+              ? { desktopViewportClaims: 1, endpointLossNotice: 1, inputQueryReplyFlag: 1 }
               : {}),
             ...(args.inputSessionId ? { inputAck: 1 } : {}),
             ...(args.outputCadence ? { outputCadence: 1 } : {})
@@ -177,7 +190,8 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     } catch (error) {
       const terminalError = error instanceof Error ? error : new Error(String(error))
       if (this.streams.get(streamId) === state) {
-        this.streams.delete(streamId)
+        this.removeStream(state)
+        disposeRemoteTerminalStreamState(state, terminalError.message)
         this.closeIfIdle()
       }
       throw terminalError

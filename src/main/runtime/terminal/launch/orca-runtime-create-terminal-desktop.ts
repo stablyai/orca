@@ -1,12 +1,13 @@
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { TerminalTabCreateReply } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { TerminalCreateOptions } from './terminal-create-options'
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
-import { randomUUID } from 'node:crypto'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import type { IpcMainEvent } from 'electron'
 import { ownerSurfacing } from './terminal-presentation'
-import type { OrcaRuntimeWithCreateTerminal } from './terminal-create'
-import type { RuntimeTerminalPresentation } from '../../../../shared/runtime-terminal-contracts'
+import type { OrcaRuntimeWithTerminalCreation } from './terminal-creation-runtime'
+import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
 const NO_WORKSPACE_OR_WINDOW_MESSAGE =
@@ -14,7 +15,15 @@ const NO_WORKSPACE_OR_WINDOW_MESSAGE =
 
 // Workspace-less creates target the window's current view, so only it can perform them.
 export async function createDesktopTerminal(
-  runtime: OrcaRuntimeWithCreateTerminal,
+  runtime: Pick<
+    OrcaRuntimeWithTerminalCreation,
+    | 'graphAuthority'
+    | 'resolveTerminalWorkspaceLaunchScope'
+    | 'checkFreshTerminalStart'
+    | 'getPtyExecutionHostMetadata'
+    | 'paneWaits'
+    | 'handles'
+  >,
   opts: TerminalCreateOptions,
   presentation: RuntimeTerminalPresentation | undefined
 ): Promise<RuntimeTerminalCreate> {
@@ -25,56 +34,60 @@ export async function createDesktopTerminal(
     )
   }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
-  runtime.assertGraphReady()
-  const rendererWebContents = runtime.getAuthoritativeWindow(
-    NO_WORKSPACE_OR_WINDOW_MESSAGE
-  ).webContents
-  const requestId = randomUUID()
-  const reply = await new Promise<{ tabId: string; title: string }>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      getRuntimeDesktopSurface().removeIpcListener('terminal:tabCreateReply', handler)
-      reject(new Error('Terminal creation timed out'))
-    }, 10000)
-    const handler = (
-      event: IpcMainEvent,
-      response: {
-        requestId: string
-        tabId?: string
-        title?: string
-        error?: string
-      }
-    ): void => {
-      if (event.sender !== rendererWebContents || response.requestId !== requestId) {
-        return
-      }
-      clearTimeout(timer)
-      getRuntimeDesktopSurface().removeIpcListener('terminal:tabCreateReply', handler)
-      if (response.error) {
-        reject(new Error(response.error))
-      } else {
-        resolve({ tabId: response.tabId!, title: response.title ?? opts.title ?? '' })
-      }
-    }
-    getRuntimeDesktopSurface().onIpc('terminal:tabCreateReply', handler)
-    rendererWebContents.send('terminal:requestTabCreate', {
-      requestId,
-      command: opts.command,
-      cwd: opts.cwd,
-      ...(opts.env ? { env: opts.env } : {}),
-      ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
-      ...(opts.resumeProviderSession ? { resumeProviderSession: opts.resumeProviderSession } : {}),
-      ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
-      ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
-      ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-      ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
-      startupCommandDelivery: opts.startupCommandDelivery,
-      title: opts.title,
-      activate: presentation === 'focused',
-      ...(presentation ? { presentation } : {}),
-      ...ownerSurfacing(opts.surfaceOwner !== false)
+  runtime.graphAuthority.assertReady()
+  const windowId = runtime.graphAuthority.requireLiveWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
+  const request = (payload: object) =>
+    getRuntimeDesktopSurface().requestRenderer<TerminalTabCreateReply>(windowId, {
+      channel: 'terminal:requestTabCreate',
+      replyChannel: 'terminal:tabCreateReply',
+      timeoutMs: 10000,
+      timeoutMessage: 'Terminal creation timed out',
+      payload
     })
+  // Only the window knows the active workspace. Pin it so the checked command cannot switch hosts.
+  let worktreeId: string | undefined
+  if (opts.checkResume && opts.command && parseResumeInvocations(opts.command).length) {
+    const active = await request({ resolveWorktreeOnly: true })
+    worktreeId = active.worktreeId
+    if (!worktreeId) {
+      throw new Error(active.error ?? 'runtime_unavailable')
+    }
+    const workspace = await runtime.resolveTerminalWorkspaceLaunchScope(
+      `id:${physicalWorkspaceOf(worktreeId)}`,
+      undefined,
+      { readOnly: true }
+    )
+    await runtime.checkFreshTerminalStart(
+      workspace,
+      opts.cwd || workspace.path,
+      undefined,
+      opts,
+      opts
+    )
+  }
+  const response = await request({
+    ...(worktreeId ? { worktreeId } : {}),
+    command: opts.command,
+    cwd: opts.cwd,
+    ...(opts.env ? { env: opts.env } : {}),
+    ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+    ...(opts.resumeProviderSession ? { resumeProviderSession: opts.resumeProviderSession } : {}),
+    ...(opts.checkResume === 'saved' ? { resumeOrigin: 'saved' } : {}),
+    ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
+    ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
+    ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
+    ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
+    startupCommandDelivery: opts.startupCommandDelivery,
+    title: opts.title,
+    activate: presentation === 'focused',
+    ...(presentation ? { presentation } : {}),
+    ...ownerSurfacing(opts.surfaceOwner !== false)
   })
-  const handle = await runtime.waitForTerminalHandle(reply.tabId)
+  if (response.error) {
+    throw new Error(response.error)
+  }
+  const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
+  const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,
     tabId: reply.tabId,

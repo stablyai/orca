@@ -1,8 +1,14 @@
+import { noteQuestionEdge } from '../../db/messages/question-edges'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   OrchestrationMailboxPointerMessage,
   PointerDeliveryDependencies
 } from './mailbox-pointer-delivery-contract'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import type {
+  OrchestrationMailboxDeliveryFlight,
+  OrchestrationMailboxPointerState
+} from './mailbox-pointer-state'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
   MAILBOX_POINTER_RESERVED,
@@ -84,4 +90,83 @@ export function resumePendingOrchestrationMailboxPointer(args: {
     .getDb()
     ?.releaseMailboxPointerEnter(messageIds, persistedTarget!, [MAILBOX_POINTER_RESERVED])
   return false
+}
+
+export function releaseUnattemptedMailboxPointerFlight(
+  db: OrchestrationDb | null,
+  ptyId: string,
+  flight: OrchestrationMailboxDeliveryFlight
+): void {
+  if (flight.enterTimer != null) {
+    clearTimeout(flight.enterTimer)
+  }
+  if (!flight.stagedMessageIds.length) {
+    return
+  }
+  if (db && flight.processIncarnation) {
+    // Release only phases that provably never sent Enter; an attempted Enter may already have landed.
+    db.releaseMailboxPointerEnter(
+      flight.stagedMessageIds,
+      { ptyId, processIncarnation: flight.processIncarnation },
+      [MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED]
+    )
+  } else {
+    db?.markAsUndelivered(flight.stagedMessageIds)
+  }
+}
+
+export type StaleDeferredFlightReleaseContext = {
+  state: OrchestrationMailboxPointerState
+  deps: Pick<PointerDeliveryDependencies<never>, 'getDb' | 'getTerminal' | 'mailboxOwner'>
+  drainParked: (
+    ptyId: string,
+    parked: ReadonlyMap<string, ReadonlySet<string> | undefined> | null,
+    excludedMailbox?: string | null
+  ) => void
+  redrive: (mailboxHandle: string, force?: boolean) => void
+}
+
+export function terminalOwnsMailbox(
+  mailboxOwner: PointerDeliveryDependencies<never>['mailboxOwner'],
+  terminal: OrchestrationMailboxTerminal,
+  mailboxHandle: string
+): boolean {
+  return mailboxOwner.resolve(terminal, mailboxHandle, { routeDirectMail: false }) === mailboxHandle
+}
+
+export function releaseStaleDeferredMailboxFlight(
+  context: StaleDeferredFlightReleaseContext,
+  ptyId: string,
+  options: { expectedFlight?: OrchestrationMailboxDeliveryFlight; redriveMailbox?: boolean } = {}
+): void {
+  const released = context.state.releaseDeferredFlight(ptyId, options.expectedFlight)
+  if (!released) {
+    return
+  }
+  noteQuestionEdge({ kind: 'pane', ptyId })
+  releaseUnattemptedMailboxPointerFlight(context.deps.getDb(), ptyId, released.flight)
+  context.drainParked(ptyId, released.parked, released.mailboxHandle)
+  if (options.redriveMailbox !== false && released.mailboxHandle) {
+    context.redrive(released.mailboxHandle, true)
+  }
+}
+
+export function releaseStaleActiveMailboxWatermark(
+  context: StaleDeferredFlightReleaseContext,
+  mailboxHandle: string,
+  callerPtyId: string
+): boolean {
+  const owner = context.state.deferredActiveWatermarkOwner(mailboxHandle, callerPtyId)
+  const ownerTerminal = owner ? context.deps.getTerminal(owner.ptyId) : null
+  if (
+    !owner ||
+    (ownerTerminal && terminalOwnsMailbox(context.deps.mailboxOwner, ownerTerminal, mailboxHandle))
+  ) {
+    return false
+  }
+  releaseStaleDeferredMailboxFlight(context, owner.ptyId, {
+    expectedFlight: owner.flight,
+    redriveMailbox: false
+  })
+  return !context.state.hasActiveWatermark(mailboxHandle)
 }

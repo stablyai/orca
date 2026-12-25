@@ -3,27 +3,14 @@ import { Trans } from 'react-i18next'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { isWebClientLocation } from '@/lib/web-client-location'
+import { cn } from '@/lib/class-names'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSurface } from './use-onboarding-flow-types'
 import { TerminalLaunchDemo } from './TerminalLaunchDemo'
 
 const emphasis = { em: <span className="font-medium text-foreground" /> }
-
-/** Terminal mode marks which agents could also open in Chat UI. */
-export function chatAvailableDetail(
-  opensAsChat: boolean,
-  t: Translate = translate
-): React.ReactNode {
-  return opensAsChat ? (
-    <>
-      <MessagesSquare />
-      {t('components.onboarding.agentStep.chatAvailable', 'Chat available')}
-    </>
-  ) : undefined
-}
 
 const surfacePillClass =
   'inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 font-medium text-foreground'

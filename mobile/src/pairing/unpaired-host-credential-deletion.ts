@@ -1,9 +1,10 @@
-import { deleteHostDeviceToken } from '../transport/hosts/host-device-token-store'
+import { deleteHostDeviceToken } from '../host-credentials/host-device-token-store'
+import { deleteHostDeviceKey } from '../host-credentials/host-device-key-store'
 import {
   clearHostCredentialWriteRevision,
   getHostCredentialWriteRevision
-} from '../transport/hosts/host-credential-write-revision'
-import { deleteMobileRelayCredentialBundle } from '../transport/hosts/mobile-relay-credential-bundle'
+} from '../host-credentials/host-credential-write-revision'
+import { deleteMobileRelayCredentialBundle } from '../host-credentials/mobile-relay-credential-bundle'
 import { deleteMobileRelayDirectUpgradeJournal } from '../transport/relay/mobile-relay-direct-upgrade-journal'
 
 type DeletionDependencies = {
@@ -38,6 +39,11 @@ export function createUnpairedHostCredentialDeletion(dependencies: DeletionDepen
     }
     assertWriteRevisionUnchanged(hostId, writeRevision)
     await deleteHostDeviceToken(hostId)
+    if (await shouldSkip(hostId, writeRevision)) {
+      return
+    }
+    assertWriteRevisionUnchanged(hostId, writeRevision)
+    await deleteHostDeviceKey(hostId)
     if (await shouldSkip(hostId, writeRevision)) {
       return
     }

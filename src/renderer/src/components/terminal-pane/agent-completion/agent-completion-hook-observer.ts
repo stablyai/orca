@@ -4,6 +4,9 @@ import type {
   AgentCompletionStatusSnapshot
 } from './agent-completion-coordinator-types'
 import type { LastCompletionIdentity } from './agent-completion-identity-store'
+import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { hookCompletionTitle } from './agent-completion-hook-title'
+import { sameCompletionIdentity } from './agent-completion-hook-end'
 
 type HookObserverState = {
   workingStatusObserved: boolean
@@ -23,6 +26,7 @@ type HookObserverOptions = {
   establishAgentEvidence: () => void
   recordPaneActivity: () => void
   clearPendingHookDone: () => void
+  clearPendingAuthAttention: () => void
   dispatchAttention: (payload: AgentCompletionStatusSnapshot) => void
   dispatchCompletion: (source: 'hook', title: string, override?: Record<string, unknown>) => boolean
   scheduleHookDoneCompletion: (title: string, payload: AgentCompletionStatusSnapshot) => void
@@ -36,7 +40,7 @@ type HookObserverOptions = {
   consumePendingStampedTailForAgent: (agent: string | null, identity: string | null) => boolean
   consumeStampedTailForCurrentCoordinator: (timestamp: number) => void
   clearOriginStampedTail: () => void
-  clearProcessExitCompletion: () => void
+  retirePreviousTurnCompletion: () => void
   recordWorkingBoundary: (timestamp: number | undefined) => void
   dropPendingTitle: () => void
 }
@@ -55,6 +59,7 @@ export function createAgentCompletionHookObserver({
   establishAgentEvidence,
   recordPaneActivity,
   clearPendingHookDone,
+  clearPendingAuthAttention,
   dispatchAttention,
   dispatchCompletion,
   scheduleHookDoneCompletion,
@@ -68,7 +73,7 @@ export function createAgentCompletionHookObserver({
   consumePendingStampedTailForAgent,
   consumeStampedTailForCurrentCoordinator,
   clearOriginStampedTail,
-  clearProcessExitCompletion,
+  retirePreviousTurnCompletion,
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
@@ -76,6 +81,9 @@ export function createAgentCompletionHookObserver({
     recordPaneActivity()
     if (isRecognizedAgentType(payload.agentType)) {
       establishAgentEvidence()
+    }
+    if (!isAttentionHookState(payload.state)) {
+      clearPendingAuthAttention()
     }
     if (payload.state === 'working') {
       const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
@@ -101,7 +109,7 @@ export function createAgentCompletionHookObserver({
             lastTurnCompletedAtNotified: turnCompletedAt
           }
           if (
-            dispatchCompletion('hook', payload.agentType ?? options.paneKey, {
+            dispatchCompletion('hook', hookCompletionTitle(options, payload), {
               notifyWithoutLifecycle: true,
               agentStatus: completionSnapshot,
               completionIdentity: identity
@@ -116,8 +124,8 @@ export function createAgentCompletionHookObserver({
         return
       }
       clearOriginStampedTail()
-      // Clear exit identity on a new turn or agent-only matching would swallow every later Done from that agent.
-      clearProcessExitCompletion()
+      // Why: agent-only matching against the last turn's receipt would swallow this turn's exit or Done.
+      retirePreviousTurnCompletion()
       recordWorkingBoundary(payload.stateStartedAt)
       clearPendingHookDone()
       state.workingStatusObserved = true
@@ -160,17 +168,27 @@ export function createAgentCompletionHookObserver({
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt ||
         state.lastCompletedTurn === state.currentTurn)
     ) {
+      if (
+        state.lastCompletionSource === 'hook' &&
+        !sameCompletionIdentity(identity, state.lastCompletionIdentity?.identity) &&
+        !turnCompletedAtAlreadyHandled(turnCompletedAt) &&
+        state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt
+      ) {
+        // An earlier, different hook end used up this turn and no working state followed, so this
+        // new end is swallowed. Revisions of the announced end and title or exit announcements are
+        // not drops.
+        recordAgentFinishDropped('turn-end-not-counted', { paneKey: options.paneKey })
+      }
       consumeStampedTailForCurrentCoordinator(turnCompletedAt)
       options.dispatchHookLifecycle?.(payload)
       return
     }
     if (
-      identity &&
       state.lastCompletionIdentity?.source === 'hook' &&
-      identity === state.lastCompletionIdentity.identity
+      sameCompletionIdentity(identity, state.lastCompletionIdentity.identity)
     ) {
       if (state.pendingHookDoneTimer !== null) {
-        scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+        scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)
       }
       return
     }
@@ -187,10 +205,10 @@ export function createAgentCompletionHookObserver({
       ? { source: 'hook', identity, agentIdentity: hookCompletionAgentIdentity(payload) }
       : null
     if (doneShouldUseQuietWindow(payload)) {
-      scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+      scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)
       return
     }
-    dispatchCompletion('hook', payload.agentType ?? options.paneKey, {
+    dispatchCompletion('hook', hookCompletionTitle(options, payload), {
       agentStatus: payload,
       ...(state.lastCompletionIdentity ? { completionIdentity: state.lastCompletionIdentity } : {})
     })

@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
-import { disambiguatedPluginContentLabels } from '../../plugins/presentation/plugin-name-disambiguation'
+import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
 
 /** Icon themes with their picker labels; a plugin one sharing a name shows its publisher. */
 export function useIconThemePickerLabels() {
@@ -16,18 +16,9 @@ export function useIconThemePickerLabels() {
   return { themes, builtIn, labels: disambiguatedPluginContentLabels(themes, [builtIn], t) }
 }
 
-/** Orca's languages and plugin language packs, labelled as the language picker lists them. */
+/** Orca's languages, labelled as the language picker lists them, and installed language packs. */
 export function useUiLanguagePickerLabels() {
-  const t = useTranslate()
   const packs = usePluginLanguagePacks()
   const choices = UI_LANGUAGE_CHOICES.map((choice) => getUiLanguageChoiceLabel(choice, translate))
-  const packLabels = disambiguatedPluginContentLabels(
-    packs.map((pack) => ({
-      ...pack,
-      label: pack.displayName ?? `${pack.locale} — ${pack.pluginKey}`
-    })),
-    choices,
-    t
-  )
-  return { packs, choices, packLabels }
+  return { packs, choices }
 }

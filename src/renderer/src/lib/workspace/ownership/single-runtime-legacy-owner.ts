@@ -1,4 +1,4 @@
-import { getPairedWebClientEnvironmentId } from '../../paired-web-client-host'
+import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 
 export type SingleRuntimeLegacyOwnerState = {
   settings?: { activeRuntimeEnvironmentId?: string | null } | null
@@ -16,8 +16,6 @@ export function getSingleFocusedRuntimeEnvironmentId(
   if (!focused) {
     return null
   }
-  const savedIds = state.runtimeEnvironments?.map((environment) => environment.id.trim())
-  return savedIds === undefined || (savedIds.length === 1 && savedIds[0] === focused)
-    ? focused
-    : null
+  const saved = state.runtimeEnvironments
+  return !saved || (saved.length === 1 && saved[0]?.id.trim() === focused) ? focused : null
 }

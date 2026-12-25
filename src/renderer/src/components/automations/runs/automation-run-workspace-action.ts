@@ -1,22 +1,23 @@
-import { openExistingStructuredSession } from '@/lib/open-existing-structured-session'
-import { ALL_TUI_AGENTS } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isStructuredAgentSessionIdFor } from '../../../../../shared/agent-session/structured-agent-session-create'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { toast } from 'sonner'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { translate } from '@/i18n/i18n'
 import {
-  activateAndRevealWorktree,
-  activateAndRevealFolderWorkspace
+  activateAndRevealWorktreeWithOutcome,
+  activateAndRevealFolderWorkspaceWithOutcome
 } from '@/lib/workspace/activation/worktree-activation'
-import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { buildAutomationRunOpenLayout } from './automation-run-pane-layout'
+import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 
 let cancelPendingReveal: (() => void) | undefined
@@ -123,16 +124,21 @@ export function createAutomationRunWorkspaceAction({
           runViewState.availability === 'terminal' || runViewState.availability === 'chat'
       }
       const scope = parseWorkspaceKey(workspaceId)
-      return scope?.type === 'folder' && runViewState.availability !== 'terminal'
-        ? activateAndRevealFolderWorkspace(scope.folderWorkspaceId, options)
-        : activateAndRevealWorktree(workspaceId, options)
+      const outcome =
+        scope?.type === 'folder' && runViewState.availability !== 'terminal'
+          ? activateAndRevealFolderWorkspaceWithOutcome(scope.folderWorkspaceId, options)
+          : activateAndRevealWorktreeWithOutcome(workspaceId, options)
+      return runViewState.availability === 'workspace'
+        ? workspaceNavigationRequested(outcome)
+        : 'opened' in outcome
     }
     if (runViewState.availability === 'chat' && run.chatSessionId) {
-      const agent = ALL_TUI_AGENTS.find((entry) =>
-        isStructuredAgentSessionIdFor(entry, run.chatSessionId!)
-      )
-      if (!agent) {
-        toast.error(workspaceUnavailableMessage())
+      const sessionId = run.chatSessionId
+      const send =
+        !isBotGroupMemberSession(sessionId) &&
+        agentActionSender(run.workspaceId, runWorktree.hostId, sessionId)
+      if (send) {
+        void send({ action: 'view-run', sessionId, environmentId: ownerEnvironmentId })
         return
       }
       void openRunChat(run.workspaceId, run.chatSessionId, ownerEnvironmentId, reveal)
@@ -190,17 +196,28 @@ export function createAutomationRunWorkspaceAction({
   }
 }
 
-async function openRunChat(
+export async function openRunChat(
   worktreeId: string,
   sessionId: string,
   environmentId: string | null,
-  revealWorkspace: (workspaceId: string) => ActivateAndRevealResult | false
+  revealWorkspace: (workspaceId: string) => boolean
 ): Promise<void> {
+  const target = environmentId
+    ? ({ kind: 'environment', environmentId } as const)
+    : ({ kind: 'local' } as const)
+  if (isBotGroupMemberSession(sessionId)) {
+    await activateAiVaultStructuredSession(
+      { structuredSession: { workspaceId: worktreeId, sessionId } },
+      undefined,
+      target
+    )
+    return
+  }
   try {
     await openExistingStructuredSession(
       { workspaceId: worktreeId, sessionId },
       {
-        target: environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
+        target,
         initialize: () => {
           if (revealWorkspace(worktreeId)) {
             return true
@@ -268,5 +285,3 @@ async function openRunTerminalOnOwner(
   }
   return opened
 }
-
-export type AutomationRunWorkspaceAction = ReturnType<typeof createAutomationRunWorkspaceAction>

@@ -1,7 +1,15 @@
+import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
+import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
-import type { AgentIdleEdgeMeta } from '../../../../../shared/terminal/output/terminal-output-side-effects'
+import type {
+  AgentIdleEdgeMeta,
+  TerminalTitleFactMeta
+} from '../../../../../shared/terminal/output/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
   SpawnDeferralReason
@@ -15,15 +23,15 @@ import type {
 import type {
   AgentLaunchPreferences,
   AgentPromptDelivery
-} from '../../../../../shared/agent-session/agent-session-host-authority'
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { StartupCommandDelivery } from '../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { EventProps } from '../../../../../shared/telemetry-event-classification'
+import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import type { TerminalOscColorQueryReplyColors } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-pane-placement'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PtyDataMeta } from './delivery/pty-dispatcher'
 import type {
   RemoteRuntimeSnapshotOutcome,
@@ -34,6 +42,7 @@ import type {
   PtyPreconnectInputEntry
 } from './input/pty-preconnect-input-buffer'
 import type { AgentPaneLaunchRequest } from '../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 
 export type PtyBufferSnapshot = {
   data: string
@@ -58,13 +67,14 @@ export type PtyBufferSnapshot = {
    *  means unknown; never rewrite that silence into a known `0`. */
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  /** OSC 4/10/11/12 sets and resets the image cannot hold; absent means unknown, so keep the pane's colors. */
+  colorState?: TerminalColorState
   /** The host's tracked title when this image was taken; absent from older hosts. */
   lastTitle?: string
 }
 
 /** Metadata for one authoritative replay payload. */
 export type PtyReplayDataMeta = {
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
@@ -118,7 +128,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
   snapshotSeq?: number
   isAlternateScreen?: boolean
   sessionExpired?: boolean
-  coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+  coldRestore?: TerminalColdRestore
   replay?: string
   startupCwdFallback?: { kind: 'worktree'; cwd: string }
   /** Main declined an unverifiable provider-session resume and launched fresh. */
@@ -130,7 +140,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
   pendingEscapeTailAnsi?: string
 }
 
-type PtyCallbacks = {
+export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
   /** Called before an adopted PTY can publish buffered/live bytes. */
   onReattachDetermined?: () => void
@@ -144,11 +154,13 @@ type PtyCallbacks = {
   onError?: (message: string, errors?: string[]) => void
   onErrorCleared?: (message: string) => void
   onExit?: (code: number) => void
-  onWriteUnavailable?: () => void
+  /** `inputClosed`: the program may still run, but no remount can give it input again. */
+  onWriteUnavailable?: (inputClosed?: boolean) => void
   onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
+  onOutputGapRecovered?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -161,6 +173,10 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why the user's last try failed, or the pairing was refused, once the pane stops retrying. */
+  failure?: string
+  /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
+  waitReason?: 'no-pty'
   phase:
     | 'connecting'
     | 'connected'
@@ -174,6 +190,9 @@ export type PtyTransportRecoveryState = {
   attempt: number
 }
 
+/** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
+export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
   connect: (options: {
@@ -183,8 +202,12 @@ export type PtyTransport = {
     sessionId?: string
     /** Declare hidden before spawn bytes so main’s gate/model responder owns queries from byte zero; remote runtimes ignore this local-only field. */
     initiallyHidden?: boolean
-    /** Layout-owner build: attach to `sessionId` or start nothing; main starts the pane. */
+    /** Attach to `sessionId` or start nothing; main starts the pane. */
     attachOnlyView?: true
+    /** Attach to whatever main holds for this pane, sending no start input. */
+    attachPane?: { onReply: (reply: PaneAttachReply<unknown>) => void }
+    /** Skip the incarnation-blind early pre-handler exit shortcut so reused PTY IDs verify host incarnation first. */
+    verifyPreHandlerExitIncarnation?: true
     /** Sent only when this connect resumes an agent, and only to hosts that accept it. */
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */
@@ -209,23 +232,29 @@ export type PtyTransport = {
     existingPtyId: string
     cols?: number
     rows?: number
-    isAlternateScreen?: boolean
     callbacks: PtyCallbacks
   }) => void
   disconnect: () => void
   sendInput: (data: string, inputKind: TerminalInputKind) => boolean
   // Send query replies immediately, after flushing earlier input in order; debounce can miss raw-mode reads and leak replies at shell prompts (#7329).
-  sendInputImmediate: (data: string) => boolean
+  sendInputImmediate: (data: string, options?: { suppressWhenHostOwnsQueries?: boolean }) => boolean
   sendInputAccepted?: (
     data: string,
+    inputKind: TerminalInputKind,
+    options?: AcceptedInputOptions
+  ) => Promise<boolean>
+  sendInputBatchAccepted?: (
+    chunks: readonly string[],
     inputKind: TerminalInputKind,
     options?: AcceptedInputOptions
   ) => Promise<boolean>
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
+  /** True while this pane's own viewport claim awaits the host's answer. */
+  isViewportClaimInFlight?: () => boolean
   /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
-  setOutputPaused?: (paused: boolean) => boolean
+  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
   setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
@@ -242,16 +271,22 @@ export type PtyTransport = {
   isConnected: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  retryRecovery?: (askedByUser?: boolean) => boolean
+  /** A held pane's Retry; null when none is armed. */
+  retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
    */
   reopenAfterHostReturned?: () => boolean
+  /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
+  wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
   hasUndeliveredInput?: () => boolean
+  /** Input sent now is held and delivered to this pane's terminal once it connects. */
+  isHoldingInput?: () => boolean
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
@@ -286,6 +321,7 @@ export type PtyTransport = {
 }
 
 export type IpcPtyTransportOptions = {
+  getCellSize?: (mode?: 'peek') => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
   cwd?: string
@@ -294,10 +330,16 @@ export type IpcPtyTransportOptions = {
   /** A new pane with no old screen: typing before its first remote terminal exists goes to it. */
   /** 'connect' decides once that the pane looked blank; 'bind' re-checks only what a create can't cause. */
   keepTypeAheadForNewTerminal?: (phase: 'connect' | 'bind') => boolean
+  /** A slept pane's wake: typing before its terminal binds goes to the terminal the wake binds. */
+  keepTypeAheadThroughWake?: () => boolean
+  /** The conversation this client saved for a mirrored pane, offered to its host on a user's open. */
+  resumeHintForUserOpen?: () => PaneResumeHint | undefined
   /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
   onTypingDiscardedBeforeBind?: () => void
+  /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
+  onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Records newly retained input against a remount-safe deferred split handoff. */
@@ -319,6 +361,8 @@ export type IpcPtyTransportOptions = {
   launchToken?: string
   launchAgent?: TuiAgent
   agentLaunch?: AgentPaneLaunchRequest
+  /** Options `command` applies, shown on paired phones until the agent is typed into. */
+  launchSessionOptions?: Record<string, SessionOptionValue>
   trustWorktreeId?: string
   startupCommandDelivery?: StartupCommandDelivery
   connectionId?: string | null
@@ -330,12 +374,14 @@ export type IpcPtyTransportOptions = {
   placement?: TerminalPanePlacement
   activate?: boolean
   shellOverride?: string
+  /** Effective local shell captured when the pane started so later default-shell edits do not change running panes. */
+  localEffectiveShell?: string
   projectRuntime?: ProjectExecutionRuntimeResolution
   terminalKittyKeyboardProtocol?: boolean
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   telemetry?: EventProps<'agent_started'>
   onPtyExit?: (ptyId: string, exitCode?: number) => void
-  onTitleChange?: (title: string, rawTitle: string) => void
+  onTitleChange?: (title: string, rawTitle: string, meta?: TerminalTitleFactMeta) => void
   onPtySpawn?: (ptyId: string) => void
   /** Current surface may retain a late disposed spawn for its successor; absent/false authorizes kill (disposed-spawn-retention.ts). */
   retainDisposedSpawn?: () => boolean

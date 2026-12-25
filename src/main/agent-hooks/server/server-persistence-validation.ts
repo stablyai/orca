@@ -1,4 +1,7 @@
-import { readAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
+import {
+  readAgentProcessPresence,
+  type AgentProcessPresence
+} from '../../../shared/agent-status/process/agent-process-presence'
 import { createHash } from 'node:crypto'
 
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -11,7 +14,6 @@ import type { AgentMainAgentStatus } from '../../../shared/agent-status/lifecycl
 import { isAgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { HostTurnRecord } from '../../../shared/agent-hook-listener/listener-event'
 import { isTurnEndedAt } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   normalizeClaudePromptId,
   normalizeGrokPromptId
@@ -19,6 +21,10 @@ import {
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { AgentHookAuthorityEvidence, EnrichedAgentHookEventPayload } from './server-types'
 import { isValidPaneKey, isValidPiProviderSessionOnly } from './server-status-identity'
+import {
+  fromSavedAgentPresence,
+  withoutUncheckablePresenceProcess
+} from './windows-hook-agent-process'
 
 export function dropHydratedIdleClaudeSubagents(
   payload: ParsedAgentStatusPayload
@@ -153,7 +159,11 @@ export function sanitizeHydratedEntry(
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
     paneKey,
-    agentPresence: readAgentProcessPresence(record.agentPresence),
+    // A sleep also settles a conversation that had no turn yet (a session boundary).
+    ...(payload.state === 'done' && !providerSessionOnly
+      ? { paneSleep: readPaneSleep(record.paneSleep) }
+      : {}),
+    agentPresence: readSavedAgentPresence(record.agentPresence),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
     worktreeId: typeof worktreeId === 'string' ? worktreeId : undefined,
@@ -169,6 +179,13 @@ export function sanitizeHydratedEntry(
     toolAgentType: typeof record.toolAgentType === 'string' ? record.toolAgentType : undefined,
     ...(claudeRunningNonAgentTask !== undefined ? { claudeRunningNonAgentTask } : {}),
     providerSession,
+    attachedFrom: isPlainRecord(record.attachedFrom)
+      ? {
+          providerSession:
+            normalizeAgentProviderSession(record.attachedFrom.providerSession) ?? undefined,
+          agentPresence: readSavedAgentPresence(record.attachedFrom.agentPresence)
+        }
+      : undefined,
     providerSessionOnly: providerSessionOnly ? true : undefined,
     retainedForLiveness: retainedForLiveness ? true : undefined,
     payload,
@@ -185,8 +202,12 @@ export function sanitizeHydratedEntry(
   }
 }
 
+function readSavedAgentPresence(value: unknown): AgentProcessPresence | undefined {
+  return withoutUncheckablePresenceProcess(readAgentProcessPresence(fromSavedAgentPresence(value)))
+}
+
 function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { owner, currentTurnKey, completed } = value
@@ -196,7 +217,7 @@ function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {
   if (completed === undefined) {
     return { owner, currentTurnKey }
   }
-  return isRecord(completed) &&
+  return isPlainRecord(completed) &&
     typeof completed.turnKey === 'string' &&
     isTurnEndedAt(completed.endedAt)
     ? {
@@ -263,3 +284,5 @@ export function authorityCommitmentsMatch(
     left.worktreeId === right.worktreeId
   )
 }
+import { readPaneSleep } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { isPlainRecord } from '../../../shared/validation/plain-record'

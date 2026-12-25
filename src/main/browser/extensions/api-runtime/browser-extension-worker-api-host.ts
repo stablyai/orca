@@ -4,6 +4,11 @@ import {
   parseChromeExtensionUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
 import {
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
+} from '../../../../shared/browser/extensions/browser-extension-channels'
+import {
+  BROWSER_EXTENSION_API_ACTIVE_TABS_URL,
   BROWSER_EXTENSION_API_CALL_URL,
   BROWSER_EXTENSION_API_EVENTS_URL,
   decodeBrowserExtensionWireJson,
@@ -13,6 +18,7 @@ import type { BrowserExtensionCaller } from './browser-extension-namespace-regis
 import {
   ensureWorkerContext,
   getHostSessionState,
+  seedBrowserExtensionActiveTabIds,
   type HostSessionState,
   type WorkerContext
 } from './browser-extension-contexts'
@@ -57,12 +63,19 @@ function startTask(worker: Electron.ServiceWorkerMain | null): Electron.StartTas
   }
 }
 
-function openEventStream(context: WorkerContext, headers: HeadersInit): Response {
+function openEventStream(
+  sess: Electron.Session,
+  state: HostSessionState,
+  context: WorkerContext,
+  headers: HeadersInit,
+  subscribeActiveTabs: boolean
+): Response {
   const encoder = new TextEncoder()
   let stream: WorkerEventStream | null = null
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       const opened: WorkerEventStream = {
+        activeTabsSubscribed: subscribeActiveTabs,
         send: (payload) =>
           controller.enqueue(encoder.encode(`${encodeBrowserExtensionWireJson(payload)}\n`)),
         close: () => {
@@ -75,6 +88,18 @@ function openEventStream(context: WorkerContext, headers: HeadersInit): Response
       }
       stream = opened
       attachWorkerEventStream(context, opened)
+      if (subscribeActiveTabs) {
+        const activeTabIds = seedBrowserExtensionActiveTabIds(sess, state)
+        try {
+          opened.send({
+            namespace: BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+            event: BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+            args: [activeTabIds]
+          })
+        } catch {
+          detachWorkerEventStream(context, opened)
+        }
+      }
     },
     // Why: the worker stopping cancels its fetch, which is how main learns events must queue.
     cancel() {
@@ -121,6 +146,17 @@ function initiatingExtension(sess: Electron.Session, request: Request): Electron
   return origin ? sess.extensions.getExtension(origin.extensionId) : null
 }
 
+/** Worker calls main is still handling, per extension: an unload cuts them off mid-change. */
+const callsInFlight = new WeakMap<HostSessionState, Map<string, number>>()
+
+export function hasBrowserExtensionWorkerCallsInFlight(
+  sess: Electron.Session,
+  extensionId: string
+): boolean {
+  const state = getHostSessionState(sess)
+  return (state ? callsInFlight.get(state)?.get(extensionId) : undefined) !== undefined
+}
+
 export async function handleBrowserExtensionWorkerRequest(
   sess: Electron.Session,
   state: HostSessionState,
@@ -133,6 +169,27 @@ export async function handleBrowserExtensionWorkerRequest(
   if (!extension) {
     return refuse(403)
   }
+  const counts = callsInFlight.get(state) ?? new Map<string, number>()
+  callsInFlight.set(state, counts)
+  counts.set(extension.id, (counts.get(extension.id) ?? 0) + 1)
+  try {
+    return await handleExtensionWorkerRequest(sess, state, request, extension)
+  } finally {
+    const left = (counts.get(extension.id) ?? 1) - 1
+    if (left > 0) {
+      counts.set(extension.id, left)
+    } else {
+      counts.delete(extension.id)
+    }
+  }
+}
+
+async function handleExtensionWorkerRequest(
+  sess: Electron.Session,
+  state: HostSessionState,
+  request: Request,
+  extension: Electron.Extension
+): Promise<Response> {
   const lifetime = getBrowserExtensionContextSignal(state, extension.id)
   const text = await readBoundedText(request)
   if (lifetime.aborted || getHostSessionState(sess) !== state) {
@@ -159,7 +216,21 @@ export async function handleBrowserExtensionWorkerRequest(
   const context = ensureWorkerContext(state, extension.id, `${origin}/`)
   const url = request.url.replace(/\/$/, '')
   if (url === BROWSER_EXTENSION_API_EVENTS_URL) {
-    return openEventStream(context, headers)
+    const subscribeActiveTabs =
+      body !== null && typeof body === 'object' && 'activeTabs' in body && body.activeTabs === true
+    return openEventStream(sess, state, context, headers, subscribeActiveTabs)
+  }
+  if (url === BROWSER_EXTENSION_API_ACTIVE_TABS_URL) {
+    if (!context.stream) {
+      return new Response(encodeBrowserExtensionWireJson(null), {
+        headers: { ...headers, 'content-type': 'application/json' }
+      })
+    }
+    context.stream.activeTabsSubscribed = true
+    const activeTabIds = seedBrowserExtensionActiveTabIds(sess, state)
+    return new Response(encodeBrowserExtensionWireJson(activeTabIds), {
+      headers: { ...headers, 'content-type': 'application/json' }
+    })
   }
   if (url !== BROWSER_EXTENSION_API_CALL_URL) {
     return refuse(404)

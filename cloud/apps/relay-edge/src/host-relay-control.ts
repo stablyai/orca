@@ -28,8 +28,16 @@ export abstract class HostRelayControl extends HostRelayHandshake {
   // Where the host is going away anyway (export, erase, drain, a new control of the same host): a
   // silent control is closed now. Its orphan time is the latest the ping alarm would have found it,
   // so rebind and the orphan grace are never shorter than before.
+  // A control closed for silence: value = seconds silent, label = where it was found, reason =
+  // keepalive | legacy; double2 = seconds since it became active (-1 if unknown).
+  protected deadControlMetric(a: ControlAttachment, now: number, seen: number, found: 'alarm' | 'on_demand' | 'expired'): void {
+    const ageS = a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)
+    metric(this.env, 'silence_close', Math.round((now - seen) / 1000), found, [ageS], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+  }
+
   protected async closeSilentControls(now = Date.now()): Promise<void> {
-    for (const { ws, seen } of this.silentControls(now)) {
+    for (const { ws, a, seen } of this.silentControls(now)) {
+      this.deadControlMetric(a, now, seen, 'on_demand')
       this.close(ws, RELAY_CLOSE_CODE.PEER_DROPPED, 'control silence timeout')
       await this.onSocketGone(ws, RELAY_CLOSE_CODE.PEER_DROPPED, '', Math.min(now, seen + this.config.silenceTimeoutMs + this.config.pingIntervalMs))
     }
@@ -107,10 +115,13 @@ export abstract class HostRelayControl extends HostRelayHandshake {
     const current = this.attachment(ws)
     if (!current || current.k !== 'control') { return }
     // Keys unavailable (cold isolate, auth unreachable) says nothing about the token: keep the
-    // socket and its current session unchanged; the next refresh retries. The alarm still closes
-    // it at exp + grace, so this never extends access.
+    // socket and its current claims unchanged; the next refresh retries. The mark lets the alarm
+    // hold it past exp + grace, bounded (KEYS_UNAVAILABLE_AUTH_GRACE_MS), instead of closing a
+    // valid desktop 4401 for an outage; phones still see the authorization as expired at exp.
     if (!verified.ok && verified.reason === 'keys_unavailable') {
       metric(this.env, 'auth_refresh', 1, 'keys_unavailable', [], '', current.place)
+      current.keysUnavailableAt = Date.now()
+      this.attach(ws, current)
       return
     }
     const claims = verified.ok ? verified.claims : null
@@ -122,14 +133,27 @@ export abstract class HostRelayControl extends HostRelayHandshake {
       claims.relayHostId === current.claims.relayHostId
     if (!same) {
       metric(this.env, 'auth_refresh', 1, claims ? 'identity_changed' : 'invalid', [], '', current.place)
+      // Judged bad: no keys-outage hold for a socket that is only waiting for its close to finish.
+      delete current.keysUnavailableAt
+      delete current.authHeld
+      this.attach(ws, current)
       this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'refresh identity changed')
       return
     }
     const extended = claims.exp > current.claims.exp
+    // A judged refresh ends any keys-outage hold: an unextended token expires as it would have.
+    if (this.authHold(current)) {
+      metric(this.env, 'auth_expired_held', Math.round((Date.now() - current.claims.exp) / 1000), extended ? 'rescued' : 'ended', [], this.keepalive(current) ? 'keepalive' : 'legacy', current.place)
+    }
     if (extended) {
       current.claims = claims
       current.lastRefreshAt = Date.now()
     }
+    delete current.keysUnavailableAt
+    // An unextended token keeps its spent hold (marked ended), so a later unjudged refresh cannot
+    // hold the same exp again.
+    if (extended) { delete current.authHeld }
+    else if (current.authHeld) { current.authHeld.ended = true }
     metric(this.env, 'auth_refresh', 1, extended ? 'extended' : 'unchanged', [], '', current.place)
     this.attach(ws, current)
     await this.reschedule()
@@ -137,7 +161,7 @@ export abstract class HostRelayControl extends HostRelayHandshake {
 
   // Host credential commands: same messages and error codes as the cells
   // (host-session-registry acceptControlCommandUnfenced), through the shared credential store.
-  // Edge hosts write no activity leases (design: R10); bases and token expiry cover erasure.
+  // Edge hosts write no activity leases; bases and token expiry cover erasure.
   protected async onCommand(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
     if (typeof type !== 'string') { return }
     const identity = { userId: a.claims.userId, relayHostId: a.claims.relayHostId }

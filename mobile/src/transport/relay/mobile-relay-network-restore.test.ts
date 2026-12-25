@@ -1,0 +1,141 @@
+// STA-20052: a real connectivity handoff (cellular back, Wi-Fi rejoined, a captive portal cleared,
+// another network type) gets each host an immediate Relay dial, at most one per handoff and never
+// ahead of a director Retry-After; a repeated report of the same network changes nothing.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { connectivityHandoffs } from '../connection/connectivity-handoff'
+import { RelayReconnectController } from './mobile-relay-reconnect-controller'
+// The phone's own network failing a dial: no answer from the relay at all.
+const networkDrop = () => new RelayOuterError(1006)
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
+const downLogical = {
+  getState: () => 'disconnected',
+  getActivePath: () => 'lan'
+} as never as StableLogicalRpcClient
+
+/** The OS reports the network lost, then back (a handoff). */
+function networkComesBack(type = 'cellular'): void {
+  connectivityHandoffs.note({ isConnected: false, type: 'none' })
+  connectivityHandoffs.note({ isConnected: true, isInternetReachable: true, type })
+}
+
+/** iOS repeats its report of an unchanged network. */
+function sameNetworkReported(type = 'cellular'): void {
+  connectivityHandoffs.note({ isConnected: true, isInternetReachable: true, type })
+}
+
+/**
+ * A host's controller whose retries really dial: a dial runs only when nothing defers it, and fails
+ * with `failure`. `hold()` keeps the next dial open until `failHeld()`. The host starts with an
+ * escalated streak: its next scheduled retry is about 30 s (network drops) or 60 s (desktop offline)
+ * away.
+ */
+function host(firstFailure: () => Error = networkDrop, slowDialMs = 0) {
+  let failure = firstFailure
+  let dials = 0
+  let inFlight = false
+  let holdNext = false
+  const reconnect: RelayReconnectController = new RelayReconnectController(
+    {
+      now: Date.now,
+      randomBytes: () => new Uint8Array([0xff, 0xff]),
+      setTimer: (handler, ms) => setTimeout(handler, ms),
+      clearTimer: clearTimeout
+    },
+    () => {
+      if (inFlight || reconnect.deferral() !== null) {
+        return
+      }
+      dials += 1
+      reconnect.failureCount.handoffs.beginDial()
+      if (holdNext) {
+        holdNext = false
+        inFlight = true
+        return
+      }
+      if (slowDialMs > 0) {
+        // A dial on a flapping network: open for a while, then the network drops it.
+        inFlight = true
+        setTimeout(() => {
+          inFlight = false
+          reconnect.registerFailure(failure())
+        }, slowDialMs)
+        return
+      }
+      reconnect.registerFailure(failure())
+    }
+  )
+  sameNetworkReported()
+  for (let i = 0; i < 8; i++) {
+    reconnect.failureCount.handoffs.beginDial()
+    reconnect.registerFailure(failure())
+  }
+  return {
+    reconnect,
+    dials: () => dials,
+    /** The next scheduled retry's dial stays open until `failHeld()`. */
+    holdNextDial: () => {
+      holdNext = true
+    },
+    inFlight: () => inFlight,
+    failWith: (next: () => Error) => {
+      failure = next
+    },
+    failHeld: (error: Error = failure()) => {
+      inFlight = false
+      reconnect.registerFailure(error)
+    }
+  }
+}
+
+function handoff(reconnect: RelayReconnectController, type?: string, reports = 1): void {
+  networkComesBack(type)
+  for (let report = 0; report < reports; report++) {
+    reconnect.handleActiveNudge(downLogical, 'network-change')
+  }
+}
+
+describe('Relay recovery on a connectivity handoff', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('race 1: a dial in flight across the handoff does not swallow it; the new network dials once', () => {
+    const { reconnect, dials, holdNextDial, inFlight, failHeld } = host()
+    holdNextDial()
+    vi.advanceTimersByTime(40_000)
+    expect(inFlight()).toBe(true)
+    const before = dials()
+    const streak = reconnect.failureCount.current()
+    handoff(reconnect, 'wifi')
+    // The dial from the old network fails afterwards: it counts nothing and books no backoff.
+    failHeld()
+    expect(reconnect.failureCount.current()).toBe(streak)
+    vi.advanceTimersByTime(0)
+    expect(dials() - before).toBe(1)
+    // That one dial failing books the escalated wait again, not another immediate dial.
+    vi.advanceTimersByTime(9_000)
+    expect(dials() - before).toBe(1)
+  })
+
+  it('sustained flapping for 30 s gives a host at most four dials', () => {
+    const { reconnect, dials } = host()
+    for (let elapsed = 0; elapsed < 30_000; elapsed += 500) {
+      handoff(reconnect, elapsed % 1_000 === 0 ? 'wifi' : 'cellular', 2)
+      vi.advanceTimersByTime(500)
+    }
+    expect(dials()).toBeGreaterThanOrEqual(3)
+    expect(dials()).toBeLessThanOrEqual(4)
+  })
+
+  it('never dials ahead of a director Retry-After, then dials once it passes', () => {
+    const { reconnect, dials } = host()
+    reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
+    handoff(reconnect)
+    expect(dials()).toBe(0)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    vi.advanceTimersByTime(120_000)
+    expect(dials()).toBe(1)
+  })
+})

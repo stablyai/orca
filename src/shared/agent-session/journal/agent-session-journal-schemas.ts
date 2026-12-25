@@ -5,52 +5,36 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
+import * as compactionSchemas from '../conversation-context/agent-session-compaction'
+import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
+import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
 import * as z from 'zod'
-import { AgentSessionContextUsageSchema } from '../agent-session-context-usage-schema'
+import { AgentSessionContextUsageSchema } from '../conversation-context/agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
-import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem,
-  AgentJournalResolution,
-  AgentJournalRenderItem
+import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import * as StatusRowSchemas from './agent-session-status-row-schemas'
+import {
+  AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
+  AgentJournalApprovalSubjectSchema
+} from './agent-session-journal-approval-subject-schema'
+import {
+  AGENT_JOURNAL_PROMPT_INTENTS,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem,
+  type AgentJournalRenderItem
 } from './agent-session-journal-types'
-
-const BoundedPayload = z.object({
-  head: z.string(),
-  byteLength: z.number(),
-  digest: z.string(),
-  truncated: z.boolean()
-})
-
-const ProviderFrame = z.object({
-  provider: z.string(),
-  kind: z.string(),
-  payload: BoundedPayload
-})
-
-const ToolMetadata = {
-  mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
-  exitCode: z.number().int().optional(),
-  durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
-}
+import { AgentJournalResolutionSchema } from './agent-session-journal-resolution-schema'
+import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
+import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
+import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
+import { EditPatch, toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
   .string()
   .refine((value) => value.trim().length > 0, 'callId must contain a non-whitespace character')
-
-/** Keep lifecycle strings open so newer states do not make persisted rows malformed. */
-const SubagentEntry = z.object({
-  id: z.string(),
-  label: z.string(),
-  state: z.string().min(1),
-  tokens: z.number().optional(),
-  startedAt: z.number().optional(),
-  settledAt: z.number().optional()
-})
 
 /** Skip unknown block types, but reject malformed payloads of known types. */
 const Block = openDiscriminatedUnion(
@@ -68,7 +52,8 @@ const Block = openDiscriminatedUnion(
       name: z.string(),
       input: z.unknown().optional(),
       callId: ProviderCallId.optional(),
-      ...ToolMetadata
+      ...toolMetadataFields(),
+      mcpApp: BlockMcpApp.optional()
     }),
     z.object({
       type: z.literal('tool-result'),
@@ -117,14 +102,9 @@ const PromptOption = z.object({
   id: z.string(),
   label: z.string(),
   description: z.string().optional(),
-  preview: z.string().optional()
-})
-
-const FreeTextInput = z.object({
-  allowEmpty: z.boolean().optional(),
-  multiline: z.boolean().optional(),
-  initialValue: z.string().optional(),
-  placeholder: z.string().optional()
+  preview: z.string().optional(),
+  intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional(),
+  sessionOnly: z.literal(true).optional()
 })
 
 const Question = z.object({
@@ -134,44 +114,11 @@ const Question = z.object({
   multiSelect: z.boolean(),
   options: z.array(PromptOption),
   freeTextQuestionId: z.string().optional(),
-  freeTextInput: FreeTextInput.optional()
+  freeTextInput: FreeTextInput.optional(),
+  skippable: z.literal(true).optional()
 })
 
-const Resolution = z.object({
-  state: z.string().min(1),
-  selectedOptionId: z.string().nullable(),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string(),
-        optionIds: z.array(z.string()),
-        other: z.string().optional()
-      })
-    )
-    .optional(),
-  resolvedBy: z.string().nullable(),
-  resolvedByDevice: z
-    .discriminatedUnion('kind', [
-      z.object({ kind: z.literal('current') }),
-      z.object({ kind: z.literal('named'), name: z.string() })
-    ])
-    .optional(),
-  resolvedAt: z.number().nullable()
-})
-
-const ApprovalMatchedAskRule = z.object({
-  source: z.string(),
-  toolName: z.string(),
-  ruleContent: z.string().optional()
-})
-
-const KnownApprovalSubject = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('plan'), text: z.string().min(1), filePath: z.string().optional() })
-])
-export const AGENT_JOURNAL_APPROVAL_SUBJECT_KINDS = knownTags(KnownApprovalSubject)
-/** Open like blocks; a subject this build cannot draw is never approvable here
- *  (agent-session-approval-subject.ts). */
-const ApprovalSubject = openDiscriminatedUnion(KnownApprovalSubject)
+const Resolution = unwrapLazyZodSchema(AgentJournalResolutionSchema)
 
 const MessageBody = z.object({
   kind: z.literal('message'),
@@ -179,14 +126,13 @@ const MessageBody = z.object({
   blocks: z.array(Block),
   // Open like roles: a send mode a newer build writes must not turn the row malformed.
   sentAs: z.string().min(1).optional(),
-  command: z
-    .object({ name: z.string().min(1), instructions: z.string().min(1).optional() })
-    .optional(),
+  command: compactionSchemas.AgentJournalMessageCommandSchema.optional(),
   skills: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
   // Open like `sentAs`: a state a newer host writes reads as completed, never malformed.
   state: z.string().min(1).optional(),
   completedAt: z.number().finite().optional()
 })
+const MessageMetadata = MessageBody.omit({ blocks: true })
 
 /** A turn's lifecycle, as the turn item and the legacy status row both carry it. */
 const TurnLifecycleFields = {
@@ -206,7 +152,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('agent-start'),
     dispatchId: z.string().min(1),
-    task: z.string()
+    task: z.string(),
+    agent: z.string().min(1).optional()
   }),
   z.object({
     kind: z.literal('agent-handoff'),
@@ -215,26 +162,39 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('tool-call'),
-    ...ToolMetadata,
+    ...toolMetadataFields(),
     name: z.string(),
     // See the tool-call block: the key itself is lost when `input` is undefined.
     input: z.unknown().optional(),
     callId: ProviderCallId.optional(),
+    codexHelperTurnId: z.string().nullish(),
+    codexHelperPreview: z.literal(true).optional(),
+    codexHelperSnapshot: z.literal(true).optional(),
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
-    output: BoundedPayload.optional()
+    output: BoundedPayload.optional(),
+    mcpApp: JournalMcpApp.optional(),
+    editPatch: EditPatch.optional()
   }),
-  z.object({ kind: z.literal('diff'), path: z.string(), patch: BoundedPayload }),
+  z.object({
+    kind: z.literal('diff'),
+    path: z.string(),
+    paths: z.array(z.string()).optional(),
+    patch: BoundedPayload
+  }),
   z.object({
     kind: z.literal('approval'),
     title: z.string(),
     displayName: z.string().optional(),
+    toolName: z.string().optional(),
     description: z.string().optional(),
     decisionReason: z.string().optional(),
     blockedPath: z.string().optional(),
     matchedAskRule: ApprovalMatchedAskRule.optional(),
-    subject: ApprovalSubject.optional(),
+    subject: AgentJournalApprovalSubjectSchema.optional(),
+    personOnly: z.literal(true).optional(),
+    declineFeedback: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution
@@ -265,14 +225,29 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     threadGoal: AgentJournalThreadGoalStateSchema.optional(),
     failure: AgentSessionFailureFactSchema.optional(),
     orcaStop: z.object({ cause: z.string().min(1) }).optional(),
-    forkedFrom: z.object({ sessionId: z.string().min(1) }).optional()
+    forkedFrom: z
+      .object({
+        sessionId: z.string().min(1),
+        sourceForked: z.literal(true).optional(),
+        sourceMissing: z.literal(true).optional(),
+        sourceKeepsSchedules: z.literal(true).optional()
+      })
+      .optional(),
+    harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
+    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
+    liveRetryShown: z.literal(true).optional(),
+    ciResultAt: z.number().int().nonnegative().optional()
   }),
   z.object({
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
+    steered: z.literal(true).optional(),
+    endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
-    providerTurnId: z.string().min(1).optional()
-  })
+    providerTurnId: z.string().min(1).optional(),
+    originTurnItemId: z.string().min(1).optional()
+  }),
+  ...BOT_JOURNAL_ITEM_BODIES
 ])
 
 /** Every body kind this build knows; a body of another kind is kept as-is and drawn by nobody. */
@@ -309,10 +284,6 @@ export const AgentJournalRenderItemSchema = z.object({
   ...AgentJournalProducerLinkageFields
 })
 
-export function isAgentJournalResolution(value: unknown): value is AgentJournalResolution {
-  return Resolution.safeParse(value).success
-}
-
 export function isAdmissibleAgentJournalItemBody(value: unknown): value is AgentJournalItemBody {
   return AgentJournalItemBodySchema.safeParse(value).success
 }
@@ -330,6 +301,11 @@ export function isAdmissibleAgentJournalMessageBody(
   value: unknown
 ): value is AgentJournalMessageItem {
   return MessageBody.safeParse(value).success
+}
+
+/** Plain text snapshots validate their unchanged block shape before entering the narrow writer. */
+export function isAdmissibleAgentJournalMessageMetadata(value: unknown): boolean {
+  return MessageMetadata.safeParse(value).success
 }
 
 export function isAdmissibleAgentJournalRenderItem(

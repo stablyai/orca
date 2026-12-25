@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onDriverChange } from '@/lib/pane-manager/mobile-driver-state'
-import { getFitOverrideForPty, onOverrideChange } from '@/lib/pane-manager/mobile-fit-overrides'
+import {
+  getFitOverrideForPty,
+  onOverrideChange
+} from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { safeFit } from '@/lib/pane-manager/pane-fit'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import {
   applyDesktopFitFallbackAfterReplay,
   fitAndRefreshDesktopPane
@@ -147,7 +150,7 @@ export function useMobileOverlayTicks({ managerRef, paneTransportsRef }: MobileO
     }
   }, [managerRef, paneTransportsRef])
 
-  // Why: driver state lives in a Map for perf; this counter re-renders on driver flips so the lock banner toggles. See docs/mobile-presence-lock.md.
+  // Why: driver state lives in a Map for perf; this counter re-renders on driver flips so the lock banner toggles.
   const [, setDriverTick] = useState(0)
   useEffect(
     () =>

@@ -1,347 +1,320 @@
-import { createHash } from 'node:crypto'
-
-import { afterEach, expect, it, vi } from 'vitest'
-
-import 'zod'
-import 'node:fs'
-import 'node:os'
-import 'node:path'
-import '../../../shared/remote-runtime/host-store/runtime-environment-store-file'
-import { createRuntimeAgentProjections } from '../construction/runtime-agent-projections'
-
-import { fingerprintOrchestrationPeer } from '../orchestration/federation/environment-transport'
-import '../rpc/server/pairing/device-principal'
-
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
-
-import '../orchestration/db/contract-constants'
-import '../orchestration/db/messages/mailbox-routing-page'
-import '../orchestration/db/dispatch-row-writer'
-import '../orchestration/db/attempt-outcome-projection'
-import { createRootDispatch } from '../orchestration/db/root-dispatch-test-fixture'
-
-import { MIRROR_LEAVES_STEP_1 } from '../terminal/records/runtime-leaf-record-projection.test-fixture'
-
-import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-
-import { makeTuiIdlePty } from '../terminal/wait/tui-idle-wait-test-harness'
-
-import '../orchestration/addressing/session-lineage/structured-session-lineage'
-import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
-
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/agent-session-conversation-view'
-
 import {
-  agentSessionLeaseFixture,
-  agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/agent-session-record.test-fixture'
-import '../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+  HANDLE_A,
+  HOST_SCOPE_LOCAL,
+  INCARNATION_ID_A,
+  LAUNCH_TOKEN_A,
+  LAUNCH_TOKEN_HASH_A,
+  LEAF_A,
+  PANE_KEY_A,
+  PROCESS_INCARNATION_A,
+  PTY_ID_A,
+  TAB_A,
+  WORKTREE_A,
+  WORKTREE_B,
+  createHarness,
+  createLeafRecord,
+  createPtyRecord
+} from './agent-sender-associations-test-fixture'
 
-import { testOrcaSessionId } from '../../../shared/orca-session-address-test-fixture'
+const openDbs: OrchestrationDb[] = []
+const tempDirs: string[] = []
 
-import '../rpc/methods/session-tabs/session-tabs-inventory'
-import { AGENT_SENDER_PANE_READS } from './runtime-agent-sender-worker-history'
-
-import '../orchestration/mailbox/structured-mail/structured-mail-source'
-import '../agent-session/records/agent-session-scale.test-fixture'
-import './runtime-agent-sender-publication'
-
-const unissued = (): never => {
-  throw new Error('a sender build issued a terminal handle')
-}
-
-const dbs: OrchestrationDb[] = []
 afterEach(() => {
-  for (const db of dbs.splice(0)) {
+  for (const db of openDbs.splice(0)) {
     db.close()
+  }
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
   }
   vi.restoreAllMocks()
 })
-const leaf = (id: string) =>
-  `${(Number(id.replace('tab-', '')) + 1).toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`
-const pane = (id: string) => `${id}:${leaf(id)}`
-const handle = (i: number) => `term_tab-${i}`
-/** History, chat and lineage reads; the live-terminal walk is counted by its own pass test. */
-const identityReads = (h: { projection: { workForTest(): Record<string, number> } }) => {
-  const { leafVisits: _leaves, ptyVisits: _ptys, ...reads } = h.projection.workForTest()
-  return reads
+
+function openDb(dbPath = ':memory:'): OrchestrationDb {
+  const db = new OrchestrationDb(dbPath)
+  openDbs.push(db)
+  return db
 }
-function harness(n = 1, records: AgentSessionRecordReader | null = null) {
-  const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
-    objective: 'identity',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null
-  })
-  dbs.push(db)
-  const leaves: RuntimeLeafRecord[] = Array.from({ length: n }, (_, i) => ({
-    ...MIRROR_LEAVES_STEP_1[0],
-    tabId: `tab-${i}`,
-    worktreeId: 'workspace',
-    ptyId: `pty-${i}`
-  }))
-  const ptys = Array.from({ length: n }, (_, i) =>
-    makeTuiIdlePty({
-      ptyId: `pty-${i}`,
-      incarnationId: 'inc-1',
-      launchIncarnationId: 'inc-1',
-      launchToken: `launch-${i}`,
-      worktreeId: 'workspace'
+
+describe('RuntimeAgentSenderAssociations revision fast path', () => {
+  it('matches a fresh uncached recompute across terminal, chat, DB, rollback, pairing, and release mutations', async () => {
+    const h = createHarness()
+    const worktrees = [WORKTREE_A, WORKTREE_B]
+
+    const assertMatchesFresh = async (label: string) => {
+      const actual = await h.readCached(worktrees)
+      const expected = await h.recomputeFresh(worktrees)
+      expect(actual, label).toEqual(expected)
+      return actual
+    }
+
+    // 1. Live terminal + chat before OrchestrationDb opens.
+    const pty = h.identity.createPty(createPtyRecord(PTY_ID_A, WORKTREE_A, INCARNATION_ID_A))
+    const leaf = createLeafRecord(TAB_A, LEAF_A, WORKTREE_A, PTY_ID_A)
+    h.identity.replaceLeaves(new Map([[`${TAB_A}\0${LEAF_A}`, leaf]]))
+    h.identity.setHandle(HANDLE_A, {
+      handle: HANDLE_A,
+      runtimeId: 'runtime-test',
+      rendererGraphEpoch: 0,
+      worktreeId: WORKTREE_A,
+      tabId: TAB_A,
+      leafId: LEAF_A,
+      ptyId: PTY_ID_A,
+      ptyGeneration: 0
     })
-  )
-  // A warm restart keeps each terminal's handle; tests replace one to model a fresh terminal.
-  const handles = new Map(leaves.map((l, i) => [l.tabId, handle(i)]))
-  const scopes = new Set(['workspace', 'other'])
-  const resolveServer = vi.fn(() => ({
-    environmentId: 'remote',
-    name: 'Remote',
-    peerFingerprint: 'execution-peer',
-    homePeerFingerprint: 'paired-home'
-  }))
-  let openedDb: OrchestrationDb | null = null
-  const openHistory = vi.fn(() => (openedDb = db))
-  const start = () => {
-    const { senders, setPeerKey } = createRuntimeAgentProjections(
+    h.identity.bindLeaf(`${TAB_A}\0${LEAF_A}`, HANDLE_A)
+    h.chats.upsert({ sessionId: 'chat-1', workspaceId: WORKTREE_A, visible: true })
+
+    const step1 = await assertMatchesFresh('initial live terminal and chat')
+    expect(step1.current.associations).toEqual([
+      { identity: HANDLE_A, paneKey: PANE_KEY_A, worktreeId: WORKTREE_A },
       {
-        getExistingOrchestrationDb: openHistory,
-        resolveOrchestrationWorkerServer: resolveServer
-      },
-      {
-        getDb: () => openedDb,
-        getLeaves: () => leaves,
-        getPtys: () => ptys,
-        paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
-        // Orchestration issues handles; sender rows only read the ones already issued.
-        issueLeafHandle: unissued,
-        issuePtyHandle: unissued,
-        readLeafHandle: (l) => handles.get(l.tabId) ?? null,
-        readPtyHandles: () => () => null,
-        hasPublishedScope: (id) => scopes.has(id),
-        makePaneKey: (l) => pane(l.tabId),
-        getWorktreeId: () => null,
-        getHandleForPaneKey: () => null,
-        getPaneKey: () => null,
-        getDispatchAuthority: () => null,
-        getAgentStatusSnapshot: () => [],
-        getSessionRecords: () => records
+        identity: 'orca_session_id:chat-1',
+        paneKey: 'structured-agent-session-chat-1:eaeb9111-b1c6-4442-a8e8-03977dbf25fb',
+        worktreeId: WORKTREE_A,
+        sessionId: 'chat-1'
       }
-    )
-    setPeerKey(() => 'execution-key')
-    return senders
-  }
-  let projection = start()
-  /** A worker Dispatch in tab-i whose terminal Orca holds on that very process. */
-  const worker = (i: number, incarnation: string | null = `pty-${i}:inc-1`) => {
-    const dispatch = createRootDispatch(
-      db,
-      db.createTask({ runId: run.id, spec: `worker ${i}` }).id,
-      handle(i),
-      pane(`tab-${i}`)
-    )
+    ])
+
+    // 2. Unchanged storm frames must stay identical.
+    for (let i = 0; i < 10; i++) {
+      await assertMatchesFresh(`unchanged storm ${i}`)
+    }
+
+    // 3. Open OrchestrationDb and insert worker dispatch + terminal resource + federated dispatch.
+    const db = openDb()
+    h.setDb(db)
+    const run = db.createRun({
+      objective: 'sender-test',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskSpec: 'worker-a',
+      taskRunId: run.id,
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      startOptions: { agent: 'claude' }
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: HANDLE_A,
+      paneKey: PANE_KEY_A,
+      processIncarnation: PROCESS_INCARNATION_A,
+      hostScope: HOST_SCOPE_LOCAL,
+      launchTokenHash: LAUNCH_TOKEN_HASH_A,
+      worktreeId: WORKTREE_A,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
     db.db
       .prepare(
-        'UPDATE dispatch_contexts SET process_incarnation = ?, launch_token_hash = ? WHERE id = ?'
+        `INSERT INTO federated_dispatches (
+           dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version
+         ) VALUES (?, ?, ?, ?, 1)`
       )
-      .run(`pty-${i}:inc-1`, createHash('sha256').update(`launch-${i}`).digest('hex'), dispatch.id)
+      .run(dispatch.id, 'env-remote-1', 'Remote 1', 'env-peer-1')
+
+    const step3 = await assertMatchesFresh('db opened before launch token attached')
+    expect(step3.current.principals).toEqual([
+      { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }
+    ])
+    // Launch token not yet on PTY -> dispatch actor row not proven yet.
+    expect(
+      step3.current.associations.some((row) => row.identity === `dispatch:${dispatch.id}`)
+    ).toBe(false)
+
+    // 4. Attach launch token via TerminalIdentitySource.setPtyLaunchIdentity -> dispatch actor proven.
+    h.identity.setPtyLaunchIdentity(pty, LAUNCH_TOKEN_A, INCARNATION_ID_A)
+    const step4 = await assertMatchesFresh('launch token attached')
+    expect(step4.byWorktree[WORKTREE_A].associations).toContainEqual({
+      identity: `dispatch:${dispatch.id}`,
+      paneKey: PANE_KEY_A,
+      worktreeId: WORKTREE_A,
+      dispatchActor: true
+    })
+
+    // 5. Chat-only mutation (clear lineage + new worktree chat) without terminal/DB changes.
+    h.chats.upsert({
+      sessionId: 'chat-1',
+      workspaceId: WORKTREE_A,
+      visible: false,
+      clearedTo: 'chat-2'
+    })
+    h.chats.upsert({ sessionId: 'chat-2', workspaceId: WORKTREE_A, visible: true })
+    h.chats.upsert({ sessionId: 'chat-b', workspaceId: WORKTREE_B, visible: true })
+    const step5 = await assertMatchesFresh('chat clear lineage and second worktree chat')
+    const chat2Row = step5.byWorktree[WORKTREE_A].associations.find(
+      (row) => row.identity === 'orca_session_id:chat-1'
+    )
+    expect(chat2Row).toMatchObject({
+      identity: 'orca_session_id:chat-1',
+      worktreeId: WORKTREE_A,
+      sessionId: 'chat-2'
+    })
+    expect(step5.byWorktree[WORKTREE_B].associations).toHaveLength(1)
+    expect(step5.byWorktree[WORKTREE_B].associations[0]).toMatchObject({
+      identity: 'orca_session_id:chat-b',
+      worktreeId: WORKTREE_B,
+      sessionId: 'chat-b'
+    })
+
+    // 6. Rolled-back transaction touching dispatch_contexts and federated_dispatches.
+    db.db.exec('BEGIN')
+    db.db
+      .prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?')
+      .run('completed', dispatch.id)
     db.db
       .prepare(
-        `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, pane_key, terminal_handle, process_incarnation)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO federated_dispatches (
+           dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version
+         ) VALUES (?, ?, ?, ?, 1)`
       )
-      .run(
-        `resource-${dispatch.id}`,
-        dispatch.id,
-        dispatch.id,
-        pane(`tab-${i}`),
-        handle(i),
-        incarnation
+      .run('disp-rolled-back', 'env-rolled-back', 'Rolled back', 'peer-rb')
+    db.db.exec('ROLLBACK')
+    await assertMatchesFresh('after rolled-back DB transaction')
+    await assertMatchesFresh('settled fast path after rollback')
+
+    // 7. Pairing change updates resolved principals.
+    h.principalsByEnv.set('env-remote-1', {
+      peerFingerprint: 'env-peer-2',
+      homePeerFingerprint: 'home-peer-2'
+    })
+    h.bumpPairing()
+    const step7 = await assertMatchesFresh('pairing updated principal')
+    expect(step7.current.principals).toEqual([
+      { peerFingerprint: 'env-peer-2', homePeerFingerprint: 'home-peer-2' }
+    ])
+
+    // 8. Principal error on federated_dispatches insert, then recovery on next pairing bump.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    h.setFailPrincipal(true)
+    db.db
+      .prepare(
+        `INSERT INTO federated_dispatches (
+           dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version
+         ) VALUES (?, ?, ?, ?, 1)`
       )
-    return dispatch
-  }
-  const located = (identity: string) =>
-    projection.build().associations.find((row) => row.identity === identity)?.paneKey
-  return {
-    db,
-    run,
-    leaves,
-    ptys,
-    handles,
-    scopes,
-    get projection() {
-      return projection
-    },
-    restart: () => (projection = start()),
-    worker,
-    located,
-    openHistory,
-    resolveServer
-  }
-}
+      .run('disp-env-2', 'env-remote-2', 'Remote 2', 'env-peer-3')
+    h.principalsByEnv.set('env-remote-2', {
+      peerFingerprint: 'env-peer-3',
+      homePeerFingerprint: 'home-peer-3'
+    })
+    await h.readCached(worktrees)
+    h.setFailPrincipal(false)
+    h.bumpPairing()
+    const step8 = await assertMatchesFresh('recovered after principal failure')
+    expect(step8.current.principals).toHaveLength(2)
 
-it('does not take a respawned or fresh terminal for the one a card was sent from', () => {
-  const h = harness(2)
-  const worker = h.worker(0)
-  expect(h.located(handle(0))).toBe(pane('tab-0'))
-  // Same pane and handle, new process: a respawn that kept the handle runs a fresh shell.
-  h.ptys[0] = { ...h.ptys[0], incarnationId: 'inc-2' }
-  expect(h.located(handle(0))).toBeUndefined()
-  expect(h.located(`dispatch:${worker.id}`)).toBeUndefined()
-  // A cold restart restores the pane under a new handle; the old one names nothing.
-  h.restart()
-  h.handles.set('tab-1', 'term_fresh')
-  expect(h.located(handle(1))).toBeUndefined()
-  expect(h.located('term_fresh')).toBe(pane('tab-1'))
-})
+    // 9. peerFingerprint change.
+    h.setPeerFingerprint('peer-fp-2')
+    const step9 = await assertMatchesFresh('peer fingerprint updated')
+    expect(step9.current.peerFingerprint).toBe('peer-fp-2')
 
-it('keeps an existing subscriber owed its update when another client reads the newer scope', () => {
-  const h = harness(1)
-  const first = h.projection.buildForFrame('workspace')
-  h.handles.set('tab-0', 'term_changed')
-  const oneShot = h.projection.buildForFrame('workspace')
-  expect(oneShot).not.toBe(first)
-  expect(h.projection.changedScopes(['workspace'])).toEqual(['workspace'])
-  h.projection.buildForFramePass()('workspace')
-  expect(h.projection.changedScopes(['workspace'])).toEqual(['workspace'])
-  h.projection.acknowledgeFrame('workspace', oneShot)
-  expect(h.projection.changedScopes(['workspace'])).toEqual([])
-})
+    // 10. Launch token retirement removes dispatch actor row.
+    h.identity.setPtyLaunchIdentity(pty, null, null)
+    const step10 = await assertMatchesFresh('launch token retired')
+    expect(
+      step10.current.associations.some((row) => row.identity === `dispatch:${dispatch.id}`)
+    ).toBe(false)
 
-it('withdraws worker aliases on a failed read and retries only on the next identity change', () => {
-  const chats: ReturnType<typeof agentSessionConversationView>[] = []
-  const h = harness(4, {
-    getRecord: (id) => chats.find((r) => r.sessionId === id) ?? null,
-    listRecords: () => chats
+    // 11. releaseDerivedHistory clears cached state and next read rebuilds identically.
+    h.identity.setPtyLaunchIdentity(pty, LAUNCH_TOKEN_A, INCARNATION_ID_A)
+    h.cached.releaseDerivedHistory()
+    const step11 = await assertMatchesFresh('rebuilt after releaseDerivedHistory')
+    expect(step11.byWorktree[WORKTREE_A].associations).toContainEqual({
+      identity: `dispatch:${dispatch.id}`,
+      paneKey: PANE_KEY_A,
+      worktreeId: WORKTREE_A,
+      dispatchActor: true
+    })
   })
-  const priorSession = testOrcaSessionId('55555555-5555-4555-8555-555555555555')
-  chats.push(
-    agentSessionConversationView(
-      agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: priorSession }))
-    )
-  )
-  const first = h.worker(0)
-  const unaffected = h.worker(1)
-  h.handles.set('tab-0', 'term_reminted')
-  const good = h.projection.build()
-  expect(good.associations.find((r) => r.identity === `dispatch:${first.id}`)?.dispatchActor).toBe(
-    true
-  )
-  expect(good.associations.find((r) => r.identity === handle(0))?.dispatchActor).toBe(true)
-  const prepare = h.db.db.prepare.bind(h.db.db)
-  vi.spyOn(h.db.db, 'prepare').mockImplementation((sql: string) => {
-    if (sql === AGENT_SENDER_PANE_READS.resources) {
-      throw new Error('disk I/O error')
-    }
-    return prepare(sql)
-  })
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  h.worker(2)
-  h.ptys[0].launchToken = null
-  h.ptys[0].launchIncarnationId = null
-  const safe = h.projection.build()
-  expect(safe.associations).toEqual(good.associations.filter((row) => row.dispatchActor !== true))
-  expect(safe.associations.some((r) => r.identity === handle(0))).toBe(false)
-  expect(safe.associations.some((r) => r.identity === `dispatch:${unaffected.id}`)).toBe(false)
-  expect(h.projection.build()).toBe(safe)
-  vi.mocked(h.db.db.prepare).mockRestore()
-  // Restoring reads alone cannot reinstate expired proof at the same failed key.
-  expect(h.projection.build()).toBe(safe)
-  vi.spyOn(h.db.db, 'prepare').mockImplementation((sql: string) => {
-    if (sql === AGENT_SENDER_PANE_READS.resources) {
-      throw new Error('disk I/O error')
-    }
-    return prepare(sql)
-  })
-  expect(identityReads(h).historyReads).toBe(2)
-  // A chat opens in the same refresh as another failing read: the chat is published beside the
-  // last good terminal rows.
-  const chat = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
-  chats.push(
-    agentSessionConversationView(
-      agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: chat }))
-    )
-  )
-  // tab-1 now runs under a fresh handle, so its terminal rows are read again, and fail.
-  h.handles.set('tab-1', 'term_fresh')
-  const warned = warn.mock.calls.length
-  const withChat = h.projection.build().associations
-  expect(withChat.filter((r) => !r.sessionId)).toEqual(
-    safe.associations.filter((r) => !r.sessionId)
-  )
-  expect(withChat.map((r) => r.identity)).toContain(`orca_session_id:${chat}`)
-  // The failure still reaches the build's warning.
-  expect(warn.mock.calls.length).toBe(warned + 1)
-  vi.mocked(h.db.db.prepare).mockRestore()
-  const fourth = h.worker(3)
-  expect(h.located(`dispatch:${fourth.id}`)).toBe(pane('tab-3'))
-  expect(h.located(`dispatch:${unaffected.id}`)).toBe(pane('tab-1'))
-  expect(h.located(`orca_session_id:${chat}`)).toBeDefined()
-  expect(h.projection.build().associations.some((r) => r.identity === `dispatch:${first.id}`)).toBe(
-    false
-  )
-})
 
-it('publishes one principal per paired peer and attachments only while their worker runs there', () => {
-  const h = harness()
-  const local = h.worker(0)
-  h.db.createRemoteDispatchAttachment({
-    dispatchId: 'federated',
-    taskId: 'task',
-    homePeerFingerprint: 'paired-home',
-    protocolVersion: 1,
-    runtimeEpoch: 'epoch',
-    mutationReceipt: {
-      callerFingerprint: 'paired-home',
-      requestId: 'attach',
-      method: 'orchestration.federationAttachStart',
-      payloadHash: 'fixture'
-    }
+  it('notices commits from a second SQLite connection while on the fast path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-sender-ext-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'orchestration.db')
+    const db1 = openDb(dbPath)
+    const db2 = openDb(dbPath)
+
+    const h = createHarness()
+    h.setDb(db1)
+    const pty = h.identity.createPty(createPtyRecord(PTY_ID_A, WORKTREE_A, INCARNATION_ID_A))
+    const leaf = createLeafRecord(TAB_A, LEAF_A, WORKTREE_A, PTY_ID_A)
+    h.identity.replaceLeaves(new Map([[`${TAB_A}\0${LEAF_A}`, leaf]]))
+    h.identity.setHandle(HANDLE_A, {
+      handle: HANDLE_A,
+      runtimeId: 'runtime-test',
+      rendererGraphEpoch: 0,
+      worktreeId: WORKTREE_A,
+      tabId: TAB_A,
+      leafId: LEAF_A,
+      ptyId: PTY_ID_A,
+      ptyGeneration: 0
+    })
+    h.identity.bindLeaf(`${TAB_A}\0${LEAF_A}`, HANDLE_A)
+    h.identity.setPtyLaunchIdentity(pty, LAUNCH_TOKEN_A, INCARNATION_ID_A)
+
+    // Warm the fast path on connection 1 before any external writes.
+    const initial = await h.readCached([WORKTREE_A])
+    expect(initial).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(initial.current.principals).toEqual([])
+    expect(await h.readCached([WORKTREE_A])).toEqual(initial)
+
+    // Second connection commits a worker dispatch + terminal resource; cache must notice.
+    const run = db2.createRun({
+      objective: 'external-writer',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const { dispatch } = db2.createStartingWorkerDispatch({
+      taskSpec: 'worker-ext',
+      taskRunId: run.id,
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      startOptions: { agent: 'claude' }
+    })
+    db2.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: HANDLE_A,
+      paneKey: PANE_KEY_A,
+      processIncarnation: PROCESS_INCARNATION_A,
+      hostScope: HOST_SCOPE_LOCAL,
+      launchTokenHash: LAUNCH_TOKEN_HASH_A,
+      worktreeId: WORKTREE_A,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+
+    const afterWorkerWrite = await h.readCached([WORKTREE_A])
+    expect(afterWorkerWrite).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(afterWorkerWrite.byWorktree[WORKTREE_A].associations).toContainEqual({
+      identity: `dispatch:${dispatch.id}`,
+      paneKey: PANE_KEY_A,
+      worktreeId: WORKTREE_A,
+      dispatchActor: true
+    })
+
+    // Settle fast path again, then second connection inserts a federated_dispatches row.
+    expect(await h.readCached([WORKTREE_A])).toEqual(afterWorkerWrite)
+    db2.db
+      .prepare(
+        `INSERT INTO federated_dispatches (
+           dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version
+         ) VALUES (?, ?, ?, ?, 1)`
+      )
+      .run(dispatch.id, 'env-remote-1', 'Remote 1', 'env-peer-1')
+
+    const afterPrincipalWrite = await h.readCached([WORKTREE_A])
+    expect(afterPrincipalWrite).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(afterPrincipalWrite.current.principals).toEqual([
+      { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }
+    ])
   })
-  h.db.prepareRemoteAttachmentAuthority({
-    dispatchId: 'federated',
-    paneKey: pane('tab-0'),
-    processIncarnation: 'pty-0:inc-1',
-    worktreeId: 'workspace',
-    terminalHandle: 'term_now_tab-0',
-    setupState: 'skipped',
-    effects: []
-  })
-  const route = h.db.db.prepare(
-    'INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version) VALUES (?, ?, ?, ?, ?)'
-  )
-  for (const id of ['federated', 'second', 'third']) {
-    route.run(id, 'remote', 'Remote', 'execution-peer', 1)
-  }
-  const publicRows = h.projection.build('workspace')
-  expect(publicRows.peerFingerprint).toBe(fingerprintOrchestrationPeer('execution-key'))
-  expect(publicRows.principals).toEqual([
-    { peerFingerprint: 'execution-peer', homePeerFingerprint: 'paired-home' }
-  ])
-  const attached = {
-    identity: 'dispatch:federated',
-    paneKey: pane('tab-0'),
-    worktreeId: 'workspace',
-    homePeerFingerprint: 'paired-home'
-  }
-  expect(publicRows.attachments).toEqual([attached])
-  expect(publicRows.associations.some((row) => row.identity === 'dispatch:federated')).toBe(false)
-  const prepare = h.db.db.prepare.bind(h.db.db)
-  const failed = vi.spyOn(h.db.db, 'prepare').mockImplementation((sql: string) => {
-    if (sql === AGENT_SENDER_PANE_READS.resources) {
-      throw new Error('disk I/O error')
-    }
-    return prepare(sql)
-  })
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  h.ptys[0].launchToken = null
-  h.ptys[0].launchIncarnationId = null
-  const safe = h.projection.build('workspace')
-  expect(safe.associations.some((row) => row.identity === `dispatch:${local.id}`)).toBe(false)
-  expect(safe.attachments).toEqual([attached])
-  expect(safe.principals).toEqual(publicRows.principals)
-  expect(safe.peerFingerprint).toBe(publicRows.peerFingerprint)
-  expect(safe.associations.some((row) => row.identity === handle(0))).toBe(true)
-  failed.mockRestore()
-  // A settled attachment no longer names a worker running there.
-  h.db.db.prepare("UPDATE remote_dispatch_attachments SET state = 'stopped'").run()
-  expect(h.projection.build('workspace').attachments).toEqual([])
 })

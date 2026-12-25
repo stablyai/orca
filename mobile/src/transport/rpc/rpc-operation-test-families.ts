@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import type { RpcResponse } from './rpc-wire-types'
 import type { RpcCompatibleReader } from './rpc-operation-contract'
 import { rpcResultVariant, rpcResultVariants } from './rpc-operation-result-reader'
@@ -63,29 +63,6 @@ export const terminalStreamOpener = defineRpcOperation({
   method: 'terminal.subscribe',
   acceptance: 'streaming-opener',
   barrier: 'on-settle'
-})
-
-export const workspaceListAtBarrier = defineRpcOperation({
-  name: 'test.workspaceListAtBarrier',
-  method: 'worktree.ps',
-  acceptance: 'require-result-or-throw',
-  barrier: 'after-all-requests',
-  read: workspaceRowsReader
-})
-
-export const terminalListAtBarrier = defineRpcOperation({
-  name: 'test.terminalListAtBarrier',
-  method: 'terminal.list',
-  acceptance: 'object-result-or-null',
-  barrier: 'after-all-requests',
-  read: rpcResultVariant('terminals', z.object({ terminals: z.array(z.unknown()) }))
-})
-
-export const worktreePsProbeAtBarrier = defineRpcOperation({
-  name: 'test.worktreePsProbeAtBarrier',
-  method: 'worktree.ps',
-  acceptance: 'method-not-found-refusal',
-  barrier: 'after-all-requests'
 })
 
 export function rpcSuccess(result: unknown, streaming?: true): RpcResponse {

@@ -1,20 +1,20 @@
 import type { PtyRendererDelivery } from '../session'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
-import type { StablePaneOwner } from '../pane/stable-owner'
+} from '../../../pty/host-env/types'
+
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
-import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../spawn-host-env'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
 
 export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   runtime?: OrcaRuntimeService
@@ -65,9 +65,9 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   }
   trustedTerminalHandleEnv: Set<string>
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>
-  mainWindow?: PtyRendererDelivery
+  resolvePtyHolderWindow?: (ptyId: string) => PtyRendererDelivery | null
+  pendingHeldInputWriteByPty?: Map<string, Promise<void>>
   transitionSpawnHiddenRendererPtyDeliveryState?: (id: string, hidden: boolean) => void
+  invalidateHiddenRendererPtyTail?: (id: string) => void
   syncPtyBackgroundedDelivery?: (id: string, caller: string) => void
 }
-
-export type { StablePaneOwner }

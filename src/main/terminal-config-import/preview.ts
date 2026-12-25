@@ -1,9 +1,11 @@
 import path from 'node:path'
-import type { WebContents } from 'electron'
-import type { GlobalSettings } from '../../shared/global-settings-types'
+import { nativeTheme, type WebContents } from 'electron'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TerminalConfigImportPreview } from '../../shared/terminal/appearance/terminal-config-import-preview'
 import type { Store } from '../persistence/loading-store/store'
+import { withImportedTerminalColorOverrides } from '../../shared/terminal-themes/terminal-theme-selection'
 import { validateImportSource } from '../configuration-import/import-source-validation'
+import { translateMain } from '../i18n/main-i18n'
 import { chooseTerminalConfigFile } from './choose-config-file'
 import { settingsChanges } from './settings-changes'
 
@@ -38,7 +40,7 @@ export type TerminalConfigImporter<Config> = {
 
 export async function previewTerminalConfigImport<Config>(
   importer: TerminalConfigImporter<Config>,
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   source: unknown = { kind: 'auto' },
   webContents?: WebContents
 ): Promise<TerminalConfigImportPreview> {
@@ -48,7 +50,11 @@ export async function previewTerminalConfigImport<Config>(
       found: false,
       diff: {},
       unsupportedKeys: [],
-      error: `Invalid ${importer.appName} import source.`
+      error: translateMain(
+        'settings.terminalImport.errors.invalidSource',
+        'Invalid {{appName}} import source.',
+        { appName: importer.appName }
+      )
     }
   }
 
@@ -74,7 +80,9 @@ export async function previewTerminalConfigImport<Config>(
       found: false,
       diff: {},
       unsupportedKeys: [],
-      error: firstError ?? 'Could not read config'
+      error:
+        firstError ??
+        translateMain('settings.terminalImport.errors.readConfigFallback', 'Could not read config')
     }
   }
 
@@ -87,8 +95,31 @@ export async function previewTerminalConfigImport<Config>(
     found: true,
     configPath: readPaths[0],
     configPaths: readPaths,
-    diff: settingsChanges(currentSettings, diff),
+    diff: terminalThemes
+      ? settingsChanges(currentSettings, diff)
+      : importedPaletteChanges(currentSettings, diff),
     unsupportedKeys,
     ...(terminalThemes ? { terminalThemes } : {})
   }
+}
+
+// The apply picks the color slot, so the raw palette is kept only when it changes the slot it would land in now.
+function importedPaletteChanges(
+  currentSettings: GlobalSettings,
+  diff: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const { terminalColorOverrides: imported, ...rest } = diff
+  const changes = settingsChanges(currentSettings, rest)
+  if (!imported) {
+    return changes
+  }
+  const slotted = withImportedTerminalColorOverrides(
+    currentSettings,
+    diff,
+    nativeTheme.shouldUseDarkColors
+  )
+  const changesSlot = Object.keys(settingsChanges(currentSettings, slotted)).some(
+    (key) => !(key in changes)
+  )
+  return changesSlot ? { ...changes, terminalColorOverrides: imported } : changes
 }

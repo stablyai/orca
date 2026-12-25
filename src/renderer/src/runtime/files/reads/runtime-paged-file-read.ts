@@ -35,6 +35,15 @@ const PAGED_READ_CHUNK_BYTES = 384 * 1024
 export const PAGED_REMOTE_FILE_MAX_BYTES = 50 * 1024 * 1024
 export const REMOTE_FILE_CHANGED_DURING_READ_MESSAGE =
   'File changed on disk while it was loading. Reload the file to see the latest version.'
+export const REMOTE_PATH_IS_DIRECTORY_MESSAGE = 'Remote path is a directory'
+// Why: an older server has no files.stat/readChunk, so a truncated files.read cannot be completed.
+export const REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE =
+  'Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.'
+
+export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
+  /** Raw decoded bytes when a paged remote binary read skips re-encoding to base64. */
+  binaryBytes?: Uint8Array<ArrayBuffer>
+}
 
 export type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
@@ -59,13 +68,17 @@ export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): Runtime
  * methods already exist on hosts that page CSVs and downloads.
  */
 export async function readRemoteFileInChunks(
-  address: RuntimeRemoteFileAddress
+  address: RuntimeRemoteFileAddress,
+  maxBytes?: number
 ): Promise<PagedRemoteFileRead> {
   const remote = pinRemoteFileAddress(address)
-  return readFileInChunks({
-    stat: () => statRemoteRuntimeFile(remote),
-    readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
-  })
+  return readFileInChunks(
+    {
+      stat: () => statRemoteRuntimeFile(remote),
+      readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
+    },
+    { maxBytes }
+  )
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
@@ -86,7 +99,7 @@ export async function readFileInChunks(
     return { kind: 'unsupported' }
   }
   if (before.isDirectory) {
-    throw new Error('Remote path is a directory')
+    throw new Error(REMOTE_PATH_IS_DIRECTORY_MESSAGE)
   }
   if (before.size > maxBytes) {
     return { kind: 'too_large', size: before.size }
@@ -203,8 +216,8 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean }
-): Promise<RuntimeFilePreviewResult> {
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number }
+): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
@@ -219,22 +232,28 @@ export async function readRemoteFilePreview(
     ) {
       throw error
     }
-    const paged = await readRemoteFileInChunks(remote)
+    const paged = await readRemoteFileInChunks(remote, options.maxPagedBytes)
     // Why: an older host that cannot page, or a file past the shared cap, keeps its size error.
     if (paged.kind !== 'ok') {
       throw error
     }
-    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes)
+    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes, {
+      preferBinaryBytes: options.preferBinaryBytes
+    })
   }
 }
 
 /** The `files.readPreview` result for bytes the host was too large to send in one reply. */
 export function pagedFilePreviewResult(
   relativePath: string,
-  bytes: Uint8Array
-): RuntimeFilePreviewResult {
+  bytes: Uint8Array<ArrayBuffer>,
+  options?: { preferBinaryBytes?: boolean }
+): RendererRuntimeFilePreviewResult {
   const mimeType = previewableBinaryMimeType(relativePath)
   if (mimeType) {
+    if (options?.preferBinaryBytes) {
+      return { content: '', binaryBytes: bytes, isBinary: true, isImage: true, mimeType }
+    }
     return { content: bytesToBase64(bytes), isBinary: true, isImage: true, mimeType }
   }
   return pagedTextFileResult(bytes)
@@ -285,6 +304,12 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (bytes.length === 0) {
+    return ''
+  }
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') {
+    return bytes.toBase64()
+  }
   const parts: string[] = []
   // Why: a multiple of 3, so slices join without padding; small enough for fromCharCode's args.
   const slice = 0x2000 * 3

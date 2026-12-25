@@ -128,7 +128,8 @@ function storeRemoteAnswerMail(
       ? importedAnswerSenderSnapshot(params.answerSenderReport, `run:${homeRunId}`)
       : undefined,
     body: params.body,
-    threadId: params.messageId
+    threadId: params.messageId,
+    replyTo: params.messageId
   })
 }
 
@@ -154,6 +155,7 @@ export function registerFederatedQuestion(
     dispatchId: string
   }
 ): void {
+  this.workerDockSources.changedDispatchProgress(params.dispatchId)
   this.db
     .prepare(
       `INSERT OR IGNORE INTO question_threads (

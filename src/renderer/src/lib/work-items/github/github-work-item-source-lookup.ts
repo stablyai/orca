@@ -1,17 +1,23 @@
 import {
+  assertPrefetchHost,
+  assertPrefetchWanted,
+  readPreviewAnswer
+} from './github-prefetch-not-started'
+import {
   capturePRCheckContract,
   type PRCheckContract
 } from '../../source-control/checks/pr-check-observation-contract'
-import { acceptPRCheckObservation } from '../../../../../shared/github/complete-pr-check-owner'
-import type { GhAccountBinding } from '../../../../../shared/github/account-binding'
+import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { acceptPRCheckObservation } from '../../../../../shared/github/checks/complete-pr-check-owner'
+import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { getWorkItemRepo } from '../work-item-repo-row'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+} from '../../../../../shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callGitHubTargetOperation } from './github-work-item-target-request'
 import {
@@ -19,12 +25,16 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError,
   requireGitHubWorkItemTargetDetails
-} from '../../../../../shared/github/work-item-target'
+} from '../../../../../shared/github/work-items/work-item-target'
 import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost,
   getGitHubSourceRuntimeTarget
 } from './github-source-runtime-context'
+
+// The store is imported lazily here, so read host statuses from its owner once it has loaded.
+const statusReader = (store: Parameters<typeof runtimeStatusSubscriptionsFor>[0]) => () =>
+  runtimeStatusSubscriptionsFor(store).readStatuses()
 
 type GitHubWorkItemLookupArgs = {
   repoPath: string
@@ -33,6 +43,8 @@ type GitHubWorkItemLookupArgs = {
   number: number
   type?: 'issue' | 'pr'
   checkContract?: PRCheckContract
+  /** A user act (submit, pasted link, Refresh) may start a stopped WSL distro. */
+  wakeWslDistro?: boolean
 }
 
 type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
@@ -42,15 +54,12 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   type: 'issue' | 'pr'
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
+  speculative?: AbortSignal
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
 
-type GitHubWorkItemDetailsLookupArgs = {
-  repoPath: string
-  repoId: string
-  sourceContext?: TaskSourceContext | null
-  number: number
+type GitHubWorkItemDetailsLookupArgs = Omit<GitHubWorkItemLookupArgs, 'checkContract'> & {
   type: 'issue' | 'pr'
   ownerRepo?: GitHubOwnerRepo | null
   target?: RuntimeClientTarget
@@ -58,10 +67,6 @@ type GitHubWorkItemDetailsLookupArgs = {
   expectedGhAccount?: GhAccountBinding | null
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
-}
-
-function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
-  return getGitHubRuntimeRepoId(args.sourceContext, args.repoId)
 }
 
 /** Issue readings feed the shared task records; pull requests never have one, so their lookups skip it. */
@@ -88,18 +93,18 @@ export async function lookupGitHubWorkItemForSource(
     args.type === 'pr'
       ? (args.checkContract ??
         capturePRCheckContract(
-          (await import('@/store/index')).useAppStore.getState,
+          statusReader((await import('@/store/index')).useAppStore),
           target,
           args.sourceContext
         ))
       : null
   const item =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? await callRuntimeRpc(
           target,
           'github.workItem',
           {
-            repo: runtimeRepoId(args),
+            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
             number: args.number,
             type: args.type
           },
@@ -112,7 +117,8 @@ export async function lookupGitHubWorkItemForSource(
           repoPath: args.repoPath,
           repoId: args.repoId,
           number: args.number,
-          type: args.type
+          type: args.type,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (contract && !(args.checkContract ? contract.current() : contract.sourceCurrent())) {
     return null
@@ -133,45 +139,53 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   const records = await captureTaskRecords(args)
   const target = getGitHubSourceRuntimeTarget(args.sourceContext)
   const contract =
-    args.type === 'pr'
+    args.type === 'pr' || (args.speculative && target.kind === 'environment')
       ? (args.checkContract ??
         capturePRCheckContract(
-          (await import('@/store/index')).useAppStore.getState,
+          statusReader((await import('@/store/index')).useAppStore),
           target,
           args.sourceContext
         ))
       : null
-  const item =
+  if (args.accepts?.() === false) {
+    return null
+  }
+  assertPrefetchHost(args.speculative, target, contract?.sourceRpcOptions)
+  const speculative = args.speculative ? true : undefined
+  const item = await readPreviewAnswer<Omit<GitHubWorkItem, 'repoId'> | null>(
+    args.speculative,
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? callRuntimeRpc(
           target,
           'github.workItemByOwnerRepo',
           {
-            repo: runtimeRepoId(args),
+            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
             owner: args.owner,
             ownerRepo: args.repo,
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true } : {})
+            ...(args.preview ? { preview: true, speculative } : {})
           },
           {
             timeoutMs: 30_000,
             ...(args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions),
             ...args.rpcOptions,
+            ...(args.speculative ? { background: true } : {}),
             beforeSend: () => {
               const contractOptions = args.checkContract
                 ? contract?.rpcOptions
                 : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
+              assertPrefetchWanted(args.speculative)
               if (args.accepts?.() === false) {
                 throw new Error('Task source changed.')
               }
             }
           }
         )
-      : await window.api.gh.workItemByOwnerRepo({
+      : window.api.gh.workItemByOwnerRepo({
           repoPath: args.repoPath,
           repoId: args.repoId,
           sourceContext: args.sourceContext,
@@ -180,8 +194,10 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.host ? { host: args.host } : {}),
           number: args.number,
           type: args.type,
-          ...(args.preview ? { preview: true } : {})
+          ...(args.preview ? { preview: true, speculative } : {}),
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
+  )
   if (args.accepts?.() === false) {
     return null
   }
@@ -194,7 +210,11 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
     number: args.number,
     type: args.type
   }
-  if (row && !matchesGitHubWorkItemTarget(row, requestedTarget)) {
+  // A preview asked for as an issue answers with the pull request when the number is one, as bare
+  // `#N` links are; the repository and number still have to be the ones asked for.
+  const answeredTarget =
+    row && args.preview ? { ...requestedTarget, type: row.type } : requestedTarget
+  if (row && !matchesGitHubWorkItemTarget(row, answeredTarget)) {
     throw new GitHubWorkItemTargetError(requestedTarget)
   }
   if (row && contract?.complete && contract.current() && !('preview' in args && args.preview)) {
@@ -217,7 +237,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
   const contract =
     args.type === 'pr'
       ? capturePRCheckContract(
-          (await import('@/store/index')).useAppStore.getState,
+          statusReader((await import('@/store/index')).useAppStore),
           args.target ?? getGitHubSourceRuntimeTarget(sourceContext),
           sourceContext
         )
@@ -258,7 +278,8 @@ export async function lookupGitHubWorkItemDetailsForSource(
           sourceContext,
           number: args.number,
           type: args.type,
-          ...exact
+          ...exact,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
     })
   } catch (error) {
@@ -271,10 +292,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
     }
     throw error
   }
-  if (args.accepts?.() === false) {
-    return null
-  }
-  if (contract && !contract.sourceCurrent()) {
+  if (args.accepts?.() === false || (contract && !contract.sourceCurrent())) {
     return null
   }
   if (result && contract?.complete && contract.current()) {

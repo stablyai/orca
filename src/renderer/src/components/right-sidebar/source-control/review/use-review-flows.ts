@@ -25,6 +25,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fetchPRForBranch,
     getHostedReviewCreationEligibility,
     hasUncommittedEntries,
+    hostedReview,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
@@ -64,6 +65,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fallbackGitHubPRNumber,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewUrl: hostedReview?.url ?? null,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGitHubPR,
@@ -125,9 +127,11 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     activeRepoPath,
     activeWorktreeId,
     branchName,
+    currentHeadOid: activeWorktree?.head ?? null,
     effectiveBaseRef,
     fallbackGitHubPRNumber,
     getHostedReviewCreationEligibility,
+    hasHostedReviewCreation: hostedReviewCreation !== null,
     hasUncommittedEntries,
     isBranchVisible,
     isCreatePrIntentInFlight,
@@ -169,6 +173,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     prGenerating,
     prTitle,
     pullRequestFieldsInitialized: createReviewComposer.pullRequestFieldsInitialized,
+    remoteStatus,
     worktreePath
   })
 

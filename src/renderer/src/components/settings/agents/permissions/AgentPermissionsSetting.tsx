@@ -2,7 +2,7 @@ import { Trans } from 'react-i18next'
 import type { AgentPermissionMode } from '../../../../../../shared/agent-launch/permissions/tui-agent-permissions'
 import { i18n } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { AgentPermissionModeMenu } from './AgentPermissionModeMenu'
 import { agentPermissionModeLabel } from './agent-permission-mode-label'
@@ -79,7 +79,7 @@ function AgentPermissionsDescription({
   }
   return t(
     'settings.agents.permissionsDescription',
-    'How much agents can do without asking you. Agents with custom launch arguments keep them.'
+    'Set what agents can do without asking. Custom launch arguments stay in place.'
   )
 }
 

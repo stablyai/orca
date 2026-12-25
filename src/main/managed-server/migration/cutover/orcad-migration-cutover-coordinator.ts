@@ -21,10 +21,11 @@ import type {
 import { resolveDurableOrcadCatalogMutation } from './orcad-catalog-durable-mutation'
 import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
 import { orcadMigrationRequestFits } from '../catalog/orcad-migration-request-budget'
+import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
   listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
-} from '../../../persistence/migrating-orcad-catalog/orcad-migration-cutover-journal'
+} from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import type { OrcadMigrationSourceCutoverPort } from './orcad-migration-source'
 import {
   transferOrcadMigrationSnapshots,
@@ -34,7 +35,7 @@ import {
   exportedOrcadMigrationBlobSource,
   transferOrcadMigrationBlobs
 } from '../transfers/orcad-migration-blob-coordinator'
-import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/orcad-migration-manifest-export'
+import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
 import type { OrcadMigrationPreflightStore } from '../../../ssh/targets/ssh-target-orcad-preflight'
 import { sshRelayMigrationCutoverPort } from '../../../ssh/migration-source/orcad-migration-ssh-relay-source'
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
@@ -153,8 +154,12 @@ export async function abortOrcadMigrationCutover(
     return committedRefusal()
   }
   const { destination } = context
-  // Older journals can hold oversized manifests; identity-only abort must still release them.
-  if (!orcadMigrationRequestFits({ manifest: cutover.manifest })) {
+  // Older journals can hold oversized manifests, and rolled-back builds drop unknown fields from newer manifests;
+  // identity-only abort must still release them.
+  if (
+    !orcadMigrationRequestFits({ manifest: cutover.manifest }) ||
+    !manifestDigestMatches(cutover.manifest)
+  ) {
     const aborted = await destination.abortByReference(cutover.manifest)
     if (aborted.state === 'committed') {
       return committedRefusal()
@@ -286,6 +291,11 @@ function committedRefusal(): OrcadMigrationAbortResult {
     code: 'orcad_migration_committed_source_cannot_be_released',
     reason: 'This host’s Orca server already holds this migration; it can only move forward.'
   }
+}
+
+function manifestDigestMatches(manifest: OrcadMigrationManifest): boolean {
+  const { manifestSha256, ...unsigned } = manifest
+  return computeOrcadMigrationManifestSha256(unsigned) === manifestSha256
 }
 
 function isDestinationUnsupported(error: unknown): boolean {

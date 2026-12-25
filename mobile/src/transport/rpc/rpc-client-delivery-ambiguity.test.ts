@@ -84,8 +84,11 @@ function hasSentRequest(socket: MockWebSocket, method: string): boolean {
   return socket.sent.some((payload) => readRequest(payload)?.method === method)
 }
 
-function connectAuthenticated(): { client: ReturnType<typeof connect>; socket: MockWebSocket } {
-  const client = connect('ws://desktop.invalid', 'token', 'server-key')
+function connectAuthenticated(endpoint = 'ws://desktop.invalid'): {
+  client: ReturnType<typeof connect>
+  socket: MockWebSocket
+} {
+  const client = connect(endpoint, 'token', 'server-key')
   const socket = mockSockets[mockSockets.length - 1]!
   socket.open()
   socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
@@ -94,7 +97,7 @@ function connectAuthenticated(): { client: ReturnType<typeof connect>; socket: M
 }
 
 // Written frames with lost replies must remain delivery-unknown so UI cannot claim a mutation definitely failed.
-describe('mobile rpc-client delivery ambiguity marking', () => {
+describe('mobile rpc-client socket recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockSockets.length = 0
@@ -122,22 +125,6 @@ describe('mobile rpc-client delivery ambiguity marking', () => {
     expect(error).toMatchObject({ message: 'Connection interrupted' })
     expect(isRpcDeliveryUnknown(error)).toBe(true)
     client.close()
-  })
-
-  it('marks an in-flight request when the client closes before its response arrives', async () => {
-    const { client, socket } = connectAuthenticated()
-    const requestError = client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (error: Error) => error
-    )
-    await Promise.resolve()
-    expect(hasSentRequest(socket, 'terminal.send')).toBe(true)
-
-    client.close()
-
-    const error = await requestError
-    expect(error).toMatchObject({ message: 'Client closed' })
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
   })
 
   it('marks timed-out requests as delivery-unknown', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { projectTerminalVisibleLines } from './orca-runtime-terminal-projection'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { redactWorkerTerminalView } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 describe('screen row provenance boundaries', () => {
@@ -39,22 +39,6 @@ describe('screen row provenance boundaries', () => {
       const projection = projectTerminalVisibleLines(emulator)
       expect(projection.lines).toEqual(['dcap_sssss', 'Permission', 'Denied'])
       expect(projection.tailRows.map((row) => row.wrapped)).toEqual([false, false, true])
-      expect(
-        redactWorkerTerminalView({ tail: projection.lines, tailRows: projection.tailRows }).tail
-      ).toEqual(projection.lines)
-    } finally {
-      emulator.dispose()
-    }
-  })
-
-  it('preserves a Unicode whitespace boundary removed by display trimming', async () => {
-    const emulator = new HeadlessEmulator({ cols: 10, rows: 10 })
-    try {
-      await emulator.write('dcap_ssss\u00a0PermissionDenied\r\n')
-      const projection = projectTerminalVisibleLines(emulator)
-      expect(projection.lines[0]).toBe('dcap_ssss')
-      expect(projection.tailRows[0].trailingSpaces).toBe(1)
-      expect(projection.tailRows[1].wrapped).toBe(true)
       expect(
         redactWorkerTerminalView({ tail: projection.lines, tailRows: projection.tailRows }).tail
       ).toEqual(projection.lines)

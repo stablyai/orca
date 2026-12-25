@@ -24,8 +24,8 @@ export const stepCopy = {
     },
     get subtitle() {
       return translate(
-        'components.onboarding.flow.agentChat.subtitle',
-        'Pick a Chat UI agent. Agents without chat support open in a terminal instead.'
+        'components.onboarding.flow.agentChat.subtitleShort',
+        'New agents start with this one. Change it any time in Settings.'
       )
     }
   },
@@ -51,10 +51,7 @@ export const stepCopy = {
       )
     },
     get subtitle() {
-      return translate(
-        'components.onboarding.theme.subtitle',
-        'Choose light or dark, then optionally a theme. Change either any time in Settings.'
-      )
+      return translate('components.onboarding.theme.changeAnyTime', 'Change any time in Settings.')
     }
   },
   notifications: {

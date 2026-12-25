@@ -3,8 +3,22 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
-import { sendGuestCdpCommand } from './guest-cdp-command'
+import { readSettingsEpoch } from './guest-cdp-metrics'
+import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
+import type { CapturePaintHold } from './guest-paint-hold'
+import { noteGuestNetworkCommand } from './guest-network-record-release'
+import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
+import {
+  cancelOwnerDescribeProbeWaiters,
+  runBoundedNativeDescribeNode,
+  syncDescribeProbeBudgetAfterLeaseRelease
+} from './cdp-describe-probe-budget'
+import { errorMessage } from '../../../../shared/errors/error-message'
+
+type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
+export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
 
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
@@ -12,14 +26,21 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
+  private preset?: { client: WebSocket | null; metrics?: DeviceMetrics; identity?: number }
+  private screencastPaintRelease: (() => void) | null = null
+  private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
 
   constructor(
     private readonly webContents: WebContents,
     private readonly responder: CdpClientResponseWriter,
     private readonly sessions: CdpSyntheticSessionRegistry,
     private readonly getClient: () => WebSocket | null,
-    private readonly onDetached: () => void
-  ) {}
+    private readonly onDetached: () => void,
+    private readonly holdPaint: CapturePaintHold
+  ) {
+    // A detached session cannot stop or consume its screencast, so stop painting for it.
+    sessions.onScreencastSessionDetached(() => this.releaseScreencastPaint())
+  }
 
   async attachDebugger(): Promise<void> {
     if (this.attached) {
@@ -52,8 +73,16 @@ export class CdpDebuggerChannel {
       }
       // Electron uses an empty root session ID; agent-browser expects its attachToTarget ID.
       const msg: Record<string, unknown> = { method, params }
-      msg.sessionId = sessionId || this.sessions.primarySessionId
-      this.responder.send(msg, client)
+      msg.sessionId = sessionId || this.sessions.rootEventSessionId(method)
+      try {
+        this.responder.send(msg, client)
+      } catch (error) {
+        // JSON.stringify throws RangeError past the engine string limit, and that quits the app.
+        if (!(error instanceof RangeError)) {
+          throw error
+        }
+        console.warn('[cdp] dropped an oversized debugger event:', method)
+      }
     }
     this.debuggerDetachHandler = () => {
       this.detachDebugger()
@@ -86,6 +115,7 @@ export class CdpDebuggerChannel {
     this.debuggerDetachHandler = null
     this.debuggerLease = null
     this.attached = false
+    this.cancelPendingDescribeProbes()
     try {
       if (messageHandler) {
         dbg?.removeListener('message', messageHandler)
@@ -95,6 +125,18 @@ export class CdpDebuggerChannel {
       }
     } finally {
       lease?.release()
+      syncDescribeProbeBudgetAfterLeaseRelease(this.webContents)
+    }
+  }
+
+  async withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
+    const start = readSettingsEpoch()
+    this.preset = { client: this.getClient() }
+    try {
+      const result = await run()
+      return { result, metrics: this.preset.metrics, identity: this.preset.identity ?? start }
+    } finally {
+      this.preset = undefined
     }
   }
 
@@ -103,9 +145,26 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    return sessionId
-      ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
-      : sendGuestCdpCommand(this.webContents, method, params)
+    const active = sessionId === undefined ? this.preset : undefined
+    const own = active?.client && this.getClient() === active.client
+    const captured = own && active.metrics
+    const preset = own && !captured && method === 'Emulation.setDeviceMetricsOverride'
+    if (preset && viewerOwnsViewport(this.webContents)) {
+      const { width, height, deviceScaleFactor, mobile } = params
+      active.metrics = { width, height, deviceScaleFactor, mobile }
+      return Promise.resolve({})
+    }
+    if (captured && !captured.touch && method === 'Emulation.setTouchEmulationEnabled') {
+      captured.touch = true
+      return Promise.resolve({})
+    }
+    noteGuestNetworkCommand(this.webContents, method, () => this.getClient() !== null)
+    const options = { fromDebugger: true }
+    const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
+    if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
+      active.identity ??= readSettingsEpoch()
+    }
+    return sent
   }
 
   forwardCommand(
@@ -120,16 +179,86 @@ export class CdpDebuggerChannel {
       return
     }
     const sessionId = this.sessions.resolveDebuggerSessionId(msgSessionId)
+    let screencastHold: (() => void) | null = null
     try {
-      this.sendDebuggerCommand(method, params, sessionId)
+      screencastHold = this.trackScreencast(method, msgSessionId)
+      const pending = this.sendDebuggerCommand(method, params, sessionId)
+      const reply = isAccessibilityTreeMethod(method)
+        ? pending.then((result) => {
+            if (!this.responder.isActiveClient(client)) {
+              return result
+            }
+            return maskPasswordAxTreeResult(
+              result,
+              (backendNodeId) => this.runBoundedDescribeNode(client, backendNodeId, sessionId),
+              { isCancelled: () => !this.responder.isActiveClient(client) }
+            )
+          })
+        : pending
+      reply
         .then((result) => {
-          this.responder.sendResult(clientId, result, client)
+          if (this.responder.isActiveClient(client)) {
+            this.responder.sendResult(clientId, result, client)
+          }
         })
-        .catch((err: Error) => {
-          this.responder.sendError(clientId, err.message, client)
+        .catch((err: unknown) => {
+          this.releaseFailedStartHold(screencastHold)
+          if (this.responder.isActiveClient(client)) {
+            this.responder.sendError(clientId, errorMessage(err), client)
+          }
         })
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.releaseFailedStartHold(screencastHold)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
+  }
+
+  releaseScreencastPaint(): void {
+    const release = this.screencastPaintRelease
+    this.screencastPaintRelease = null
+    release?.()
+  }
+
+  private releaseFailedStartHold(hold: (() => void) | null): void {
+    if (hold && hold === this.screencastPaintRelease) {
+      this.releaseScreencastPaint()
+    }
+  }
+
+  /** Returns the paint hold this start acquired, so only a failed first start releases it. */
+  private trackScreencast(method: string, msgSessionId?: string): (() => void) | null {
+    if (method === 'Page.startScreencast') {
+      this.sessions.routeScreencastEventsTo(msgSessionId)
+      if (!this.screencastPaintRelease) {
+        const releases = [this.holdPaint(), holdBrowserPinchZoom(this.webContents)]
+        this.screencastPaintRelease = () => releases.forEach((release) => release())
+        return this.screencastPaintRelease
+      }
+    } else if (method === 'Page.stopScreencast') {
+      this.releaseScreencastPaint()
+    }
+    return null
+  }
+
+  clearClientState(): void {
+    this.releaseScreencastPaint()
+    this.cancelPendingDescribeProbes()
+  }
+
+  cancelPendingDescribeProbes(): void {
+    cancelOwnerDescribeProbeWaiters(this.webContents, this.describeProbeOwner)
+  }
+
+  private runBoundedDescribeNode(
+    client: WebSocket,
+    backendNodeId: number,
+    sessionId?: string
+  ): Promise<unknown> {
+    return runBoundedNativeDescribeNode({
+      webContents: this.webContents,
+      owner: this.describeProbeOwner,
+      isActive: () => this.attached && this.responder.isActiveClient(client),
+      sendDescribe: () => this.sendDebuggerCommand('DOM.describeNode', { backendNodeId }, sessionId)
+    })
   }
 }

@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { BellRing, Upload } from 'lucide-react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -12,7 +13,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
-import { getNotificationSoundOptions } from '@/components/notification-sound-options'
+import { getNotificationSoundOptions } from '@/components/notifications/notification-sound-options'
 import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
@@ -32,6 +33,7 @@ export function NotificationStep({
   updateSettings
 }: NotificationStepProps): React.JSX.Element {
   const t = useTranslate()
+  const soundLabelId = useId()
   const notificationSettings = settings?.notifications
   const notificationSettingsRef = useRef(notificationSettings)
   // Unloaded settings use enabled’s default so fresh-install permission checks can start immediately.
@@ -77,22 +79,20 @@ export function NotificationStep({
   const previewSound = async (
     customSoundId: GlobalSettings['notifications']['customSoundId']
   ): Promise<void> => {
-    if (customSoundId === 'system') {
+    if (!usesCustomNotificationSound(customSoundId)) {
       return
     }
     const result = await window.api.notifications.playSound({
       force: true,
       volume: getCustomSoundVolume()
     })
-    if (!result.played) {
-      if (mountedRef.current) {
-        toast.error(
-          t(
-            'auto.components.onboarding.NotificationStep.b6a994e36e',
-            'Notification sound could not be played'
-          )
+    if (!result.played && mountedRef.current) {
+      toast.error(
+        t(
+          'auto.components.onboarding.NotificationStep.b6a994e36e',
+          'Notification sound could not be played'
         )
-      }
+      )
     }
   }
 
@@ -174,7 +174,7 @@ export function NotificationStep({
 
       <section className="space-y-3">
         <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 id={soundLabelId} className="text-sm font-semibold text-foreground">
             {t('auto.components.onboarding.NotificationStep.0af746e41f', 'Choose a sound')}
           </h2>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
@@ -191,7 +191,7 @@ export function NotificationStep({
             disabled={isPickingSound}
             onValueChange={(value) => void handleSoundSelect(value)}
           >
-            <SelectTrigger className="w-56 max-w-full" size="sm">
+            <SelectTrigger className="w-56 max-w-full" size="sm" aria-labelledby={soundLabelId}>
               <SelectValue
                 placeholder={t(
                   'auto.components.onboarding.NotificationStep.dc897423e1',

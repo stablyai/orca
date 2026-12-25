@@ -6,7 +6,7 @@ import type {
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PullRequestGenerationOutcome } from './create-pull-request-dialog-field-model'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../../source-control/ai/text-generation-defaults'
 
@@ -16,6 +16,7 @@ type CreatePullRequest = (stacked?: boolean, fields?: PullRequestGenerationField
 export function useGenerateBeforeCreatePullRequest({
   aiGenerationEnabled,
   canCreate,
+  clearCreateError,
   createPullRequest,
   fields,
   fieldRevisions,
@@ -27,6 +28,7 @@ export function useGenerateBeforeCreatePullRequest({
 }: {
   aiGenerationEnabled: boolean
   canCreate: boolean
+  clearCreateError: () => void
   createPullRequest: CreatePullRequest
   fields: PullRequestGenerationFields
   fieldRevisions: PullRequestFieldRevisions
@@ -58,6 +60,15 @@ export function useGenerateBeforeCreatePullRequest({
       if (status === 'running') {
         return
       }
+      // A new attempt replaces the last failure; only this attempt's failure may show.
+      clearCreateError()
+      if (generationKey && status === 'failed') {
+        useAppStore
+          .getState()
+          .updatePullRequestGenerationRecord(generationKey, (record) =>
+            record?.error ? { ...record, error: null } : null
+          )
+      }
       if (
         !generationKey ||
         !canCreate ||
@@ -88,6 +99,7 @@ export function useGenerateBeforeCreatePullRequest({
     [
       aiGenerationEnabled,
       canCreate,
+      clearCreateError,
       createPullRequest,
       fieldsAreSeedPlaceholders,
       generatePullRequestFields,

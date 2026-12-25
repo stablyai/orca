@@ -73,6 +73,9 @@ export type ClaudeUsagePersistedState = {
   }
 }
 
+/** [dedupeKey, input, output, cacheRead, cacheWrite, cacheWrite1h] maxima seen on deferred turns. */
+export type ClaudeUsageDeferredTokenMax = [string, number, number, number, number, number]
+
 export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
@@ -80,6 +83,12 @@ export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
   ownedDedupeKeys: string[]
   /** Contains turns claimed by another file; reparse if that owner disappears. */
   hasDeferredClaims: boolean
+  /** Highest token counts seen on turns this file deferred to another owner. */
+  deferredTokenMaxima?: ClaudeUsageDeferredTokenMax[]
+  /** Deferred maxima already applied when projecting a non-checkpointed owner file. */
+  appliedDeferredMaxima?: ClaudeUsageDeferredTokenMax[]
+  /** Set on mid-scan checkpoints so interrupted scans still run deferred maxima reconciliation. */
+  deferredReconcilePending?: boolean
   parseResumeState?: ClaudeUsageParseResumeState | null
   /** Reparse if this differs from CLAUDE_USAGE_PROJECTION_VERSION. */
   projectionVersion?: number
@@ -106,7 +115,7 @@ export type ClaudeUsageAttributedTurn = ClaudeUsageParsedTurn & {
   repoId: string | null
   worktreeId: string | null
 }
-import type { JsonlFileCheckpoint } from '../usage/jsonl-file-checkpoint'
+import type { JsonlFileCheckpoint } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 
 export type ClaudeUsageTokenTotals = Pick<
   ClaudeUsageParsedTurn,

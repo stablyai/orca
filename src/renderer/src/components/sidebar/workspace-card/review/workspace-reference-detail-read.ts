@@ -1,10 +1,12 @@
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-publication'
+import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { PrioritySemaphore } from '../../../../../../shared/priority-semaphore'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getTaskSourceCacheScope } from '../../../../../../shared/work-items/task-source-context'
+import { getGitHubIssueUrlRepository } from '../../../../../../shared/worktree/github-issue-repository'
+import { issueCacheSuffix } from '@/store/github/cache/cache-identity'
 import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
 import { isWorkspaceRepositoryAttachment } from '../metadata/worktree-attachment-editing'
 import {
@@ -18,21 +20,24 @@ import {
 type Entry<T> = { data: T | null; fetchedAt: number; stale?: boolean }
 const reads = new PrioritySemaphore(3)
 
-type ReferenceCache =
-  | 'hostedReviewCache'
-  | 'linearIssueCache'
-  | 'jiraIssueSummaryCache'
-  | 'issueCache'
+export const WORKSPACE_REFERENCE_CACHES = [
+  'hostedReviewCache',
+  'linearIssueCache',
+  'jiraIssueSummaryCache',
+  'issueCache'
+] as const
+type ReferenceCache = (typeof WORKSPACE_REFERENCE_CACHES)[number]
+type ReferenceCacheState = Pick<AppState, ReferenceCache>
 
 // Keep long-lived readers out of the read closures' store-snapshot scope.
 function cacheEntryReader<K extends ReferenceCache>(cache: K, key: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both sides index the same cache K; TypeScript loses that correlation at the second index.
-  return (state: AppState) => state[cache]?.[key] as AppState[K][string] | undefined
+  return (state: ReferenceCacheState) => state[cache]?.[key] as AppState[K][string] | undefined
 }
 
 function lookup<T>(
   state: AppState,
-  getRawEntry: (state: AppState) => Entry<T> | undefined,
+  getRawEntry: (state: ReferenceCacheState) => Entry<T> | undefined,
   read: (signal?: AbortSignal) => Promise<T | null>,
   project: (value: T) => WorkspaceReferenceDetails | null
 ) {
@@ -62,6 +67,7 @@ export function getWorkspaceReferenceLookup(request: WorkspaceReferenceRequest, 
           repoId: repo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           admissionTier: request.admissionTier ?? 'interactive',
+          background: request.background,
           linkedGitHubPR: item.provider === 'github' ? item.number : null,
           linkedGitLabMR: item.provider === 'gitlab' ? item.number : null,
           linkedBitbucketPR: item.provider === 'bitbucket' ? item.number : null,
@@ -150,11 +156,12 @@ export function getWorkspaceReferenceLookup(request: WorkspaceReferenceRequest, 
     sourceContext.provider === 'github' &&
     isWorkspaceRepositoryAttachment(item, repo)
   ) {
-    const cacheKey = `${scope}::${repo.id}::${item.number}`
+    const ownerRepo = getGitHubIssueUrlRepository(item.url, item.number)
+    const cacheKey = `${scope}::${repo.id}::${issueCacheSuffix(item.number, ownerRepo)}`
     return lookup(
       state,
       cacheEntryReader('issueCache', cacheKey),
-      () => state.fetchIssue(repo.path, item.number, { repoId: repo.id, sourceContext }),
+      () => state.fetchIssue(repo.path, item.number, { repoId: repo.id, sourceContext, ownerRepo }),
       (issue) =>
         issue.number === item.number && matchesWorkspaceReferenceUrl(item, issue.url)
           ? { title: issue.title, url: issue.url, issueState: issue.state }

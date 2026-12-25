@@ -1,13 +1,13 @@
-import type { AgentDotState } from '@/components/AgentStateDot'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { memo } from 'react'
-import { shallow } from 'zustand/shallow'
-import { isAntigravityReferenceSession } from '../../../../../../shared/antigravity-session-origin'
+import { shallow } from '@/store/shallow'
+import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type {
   AiVaultScope,
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { VaultGroupHeader } from '../panel/AiVaultPanelControls'
 import { VaultSessionRow } from './AiVaultSessionRow'
 import type { AiVaultSessionGroup } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
@@ -18,7 +18,6 @@ import {
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
 } from '../session-actions/ai-vault-session-resume'
-import './ai-vault-session-worktree'
 import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
@@ -27,8 +26,8 @@ import {
 import {
   canOpenAiVaultSessionLogInOrca,
   canUseLocalAiVaultSessionPathActions
-} from '../session-actions/ai-vault-session-path-actions'
-import { canContinueAiVaultSessionInNewSession } from '../session-actions/ai-vault-session-continuation'
+} from '@/lib/agent-session/history/ai-vault-session-path-actions'
+import { canContinueAiVaultSessionInNewSession } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { resolveAiVaultSessionRowChatActions } from '../session-actions/ai-vault-session-chat-action'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
@@ -139,8 +138,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
   const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
   const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
-  // Do not offer Jump for a session already in the on-screen workspace.
-  const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
+  // Do not offer Jump for a session already in the on-screen workspace, or one no single workspace owns.
+  const showJumpToWorktree =
+    !isAiVaultSessionInCurrentWorktree(worktreeInfo) && !worktreeInfo?.tiedWorktreeIds
   const worktreeJumpId =
     showJumpToWorktree && canJumpToAiVaultSessionWorktree(worktreeInfo)
       ? worktreeInfo?.worktreeId
@@ -253,6 +253,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
                 }
               : undefined
           }
+          originalPaneTarget={originalPaneTarget}
           onJumpToOriginalPane={
             canJumpToOriginalPane ? () => onJumpToOriginalPane(row.session) : undefined
           }

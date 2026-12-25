@@ -1,21 +1,20 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectFieldValue,
   GitHubProjectView
-} from '../../../../../shared/github/project-types'
-import type { GitHubProjectMutationResult } from '../../../../../shared/github/project-result-types'
+} from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectMutationResult } from '../../../../../shared/github/projects/project-result-types'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { projectViewCacheKeyTarget, projectViewSourceScope } from '../cache/cache-identity'
 import { applyRowPatch, optimisticFieldValueFromMutation } from './project-cache'
-import { githubProjectHost } from '../../../../../shared/github/project-identity'
+import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 
 export function createProjectFieldActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'updateProjectFieldValue' | 'clearProjectFieldValue'> {
   // Serialize each field so rapid board moves reach GitHub in user order.
   type FieldWrite = {
@@ -64,7 +63,7 @@ export function createProjectFieldActions(
       await write.tail?.catch(() => undefined)
       result = value
         ? target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
+          ? await callRuntimeRpc(
               target,
               'github.project.updateItemField',
               { ...args, value },
@@ -72,12 +71,9 @@ export function createProjectFieldActions(
             )
           : await window.api.gh.updateProjectItemField({ ...args, value, wakeWslDistro: true })
         : target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.clearItemField',
-              args,
-              { timeoutMs: 30_000 }
-            )
+          ? await callRuntimeRpc(target, 'github.project.clearItemField', args, {
+              timeoutMs: 30_000
+            })
           : await window.api.gh.clearProjectItemField({ ...args, wakeWslDistro: true })
     } catch (error) {
       result = {

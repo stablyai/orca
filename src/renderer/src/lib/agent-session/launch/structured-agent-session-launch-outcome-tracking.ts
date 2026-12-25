@@ -2,7 +2,7 @@ import { settleStructuredAgentSessionSendsFromJournal } from '@/components/nativ
 import { settleStructuredLaunchCreateOptions } from './structured-agent-session-launch-options'
 import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { useAppStore } from '@/store/index'
-import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { publishStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { removeStructuredLaunchSlot } from './structured-agent-session-launch-slot'
@@ -17,12 +17,13 @@ import {
 } from '@/lib/agent-session/launch/structured-agent-session-launch-callers'
 import type { StructuredAgentLaunchReceipt } from '@/lib/agent-session/launch/structured-agent-session-launch-recovery'
 import { structuredLaunchFailure } from './structured-agent-session-launch-failure'
+import { retireStructuredAgentSessionLaunchCancellationTombstone } from './structured-agent-session-launch-registry'
 import {
   deleteStructuredLaunchStateIfCurrent,
   notifyStructuredLaunchListeners,
-  retireStructuredAgentSessionLaunchCancellationTombstone,
   type StructuredLaunchState
-} from './structured-agent-session-launch-registry'
+} from './structured-agent-session-launch-state-store'
+import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
 import { recordUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
 import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 
@@ -49,7 +50,8 @@ function cleanupUnmaterializedLaunch(state: StructuredLaunchState): boolean {
     removeStructuredLaunchSlot(
       useAppStore.getState(),
       state.intent.worktreeId,
-      state.intent.sessionId
+      state.intent.sessionId,
+      state.intent.params.tabId
     )
     if (deleteStructuredLaunchStateIfCurrent(state)) {
       forgetStructuredSessionSelection(state.intent.sessionId, state.intent.target)
@@ -77,6 +79,7 @@ function settleStructuredLaunchRefusal(state: StructuredLaunchState): void {
     state.intent.worktreeId,
     state.intent.sessionId
   )
+  abandonStructuredAgentSessionLaunchIntent(state.intent)
   state.visibilityUnknown = false
   delete state.operationEnded
   settleStructuredLaunchCallers(state.callers, 'failed')
@@ -160,6 +163,7 @@ export function trackLaunchSettlement(
       if (error instanceof StructuredAgentSessionCreateRefusalError) {
         settleStructuredLaunchRefusal(state)
       } else if (!state.visibilityUnknown) {
+        abandonStructuredAgentSessionLaunchIntent(state.intent)
         settleStructuredLaunchCallers(state.callers, 'failed')
         cleanupUnmaterializedLaunch(state)
         notifyStructuredLaunchListeners(state.intent.sessionId)

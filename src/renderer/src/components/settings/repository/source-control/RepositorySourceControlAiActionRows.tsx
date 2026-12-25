@@ -4,13 +4,13 @@ import { readActionRecipeTextDraft } from './repository-source-control-ai-recipe
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 import { useRepositoryActionPickerInputs } from './use-repository-action-picker-inputs'
-import { shallow } from 'zustand/shallow'
-import { sameAgentLaunchPickerModel } from '../../../tab-bar/new-tab-agent-menu-model'
+import { shallow } from '@/store/shallow'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { selectSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
 import type { RepositorySourceControlAiActionRowsProps } from './repository-source-control-ai-action-rows-props'
 import { sourceControlActionExecutionArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
-import type { useAgentMenuObservation } from '@/components/tab-bar/use-new-tab-agent-menu-rows'
-import type { NativeChatDefaultSettings } from '../../../../../../shared/structured-native-chat-launch-route'
+import type { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import type { NativeChatDefaultSettings } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   SourceControlActionAgentPickerView,
   sourceControlActionAgentPreview
@@ -23,7 +23,6 @@ import { isCustomAgentId } from '../../../../../../shared/source-control/ai/gene
 import {
   type SourceControlActionId,
   SOURCE_CONTROL_ACTION_IDS,
-  SOURCE_CONTROL_ACTION_LABELS,
   resolveSourceControlActionCommandTemplate
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { Input } from '../../../ui/input'
@@ -36,7 +35,8 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
-  getSourceControlAgentArgsPlaceholder
+  getSourceControlActionLabel,
+  SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from '../../source-control/source-control-action-recipe-options'
 import {
   ACTION_MODE_INHERIT,
@@ -173,16 +173,7 @@ const SelectedRepositoryActionRows = memo(
               : (pickerAgent
                   ? sourceControlActionExecutionArgs(recipe, pickerAgent)
                   : inheritedAgentArgs) ||
-                (isLaunchAction
-                  ? ''
-                  : getSourceControlAgentArgsPlaceholder(
-                      resolveAgentArgsPlaceholderAgent(
-                        effectiveAgent,
-                        source,
-                        actionId,
-                        defaultTuiAgent
-                      )
-                    ))
+                (isLaunchAction ? '' : SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER)
           const agentWarningText = getSourceControlActionAgentWarningText(
             actionId,
             effectiveAgent,
@@ -202,17 +193,17 @@ const SelectedRepositoryActionRows = memo(
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
-                    {SOURCE_CONTROL_ACTION_LABELS[actionId]}
+                    {getSourceControlActionLabel(actionId, t)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {getActionDescriptions()[actionId]}
                   </p>
                   <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>{actionScopeLabel(hasOverride)}</span>
+                    <span>{actionScopeLabel(hasOverride, t)}</span>
                     <span>
-                      {commandTemplateStateLabel({ hasOverride, inheritedTemplate, actionId })}
+                      {commandTemplateStateLabel({ hasOverride, inheritedTemplate, actionId }, t)}
                     </span>
-                    <span>{agentArgsStateLabel({ recipe, agent: pickerAgent, override })}</span>
+                    <span>{agentArgsStateLabel({ recipe, agent: pickerAgent, override }, t)}</span>
                   </div>
                 </div>
                 <Select
@@ -225,7 +216,11 @@ const SelectedRepositoryActionRows = memo(
                     onActionModeChange(actionId, value)
                   }}
                 >
-                  <SelectTrigger size="sm" className="h-8 w-full shrink-0 text-xs sm:w-[150px]">
+                  <SelectTrigger
+                    aria-label={getSourceControlActionLabel(actionId, t)}
+                    size="sm"
+                    className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full shrink-0 sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -311,8 +306,10 @@ const SelectedRepositoryActionRows = memo(
                   {!isLaunchAction ? (
                     <SourceControlActionOptionField
                       label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+                      controlId={`${sectionId}-arguments`}
                     >
                       <Input
+                        id={`${sectionId}-arguments`}
                         value={agentArgsValue}
                         onChange={(event) => onActionAgentArgsChange(actionId, event.target.value)}
                         disabled={!hasOverride}
@@ -324,13 +321,14 @@ const SelectedRepositoryActionRows = memo(
                   ) : null}
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[11px] text-muted-foreground">
+                  <Label variant="settings" htmlFor={`${sectionId}-command-template`}>
                     {t(
                       'auto.components.settings.RepositorySourceControlAiActionRows.548a6e1281',
                       'Command template'
                     )}
                   </Label>
                   <textarea
+                    id={`${sectionId}-command-template`}
                     rows={3}
                     value={templateValue}
                     onChange={(event) => onActionTemplateChange(actionId, event.target.value)}

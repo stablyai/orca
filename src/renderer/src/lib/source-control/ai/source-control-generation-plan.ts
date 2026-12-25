@@ -1,4 +1,4 @@
-import { textGenerationErrorText } from '@/lib/text-generation-error-copy'
+import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { planCommitMessageGeneration } from '../../../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   renderSourceControlActionCommandTemplate,
@@ -87,10 +87,4 @@ export function planSourceControlTextGeneration(
     caveat:
       'This checks Orca’s planner only. It does not invoke the CLI, prove PATH or binary availability, or reproduce main-process Windows .cmd resolution.'
   }
-}
-
-export function planSourceControlCommitMessageGeneration(
-  params: ResolvedSourceControlAiGenerationParams
-): SourceControlGenerationPlanResult {
-  return planSourceControlTextGeneration('commitMessage', params)
 }

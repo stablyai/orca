@@ -4,17 +4,22 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
-import { launchAgentInNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { newAgentLaunchRequestId } from '@/lib/agent-session/launch/routing/agent-launch-request-id'
-import { useAppStore } from '@/store'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   isTuiAgentEnabled
 } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { useTranslate } from '@/i18n/use-translate'
-import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
+import {
+  useFloatingWorkspaceShortcutLabel,
+  withShortcutHint
+} from '@/lib/keyboard/with-shortcut-hint'
+import { appStoreActions } from '@/store/actions'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -25,24 +30,24 @@ type FloatingTerminalWindowControlsProps = {
 const controlButtonClassName =
   'border-border bg-secondary text-secondary-foreground shadow-xs hover:bg-accent hover:text-accent-foreground'
 
-function withShortcutHint(label: string, shortcutLabel: string | null): string {
-  return shortcutLabel ? `${label} (${shortcutLabel})` : label
-}
-
 export function FloatingTerminalWindowControls({
   maximized,
   onToggleMaximized,
   onMinimize
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
   const t = useTranslate()
-  const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
-  const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
-  const activateTab = useAppStore((s) => s.activateTab)
-  const maximizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.maximize')
-  const minimizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.minimize')
+  const defaultTuiAgent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTuiAgent ?? null
+  )
+  const setActiveTabForWorktree = appStoreActions.setActiveTabForWorktree
+  const activateTab = appStoreActions.activateTab
+  const maximizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.maximize')
+  const minimizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.minimize')
 
-  const disabledTuiAgents = useAppStore(
-    (s) => s.settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
+  const disabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
   )
   const defaultAgent =
     defaultTuiAgent &&
@@ -62,8 +67,8 @@ export function FloatingTerminalWindowControls({
     if (!defaultAgent) {
       return
     }
-    const result = launchAgentInNewTab({
-      requestId: newAgentLaunchRequestId(),
+    const result = launchAgentInNewTabWithOutcome({
+      requestId: createNonSecureContextUuid(),
       agent: defaultAgent,
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut',

@@ -8,8 +8,8 @@ import type {
 import type { SparsePreset } from '../worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
 import type { WorktreeMeta } from '../worktree/meta-types'
-import type { RetiredNameRegistry } from '../worktree/retired-name-registry'
-import { parseWorkspaceKey } from '../workspace-scope'
+import type { RetiredNameRegistry } from '../worktree/naming/retired-name-registry'
+import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import {
   isString,
   optionalNullableString,
@@ -197,6 +197,9 @@ function parseRetiredNameRegistry(value: unknown): RetiredNameRegistry {
   const record = requiredRecord(value, 'orcad_migration_dormant_retired_registry_invalid')
   if (!Number.isInteger(record.exhaustedTiers) || Number(record.exhaustedTiers) < 0) {
     throw new Error('orcad_migration_dormant_retired_registry_watermark_invalid')
+  }
+  if (Array.isArray(record.names) && record.names.length > MAX_RETIRED_NAMES) {
+    throw new Error('orcad_migration_dormant_retired_names_over_limit')
   }
   const names = stringArray(record.names, MAX_RETIRED_NAMES)
   return { exhaustedTiers: Number(record.exhaustedTiers), names }

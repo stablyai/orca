@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type { JournalReducerState } from '../projection/journal-reducer'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEntryChange } from '../projection/journal-transition-collections'
 import { journalEntryJson, journalStateScalars } from './journal-state-layout'
 import {
@@ -24,6 +25,8 @@ import {
   AgentSessionJournalError,
   JournalOutcomeDecodeError
 } from '../writing/journal-write-guards'
+import type { JournalOutcomeItemAdmission } from '../items/journal-outcome-item-provenance'
+export { JournalOutcomeDecodeError } from '../writing/journal-write-guards'
 
 export type JournalOutcome = {
   seq: number
@@ -78,16 +81,15 @@ export function encodeJournalOutcomes(
     // The sequence is the record's own, and the epoch's coverage on read; it is never stored.
     if (
       key !== 'lastSequence' &&
-      (key === 'historyOrigin'
-        ? value !== before[key]
-        : JSON.stringify(value) !== JSON.stringify(before[key]))
+      value !== before[key] &&
+      JSON.stringify(value) !== JSON.stringify(before[key])
     ) {
       values.push({
         seq: state.lastSequence,
         field: '$',
         key: JSON.stringify(key),
         format,
-        json: JSON.stringify(value, untracked),
+        json: JSON.stringify(value),
         deleted: false
       })
     }
@@ -172,9 +174,21 @@ type Newest = AdmittedOutcome & Pick<JournalOutcome, 'ordinal' | 'deleted' | 'fo
  * order comes from the canonical log. */
 export class JournalOutcomeFold {
   private readonly values = new Map<string, Map<string, Newest>>()
+  constructor(
+    private readonly itemAdmission?: { generation: number; admit: JournalOutcomeItemAdmission }
+  ) {}
   /** Admits one stored record and keeps its value as admission parsed it, not its text. */
   add(row: SqliteRow): Pick<JournalOutcome, 'field' | 'key'> {
     const { value, admitted } = admitJournalOutcome(row)
+    let kept = admitted.kept
+    if (this.itemAdmission && value.field === 'items' && !value.deleted) {
+      kept = this.itemAdmission.admit(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: item admission checked this JSON graph without transforming it.
+        admitted.kept as AgentJournalRenderItem,
+        value,
+        this.itemAdmission.generation
+      )
+    }
     let field = this.values.get(value.field)
     if (!field) {
       field = new Map()
@@ -184,7 +198,8 @@ export class JournalOutcomeFold {
       ordinal: value.ordinal,
       deleted: value.deleted,
       format: value.format,
-      ...admitted
+      ...admitted,
+      kept
     })
     return value
   }

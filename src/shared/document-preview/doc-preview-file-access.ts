@@ -2,9 +2,10 @@ import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
-import { isPathInsideOrEqual } from '../cross-platform-path'
-import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
+import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
+import { IMAGE_AND_PDF_PREVIEW_MIME_TYPES } from '../file-preview/file-preview-kind'
 import { FONT_FILE_MIME_TYPES } from '../file-preview/font-file-extensions'
+import { MEDIA_FILE_MIME_TYPES } from '../file-preview/media-mime-types'
 import type { RuntimeFileReadChunkResult } from '../file-content/runtime-file-read'
 import {
   NodeFileReadTooLargeError,
@@ -21,6 +22,8 @@ export type DocPreviewFileTarget = {
   implicitRootPath: string | null
   authorizedRootPaths: string[]
   targetPath: string
+  /** Local host policy for a materialized TaskFolder. Never supplied by the RPC caller. */
+  allowLinkedDocument?: (canonicalEntry: string, canonicalTarget: string) => Promise<boolean>
 }
 
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
@@ -28,12 +31,19 @@ export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
   maxBinaryBytes: number
 }
 
+export type DocPreviewFileChunkRequest = DocPreviewFileTarget & {
+  /** Only a reader that streams media by range asks for it; whole-file pagers keep the size caps. */
+  media?: boolean
+  /** Older clients buffer every chunk, so only a streaming client can lift the entry document cap. */
+  streamHtml?: boolean
+}
+
 /** One range of a preview file, with the opened file's version so a reader can refuse a rewrite mid-read. */
 export type DocPreviewFileChunk = RuntimeFileReadChunkResult & {
   size: number
   mtimeMs: number
   ctimeMs: number
-  /** Set for the image, font and PDF types a whole read serves as base64; text otherwise. */
+  /** Set for the image, font and PDF types a whole read serves as base64, and for audio/video a media reader asks for; text otherwise. */
   mimeType?: string
 }
 
@@ -44,12 +54,11 @@ export type DocPreviewFileAccessResult = {
 }
 
 const DOC_PREVIEW_BINARY_MIME_TYPES: Record<string, string> = {
-  ...IMAGE_FILE_MIME_TYPES,
-  ...FONT_FILE_MIME_TYPES,
-  '.pdf': 'application/pdf'
+  ...IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
+  ...FONT_FILE_MIME_TYPES
 }
-const DOC_PREVIEW_MAX_TEXT_BYTES = 10 * 1024 * 1024
-const DOC_PREVIEW_MAX_BINARY_BYTES = 50 * 1024 * 1024
+export const DOC_PREVIEW_MAX_TEXT_BYTES = 10 * 1024 * 1024
+export const DOC_PREVIEW_MAX_BINARY_BYTES = 50 * 1024 * 1024
 
 const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0
 // Nonblocking open prevents writer-less FIFOs pinning a threadpool slot before regular-file checks; regular reads are unaffected.
@@ -70,8 +79,13 @@ function sameFileIdentity(opened: Stats, current: Stats): boolean {
   return opened.dev === current.dev && opened.ino === current.ino
 }
 
-function docPreviewBinaryMimeType(filePath: string): string | undefined {
+export function docPreviewBinaryMimeType(filePath: string): string | undefined {
   return DOC_PREVIEW_BINARY_MIME_TYPES[extname(filePath).toLowerCase()]
+}
+
+export function isDocPreviewHtmlPath(filePath: string): boolean {
+  const extension = extname(filePath).toLowerCase()
+  return extension === '.html' || extension === '.htm'
 }
 
 export async function openAuthorizedDocPreviewTarget(
@@ -99,10 +113,10 @@ export async function openAuthorizedDocPreviewTarget(
     (root) =>
       isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
   )
-  if (
-    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
-    (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
-  ) {
+  const authorized = isPathInsideOrEqual(canonicalBoundary, canonicalTarget)
+    ? entryAuthorized || implicitRootAuthorized || explicitRootAuthorized
+    : await request.allowLinkedDocument?.(canonicalEntry, canonicalTarget).catch(() => false)
+  if (!authorized) {
     throw authorizationError()
   }
 
@@ -156,16 +170,27 @@ export async function readAuthorizedDocPreviewFile(
   }
 }
 
-/** A range of a file too large for one reply, under the same authorization and size caps as a whole read. */
+/** Every range is authorized independently, including streamed files. */
 export async function readAuthorizedDocPreviewFileChunk(
-  request: DocPreviewFileTarget,
+  request: DocPreviewFileChunkRequest,
   offset: number,
   length: number
 ): Promise<DocPreviewFileChunk> {
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget(request)
   try {
-    const mimeType = docPreviewBinaryMimeType(canonicalTarget)
-    if (stats.size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)) {
+    const mediaMimeType = request.media
+      ? MEDIA_FILE_MIME_TYPES[extname(canonicalTarget).toLowerCase()]
+      : undefined
+    const mimeType = mediaMimeType ?? docPreviewBinaryMimeType(canonicalTarget)
+    const streamHtml =
+      request.streamHtml &&
+      request.targetPath === request.entryPath &&
+      isDocPreviewHtmlPath(canonicalTarget)
+    if (
+      !mediaMimeType &&
+      !streamHtml &&
+      stats.size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)
+    ) {
       throw new Error('file_too_large')
     }
     const buffer = Buffer.alloc(Math.min(length, Math.max(0, stats.size - offset)))

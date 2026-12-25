@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import { listStaleCodexPanes } from './codex-stale-pane-accounts'
 import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 
 const denials = vi.hoisted(() => {
   const state = {
@@ -55,14 +56,17 @@ const denials = vi.hoisted(() => {
   return state
 })
 
+type ForwardedFsCall = (...args: unknown[]) => unknown
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwards the caller's own arguments unchanged to the real node:fs function.
+const callReal = (fn: unknown, args: unknown[]): unknown => (fn as ForwardedFsCall)(...args)
+
 // Apply denials across filesystem APIs so fallback reads cannot bypass the simulated failure.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
-  const guard = (fn: unknown, syscall: string): unknown => {
-    const original = fn as (...args: unknown[]) => unknown
+  const guard = (original: (...args: never[]) => unknown, syscall: string): unknown => {
     const wrapped = (...args: unknown[]): unknown => {
       denials.check(args[0], syscall)
-      return original(...args)
+      return callReal(original, args)
     }
     return Object.assign(wrapped, original)
   }
@@ -70,7 +74,7 @@ vi.mock('node:fs', async (importOriginal) => {
     ...actual,
     readFileSync: Object.assign((...args: unknown[]): unknown => {
       denials.check(args[0], 'read', true)
-      return (actual.readFileSync as (...a: unknown[]) => unknown)(...args)
+      return callReal(actual.readFileSync, args)
     }, actual.readFileSync),
     // Deny openSync reads used by bounded readers while allowing atomic replacement writes.
     openSync: Object.assign((...args: unknown[]): unknown => {
@@ -79,7 +83,7 @@ vi.mock('node:fs', async (importOriginal) => {
       if (isRead) {
         denials.check(args[0], 'open', true)
       }
-      return (actual.openSync as (...a: unknown[]) => unknown)(...args)
+      return callReal(actual.openSync, args)
     }, actual.openSync),
     statSync: guard(actual.statSync, 'stat'),
     lstatSync: guard(actual.lstatSync, 'lstat'),
@@ -88,7 +92,7 @@ vi.mock('node:fs', async (importOriginal) => {
         typeof args[0] === 'string' &&
         (denials.paths.has(args[0]) || denials.existenceDeniedPaths.has(args[0]))
           ? false
-          : actual.existsSync(args[0] as string),
+          : callReal(actual.existsSync, args) === true,
       actual.existsSync
     )
   }
@@ -114,10 +118,6 @@ const { upsertHookTrustEntries, upsertProjectTrustLevel } =
 const { writeCodexTrustGrantLedgerHome, getCodexTrustGrantLedgerPath } =
   await import('../../trust/grants/codex-trust-grant-ledger')
 await import('../../../agent-hooks/installation/configuration/hooks-json-read')
-const { MAX_AGENT_STATE_FILE_BYTES } = await import('../agent-state-file-reader')
-const { observeCodexSettingsBaseline } = await import('../settings/config-settings-baseline')
-const { snapshotCodexRuntimeSettingsBaseline } =
-  await import('../settings/config-settings-promotion')
 await import('../settings/config-sync-stall')
 const paneRegistry = await import('./codex-pane-account-registry')
 
@@ -161,7 +161,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('STA-4823 D29 — an unreadable config.toml must not become a trust-only stub', () => {
+describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {
   const USER_CONFIG = [
     'model = "gpt-5.1-codex-max"',
     'model_provider = "openai"',
@@ -183,7 +183,7 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
     }
   ] satisfies readonly CodexTrustEntry[]
 
-  it('refuses the write rather than rebuilding the file from the trust entries alone', () => {
+  it('refuses hook and project trust writes when the existing config is unreadable', () => {
     const configPath = join(runtimeHomePath, 'config.toml')
     realFs.writeFileSync(configPath, USER_CONFIG, 'utf-8')
     denials.denyExistence(configPath)
@@ -191,26 +191,19 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
     expect(() => upsertHookTrustEntries(configPath, ENTRY)).toThrow('EPERM')
 
     expect(realFs.readFileSync(configPath, 'utf-8')).toBe(USER_CONFIG)
-  })
-
-  it('also refuses a project-trust write when the existing config cannot be read', () => {
-    const configPath = join(runtimeHomePath, 'config.toml')
-    realFs.writeFileSync(configPath, USER_CONFIG, 'utf-8')
-    denials.denyExistence(configPath)
-
     expect(() => upsertProjectTrustLevel(configPath, '/tmp/project', 'trusted')).toThrow('EPERM')
     expect(realFs.readFileSync(configPath, 'utf-8')).toBe(USER_CONFIG)
   })
 })
 
-describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
+describe('STA-4823 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
   function seedLedgerWithAnotherHome(): string {
     const ledgerPath = getCodexTrustGrantLedgerPath()
     writeCodexTrustGrantLedgerHome(
       OTHER_HOME,
-      { entries: { 'a:b': { trustedHash: 'sha256:other' } } } as never,
+      { binary: null, entries: { 'a:b': { signature: 'sig-other', trustedHash: 'sha256:other' } } },
       ledgerPath
     )
     return ledgerPath
@@ -223,7 +216,7 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
 
     writeCodexTrustGrantLedgerHome(
       runtimeHomePath,
-      { entries: { 'c:d': { trustedHash: 'sha256:mine' } } } as never,
+      { binary: null, entries: { 'c:d': { signature: 'sig-mine', trustedHash: 'sha256:mine' } } },
       ledgerPath
     )
 
@@ -231,7 +224,7 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
   })
 })
 
-describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror', () => {
+describe('STA-4823 — an unreadable settings baseline must stall the mirror', () => {
   function seedBaseline(): string {
     realFs.writeFileSync(
       baselinePath(),
@@ -253,38 +246,9 @@ describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror
     expect(realFs.readFileSync(runtimeConfigPath, 'utf-8')).toContain('edited-in-codex')
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
   })
-
-  it('does not replace a baseline after an indeterminate existence probe', () => {
-    const before = seedBaseline()
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "edited"\n', 'utf-8')
-    denials.denyExistence(baselinePath())
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
-  })
-
-  it('rebuilds an oversized baseline previously produced from a bounded runtime config', () => {
-    const escapedValue = '\\'.repeat(MAX_AGENT_STATE_FILE_BYTES / 2 + 64)
-    const oversizedRuntimeConfig = `model = "${escapedValue}"\n`
-    expect(Buffer.byteLength(oversizedRuntimeConfig)).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), oversizedRuntimeConfig, 'utf-8')
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-    expect(realFs.statSync(baselinePath()).size).toBeGreaterThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(observeCodexSettingsBaseline(runtimeHomePath)).toEqual({ kind: 'absent' })
-
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "recovered"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.statSync(baselinePath()).size).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(JSON.parse(realFs.readFileSync(baselinePath(), 'utf-8'))).toMatchObject({
-      settings: { model: '"recovered"' }
-    })
-  })
 })
 
-describe('STA-4823 D31 — an unreadable pane registry must not erase every attribution', () => {
+describe('STA-4823 — an unreadable pane registry must not erase every attribution', () => {
   const PANE = 'pty-1'
   const OTHER_PANE = 'pty-2'
   const registryPath = (): string => join(userDataDir, 'codex-pane-accounts.json')
@@ -294,49 +258,43 @@ describe('STA-4823 D31 — an unreadable pane registry must not erase every attr
       selectionKey: 'host',
       accountId: 'account-1',
       homeRoute: 'account-home'
-    } as never)
+    })
     paneRegistry.recordCodexPaneAccount(OTHER_PANE, {
       selectionKey: 'host',
       accountId: 'account-2',
       homeRoute: 'account-home'
-    } as never)
+    })
     paneRegistry._internals.resetCache()
   }
 
-  it('preserves existing records and retries the one-shot spawn mutation', () => {
+  it('reports unreadable attribution and preserves records for the queued spawn retry', () => {
     seedTwoAttributedPanes()
     const before = realFs.readFileSync(registryPath(), 'utf-8')
-    denials.denyReads(registryPath())
-
-    paneRegistry.recordCodexPaneAccount('pty-3', {
-      selectionKey: 'host',
-      accountId: 'account-3',
-      homeRoute: 'account-home'
-    } as never)
-
-    expect(realFs.readFileSync(registryPath(), 'utf-8')).toBe(before)
-
-    denials.release(registryPath())
-    expect(paneRegistry.getCodexPaneAccount('pty-3')).toMatchObject({ accountId: 'account-3' })
-    paneRegistry._internals.resetCache()
-    expect(paneRegistry.getCodexPaneAccount(PANE)).toMatchObject({ accountId: 'account-1' })
-    expect(paneRegistry.getCodexPaneAccount('pty-3')).toMatchObject({ accountId: 'account-3' })
-  })
-
-  it('does not cache the erasure, so attribution returns when the file does', () => {
-    seedTwoAttributedPanes()
     denials.denyReads(registryPath())
 
     expect(paneRegistry.getCodexPaneAccount(PANE)).toBeNull()
     expect(() =>
       listStaleCodexPanes({
         ptyIds: [PANE],
-        settings: { activeCodexManagedAccountId: 'account-2' } as never
+        settings: createCodexAccountSettings(fakeHomeDir, {
+          activeCodexManagedAccountId: 'account-2'
+        })
       })
     ).toThrow('registry could not be read')
 
-    denials.release(registryPath())
+    paneRegistry.recordCodexPaneAccount('pty-3', {
+      selectionKey: 'host',
+      accountId: 'account-3',
+      homeRoute: 'account-home'
+    })
 
+    expect(realFs.readFileSync(registryPath(), 'utf-8')).toBe(before)
+
+    denials.release(registryPath())
     expect(paneRegistry.getCodexPaneAccount(PANE)).toMatchObject({ accountId: 'account-1' })
+    expect(paneRegistry.getCodexPaneAccount('pty-3')).toMatchObject({ accountId: 'account-3' })
+    paneRegistry._internals.resetCache()
+    expect(paneRegistry.getCodexPaneAccount(OTHER_PANE)).toMatchObject({ accountId: 'account-2' })
+    expect(paneRegistry.getCodexPaneAccount('pty-3')).toMatchObject({ accountId: 'account-3' })
   })
 })

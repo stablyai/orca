@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/host-setting-overrides'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host'
+import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { buildAutomationHostCatalog } from './automation-host-catalog'
@@ -24,6 +25,7 @@ import type {
   AutomationHostCatalogEntry
 } from './automation-host-catalog-types'
 import { automationHostFilterStableKey } from '../../../../../shared/automations/ownership/automation-host-filter'
+import { automationHostKeysWithRows } from './automation-host-filter-entries'
 import {
   foldDesktopHostFilter,
   resolveAutomationHostFilter,
@@ -46,6 +48,7 @@ import {
 } from './automation-authority-identity'
 import { useAutomationDesktopSshRegistrations } from './use-automation-desktop-ssh-registrations'
 import { useAutomationHostCatalogSourceState } from './use-automation-host-catalog-source-state'
+import { appStoreActions } from '@/store/actions'
 
 /** Keep query and display catalogs separate: apply mirrored membership to the controller, then fold query health into display without cancelling work on every cache commit. */
 
@@ -53,7 +56,11 @@ export type AutomationHostCatalogView = {
   catalog: AutomationHostCatalog
   entries: readonly AutomationHostCatalogEntry[]
   resolution: AutomationHostFilterResolution
+  /** The server this client's local transport reaches (a paired web client); null on a desktop. */
+  desktopAliasEnvironmentId: string | null
   rows: AutomationHostListRows
+  /** Hosts whose cache holds rows; the Host menu keeps such a host even once it is removed. */
+  hostKeysWithRows: ReadonlySet<string>
   loadCounts: AutomationHostLoadCounts
   selectHost: (filter: AutomationHostFilter) => void
   /** Runs the recovery verb the notice or empty state offered for a host. */
@@ -74,18 +81,21 @@ export type AutomationHostCatalogOptions = {
 export function useAutomationHostCatalog(
   options: AutomationHostCatalogOptions = {}
 ): AutomationHostCatalogView {
-  const settings = useAppStore((s) => s.settings)
-  const repos = useAppStore((s) => s.repos)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const automationHostFilter = useAppStore((s) => s.automationHostFilter)
-  const setAutomationHostFilter = useAppStore((s) => s.setAutomationHostFilter)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const t = useTranslate()
+  const settings = useAppStoreKey('settings')
+  const repos = useAppStoreKey('repos')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const automationHostFilter = useAppStoreKey('automationHostFilter')
+  const setAutomationHostFilter = appStoreActions.setAutomationHostFilter
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const desktopSshGenerations = useAutomationDesktopSshRegistrations()
 
   const desktopLabel = useMemo(
-    () => getHostDisplayLabelOverrides(settings).get('local') ?? getLocalExecutionHostLabel(),
-    [settings]
+    () =>
+      getHostDisplayLabelOverrides(settings).get('local') ??
+      translateLocalExecutionHostLabel(undefined, t),
+    [settings, t]
   )
   // The controller outlives renders; its partition callback needs current authority repo tables.
   const repoTables = useMemo(() => groupReposByAutomationAuthority(repos), [repos])
@@ -189,6 +199,11 @@ export function useAutomationHostCatalog(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal; the cache object itself never changes identity.
     [cacheVersion, controller, options.failedAuthorityKeys, queryCatalog]
   )
+  const hostKeysWithRows = useMemo(
+    () => automationHostKeysWithRows(catalog, (stableKey) => controller.cache.getByKey(stableKey)),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal; the cache object itself never changes identity.
+    [cacheVersion, catalog, controller]
+  )
   const resolution = useMemo(
     () =>
       resolveAutomationHostFilter({
@@ -197,13 +212,10 @@ export function useAutomationHostCatalog(
         // Exclude the selection’s self-reference here or it could prevent its positively removed host from ever being dropped.
         referencedStableKeys: new Set([
           ...(options.referencedStableKeys ?? []),
-          ...catalog.entries
-            .filter((entry) => (controller.cache.getByKey(entry.stableKey)?.data.length ?? 0) > 0)
-            .map((entry) => entry.stableKey)
+          ...hostKeysWithRows
         ])
       }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal; the cache object itself never changes identity.
-    [cacheVersion, catalog, controller, hostFilter, options.referencedStableKeys]
+    [catalog, hostFilter, hostKeysWithRows, options.referencedStableKeys]
   )
   const rows = useMemo(
     () =>
@@ -253,7 +265,9 @@ export function useAutomationHostCatalog(
     catalog,
     entries: catalog.entries,
     resolution,
+    desktopAliasEnvironmentId: sourceState.desktopAliasEnvironmentId ?? null,
     rows,
+    hostKeysWithRows,
     loadCounts: useMemo(() => automationHostLoadCounts(catalog), [catalog]),
     selectHost: setAutomationHostFilter,
     recover,

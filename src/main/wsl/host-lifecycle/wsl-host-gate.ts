@@ -7,12 +7,23 @@ import {
   publishWslHostsGateState,
   resolveWslHostsGateState,
   type WslHostsGateState
-} from '../../../shared/wsl-host-internal-gate'
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
-import type { WslHostsMovedProjects, WslHostsPolicyState } from '../../../shared/wsl-hosts-policy'
+import type {
+  WslHostsMovedProjects,
+  WslHostsPolicyState
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { wslBridgeOffline } from './wsl-bridge-offline'
+import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
+import {
+  isWslHostsSettingOn,
+  type WslHostsSetting
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
-export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are not available in this build.'
+export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
 // Fixed for the run once main reads the disk; nothing can create a host or a move while not open.
 let promoted: { hasSavedWslHost: boolean; hasWslMoveCutover: boolean } | null = null
@@ -24,9 +35,9 @@ let policyState: WslHostsPolicyState | null = null
 let movedProjects: WslHostsMovedProjects = 'keep'
 
 // Unreadable state counts as absent: today's closed behavior.
-function readFact(fact: () => boolean): boolean {
+async function readFact(fact: () => boolean | Promise<boolean>): Promise<boolean> {
   try {
-    return fact()
+    return await fact()
   } catch {
     return false
   }
@@ -65,19 +76,19 @@ function notePolicy(
  * Startup, before any gate check. A cached remote policy block closes an open internal gate, and a
  * closed gate with saved WSL work becomes `serve-only`, so blocking never strands a moved project.
  */
-export function configureWslHostsGate(facts: {
-  hasSavedWslHost: () => boolean
-  hasWslMoveCutover: () => boolean
+export async function configureWslHostsGate(facts: {
+  hasSavedWslHost: () => boolean | Promise<boolean>
+  hasWslMoveCutover: () => boolean | Promise<boolean>
   policy?: () => WslHostsPolicyState
   /** Read only when the policy blocks. */
   movedProjects?: () => WslHostsMovedProjects
-}): void {
+}): Promise<void> {
   notePolicy(readPolicy(facts.policy), facts.movedProjects)
   promoted = wslHostsGateOpen()
     ? null
     : {
-        hasSavedWslHost: readFact(facts.hasSavedWslHost),
-        hasWslMoveCutover: readFact(facts.hasWslMoveCutover)
+        hasSavedWslHost: await readFact(facts.hasSavedWslHost),
+        hasWslMoveCutover: await readFact(facts.hasWslMoveCutover)
       }
   const state = wslHostsGateState()
   noteWslHostsServeOnly(state === 'serve-only')
@@ -85,13 +96,38 @@ export function configureWslHostsGate(facts: {
   publishWslHostsGateState(process.env, state)
 }
 
-export function resetWslHostsGateForTests(): void {
-  promoted = null
-  noteWslHostsServeOnly(false)
-  notePolicy(null, undefined)
-  publishWslHostsGateState(process.env, null)
-  liveBlockNoted = false
-  newWorkListeners.clear()
+/** Main's resolved gate, handed to the backend core it spawns so both read it the same way. */
+export type WslHostsResolvedGate = {
+  state: WslHostsGateState
+  policy: WslHostsPolicyState | null
+  movedProjects: WslHostsMovedProjects
+  /** The bridge's end state for the run; absent from older mains, so off. */
+  bridgeOffline?: boolean
+}
+
+export function resolvedWslHostsGate(): WslHostsResolvedGate {
+  return {
+    state: wslHostsGateState(),
+    policy: policyState,
+    movedProjects,
+    bridgeOffline: wslBridgeOffline()
+  }
+}
+
+/**
+ * The backend core takes main's gate instead of reading the disk, so a backend restarted mid-run
+ * keeps main's launch answer rather than a newer cache or move journal.
+ */
+export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
+  notePolicy(gate.policy, () => gate.movedProjects)
+  adoptWslBridgeOffline(gate.bridgeOffline === true)
+  // Serve-only is all that a promoted fact decides, so one stands for both.
+  promoted =
+    gate.state === 'open'
+      ? null
+      : { hasSavedWslHost: gate.state === 'serve-only', hasWslMoveCutover: false }
+  noteWslHostsServeOnly(gate.state === 'serve-only')
+  publishWslHostsGateState(process.env, gate.state)
 }
 
 export function wslHostsGateState(): WslHostsGateState {
@@ -111,14 +147,20 @@ export function wslHostsWindowArguments(): string[] {
 }
 
 /**
- * Stage 1 is opt-in: work that changes behaviour for projects the user already has needs the
- * WSL hosts setting on as well as the gate, so turning the setting off (rollback layer 1) undoes it.
+ * Work that changes behaviour for projects the user already has needs the WSL hosts setting on
+ * as well as the gate, so turning the setting off (rollback layer 1) undoes it.
  * A block learned this run undoes it too, the moment it lands.
  */
-export function wslHostsOptedIn(
-  settings: { experimentalWslHosts?: boolean } | null | undefined
-): boolean {
-  return settings?.experimentalWslHosts === true && wslHostsAcceptNewWork()
+export function wslHostsOptedIn(settings: WslHostsSetting | null | undefined): boolean {
+  return isWslHostsSettingOn(settings) && wslHostsAcceptNewWork()
+}
+
+/** Turns the move orchestrator's automatic starts off; the user's own moves still run. */
+export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
+
+/** Whether the orchestrator may start a move on its own now (Stage 2 also needs its rollout). */
+export function wslMoveAutoStartsEnabled(settings: WslHostsSetting | null | undefined): boolean {
+  return process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(settings)
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */
@@ -129,7 +171,7 @@ export function wslHostsGateOpen(): boolean {
 // A block the live policy fetch cached during this run. It stops new work at once; the gate
 // itself (and so what is served) changes only at the next launch, so nothing is stranded.
 let liveBlockNoted = false
-const newWorkListeners = new Set<() => void>()
+const newWorkListeners = createListenerSet()
 
 /** The live policy fetch cached a block this run; one-way until the next launch re-reads the cache. */
 export function noteWslHostsLivePolicyBlock(): void {
@@ -137,15 +179,10 @@ export function noteWslHostsLivePolicyBlock(): void {
     return
   }
   liveBlockNoted = true
-  for (const listener of newWorkListeners) {
-    listener()
-  }
+  newWorkListeners.notify()
 }
 
-export function onWslHostsNewWorkChanged(listener: () => void): () => void {
-  newWorkListeners.add(listener)
-  return () => newWorkListeners.delete(listener)
-}
+export const onWslHostsNewWorkChanged = newWorkListeners.subscribe
 
 /** Adding hosts and starting moves: the gate open at launch, less a block learned since. */
 export function wslHostsAcceptNewWork(): boolean {
@@ -160,11 +197,6 @@ export function wslHostsPolicyBlocked(): boolean {
 /** The cached remote policy this launch applied; null when the internal gate was closed. */
 export function wslHostsAppliedPolicyState(): WslHostsPolicyState | null {
   return policyState
-}
-
-/** This run's block asks for already-moved projects to come back to this computer. */
-export function wslHostsBringBackMovedProjects(): boolean {
-  return movedProjects === 'bring-back'
 }
 
 /** What this run's block asks for moved projects; null when nothing blocks. */
@@ -203,6 +235,11 @@ export function assertWslHostRunAllowed(
   }
 }
 
-export function wslHostRuntimeCallGuard(message: string, _reason: 'parked' | 'unavailable'): Error {
-  return new Error(message)
+export function wslHostRuntimeCallGuard(
+  message: string,
+  reason: 'parked' | 'unavailable' | 'idle'
+): Error {
+  return reason === 'idle'
+    ? Object.assign(new Error(message), { code: RUNTIME_IDLE_STOPPED_ERROR_CODE })
+    : new Error(message)
 }

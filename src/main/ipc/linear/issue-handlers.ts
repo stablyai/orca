@@ -1,18 +1,18 @@
-import { ipcMain } from 'electron'
-import { getIssue, searchIssues } from '../../linear/linear-issue-lookups'
-import { listIssues, type LinearListFilter } from '../../linear/linear-issue-listing'
-import { createIssue, updateIssue } from '../../linear/linear-issue-mutations'
-import { addIssueComment, getIssueComments } from '../../linear/linear-issue-comments'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
+import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
+import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
+import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
 import { normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
 import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
 import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/issue-mutation-types'
+import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
-export function registerLinearIssueHandlers(): void {
-  ipcMain.handle(
+export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'linear:searchIssues',
     async (
       _event,
@@ -26,7 +26,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:listIssues',
     async (
       _event,
@@ -52,7 +52,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:createIssue',
     async (
       _event,
@@ -105,14 +105,14 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle('linear:getIssue', async (_event, args: { id: string; workspaceId?: string }) => {
+  ipc.handle('linear:getIssue', async (_event, args: { id: string; workspaceId?: string }) => {
     if (typeof args?.id !== 'string' || !args.id.trim()) {
       return null
     }
     return getIssue(args.id.trim(), normalizeWorkspaceId(args.workspaceId))
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:updateIssue',
     async (_event, args: { id: string; updates: LinearIssueUpdate; workspaceId?: string }) => {
       if (typeof args?.id !== 'string' || !args.id.trim()) {
@@ -146,8 +146,11 @@ export function registerLinearIssueHandlers(): void {
         return { ok: false, error: 'Estimate must be a non-negative integer' }
       }
       if (
-        u.labelIds !== undefined &&
-        (!Array.isArray(u.labelIds) || !u.labelIds.every((id: unknown) => typeof id === 'string'))
+        [u.labelIds, u.addedLabelIds, u.removedLabelIds].some(
+          (ids) =>
+            ids !== undefined &&
+            (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string'))
+        )
       ) {
         return { ok: false, error: 'Label IDs must be an array of strings' }
       }
@@ -162,7 +165,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:addIssueComment',
     async (_event, args: { issueId: string; body: string; workspaceId?: string }) => {
       if (typeof args?.issueId !== 'string' || !args.issueId.trim()) {
@@ -179,7 +182,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:issueComments',
     async (_event, args: { issueId: string; workspaceId?: string }) => {
       if (typeof args?.issueId !== 'string' || !args.issueId.trim()) {

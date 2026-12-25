@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAgentMenuObservation } from '@/components/tab-bar/use-new-tab-agent-menu-rows'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { sourceControlRepoAgentRows } from '@/lib/source-control/ai/source-control-agent-picker'
 import { canSaveSourceControlActionSurface } from '../../source-control/SourceControlActionAgentPicker'
 import { SOURCE_CONTROL_ACTION_IDS } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -17,15 +18,21 @@ export function useRepositoryActionPickerInputs(props: RepositorySourceControlAi
   )
   useEffect(() => () => draftScopes.forEach(invalidateAgentPickerDrafts), [draftScopes])
   useSourceControlActionAgentInventory()
-  const repo = useAppStore((state) => state.repos.find((repo) => repo.id === repoId) ?? null)
+  const repo = useAppStoreKey('repos', (repos) => repos.find((repo) => repo.id === repoId) ?? null)
   const rows = sourceControlRepoAgentRows(repo)
   const observation = useAgentMenuObservation(rows.target, true, rows.detectionTarget)
   const canSaveSurface = canSaveSourceControlActionSurface(rows.target)
   const nativeDetectedAgents = useAppStore(readNativeDetectedAgents)
-  const disabledAgents = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const disabledAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   // The row list is memoized. These are what the closed "(CLI)" label reads besides the saved surface.
-  const agentDefaultSurface = useAppStore((state) => state.settings?.agentDefaultSurface)
-  const nativeChatProviders = useAppStore((state) => state.settings?.nativeChatProviders)
+  const agentDefaultSurface = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentDefaultSurface
+  )
+  const nativeChatProviders = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatProviders
+  )
   const current = useRef({ props })
   useLayoutEffect(() => {
     current.current = { props }

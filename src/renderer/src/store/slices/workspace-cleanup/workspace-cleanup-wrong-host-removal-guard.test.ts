@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const NOW = 1_700_000_000_000
 const HOST_A_HOST_ID: ExecutionHostId = 'local'
@@ -37,6 +37,9 @@ globalThis.window = { api: mockApi }
 import { createTestStore, seedStore } from '../../testing/app-store-test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { resetAuthoritativelyRemovedWorktreeMemoryForTests } from '../worktrees/listing/authoritative-worktree-removal-memory'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupCandidate,
@@ -64,9 +67,7 @@ function makeHostCandidate(
     displayName: 'shared-workspace',
     branch: 'old-branch',
     path: workspacePath,
-    tier: 'ready',
-    selectedByDefault: true,
-    reasons: ['idle-clean'],
+    reasons: ['inactive'],
     blockers: force ? ['dirty-files'] : [],
     lastActivityAt: NOW - 30 * 24 * 60 * 60 * 1000,
     localContext: {
@@ -75,7 +76,7 @@ function makeHostCandidate(
       browserTabCount: 0,
       diffCommentCount: 0,
       newestDiffCommentAt: null,
-      retainedDoneAgentCount: 0
+      finishedAgentCount: 0
     },
     git: { clean: !force, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW },
     fingerprint: `fingerprint-${executionHostId ?? 'unqualified'}${force ? '-force' : ''}`
@@ -152,10 +153,15 @@ function seedScan(candidates: readonly WorkspaceCleanupCandidate[]): void {
 
 beforeEach(() => {
   resetAuthoritativelyRemovedWorktreeMemoryForTests()
+  clearRuntimeCompatibilityCache()
+  replaceRuntimeEnvironmentRevisions([])
 })
 
 afterEach(() => {
   vi.clearAllMocks()
+  mockApi.runtimeEnvironments.call.mockReset().mockResolvedValue({ ok: true, result: {} })
+  clearRuntimeCompatibilityCache()
+  replaceRuntimeEnvironmentRevisions([])
   for (const cleanup of hostDirCleanup.splice(0)) {
     cleanup()
   }
@@ -223,176 +229,232 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(removal.removedIds).toEqual([FIRST_WORKTREE_ID, WORKTREE_ID])
     expect(removal.failures).toEqual([])
   })
-})
 
-import * as launchDrafts from '@/components/native-chat/drafts/native-chat-draft-reset'
-import * as launchDraftsOwner1 from '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import * as launchDraftsOwner2 from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import * as launchDraftsOwner3 from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
-import * as launchDraftsOwner4 from '@/components/native-chat/drafts/native-chat-composer-draft-load'
-import * as launchDraftsOwner5 from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
-import * as pendingChips from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-
-it.each([
-  { mode: 'normal', twin: true, preserved: false },
-  { mode: 'force', twin: true, preserved: true },
-  { mode: 'forget-local', twin: true, preserved: false },
-  { mode: 'normal', twin: false, preserved: false },
-  { mode: 'postcommit-error', twin: false, preserved: false }
-])(
-  'actual $mode removal revokes the return writer before postcommit work, twin=$twin preserved=$preserved',
-  async ({ mode, twin, preserved }) => {
-    launchDrafts.clearNativeChatComposerDraftsForTests()
-    pendingChips.clearNativeChatPendingAttachmentsForTests()
+  it('keeps a replacement checkout visible and reports it as not removed', async () => {
+    const candidate = makeHostCandidate(HOST_A_HOST_ID, null)
+    seedScan([candidate])
     const store = createTestStore()
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: WORKTREE_ID, repoId: 'repo1', hostId: 'local' }),
-          ...(twin
-            ? [makeWorktree({ id: WORKTREE_ID, repoId: 'repo1', hostId: HOST_B_HOST_ID })]
-            : [])
-        ]
-      }
+    const worktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: HOST_A_HOST_ID
     })
-    const scope = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-      WORKTREE_ID,
-      'codex',
-      'local'
-    )
-    const other = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-      WORKTREE_ID,
-      'codex',
-      HOST_B_HOST_ID
-    )
-    launchDraftsOwner2.updateNativeChatComposerDraft(scope, { text: 'old task' }, 'immediate')
-    launchDraftsOwner2.updateNativeChatComposerDraft(
-      other,
-      { text: 'other host task' },
-      'immediate'
-    )
-    const attempt = launchDraftsOwner3.captureNativeChatComposerSubmission(scope)
-    launchDraftsOwner2.updateNativeChatComposerDraft(scope, { text: '' }, 'immediate')
-    pendingChips.addNativeChatPendingAttachment(scope, { id: 'old-chip', path: '', pending: true })
-    mockApi.worktrees.remove.mockRejectedValueOnce(new Error('dirty worktree'))
-    expect(
-      (await store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' })).ok
-    ).toBe(false)
-    expect(attempt.draft?.text).toBe('old task')
-    const result = preserved ? { preservedBranch: { branchName: 'keep', head: 'abc123' } } : {}
-    mockApi.worktrees.remove.mockResolvedValue(result)
-    mockApi.worktrees.forgetLocal.mockResolvedValue(result)
-    if (mode === 'postcommit-error') {
-      store.setState({
-        shutdownWorktreeBrowsers: vi.fn(async () => {
-          expect(attempt.draft).toBeUndefined()
-          throw new Error('postcommit housekeeping failed')
-        })
-      })
-    }
+    const initialCleanupState = {
+      worktreesByRepo: { repo1: [worktree] },
+      workspaceCleanupScan: { scannedAt: NOW, candidates: [candidate], errors: [] },
+      workspaceCleanupDismissals: {
+        [candidate.fingerprint]: {
+          worktreeId: WORKTREE_ID,
+          fingerprint: candidate.fingerprint,
+          dismissedAt: NOW,
+          classifierVersion: 2
+        }
+      },
+      workspaceCleanupViewedCandidates: {
+        [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+      }
+    } satisfies Partial<AppState>
+    seedStore(store, initialCleanupState)
+    store.setState({
+      removeWorktree: vi.fn().mockResolvedValue({ ok: true, replacementCheckoutAtPath: true })
+    })
+
     const removal = await store
       .getState()
-      .removeWorktree(
-        { id: WORKTREE_ID, executionHostId: 'local' },
-        mode === 'force',
-        mode === 'forget-local' ? { mode: 'forget-local' } : undefined
-      )
-    expect(removal.ok).toBe(mode !== 'postcommit-error')
-    expect(attempt.draft).toBeUndefined()
-    expect(pendingChips.nativeChatPendingAttachmentSnapshot(scope)).toHaveLength(twin ? 1 : 0)
-    const freshScope = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-      WORKTREE_ID,
-      'codex',
-      'local'
-    )
-    launchDraftsOwner2.updateNativeChatComposerDraft(
-      freshScope,
-      { text: 'new lifetime' },
-      'immediate'
-    )
-    launchDraftsOwner2.finishNativeChatComposerSubmission(scope, attempt, true)
-    expect(pendingChips.takeNativeChatPendingAttachment(scope, 'old-chip') !== undefined).toBe(twin)
-    expect(launchDraftsOwner2.readNativeChatComposerDraft(freshScope).text).toBe('new lifetime')
-    expect(launchDraftsOwner2.readNativeChatComposerDraft(other).text).toBe('other host task')
-  }
-)
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate] })
 
-import {
-  createMemoryNativeChatComposerDraftStorage,
-  setNativeChatComposerDraftStorageForTests
-} from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
-it('actual normal removal clears current setup while held residue stays inert and later manual input retains authority', async () => {
-  launchDrafts.clearNativeChatComposerDraftsForTests()
-  pendingChips.clearNativeChatPendingAttachmentsForTests()
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const originalKey = `agent-setup:${JSON.stringify(['ssh:old', WORKTREE_ID, 'codex'])}`
-  storage.drafts.set(originalKey, {
-    text: 'old saved task',
-    images: [{ id: 'old', path: '/old.png' }],
-    savedAt: 1,
-    owner: { workspaceId: WORKTREE_ID, executionHostId: 'ssh:old' }
+    expect(removal.removedIds).toEqual([])
+    expect(removal.removedIdentities).toEqual([])
+    expect(removal.failures).toEqual([])
+    expect(removal.keptReplacementFolders).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        displayName: candidate.displayName
+      })
+    ])
+    expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
+    expect(store.getState().workspaceCleanupDismissals).toHaveProperty(candidate.fingerprint)
+    expect(store.getState().workspaceCleanupViewedCandidates).toEqual({
+      [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+    })
+    expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
   })
-  const snapshot = new Map(storage.drafts)
-  const gate = Promise.withResolvers<ReadonlyMap<string, unknown>>()
-  setNativeChatComposerDraftStorageForTests({ ...storage, loadAll: () => gate.promise })
-  const loading = launchDraftsOwner4.hydrateNativeChatComposerDrafts()
-  const source = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    WORKTREE_ID,
-    'codex',
-    'ssh:old'
-  )
-  const current = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    WORKTREE_ID,
-    'codex',
-    HOST_B_HOST_ID
-  )
-  const live = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    'repo1::/live',
-    'codex',
-    'local'
-  )
-  launchDraftsOwner2.updateNativeChatComposerDraft(current, { text: 'current target' }, 'immediate')
-  launchDraftsOwner2.updateNativeChatComposerDraft(live, { text: 'live control' }, 'immediate')
-  pendingChips.addNativeChatPendingAttachment(source, {
-    id: 'old-pending',
-    path: '',
-    pending: true
-  })
-  const store = createTestStore()
-  seedStore(store, {
-    worktreesByRepo: {
-      repo1: [makeWorktree({ id: WORKTREE_ID, repoId: 'repo1', hostId: HOST_B_HOST_ID })]
+
+  it('asks again when another repo of a multi-repo workspace gains uncommitted work after approval', async () => {
+    const dirty = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, true)
+    const withDirtyRepo = (repo: 'web' | 'api'): WorkspaceCleanupCandidate => ({
+      ...dirty,
+      git: { ...dirty.git, blockersByRepo: { web: [], api: [], [repo]: ['dirty-files'] } }
+    })
+    const store = createTestStore()
+    const removeWorktree = vi.fn().mockResolvedValue({ ok: true })
+    store.setState({ removeWorktree })
+    const removeApproved = async (current: WorkspaceCleanupCandidate) => {
+      mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
+        scannedAt: NOW,
+        candidates: [current],
+        errors: []
+      })
+      const { failures } = await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+        approvedCandidates: [withDirtyRepo('web')]
+      })
+      return failures.map(({ reasonCode }) => reasonCode)
     }
+    expect(await removeApproved(withDirtyRepo('api'))).toEqual(['changed-since-confirmation'])
+    expect(removeWorktree).not.toHaveBeenCalled()
+    expect(await removeApproved(withDirtyRepo('web'))).toEqual([])
   })
-  store
-    .getState()
-    .recordSshRepoReadoptions([{ oldTargetId: 'old', newTargetId: 'ssh-1', repoIds: ['repo1'] }])
-  mockApi.worktrees.remove.mockRejectedValueOnce(new Error('refused'))
-  expect(
-    (await store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: HOST_B_HOST_ID })).ok
-  ).toBe(false)
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(current).text).toBe('current target')
-  expect(storage.drafts.has(originalKey)).toBe(true)
-  mockApi.worktrees.remove.mockResolvedValueOnce({})
-  expect(
-    (await store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: HOST_B_HOST_ID })).ok
-  ).toBe(true)
-  expect(pendingChips.nativeChatPendingAttachmentSnapshot(source)).toHaveLength(0)
-  launchDraftsOwner2.updateNativeChatComposerDraft(
-    current,
-    { text: 'new explicit input' },
-    'immediate'
-  )
-  gate.resolve(snapshot)
-  await loading
-  await launchDraftsOwner5.nativeChatComposerDraftWritesSettled()
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(source).text).toBe('new explicit input')
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(source).images).toHaveLength(0)
-  expect(storage.drafts.has(originalKey)).toBe(true)
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(live).text).toBe('live control')
-  expect(pendingChips.settleNativeChatPendingAttachment(source, 'old-pending', '/late.png')).toBe(
-    false
-  )
-  launchDrafts.clearNativeChatComposerDraftsForTests()
-  pendingChips.clearNativeChatPendingAttachmentsForTests()
+
+  it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
+    const missingCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: {
+        clean: true,
+        upstreamAhead: null,
+        upstreamBehind: null,
+        checkedAt: NOW,
+        dirtyFileCount: 0,
+        missingCheckout: true
+      }
+    }
+    const reappearedCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+    }
+    const scanOf = (candidate: WorkspaceCleanupCandidate): WorkspaceCleanupScanResult => ({
+      scannedAt: NOW,
+      candidates: [candidate],
+      errors: []
+    })
+    const store = createTestStore()
+    const removeWorktreeSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      preservedBranch: { branchName: 'old-branch', head: 'abc123' }
+    })
+    seedStore(store, { workspaceCleanupScan: scanOf(missingCandidate) })
+    store.setState({ removeWorktree: removeWorktreeSpy })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(missingCandidate))
+    const okRemoval = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(okRemoval).toMatchObject({ failures: [], removedIds: [WORKTREE_ID] })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(reappearedCandidate))
+    const escalated = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(escalated.removedIds).toEqual([])
+    expect(escalated.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+      })
+    ])
+  })
+
+  it('classifies an older paired server missing host-qualified removal as update-required only when host and pairing identity are verified', async () => {
+    const PAIRED_ENV_ID = 'env-old'
+    const PAIRED_HOST_ID: ExecutionHostId = `runtime:${PAIRED_ENV_ID}`
+    const pairedCandidate = makeHostCandidate(PAIRED_HOST_ID, null)
+    const scanOnlyLocalTwin = makeHostCandidate(HOST_A_HOST_ID, null)
+    const pairedWorktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: PAIRED_HOST_ID,
+      runtimeOwnerEnvironmentId: PAIRED_ENV_ID
+    })
+
+    const setupPairedScenario = (options: {
+      registerPairing: boolean
+    }): { store: ReturnType<typeof createTestStore>; rmCalls: unknown[] } => {
+      clearRuntimeCompatibilityCache()
+      replaceRuntimeEnvironmentRevisions(
+        options.registerPairing ? [{ id: PAIRED_ENV_ID, createdAt: NOW, pairingRevision: 1 }] : []
+      )
+      seedScan([pairedCandidate, scanOnlyLocalTwin])
+      const rmCalls: unknown[] = []
+      mockApi.runtimeEnvironments.call.mockImplementation(
+        async (request: { method: string; params?: unknown }) => {
+          if (request.method === 'status.get') {
+            return {
+              ok: true,
+              result: {
+                protocolVersion: RUNTIME_PROTOCOL_VERSION,
+                runtimeId: 'rt-paired-1',
+                capabilities: []
+              }
+            }
+          }
+          if (request.method === 'worktree.rm') {
+            rmCalls.push(request.params)
+            return { ok: true, result: {} }
+          }
+          return { ok: true, result: {} }
+        }
+      )
+      const store = createTestStore()
+      const seedState: Partial<AppState> = {
+        // Only the paired server's row is in the catalog; the local twin is known only to the cleanup scan.
+        worktreesByRepo: { repo1: [pairedWorktree] },
+        workspaceCleanupScan: {
+          scannedAt: NOW,
+          candidates: [pairedCandidate, scanOnlyLocalTwin],
+          errors: []
+        },
+        runtimeEnvironments: [
+          {
+            id: PAIRED_ENV_ID,
+            name: 'devbox',
+            createdAt: NOW,
+            updatedAt: NOW,
+            lastUsedAt: NOW,
+            runtimeId: 'rt-paired-1',
+            endpoints: [],
+            preferredEndpointId: 'ep-1'
+          }
+        ]
+      }
+      seedStore(store, seedState)
+      return { store, rmCalls }
+    }
+
+    // Verified pairing on an older server lacking host-qualified removal: refuses fail-closed and classifies as update required.
+    const verifiedOld = setupPairedScenario({ registerPairing: true })
+    const verifiedOldResult = await verifiedOld.store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [pairedCandidate] })
+    expect(verifiedOld.rmCalls).toEqual([])
+    expect(verifiedOldResult.removedIds).toEqual([])
+    expect(verifiedOldResult.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        executionHostId: PAIRED_HOST_ID,
+        reasonCode: 'paired-server-update-required'
+      })
+    ])
+
+    // Unconfirmed host or missing pairing revision: refuses fail-closed as a host collision, never blaming server version.
+    const unconfirmed = setupPairedScenario({ registerPairing: true })
+    const unconfirmedResult = await unconfirmed.store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: null }, false)
+    expect(unconfirmed.rmCalls).toEqual([])
+    expect(unconfirmedResult.ok).toBe(false)
+    if (!unconfirmedResult.ok) {
+      expect(unconfirmedResult.reasonCode).toBeUndefined()
+    }
+
+    const unregistered = setupPairedScenario({ registerPairing: false })
+    const unregisteredResult = await unregistered.store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [pairedCandidate] })
+    expect(unregistered.rmCalls).toEqual([])
+    expect(unregisteredResult.removedIds).toEqual([])
+    expect(unregisteredResult.failures).toHaveLength(1)
+    expect(unregisteredResult.failures[0].reasonCode).toBeUndefined()
+  })
 })

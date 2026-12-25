@@ -1,21 +1,27 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
+import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
-  findKeybindingConflicts,
-  getKeybindingDefinition,
-  isKeybindingActionId,
   keybindingFileDiagnostic,
   keybindingValidationFailure,
   KEYBINDING_REASON_COPY,
+  type KeybindingReasonCode
+} from '../../shared/keybindings/keybinding-diagnostic-copy'
+import {
   normalizeKeybindingArrayForAction,
-  normalizeKeybindingListForAction,
-  type KeybindingActionId,
-  type KeybindingFileDiagnostic,
-  type KeybindingOverrides,
-  type KeybindingPlatform,
-  type KeybindingReasonCode,
-  type KeybindingValidationResult
-} from '../../shared/keybindings'
+  normalizeKeybindingListForAction
+} from '../../shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '../../shared/keybindings/profile-defaults'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import type {
+  KeybindingActionId,
+  KeybindingFileDiagnostic,
+  KeybindingOverrides,
+  KeybindingPlatform,
+  KeybindingValidationResult
+} from '../../shared/keybindings/types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type JsonObject = Record<string, unknown>
 
@@ -49,7 +55,7 @@ export function readJsonDocument(path: string): {
     return { exists: false, document: createEmptyDocument() }
   }
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    const parsed: unknown = JSON.parse(withoutByteOrderMark(readFileSync(path, 'utf8')))
     if (!isJsonObject(parsed)) {
       return {
         exists: true,
@@ -63,7 +69,7 @@ export function readJsonDocument(path: string): {
     return {
       exists: true,
       document: null,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
@@ -217,23 +223,20 @@ export function parsePlatformOverrides(
 export function removeConflictingOverrides(
   platform: KeybindingPlatform,
   overrides: KeybindingOverrides,
-  diagnostics: KeybindingFileDiagnostic[]
+  diagnostics: KeybindingFileDiagnostic[],
+  ignoredActionIds: readonly KeybindingActionId[] = []
 ): KeybindingOverrides {
   let next = { ...overrides }
   for (let attempt = 0; attempt < 20; attempt++) {
-    const conflicts = findKeybindingConflicts(platform, next)
-    const conflictingOverrides = new Set<KeybindingActionId>()
-
-    for (const conflict of conflicts) {
-      for (const actionId of conflict.actionIds) {
-        if (Object.hasOwn(next, actionId)) {
-          conflictingOverrides.add(actionId)
-        }
-      }
-    }
+    const conflicts = findKeybindingConflicts(platform, next, { ignoredActionIds })
+    const { ignored: conflictingOverrides, yielded } = settleKeybindingConflicts(
+      platform,
+      conflicts,
+      next
+    )
 
     if (conflictingOverrides.size === 0) {
-      return next
+      return { ...next, ...yielded }
     }
 
     next = { ...next }

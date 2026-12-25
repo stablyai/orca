@@ -1,12 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { EphemeralVmRuntimeRecord } from '../../../../../shared/ephemeral-vm-runtimes'
-import {
-  getEphemeralVmHostState,
-  type EphemeralVmHostLifecycle,
-  type ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
-import type { EphemeralVmFailure } from '../../../../../shared/ephemeral-vm-failure-copy'
+import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { EphemeralVmHostLifecycle } from '../../../../../shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
 export type EphemeralVmWorkspaceRuntime = Pick<
@@ -204,25 +200,4 @@ export function selectEphemeralVmWorkspaceWaking(
   workspaceId: string
 ): boolean {
   return state.wakingEphemeralVmWorkspaceIds?.[workspaceId] === true
-}
-
-export function selectEphemeralVmWorkspaceState(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): ExecutionHostVmState | null {
-  const runtime = selectEphemeralVmWorkspaceRuntime(state, workspaceId)
-  return runtime
-    ? getEphemeralVmHostState(
-        runtime.status,
-        Boolean(state.wakingEphemeralVmWorkspaceIds?.[workspaceId])
-      )
-    : null
-}
-
-/** The persisted reason behind a Resume failed / Setup failed row. */
-export function selectEphemeralVmWorkspaceFailure(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): EphemeralVmFailure | null {
-  return selectEphemeralVmWorkspaceRuntime(state, workspaceId)?.failure ?? null
 }

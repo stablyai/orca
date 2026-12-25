@@ -4,7 +4,7 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
-import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
+import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
 
@@ -12,8 +12,10 @@ function sendMode2031Reply(
   transport: Mode2031ReplyTransport,
   mode: TerminalColorSchemeMode
 ): boolean {
-  // Send replies promptly: fish can stop reading before remote batches arrive, leaking the response into shell input.
-  return transport.sendInputImmediate(mode2031SequenceFor(mode))
+  // Send promptly so fish doesn't miss it, without flagging as a duplicate-suppressible query reply (only the grid holder pushes theme flips).
+  return transport.sendInputImmediate(mode2031SequenceFor(mode), {
+    suppressWhenHostOwnsQueries: false
+  })
 }
 
 // Appearance updates include non-color changes; report only color-mode flips while mode 2031 remains enabled.

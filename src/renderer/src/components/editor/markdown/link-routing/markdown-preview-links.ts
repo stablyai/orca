@@ -3,7 +3,7 @@ import {
   filesystemPathToFileUri,
   fileUriToFilesystemPath
 } from '../../../../../../shared/file-links/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { OpenHttpLinkOptions } from '@/lib/browser/navigation/http-link-destinations'
 
@@ -46,54 +46,6 @@ export function getMarkdownPreviewLinkTarget(
     resolved.protocol === 'file:'
   ) {
     return resolved.toString()
-  }
-
-  return null
-}
-
-export function getMarkdownPreviewImageSrc(
-  rawSrc: string | undefined,
-  filePath: string
-): string | undefined {
-  if (!rawSrc) {
-    return rawSrc
-  }
-
-  const resolved = resolveMarkdownPreviewHref(rawSrc, filePath)
-  if (!resolved) {
-    return rawSrc
-  }
-
-  if (
-    resolved.protocol === 'http:' ||
-    resolved.protocol === 'https:' ||
-    resolved.protocol === 'file:'
-  ) {
-    return resolved.toString()
-  }
-
-  return rawSrc
-}
-
-export function getMarkdownPreviewImageOpenTarget(
-  rawSrc: string | undefined,
-  filePath: string
-): URL | null {
-  if (!rawSrc) {
-    return null
-  }
-
-  const resolved = resolveMarkdownPreviewHref(rawSrc, filePath)
-  if (!resolved) {
-    return null
-  }
-
-  if (
-    resolved.protocol === 'http:' ||
-    resolved.protocol === 'https:' ||
-    resolved.protocol === 'file:'
-  ) {
-    return resolved
   }
 
   return null

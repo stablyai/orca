@@ -12,23 +12,27 @@ import {
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../../shared/protocol-version'
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-update-encoding'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { trackWorkspaceUnreadWrite } from '../../workspace-attention/saved-workspace-unread'
+import { isLocalSharedUnreadUpdate } from '../../workspace-attention/shared-workspace-unread'
 
-type PendingDisplayNameWrite = {
+type PendingWorktreeMetaWrite = {
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
 
-const pendingDisplayNameWrites = new Set<PendingDisplayNameWrite>()
+const pendingDisplayNameWrites = new Set<PendingWorktreeMetaWrite>()
+const pendingManualOrderWrites = new Set<PendingWorktreeMetaWrite>()
 
-function pendingDisplayNameWriteMatches(
-  write: PendingDisplayNameWrite,
+function pendingWorktreeMetaWriteMatches(
+  write: PendingWorktreeMetaWrite,
   worktreeId: string,
   executionHostId?: ExecutionHostId
 ): boolean {
@@ -40,16 +44,51 @@ function pendingDisplayNameWriteMatches(
   )
 }
 
-export function isDisplayNamePersistencePending(
+function hasPendingWorktreeMetaWrite(
+  writes: ReadonlySet<PendingWorktreeMetaWrite>,
   worktreeId: string,
   executionHostId?: ExecutionHostId
 ): boolean {
-  for (const write of pendingDisplayNameWrites) {
-    if (pendingDisplayNameWriteMatches(write, worktreeId, executionHostId)) {
+  for (const write of writes) {
+    if (pendingWorktreeMetaWriteMatches(write, worktreeId, executionHostId)) {
       return true
     }
   }
   return false
+}
+
+function trackPendingWorktreeMetaWrite(
+  writes: Set<PendingWorktreeMetaWrite>,
+  operation: Promise<void>,
+  write: PendingWorktreeMetaWrite
+): void {
+  writes.add(write)
+  void operation.then(
+    () => writes.delete(write),
+    () => writes.delete(write)
+  )
+}
+
+export function hasPendingDisplayNamePersistence(): boolean {
+  return pendingDisplayNameWrites.size > 0
+}
+
+export function isDisplayNamePersistencePending(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return hasPendingWorktreeMetaWrite(pendingDisplayNameWrites, worktreeId, executionHostId)
+}
+
+export function hasPendingManualOrderPersistence(): boolean {
+  return pendingManualOrderWrites.size > 0
+}
+
+export function isManualOrderPersistencePending(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return hasPendingWorktreeMetaWrite(pendingManualOrderWrites, worktreeId, executionHostId)
 }
 
 export function persistWorktreeMeta(
@@ -66,18 +105,21 @@ export function persistWorktreeMeta(
     executionHostId,
     identityKey
   )
-  if (!('displayName' in updates)) {
-    return operation
+  if ('displayName' in updates) {
+    trackPendingWorktreeMetaWrite(pendingDisplayNameWrites, operation, {
+      worktreeId,
+      executionHostId
+    })
   }
-  const write: PendingDisplayNameWrite = {
-    worktreeId,
-    executionHostId
+  if ('manualOrder' in updates) {
+    trackPendingWorktreeMetaWrite(pendingManualOrderWrites, operation, {
+      worktreeId,
+      executionHostId
+    })
   }
-  pendingDisplayNameWrites.add(write)
-  void operation.then(
-    () => pendingDisplayNameWrites.delete(write),
-    () => pendingDisplayNameWrites.delete(write)
-  )
+  if ('isUnread' in updates) {
+    trackWorkspaceUnreadWrite(worktreeId, operation)
+  }
   return operation
 }
 
@@ -92,8 +134,12 @@ async function persistWorktreeMetaUntracked(
     await window.api.worktrees.updateMeta({
       worktreeId,
       ...(executionHostId ? { executionHostId } : {}),
-      updates: updates
+      updates
     })
+    return
+  }
+  // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+  if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
     return
   }
   await assertWorkspaceAttachmentWriteCapability(target, updates)
@@ -167,7 +213,7 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc(
+  await callRuntimeRpc<unknown>(
     target,
     'worktree.set',
     {

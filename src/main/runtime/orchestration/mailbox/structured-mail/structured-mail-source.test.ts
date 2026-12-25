@@ -1,104 +1,162 @@
+import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { expect, it, vi } from 'vitest'
-import { readAgentMessageSource } from '../../../../../shared/agent-session/agent-session-message-source'
-import { agentMessageHeading } from '../../../../../shared/agent-session/agent-message-presentation'
-import { structuredMailSource, type MailSourceMessage } from './structured-mail-source'
+import { structuredMailBatchSource } from './structured-mail-source'
+import { structuredMailBatchMessage } from './structured-mail-batch'
+import { storedMessageBody } from '../../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
+import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { agentMessageDisplayText } from '../../../../../shared/agent-session/view/messages/agent-message-display-text'
+import { foldedMailCard } from '../../../../../shared/agent-session/view/messages/folded-mail-card'
+import { openerAnswerDeliveryId } from '../../../../external-conversations/external-conversation-turn-opener'
 
-it('snapshots immediate relations across completion/reload and keeps unknown evidence non-gating', () => {
+describe('structured mail answerDeliveryId coalescing', () => {
+  let db: OrchestrationDb | null = null
+  afterEach(() => {
+    db?.close()
+    db = null
+  })
+
+  function batchFor(deliveryIds: readonly (string | undefined)[], sameWorker = false) {
+    db?.close()
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'thread work',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const messages = deliveryIds.map((answerDeliveryId, index) => {
+      const task = db!.createTask({ runId: run.id, spec: `work-${index}` })
+      const handle = sameWorker ? 'term_worker_shared' : `term_worker_${index}`
+      const dispatch = db!.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: handle,
+        creator: {
+          kind: 'terminal',
+          handle: 'term_coordinator',
+          turnSource: 'connector',
+          ...(answerDeliveryId ? { answerDeliveryId } : {})
+        },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      const message = db!.insertMessage({
+        runId: run.id,
+        from: handle,
+        to: `run:${run.id}`,
+        subject: `Done ${index}`,
+        type: 'worker_done',
+        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
+        senderDispatchId: dispatch.id
+      })
+      db!.db
+        .prepare(`UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?`)
+        .run(dispatch.id)
+      return message
+    })
+    return {
+      messages,
+      ...structuredMailBatchSource({
+        db,
+        mailboxHandle: `run:${run.id}`,
+        dispatchId: null,
+        batch: messages,
+        senderSnapshot: (sender) => ({ name: sender.address, agent: null })
+      })
+    }
+  }
+
+  const conversation = { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' }
+
+  it('fails closed when coalesced workers came from different deliveries (different or same handle)', () => {
+    const differentWorkers = batchFor(['d-teammate', 'd-owner'], false)
+    const differentMembers = differentWorkers.memberSources()
+    expect(
+      openerAnswerDeliveryId(
+        { kind: 'message', role: 'user', blocks: [], from: differentWorkers.from },
+        conversation
+      )
+    ).toBeUndefined()
+    expect(
+      differentMembers.get(differentWorkers.messages[0]!.id)?.senders[0]?.answerDeliveryId
+    ).toBe('d-teammate')
+    expect(
+      differentMembers.get(differentWorkers.messages[1]!.id)?.senders[0]?.answerDeliveryId
+    ).toBe('d-owner')
+
+    const sameWorker = batchFor(['d-teammate', 'd-owner'], true)
+    const sameMembers = sameWorker.memberSources()
+    expect(
+      openerAnswerDeliveryId(
+        { kind: 'message', role: 'user', blocks: [], from: sameWorker.from },
+        conversation
+      )
+    ).toBeUndefined()
+    expect(sameMembers.get(sameWorker.messages[0]!.id)?.senders[0]?.answerDeliveryId).toBe(
+      'd-teammate'
+    )
+    expect(sameMembers.get(sameWorker.messages[1]!.id)?.senders[0]?.answerDeliveryId).toBe(
+      'd-owner'
+    )
+  })
+})
+
+it('keeps each message with the worker that sent it when a reused terminal shares one address', () => {
   const db = new OrchestrationDb(':memory:')
   try {
     const run = db.createRun({
-      objective: 'cards',
-      coordinatorHandle: 'term_coord',
+      objective: 'reused terminal',
+      coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
-    const assign = (handle: string, creator: string) =>
-      db.createDispatchContext({
-        taskId: db.createTask({ runId: run.id, spec: handle }).id,
-        assigneeHandle: handle,
-        creator: { kind: 'terminal', handle: creator },
-        maxDepth: 8
+    const names = new Map<string, string>()
+    const send = (name: string, subject: string) => {
+      const task = db.createTask({ runId: run.id, spec: subject })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_shared',
+        creator: { kind: 'terminal', handle: 'term_coordinator' },
+        maxDepth: Number.MAX_SAFE_INTEGER
       })
-    const worker = assign('term_worker', 'term_coord')
-    assign('term_peer', 'term_coord')
-    const child = assign('term_child', 'term_worker')
-    const mail = (
-      recipient: string,
-      addresses: string[],
-      dispatchId: string | null = null,
-      report?: string
-    ) =>
-      structuredMailSource({
-        db,
-        mailboxHandle: recipient,
-        dispatchId,
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        batch: addresses.map<MailSourceMessage>((address, i) => ({
-          id: `m${i}`,
-          from_handle: address,
-          run_id: run.id,
-          type: report ? 'worker_done' : 'status',
-          payload: report ? JSON.stringify({ dispatchId: report }) : null
-        }))
+      names.set(dispatch.id, name)
+      const message = db.insertMessage({
+        runId: run.id,
+        from: 'term_shared',
+        to: `run:${run.id}`,
+        subject,
+        body: `${subject} body`,
+        senderDispatchId: dispatch.id
       })
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBe('worker')
-    expect(agentMessageHeading(mail('term_coord', ['term_worker']), { blocks: [] })).toBe('worker')
-    expect(mail('term_worker', ['term_coord'], worker.id).senders[0].relation).toBe('coordinator')
-    expect(
-      agentMessageHeading(mail('term_worker', ['term_coord'], worker.id), { blocks: [] })
-    ).toBe('coordinator')
-    expect(mail('term_coord', ['term_child']).senders[0].relation).toBe('none')
-    const delivered = mail('term_worker', ['term_child', 'term_peer'], worker.id)
-    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(child.id)
-    const reload = readAgentMessageSource(JSON.parse(JSON.stringify(delivered)))!
-    expect(reload.senders.map((sender) => sender.relation)).toEqual(['worker', 'none'])
-    expect(agentMessageHeading(reload, { blocks: [] })).toBe('generic')
-    expect(mail('term_worker', ['term_child'], worker.id).senders[0].relation).toBeUndefined()
-    expect(mail('term_worker', ['term_child'], worker.id, child.id).senders[0].relation).toBe(
-      'worker'
-    )
-    expect(mail('term_coord', ['unknown']).senders[0].relation).toBeUndefined()
-    db.db
-      .prepare('UPDATE dispatch_contexts SET creator_handle = NULL, depth = 1 WHERE id = ?')
-      .run(worker.id)
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBeUndefined()
-    db.db
-      .prepare('UPDATE dispatch_contexts SET creator_handle = ? WHERE id = ?')
-      .run('term_coord', worker.id)
-    const good: MailSourceMessage = {
-      id: 'good',
-      from_handle: 'term_worker',
-      run_id: run.id,
-      type: 'worker_done',
-      payload: JSON.stringify({ dispatchId: worker.id })
+      db.db
+        .prepare(`UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?`)
+        .run(dispatch.id)
+      return message
     }
-    for (const bad of [
-      { ...good, id: 'foreign', run_id: 'missing' },
-      { ...good, id: 'wrong-report', payload: JSON.stringify({ dispatchId: child.id }) },
-      { ...good, id: 'invalid', payload: '{' }
-    ]) {
-      const source = structuredMailSource({
-        db,
-        mailboxHandle: 'term_coord',
-        dispatchId: null,
-        batch: [good, bad],
-        senderSnapshot: () => ({ name: 'Sender', agent: null })
+    const messages = [send('Docs worker', 'Docs ready'), send('Tests worker', 'Tests pass')]
+    const written = structuredMailBatchMessage({
+      db,
+      mailboxHandle: `run:${run.id}`,
+      dispatchId: null,
+      cliCommand: 'orca',
+      members: messages.map((message) => ({ message, followUp: undefined })),
+      senderSnapshot: (_party, reportedDispatchId) => ({
+        name: names.get(reportedDispatchId ?? '') ?? null,
+        agent: null
       })
-      expect(source.senders[0].relation).toBeUndefined()
-      expect(source.orchestration).toMatchObject({
-        messages: [{ messageId: 'good' }, { messageId: bad.id }]
-      })
-    }
-    db.db
-      .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
-      .run(JSON.stringify({ kind: 'ssh', targetId: 'elsewhere' }), worker.id)
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBeUndefined()
+    })!
+    const stored = storedMessageBody.parse(JSON.parse(JSON.stringify(written)))
+    const from = readAgentMessageSource(stored.from)!
+    const card = foldedMailCard(written.blocks, from)!
+
+    expect(card.items.map(({ subject, sender }) => [subject, sender.name])).toEqual([
+      ['Docs ready', 'Docs worker'],
+      ['Tests pass', 'Tests worker']
+    ])
+    expect(card.singleSender).toBe(false)
+    const text = agentMessageDisplayText(written.blocks, from)
+    expect(text).toContain('**Docs worker**')
+    expect(text).toContain('**Tests worker**')
   } finally {
-    vi.restoreAllMocks()
     db.close()
   }
 })

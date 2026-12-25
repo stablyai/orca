@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import {
@@ -96,7 +96,12 @@ export function reassignCanonicalWorktreeMetadataHost(
     state.worktreeMetaByIdentity ??= {}
     for (const plan of plans) {
       for (const identity of plan.identities) {
-        identity.sourceMeta.instanceId ??= identity.instanceId
+        if (!identity.sourceMeta.instanceId) {
+          state.worktreeMetaByIdentity[identity.sourceKey] = {
+            ...identity.sourceMeta,
+            instanceId: identity.instanceId
+          }
+        }
         state.worktreeMetaByIdentity[identity.nextKey] ??= identity.nextMeta
       }
       state.worktreeIdentityAliases[plan.nextAlias] = [

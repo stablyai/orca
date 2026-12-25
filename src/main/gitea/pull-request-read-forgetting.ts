@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../shared/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getGiteaRepoSlug, invalidateGiteaPullRequestScanForRepo } from './client'
@@ -13,6 +13,6 @@ export async function forgetGiteaPullRequestReads(
     context
   )
   if (repo) {
-    invalidateGiteaPullRequestScanForRepo(repo)
+    await invalidateGiteaPullRequestScanForRepo(repo)
   }
 }

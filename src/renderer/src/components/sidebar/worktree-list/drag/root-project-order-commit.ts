@@ -1,27 +1,28 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
-import { PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/project-group-order-capability'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/project/groups/project-group-order-capability'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getProjectGroupHostId } from '@/store/project-groups/project-group-owner-routing'
 import type { RepoSlice } from '@/store/repos/repo-state'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRootProjectOrderUpdatesForSidebarDrop } from './root-project-header-drop'
 
-export async function saveRootProjectOrderForSidebarDrop(args: {
-  state: Pick<RepoSlice, 'repos' | 'projectGroups' | 'updateRepo' | 'updateProjectGroups'>
+export type RootProjectDrop = {
   visibleKeys: readonly string[]
   draggedKey: string
   dropIndex: number
-  onCommit: () => void
-}): Promise<boolean> {
-  const { state } = args
+}
+
+export function planRootProjectDrop(
+  state: Pick<RepoSlice, 'repos' | 'projectGroups'>,
+  args: RootProjectDrop
+) {
   const updates = getRootProjectOrderUpdatesForSidebarDrop({
     ...args,
     repos: state.repos,
     projectGroups: state.projectGroups
   })
   if (updates.length === 0) {
-    return true
+    return { groupUpdates: [], repoUpdates: [] }
   }
   const groupCopiesById = Map.groupBy(state.projectGroups, (group) => group.id)
   const groupUpdates = updates.flatMap((update) => {
@@ -41,8 +42,22 @@ export async function saveRootProjectOrderForSidebarDrop(args: {
       .filter((repo) => !repo.projectGroupId || !groupCopiesById.has(repo.projectGroupId))
       .map((repo) => ({ repo, order }))
   })
+  return { groupUpdates, repoUpdates }
+}
+
+export async function saveRootProjectOrderForSidebarDrop(
+  args: RootProjectDrop & {
+    state: Pick<RepoSlice, 'repos' | 'projectGroups' | 'updateRepo' | 'updateProjectGroups'>
+    onCommit: () => void
+  }
+): Promise<boolean> {
+  const { state } = args
+  const { groupUpdates, repoUpdates } = planRootProjectDrop(state, args)
+  if (!groupUpdates.length && !repoUpdates.length) {
+    return true
+  }
   const targets = groupUpdates.flatMap((update) => {
-    const target = ipcOrRuntimeTargetForHostId(getProjectGroupHostId(update.group))
+    const target = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(update.group))
     return update.rootProjectOrder !== undefined && target?.kind === 'environment'
       ? [target.environmentId]
       : []
@@ -72,7 +87,7 @@ export async function saveRootProjectOrderForSidebarDrop(args: {
         state.updateProjectGroups(
           groupUpdates.map(({ group, rootProjectOrder, tabOrder }) => ({
             groupId: group.id,
-            hostId: getProjectGroupHostId(group),
+            hostId: getRepoExecutionHostId(group),
             updates: {
               ...(rootProjectOrder !== undefined ? { rootProjectOrder } : {}),
               ...(tabOrder !== undefined ? { tabOrder } : {})
@@ -86,7 +101,7 @@ export async function saveRootProjectOrderForSidebarDrop(args: {
               .updateProjectGroups([
                 {
                   groupId: group.id,
-                  hostId: getProjectGroupHostId(group),
+                  hostId: getRepoExecutionHostId(group),
                   updates: {
                     ...(rootProjectOrder !== undefined
                       ? { rootProjectOrder: group.rootProjectOrder ?? null }

@@ -6,11 +6,8 @@ import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import {
-  buildStructuredJournalArchive,
-  captureRetiredLineageArchive,
-  type WorkerStructuredJournalArchive
-} from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
+import type { WorkerStructuredJournalArchive } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
+import type { WorkerTerminalReleaseState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
   readStructuredLineageJournalPage,
   type StructuredLineageJournalPage
@@ -20,14 +17,12 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
-import {
-  boundWorkerTranscriptMessages,
-  clampWorkerTranscriptLimit
-} from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,
@@ -36,14 +31,13 @@ import {
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 import type { StructuredWorkerObservation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { structuredWorkerOwned } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import type { StructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import type { WorkerTerminalReleaseState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { releaseStructuredWorkerSession } from './orchestration-structured-worker-session'
 import {
   closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOptions,
   type StructuredSessionSurfaceRuntime
-} from '../../../../agent-session/structured-agent-session-close'
+} from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   chatAssigneeJournal,
   type StructuredJournalSource
@@ -65,35 +59,42 @@ export type StructuredWorkerStopOutcome = {
   /** Whether a close was actually issued; the receipt's `processAction` may claim nothing more. */
   closeAttempted: boolean
   reason?: string
+  /** Its agent was still starting: settles when that start ends (see closeStructuredAgentSessionChild). */
+  whenStartEnds?: Promise<boolean>
 }
 
 /** Prove stop by observing no host-held session and no live lease after close; void close alone proves nothing.
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime?: StructuredSessionSurfaceRuntime &
+  runtime: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  admitClose?: () => boolean
+  closeOptions: Pick<
+    StructuredAgentSessionCloseOptions,
+    'evictedBy' | 'admitClose' | 'closesHeldTab'
+  >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
   let closeAttempted = false
+  // Why a stop settled without a proven exit, such as a start it cancelled.
+  let stoppedReason: string | undefined
   for (;;) {
     let sessionId: string
     try {
       sessionId = requireRunningStructuredWorker(identity).sessionId
     } catch (error) {
       // Return uncertainty so worker-stop can settle its already-stopping dispatch instead of stranding it.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {
-      return { stopped: true, closeAttempted }
+      return { stopped: true, closeAttempted, ...(stoppedReason ? { reason: stoppedReason } : {}) }
     }
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
-      ...(runtime ? { runtime } : {}),
-      ...(admitClose ? { admitClose } : {}),
+      runtime,
+      ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
     })
@@ -101,6 +102,7 @@ export async function stopStructuredWorker(
     if (!outcome.stopped) {
       return { ...outcome, closeAttempted }
     }
+    stoppedReason ??= outcome.reason
   }
 }
 
@@ -147,6 +149,8 @@ export async function readStructuredWorkerJournal(args: {
   workerState: string
   liveness: StructuredWorkerObservation['status']
   agent: AgentType
+  /** A released worker's history, read from its closed session. */
+  archived?: boolean
   cursor?: string | number
   limit?: number
 }): Promise<OrchestrationWorkerReadTranscriptResult> {
@@ -158,34 +162,51 @@ export async function readStructuredWorkerJournal(args: {
       `The transcript for Dispatch ${args.dispatchId} could not be read; its session is not attached.`
     )
   }
-  const bounded = boundWorkerTranscriptMessages(projectStructuredItemsToNativeChat(page.items))
-  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
-  const identityAt = (position: number): string =>
-    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (
-    cursor &&
-    (cursor.source !== 'transcript' || cursor.sourceIdentity !== identityAt(cursor.position))
-  ) {
+  if (cursor && cursor.source !== 'transcript') {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
     )
   }
+  const messages = projectStructuredItemsToNativeChat(page.items)
+  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
+  const identityAt = (position: number): string =>
+    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
+  if (cursor) {
+    // An initial read of an empty journal stamps `''` as its oldest item; accept it at p=0 before the window slides.
+    const matchesEmptyStart =
+      cursor.position === 0 &&
+      !page.hasOlder &&
+      cursor.sourceIdentity ===
+        createWorkerOutputSourceIdentity([
+          'structured-journal',
+          args.identity.processIncarnation,
+          args.identity.paneKey,
+          ''
+        ])
+    if (
+      cursor.position > messages.length ||
+      (!matchesEmptyStart && cursor.sourceIdentity !== identityAt(cursor.position))
+    ) {
+      throw new OrchestrationError(
+        'source_changed',
+        'The worker output source changed. Start a fresh worker-read without the old cursor.'
+      )
+    }
+  }
   return pageMessages({
-    messages: bounded.messages,
-    warnings: [
-      ...bounded.warnings,
-      ...(page.hasOlder ? ['Older journal items were omitted from this page.'] : [])
-    ],
-    limited: bounded.limited || page.hasOlder,
+    messages,
+    alreadyBounded: false,
+    warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
+    limited: page.hasOlder,
     dispatchId: args.dispatchId,
     workerState: args.workerState,
     agent: args.agent,
     identityAt,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
-    archived: false,
+    archived: args.archived ?? false,
     liveness: args.liveness
   })
 }
@@ -221,38 +242,6 @@ function structuredJournalPrefixIdentity(args: {
   ])
 }
 
-/** Freezes the journal before the session is closed, so a released worker is still readable. */
-export async function captureStructuredWorkerArchive(
-  identity: StructuredWorkerIdentity,
-  agent: AgentType
-): Promise<WorkerStructuredJournalArchive> {
-  const running = requireRunningStructuredWorker(identity)
-  // Open resting journals too and preserve the whole /clear lineage.
-  const page = await readStructuredLineageJournalPage(running.lineage)
-  if (page) {
-    return buildStructuredJournalArchive({
-      agent,
-      processIncarnation: identity.processIncarnation,
-      items: page.items,
-      hasOlder: page.hasOlder
-    })
-  }
-  // Unreadable owned/unverifiable journals must retain evidence for later archive.
-  // Only proven-retired lineages may skip missing journals: a user-closed chat can never supply more evidence.
-  if (structuredWorkerOwned(running) !== false) {
-    throw new OrchestrationError(
-      'archive_failed',
-      'Output could not be preserved for this structured worker; the session was retained.'
-    )
-  }
-  // A retired lineage's unreadable sessions are gone for good; earlier ones may not be.
-  return captureRetiredLineageArchive({
-    agent,
-    processIncarnation: identity.processIncarnation,
-    lineage: running.lineage
-  })
-}
-
 export function readArchivedStructuredJournal(args: {
   dispatchId: string
   workerState: string
@@ -271,7 +260,12 @@ export function readArchivedStructuredJournal(args: {
     args.createdAt
   ])
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > args.archive.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
@@ -279,6 +273,7 @@ export function readArchivedStructuredJournal(args: {
   }
   return pageMessages({
     messages: args.archive.messages,
+    alreadyBounded: true,
     warnings: args.archive.warnings,
     limited: args.archive.limited,
     dispatchId: args.dispatchId,
@@ -286,16 +281,18 @@ export function readArchivedStructuredJournal(args: {
     agent: args.archive.agent,
     // Frozen archives cannot revise under a cursor, so their identity is constant.
     identityAt: () => sourceIdentity,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }
 
 function pageMessages(input: {
   messages: readonly NativeChatMessage[]
+  alreadyBounded: boolean
+  /** Source-level omissions, independent of this page. */
   warnings: string[]
   limited: boolean
   dispatchId: string
@@ -303,13 +300,13 @@ function pageMessages(input: {
   agent: AgentType
   /** Identity of the prefix below a position; the returned cursor is stamped with its own end. */
   identityAt: (position: number) => string
-  start: number
+  start: number | undefined
   limit: number | undefined
   archived: boolean
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
-  const start = Math.min(input.start, input.messages.length)
-  const end = Math.min(start + clampWorkerTranscriptLimit(input.limit), input.messages.length)
+  const page = pageWorkerTranscriptMessages(input)
+  const end = page.end
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
   const nextCursor = encodeWorkerOutputCursor(input.dispatchId, 'transcript', sourceIdentity, end)
@@ -319,10 +316,10 @@ function pageMessages(input: {
     sourceIdentity,
     provider: input.agent,
     transcript: {
-      messages: input.messages.slice(start, end),
+      messages: page.messages,
       nextCursor,
-      limited: input.limited || end < input.messages.length,
-      returnedMessageCount: end - start
+      limited: input.limited || page.limited,
+      returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,
     status: {
@@ -331,7 +328,7 @@ function pageMessages(input: {
       liveness: input.liveness
     },
     fallbackReason: null,
-    warnings: input.warnings,
+    warnings: [...page.warnings, ...input.warnings],
     ...(input.archived ? { archived: true } : {})
   }
 }

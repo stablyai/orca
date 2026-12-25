@@ -1,26 +1,29 @@
-import { setTimeout, clearTimeout } from 'node:timers'
-import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type Database from '../../../sqlite/sync-database'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import { journalCheckpointWorkerSource } from './journal-checkpoint-worker-source'
-import { JOURNAL_SIZE_LIMIT_BYTES } from './journal-database'
+import {
+  JOURNAL_CHECKPOINT_FRAMES,
+  JournalCheckpointWorkerController,
+  journalCheckpointWarning,
+  journalWalNeedsCheckpoint
+} from './journal-checkpoint-worker-thread'
+import type { JournalWalWriterRelief } from './journal-wal-writer-relief'
 
-const HEALTH_TIMEOUT_MS = 5000
+// SQLite's default while no worker is answering; a higher backstop while the worker handles checkpoints.
+const WRITER_ALONE_FRAMES = 1000
+const WRITER_BACKSTOP_FRAMES = 10_000
 
-type CheckpointResponse = { type: 'checked'; id?: number }
-
-/** Maintenance never participates in write admission or the durability acknowledgement. */
+/** The writer measures and truncates oversized WALs; a worker thread runs PASSIVE checkpoints beside it. */
 export class JournalCheckpointOwner {
-  private worker: WorkerRequestTransport | undefined
-  private exited: Promise<void> = Promise.resolve()
-  private deadline: ReturnType<typeof setTimeout> | undefined
+  private readonly workers: JournalCheckpointWorkerController
+  private writerCheckpoints: boolean | undefined
   private stopped = false
   private closing = false
-  private pending: number | undefined
-  private nextRequest = 0
-  private dirty = false
-  private restoreNeeded = false
-  private warned = false
+  /** WAL frames since the last reset; the writer reports it beside each commit. */
+  log = 0
+  private checkpointed = 0
+  private unknown = true
+  private frames: ReturnType<Database.Database['prepare']> | undefined
+  private readonly warn = journalCheckpointWarning()
   private closePromise: Promise<void> | undefined
 
   constructor(
@@ -28,171 +31,161 @@ export class JournalCheckpointOwner {
     filename: string,
     private readonly options: {
       factory?: () => WorkerRequestTransport
-      timeoutMs?: number
+      restartDelayMs?: number
+      stallMs?: number
+      writerFallbackStallMs?: number
+      idleTeardownMs?: number
+      /** The SQL writer thread's own non-blocking truncate and size check; without it the owner only measures. */
+      relief?: JournalWalWriterRelief
     } = {}
   ) {
+    this.workers = new JournalCheckpointWorkerController(filename, {
+      factory: options.factory,
+      restartDelayMs: options.restartDelayMs,
+      stallMs: options.stallMs,
+      writerFallbackStallMs: options.writerFallbackStallMs,
+      idleTeardownMs: options.idleTeardownMs,
+      onWarn: this.warn,
+      onStateChange: () => this.syncWriterCheckpoints(),
+      canRetireIdle: () => {
+        // Measuring runs a NOOP checkpoint, which an open transaction on the writer must not see.
+        if (this.writer.isTransaction) {
+          return false
+        }
+        this.measure()
+        return !this.needsCheckpoint()
+      },
+      onChecked: () => {
+        this.syncWriterCheckpoints()
+        if (
+          !this.stopped &&
+          !this.closing &&
+          !this.writer.isTransaction &&
+          this.options.relief?.oversized()
+        ) {
+          this.measure()
+          this.truncateIfOversized()
+        }
+      }
+    })
     try {
       const version = String(writer.prepare('SELECT sqlite_version() AS version').get()?.version)
       const [major = 0, minor = 0] = version.split('.').map(Number)
-      // Older SQLite interprets NOOP as PASSIVE, which would move maintenance back onto the host.
       if (major < 3 || (major === 3 && minor < 51)) {
-        this.fallback(new Error(`SQLite ${version} lacks NOOP checkpoints`))
+        // Older SQLite treats NOOP as PASSIVE, so measuring would checkpoint on the writer each commit.
+        this.stopped = true
+        this.warn(new Error(`SQLite ${version} lacks NOOP checkpoints`))
         return
       }
-      const worker = options.factory
-        ? options.factory()
-        : spawnWorkerThread(journalCheckpointWorkerSource, {
-            eval: true,
-            workerData: { filename, sizeLimit: JOURNAL_SIZE_LIMIT_BYTES }
-          })
-      this.worker = worker
-      this.exited = new Promise((resolve) => {
-        worker.on('exit', () => {
-          resolve()
-          if (!this.closing) {
-            this.fallback(new Error('checkpoint worker exited'))
-          }
-        })
-      })
-      worker.on('message', (message: CheckpointResponse) => this.receive(message))
-      worker.on('error', (error: Error) => this.fallback(error))
-      worker.unref()
-      this.restoreNeeded = true
-      this.writer.pragma('wal_autocheckpoint = 0')
-      // Cover schema/setup debt even when no future write arrives.
-      this.afterCommit()
+      this.frames = writer.prepare('PRAGMA wal_checkpoint(NOOP)')
+      this.measure()
+      this.syncWriterCheckpoints()
+      // Only spawn eagerly when a prior run left behind a checkpointable WAL backlog.
+      if (this.needsCheckpoint()) {
+        this.workers.spawn()
+      }
     } catch (error) {
-      this.fallback(error)
+      this.stopped = true
+      this.warn(error)
     }
   }
 
+  oversized(): boolean {
+    return this.options.relief?.oversized() === true
+  }
+
+  /** Also called in finally after rollback or partially successful autocommit maintenance. */
   afterCommit(): void {
-    try {
-      if (this.closing) {
-        return
-      }
-      if (this.stopped) {
-        this.restore()
-        return
-      }
-      this.dirty = true
-      if (this.pending !== undefined) {
-        return
-      }
-      this.dirty = false
-      this.pending = ++this.nextRequest
-      this.worker?.postMessage({ type: 'check', id: this.pending })
-      this.armDeadline()
-    } catch (error) {
-      this.fallback(error)
+    if (this.stopped || this.closing || this.writer.isTransaction) {
+      return
     }
+    this.measure()
+    // In a WAL file past its size limit even a few new frames must reach disk.
+    if (this.needsCheckpoint()) {
+      this.workers.ask(false)
+    }
+    this.truncateIfOversized()
+    this.syncWriterCheckpoints()
   }
 
   close(): Promise<void> {
-    this.closing = true
-    this.clearDeadline()
     this.closePromise ??= this.finishClose().catch((error: unknown) => {
-      this.closing = false
-      this.fallback(error)
       this.closePromise = undefined
       throw error
     })
     return this.closePromise
   }
 
-  private receive(message: CheckpointResponse): void {
-    if (this.stopped || this.closing) {
+  /** The writer checkpoints at 1000 frames when alone, or at the 10,000-frame backstop while a worker runs. */
+  private syncWriterCheckpoints(): void {
+    const alone =
+      this.stopped ||
+      this.workers.isSpawnFailed() ||
+      this.unknown ||
+      this.workers.writerFallbackStalled()
+    if (this.writerCheckpoints === alone || this.closing) {
       return
     }
     try {
-      if (message.type === 'checked' && message.id === this.pending && this.pending !== undefined) {
-        this.pending = undefined
-        this.clearDeadline()
-        if (this.dirty) {
-          this.afterCommit()
-        }
-      }
-    } catch (error) {
-      this.fallback(error)
-    }
-  }
-
-  private fallback(error: unknown): void {
-    if (this.closing) {
-      return
-    }
-    const first = !this.stopped
-    this.stopped = true
-    this.clearDeadline()
-    this.restoreNeeded = true
-    try {
-      this.restore()
-    } catch (restoreError) {
-      this.warn(restoreError)
-    }
-    this.warn(error)
-    if (first) {
-      try {
-        void this.worker?.terminate().catch((cause: unknown) => this.warn(cause))
-      } catch (cause) {
-        this.warn(cause)
-      }
-    }
-  }
-
-  private restore(): void {
-    if (!this.restoreNeeded) {
-      return
-    }
-    this.writer.pragma('wal_autocheckpoint = 1000')
-    this.restoreNeeded = false
-  }
-
-  private warn(error: unknown): void {
-    if (this.warned) {
-      return
-    }
-    this.warned = true
-    try {
-      console.warn(
-        '[agent-session-journal] checkpoint worker unavailable; writer checkpoints',
-        error
+      this.writer.pragma(
+        `wal_autocheckpoint = ${alone ? WRITER_ALONE_FRAMES : WRITER_BACKSTOP_FRAMES}`
       )
-    } catch {
-      // A diagnostic must never turn a committed write into an apparent failure.
+      this.writerCheckpoints = alone
+    } catch (error) {
+      this.warn(error)
     }
   }
 
-  private armDeadline(): void {
-    this.clearDeadline()
-    this.deadline = setTimeout(
-      () => this.fallback(new Error('checkpoint worker response timed out')),
-      this.options.timeoutMs ?? HEALTH_TIMEOUT_MS
+  private needsCheckpoint(): boolean {
+    return journalWalNeedsCheckpoint(
+      this.log,
+      this.checkpointed,
+      () => this.options.relief?.oversized() === true
     )
-    const timer: unknown = this.deadline
-    if (
-      typeof timer === 'object' &&
-      timer !== null &&
-      'unref' in timer &&
-      typeof timer.unref === 'function'
-    ) {
-      timer.unref()
-    }
   }
 
-  private clearDeadline(): void {
-    clearTimeout(this.deadline)
-    this.deadline = undefined
+  private truncateIfOversized(): void {
+    if (this.stopped || this.closing || this.writer.isTransaction) {
+      return
+    }
+    const { relief } = this.options
+    if (
+      !relief?.oversized() ||
+      this.unknown ||
+      this.log - this.checkpointed > JOURNAL_CHECKPOINT_FRAMES
+    ) {
+      return
+    }
+    try {
+      relief.truncate()
+    } catch (error) {
+      this.warn(error)
+    }
+    this.measure()
+  }
+
+  private measure(): void {
+    try {
+      const state = this.frames!.get()
+      if (!Number.isSafeInteger(state?.log) || !Number.isSafeInteger(state?.checkpointed)) {
+        this.unknown = true
+        return
+      }
+      // busy=-1 means SQLite returned -1,-1 when a lock blocked the read; keep the last known frames.
+      if (Number(state!.log) < 0) {
+        return
+      }
+      this.log = Number(state!.log)
+      this.checkpointed = Number(state!.checkpointed)
+      this.unknown = false
+    } catch {
+      this.unknown = true
+    }
   }
 
   private async finishClose(): Promise<void> {
-    const worker = this.worker
-    if (worker) {
-      await worker.terminate()
-      await this.exited
-      this.worker = undefined
-    }
-    this.restoreNeeded = true
-    this.restore()
+    this.closing = true
+    this.stopped = true
+    await this.workers.close()
   }
 }

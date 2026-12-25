@@ -2,8 +2,9 @@
 // the shared database last. Queued sends recover on next open.
 
 import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/agent-session-resume-marker'
-import { SUPERVISED_GRACEFUL_EXIT_MS } from '../../../claude/claude-child-exit-proof-ladder'
+import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { SUPERVISED_GRACEFUL_EXIT_MS } from '../../../claude/child-process/claude-child-exit-proof-ladder'
+import { CLAUDE_REFRESH_WAIT_MS } from '../../../claude-accounts/runtime-auth/claude-refresh-lock'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import { SNAPSHOT_DRAIN_TIMEOUT_MS } from './structured-agent-session-eviction'
 import type { StructuredAgentSessionRestartResume } from '../recovery/structured-agent-session-restart-resume-contract'
@@ -11,7 +12,7 @@ import {
   evictOwnedStructuredAgentSessions,
   type StructuredAgentSessionLifetimeContext
 } from './structured-agent-session-host-lifetime'
-import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
@@ -27,6 +28,7 @@ export const EVICTION_MARGIN_MS = 1_000
 /** Cover drain and supervised graceful exit within quit’s deadline; supervisors own later tree cleanup. */
 export const CHILD_EVICTION_TIMEOUT_MS =
   SNAPSHOT_DRAIN_TIMEOUT_MS +
+  CLAUDE_REFRESH_WAIT_MS +
   Math.max(SUPERVISED_GRACEFUL_EXIT_MS, PROVIDER_SUPERVISOR_MAX_STOP_MS) +
   EVICTION_MARGIN_MS
 

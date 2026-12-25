@@ -7,7 +7,8 @@ between them. A director assigns hosts to cells and coordinates migrations;
 cells carry the user connections.
 
 This directory is an independent pnpm workspace inside the Orca monorepo. Run
-its commands from `cloud/`, not the repository root. The source is covered by
+its commands from `cloud/`, not the repository root. The exception is linting: the
+root `oxlint` covers this directory through `.oxlintrc.json`. The source is covered by
 the repository's root [MIT license](../LICENSE).
 
 The [2026-10-21 security review](docs/relay-security-2026-10-21.md) records
@@ -28,7 +29,10 @@ the validation required before rolling out the updated images and host pins.
 - `apps/push` and `packages/push-contract`: the mobile push gateway that holds
   the APNs key and sends to phones through APNs and FCM, and its wire contract.
   Deployment and operations are owned by the private `stablyai/orca-cloud` repository.
-- `packages/connector-contract`: the connector wire contract (experimental).
+- `packages/connector-contract`: the wire contract between Orca and the
+  connector service, which receives Slack, Linear and GitHub events for signed-in
+  Orcas. The hosted service is run by Orca and is not in this repository; Orca
+  talks to it only through this contract.
 
 ## Mobile push gateway
 
@@ -92,6 +96,17 @@ ORCA_RELAY_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55440/orca_relay_test
 docker rm -f orca-relay-pg
 ```
 
-Configuration is read from environment variables validated in
-`apps/relay/src/config.ts`. `ORCA_RELAY_ASSIGNMENT_SIGNING_KEY` (at least 32
-bytes) is the only required value; everything else has a local default.
+Configuration is validated in `apps/relay/src/config.ts`. The default
+`combined` relay role requires these environment variables before it can start:
+
+- `ORCA_RELAY_PUBLIC_URL` and `ORCA_RELAY_CELL_URL`: relay origins. Loopback
+  origins can use HTTP for local development.
+- `ORCA_RELAY_AUTH_ISSUER` and `ORCA_RELAY_JWKS_URL`: the test issuer and its
+  JWKS endpoint. Serve a disposable JWKS locally for offline readiness checks.
+- `ORCA_RELAY_ADMIN_AUDIENCE` and `ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT`: the
+  audience and service account identity expected by admin authentication.
+- `ORCA_RELAY_ASSIGNMENT_SIGNING_KEY`: a disposable signing key of at least
+  32 characters for local development.
+
+A director role also requires at least one cell in `ORCA_RELAY_CELLS_JSON`.
+The database defaults to SQLite when no PostgreSQL URL is supplied.

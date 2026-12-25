@@ -2,21 +2,30 @@ import { SearchAddon } from '@xterm/addon-search'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { Terminal, type ILink, type ITerminalOptions } from '@xterm/xterm'
+import { Terminal, type ITerminalInitOnlyOptions, type ITerminalOptions } from '@xterm/xterm'
 
+import { translate } from '@/i18n/i18n'
+import {
+  terminalUrlHovers,
+  type TerminalUrlHandlers
+} from '../../components/terminal-pane/links/http/terminal-url-hover'
 import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { DragReorderCallbacks, DragReorderState } from './pane-drag-reorder'
-import { attachPaneDrag } from './pane-drag-pointer'
+import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
+import { attachPaneDrag } from './pane-layout/pane-drag-pointer'
 import type { ManagedPaneInternal, PaneManagerOptions } from './pane-manager-types'
-import { PANE_TERMINAL_VT_EXTENSIONS, buildDefaultTerminalOptions } from './pane-terminal-options'
-import { shouldFocusTerminalFromPanePointerDown } from './pane-pointer-focus'
-import { ENABLE_WEBGL_RENDERER } from './pane-webgl-renderer'
-import { installGuardedLinkProviderRegistration } from './terminal-link-provider-guard'
-import { installWindowsCtrlAltChordRepair } from './terminal-windows-ctrl-alt-chord-classification'
-import { installTerminalMouseEncodingTracker } from './terminal-mouse-encoding-tracker'
-import { StableCellFitAddon } from './terminal-stable-cell-fit-addon'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS,
+  buildDefaultTerminalOptions
+} from './pane-terminal-options'
+import { shouldFocusTerminalFromPanePointerDown } from './pane-focus/pane-pointer-focus'
+import { ENABLE_WEBGL_RENDERER } from './terminal-rendering/pane-webgl-renderer'
+import { installGuardedLinkProviderRegistration } from './terminal-input/terminal-link-provider-guard'
+import { installWindowsCtrlAltChordRepair } from './terminal-protocol/terminal-windows-ctrl-alt-chord-classification'
+import { installTerminalMouseEncodingTracker } from './terminal-protocol/terminal-mouse-encoding-tracker'
+import { StableCellFitAddon } from './terminal-fit/terminal-stable-cell-fit-addon'
 
 function defaultLinkTooltipText(uri: string, openLinkHint: string): string {
   return `${uri} (${openLinkHint})`
@@ -43,16 +52,20 @@ export function createPaneDOM(
 
   const userOpts = options.terminalOptions?.(id) ?? {}
   const defaultOpts = buildDefaultTerminalOptions()
-  const terminalOpts: ITerminalOptions = {
+  const terminalOpts: ITerminalOptions & ITerminalInitOnlyOptions = {
     ...defaultOpts,
     ...userOpts,
     vtExtensions: {
       ...defaultOpts.vtExtensions,
       ...userOpts.vtExtensions,
       ...PANE_TERMINAL_VT_EXTENSIONS
-    }
+    },
+    windowOptions: { ...userOpts.windowOptions, ...PANE_TERMINAL_WINDOW_OPTIONS }
   }
 
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  }
   const terminal = new Terminal(terminalOpts)
   // Contain every provider’s synchronous provideLinks errors, including pathological web-links RangeError, before they reach window.onerror and terminate the renderer.
   installGuardedLinkProviderRegistration(terminal)
@@ -60,8 +73,10 @@ export function createPaneDOM(
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
   const fitAddon = new StableCellFitAddon()
-  const searchAddon = new SearchAddon()
   const unicode11Addon = new Unicode11Addon()
+  // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
+  let loadedSearchAddon: SearchAddon | null = null
+  let loadedSerializeAddon: SerializeAddon | null = null
   // Reject late tooltip results after hover changes so they cannot overwrite the current link.
   let linkTooltipHoverToken = 0
 
@@ -77,8 +92,9 @@ export function createPaneDOM(
 
   const linkHandlers = {
     activate: (event, uri) => options.onLinkClick?.(id, event, uri),
-    hover: (_event, uri) => {
+    hover: (event, uri, range) => {
       if (uri) {
+        terminalUrlHovers.get(terminal)?.hover(event, uri, range)
         linkTooltipHoverToken += 1
         const hoverToken = linkTooltipHoverToken
         const openLinkHint = options.linkOpenHint(id)
@@ -100,10 +116,11 @@ export function createPaneDOM(
       }
     },
     leave: () => {
+      terminalUrlHovers.get(terminal)?.leave()
       linkTooltipHoverToken += 1
       linkTooltip.style.display = 'none'
     }
-  } satisfies Pick<ILink, 'activate' | 'hover' | 'leave'>
+  } satisfies TerminalUrlHandlers
   if (options.onLinkClick) {
     terminal.registerLinkProvider(createWrappedTerminalHttpLinkProvider(terminal, linkHandlers))
   }
@@ -139,8 +156,35 @@ export function createPaneDOM(
     pendingInitialFitRafId: null,
     pendingWebglRefreshRafId: null,
     pendingObservedFitRafId: null,
-    searchAddon,
-    serializeAddon: new SerializeAddon(),
+    get searchAddon(): SearchAddon {
+      if (!loadedSearchAddon) {
+        loadedSearchAddon = new SearchAddon()
+        terminal.loadAddon(loadedSearchAddon)
+      }
+      return loadedSearchAddon
+    },
+    getLoadedSearchAddon: () => loadedSearchAddon,
+    get serializeAddon(): SerializeAddon {
+      if (!loadedSerializeAddon) {
+        loadedSerializeAddon = new SerializeAddon()
+        terminal.loadAddon(loadedSerializeAddon)
+      }
+      return loadedSerializeAddon
+    },
+    disposeLazyAddons: () => {
+      if (loadedSearchAddon) {
+        try {
+          loadedSearchAddon.dispose()
+        } catch {}
+        loadedSearchAddon = null
+      }
+      if (loadedSerializeAddon) {
+        try {
+          loadedSerializeAddon.dispose()
+        } catch {}
+        loadedSerializeAddon = null
+      }
+    },
     unicode11Addon,
     webLinksAddon,
     webglAddon: null,
@@ -150,7 +194,7 @@ export function createPaneDOM(
     panePointerDownHandler,
     paneMouseEnterHandler,
     paneDragCleanup,
-    compositionHandler: null,
+    imeCandidateAnchorCleanup: null,
     focusClassSyncCleanup: null,
     domBlockFillCleanup: null,
     terminalScrollIntentDisposable: null,

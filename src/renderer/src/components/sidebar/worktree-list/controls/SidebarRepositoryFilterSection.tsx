@@ -1,12 +1,19 @@
 import React, { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '../../../../../../shared/repository/appearance/repo-display-labels'
+import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -14,10 +21,12 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 function getProjectFilterVisibilityLabel(
   {
     selectedCount,
-    selectedRepos
+    selectedRepos,
+    repoLabels
   }: {
     selectedCount: number
     selectedRepos: readonly Repo[]
+    repoLabels: ReadonlyMap<string, string>
   },
   t: Translate = translate
 ): string {
@@ -25,7 +34,7 @@ function getProjectFilterVisibilityLabel(
     return t('auto.components.sidebar.SidebarRepositoryFilterSection.allProjects', 'All projects')
   }
   if (selectedCount === 1 && selectedRepos[0]) {
-    return selectedRepos[0].displayName
+    return repoLabels.get(getRepoDisplayLabelKey(selectedRepos[0])) ?? selectedRepos[0].displayName
   }
   return t(
     'auto.components.sidebar.SidebarRepositoryFilterSection.selectedProjects',
@@ -39,24 +48,36 @@ type SidebarRepositoryFilterSectionProps = {
   // Agents inject their own persisted filter; workspace navigation supplies the defaults.
   filterRepoIds?: readonly string[]
   setFilterRepoIds?: (ids: string[]) => void
+  /** Lists hidden projects too, for views (Agents) that still show their work. */
+  includeHidden?: boolean
 }
+
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
   preserveWorkspaceBoardOpen = false,
   filterRepoIds: filterRepoIdsProp,
-  setFilterRepoIds: setFilterRepoIdsProp
+  setFilterRepoIds: setFilterRepoIdsProp,
+  includeHidden = false
 }: SidebarRepositoryFilterSectionProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const workspaceFilterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const setWorkspaceFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
-  const repos = useAppStore((s) => s.repos)
+  const workspaceFilterRepoIds = useAppStoreKey('filterRepoIds')
+  const { setFilterRepoIds: setWorkspaceFilterRepoIds } = appStoreActions
+  const allRepos = useUserManagedRepos()
+  const repos = useMemo(
+    () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
+    [allRepos, includeHidden]
+  )
   const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
 
   const canFilterRepos = repos.length > 1
   // Ignore removed repo IDs so counts cannot imply a stale active filter.
   const selectedRepoIdSet = useMemo(() => {
+    if (filterRepoIds.length === 0) {
+      return EMPTY_STRING_SET
+    }
     const set = new Set<string>()
     for (const repo of repos) {
       if (filterRepoIds.includes(repo.id)) {
@@ -75,7 +96,12 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
     () => repos.filter((repo) => !selectedRepoIdSet.has(repo.id)),
     [repos, selectedRepoIdSet]
   )
-  const visibilityLabel = getProjectFilterVisibilityLabel({ selectedCount, selectedRepos }, t)
+  // Label over every listed project, so a pill keeps its name once its twin is selected too.
+  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
+  const visibilityLabel = getProjectFilterVisibilityLabel(
+    { selectedCount, selectedRepos, repoLabels },
+    t
+  )
 
   const clearRepos = useCallback(() => setFilterRepoIds([]), [setFilterRepoIds])
 
@@ -119,6 +145,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
         <SidebarProjectFilterPanel
           availableRepos={availableRepos}
           selectedRepos={selectedRepos}
+          repoLabels={repoLabels}
           hasRepoFilter={hasRepoFilter}
           filterRepoIds={filterRepoIds}
           setFilterRepoIds={setFilterRepoIds}

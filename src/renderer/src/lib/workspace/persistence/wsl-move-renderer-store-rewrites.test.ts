@@ -1,159 +1,101 @@
-// @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// The window re-applies these at every start, so each store must leave an ordinary Windows project
+// alone even when it sits inside a moved workspace's folder.
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { WslMovePendingRendererRewrite } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import type * as RunnerModule from './wsl-move-renderer-store-rewrites'
 
-const client = vi.hoisted(() => ({
-  list: vi.fn<() => Promise<WslMovePendingRendererRewrite[]>>(),
-  record: vi.fn()
-}))
-vi.mock('./wsl-move-renderer-rewrite-client', () => ({
-  listPendingWslMoveRendererRewrites: client.list,
-  recordWslMoveRendererStoreRewritten: client.record
-}))
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
+// Only a hook reads it; loading the real one takes most of the test's time.
+vi.mock('@/store/index', () => ({ useAppStore: {} }))
 
-const UNC_ROOT = '\\\\wsl.localhost\\Ubuntu\\home\\u\\proj'
-const LOCAL_ID = `repo-1::${UNC_ROOT}`
-const HOST_ID = 'repo-1::/home/u/proj'
 const QUICK_OPEN = 'orca.quick-open-history.v1'
 const PDF = 'orca.pdf.scale-preferences.v1'
 const CSV = 'orca.csv.column-widths.v1'
 const NOTEBOOKS = 'orca.notebookPythonEnvironments'
-const APPLIED = 'orca.wsl-move.renderer-rewrites.v1'
+const MARKERS = 'orca.wsl-move.renderer-rewrites.v1'
 
-const localRoute = { executionHostId: 'local', runtimeEnvironmentId: null }
-const hostRoute = { executionHostId: 'runtime:wsl-env', runtimeEnvironmentId: 'wsl-env' }
-const localQuickOpen = JSON.stringify([localRoute, LOCAL_ID, '//wsl/ubuntu/home/u/proj'])
-const hostQuickOpen = JSON.stringify([hostRoute, HOST_ID, '/home/u/proj'])
-const sshQuickOpen = JSON.stringify([
-  { executionHostId: 'ssh:box', runtimeEnvironmentId: null },
-  'repo-9::/srv/x',
-  '/srv/x'
-])
-const localPdf = JSON.stringify([LOCAL_ID, 'local', null, `${UNC_ROOT}\\a.pdf`])
-const hostPdf = JSON.stringify([HOST_ID, 'wsl-env', null, '/home/u/proj/a.pdf'])
-const localCsv = JSON.stringify([
-  JSON.stringify([LOCAL_ID, 'local', null, `${UNC_ROOT}\\a.csv`]),
-  ','
-])
-const hostCsv = JSON.stringify([
-  JSON.stringify([HOST_ID, 'wsl-env', null, '/home/u/proj/a.csv']),
-  ','
-])
+const MOVED = 'app::C:\\trees\\wt'
+const MOVED_ON_HOST = 'app::/mnt/c/trees/wt'
+const WINDOWS = 'win::C:\\trees\\wt\\tool'
+const LOCAL = { executionHostId: 'local', runtimeEnvironmentId: null }
+const HOST = { executionHostId: 'runtime:wsl%3AUbuntu', runtimeEnvironmentId: 'wsl:Ubuntu' }
 
-function move(
-  overrides: Partial<WslMovePendingRendererRewrite> = {}
-): WslMovePendingRendererRewrite {
-  return {
-    migrationId: 'move-1',
-    storeIds: [...WSL_MOVE_RENDERER_REWRITE_STORE_IDS],
-    destinationEnvironmentId: 'wsl-env',
-    destinationHostId: 'runtime:wsl-env',
-    distro: 'Ubuntu',
-    scopeRepoIds: ['repo-1'],
-    scopeFolderWorkspaceIds: [],
-    scopeRootPaths: ['/home/u/proj'],
-    ...overrides
+const WINDOWS_PYTHON = { path: 'C:\\trees\\wt\\.venv\\Scripts\\python.exe', name: 'Python' }
+const DISTRO_PYTHON = { path: '\\\\wsl.localhost\\Ubuntu\\usr\\bin\\python3', name: 'Python' }
+
+const viewKey = (id: string, env: string, path: string) => JSON.stringify([id, env, null, path])
+const before = {
+  [QUICK_OPEN]: [
+    [JSON.stringify([LOCAL, MOVED, 'c:/trees/wt']), ['a.ts']],
+    [JSON.stringify([LOCAL, WINDOWS, 'c:/trees/wt/tool']), ['b.ts']]
+  ],
+  [PDF]: {
+    [viewKey(MOVED, 'local', 'C:\\trees\\wt\\a.pdf')]: 2,
+    [viewKey(WINDOWS, 'local', 'C:\\trees\\wt\\tool\\b.pdf')]: 3
+  },
+  [CSV]: {
+    [JSON.stringify([viewKey(WINDOWS, 'local', 'C:\\trees\\wt\\tool\\b.csv'), ','])]: [90]
+  },
+  [NOTEBOOKS]: {
+    'C:\\trees\\wt\\a.ipynb': WINDOWS_PYTHON,
+    'C:\\trees\\wt\\linux.ipynb': DISTRO_PYTHON,
+    'C:\\trees\\wt\\tool\\b.ipynb': WINDOWS_PYTHON,
+    'C:\\other\\c.ipynb': DISTRO_PYTHON
   }
 }
 
-function seedStorage(): void {
-  localStorage.setItem(
-    QUICK_OPEN,
-    JSON.stringify([
-      [sshQuickOpen, ['x.ts']],
-      [localQuickOpen, ['src/a.ts']]
-    ])
-  )
-  localStorage.setItem(PDF, JSON.stringify({ [localPdf]: { scale: 1.5 } }))
-  localStorage.setItem(CSV, JSON.stringify({ [localCsv]: { 0: 120 } }))
-  localStorage.setItem(
-    NOTEBOOKS,
-    JSON.stringify({
-      [`${UNC_ROOT}\\nb.ipynb`]: { path: `${UNC_ROOT}\\.venv\\bin\\python`, name: '.venv' }
-    })
-  )
+const move: WslMovePendingRendererRewrite = {
+  migrationId: 'move-1',
+  storeIds: [],
+  destinationEnvironmentId: 'wsl:Ubuntu',
+  destinationHostId: 'runtime:wsl%3AUbuntu',
+  distro: 'Ubuntu',
+  scopeRepoIds: ['app'],
+  scopeFolderWorkspaceIds: [],
+  scopeRootPaths: ['/home/me/app', '/mnt/c/trees/wt'],
+  mappedDrives: [
+    { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: 'C:\\trees\\wt' }
+  ]
 }
 
-const read = (key: string): unknown => JSON.parse(localStorage.getItem(key) ?? 'null')
-
-// A fresh module graph is a renderer reload: in-memory caches start over from storage.
-async function loadRunner(): Promise<typeof RunnerModule> {
-  vi.resetModules()
-  return import('./wsl-move-renderer-store-rewrites')
-}
-
+const values = new Map<string, string>()
 beforeEach(() => {
-  localStorage.clear()
-  client.list.mockReset()
-  client.record.mockReset()
-  client.record.mockResolvedValue({ recorded: true })
+  vi.resetModules()
+  values.clear()
+  for (const [key, value] of Object.entries(before)) {
+    values.set(key, JSON.stringify(value))
+  }
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value)
+  })
+  vi.stubGlobal('window', {
+    api: { wslMove: { listPendingRendererRewrites: async () => [move] } }
+  })
 })
-afterEach(() => {
-  vi.doUnmock('../../../components/editor/notebook/kernel/ipynb-kernel-store')
-})
 
-describe('WSL move renderer store rewrites', () => {
-  it('adds a host copy beside each moved entry, then records every store', async () => {
-    seedStorage()
-    client.list.mockResolvedValue([move()])
-    await (await loadRunner()).runWslMoveRendererStoreRewrites()
+const saved = (key: string): unknown => JSON.parse(values.get(key) ?? 'null')
 
-    expect(read(QUICK_OPEN)).toEqual([
-      [sshQuickOpen, ['x.ts']],
-      [localQuickOpen, ['src/a.ts']],
-      [hostQuickOpen, ['src/a.ts']]
-    ])
-    expect(read(PDF)).toEqual({ [localPdf]: { scale: 1.5 }, [hostPdf]: { scale: 1.5 } })
-    expect(read(CSV)).toEqual({ [localCsv]: { 0: 120 }, [hostCsv]: { 0: 120 } })
-    expect(read(NOTEBOOKS)).toMatchObject({
-      '/home/u/proj/nb.ipynb': { path: '/home/u/proj/.venv/bin/python', name: '.venv' }
+it('adds host copies for the moved workspace only, at the commit and at each later start', async () => {
+  for (const _start of ['commit', 'later start']) {
+    vi.resetModules()
+    values.delete(MARKERS)
+    const { runWslMoveRendererStoreRewrites } = await import('./wsl-move-renderer-store-rewrites')
+    await runWslMoveRendererStoreRewrites()
+
+    const history = [
+      ...before[QUICK_OPEN],
+      [JSON.stringify([HOST, MOVED_ON_HOST, '/mnt/c/trees/wt']), ['a.ts']]
+    ]
+    expect(saved(QUICK_OPEN)).toHaveLength(history.length)
+    expect(saved(QUICK_OPEN)).toEqual(expect.arrayContaining(history))
+    expect(saved(PDF)).toEqual({
+      ...before[PDF],
+      [viewKey(MOVED_ON_HOST, 'wsl:Ubuntu', '/mnt/c/trees/wt/a.pdf')]: 2
     })
-    expect(client.record.mock.calls).toEqual(
-      WSL_MOVE_RENDERER_REWRITE_STORE_IDS.map((id) => ['move-1', id])
-    )
-  })
-
-  it('does not re-apply a landed store after a reload, but still records it if pending', async () => {
-    seedStorage()
-    client.list.mockResolvedValue([move()])
-    await (await loadRunner()).runWslMoveRendererStoreRewrites()
-    // The user drops the host copy afterwards; a reload must not bring it back.
-    const pdf = { [localPdf]: { scale: 1.5 } }
-    localStorage.setItem(PDF, JSON.stringify(pdf))
-    client.record.mockClear()
-
-    await (await loadRunner()).runWslMoveRendererStoreRewrites()
-
-    expect(read(PDF)).toEqual(pdf)
-    expect(client.record).toHaveBeenCalledTimes(WSL_MOVE_RENDERER_REWRITE_STORE_IDS.length)
-  })
-
-  it('makes room in a full store by dropping the moved source, never another project', async () => {
-    const others = Array.from({ length: 63 }, (_, index) => [`other-${index}`, ['x.ts']])
-    localStorage.setItem(QUICK_OPEN, JSON.stringify([[localQuickOpen, ['src/a.ts']], ...others]))
-    client.list.mockResolvedValue([move()])
-    await (await loadRunner()).runWslMoveRendererStoreRewrites()
-    expect(read(QUICK_OPEN)).toEqual([[hostQuickOpen, ['src/a.ts']], ...others])
-  })
-
-  it('neither marks nor records a store whose write storage refused', async () => {
-    seedStorage()
-    client.list.mockResolvedValue([move()])
-    const setItem = localStorage.setItem.bind(localStorage)
-    const refuse = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
-      if (key === QUICK_OPEN) {
-        throw new Error('quota')
-      }
-      setItem(key, value)
+    expect(saved(CSV)).toEqual(before[CSV])
+    // A Windows Python can't run on the host, which picks its own.
+    expect(saved(NOTEBOOKS)).toEqual({
+      ...before[NOTEBOOKS],
+      '/mnt/c/trees/wt/linux.ipynb': { ...DISTRO_PYTHON, path: '/usr/bin/python3' }
     })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await (await loadRunner()).runWslMoveRendererStoreRewrites()
-    refuse.mockRestore()
-    warn.mockRestore()
-    expect(client.record).not.toHaveBeenCalledWith('move-1', 'quick-open-history')
-    expect(read(APPLIED)).not.toContain('move-1:quick-open-history')
-  })
+  }
 })

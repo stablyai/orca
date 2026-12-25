@@ -1,49 +1,101 @@
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** Copies the chat's Orca session ID from the host: `orca_session_id:<root>`, which `/clear` keeps. */
-export function NativeChatCopyOrcaSessionIdMenuItem({
-  resolveOrcaSessionId
+export type CopyOrcaIdMenuItemCopy = {
+  label: string
+  tooltip: string
+  copied: string
+  failed: string
+}
+
+// Module level: React Compiler can't lower try/catch/finally inside a component.
+async function copyOrcaId(
+  resolveOrcaSessionId: () => Promise<string | null>,
+  copy: CopyOrcaIdMenuItemCopy,
+  onSettled: (() => void) | undefined
+): Promise<void> {
+  const isCurrent = beginAsyncClipboardCopy()
+  try {
+    const orcaSessionId = await resolveOrcaSessionId()
+    if (!isCurrent()) {
+      return
+    }
+    if (orcaSessionId) {
+      await copyClipboardText({
+        text: orcaSessionId,
+        successMessage: copy.copied,
+        failureMessage: copy.failed
+      })
+    } else {
+      toast.error(copy.failed)
+    }
+  } catch {
+    if (isCurrent()) {
+      toast.error(copy.failed)
+    }
+  } finally {
+    onSettled?.()
+  }
+}
+
+/** Copies an Orca id the host resolves at click, `orca_session_id:<id>`; null resolves as a failure. */
+export function CopyOrcaIdMenuItem({
+  resolveOrcaSessionId,
+  copy,
+  icon,
+  onSettled
 }: {
   resolveOrcaSessionId: () => Promise<string | null>
+  copy: CopyOrcaIdMenuItemCopy
+  icon?: React.ReactNode
+  onSettled?: () => void
 }): React.JSX.Element {
-  const t = useTranslate()
-  const copyOrcaSessionId = async (): Promise<void> => {
-    try {
-      const orcaSessionId = await resolveOrcaSessionId()
-      if (!orcaSessionId) {
-        throw new Error('no Orca session ID')
-      }
-      await window.api.ui.writeClipboardText(orcaSessionId)
-      toast.success(
-        t('components.native-chat.contextMenu.orcaSessionIdCopied', 'Orca session ID copied')
-      )
-    } catch {
-      toast.error(
-        t(
-          'components.native-chat.contextMenu.orcaSessionIdCopyFailed',
-          'Unable to copy Orca session ID'
-        )
-      )
-    }
-  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <DropdownMenuItem onSelect={() => void copyOrcaSessionId()}>
-          <Copy />
-          {t('components.native-chat.contextMenu.copyOrcaSessionId', 'Copy Orca Session ID')}
+        <DropdownMenuItem onSelect={() => void copyOrcaId(resolveOrcaSessionId, copy, onSettled)}>
+          {icon}
+          {copy.label}
         </DropdownMenuItem>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8} className="max-w-[220px]">
-        {t(
-          'components.native-chat.contextMenu.orcaSessionIdTooltip',
-          "Orca's ID for this chat, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
-        )}
+        {copy.tooltip}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+/** Copies the chat's Orca session ID from the host: `orca_session_id:<root>`, which `/clear` keeps. */
+export function NativeChatCopyOrcaSessionIdMenuItem({
+  resolveOrcaSessionId,
+  icon
+}: {
+  resolveOrcaSessionId: () => Promise<string | null>
+  icon?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <CopyOrcaIdMenuItem
+      resolveOrcaSessionId={resolveOrcaSessionId}
+      icon={icon}
+      copy={{
+        label: t('components.native-chat.contextMenu.copyOrcaSessionId', 'Copy Orca Session ID'),
+        tooltip: t(
+          'components.native-chat.contextMenu.orcaSessionIdTooltip',
+          "Orca's ID for this chat, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
+        ),
+        copied: t(
+          'components.native-chat.contextMenu.orcaSessionIdCopied',
+          'Orca session ID copied'
+        ),
+        failed: t(
+          'components.native-chat.contextMenu.orcaSessionIdCopyFailed',
+          'Unable to copy Orca session ID'
+        )
+      }}
+    />
   )
 }

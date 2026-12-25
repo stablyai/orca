@@ -1,10 +1,10 @@
+import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { ComposerModel } from './composer-model'
 
 type ComposerAsyncStateInput = Pick<
   ComposerModel,
   | 'agentPrompt'
   | 'connectionId'
-  | 'decisions'
   | 'draftLinkedWorkItemSeed'
   | 'enableIssueAutomation'
   | 'initialGitHubWorkItem'
@@ -23,24 +23,29 @@ type ComposerAsyncStateInput = Pick<
 >
 
 import { useState, useRef, useEffect, useCallback } from 'react'
-import type { OrcaHooks, SetupAgentStartupPolicy } from '../../../../shared/orca-yaml-hook-types'
-import type { IssueCommandReadResult } from '@/runtime/repo-hooks/runtime-hooks-client'
-import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace-create-error-format'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/components/contextual-tours/contextual-tour-composer-events'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/pull-request-types'
-import { getRepoSetupAgentStartupPolicy } from './setup-policy-decisions'
+import type {
+  OrcaHooks,
+  SetupAgentStartupPolicy
+} from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
+import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
   SmartSourceSelection
-} from './source-selection-decisions'
+} from './linked-work-items/source-selection-decisions'
+import {
+  getInitialAutoManagedWorkspaceName,
+  getInitialGitHubPrStartPointSelection
+} from './composer-decisions'
 
 export function useComposerAsyncState(input: ComposerAsyncStateInput) {
   const {
     agentPrompt,
     connectionId,
-    decisions,
     draftLinkedWorkItemSeed,
     enableIssueAutomation,
     initialGitHubWorkItem,
@@ -57,7 +62,6 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     selectedRepoIsGit,
     setName
   } = input
-  const { getInitialAutoManagedWorkspaceName, getInitialGitHubPrStartPointSelection } = decisions
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
 

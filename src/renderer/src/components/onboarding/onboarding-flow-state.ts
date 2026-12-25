@@ -1,13 +1,14 @@
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
-} from '../../../../shared/onboarding-defaults'
-import type { EventProps } from '../../../../shared/telemetry-events'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding-state-types'
+} from '../../../../shared/onboarding/onboarding-defaults'
+import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { STEPS, type AgentSurface } from './use-onboarding-flow-types'
 import type { ThemeLookSettings } from './onboarding-theme-look-settings'
@@ -179,7 +180,7 @@ export async function prepareSkippedOnboardingPreferences({
     }
     return true
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = readIpcErrorDetail(err) ?? String(err)
     setError(message)
     toast.error(
       translate(

@@ -1,31 +1,48 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod } from '../../../core'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
-import { callFederatedWorkerShow } from './worker-observation'
+import {
+  keepPaneOpen,
+  paneAutoCloseState
+} from '../../../../orchestration/db/worker-terminal/worker-bound-terminals'
+import { callFederatedWorkerShow } from './observation/worker-observation'
 import { resolveStructuredWorkerIdentityForSession } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
-} from '../../../../../../shared/rpc-contract/orchestration-worker-release-params'
+} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.workerAutoClose',
+    access: {
+      kind: 'reads',
+      targets: { paneKey: 'worker', sessionId: 'worker', terminal: 'worker' }
+    },
     permission: 'workspace',
+    share: 'not-shared',
     params: OrchestrationWorkerSubjectParams,
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
       return {
-        autoClose: paneKey ? runtime.getOrchestrationDb().getWorkerAutoCloseState(paneKey) : null
+        autoClose: paneKey
+          ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
+          : null
       }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.workerKeepOpen',
+    access: {
+      kind: 'writes',
+      targets: { paneKey: 'worker', sessionId: 'worker', terminal: 'worker' }
+    },
     permission: 'workspace',
+    share: 'not-shared',
     params: OrchestrationWorkerKeepOpenParams,
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
@@ -34,25 +51,35 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       }
       const db = runtime.getOrchestrationDb()
       if (params.keep) {
-        db.keepWorkerTerminalOpen(paneKey)
+        keepPaneOpen(db, paneKey)
       } else {
         db.allowWorkerTerminalAutoClose(paneKey, (resource) =>
           runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
-      return { autoClose: db.getWorkerAutoCloseState(paneKey) }
+      return { autoClose: paneAutoCloseState(db, runtime, paneKey) }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.workerTerminalUserInput',
+    access: {
+      kind: 'writes',
+      targets: { paneKey: 'worker', sessionId: 'worker', terminal: 'worker' }
+    },
     permission: 'workspace',
+    share: 'not-shared',
     params: OrchestrationWorkerSubjectParams,
     // Older clients still report typing; only Keep open keeps a worker now, so this records nothing.
     handler: () => ({ changed: 0 })
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.workerChatTouch',
+    access: {
+      kind: 'writes',
+      targets: { paneKey: 'worker', sessionId: 'worker', terminal: 'worker' }
+    },
     permission: 'workspace',
+    share: 'not-shared',
     params: OrchestrationWorkerSubjectParams,
     // Older clients still report viewing; answered like typing, without `pending`, so they stop retrying.
     handler: () => ({ changed: 0 })
@@ -84,7 +111,7 @@ export async function refuseFederatedStopWhileKeptOpen(
     }
     throw new OrchestrationError(
       'remote_runtime_unavailable',
-      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${error instanceof Error ? error.message : String(error)})`
+      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${errorMessage(error)})`
     )
   })
   if (shown.keptOpen === true) {

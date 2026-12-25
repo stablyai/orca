@@ -24,7 +24,7 @@ import {
   type StructuredAgentSessionTrackedStartup
 } from './structured-agent-session-startup-tracking'
 
-import './structured-agent-session-startup-attempt-mint'
+import { awakeNow } from '../../../power/awake-clock'
 
 type Tracked = StructuredAgentSessionTrackedStartup
 
@@ -44,12 +44,13 @@ export class StructuredAgentSessionStartupAttempts {
       breach?: (breached: StructuredAgentSessionExpiredStartup & { agent: string }) => void
       settled?: (settled: StructuredAgentSessionStartupSettled) => void
       limits?: Partial<StructuredAgentSessionStartupLimits>
-      /** Use elapsed time; host clocks may be pinned. */
+      /** Use elapsed time; host clocks may be pinned. Defaults to the awake clock, so time the
+       *  machine spends asleep never counts toward the ceiling. */
       now?: () => number
     }
   ) {
     this.limits = { ...STRUCTURED_AGENT_SESSION_STARTUP_LIMITS, ...deps.limits }
-    this.now = deps.now ?? Date.now
+    this.now = deps.now ?? awakeNow
   }
 
   /** A start registered before its first wait: its ceiling runs from now. */
@@ -60,6 +61,11 @@ export class StructuredAgentSessionStartupAttempts {
 
   pastCeiling(registeredAt: number): boolean {
     return this.now() - registeredAt >= this.limits.ceilingMs
+  }
+
+  /** What is left of a start's ceiling, never below zero. */
+  remainingMs(registeredAt: number): number {
+    return Math.max(0, this.limits.ceilingMs - (this.now() - registeredAt))
   }
 
   private register(sessionId: string, attemptId: string, registeredAt = this.now()): Tracked {
@@ -242,13 +248,17 @@ export class StructuredAgentSessionStartupAttempts {
     return tracked?.child && sameProviderChild(tracked.child, child) ? tracked : undefined
   }
 
-  /** The deadline becomes the earlier of the original one and the grace after the exit. */
+  /** The deadline becomes the earlier of the original one and the grace after the exit; an
+   *  expired start has no deadline left. */
   private rootExited(sessionId: string, tracked: Tracked): void {
     if (this.open.get(sessionId) !== tracked || this.disposed || tracked.rootExitAt !== null) {
       return
     }
     tracked.rootExitAt = this.now()
     tracked.rootExit.resolve()
+    if (tracked.expired) {
+      return
+    }
     if (tracked.timer) {
       clearTimeout(tracked.timer)
     }

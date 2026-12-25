@@ -1,58 +1,79 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
-import { defineMethod } from '../../../core'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration/orchestration-task-summary'
-import { parseOrchestrationTaskDepsFlag } from '../../../../orchestration/coordinator/dispatch/task-deps-flag'
-import { orchestrationCallerIdentity, resolveRunScope } from '../runs/run-scope'
+import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type {
+  InboxReplyMessage,
+  InboxReplyPage
+} from '../../../../orchestration/db/messages/inbox-reply-read'
 import {
   InboxParams,
   TaskCreateParams,
   TaskListParams
-} from '../../../../../../shared/rpc-contract/orchestration-params'
+} from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.inbox',
     permission: 'workspace',
+    share: 'not-shared',
     params: InboxParams,
-    handler: (params, { runtime }) => {
+    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
+    handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
-      // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(
-            resolveOrchestrationParty(params.terminal, db).address,
-            params.limit
-          )
-        : db.getInbox(params.limit)
-      return {
-        messages: messages.map(({ answer_sender_snapshot: _answer, ...message }) => message),
-        count: messages.length
+      // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
+      if (params.run && !db.getRun(params.run)) {
+        const hint = params.run.startsWith('run:')
+          ? ' --run takes the bare Run id; --terminal takes the run:<id> mailbox.'
+          : ''
+        throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
+      // Return empty for stale/unknown handles because historical mail outlives handle deletion.
+      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const messages: InboxReplyMessage[] = []
+      let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
+      let page: InboxReplyPage
+      do {
+        page = await orchestrationReader().read(
+          db,
+          'inboxReply',
+          {
+            mailbox,
+            runId: params.run,
+            pendingQuestions: params.pendingQuestions,
+            limit,
+            beforeSequence: messages.at(-1)?.sequence
+          },
+          signal
+        )
+        messages.push(...page.messages)
+        limit -= page.messages.length
+      } while (page.more)
+      return { messages, count: messages.length }
     }
   }),
 
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskCreate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskCreateParams,
-    handler: (
-      params,
-      { orchestrationCompatibilityEvidence, orchestrationCaller, runtime, legacyCoordinatorRunId }
-    ) => {
+    access: {
+      kind: 'writes',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run', parent: 'task', deps: 'task' },
+      rule: taskCreateAccess
+    },
+    handler: (params, { orchestrationCaller, runtime }, { run, deps }) => {
       const db = runtime.getOrchestrationDb()
-      const deps = params.deps ? parseOrchestrationTaskDepsFlag(params.deps) : undefined
-      const run = resolveRunScope(runtime, {
-        runId: params.run,
-        callerTerminalHandle: params.callerTerminalHandle,
-        requireCurrentConsumer: true,
-        legacyCoordinatorRunId,
-        callerEvidence: orchestrationCompatibilityEvidence,
-        callerSession: orchestrationCaller
-      })
       // A handle-less session creates root Tasks: Task lineage is recorded by terminal only.
       const creatorHandle = params.callerTerminalHandle
         ? orchestrationCallerIdentity(runtime, {
@@ -84,27 +105,20 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     }
   }),
 
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskList',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskListParams,
-    handler: (
-      params,
-      { orchestrationCompatibilityEvidence, orchestrationCaller, runtime, legacyCoordinatorRunId }
-    ) => {
+    access: {
+      kind: 'reads',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run' },
+      collection: true,
+      rule: inspectedRunAccess
+    },
+    handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
-      const explicitRun = params.run ? db.getRun(params.run) : undefined
-      const run =
-        explicitRun?.legacy === 1
-          ? explicitRun
-          : resolveRunScope(runtime, {
-              runId: params.run,
-              callerTerminalHandle: params.callerTerminalHandle,
-              requireCurrentConsumer: params.run === undefined,
-              legacyCoordinatorRunId,
-              callerEvidence: orchestrationCompatibilityEvidence,
-              callerSession: orchestrationCaller
-            })
       // Add nullable assignee_handle/dispatch_id without changing legacy non-dispatched rows.
       const joined = db.listTasksWithDispatch({
         status: params.status as TaskStatus,
@@ -127,31 +141,42 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     }
   }),
 
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskUpdateParams,
-    handler: (
-      params,
-      { orchestrationCompatibilityEvidence, orchestrationCaller, runtime, legacyCoordinatorRunId }
-    ) => {
+    access: {
+      kind: 'writes',
+      caller: 'callerTerminalHandle',
+      callerPane: 'senderPaneKey',
+      targets: { id: 'task', run: 'run' },
+      rule: taskUpdateAccess
+    },
+    handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
-      const run = resolveRunScope(runtime, {
-        runId: params.run,
-        callerTerminalHandle: params.callerTerminalHandle,
-        requireCurrentConsumer: true,
-        legacyCoordinatorRunId,
-        callerEvidence: orchestrationCompatibilityEvidence,
-        callerSession: orchestrationCaller
-      })
-      const existing = db.getTask(params.id)
-      if (!existing || existing.run_id !== run.id) {
-        throw new OrchestrationError(
-          'task_not_found',
-          `Task ${params.id} was not found in Run ${run.id}.`
-        )
+      if (grant.kind === 'note') {
+        const updated = db.recordWorkerProgress({
+          dispatchId: grant.dispatch.id,
+          note: params.note!
+        })
+        const task = db.getTask(updated.task_id)
+        if (!task) {
+          throw new Error(`Task not found: ${updated.task_id}`)
+        }
+        const receipt = {
+          task,
+          dispatchId: updated.id,
+          progressNote: updated.progress_note ?? params.note!,
+          progressUpdatedAt:
+            exposeUtcTimestamp(updated.progress_updated_at) ??
+            updated.progress_updated_at ??
+            undefined
+        }
+        recordMutationReceipt?.(receipt)
+        return receipt
       }
-      const task = db.updateTaskStatus(params.id, params.status, params.result)
+      const task = db.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

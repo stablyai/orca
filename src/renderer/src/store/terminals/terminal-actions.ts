@@ -1,6 +1,6 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
-import type { Tab } from '../../../../shared/tab-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {
   TerminalLayoutSnapshot,
@@ -17,17 +17,25 @@ import type { StartupCommandDelivery } from '../../../../shared/agent-launch/sta
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentStartedTelemetry } from '../../lib/workspace/creation/worktree-startup-payload'
 import type { AiVaultSessionTitle } from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { GeneratedTabTitleUpdate, TerminalTabTitleUpdate } from './terminal-tab-title-batch'
+import type {
+  GeneratedTabTitleUpdate,
+  RuntimePaneTitleOptions,
+  TerminalTabTitleUpdate
+} from './tabs/presentation/terminal-tab-title-batch'
 import type {
   NativeChatLaunchDraft,
   NativeChatLaunchPrompt
-} from '@/components/native-chat/drafts/native-chat-launch-prompt'
-import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/agent-status-contract'
-import type { TerminalTabCloseReason, TerminalTabRetirementPlan } from './terminal-tab-retirement'
+} from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
+import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/contracts/agent-status-contract'
+import type {
+  TerminalTabCloseReason,
+  TerminalTabRetirementPlan
+} from './retirement/terminal-tab-retirement'
 import type {
   AccountRestartAgent,
   TerminalCreationExecutionFacts,
   AutomaticAgentResumeClaim,
+  CodexRestartConsent,
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
@@ -36,6 +44,8 @@ import type {
 export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
   | { failed: true; stoppedPtyIds: readonly string[] }
+
+export type RetainedTerminalWorkspace = 'shared' | 'replaced'
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
@@ -76,9 +86,13 @@ export type TerminalActions = {
       initialLeafId?: string
       /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
       pendingStartup?: TerminalState['pendingStartupByTabId'][string]
+      /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
+      initialCwd?: string
       /** Published atomically with pendingStartup for automatic resume ownership. */
       automaticResumeClaim?: AutomaticAgentResumeClaim
       activate?: boolean
+      /** Places the new tab immediately after this in-group tab on initial draw and in main. */
+      afterTabId?: string
       /** Creates the tab in a new split group instead of targetGroupId. */
       split?: TabSplitTarget
       recordInteraction?: boolean
@@ -92,6 +106,8 @@ export type TerminalActions = {
       viewMode?: Tab['viewMode']
       startupCwd?: string
       forceHostRuntime?: boolean
+      /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
+      drawLocally?: boolean
     }
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
@@ -127,7 +143,13 @@ export type TerminalActions = {
   ) => void
   setGeneratedTabTitlesFromAgentPrompts: (updates: readonly GeneratedTabTitleUpdate[]) => void
   clearTabLaunchAgent: (tabId: string) => void
-  setRuntimePaneTitle: (tabId: string, paneId: number, title: string) => void
+  /** alsoTabTitle applies updateTabTitle in the same store update. */
+  setRuntimePaneTitle: (
+    tabId: string,
+    paneId: number,
+    title: string,
+    options?: RuntimePaneTitleOptions
+  ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   setTabCustomTitle: (
     tabId: string,
@@ -147,7 +169,11 @@ export type TerminalActions = {
   /** Binds only live tabs and migrates replacement identity state before publishing ownership. */
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   /** Reconciles exact exits; bulk clear intentionally retains relay-grace identity. */
-  clearTabPtyId: (tabId: string, ptyId?: string) => void
+  clearTabPtyId: (
+    tabId: string,
+    ptyId?: string,
+    options?: { preserveSharedPtyState?: boolean; skipActivityBump?: boolean }
+  ) => void
   /** Protects a tab from orphan cleanup after an unverified PTY loss. */
   markUnverifiedPtyLoss: (tabId: string) => void
   /** Records the relay's own answer that a PTY id is gone; the one `exited` a respawn may act on. */
@@ -161,6 +187,7 @@ export type TerminalActions = {
       sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
+      preserveWorkspace?: () => RetainedTerminalWorkspace | undefined
       /** Main stops these terminals itself: the window only guards and then commits its panes. */
       hostStop?: Promise<HostTerminalStop>
       onAdmitted?: () => void
@@ -175,22 +202,42 @@ export type TerminalActions = {
       leafId: string
       ptyId: string
       expectedRuntimePtyId?: string
+      /** Re-checked after main's sleep admission: the user may have come back to the pane meanwhile. */
+      stillEligible?: () => Promise<boolean>
     }
   ) => Promise<void>
   suppressPtyExit: (ptyId: string) => void
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
-  queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
+  queuePaneAccountRestarts: (
+    ptyIds: string[],
+    agent: AccountRestartAgent,
+    options?: {
+      codexConsentByPtyId?: Readonly<Record<string, CodexRestartConsent>>
+    }
+  ) => void
+  discardPendingPaneAccountRestarts: (
+    agent: AccountRestartAgent,
+    keepPtyIds?: ReadonlySet<string>
+  ) => void
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
+      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'laneKey'>> & {
         ptyId: string
       })[]
   ) => string[]
   clearCodexRestartNotice: (ptyId: string) => void
   dismissCodexRestartNotices: (ptyIds: string[]) => void
+  /** Atomically cancels and dismisses a queued Codex restart only while it is still pending (unclaimed). */
+  cancelPendingCodexRestart: (ptyId: string) => boolean
+  /** Synchronously invalidates or retargets matched-lane Codex notices before an async switch scan runs. */
+  invalidateCodexNoticesForAccountChange: (args: {
+    isLaneInScope: (laneKey: string) => boolean
+    nextAccountId?: string | null
+    nextAccountLabel: string
+  }) => void
   reopenCodexRestartPrompt: (ptyId: string) => void
   replaceTerminalLayoutPanePtyId: (tabId: string, leafId: string, ptyId: string) => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void
@@ -208,7 +255,7 @@ export type TerminalActions = {
   queueTabStartupCommand: (
     tabId: string,
     startup: {
-      command: string
+      command?: string
       delivery?: 'terminal-paste'
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
@@ -236,7 +283,7 @@ export type TerminalActions = {
     tabId: string,
     expected?: TerminalState['pendingStartupByTabId'][string]
   ) => {
-    command: string
+    command?: string
     delivery?: 'terminal-paste'
     startupCommandDelivery?: StartupCommandDelivery
     env?: Record<string, string>

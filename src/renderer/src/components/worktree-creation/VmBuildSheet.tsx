@@ -1,12 +1,13 @@
 import React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { resolveVmEnvironmentCheckDecision } from '@/lib/ephemeral-vm-environment-check-decision'
+import { resolveVmEnvironmentCheckDecision } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check-decision'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import { toast } from 'sonner'
-import type { EnvironmentSetupFailureContext } from '../../../../shared/environment-setup-agent-prompt'
-import { formatEnvironmentDoctorChecks } from '../../../../shared/environment-doctor-types'
+import type { EnvironmentSetupFailureContext } from '../../../../shared/workspace-setup/environment-doctor/environment-setup-agent-prompt'
+import { formatEnvironmentDoctorChecks } from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { StepIcon } from './WorktreeSetupSteps'
 import type { WorktreeSetupStepState } from './worktree-setup-steps'
 import { VmBuildLog } from './VmBuildLog'
@@ -45,10 +46,10 @@ function startFixWithAgent(args: {
   recipeId: string
   failure: EnvironmentSetupFailureContext
 }): void {
-  void import('@/lib/environment-setup-agent-launch')
+  void import('@/lib/agent-session/launch/environment-setup-agent-launch')
     .then(({ launchEnvironmentSetupAgent }) => launchEnvironmentSetupAgent(args))
     .catch((launchError: unknown) => {
-      toast.error(launchError instanceof Error ? launchError.message : String(launchError))
+      toast.error(errorMessage(launchError))
     })
 }
 

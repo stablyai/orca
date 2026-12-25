@@ -72,3 +72,20 @@ export function agentPromptObservationSignal(
     ? AbortSignal.any([options.signal, options.observationSignal])
     : (options.signal ?? options.observationSignal)
 }
+
+export function createAgentPromptSignals(
+  observationSignal: AbortSignal | undefined,
+  callerSignal: AbortSignal | undefined,
+  lifecycleSignal: AbortSignal
+): {
+  deliverySignal: AbortSignal
+  admissionSignal: AbortSignal
+} {
+  const deliverySignal = callerSignal
+    ? AbortSignal.any([callerSignal, lifecycleSignal])
+    : lifecycleSignal
+  const admissionSignal = observationSignal
+    ? AbortSignal.any([observationSignal, deliverySignal])
+    : deliverySignal
+  return { deliverySignal, admissionSignal }
+}

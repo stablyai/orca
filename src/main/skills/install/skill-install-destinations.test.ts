@@ -1,83 +1,80 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SkillInstallRequest } from '../../../shared/skill-install-contract'
-import { resolveSkillInstallDestination } from './skill-install-destinations'
+import {
+  resolveSkillInstallDestination,
+  type SkillInstallDestinationAuthority
+} from './skill-install-destinations'
 
 const roots: string[] = []
+
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-skill-destination-'))
+  roots.push(root)
+  return root
+}
+
+function authority(
+  homeDirectory: string,
+  workspacePath?: string
+): SkillInstallDestinationAuthority {
+  return {
+    environmentId: 'local',
+    homeDirectory,
+    resolveWorktree: async (id) => (workspacePath ? { id, path: workspacePath } : null),
+    resolveFolderWorkspace: async () => null
+  }
+}
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'orca-skill-destination-test-'))
-  roots.push(root)
-  const home = join(root, 'home')
-  const worktree = join(root, 'worktree')
-  const folder = join(root, 'folder')
-  await Promise.all([mkdir(home), mkdir(worktree), mkdir(folder)])
-  return {
-    home,
-    worktree,
-    folder,
-    authority: {
-      environmentId: 'environment_1',
-      homeDirectory: await realpath(home),
-      resolveWorktree: async (id: string) => (id === 'worktree_1' ? { id, path: worktree } : null),
-      resolveFolderWorkspace: async (id: string) =>
-        id === 'folder_1' ? { id, path: folder } : null,
-      resolveWsl: async (distro: string) => (distro === 'Ubuntu' ? { homeDirectory: home } : null)
-    }
-  }
-}
+describe('resolveSkillInstallDestination home directory', () => {
+  it('keeps the literal path of a linked home', async () => {
+    const root = await tempRoot()
+    const realHome = join(root, 'D-drive-users', 'me')
+    const linkedHome = join(root, 'C-drive-users-me')
+    await mkdir(realHome, { recursive: true })
+    await symlink(realHome, linkedHome, 'junction')
 
-describe('resolveSkillInstallDestination', () => {
-  it.each([
-    [{ scope: 'workspace', worktreeId: 'worktree_1' }, 'worktree'],
-    [{ scope: 'workspace', folderWorkspaceId: 'folder_1' }, 'folder']
-  ] as const)('resolves %s identity without accepting a caller path', async (destination, key) => {
-    const fixtureValue = await fixture()
-    const result = await resolveSkillInstallDestination(
-      destination as SkillInstallRequest['destination'],
-      fixtureValue.authority
+    const destination = await resolveSkillInstallDestination(
+      { scope: 'global' },
+      authority(linkedHome)
     )
-    expect(result.workspaceDirectory).toBe(await realpath(fixtureValue[key]))
+
+    expect(destination.homeDirectory).toBe(linkedHome)
   })
 
-  it('rejects another environment and unknown workspace before filesystem mutation', async () => {
-    const { authority } = await fixture()
-    await expect(
-      resolveSkillInstallDestination({ scope: 'global', environmentId: 'other' }, authority)
-    ).rejects.toThrow('skill-install-environment-mismatch')
-    await expect(
-      resolveSkillInstallDestination({ scope: 'workspace', worktreeId: 'missing' }, authority)
-    ).rejects.toThrow('skill-install-workspace-not-found')
+  it('still rejects a home that is missing, a file, or a dangling link', async () => {
+    const root = await tempRoot()
+    const file = join(root, 'home-file')
+    const dangling = join(root, 'dangling-home')
+    await writeFile(file, '')
+    await symlink(join(root, 'missing'), dangling, 'junction')
+
+    for (const home of [join(root, 'missing'), file, dangling]) {
+      await expect(
+        resolveSkillInstallDestination({ scope: 'global' }, authority(home))
+      ).rejects.toThrow('skill-install-home-unavailable')
+    }
   })
 
-  it('resolves a selected WSL distro through host-owned authority', async () => {
-    const { authority } = await fixture()
+  it('keeps refusing a workspace path that is a link', async () => {
+    const root = await tempRoot()
+    const home = join(root, 'home')
+    const realWorkspace = join(root, 'real-workspace')
+    const linkedWorkspace = join(root, 'linked-workspace')
+    await mkdir(home)
+    await mkdir(realWorkspace)
+    await symlink(realWorkspace, linkedWorkspace, 'junction')
+
     await expect(
       resolveSkillInstallDestination(
-        { scope: 'global', executionTarget: { kind: 'wsl', distro: 'Ubuntu' } },
-        authority
+        { scope: 'workspace', worktreeId: 'wt-1' },
+        authority(home, linkedWorkspace)
       )
-    ).resolves.toMatchObject({
-      scope: 'global',
-      homeDirectory: authority.homeDirectory,
-      destinationIdentity: 'global:environment_1:wsl:Ubuntu',
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('never substitutes the desktop home for an SSH target', async () => {
-    const { authority } = await fixture()
-    await expect(
-      resolveSkillInstallDestination(
-        { scope: 'global', executionTarget: { kind: 'ssh', connectionId: 'ssh_1' } },
-        authority
-      )
-    ).rejects.toThrow('skill-install-ssh-dispatch-required')
+    ).rejects.toThrow('skill-install-workspace-unavailable')
   })
 })

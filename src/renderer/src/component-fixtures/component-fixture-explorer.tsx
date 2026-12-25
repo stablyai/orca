@@ -1,9 +1,10 @@
 import '../assets/main.css'
 
 import ReactDOM from 'react-dom/client'
-import { getDefaultSettings } from '../../../shared/constants'
-import { applyDocumentTheme } from '../lib/document-theme'
-import { installBodyOverlayAttributes } from '../lib/body-overlay-attributes'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { applyDocumentTheme } from '../app-shell/appearance/document-theme'
+import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { useAppStore } from '../store/index'
 import { installWebPreloadApi } from '../web/web-preload-api'
 import type { ComponentFixtureTheme } from './component-fixture'
@@ -112,7 +113,7 @@ async function renderFixture(id: string, theme: ComponentFixtureTheme): Promise<
       </ComponentFixtureFrame>
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     markComponentFixtureState('error', message)
     target.render(<pre className="p-4 text-xs text-destructive">{message}</pre>)
   }

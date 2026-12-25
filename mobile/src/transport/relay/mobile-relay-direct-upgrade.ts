@@ -1,16 +1,16 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint,
   PairingGetEndpointsResult
 } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { RelayRoutingHostRemovedError, setRelayRouting } from '../hosts/host-store'
+import { RelayRoutingHostRemovedError, setRelayRouting } from '../../host-catalog/host-store'
 import {
   MobileRelayCredentialBundleSchema,
   deleteMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle,
   type MobileRelayCredentialBundle
-} from '../hosts/mobile-relay-credential-bundle'
+} from '../../host-credentials/mobile-relay-credential-bundle'
 import {
   createMobileRelayDirectUpgradeJournal,
   deleteMobileRelayDirectUpgradeJournal,
@@ -23,7 +23,7 @@ import {
   relayPairingEndpointsRead
 } from '../../pairing/mobile-relay-pairing-operations'
 import type { RpcClient } from '../rpc/rpc-client-contract'
-import type { HostProfile } from '../hosts/host-profile'
+import type { HostProfile } from '../../host-catalog/host-profile'
 import { isPairingRelayRpcUnavailable } from '../../pairing/pairing-relay-rpc-unavailable'
 
 export type MobileRelayDirectUpgradeResult = {
@@ -56,26 +56,27 @@ export async function upgradeDirectMobileRelay(args: {
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,
     deleteBundle: deleteMobileRelayCredentialBundle,
-    randomBytes: ExpoCrypto.getRandomBytes,
+    randomBytes: randomSecureBytes,
     ...args.dependencies
   }
   let journal = await dependencies.readJournal(args.host.id)
+  const initial = await getEndpoints(args.client, journal?.reqId)
+  if (initial === 'relay-pairing-unavailable') {
+    if (journal) {
+      await dependencies.clearJournal(args.host.id)
+    }
+    return null
+  }
+  if (journal && initial.installStatus?.state === 'committed') {
+    return publishCommitted(args.host, journal, initial, dependencies)
+  }
+  if (!initial.relay) {
+    return null
+  }
   if (!journal) {
     journal = createMobileRelayDirectUpgradeJournal(args.host.id, dependencies.randomBytes)
     // Why: the stable reqId and pending secret must survive a lost install response.
     await dependencies.writeJournal(journal)
-  }
-
-  const initial = await getEndpoints(args.client, journal.reqId)
-  if (initial === 'relay-pairing-unavailable') {
-    await dependencies.clearJournal(args.host.id)
-    return null
-  }
-  if (initial.installStatus?.state === 'committed') {
-    return publishCommitted(args.host, journal, initial, dependencies)
-  }
-  if (!initial.relay) {
-    throw new Error('relay endpoint unavailable for direct pairing upgrade')
   }
 
   const provisionReply = await relayCredentialProvision.request(args.client, {
@@ -135,9 +136,12 @@ async function publishCommitted(
 
 async function getEndpoints(
   client: RpcClient,
-  installReqId: string
+  installReqId?: string
 ): Promise<PairingGetEndpointsResult | 'relay-pairing-unavailable'> {
-  const reply = await relayPairingEndpointsRead.request(client, { installReqId })
+  const reply = await relayPairingEndpointsRead.request(
+    client,
+    installReqId ? { installReqId } : {}
+  )
   if (isPairingRelayRpcUnavailable(reply)) {
     return 'relay-pairing-unavailable'
   }

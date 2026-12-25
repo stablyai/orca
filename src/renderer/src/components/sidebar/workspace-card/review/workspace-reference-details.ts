@@ -1,5 +1,5 @@
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope,
@@ -8,16 +8,17 @@ import {
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   getWorkspaceAttachmentKey,
   getWorkspaceAttachmentUrlScope
 } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 export type WorkspaceReferenceDetails = {
@@ -34,6 +35,8 @@ export type WorkspaceReferenceDetailsMap = Readonly<
 >
 export type WorkspaceReferenceRequest = {
   admissionTier?: 'interactive' | 'status' | 'background'
+  /** A refresh timer's read: no use of an idle WSL host. */
+  background?: boolean
   knownProvider?: HostedReviewProvider
   key: string
   item: WorkspaceAttachment
@@ -99,7 +102,7 @@ export function getWorkspaceReferenceRuntimeVersion(workspace: Worktree, repo?: 
     .map((hostId) => parseExecutionHostId(hostId))
     .flatMap((host) => (host?.kind === 'runtime' ? [host.environmentId] : []))
   return JSON.stringify([
-    getProviderRuntimeContextKey(null),
+    getEnvironmentRuntimeContextKey(null),
     ...[...new Set(environments)].sort().map((id) => [id, getRuntimeEnvironmentRevision(id)])
   ])
 }
@@ -115,13 +118,18 @@ export function matchWorkspaceReferenceReview(
   item: WorkspaceAttachment,
   review: WorktreeCardPrDisplay | null | undefined
 ): boolean {
-  return Boolean(
-    item.type !== 'issue' &&
-    review?.url &&
-    item.provider === review.provider &&
-    item.number === review.number &&
-    matchesWorkspaceReferenceUrl(item, review.url)
-  )
+  if (
+    item.type === 'issue' ||
+    !review?.url ||
+    item.provider !== review.provider ||
+    item.number !== review.number
+  ) {
+    return false
+  }
+  const identity = getProvenWorkspaceReferenceIdentity(item)
+  return identity !== undefined
+    ? identity === getProvenWorkspaceReferenceIdentity({ ...item, url: review.url })
+    : matchesWorkspaceReferenceUrl(item, review.url)
 }
 
 export function workspaceReferenceReview(

@@ -1,11 +1,53 @@
+import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
+import type { RuntimeFileReadChunkResult } from '../../file-content/runtime-file-read'
 import type {
   BrowserCertificateFailure,
   BrowserCookieImportResult,
   BrowserLoadError,
   BrowserSessionProfile,
   BrowserSessionProfileSource
-} from '../../browser-workspace-types'
-import type { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../runtime-session-contracts'
+} from '../workspaces/browser-workspace-types'
+import type {
+  BrowserScreencastAgentCursorResult,
+  BrowserScreencastClipboardWriteResult,
+  BrowserScreencastContextMenuResult,
+  BrowserScreencastDialogClosedResult,
+  BrowserScreencastDialogResult,
+  BrowserScreencastDownloadResult,
+  BrowserScreencastDriverResult,
+  BrowserScreencastEndResult,
+  BrowserScreencastErrorResult,
+  BrowserScreencastFileChooserResult,
+  BrowserScreencastPagePromptClosedResult,
+  BrowserScreencastPagePromptResult,
+  BrowserScreencastPointer,
+  BrowserScreencastPointerResult,
+  BrowserScreencastPrintResult,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
+} from './runtime-browser-screencast-contracts'
+
+export type {
+  BrowserFileChooserAnswerResult,
+  BrowserFileChooserRequest,
+  BrowserScreencastAgentCursorResult,
+  BrowserScreencastClipboardWriteResult,
+  BrowserScreencastContextMenuResult,
+  BrowserScreencastDialogClosedResult,
+  BrowserScreencastDialogResult,
+  BrowserScreencastDownloadResult,
+  BrowserScreencastDriverResult,
+  BrowserScreencastEndResult,
+  BrowserScreencastErrorResult,
+  BrowserScreencastFileChooserResult,
+  BrowserScreencastPagePromptClosedResult,
+  BrowserScreencastPagePromptResult,
+  BrowserScreencastPointer,
+  BrowserScreencastPointerResult,
+  BrowserScreencastPrintResult,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
+} from './runtime-browser-screencast-contracts'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
@@ -20,12 +62,29 @@ export type BrowserSnapshotDelta =
       treeChange?: { startLine: number; deleteCount: number; lines: string[] }
     }
 
+/** A passkey (WebAuthn) request the page is waiting on; Orca's browser has no UI to complete it. */
+export type BrowserPasskeyRequest = { origin: string }
+
+export type BrowserAuthNoticeKind = 'http-auth-error' | 'sign-in-page' | 'not-found-sign-in-prompt'
+
+export type BrowserAuthNotice = {
+  kind: BrowserAuthNoticeKind
+  httpStatus?: number
+  profileId: string
+  profileLabel: string
+  importedFrom?: string
+}
+
 export type BrowserSnapshotResult = {
   browserPageId: string
   snapshot: string | BrowserSnapshotDelta
+  domFallback?: string
   refs: BrowserSnapshotRef[]
   url: string
   title: string
+  httpStatus?: number
+  authNotice?: BrowserAuthNotice
+  passkeyRequest?: BrowserPasskeyRequest
 }
 
 /** What an agent's page action caused; absent for people's input and from runtimes that predate it. */
@@ -33,6 +92,10 @@ export type BrowserActionEffects = {
   /** Set only when the action changed them. */
   url?: string
   title?: string
+  /** Set when the settled page has an HTTP error status (>= 400). */
+  httpStatus?: number
+  /** Set when a settled navigation looks like a sign-in wall or auth-gated error. */
+  authNotice?: BrowserAuthNotice
   /** A navigation was still loading at the settle cap, so no page changes are listed. */
   loading?: boolean
   loadError?: string
@@ -41,6 +104,10 @@ export type BrowserActionEffects = {
   popups?: { action: 'blocked' | 'opened-external' | 'window'; origin: string }[]
   downloads?: { filename: string; origin: string }[]
   consoleErrors?: string[]
+  /** Still pending when the page settled. */
+  passkeyRequest?: BrowserPasskeyRequest
+  /** The page asked for the system print dialog, which Orca refused so it would not take the user's screen. */
+  blockedPrint?: { origin: string }
   /** Snapshot lines changed since the last reading; `full` is the whole new tree. Absent when unread. */
   page?: 'unchanged' | { lines: string[]; removedLines: number; full: boolean; truncated: boolean }
   /** False when the page was still changing at the settle cap. */
@@ -55,6 +122,10 @@ export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
 export type BrowserBackResult = { url: string; title: string }
 export type BrowserReloadResult = { url: string; title: string }
+export type BrowserStopResult = { url: string; title: string }
+export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
+/** One slice of an image's bytes from the page's cache; `size` is the whole image's byte length. */
+export type BrowserReadImageResult = { mimeType: string; size: number; data: string }
 export type BrowserScreenshotAnnotation = {
   ref: string
   number: number
@@ -79,28 +150,46 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   // Echo of `frameAck: 1`: the host holds frames until the viewer acks them.
   frameAck?: true
+  // Echo of `binaryControl: 1`: the host accepts binary Ack and UpdateViewport control frames on this stream.
+  binaryControl?: true
+  /** Present only when asked with `pointerEvents: 1`; older hosts omit it. */
+  pointer?: BrowserScreencastPointer
+  /** Echo of `contextMenus: 1`: right presses reach the page and its menus arrive as `contextMenu`. */
+  contextMenus?: true
 }
-
-export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
-export type BrowserScreencastDialogResult = { type: 'dialog'; dialogType: string; message: string }
-export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
-export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
 export type BrowserScreencastResult =
   | BrowserScreencastReadyResult
   | BrowserScreencastEndResult
   | BrowserScreencastDialogResult
   | BrowserScreencastDialogClosedResult
+  | BrowserScreencastPointerResult
+  | BrowserScreencastContextMenuResult
+  | BrowserScreencastPagePromptResult
+  | BrowserScreencastPagePromptClosedResult
+  | BrowserScreencastFileChooserResult
+  | BrowserScreencastAgentCursorResult
+  | BrowserScreencastDriverResult
+  | BrowserScreencastDownloadResult
+  | BrowserScreencastPrintResult
+  | BrowserScreencastClipboardWriteResult
+  | BrowserScreencastViewportUpdatedResult
+  | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }
 
 export type BrowserTabInfo = {
+  generation?: number
   browserPageId: string
+  /** The workspace tab showing this page: what Copy Tab ID copies as `orcaTabId`. Older hosts omit it. */
+  unifiedTabId?: string
   index: number
   url: string
   title: string
   active: boolean
+  /** Main-frame committed HTTP status code when live and > 0; absent for non-HTTP or unloaded tabs. */
+  httpStatus?: number
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   worktreeId?: string | null
@@ -122,6 +211,11 @@ export type BrowserTabSetProfileResult = {
 }
 
 export type BrowserTabShowResult = { tab: BrowserTabInfo }
+/** The notes the user left on a tab's page and has not sent yet. */
+export type BrowserTabAnnotationsResult = {
+  tab: BrowserTabInfo
+  annotations: BrowserPageAnnotation[]
+}
 export type BrowserTabCurrentResult = { tab: BrowserTabInfo }
 
 export type BrowserTabProfileShowResult = {
@@ -140,11 +234,14 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
+  defaultProfileId?: string | null
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
-export type BrowserDetectedProfileInfo = { name: string; directory: string }
+export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
+export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -167,8 +264,10 @@ export type BrowserCheckResult = { checked: boolean }
 export type BrowserFocusResult = { focused: string }
 export type BrowserClearResult = { cleared: string }
 export type BrowserSelectAllResult = { selected: string }
-export type BrowserKeypressResult = { pressed: string }
+export type BrowserKeypressResult = { pressed: string; clipboardText?: string }
 export type BrowserPdfResult = { data: string }
+/** One slice of a print handed to the viewer; the last slice releases it on the host. */
+export type BrowserReadPrintPdfResult = RuntimeFileReadChunkResult
 
 export type BrowserCookie = {
   name: string
@@ -182,7 +281,7 @@ export type BrowserCookie = {
 }
 
 export type BrowserCookieGetResult = { cookies: BrowserCookie[] }
-export type BrowserCookieSetResult = { success: boolean }
+export type BrowserCookieSetResult = { set: boolean }
 export type BrowserCookieDeleteResult = { deleted: boolean }
 
 export type BrowserViewportResult = {
@@ -191,6 +290,8 @@ export type BrowserViewportResult = {
   deviceScaleFactor: number
   mobile: boolean
 }
+
+export type BrowserViewportResetResult = { reset: true }
 
 export type BrowserGeolocationResult = {
   latitude: number
@@ -232,25 +333,8 @@ export type BrowserNetworkEntry = {
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
 export type BrowserCaptureStartResult = { capturing: boolean }
 export type BrowserCaptureStopResult = { stopped: boolean }
-export type BrowserTabCreateResult = { browserPageId: string }
-
-export type BrowserErrorCode =
-  | typeof BROWSER_UNAVAILABLE_ERROR_CODE
-  | 'browser_command_unavailable'
-  | 'browser_profile_unavailable'
-  | 'browser_screencast_unavailable'
-  | 'browser_certificate_trust_unavailable'
-  | 'browser_no_tab'
-  | 'browser_tab_not_found'
-  | 'browser_tab_closed'
-  | 'browser_tab_changed'
-  | 'browser_owner_unavailable'
-  | 'browser_stale_ref'
-  | 'browser_ref_not_found'
-  | 'browser_navigation_failed'
-  | 'browser_element_not_interactable'
-  | 'browser_eval_error'
-  | 'browser_cdp_error'
-  | 'browser_debugger_detached'
-  | 'browser_timeout'
-  | 'browser_error'
+export type BrowserTabCreateResult = {
+  browserPageId: string
+  /** Layout owner: the frame that shows the created tab; older hosts omit it. */
+  frameSeq?: number
+}

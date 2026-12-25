@@ -1,4 +1,4 @@
-import type { ClientHostedBrowserRow } from '../../../../shared/client-hosted-browser-rows'
+import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 
 export type ClientHostedBrowserRowSources = {
@@ -7,7 +7,7 @@ export type ClientHostedBrowserRowSources = {
   resolveDeviceName(pairedDeviceId: string): string | null
 }
 
-/** Omit active: scoped listPages and global hydration legitimately normalize it differently. */
+/** Omit active: scoped page lists and global hydration legitimately normalize it differently. */
 export function projectClientHostedBrowserRows(
   pages: readonly RuntimeBrowserClientPage[],
   sources: ClientHostedBrowserRowSources

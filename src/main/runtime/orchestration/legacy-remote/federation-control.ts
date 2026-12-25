@@ -1,10 +1,10 @@
 import { OrchestrationError } from '../orchestration-error'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import { defineMethod } from '../../rpc/core'
+import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
-import { mapWithConcurrency } from '../../../../shared/map-with-concurrency'
-import { readExactWorkerOutput } from '../../rpc/methods/orchestration/worker/worker-output'
-import { exposeWorkerRetainReceipt } from '../../rpc/methods/orchestration/worker/worker-terminal-resource-presentation'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { readExactWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-output'
+import { exposeWorkerRetainReceipt } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import { withStoppedHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
 import { stopRemoteAttachment } from './federated-worker-stop-host'
 import {
@@ -14,17 +14,21 @@ import {
 } from './federation-attachment-observation'
 import { releaseRemoteAttachment } from './federated-worker-release-host'
 import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
+import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
-  FederationReadParams
-} from '../../../../shared/rpc-contract/orchestration-federation-control-params'
+  FederationReadParams,
+  FederationReleaseParams
+} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationFleetSnapshot',
+    access: { kind: 'localOnly', targets: { dispatchIds: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
@@ -39,6 +43,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
         const db = runtime.getOrchestrationDb()
         const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
+        const modelWait =
+          params.includeModelWait && observation.status === 'live' && observation.exact
+            ? readWorkerModelWaitStall(dispatchId)
+            : undefined
         return {
           dispatchId,
           observation: {
@@ -51,17 +59,20 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
             ...(db.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
               ? { released: true }
               : {}),
-            ...(autoReleaseAt ? { autoReleaseAt } : {})
+            ...(autoReleaseAt ? { autoReleaseAt } : {}),
+            ...(modelWait ? { modelWait } : {})
           }
         }
       })
       return { runtimeEpoch: runtime.getRuntimeId(), items }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationRelease',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
-    params: FederationDispatchParams,
+    share: 'not-shared',
+    params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
         runtime,
@@ -69,12 +80,19 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
-      return releaseRemoteAttachment({ runtime, attachment, observation })
+      return releaseRemoteAttachment({
+        runtime,
+        attachment,
+        observation,
+        homeSettledState: params.homeSettledState
+      })
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationRetain',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -84,9 +102,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationShow',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -95,6 +115,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
+      const modelWait =
+        observation.status === 'live' && observation.exact
+          ? readWorkerModelWaitStall(params.dispatchId)
+          : undefined
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
@@ -108,14 +132,17 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           status: observation.status,
           exactWorker: observation.exact,
           ...(observation.reason ? { reason: observation.reason } : {}),
-          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {})
+          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {}),
+          ...(modelWait ? { modelWait } : {})
         }
       }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationRead',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -137,9 +164,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationReadOutput',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationOutputReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -221,9 +250,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.federationStop',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint, orchestrationMutation }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)

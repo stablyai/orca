@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import type { DirectSshAuthority, SshProviderEpoch } from '../../../../shared/ssh-types'
+import type {
+  DirectSshAuthority,
+  SshProviderEpoch
+} from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   advanceSshConnectionGeneration,
   isSshConnectionGenerationInCurrentSession,
@@ -142,9 +145,4 @@ export function isCurrentSshProviderAuthority(authority: DirectSshAuthority): bo
     current.connectionGeneration === getSshConnectionGeneration(authority.targetId) &&
     authoritiesEqual(current, authority)
   )
-}
-
-export function resetSshProviderAuthorities(): void {
-  abortAllProviderRequests()
-  authorityByTarget.clear()
 }

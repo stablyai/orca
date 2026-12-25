@@ -1,12 +1,13 @@
 import type { TaskPageSearchActionsModel } from './use-task-page-search-actions'
 import { useCallback } from 'react'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
-import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -66,10 +67,10 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
         handleUseWorkItem(item)
         return
       }
-      const result = activateAndRevealWorktree(currentAttached.id, {
+      const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
         navigationIntent: 'user-open'
       })
-      if (result === false) {
+      if (!workspaceNavigationRequested(result)) {
         toast.error(
           item.type === 'pr'
             ? translate(

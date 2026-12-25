@@ -1,17 +1,23 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
+import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
-import type { PointerEvent } from 'react'
+import type { PointerEvent, RefObject } from 'react'
+import type { WindowDropHighlightSource } from '@/lib/workspace/ownership/window-drop'
 
 import type {
   ProjectGroupHeaderDragBucketKey,
+  ProjectGroupHeaderDragItem,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 
 export type ProjectGroupDragState = {
   draggingGroupId: string | null
   dropIndex: number | null
   dropIndicatorY: number | null
+  /** How far each other row slides to open the drop gap; only with a floating preview. */
+  previewOffsetsById?: ReadonlyMap<string, number>
 }
 
 export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
@@ -20,33 +26,47 @@ export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
   dropIndicatorY: null
 }
 
+export type DragPoint = Pick<globalThis.PointerEvent, 'clientX' | 'clientY'>
+
 export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
     ProjectGroupHeaderDragBucketKey,
     readonly string[]
   >
-  projectGroupById: ReadonlyMap<string, ProjectGroup>
-  onCommitProjectGroupTabOrder: (groupId: string, tabOrder: number) => void
+  projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
+  /** Gets every listed sibling in its new order. */
+  onCommitHeaderOrder: (orderedIds: readonly string[], draggedId: string) => void
   getScrollContainer: () => HTMLElement | null
+  /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
+  floatingPreview?: boolean
+  getLiftedRow?: () => SidebarDragPreview | undefined
+  /** Truthy when it took the drop; the drop while another window is still taking it. */
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean | WindowDrop
+  getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
+  /** Sees every move and frame first; true when it finds the drop itself. */
+  placeDrag?: (point: DragPoint) => boolean
 }
 
 export type ProjectGroupHeaderDragController = {
   state: ProjectGroupDragState
-  onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
+  sessionRef: RefObject<DragPointerSession | null>
+  onHandlePointerDown: (
+    event: PointerEvent<HTMLElement>,
+    groupId: string
+  ) => ProjectGroupHeaderDragSession | null
 }
 
-export type ProjectGroupHeaderDragSession = {
+export type ProjectGroupHeaderDragSession = DragPointerSession & {
   groupId: string
   bucketKey: ProjectGroupHeaderDragBucketKey
   sidebarProjectGroupHeaderIds: readonly string[]
   rootProjectHeaderKeys?: readonly string[]
   rootProjectHeaderHostId?: string
-  pointerId: number
   headerRects: ProjectGroupHeaderDragRect[]
   handleEl: HTMLElement
   startX: number
   startY: number
-  latestPointerY: number
+  latestPoint: DragPoint
   promoted: boolean
 }
 

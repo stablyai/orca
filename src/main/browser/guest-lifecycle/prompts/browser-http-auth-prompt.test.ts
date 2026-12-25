@@ -1,132 +1,165 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const mocks = vi.hoisted(() => ({
-  resolvePagePromptTarget: vi.fn()
-}))
-
-vi.mock('../manager/browser-manager', () => ({
-  browserManager: {
-    resolvePagePromptTarget: mocks.resolvePagePromptTarget
-  }
-}))
-
-import type { BrowserPagePromptRequest } from '../../../../shared/browser/prompts/browser-page-prompt'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  clearBrowserGuestHttpAuthCredentials,
+  setBrowserGuestHttpAuthCredentials
+} from './browser-http-auth-credentials'
 import { handleBrowserGuestLogin } from './browser-http-auth-prompt'
-import { BROWSER_PAGE_PROMPT_TIMEOUT_MS, respondToBrowserPagePrompt } from './browser-page-prompts'
 
-type MockGuest = Electron.WebContents & EventEmitter
-
-const guests: MockGuest[] = []
-
-function mockGuest(pageUrl = 'https://staging.acme.com/'): MockGuest {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prompt only reads id, isDestroyed, getURL and the input, navigation and destroyed events.
-  const guest = new EventEmitter() as MockGuest
-  Object.assign(guest, {
-    id: 100 + guests.length,
-    isDestroyed: () => false,
-    getURL: () => pageUrl
-  })
-  guests.push(guest)
-  return guest
+type FakeGuest = {
+  guest: Electron.WebContents
+  emitNavigation: (url: string, isInPlace?: boolean, isMainFrame?: boolean) => void
+  emitDestroyed: () => void
 }
 
-function mockRenderer(id: number): Electron.WebContents {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prompts only read id, isDestroyed, send and subscribe to the window's lifecycle events.
-  return {
+function createFakeGuest(id: number, initialUrl: string): FakeGuest {
+  let url = initialUrl
+  const emitter = new EventEmitter()
+  const partial = Object.assign(emitter, {
     id,
-    isDestroyed: () => false,
-    send: vi.fn(),
-    on: vi.fn(),
-    off: vi.fn()
-  } as unknown as Electron.WebContents
-}
-
-function showTabIn(renderer: Electron.WebContents, browserPageId = 'page-1'): void {
-  mocks.resolvePagePromptTarget.mockReturnValue({ browserPageId, renderer })
-}
-
-function challenge(
-  guest: MockGuest,
-  {
-    url = 'https://staging.acme.com/',
-    isRequestForNavigation = true,
-    firstAuthAttempt = true,
-    isProxy = false,
-    realm = 'Staging'
-  } = {}
-) {
-  const event = { preventDefault: vi.fn() }
-  const callback = vi.fn()
-  handleBrowserGuestLogin(
-    event,
+    getURL: () => url,
+    isDestroyed: () => false
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the EventEmitter and WebContents methods used by handleBrowserGuestLogin
+  const guest = partial as unknown as Electron.WebContents
+  return {
     guest,
-    { url, pid: 1, isRequestForNavigation, firstAuthAttempt },
-    { isProxy, scheme: 'basic', host: new URL(url).hostname, port: 443, realm },
-    callback
-  )
-  return { asked: event.preventDefault.mock.calls.length > 0, callback }
-}
-
-function sentRequests(renderer: Electron.WebContents): BrowserPagePromptRequest<'http-auth'>[] {
-  return vi
-    .mocked(renderer.send)
-    .mock.calls.filter(([channel]) => channel === 'browser:page-prompt-requested')
-    .map(([, request]) => request)
-}
-
-const answer = (renderer: Electron.WebContents, requestId: string, value: unknown) =>
-  respondToBrowserPagePrompt(renderer, { requestId, answer: value })
-
-const CREDENTIALS = { username: 'qa', password: 'hunter2' }
-
-describe('browser HTTP auth prompt', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    mocks.resolvePagePromptTarget.mockReset()
-  })
-
-  afterEach(() => {
-    vi.advanceTimersByTime(BROWSER_PAGE_PROMPT_TIMEOUT_MS)
-    for (const guest of guests.splice(0)) {
-      guest.emit('destroyed')
+    emitNavigation: (nextUrl: string, isInPlace = false, isMainFrame = true) => {
+      if (isMainFrame) {
+        url = nextUrl
+      }
+      emitter.emit('did-start-navigation', {}, nextUrl, isInPlace, isMainFrame)
+    },
+    emitDestroyed: () => {
+      emitter.emit('destroyed')
     }
-    vi.useRealTimers()
+  }
+}
+
+function loginDetails(
+  url: string,
+  overrides: Partial<Electron.AuthenticationResponseDetails> = {}
+): Electron.AuthenticationResponseDetails {
+  return {
+    pid: 0,
+    url,
+    responseHeaders: {},
+    firstAuthAttempt: true,
+    isRequestForNavigation: true,
+    ...overrides
+  }
+}
+
+const AUTH_INFO: Electron.AuthInfo = {
+  isProxy: false,
+  scheme: 'basic',
+  host: 'app.example.test',
+  port: 443,
+  realm: 'Restricted'
+}
+
+afterEach(() => {
+  clearBrowserGuestHttpAuthCredentials(101)
+  clearBrowserGuestHttpAuthCredentials(102)
+})
+
+describe('origin-scoped browser guest HTTP auth credentials', () => {
+  it('answers same-origin login challenges and never sends credentials to another origin', () => {
+    const { guest } = createFakeGuest(101, 'https://app.example.test/dashboard')
+    const result = setBrowserGuestHttpAuthCredentials(guest, 'alice', 'secret')
+    expect(result).toEqual({ ok: true, origin: 'https://app.example.test' })
+
+    const sameOriginPreventDefault = vi.fn()
+    const sameOriginCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: sameOriginPreventDefault },
+      guest,
+      loginDetails('https://app.example.test/api'),
+      AUTH_INFO,
+      sameOriginCallback
+    )
+    expect(sameOriginPreventDefault).toHaveBeenCalledTimes(1)
+    expect(sameOriginCallback).toHaveBeenCalledWith('alice', 'secret')
+
+    // Cross-origin navigation must not receive the programmed credentials.
+    const otherOriginCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: vi.fn() },
+      guest,
+      loginDetails('https://other.example.test/steal'),
+      AUTH_INFO,
+      otherOriginCallback
+    )
+    expect(otherOriginCallback).not.toHaveBeenCalledWith('alice', 'secret')
+
+    // Cross-origin subresource must not receive the programmed credentials.
+    const subresourcePreventDefault = vi.fn()
+    const subresourceCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: subresourcePreventDefault },
+      guest,
+      loginDetails('https://other.example.test/img.png', { isRequestForNavigation: false }),
+      AUTH_INFO,
+      subresourceCallback
+    )
+    expect(subresourcePreventDefault).not.toHaveBeenCalled()
+    expect(subresourceCallback).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['a proxy challenge', { isProxy: true }],
-    [
-      'an image from another site',
-      { url: 'https://cdn.other.com/a.png', isRequestForNavigation: false }
-    ]
-  ])('leaves %s to Electron, which cancels it', (_name, options) => {
-    const renderer = mockRenderer(10)
-    showTabIn(renderer)
-
-    const { asked } = challenge(mockGuest(), options)
-
-    expect(asked).toBe(false)
-    expect(sentRequests(renderer)).toEqual([])
-  })
-
-  it('shares one prompt per realm and cancels a different challenge meanwhile', async () => {
-    const renderer = mockRenderer(10)
-    showTabIn(renderer)
-    const guest = mockGuest()
-
-    const first = challenge(guest)
-    const sameRealm = challenge(guest, {
-      url: 'https://staging.acme.com/logo.png',
-      isRequestForNavigation: false
+  it('locks blank-tab credentials to the first top-level navigation origin, not a later challenge', () => {
+    const fake = createFakeGuest(102, 'about:blank')
+    expect(setBrowserGuestHttpAuthCredentials(fake.guest, 'bob', 'pw')).toEqual({
+      ok: true,
+      origin: null
     })
-    const otherRealm = challenge(guest, { realm: 'Admin' })
 
-    expect([first.asked, sameRealm.asked, otherRealm.asked]).toEqual([true, true, false])
-    const [request] = sentRequests(renderer)
-    expect(sentRequests(renderer)).toHaveLength(1)
-    await answer(renderer, request.requestId, CREDENTIALS)
-    expect(first.callback).toHaveBeenCalledWith('qa', 'hunter2')
-    expect(sameRealm.callback).toHaveBeenCalledWith('qa', 'hunter2')
+    // First navigation to a public landing page locks the origin to first.example.test.
+    fake.emitNavigation('https://first.example.test/landing')
+
+    // Same-origin subresource challenge on first.example.test succeeds.
+    const subresourceCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: vi.fn() },
+      fake.guest,
+      loginDetails('https://first.example.test/api', { isRequestForNavigation: false }),
+      AUTH_INFO,
+      subresourceCallback
+    )
+    expect(subresourceCallback).toHaveBeenCalledWith('bob', 'pw')
+
+    // Retry on the same origin must not loop infinitely.
+    const retryCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: vi.fn() },
+      fake.guest,
+      loginDetails('https://first.example.test/api', { firstAuthAttempt: false }),
+      AUTH_INFO,
+      retryCallback
+    )
+    expect(retryCallback).not.toHaveBeenCalledWith('bob', 'pw')
+
+    // Navigating later to an unrelated protected origin must not receive credentials.
+    fake.emitNavigation('https://second.example.test/protected')
+    const secondOriginCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: vi.fn() },
+      fake.guest,
+      loginDetails('https://second.example.test/protected'),
+      AUTH_INFO,
+      secondOriginCallback
+    )
+    expect(secondOriginCallback).not.toHaveBeenCalledWith('bob', 'pw')
+
+    // Destroyed listener clears stored credentials.
+    fake.emitDestroyed()
+    const afterDestroyCallback = vi.fn()
+    handleBrowserGuestLogin(
+      { preventDefault: vi.fn() },
+      fake.guest,
+      loginDetails('https://first.example.test/landing'),
+      AUTH_INFO,
+      afterDestroyCallback
+    )
+    expect(afterDestroyCallback).not.toHaveBeenCalledWith('bob', 'pw')
   })
 })

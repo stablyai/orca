@@ -1,11 +1,13 @@
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type StructuredSubjectRead = {
   sessionId: string
   target: RuntimeClientTarget
   observedCursor: AgentJournalCursor
   observationKey: string
+  /** Set when the user marked the row read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 export type AgentSubjectRead = { subjectKey: string; structured?: StructuredSubjectRead }
 /** `explicit`: the user marked the row read without viewing it (Activity, dashboard, a jump). */

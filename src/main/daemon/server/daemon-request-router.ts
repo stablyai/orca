@@ -1,5 +1,7 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
+import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
@@ -7,7 +9,10 @@ import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-cl
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyOtherOwnerFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -15,10 +20,13 @@ import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
 import { DaemonHealthRequests } from '../health/daemon-health-requests'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
 import type { TerminalHost } from '../terminal-host/terminal-host'
+import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
-import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
+import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
+import { DaemonProcessInspections } from './daemon-process-inspections'
 
-type DaemonRequestRouterOptions = {
+export type DaemonRequestRouterOptions = {
   host: TerminalHost
   connections: DaemonClientConnections
   lifecycle: DaemonServerLifecycle
@@ -30,26 +38,49 @@ type DaemonRequestRouterOptions = {
   streamDataBatcher: DaemonStreamDataBatcher
   ptySpawnHealthCheck: () => Promise<void>
   log: DaemonFileLog
+  relays: ProviderRelayHost
 }
 
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
+  private readonly processInspections: DaemonProcessInspections
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
+    this.processInspections = new DaemonProcessInspections(options.host)
   }
 
   async route(clientId: string, request: DaemonRequest): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
-      case 'startHistorySeedTransfer': {
+      case 'probeProviderCwd':
+      case 'spawnProvider':
+        throw new Error('Provider requests are answered before routing')
+      case 'relaySpawn':
+      case 'relayAttach':
+      case 'relayWrite':
+      case 'relayAck':
+      case 'relayAcks':
+      case 'relayClose':
+      case 'relayList':
+      case 'relayDetach':
+        throw new Error('Relay requests are answered before routing')
+      case 'toolRelayFrontOpen':
+      case 'toolRelayFrontServe':
+      case 'toolRelayFrontRevoke':
+        throw new Error('Tool relay front requests are answered before routing')
+      case 'canImportHandover':
+      case 'exportHandoverState':
+      case 'importHandoverState':
+      case 'abortHandoverState':
+      case 'completeHandoverRetirement':
+      case 'rebindEndpoint':
+        throw new Error('Handover requests are answered before routing')
+      case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
         }
-        return {
-          transferId: this.options.historySeedTransfers.start(clientId, request.payload)
-        }
-      }
+        return { transferId: this.options.historySeedTransfers.start(clientId, request.payload) }
       case 'appendHistorySeedTransfer':
         this.options.historySeedTransfers.append(
           clientId,
@@ -83,13 +114,19 @@ export class DaemonRequestRouter {
         setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(
+          client,
+          request.payload.sessionId,
+          request.payload.data,
+          request.payload.claimFocus
+        )
       case 'resize':
         return this.resize(
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          request.payload.cell
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -106,6 +143,7 @@ export class DaemonRequestRouter {
         if (
           request.payload.expectedIncarnationId !== undefined ||
           request.payload.requireNoAgentOwner !== undefined ||
+          request.payload.requireIdle !== undefined ||
           request.payload.requireUnattached !== undefined
         ) {
           return handleDaemonFencedTermination(request.payload, this.options)
@@ -124,19 +162,11 @@ export class DaemonRequestRouter {
         return {
           foregroundProcess: this.options.host.getForegroundProcess(request.payload.sessionId)
         }
-      case 'inspectProcess': {
-        const options = {
-          ...(request.payload.foregroundOnly === true ? { foregroundOnly: true } : {}),
-          ...(request.payload.expectedIncarnationId
-            ? { expectedIncarnationId: request.payload.expectedIncarnationId }
-            : {}),
-          ...(request.payload.steadyState === true ? { steadyState: true } : {}),
-          ...(request.payload.ignoreDetached === true ? { ignoreDetached: true } : {})
-        }
-        return Object.keys(options).length > 0
-          ? this.options.host.inspectProcess(request.payload.sessionId, options)
-          : this.options.host.inspectProcess(request.payload.sessionId)
-      }
+      case 'inspectProcess':
+        return this.processInspections.inspect(client?.controlSocket, request)
+      case 'cancelProcessInspection':
+        this.processInspections.cancel(client?.controlSocket, request.payload.requestId)
+        return {}
       case 'confirmForegroundProcess':
         return {
           foregroundProcess: await this.options.host.confirmForegroundProcess(
@@ -161,14 +191,26 @@ export class DaemonRequestRouter {
         this.options.host.resetInputModes(request.payload.sessionId)
         return {}
       case 'reportFocusLost':
-        this.options.host.reportFocusLost(request.payload.sessionId)
+      case 'requestRepaint':
+        this.options.host[request.type](request.payload.sessionId)
+        if (request.type === 'reportFocusLost') {
+          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        }
         return {}
-      case 'listSessions':
-        return { sessions: this.options.host.listSessions() }
+      case 'listSessions': {
+        const ids = request.payload?.sessionIds
+        // A malformed target lists everything: a caller filtering the reply still finds its rows.
+        const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
+        return {
+          sessions: this.options.host.listSessions(targeted ? ids : undefined),
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
+        }
+      }
       case 'shutdownIfIdle':
-        return this.shutdownIfIdle(clientId, request.id)
+        return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':
-        return this.getSnapshot(request.payload.sessionId, request.payload.scrollbackRows)
+        return this.getSnapshot(request.payload)
       case 'getSize':
         return { size: this.options.host.getAppliedSize(request.payload.sessionId) }
       case 'takePendingOutput':
@@ -184,23 +226,31 @@ export class DaemonRequestRouter {
       case 'asyncIoHealth':
         return this.health.handle(request)
       case 'shutdown':
-        return this.shutdown(clientId, request.id, request.payload.killSessions)
+        return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
   }
 
-  private write(
+  private async write(
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
-    data: string
-  ): Record<string, never> {
+    data: string,
+    claimFocus?: boolean
+  ): Promise<Record<string, never>> {
     try {
-      this.options.attachments.recordInput(sessionId)
-      this.options.host.write(sessionId, data)
+      if (data) {
+        this.options.attachments.recordInput(sessionId)
+      }
+      await this.options.host.write(sessionId, data, claimFocus)
+      if (data.includes('\x1b[O')) {
+        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+      }
     } catch (error) {
-      this.options.attachments.clearInput(sessionId)
+      if (data) {
+        this.options.attachments.clearInput(sessionId)
+      }
       if (error instanceof SessionNotFoundError) {
-        this.sendExitEvent(client, sessionId, -1)
+        this.sendSessionLostEvent(client, sessionId)
       }
       throw error
     }
@@ -211,89 +261,39 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
+    rows: number,
+    cell?: PtyCellSize
   ): Record<string, never> {
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      this.options.host.resize(sessionId, cols, rows, cell)
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
-        this.sendExitEvent(client, sessionId, -1)
+        this.sendSessionLostEvent(client, sessionId)
       }
       throw error
     }
     return {}
   }
 
-  private shutdownIfIdle(clientId: string, requestId: string): { retiring: boolean } {
-    const client = this.options.connections.get(clientId)
-    const retiring =
-      client !== undefined &&
-      client.streamSocket !== null &&
-      this.options.connections.size === 1 &&
-      this.options.admission.inFlight === 0 &&
-      this.options.host.listSessions().length === 0 &&
-      this.options.connections.hasOnlyTransportsFor(client)
-    if (retiring) {
-      this.options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
-    }
-    return { retiring }
-  }
-
-  private async getSnapshot(sessionId: string, requestedRows: unknown): Promise<unknown> {
+  private async getSnapshot({ sessionId: id, ...opts }: GetSnapshotRequest['payload']) {
     const startedAt = performance.now()
     const scrollbackRows =
-      typeof requestedRows === 'number' && Number.isFinite(requestedRows)
-        ? Math.max(0, Math.min(50_000, Math.floor(requestedRows)))
+      typeof opts.scrollbackRows === 'number' && Number.isFinite(opts.scrollbackRows)
+        ? Math.max(0, Math.min(50_000, Math.floor(opts.scrollbackRows)))
         : undefined
-    const snapshot = await this.options.host.getSettledSnapshot(sessionId, { scrollbackRows })
+    const snapshot = await this.options.host.getSettledSnapshot(id, { ...opts, scrollbackRows })
     const snapshotMs = performance.now() - startedAt
     if (snapshotMs >= 25) {
       recordDaemonStreamBacklogEvent('slowGetSnapshot', {
-        sessionIdSuffix: sessionId.slice(-10),
+        sessionIdSuffix: id.slice(-10),
         snapshotMs: Math.round(snapshotMs)
       })
     }
     return { snapshot }
   }
 
-  private async shutdown(
-    clientId: string,
-    requestId: string,
-    killSessions: boolean
-  ): Promise<Record<string, never>> {
-    this.options.log.log('shutdown', {
-      reason: 'rpc',
-      killSessions: killSessions === true
-    })
-    const serverClose = this.options.lifecycle.beginOrdinaryShutdownFence()
-    if (killSessions) {
-      try {
-        await this.options.host.dispose()
-      } catch (error) {
-        this.options.log.log('shutdown-dispose-failed', {
-          error: error instanceof Error ? error.message : String(error)
-        })
-      }
-    }
-    const controlSocket = this.options.connections.get(clientId)?.controlSocket
-    if (controlSocket) {
-      this.options.lifecycle.deferRpcShutdownUntilReply(
-        clientId,
-        requestId,
-        controlSocket,
-        serverClose
-      )
-    } else {
-      this.options.lifecycle.finishRpcShutdownWithoutReply(serverClose)
-    }
-    return {}
-  }
-
-  private sendExitEvent(
-    client: ConnectedDaemonClient | undefined,
-    sessionId: string,
-    code: number
-  ): void {
+  /** The client wrote to a session this host no longer has: nobody asked it to stop. */
+  private sendSessionLostEvent(client: ConnectedDaemonClient | undefined, sessionId: string): void {
     if (!client?.streamSocket) {
       return
     }
@@ -301,7 +301,7 @@ export class DaemonRequestRouter {
       type: 'event',
       event: 'exit',
       sessionId,
-      payload: { code }
+      payload: { code: -1, cause: HOST_LOST_EXIT_CAUSE }
     })
     this.options.streamDataBatcher.flush(client.clientId)
   }

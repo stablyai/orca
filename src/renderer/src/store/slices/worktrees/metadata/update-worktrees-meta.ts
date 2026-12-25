@@ -1,26 +1,28 @@
 import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { applyWorktreeUpdates } from './worktree-meta-update-application'
+import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
-  applyDetectedWorktreeUpdates,
+  applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { withPendingSidebarRowWrites } from '@/lib/sidebar-pending-layer'
+import { withPendingSidebarRowWrites } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
-import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
-function getKnownOwnerHostIds(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string
-): ExecutionHostId[] {
+function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHostId[] {
   const hostIds = new Set<ExecutionHostId>()
   for (const worktree of getIndexedWorktreesById(state.worktreesByRepo, worktreeId)) {
     const hostId = parseExecutionHostId(worktree.hostId)?.id
@@ -30,39 +32,9 @@ function getKnownOwnerHostIds(
   }
   return [...hostIds]
 }
-
-type FolderWorkspaceMetaUpdate = {
-  folderWorkspaceId: string
-  updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
-  executionHostId?: ExecutionHostId
-}
-
-// Why: a dropped folder row must hold its new slot while the save is in flight. Only the rank goes in
-// early, because updateFolderWorkspace reads the stored links as the merge base of an attachment edit.
-function applyFolderWorkspaceManualOrders(
-  state: ReturnType<WorktreeSliceGet>,
-  entries: readonly FolderWorkspaceMetaUpdate[]
-): ReturnType<WorktreeSliceGet>['folderWorkspaces'] {
-  // Same owner lookup as updateFolderWorkspace, so a same-id folder on another host stays as is.
-  const manualOrderByOwner = new Map<object, number>()
-  for (const { folderWorkspaceId, updates, executionHostId } of entries) {
-    const owner = findFolderWorkspaceOwner(state, folderWorkspaceId, executionHostId)
-    if (owner && updates.manualOrder !== undefined) {
-      manualOrderByOwner.set(owner, updates.manualOrder)
-    }
-  }
-  if (manualOrderByOwner.size === 0) {
-    return state.folderWorkspaces
-  }
-  return state.folderWorkspaces.map((workspace) => {
-    const manualOrder = manualOrderByOwner.get(workspace)
-    return manualOrder === undefined ? workspace : { ...workspace, manualOrder }
-  })
-}
-
 export function createUpdateWorktreesMeta(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
@@ -70,7 +42,12 @@ export function createUpdateWorktreesMeta(
     }
 
     const gitWorktreeUpdates: WorktreeMetaBatchUpdate[] = []
-    const folderWorkspaceUpdates: FolderWorkspaceMetaUpdate[] = []
+    const folderWorkspaceUpdates: {
+      folderWorkspaceId: string
+      updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
+      executionHostId?: ExecutionHostId
+    }[] = []
+    const folderRankByIdentity = new Map<string, number>()
     for (const entry of updates) {
       const scope = parseWorkspaceKey(entry.worktreeId)
       if (scope?.type === 'folder') {
@@ -79,48 +56,51 @@ export function createUpdateWorktreesMeta(
           folderWorkspaceUpdates.push({
             folderWorkspaceId: scope.folderWorkspaceId,
             updates: folderUpdates,
-            executionHostId: entry.executionHostId
+            // The catalog knows a sole copy's host even when its row names none; twins need the row's.
+            executionHostId:
+              findKnownWorktreeById(get(), entry.worktreeId)?.hostId ?? entry.executionHostId
           })
+        }
+        if (folderUpdates.manualOrder !== undefined) {
+          folderRankByIdentity.set(
+            composeWorktreeHostIdentity(entry.executionHostId, entry.worktreeId),
+            folderUpdates.manualOrder
+          )
         }
       } else {
         gitWorktreeUpdates.push(entry)
       }
     }
 
-    set((s) => {
-      let nextWorktrees = s.worktreesByRepo
-      let nextDetectedWorktrees = s.detectedWorktreesByRepo
-      for (const entry of gitWorktreeUpdates) {
-        nextWorktrees = applyWorktreeUpdates(
-          nextWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
+    if (folderRankByIdentity.size > 0) {
+      // Only the rank: updateFolderWorkspace reads the row's saved links as its merge base.
+      set((s) => ({
+        folderWorkspaces: selectFolderWorkspaces(s).map((workspace) => {
+          const manualOrder = folderRankByIdentity.get(getFolderWorkspaceHostIdentity(workspace))
+          return manualOrder === undefined ? workspace : { ...workspace, manualOrder }
+        })
+      }))
+    }
+    if (gitWorktreeUpdates.length > 0) {
+      set((s) => {
+        const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
+        const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
+          s.detectedWorktreesByRepo,
+          gitWorktreeUpdates
         )
-        nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-          nextDetectedWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-      }
-      const nextFolderWorkspaces = applyFolderWorkspaceManualOrders(s, folderWorkspaceUpdates)
-      return nextWorktrees === s.worktreesByRepo &&
-        nextDetectedWorktrees === s.detectedWorktreesByRepo &&
-        nextFolderWorkspaces === s.folderWorkspaces
-        ? s
-        : {
-            ...(nextWorktrees !== s.worktreesByRepo
-              ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
-              : {}),
-            ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
-              ? { detectedWorktreesByRepo: nextDetectedWorktrees }
-              : {}),
-            ...(nextFolderWorkspaces !== s.folderWorkspaces
-              ? { folderWorkspaces: nextFolderWorkspaces }
-              : {})
-          }
-    })
+        return nextWorktrees === s.worktreesByRepo &&
+          nextDetectedWorktrees === s.detectedWorktreesByRepo
+          ? s
+          : {
+              ...(nextWorktrees !== s.worktreesByRepo
+                ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
+                : {}),
+              ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
+                ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+                : {})
+            }
+      })
+    }
 
     await Promise.all([
       ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates, executionHostId }) =>

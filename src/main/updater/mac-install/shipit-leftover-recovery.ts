@@ -2,12 +2,15 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { mkdir, open, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises'
-import { isProcessAlive, macCoordinationRoot } from '../../../shared/serve-bundle-coordination'
+import {
+  isProcessAlive,
+  macCoordinationRoot
+} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import {
   isShipItRunningForBundleId,
   listProcessCommands
-} from '../../../shared/shipit-process-listing'
-import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/local-build-compatibility-contract'
+} from '../../../shared/desktop-distribution/macos/shipit-process-listing'
+import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 
 export type ShipItStagingDeps = {
@@ -149,7 +152,7 @@ async function recoverUnderLock(deps: ShipItStagingDeps): Promise<ShipItStagingR
 }
 
 /** Packaged macOS only. Recovery failure leaves staging unchanged and never escapes to the caller. */
-export function prepareThisProcessShipItStaging(): Promise<void> | null {
+export function prepareThisProcessShipItStaging(): Promise<boolean> | null {
   if (process.platform !== 'darwin' || !process.execPath.includes('.app/Contents/MacOS/')) {
     return null
   }
@@ -170,6 +173,7 @@ export function prepareThisProcessShipItStaging(): Promise<void> | null {
           detail: result.kind === 'recovered' ? result.removed.join(', ') : result.reason
         })
       }
+      return result.kind === 'skipped' && result.reason === 'installer-running'
     },
     (error: unknown) => {
       recordUpdaterLifecycle(
@@ -177,6 +181,12 @@ export function prepareThisProcessShipItStaging(): Promise<void> | null {
         { outcome: 'failed', detail: error instanceof Error ? error.name : typeof error },
         { level: 'warn', message: 'Could not check leftover macOS update state' }
       )
+      return false
     }
   )
+}
+
+export function shipItRequestPath(): string {
+  const cache = `${LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId}.ShipIt`
+  return join(homedir(), 'Library', 'Caches', cache, SHIPIT_STATE_FILE)
 }

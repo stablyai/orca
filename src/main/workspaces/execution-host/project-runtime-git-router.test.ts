@@ -1,155 +1,126 @@
 import { describe, expect, it } from 'vitest'
-import type { Project } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
+import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import type { Project } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import {
   createProjectRuntimeGitRouter,
-  type DotGitReader,
+  type ProjectRuntimeGitRouterFs,
   type ProjectRuntimeGitRouterStore
 } from './project-runtime-git-router'
 
-function repo(id: string, path: string): Repo {
-  return { id, path, displayName: id, badgeColor: '', addedAt: 0, kind: 'git' }
+const NOOP_FS: ProjectRuntimeGitRouterFs = {
+  readDotGit: () => null,
+  realpath: () => null,
+  automountRoots: () => []
 }
 
-function project(id: string, preference?: Project['localWindowsRuntimePreference']): Project {
+function makeRepo(id: string, path: string): Repo {
+  return { id, path, displayName: id, badgeColor: '#000000', addedAt: 0, kind: 'git' }
+}
+
+function makeProject(
+  id: string,
+  sourceRepoIds: string[],
+  localWindowsRuntimePreference?: LocalWindowsRuntimePreference
+): Project {
   return {
     id,
     displayName: id,
-    badgeColor: '',
-    sourceRepoIds: [id],
+    badgeColor: '#000000',
+    sourceRepoIds,
+    localWindowsRuntimePreference,
     createdAt: 0,
-    updatedAt: 0,
-    ...(preference ? { localWindowsRuntimePreference: preference } : {})
+    updatedAt: 0
   }
 }
 
-function world() {
-  const state = {
-    repos: [
-      repo('wsl', String.raw`C:\src\app`),
-      repo('nested', String.raw`C:\src\app\vendor\lib`),
-      repo('converted', String.raw`C:\src\fast`),
-      { ...repo('remote', String.raw`C:\src\remote`), executionHostId: 'ssh:box' as const }
-    ],
-    projects: [
-      project('wsl'),
-      project('nested', { kind: 'windows-host' }),
-      project('converted', { kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' }),
-      project('remote')
-    ],
-    worktreeMeta: new Map<string, unknown>([[String.raw`wsl::D:\trees\app-fix`, {}]])
-  }
-  const store: ProjectRuntimeGitRouterStore = {
-    getRepos: () => state.repos,
-    getProjects: () => state.projects,
-    getSettings: () => ({ localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' } }),
-    getAllWorktreeMeta: () => Object.fromEntries(state.worktreeMeta)
-  }
-  // A null link is a main checkout's `.git` folder.
-  const links = new Map<string, string | null>()
-  const realpaths = new Map<string, string>()
-  let walks = 0
-  const readDotGit: DotGitReader = (folder) => {
-    walks += 1
-    const root = [...links.keys()].find((path) => folder.startsWith(path))
-    return root ? { root, gitdir: links.get(root) ?? null } : null
-  }
-  const automountRoots = ['/mnt/']
-  const router = createProjectRuntimeGitRouter(store, {
-    readDotGit,
-    realpath: (folder) => realpaths.get(folder) ?? null,
-    automountRoots: () => automountRoots
-  })
-  return { state, router, links, realpaths, automountRoots, walks: () => walks }
+function createRouter(state: {
+  repos: Repo[]
+  projects: Project[]
+  worktreeMeta?: Record<string, unknown>
+  settings?: ReturnType<ProjectRuntimeGitRouterStore['getSettings']>
+}) {
+  return createProjectRuntimeGitRouter(
+    {
+      getRepos: () => state.repos,
+      getProjects: () => state.projects,
+      getSettings: () => state.settings ?? {},
+      getAllWorktreeMeta: () => state.worktreeMeta ?? {}
+    },
+    NOOP_FS
+  )
 }
 
-describe('createProjectRuntimeGitRouter', () => {
-  it("routes a project's folders and its known worktrees by its runtime", () => {
-    const { router } = world()
-    expect(router(String.raw`C:\src\app`)).toBe('Ubuntu')
-    expect(router(String.raw`c:/SRC/app/src`)).toBe('Ubuntu')
-    expect(router(String.raw`D:\trees\app-fix\pkg`)).toBe('Ubuntu')
+describe('createProjectRuntimeGitRouter path-index lookup', () => {
+  it('routes a nested worktree inside another project to its own runtime', () => {
+    const parent = makeRepo('parent', 'C:\\code\\parent')
+    const child = makeRepo('child', 'C:\\code\\child')
+    const hostChild = makeRepo('host-child', 'C:\\code\\host-child')
+    const nestedWslWt = 'C:\\code\\parent\\worktrees\\child-wt'
+    const nestedHostWt = 'C:\\code\\parent\\worktrees\\host-wt'
+    const router = createRouter({
+      repos: [parent, child, hostChild],
+      projects: [
+        makeProject('p-parent', [parent.id], { kind: 'wsl', distro: 'Ubuntu' }),
+        makeProject('p-child', [child.id], { kind: 'wsl', distro: 'Debian' }),
+        makeProject('p-host', [hostChild.id], { kind: 'windows-host' })
+      ],
+      worktreeMeta: {
+        [composeWorktreeId(child.id, nestedWslWt)]: {},
+        [composeWorktreeId(hostChild.id, nestedHostWt)]: {}
+      }
+    })
+
+    expect(router('C:\\code\\parent\\src')).toBe('Ubuntu')
+    expect(router(`${nestedWslWt}\\src`)).toBe('Debian')
+    expect(router(`${nestedHostWt}\\src`)).toBeUndefined()
   })
 
-  it('keeps host Git for a converted project, a nested Windows project and unknown folders', () => {
-    const { router } = world()
-    expect(router(String.raw`C:\src\fast`)).toBeUndefined()
-    expect(router(String.raw`C:\src\app\vendor\lib\x`)).toBeUndefined()
-    expect(router(String.raw`C:\src\remote`)).toBeUndefined()
-    expect(router(String.raw`C:\elsewhere`)).toBeUndefined()
+  it('matches children under a POSIX root project and terminates cleanly when unmapped', () => {
+    const posixRoot = makeRepo('root', '/')
+    const mapped = createRouter({
+      repos: [posixRoot],
+      projects: [makeProject('p-root', [posixRoot.id], { kind: 'wsl', distro: 'Ubuntu' })]
+    })
+
+    expect(mapped('/')).toBe('Ubuntu')
+    expect(mapped('/a')).toBe('Ubuntu')
+    expect(mapped('/repo/sub')).toBe('Ubuntu')
+
+    const unmapped = createRouter({ repos: [], projects: [] })
+    expect(unmapped('/')).toBeUndefined()
+    expect(unmapped('/a')).toBeUndefined()
   })
 
-  it('takes a runtime switch on the very next call once the write drops the table', () => {
-    const { state, router } = world()
-    expect(router(String.raw`C:\src\app`)).toBe('Ubuntu')
-    state.projects = state.projects.map((entry) =>
-      entry.id === 'wsl'
-        ? {
-            ...entry,
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' }
-          }
-        : entry
-    )
-    router.invalidate()
-    expect(router(String.raw`C:\src\app`)).toBeUndefined()
-    state.projects = state.projects.map((entry) =>
-      entry.id === 'converted'
-        ? { ...entry, localWindowsRuntimePreference: { kind: 'wsl', distro: 'Debian' } }
-        : entry
-    )
-    router.invalidate()
-    expect(router(String.raw`C:\src\fast`)).toBe('Debian')
+  it('keeps the first route on duplicate roots (repo route before worktree route)', () => {
+    const repoAtSharedPath = makeRepo('repo-a', 'C:\\code\\app')
+    const otherRepo = makeRepo('repo-b', 'C:\\code\\other')
+    const router = createRouter({
+      repos: [repoAtSharedPath, otherRepo],
+      projects: [
+        makeProject('p-a', [repoAtSharedPath.id], { kind: 'wsl', distro: 'Ubuntu' }),
+        makeProject('p-b', [otherRepo.id], { kind: 'wsl', distro: 'Debian' })
+      ],
+      worktreeMeta: {
+        [composeWorktreeId(otherRepo.id, 'C:\\code\\app')]: {}
+      }
+    })
+
+    expect(router('C:\\code\\app')).toBe('Ubuntu')
+    expect(router('C:\\code\\app\\nested')).toBe('Ubuntu')
   })
 
-  it('routes a worktree created a moment ago, before its metadata exists, by its .git link', () => {
-    const { router, links } = world()
-    links.set(String.raw`E:\new\feature`, 'C:/src/app/.git/worktrees/feature')
-    expect(router(String.raw`E:\new\feature\src`)).toBe('Ubuntu')
-    links.set(String.raw`E:\new\fast-wt`, 'C:/src/fast/.git/worktrees/fast-wt')
-    expect(router(String.raw`E:\new\fast-wt`)).toBeUndefined()
-  })
+  it('does not match a sibling folder that only shares a name prefix', () => {
+    const repo = makeRepo('app', 'C:\\src\\app')
+    const router = createRouter({
+      repos: [repo],
+      projects: [makeProject('p-app', [repo.id], { kind: 'wsl', distro: 'Ubuntu' })]
+    })
 
-  it('routes by the saved preference even when the distro is missing, so Git fails in WSL', () => {
-    const { state, router } = world()
-    state.projects = state.projects.map((entry) =>
-      entry.id === 'wsl'
-        ? { ...entry, localWindowsRuntimePreference: { kind: 'wsl', distro: 'Gone' } }
-        : entry
-    )
-    router.invalidate()
-    expect(router(String.raw`C:\src\app`)).toBe('Gone')
-  })
-
-  it('routes a worktree WSL Git made, whose link is the distro view of the drive', () => {
-    const { router, links } = world()
-    links.set(String.raw`E:\new\wsl-made`, '/mnt/c/src/app/.git/worktrees/wsl-made')
-    expect(router(String.raw`E:\new\wsl-made\pkg`)).toBe('Ubuntu')
-    links.set(String.raw`E:\new\relative`, '../../src/app/.git/worktrees/relative')
-    links.set(String.raw`C:\x\y`, '../../src/app/.git/worktrees/relative')
-    expect(router(String.raw`C:\x\y`)).toBe('Ubuntu')
-    links.set(String.raw`E:\new\in-distro`, '/home/me/app/.git/worktrees/in-distro')
-    expect(router(String.raw`E:\new\in-distro`)).toBeUndefined()
-    links.set(String.raw`E:\new\unc`, '//wsl.localhost/Ubuntu/home/me/app/.git/worktrees/unc')
-    expect(router(String.raw`E:\new\unc`)).toBeUndefined()
-  })
-
-  it('routes a main checkout reached through a symlink, junction or subst drive by its real folder', () => {
-    const { router, links, realpaths } = world()
-    links.set(String.raw`S:\app`, null)
-    realpaths.set(String.raw`S:\app`, String.raw`C:\src\app`)
-    expect(router(String.raw`S:\app\src`)).toBe('Ubuntu')
-  })
-
-  it("maps a link under a distro's custom mount root into a known WSL project's drive tree", () => {
-    const { router, links, automountRoots } = world()
-    links.set(String.raw`E:\new\rooted`, '/c/src/app/.git/worktrees/rooted')
-    // `[automount] root=/` not read yet: the link names no known project.
-    expect(router(String.raw`E:\new\rooted`)).toBeUndefined()
-    automountRoots.push('/')
-    router.invalidate()
-    expect(router(String.raw`E:\new\rooted`)).toBe('Ubuntu')
-    // Under that root, a path that maps to no project's drive tree still routes nothing.
-    links.set(String.raw`E:\new\elsewhere`, '/c/other/.git/worktrees/elsewhere')
-    expect(router(String.raw`E:\new\elsewhere`)).toBeUndefined()
+    expect(router('C:\\src\\app')).toBe('Ubuntu')
+    expect(router('C:\\src\\app\\pkg')).toBe('Ubuntu')
+    expect(router('C:\\src\\app-2')).toBeUndefined()
+    expect(router('C:\\src\\app-2\\pkg')).toBeUndefined()
   })
 })

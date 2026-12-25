@@ -2,23 +2,28 @@ import {
   joinWorktreeRelativePath,
   normalizeRuntimeRelativePath
 } from './paths/runtime-relative-paths'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import {
   ExecutionHostNotDispatchableError,
   resolveFilesystemRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import {
+  resolveRuntimeReadAuthorizedPath,
+  type ProjectAncestorAuthCache
+} from './runtime-read-authorized-path'
 import type {
   createLocalFilesystemProvider,
   LocalFilesystemProvider,
   LocalFilesystemProviderOptions
-} from '../../providers/local-filesystem-provider'
+} from '../../providers/filesystem/local-provider'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 
 export type ResolvedRuntimeFileWorktree = Worktree & { git: GitWorktreeInfo }
 
 export type ResolvedRuntimeFileTarget = {
+  checkoutPath?: string
   worktree: ResolvedRuntimeFileWorktree
   /** Required resolved host: optional connectionId once collapsed runtime/unresolved into local (#11163). */
   executionHostId: ExecutionHostId
@@ -71,6 +76,35 @@ export function requireRuntimeFileProvider(
     requireStore: () => host.requireStore(),
     resolveAuthorizedPath: resolveRuntimeAuthorizedPath
   })
+}
+
+export type RuntimeReadFileProvider = Pick<
+  LocalFilesystemProvider,
+  'readDir' | 'stat' | 'pathsExist'
+>
+
+export function requireRuntimeReadFileProvider(
+  target: { executionHostId: ExecutionHostId },
+  host: RuntimeLocalFileHost,
+  options: {
+    allowProjectFolderLinks?: boolean
+    ancestorAuthCache?: ProjectAncestorAuthCache
+  } = {}
+): RuntimeReadFileProvider {
+  const { allowProjectFolderLinks, ancestorAuthCache } = options
+  const provider = requireLocalRuntimeFileRoute(target).createProvider({
+    requireStore: () => host.requireStore(),
+    resolveAuthorizedPath:
+      allowProjectFolderLinks === true
+        ? (targetPath, store) =>
+            resolveRuntimeReadAuthorizedPath(targetPath, store, ancestorAuthCache)
+        : resolveRuntimeAuthorizedPath
+  })
+  return {
+    readDir: provider.readDir,
+    stat: provider.stat,
+    ...(provider.pathsExist ? { pathsExist: provider.pathsExist } : {})
+  }
 }
 
 /** Local yields undefined; runtime hosts throw rather than expose nested SSH ids in this client's namespace. */

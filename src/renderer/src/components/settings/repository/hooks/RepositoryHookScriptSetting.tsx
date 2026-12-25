@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '../../../ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { getRepositoryHookScriptTextareaRows } from '@/lib/script-textarea-rows'
+import { getRepositoryHookScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import type {
   LocalCommandSourcePolicyNotice,
   LocalHookField
@@ -39,12 +40,16 @@ function EnvironmentVariableReference(): React.JSX.Element {
   const t = useTranslate()
   const envVars = getEnvVars(t)
   return (
-    <details className="space-y-1.5 text-xs text-muted-foreground">
-      <summary className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <details className="group space-y-1.5 text-xs text-muted-foreground">
+      <summary className="flex w-full cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         {t(
           'components.settings.repositoryHooks.availableEnvVars',
           'Available environment variables'
         )}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none group-open:rotate-90"
+        />
       </summary>
       <dl className="space-y-2">
         {envVars.map(({ name, description }) => (
@@ -127,10 +132,7 @@ export function RepositoryHookScriptSetting({
 
   const showLocalEditor = showLocal || value.length > 0 || !hasShared
   return (
-    <div
-      className="space-y-3 rounded-2xl border border-border/50 bg-background/80 p-4 shadow-sm"
-      id={sectionId}
-    >
+    <div className="space-y-3" id={sectionId}>
       <div className="space-y-1">
         <h5 className="text-sm font-semibold">{field.label}</h5>
         <p className="text-xs text-muted-foreground">{field.description}</p>
@@ -161,53 +163,56 @@ export function RepositoryHookScriptSetting({
           </pre>
         </div>
       ) : null}
-      {showLocalEditor ? (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            {hasShared ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/30 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                {t('auto.components.settings.RepositoryHooksSection.2d03a514db', 'local')}
-                <span className="font-normal">
-                  {t(
-                    'auto.components.settings.RepositoryHooksSection.40a446ae16',
-                    '- just for you, on this machine'
-                  )}
+      <div>
+        {!showLocalEditor ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowLocal(true)}
+            className="gap-1.5"
+          >
+            <Plus className="size-3.5" />
+            {t('auto.components.settings.RepositoryHooksSection.5d940bde5c', 'Add local script')}
+          </Button>
+        ) : null}
+        <Collapse open={showLocalEditor}>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              {hasShared ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/30 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {t('auto.components.settings.RepositoryHooksSection.2d03a514db', 'local')}
+                  <span className="font-normal">
+                    {t(
+                      'auto.components.settings.RepositoryHooksSection.40a446ae16',
+                      '- just for you, on this machine'
+                    )}
+                  </span>
                 </span>
-              </span>
-            ) : (
-              <span />
-            )}
-            <SaveIndicator status={saveStatus} />
+              ) : (
+                <span />
+              )}
+              <SaveIndicator status={saveStatus} />
+            </div>
+            <textarea
+              value={value}
+              aria-label={field.label}
+              onChange={(event) => onChange(event.target.value)}
+              onBlur={onCommit}
+              placeholder={field.placeholder}
+              spellCheck={false}
+              rows={getRepositoryHookScriptTextareaRows(value)}
+              className="w-full min-w-0 resize-y rounded-lg border border-input bg-muted/20 px-3 py-2 font-mono text-[12px] leading-[1.55] shadow-xs transition-[color,box-shadow] outline-none placeholder:italic placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryHooksSection.8c2893fae0',
+                'Runs as a single shell script. Saved on this machine.'
+              )}
+            </p>
           </div>
-          <textarea
-            value={value}
-            aria-label={field.label}
-            onChange={(event) => onChange(event.target.value)}
-            onBlur={onCommit}
-            placeholder={field.placeholder}
-            spellCheck={false}
-            rows={getRepositoryHookScriptTextareaRows(value)}
-            className="w-full min-w-0 resize-y rounded-lg border border-input bg-muted/20 px-3 py-2 font-mono text-[12px] leading-[1.55] shadow-xs transition-[color,box-shadow] outline-none placeholder:italic placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/40"
-          />
-          <p className="text-[11px] text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryHooksSection.8c2893fae0',
-              'Runs as a single shell script. Saved on this machine.'
-            )}
-          </p>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setShowLocal(true)}
-          className="gap-1.5"
-        >
-          <Plus className="size-3.5" />
-          {t('auto.components.settings.RepositoryHooksSection.5d940bde5c', 'Add local script')}
-        </Button>
-      )}
+        </Collapse>
+      </div>
     </div>
   )
 }

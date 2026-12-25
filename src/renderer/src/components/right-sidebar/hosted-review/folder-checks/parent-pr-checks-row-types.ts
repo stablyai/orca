@@ -1,11 +1,11 @@
-import type { PRCheckDetail } from '../../../../../../shared/github/check-types'
+import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type {
   CheckStatus,
   ProviderCheckSummary,
-  GitHubRepositoryIdentity,
   PRInfo
-} from '../../../../../../shared/github/pull-request-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+} from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { AppState } from '@/store/types'
@@ -53,6 +53,7 @@ export type ParentPrChecksGroupKey =
   | 'unavailable'
 
 export type ParentPrChecksRow = {
+  /** The workspace's host identity; ids repeat across hosts. */
   id: string
   refreshIdentity: string
   worktree: Worktree
@@ -99,7 +100,7 @@ export type ParentPrChecksProjection = {
 
 export type BuildParentPrChecksRowsArgs = {
   worktrees: readonly Worktree[]
-  repos: readonly Repo[]
+  repos: AppState['repos']
   settings: AppState['settings']
   hostedReviewCache: Record<string, ParentPrChecksCacheEntry<HostedReviewInfo>>
   prCache: Record<string, ParentPrChecksCacheEntry<PRInfo>>

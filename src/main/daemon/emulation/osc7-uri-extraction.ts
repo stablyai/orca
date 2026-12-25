@@ -1,4 +1,6 @@
-const OSC7_PREFIX = '\x1b]7;'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
+
+export const OSC7_PREFIX = '\x1b]7;'
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const BACKSLASH_CODE_UNIT = 0x5c
@@ -67,15 +69,21 @@ export function extractLastOsc7Uri(data: string): string | null {
 
 export function extractOscScanTail(input: string, limit: number): string {
   const lastOsc = input.lastIndexOf('\x1b]')
-  const lastEscape = input.endsWith('\x1b') ? input.length - 1 : -1
-  const start = Math.max(lastOsc, lastEscape)
-  if (start === -1) {
-    return ''
+  if (lastOsc !== -1) {
+    const suffix = input.slice(lastOsc)
+    // An open OSC keeps its body even when the chunk ends on the ESC of its ST.
+    if (!suffix.includes('\x07') && !suffix.includes('\x1b\\')) {
+      // Own the tail so it stops pinning the concatenated chunk it was sliced from.
+      return ownRetainedString(suffix.slice(-limit))
+    }
   }
+  return input.endsWith('\x1b') ? '\x1b' : ''
+}
 
-  const suffix = input.slice(start)
-  if (suffix.includes('\x07') || suffix.includes('\x1b\\')) {
-    return ''
+/** False when a carried tail shorter than `ESC ] 7 ;` cannot become it with the next chunk. */
+export function osc7ScanTailMayContinue(tail: string, data: string): boolean {
+  if (tail.length >= OSC7_PREFIX.length) {
+    return true
   }
-  return suffix.slice(-limit)
+  return OSC7_PREFIX.startsWith(tail + data.slice(0, OSC7_PREFIX.length - tail.length))
 }

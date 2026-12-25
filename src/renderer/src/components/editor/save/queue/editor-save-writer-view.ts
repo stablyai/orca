@@ -3,16 +3,17 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { captureEditorFileOperationForOwner } from '@/lib/editor/file-operations/editor-file-child-owner'
-import { editorTabFileAccess } from '@/lib/local-file-access'
+import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import type { AppStoreApi } from './editor-save-queue-contract'
 import type { EditorSaveAcquisition, EditorSaveRequest } from './editor-save-slots'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
 } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { isCodeViewTab, type EditorSaveTrigger } from './editor-save-disk-precondition'
+import { isCodeViewTab } from './editor-code-view-tab'
+import type { EditorSaveTrigger } from './editor-save-disk-precondition'
 import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
-import { editorDiscardEpoch } from '../flush/editor-discard-epoch'
+import { captureEditorDiscardGeneration } from '../flush/editor-discard-epoch'
 
 export function sameEditorSaveResource(state: AppState, source: OpenFile, view: OpenFile): boolean {
   const key = editorSaveResourceKey(source, state)
@@ -87,12 +88,6 @@ export function liveEditorSaveWriter(
   )
 }
 
-/** The first open view of `viewIds`, writable first: only a writable view can mark the record clean. */
-export function liveEditorRecordView(state: AppState, viewIds: readonly string[]): OpenFile | null {
-  const open = viewIds.flatMap((id) => state.openFiles.find((file) => file.id === id) ?? [])
-  return open.find(isEditorWritableView) ?? open[0] ?? null
-}
-
 export function captureEditorSave(
   store: AppStoreApi,
   file: OpenFile,
@@ -129,6 +124,6 @@ export function captureEditorSaveRequest(
     requestedDirty: state.openFiles.some((tab) => tab.id === captured.id && tab.isDirty),
     requestedFromCodeView: isCodeViewTab(state, captured),
     recordId,
-    discardEpoch: editorDiscardEpoch(recordId)
+    discardGeneration: captureEditorDiscardGeneration(recordId)
   }
 }

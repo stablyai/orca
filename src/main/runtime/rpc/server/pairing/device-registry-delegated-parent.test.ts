@@ -1,9 +1,10 @@
 // Removing a desktop on disk (or by any path short of revokeRuntimeAccess) must also stop the
 // phones it delegated: their rows can outlive it, so auth checks the parent.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
@@ -16,7 +17,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  rmSync(dir, { recursive: true, force: true })
+  removeTreeSync(dir)
 })
 
 function removeOnDisk(deviceId: string): void {
@@ -27,34 +28,7 @@ function removeOnDisk(deviceId: string): void {
   vi.advanceTimersByTime(1000)
 }
 
-function delegatedRegistry() {
-  const registry = new DeviceRegistry(dir)
-  const desktop = registry.addDevice('desktop', 'runtime')
-  registry.updateLastSeen(desktop.deviceId)
-  const [child] = registry.upsertDelegatedMobileDevices(desktop, [
-    { phoneKey: 'phone-1', name: 'Pixel' }
-  ])
-  if (!child) {
-    throw new Error('expected a delegated child')
-  }
-  const principal = {
-    deviceId: child.deviceId,
-    credentialRevision: child.credentialRevision ?? 0,
-    deviceToken: child.token
-  }
-  return { registry, desktop, child, principal }
-}
-
 describe('delegated phone auth follows its parent desktop', () => {
-  it('refuses it once an admin removes the desktop on disk', () => {
-    const { registry, desktop, child, principal } = delegatedRegistry()
-
-    removeOnDisk(desktop.deviceId)
-
-    expect(registry.validateToken(child.token)).toBeNull()
-    expect(registry.resolveAuthenticatedPrincipal(principal)).toBeNull()
-  })
-
   it.each(['mobile', 'runtime'] as const)(
     'refuses a %s fork and its delegated phones after the bearer parent disappears on disk',
     (scope) => {

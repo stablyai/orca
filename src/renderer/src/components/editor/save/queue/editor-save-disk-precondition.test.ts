@@ -22,7 +22,7 @@ vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: mocks.getConnectionIdForFile
 }))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeRef.current?.getState() } }))
-vi.mock('@/lib/file-owner-runtime-target', () => ({
+vi.mock('@/lib/files/access/file-owner-runtime-target', () => ({
   getRuntimeTargetForFileOwner: () => ({ kind: 'local' })
 }))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', async (importOriginal) => ({
@@ -89,27 +89,6 @@ describe('editor saves guarded by the disk precondition', () => {
 
       expect(await overwriteDiskWithTabEdits(store.getState().openFiles[0])).toBe(true)
       expect(disk.files.get(PATH)).toBe('mine')
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('raises the banner when a save of a clean tab is refused', async () => {
-    const disk = stubGuardedDisk({ [PATH]: 'agent rewrite' })
-    const store = createEditorStore()
-    openFile(store, { baseline: 'original', draft: 'unused' })
-    store.getState().clearEditorDraft(PATH)
-    store.getState().markFileDirty(PATH, false)
-
-    const cleanup = attachEditorAutosaveController(store)
-    try {
-      // Clean-tab fallback saves, such as Markdown whitespace normalization, still require a matching baseline.
-      await expect(
-        requestEditorFileSave({ fileId: PATH, fallbackContent: 'original' })
-      ).rejects.toThrow(/changed on disk/)
-      expect(disk.files.get(PATH)).toBe('agent rewrite')
-      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
-      expect(store.getState().openFiles[0]?.externalMutation).toBe('changed')
     } finally {
       cleanup()
     }

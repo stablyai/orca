@@ -1,6 +1,6 @@
 import { createGitHubSourceCollections } from './sources/source-collections-sync'
 import { createGitHubTaskRecordCache } from './task-records/task-record-cache'
-import type { StateCreator } from 'zustand'
+import { createStore, type StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { GitHubSlice } from './github-slice-contract'
 import {
@@ -11,19 +11,12 @@ import {
 import { evictStaleEntries } from './cache/cache-policy'
 import { deletePRRefreshStartedEntry } from './pull-requests/pr-result-cache'
 import { persistGitHubCacheChanges } from './cache/cache-persistence'
-import { createProjectActions } from './projects/project-actions'
-import { createProjectRowActions } from './projects/project-row-actions'
+import { createProjectRowContentAction } from './projects/project-row-content'
 import { createWorkItemFetchActions } from './work-items/work-item-fetch-actions'
-import { createWorkItemCountActions } from './work-items/work-item-count-actions'
-import { createWorkItemAggregateActions } from './work-items/work-item-aggregate-actions'
+import { createWorkItemPrefetchAction } from './work-items/work-item-prefetch-action'
+import { deferAsyncActions } from '../lazy-async-slice-actions'
+import { gitHubAsyncActionFallbacks } from './github-async-action-fallbacks'
 import { createWorkItemMutationActions } from './work-items/work-item-mutation-actions'
-import { createPullRequestActions } from './pull-requests/pull-request-actions'
-import { createIssueActions } from './issues/issue-actions'
-import { createCheckActions } from './checks/check-actions'
-import { createCommentFetchActions } from './comments/comment-fetch-actions'
-import { createCommentMutationActions } from './comments/comment-mutation-actions'
-import { createConversationCommentActions } from './comments/conversation-comment-actions'
-import { createReviewThreadActions } from './review-threads/review-thread-actions'
 import { createStaleWorktreeRefreshActions } from './refresh/stale-worktree-refresh-actions'
 import { createRefreshRoutingActions } from './refresh/refresh-routing-actions'
 import { createRefreshEventActions } from './refresh/refresh-event-actions'
@@ -44,8 +37,8 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   prRefreshSequences: {},
   prRefreshStates: {},
   prVisibleRefreshGeneration: 0,
-  visibleReviewWorktreeIds: [],
-  visibleReviewCardWorktreeIds: [],
+  reviewVisibility: createStore(() => ({ cards: [], reported: [] })),
+  visibleItemPageReviewWorktreeIds: [],
   workItemsCache: {},
   workItemsInvalidationNonce: 0,
   projectViewCache: {},
@@ -85,18 +78,33 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
     })
   },
 
-  ...createProjectActions(set, get),
-  ...createProjectRowActions(set, get),
+  ...createProjectRowContentAction(set, get),
   ...createWorkItemFetchActions(set, get),
-  ...createWorkItemAggregateActions(get),
-  ...createWorkItemCountActions(get),
-  ...createPullRequestActions(set, get),
-  ...createIssueActions(set, get),
-  ...createCheckActions(set, get),
-  ...createCommentFetchActions(set, get),
-  ...createCommentMutationActions(set, get),
-  ...createConversationCommentActions(set, get),
-  ...createReviewThreadActions(set, get),
+  ...createWorkItemPrefetchAction(get),
+  ...deferAsyncActions(
+    () => import('./github-async-actions').then((m) => m.createGitHubAsyncActions(set, get)),
+    [
+      'fetchProjectViewTable',
+      'updateProjectFieldValue',
+      'clearProjectFieldValue',
+      'patchProjectIssueOrPr',
+      'patchProjectRowIssueType',
+      'fetchWorkItemsAcrossRepos',
+      'fetchWorkItemsNextPage',
+      'countWorkItemsAcrossRepos',
+      'fetchPRForBranch',
+      'fetchIssue',
+      'fetchPRChecks',
+      'fetchPRCheckDetails',
+      'readPRComments',
+      'fetchPRComments',
+      'addPRReviewCommentReply',
+      'setPRCommentReaction',
+      'addPRConversationComment',
+      'resolveReviewThread'
+    ],
+    gitHubAsyncActionFallbacks
+  ),
   ...createStaleWorktreeRefreshActions(get),
   ...createRefreshRoutingActions(set, get),
   ...createRefreshEventActions(set, get),

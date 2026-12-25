@@ -1,14 +1,15 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import {
   mergeFeatureInteractionState,
   mergeContextualTourSeenIds
 } from './ui-slice-hydration-values'
 import { getContextualTourProgressionForFeatureInteraction } from './ui-slice-contextual-tour-progression'
-import { getContextualTourStepIndex } from '../../../../../shared/contextual-tours'
-import type { FeatureInteractionState } from '../../../../../shared/feature-interactions'
-import { getFeatureTipSeenId } from '../../../../../shared/feature-tips'
+import { getContextualTourStepIndex } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import { getFeatureTipSeenId } from '../../../../../shared/feature-education/feature-tips'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiFeatureActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiFeatureActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     featureTipsSeenIds: [],
     markFeatureTipsSeen: (ids) =>
@@ -36,6 +37,7 @@ export function createUiFeatureActions(set: UISliceSet, get: UISliceGet): Partia
     chatUiLaunchTipVariant: null,
     setChatUiLaunchTipVariant: (variant) => set({ chatUiLaunchTipVariant: variant }),
     featureInteractions: {},
+    workspaceBoardUsedBeforeLaunch: null,
     recordFeatureInteraction: (id) => {
       let tourProgression: ReturnType<typeof getContextualTourProgressionForFeatureInteraction> =
         null

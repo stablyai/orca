@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
-import type { HostProfile } from '../hosts/host-profile'
+import type { HostProfile } from '../../host-catalog/host-profile'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import type { ForceReconnect } from './rpc-client-context-contract'
 import { useRpcClientContext } from './client-context'
 
-export function useHostClient(hostId: string | undefined): {
+export function useHostClient(
+  hostId: string | undefined,
+  options?: { passive?: boolean }
+): {
   client: RpcClient | null
   clientId: string | null
   state: ConnectionState
 } {
   const ctx = useRpcClientContext()
+  const passive = options?.passive === true
   const [, force] = useState(0)
   const [state, setState] = useState<ConnectionState>(() =>
     hostId ? (ctx.getKnownState(hostId) ?? 'connecting') : 'disconnected'
@@ -43,7 +47,7 @@ export function useHostClient(hostId: string | undefined): {
         force((n) => n + 1)
       }
     })
-    const initial = ctx.acquire(hostId, acquisitionRef.current)
+    const initial = ctx.acquire(hostId, acquisitionRef.current, undefined, passive)
     clientRef.current = initial
     setState(ctx.getKnownState(hostId) ?? 'connecting')
     if (initial) {
@@ -56,7 +60,7 @@ export function useHostClient(hostId: string | undefined): {
       clientRef.current = null
       clientHostIdRef.current = undefined
     }
-  }, [ctx, hostId])
+  }, [ctx, hostId, passive])
 
   const bound = clientHostIdRef.current === hostId
   const boundClient = bound ? clientRef.current : null

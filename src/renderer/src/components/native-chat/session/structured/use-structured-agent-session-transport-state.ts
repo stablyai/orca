@@ -1,17 +1,19 @@
 import { useMemo } from 'react'
 import {
   runningStructuredAgentSessionTurnId,
-  structuredAgentSessionHostSaysWorking,
-  structuredAgentSessionQueueSendsNext
+  structuredAgentSessionHostSaysWorking
 } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/native-chat-turn-activity'
-import { structuredSessionBackgroundTasksView } from '../../../../../../shared/structured-session-background-tasks-view'
-import { structuredSessionForegroundCommands } from '../../../../../../shared/structured-session-foreground-commands'
+import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+import { structuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import { structuredSessionForegroundCommands } from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
-import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/agent-session-context-clear'
+import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
 const NO_SUBMISSIONS: StructuredAgentSessionState['submissions'] = []
@@ -25,7 +27,8 @@ export type StructuredAgentSessionHostWork = {
 
 export function useStructuredAgentSessionTransportState(
   state: StructuredAgentSessionState,
-  enabled: boolean
+  enabled: boolean,
+  agent: string
 ) {
   const journalItems = enabled ? state.items : NO_JOURNAL_ITEMS
   const submissions = enabled ? state.submissions : NO_SUBMISSIONS
@@ -33,24 +36,30 @@ export function useStructuredAgentSessionTransportState(
   const fence = enabled ? state.fence : null
   const latestTurn = enabled ? state.latestTurn : undefined
   const actionablePromptIds = enabled ? state.actionablePromptIds : undefined
+  // These projections never read reply text, so a streaming reply keeps their memos.
+  const rows = rowsBesideStreamedText(journalItems)
   const current = useMemo(
-    () => agentSessionCurrentContextRows(journalItems, submissions),
-    [journalItems, submissions]
+    () => agentSessionCurrentContextRows(rows, submissions),
+    [rows, submissions]
   )
   // A long turn’s record may be off-page; prefer the host’s whole-journal answer.
-  const turnId = runningStructuredAgentSessionTurnId({ items: journalItems, latestTurn })
+  const turnId = runningStructuredAgentSessionTurnId({ items: rows, latestTurn })
   // Prefer current-provider host evidence; older hosts use the same projection as session lists so chat and sidebar agree.
   const hostWorking = enabled ? state.working : undefined
   const isWorking = structuredAgentSessionHostSaysWorking(hostWorking, () =>
     isStructuredAgentSessionMainAgentWorking(turnId, current.submissions, fence)
   )
-  const queueSendsNext = structuredAgentSessionQueueSendsNext(
-    enabled ? state.nextQueuedMessageId : null,
-    isWorking
-  )
+  const retryHostClock =
+    enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(journalItems, turnId, enabled ? state.activity : null),
-    [enabled, journalItems, state.activity, turnId]
+    () =>
+      selectStructuredAgentTurnActivity(
+        rows,
+        turnId,
+        enabled ? state.activity : null,
+        retryHostClock
+      ),
+    [enabled, retryHostClock, rows, state.activity, turnId]
   )
   const turnTiming = useStructuredAgentTurnTiming(
     {
@@ -66,9 +75,19 @@ export function useStructuredAgentSessionTransportState(
     return structuredSessionBackgroundTasksView(
       roster,
       turnId,
-      structuredSessionForegroundCommands(roster, { items: journalItems, latestTurn })
+      structuredSessionForegroundCommands(roster, { items: rows, latestTurn })
     )
-  }, [enabled, journalItems, latestTurn, state.backgroundTasks, turnId])
+  }, [enabled, rows, latestTurn, state.backgroundTasks, turnId])
+  const nextQueuedMessageId = enabled ? state.nextQueuedMessageId : null
+  const { isMonitoring } = backgroundTasks
+  const queueSendsNext = useMemo(
+    () =>
+      structuredAgentSessionQueueSendsNext(
+        { nextQueuedMessageId, queuedMessages: state.queuedMessages },
+        { agent, isWorking, isMonitoring }
+      ),
+    [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
+  )
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
@@ -79,6 +98,7 @@ export function useStructuredAgentSessionTransportState(
   return {
     journalItems,
     currentRequests: enabled ? state.currentRequests : undefined,
+    awaitingPromptAuthority: enabled && awaitingCurrentRequestsAuthority(state),
     latestTurn,
     actionablePromptIds,
     hostWork,
@@ -88,13 +108,19 @@ export function useStructuredAgentSessionTransportState(
     turnId,
     isWorking,
     turnActivity,
+    // A queued message is the next prompt already; a guess beside it would mislead.
+    promptSuggestion:
+      enabled && !state.queuedMessages?.length ? (state.promptSuggestion ?? null) : null,
+    liveContextUsage: enabled ? (state.liveContextUsage ?? null) : null,
     turnTiming,
     // null = no drafts or no claim; the projection treats both as an empty list.
     queuedMessages: (enabled ? state.queuedMessages : null) ?? null,
     queuePause: (enabled ? state.queuePause : null) ?? null,
     /** Working only because the queue is about to send: nothing is in flight to stop yet. */
     queueSendsNext,
+    /** A new send waits: the agent works, or the host holds a queued one ahead of it. */
+    sendsWait: isWorking || nextQueuedMessageId != null,
     backgroundTasks,
-    conversationBusy: Boolean(turnId || backgroundTasks.isMonitoring)
+    conversationBusy: Boolean(turnId || isMonitoring)
   }
 }

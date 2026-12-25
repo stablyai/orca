@@ -1,7 +1,7 @@
 /**
  * The renderer's stores of a committed WSL move: a moved workspace's quick-open history,
  * CSV and PDF view preferences and notebook interpreter choices gain a copy keyed for the WSL host,
- * beside the local entry a downgrade still reads. Native chats stay local (owner decision C).
+ * beside the local entry a downgrade still reads. Native chats stay local.
  *
  * Storage here flushes lazily and main's flush before a ledger entry is only a request, so every
  * startup re-applies each store for every committed move unless this window's applied-marker says
@@ -37,15 +37,16 @@ const STORE_REWRITES: Record<
   (scope: WslMoveRendererRewriteScope) => Promise<void>
 > = {
   'quick-open-history': async (scope) => {
-    const { copyQuickOpenHistoryScopes } = await import('../../quick-open-file-history')
+    const { copyQuickOpenHistoryScopes } =
+      await import('../../files/search/quick-open-file-history')
     copyQuickOpenHistoryScopes((key) => hostQuickOpenHistoryScope(key, scope))
   },
   'file-view-preferences': async (scope) => {
     const [{ copyFileViewPreferences }, { PDF_SCALE_PREFERENCES_STORAGE_KEY }, csv] =
       await Promise.all([
-        import('../../../components/editor/file-view-preference-storage'),
-        import('../../../components/editor/pdf-scale-preference-storage'),
-        import('../../../components/editor/csv/csv-column-width-preferences')
+        import('@/lib/editor/appearance/file-view-preference-storage'),
+        import('../../../components/editor/pdf/pdf-scale-preference-storage'),
+        import('../../../components/editor/csv/grid/columns/csv-column-width-preferences')
       ])
     copyFileViewPreferences(PDF_SCALE_PREFERENCES_STORAGE_KEY, (key) =>
       hostFileViewPreferenceKey(key, scope)

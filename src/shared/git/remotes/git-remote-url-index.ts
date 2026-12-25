@@ -1,7 +1,7 @@
 // remote -v replaces serial get-url children with one while preserving insteadOf expansion and the first URL.
 // Raw config differs: it is unexpanded and returns the last multivar. remote -v predates get-url (2.7), requiring no capability gate.
 
-import { iterateProcessOutputLines } from '../../process-output-field-scanner'
+import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
 
 export type GitRemoteVerboseEntry = {
   name: string
@@ -9,8 +9,8 @@ export type GitRemoteVerboseEntry = {
   direction: 'fetch' | 'push'
 }
 
-// Greedy prefix so a URL containing spaces or parentheses keeps them.
-const REMOTE_VERBOSE_URL_PATTERN = /^(.*) \((fetch|push)\)$/
+// Greedy prefix keeps spaces/parentheses in URLs; trailing [...] covers Git >=2.37 partial-clone filters.
+const REMOTE_VERBOSE_URL_PATTERN = /^(.*) \((fetch|push)\)(?: \[[^\]]*\])?$/
 
 /** Parse one `<name>\t<url> (fetch|push)` row. */
 export function parseGitRemoteVerboseLine(line: string): GitRemoteVerboseEntry | null {

@@ -2,22 +2,37 @@ import type { ComposerTargetState } from './composer-target-state-contract'
 import type { ComposerExternalSyncState } from './composer-external-sync-contract'
 import type { ComposerSourceState } from './composer-source-state-contract'
 import type { ComposerSubmitState } from './composer-submit-state-contract'
-import { useFolderSubmitOrchestration } from './folder-submit-orchestration'
-import { useMultipleCreateReset } from './multiple-create-reset'
-import { useQuickSubmitSourcePreparation } from './quick-submit-source-preparation'
-import { useQuickSubmitPreparation } from './quick-submit-preparation'
-import { useQuickCreationExecution } from './quick-creation-execution'
-import { useQuickSubmitAction } from './quick-submit-action'
+import { useFolderSubmitOrchestration } from './submission/folder-submit-orchestration'
+import { useMultipleCreateReset } from './submission/multiple-create-reset'
+import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
+import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
+import { useQuickCreationExecution } from './submission/quick-creation-execution'
+import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useEffect } from 'react'
+import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
+
+// Top-level so React Compiler compiles the hook without dynamic-import bailouts.
+const preloadComposerSubmitPipeline = (): void => {
+  preloadWorktreeCreationExecute()
+  void import('./submission/quick-startup-plan').catch(() => undefined)
+  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+    () => undefined
+  )
+  void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
+}
 
 export function useComposerSubmitOrchestration(
   target: ComposerTargetState,
   external: ComposerExternalSyncState,
   source: ComposerSourceState
 ): ComposerSubmitState {
+  // Warm the create pipeline while the composer is open so Create starts without a chunk load.
+  useEffect(preloadComposerSubmitPipeline, [])
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
+    groupSetup: target.derivedComposerState.groupSetup,
+    revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     clearNewWorkspaceDraft: target.composerTargetStore.clearNewWorkspaceDraft,
     createFolderWorkspace: target.composerTargetStore.createFolderWorkspace,
-    decisions: target.composerTargetStore.decisions,
     disabledTuiAgents: target.workspaceIdentityState.disabledTuiAgents,
     folderCreateDisabled: source.composerNavigationActions.folderCreateDisabled,
     folderSourceRepos: target.runtimeTargetSelection.folderSourceRepos,
@@ -56,7 +71,6 @@ export function useComposerSubmitOrchestration(
     compareBaseRef: target.workspaceIdentityState.compareBaseRef,
     disabledTuiAgents: target.workspaceIdentityState.disabledTuiAgents,
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
-    decisions: target.composerTargetStore.decisions,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
     lastAutoNameRef: target.asyncComposerState.lastAutoNameRef,
     linkedGitLabMR: target.workspaceIdentityState.linkedGitLabMR,
@@ -77,6 +91,7 @@ export function useComposerSubmitOrchestration(
     loadHookCheckForRepo: target.providerRuntimeSync.loadHookCheckForRepo,
     name: target.sourceContextState.name,
     note: target.sourceContextState.note,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
     prepareQuickSubmitSource: quickSubmitSourcePreparation.prepareQuickSubmitSource,
     repoId: target.initialTargetState.repoId,
     resolvedSetupDecision: target.derivedComposerState.resolvedSetupDecision,
@@ -87,6 +102,7 @@ export function useComposerSubmitOrchestration(
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     settings: target.composerTargetStore.settings,
     setupConfig: target.derivedComposerState.setupConfig,
+    setupSupport: target.derivedComposerState.setupSupport,
     setupDecision: target.asyncComposerState.setupDecision,
     setupPolicy: target.derivedComposerState.setupPolicy,
     smartNameMode: target.workspaceIdentityState.smartNameMode
@@ -114,7 +130,6 @@ export function useComposerSubmitOrchestration(
     selectedRepoIsGit: target.runtimeTargetSelection.selectedRepoIsGit,
     selectedRepoIsRemote: target.runtimeTargetSelection.selectedRepoIsRemote,
     selectedRepoTarget: target.runtimeTargetSelection.selectedRepoTarget,
-    selectedRepoStartupShell: target.runtimeTargetSelection.selectedRepoStartupShell,
     selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget,
     settings: target.composerTargetStore.settings,
     sparseEnabled: target.asyncComposerState.sparseEnabled,
@@ -122,6 +137,7 @@ export function useComposerSubmitOrchestration(
     telemetrySource: target.composerTargetStore.telemetrySource
   })
   const quickSubmitAction = useQuickSubmitAction({
+    baseBranch: target.workspaceIdentityState.baseBranch,
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
     executeQuickCreation: quickCreationExecution.executeQuickCreation,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
@@ -131,6 +147,8 @@ export function useComposerSubmitOrchestration(
     linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,
     onCreated: target.composerTargetStore.onCreated,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
+    parentWorktreeId: target.workspaceIdentityState.parentWorktreeId,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
     repoId: target.initialTargetState.repoId,
     requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,

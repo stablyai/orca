@@ -1,14 +1,15 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { safeFind } from '../../../terminal-search-safe-find'
-import { buildTerminalSearchOptions } from '../../../terminal-search-options'
-import '../../../../../../shared/keybindings'
+import { safeFind } from '../../search/terminal-search-safe-find'
+import { buildTerminalSearchOptions } from '../../search/terminal-search-options'
+
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import type {
   KeybindingOverrides,
   KeybindingPlatform,
   TerminalShortcutPolicy
 } from '../../../../../../shared/keybindings/types'
-import { isFindQueryTooLarge } from '@/lib/find-query-bounds'
+import { isFindQueryTooLarge } from '@/lib/text-search/find-query-bounds'
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -30,16 +31,16 @@ export type SearchState = { query: string; caseSensitive: boolean; regex: boolea
 export type SearchNavigationDirection = 'next' | 'previous'
 
 export function matchSearchNavigate(
-  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
-  isMac: boolean,
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+  platform: KeybindingPlatform,
   searchOpen: boolean,
   searchState: SearchState
 ): SearchNavigationDirection | null {
   if (e.altKey) {
     return null
   }
-  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-  if (!mod || e.key.toLowerCase() !== 'g' || !searchOpen || !searchState.query) {
+  const mod = platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (!mod || keyTokenFromInput(e, platform) !== 'G' || !searchOpen || !searchState.query) {
     return null
   }
   if (isFindQueryTooLarge(searchState.query)) {

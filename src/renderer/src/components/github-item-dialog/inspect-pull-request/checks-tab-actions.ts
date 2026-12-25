@@ -1,23 +1,25 @@
 import { readPRCheckRefreshOwner } from '@/lib/source-control/checks/pr-check-refresh-owner'
 import type React from 'react'
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   resetGitHubChecksTabForSource,
   updateGitHubChecksTabLocalChecks,
   type GitHubChecksContextOwner,
   type GitHubChecksTabState
-} from '@/components/github-checks-tab-state'
+} from '@/components/github/github-checks-tab-state'
 import {
   getGitHubRuntimeRepoId,
   type GitHubRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { buildFixBrokenChecksPrompt } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -87,7 +89,7 @@ export async function refreshGitHubChecksTab(
       ctx.onOwnerUpdated?.(observation.owner)
     }
     const nextChecks = await (ctx.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
           'github.prChecks',
           {
@@ -95,7 +97,9 @@ export async function refreshGitHubChecksTab(
             prNumber: ctx.itemNumber,
             headSha: observation.owner?.headSha ?? ctx.headSha,
             prRepo: ctx.prRepo,
-            noCache: true
+            noCache: true,
+            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, ...observation.rpcOptions }
         )
@@ -120,11 +124,7 @@ export async function refreshGitHubChecksTab(
     }
     ctx.setChecksState((current) =>
       current.contextOwner === refreshContextOwner
-        ? updateGitHubChecksTabLocalChecks(
-            resetGitHubChecksTabForSource(current),
-            nextChecks,
-            observation.owner
-          )
+        ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
         : current
     )
     ctx.onChecksUpdated(nextChecks)
@@ -136,9 +136,8 @@ export async function refreshGitHubChecksTab(
       ctx.activeChecksRefreshRequestIdRef.current === refreshRequestId
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
       )
     }
     return null
@@ -166,7 +165,7 @@ export async function rerunGitHubChecksTab(
   ctx.setRerunningOwner(rerunContextOwner)
   try {
     const result = ctx.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+      ? await callRuntimeRpc(
           { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
           'github.rerunPRChecks',
           {
@@ -209,9 +208,8 @@ export async function rerunGitHubChecksTab(
       ctx.committedChecksContextOwnerRef.current === rerunContextOwner
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.GitHubItemDialog.9e7c221b8d', 'Failed to rerun checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.9e7c221b8d', 'Failed to rerun checks')
       )
     }
   } finally {
@@ -280,7 +278,7 @@ export async function fixBrokenGitHubChecks({
       )
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     console.error('Failed to start fix checks agent', err)
     toast.error(
       translate(

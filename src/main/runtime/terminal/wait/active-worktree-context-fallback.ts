@@ -3,13 +3,20 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import { getActiveSidebarWorkspaceId, parseWorkspaceKey } from '../../../../shared/workspace-scope'
+} from '../../../../shared/execution-host/execution-host'
+import {
+  getActiveSidebarWorkspaceId,
+  parseWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
-type WorktreeMetaLabel = { displayName?: string }
+type WorktreeMetaLabel = { displayName?: string; instanceId?: string; hostId?: ExecutionHostId }
 export type ActiveWorkspaceContext = {
   worktreeId: string
+  /** Host-qualified identity key; absent for folders and rows known only from storage. */
+  identityKey?: string
   path: string
   branch: string
   displayName: string
@@ -26,6 +33,20 @@ export function activeSessionWorkspaceId(
     session?.activeWorkspaceKey ?? null,
     session?.activeWorktreeId ?? null
   )
+}
+
+/** A call naming no workspace searches the focused one, then every workspace (null). */
+export function terminalSearchScopes(
+  targetWorktreeId: string | null,
+  session: Parameters<typeof activeSessionWorkspaceId>[0]
+): (string | null)[] {
+  const focused = targetWorktreeId ? null : activeSessionWorkspaceId(session)
+  return focused ? [focused, null] : [targetWorktreeId]
+}
+
+/** "Every workspace" (null) leaves out teammates' own lists in a shared agent's Home. */
+export function inSearchScope(worktreeId: string, scope: string | null): boolean {
+  return scope ? worktreeId === scope : windowOwns(worktreeId)
 }
 
 /**
@@ -143,8 +164,11 @@ export function resolveStoredWorkspaceContext(
   if ((!meta && !repo) || !rowHostId || rowHostId === LOCAL_EXECUTION_HOST_ID) {
     return null
   }
+  // Host-qualified: a same-id row of another host never lends this workspace its identity.
+  const identityKey = worktreeMetaIdentityKey(id, store?.getWorktreeMetaForHost?.(id, rowHostId))
   return {
     worktreeId: id,
+    ...(identityKey ? { identityKey } : {}),
     path: parsed.worktreePath,
     branch: '',
     displayName: nonEmpty(meta?.displayName, repo?.displayName, parsed.worktreePath)

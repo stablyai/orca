@@ -1,21 +1,31 @@
-import { useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
-import { useAppStore } from '@/store'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { FileLinkExists } from '../../../../../../shared/native-chat/native-chat-file-link-tree'
-import { useNativeChatFileLinkContext } from './use-native-chat-file-link-context'
+import type { FileLinkExists } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-tree'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import {
   createNativeChatFileLinkExistence,
   NativeChatFileLinkExistenceContext
 } from './native-chat-file-link-existence'
-import type { NativeChatFileLinkExistence } from '../../../../../../shared/native-chat/native-chat-file-link-existence'
-import { createNativeChatFileLinkHooks } from '../../../../../../shared/native-chat/native-chat-file-link-hooks'
+import type { NativeChatFileLinkExistence } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+import { createNativeChatFileLinkHooks } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-hooks'
 
 const { useNativeChatFileLinkExistsFrom, useRecheckNativeChatFileLinksWhenSettled } =
   createNativeChatFileLinkHooks({ useEffect, useMemo, useRef, useSyncExternalStore })
+// A caller that owns the transcript's existence, rather than sitting under it, rechecks through this.
+export { useRecheckNativeChatFileLinksWhenSettled }
 
 type FileLinkHostEpoch = {
   /** The SSH connection generation while connected; null while it is not. */
@@ -28,16 +38,13 @@ function useFileLinkHostEpoch(
   connectionId: string | null | undefined,
   runtimeEnvironmentId: string | null
 ): FileLinkHostEpoch {
-  const sshUp = useAppStore((s) => {
-    const state = connectionId ? s.sshConnectionStates.get(connectionId) : undefined
+  const sshUp = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
+    const state = connectionId ? sshConnectionStates.get(connectionId) : undefined
     return state?.status === 'connected' ? String(state.connectionGeneration ?? 0) : null
   })
-  const runtimeStatus = useAppStore((s) => {
-    const status = runtimeEnvironmentId
-      ? s.runtimeStatusByEnvironmentId.get(runtimeEnvironmentId)
-      : undefined
-    return status ? `${status.connectionGeneration ?? 0}:${status.hostContactEpoch ?? 0}` : ''
-  })
+  const runtimeStatus = useRuntimeHostStatusSelector(runtimeEnvironmentId, (status) =>
+    status ? `${status.connectionGeneration ?? 0}:${status.hostContactEpoch ?? 0}` : ''
+  )
   const pairing = useSyncExternalStore(onRuntimeEnvironmentRevisionsChanged, () =>
     runtimeEnvironmentId ? getRuntimeEnvironmentRevision(runtimeEnvironmentId) : undefined
   )
@@ -75,40 +82,63 @@ export function useRecheckNativeChatFileLinksWhenTurnEnds(isWorking: boolean): v
   )
 }
 
-/** One per chat view: paths in its transcript are checked on the workspace's host. */
-export function NativeChatFileLinkExistenceProvider({
-  tabId,
-  children
-}: {
-  tabId: string
-  children: ReactNode
-}): React.JSX.Element {
-  const context = useNativeChatFileLinkContext(tabId)
+/** One per chat view: paths in its transcript are checked on the workspace's host, from the
+ *  folder the chat runs in. */
+export function useNativeChatTabFileLinkExistence(
+  context: NativeChatFileLinkContext | null,
+  isVisible = true
+): NativeChatFileLinkExistence | null {
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
+  // Relative paths are checked where they resolve; files are still addressed from the workspace.
+  const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
-  const connectionId = useAppStore((s) =>
-    worktreeId ? getConnectionIdFromState(s, worktreeId) : null
+  const connectionId = useAppStoreFields(
+    ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
+    (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
-  const existence = useMemo(
+  const rawExistence = useMemo(
     () =>
-      worktreeId && worktreePath
+      worktreeId && worktreePath && cwd
         ? createNativeChatFileLinkExistence({
-            cwd: worktreePath,
+            cwd,
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
             connectionId
           })
         : null,
-    [connectionId, runtimeEnvironmentId, worktreeId, worktreePath]
+    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
   )
+  const isVisibleRef = useRef(isVisible)
+  const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)
+  const existence = useMemo(
+    () =>
+      rawExistence
+        ? {
+            ...rawExistence,
+            recheck: () => {
+              if (!isVisibleRef.current) {
+                pendingRecheckForRef.current = rawExistence
+                return
+              }
+              pendingRecheckForRef.current = null
+              rawExistence.recheck()
+            }
+          }
+        : null,
+    [rawExistence]
+  )
+  // Why useLayoutEffect: runs before child turn-end effects so a tab hiding in the same commit defers recheck.
+  useLayoutEffect(() => {
+    isVisibleRef.current = isVisible
+    if (isVisible && rawExistence && pendingRecheckForRef.current === rawExistence) {
+      pendingRecheckForRef.current = null
+      rawExistence.recheck()
+    }
+  }, [rawExistence, isVisible])
   useRecheckWhenHostReturns(existence, useFileLinkHostEpoch(connectionId, runtimeEnvironmentId))
-  return (
-    <NativeChatFileLinkExistenceContext.Provider value={existence}>
-      {children}
-    </NativeChatFileLinkExistenceContext.Provider>
-  )
+  return existence
 }
 
 /** Undefined when this chat cannot open files, so nothing is underlined. */
@@ -121,4 +151,14 @@ export function useNativeChatFileLinkExists(
     enabled,
     streaming
   )
+}
+
+/** Whether this chat's detected paths are read as Windows paths. */
+export function useNativeChatFileLinkWindowsHost(): boolean {
+  return useContext(NativeChatFileLinkExistenceContext)?.windowsHost ?? false
+}
+
+/** The folder name this chat's relative paths resolve from. */
+export function useNativeChatFileLinkRootName(): string | undefined {
+  return useContext(NativeChatFileLinkExistenceContext)?.rootName
 }

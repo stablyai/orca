@@ -1,8 +1,8 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect } from 'react'
 
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../use-checks-panel-context-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 
 type ChecksPanelConflictRefreshInput = Pick<
   ChecksPanelControllerState,
@@ -10,6 +10,7 @@ type ChecksPanelConflictRefreshInput = Pick<
   | 'branch'
   | 'conflictSummaryRefreshKeyRef'
   | 'fetchPRForBranch'
+  | 'isPanelVisible'
   | 'repo'
   | 'setConflictDetailsRefreshing'
 > &
@@ -26,6 +27,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
     fallbackGitHubPRNumber,
     fetchPRForBranch,
     isFolder,
+    isPanelVisible,
     linkedPR,
     pr,
     prCacheKey,
@@ -34,6 +36,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
   } = model
   useEffect(() => {
     if (
+      !isPanelVisible ||
       !repo ||
       isFolder ||
       !branch ||
@@ -69,6 +72,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
       }
     })
   }, [
+    isPanelVisible,
     repo,
     isFolder,
     branch,

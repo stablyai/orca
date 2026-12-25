@@ -1,6 +1,6 @@
-import { fencedCode } from '../../selection-copy'
+import { fencedCode } from '../../../../../../shared/markdown/fenced-code'
 import type { QuotableSelection } from '../../../native-chat/selection-quotes/SelectionAddToChatPopover'
-import { selectedTextEdges } from '../../../native-chat/selection-quotes/native-chat-quote-selection'
+import { selectedTextEdges } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 function sourceLines(node: Node, root: HTMLElement): [number, number] | null {
   const block = node.parentElement?.closest<HTMLElement>('[data-source-line][data-source-end-line]')

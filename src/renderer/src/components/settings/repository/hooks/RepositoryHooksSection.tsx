@@ -1,41 +1,55 @@
-import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useMemo, useState } from 'react'
 import type {
-  HookCommandSourcePolicy,
   OrcaHooks,
   RepoHookSettings,
   SetupAgentStartupPolicy,
   SetupRunPolicy
-} from '../../../../../../shared/orca-yaml-hook-types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../../../../../shared/hook-command-source-policy'
-import { useAppStore } from '@/store/index'
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import {
+  isProjectGroupHookTrustKey,
+  type WorkspaceHookOwner
+} from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { isOrcaHookRepoIdOnSeveralHosts } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { reposForPairedHookTrustHost } from '@/runtime/repo-hooks/remote-orca-hook-trust'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { getRepositoryLocalCommandsSectionId } from '../repository-settings-targets'
-import {
-  getLocalHookFields,
-  getLocalCommandSourcePolicyNotice
-} from './repository-hook-settings-draft'
+import { getLocalHookFields, type HookYamlPresentation } from './repository-hook-settings-draft'
+import { repositoryHookPolicyView, repositoryYamlHooksState } from './repository-hooks-section-view'
 import {
   LocalCommandSourceNotice,
   RepositoryHookScriptSetting
 } from './RepositoryHookScriptSetting'
 import {
   RepositoryHookCommandSourceSetting,
-  RepositorySetupPolicySetting
+  RepositorySetupAgentStartupSetting,
+  RepositorySetupRunPolicySetting
 } from './RepositoryHookPolicySettings'
+import { RepositorySetupScriptExample } from './RepositorySetupScriptExample'
+import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
+import {
+  getRepositoryGitHooksSearchParts,
+  getRepositoryHookScriptDescription
+} from './repository-git-hooks-search-entries'
 
 type RepositoryHooksSectionProps = {
-  repo: Repo
+  repo: WorkspaceHookOwner
+  gitRepo?: Repo
+  showArchive?: boolean
+  yamlPresentation?: HookYamlPresentation
+  setupExample?: string
   yamlHooks: OrcaHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
+  hooksInspectionError?: boolean
   mayNeedUpdate: boolean
   copiedTemplate: boolean
   forceVisible?: boolean
@@ -45,9 +59,14 @@ type RepositoryHooksSectionProps = {
 
 export function RepositoryHooksSection({
   repo,
+  gitRepo,
+  setupExample,
+  showArchive = true,
+  yamlPresentation,
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
+  hooksInspectionError = false,
   mayNeedUpdate,
   copiedTemplate,
   forceVisible = false,
@@ -55,17 +74,22 @@ export function RepositoryHooksSection({
   onUpdateHookSettings
 }: RepositoryHooksSectionProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
-  const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
+  const repos = useAppStoreKey('repos')
   const selectedHostId = getRepoExecutionHostId(repo)
+  const isRepoIdOnSeveralHosts = useMemo(
+    () =>
+      isOrcaHookRepoIdOnSeveralHosts(reposForPairedHookTrustHost(repos, selectedHostId), repo.id),
+    [repos, repo.id, selectedHostId]
+  )
   const repoHostIdentity = `${selectedHostId}\0${repo.id}`
-  const yamlState = yamlHooks
-    ? 'loaded'
-    : hasHooksFile
-      ? mayNeedUpdate
-        ? 'update-available'
-        : 'invalid'
-      : 'missing'
+  const yamlState = repositoryYamlHooksState({
+    yamlHooks,
+    hasHooksFile,
+    hooksInspectionReady,
+    hooksInspectionError,
+    mayNeedUpdate
+  })
   const {
     hookSettingsDraft,
     updateScriptDraft,
@@ -73,78 +97,84 @@ export function RepositoryHooksSection({
     flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
   } = useRepositoryHookSettingsDraft({ repo, repoHostIdentity, onUpdateHookSettings })
-  const issueCommand = useRepositoryIssueCommand({
-    repoId: repo.id,
-    repoHostIdentity,
-    selectedHostId
-  })
-  const localHookFields = getLocalHookFields(t)
+  const isFolder = isFolderRepo(repo)
+  const hookSearch = getRepositoryGitHooksSearchParts(repo, t)
+  const localHookFields = getLocalHookFields(t, isFolder)
   const selectedSetupRunPolicy: SetupRunPolicy =
     hookSettingsDraft.setupRunPolicy ?? 'run-by-default'
   const selectedSetupAgentStartupPolicy: SetupAgentStartupPolicy =
     hookSettingsDraft.setupAgentStartupPolicy ?? 'start-immediately'
-  const sharedSetupScript = yamlHooks?.scripts.setup
-  const sharedArchiveScript = yamlHooks?.scripts.archive
-  const hasSharedSetupScript = Boolean(sharedSetupScript?.trim())
-  const hasSharedArchiveScript = Boolean(sharedArchiveScript?.trim())
-  const hasSharedScript = hasSharedSetupScript || hasSharedArchiveScript
-  const hasLocalScript = Boolean(
-    hookSettingsDraft.scripts.setup?.trim() || hookSettingsDraft.scripts.archive?.trim()
-  )
-  const selectedCommandSourcePolicy: HookCommandSourcePolicy = resolveHookCommandSourcePolicy(
-    hookSettingsDraft.commandSourcePolicy,
-    { hasLocalScript }
-  )
-  const localCommandSourceNotice = getLocalCommandSourcePolicyNotice(
-    {
-      hooksInspectionReady,
-      currentPolicy: selectedCommandSourcePolicy,
-      setupScript: hookSettingsDraft.scripts.setup,
-      archiveScript: hookSettingsDraft.scripts.archive,
-      hasSharedScript
-    },
+  const hookPolicy = repositoryHookPolicyView({
+    hookSettingsDraft,
+    yamlHooks,
+    hooksInspectionReady,
+    showArchive,
     t
-  )
+  })
+  const isProjectGroupOwner = isProjectGroupHookTrustKey(repo.id)
+  const showOrcaYamlApproval = !isRepoIdOnSeveralHosts
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
 
   return (
     <div ref={flushScriptDraftOnUnmount}>
       <SettingsGroup
-        title={t('auto.components.settings.RepositoryHooksSection.01bdba296f', 'Worktree hooks')}
-        description={t(
-          'auto.components.settings.RepositoryHooksSection.8567127a40',
-          'Scripts that run when worktrees are created or archived. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
-        )}
+        title={
+          isFolder
+            ? t('components.settings.RepositoryHooksSection.folderTitle', 'Workspace hooks')
+            : t('auto.components.settings.RepositoryHooksSection.01bdba296f', 'Worktree hooks')
+        }
+        description={
+          !showArchive
+            ? t(
+                'settings.groupHooks.description',
+                'Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
+              )
+            : isFolder
+              ? t(
+                  'components.settings.RepositoryHooksSection.folderDescription',
+                  'Run in the shared folder when creating or removing a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
+                )
+              : t(
+                  'auto.components.settings.RepositoryHooksSection.8567127a40',
+                  'Run when creating or archiving worktrees. Local scripts stay on this computer. Your team shares `orca.yaml`.'
+                )
+        }
       >
+        {showOrcaYamlApproval ? (
+          <OrcaYamlApprovalRow
+            repoId={repo.id}
+            hostId={selectedHostId}
+            hasSharedScript={hookPolicy.hasSharedScript && !isProjectGroupOwner}
+            hasSharedSetup={hookPolicy.hasSharedSetupTrust}
+            forceVisible={forceVisible}
+          />
+        ) : null}
         <SearchableSetting
           title={t('auto.components.settings.RepositoryHooksSection.1ecf0b115a', 'Setup script')}
-          description={t(
-            'auto.components.settings.RepositoryHooksSection.30d555acd2',
-            'Local and shared scripts that run after a new worktree is created.'
-          )}
+          description={getRepositoryHookScriptDescription(repo, 'setup', t)}
           className="py-4"
           forceVisible={forceVisible}
-          keywords={[
-            'setup',
-            'script',
-            'command',
-            'local',
-            'local settings scripts',
-            'orca.yaml',
-            'orca.yaml hooks',
-            'hook'
-          ]}
+          keywords={hookSearch.setup.keywords}
         >
           <RepositoryHookScriptSetting
-            key={`${repo.id}:setup`}
+            key={`${repoHostIdentity}:setup`}
             field={localHookFields[0]}
             value={hookSettingsDraft.scripts.setup ?? ''}
-            hasShared={hasSharedSetupScript}
-            sharedScript={sharedSetupScript}
+            hasShared={hookPolicy.hasSharedSetupScript}
+            sharedScript={yamlHooks?.scripts.setup}
             onChange={(next) => updateScriptDraft('setup', next)}
             onCommit={commitScriptDraft}
             sectionId={getRepositoryLocalCommandsSectionId(repo.id)}
           />
+          {setupExample ? (
+            <RepositorySetupScriptExample
+              script={setupExample}
+              onUse={() => {
+                updateScriptDraft('setup', setupExample)
+                commitScriptDraft()
+              }}
+            />
+          ) : null}
         </SearchableSetting>
         <SearchableSetting
           title={t(
@@ -157,73 +187,71 @@ export function RepositoryHooksSection({
           )}
           className="py-4"
           forceVisible={forceVisible}
-          keywords={['setup run policy', 'ask', 'run by default', 'skip by default']}
+          keywords={hookSearch.whenToRunSetup.keywords}
         >
-          <RepositorySetupPolicySetting
+          <RepositorySetupRunPolicySetting
+            isFolder={isFolder}
             setupRunPolicy={selectedSetupRunPolicy}
-            setupAgentStartupPolicy={selectedSetupAgentStartupPolicy}
             onRunPolicyChange={(setupRunPolicy) =>
               updateHookSettingsPolicyDraft({ setupRunPolicy })
             }
+          />
+        </SearchableSetting>
+        <SearchableSetting
+          title={t(
+            'auto.components.settings.RepositoryHooksSection.waitForSetupBeforeAgent',
+            'Wait for setup to complete before starting agent'
+          )}
+          className="py-4"
+          forceVisible={forceVisible}
+          keywords={hookSearch.whenToRunSetup.keywords}
+        >
+          <RepositorySetupAgentStartupSetting
+            setupAgentStartupPolicy={selectedSetupAgentStartupPolicy}
             onStartupPolicyChange={(setupAgentStartupPolicy) =>
               updateHookSettingsPolicyDraft({ setupAgentStartupPolicy })
             }
           />
         </SearchableSetting>
-        <SearchableSetting
-          title={t('auto.components.settings.RepositoryHooksSection.bfdb1266ce', 'Archive script')}
-          description={t(
-            'auto.components.settings.RepositoryHooksSection.b91a0f297d',
-            'Local and shared scripts that run before a worktree is archived.'
-          )}
-          className="py-4"
-          forceVisible={forceVisible}
-          keywords={[
-            'archive',
-            'script',
-            'command',
-            'local',
-            'local settings scripts',
-            'orca.yaml',
-            'orca.yaml hooks',
-            'hook'
-          ]}
-        >
-          <RepositoryHookScriptSetting
-            key={`${repo.id}:archive`}
-            field={localHookFields[1]}
-            value={hookSettingsDraft.scripts.archive ?? ''}
-            hasShared={hasSharedArchiveScript}
-            sharedScript={sharedArchiveScript}
-            onChange={(next) => updateScriptDraft('archive', next)}
-            onCommit={commitScriptDraft}
-          />
-        </SearchableSetting>
-        {localCommandSourceNotice ? (
+        {showArchive ? (
+          <SearchableSetting
+            title={t(
+              'auto.components.settings.RepositoryHooksSection.bfdb1266ce',
+              'Archive script'
+            )}
+            description={getRepositoryHookScriptDescription(repo, 'archive', t)}
+            className="py-4"
+            forceVisible={forceVisible}
+            keywords={hookSearch.archive.keywords}
+          >
+            <RepositoryHookScriptSetting
+              key={`${repoHostIdentity}:archive`}
+              field={localHookFields[1]}
+              value={hookSettingsDraft.scripts.archive ?? ''}
+              hasShared={hookPolicy.hasSharedArchiveScript}
+              sharedScript={yamlHooks?.scripts.archive}
+              onChange={(next) => updateScriptDraft('archive', next)}
+              onCommit={commitScriptDraft}
+            />
+          </SearchableSetting>
+        ) : null}
+        {hookPolicy.localCommandSourceNotice ? (
           <div data-settings-row="" className="py-4">
             <LocalCommandSourceNotice
-              notice={localCommandSourceNotice}
+              notice={hookPolicy.localCommandSourceNotice}
               onSelectPolicy={(commandSourcePolicy) =>
                 updateHookSettingsPolicyDraft({ commandSourcePolicy })
               }
             />
           </div>
         ) : null}
-        <SearchableSetting
-          title={t(
-            'auto.components.settings.RepositoryHooksSection.da00f141c2',
-            'Custom GitHub issue command'
-          )}
-          description={t(
-            'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
-            'Optional per-user override for the linked-issue command.'
-          )}
-          className="py-4"
-          forceVisible={forceVisible}
-          keywords={['github issue command', 'issue command', 'workflow', 'agent', 'github']}
-        >
-          <RepositoryIssueCommandSetting {...issueCommand} />
-        </SearchableSetting>
+        {gitRepo && !isFolder ? (
+          <RepositoryIssueCommandRow
+            repo={gitRepo}
+            repoHostIdentity={repoHostIdentity}
+            forceVisible={forceVisible}
+          />
+        ) : null}
         <SearchableSetting
           title={t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
           description={t(
@@ -232,19 +260,13 @@ export function RepositoryHooksSection({
           )}
           className="py-4"
           forceVisible={forceVisible}
-          keywords={[
-            'advanced',
-            'command source',
-            'orca.yaml',
-            'shared',
-            'local',
-            'both',
-            'authoritative'
-          ]}
+          keywords={hookSearch.advanced.keywords}
         >
           <RepositoryHookCommandSourceSetting
+            setupOnly={!showArchive}
+            yamlPresentation={yamlPresentation}
             searchQuery={settingsSearchQuery}
-            selectedPolicy={selectedCommandSourcePolicy}
+            selectedPolicy={hookPolicy.commandSourcePolicy}
             yamlState={yamlState}
             yamlHooks={yamlHooks}
             copiedTemplate={copiedTemplate}
@@ -258,5 +280,41 @@ export function RepositoryHooksSection({
         </SearchableSetting>
       </SettingsGroup>
     </div>
+  )
+}
+
+/** The issue command needs a GitHub repo, so only Git projects mount its file inspection. */
+function RepositoryIssueCommandRow({
+  repo,
+  repoHostIdentity,
+  forceVisible
+}: {
+  repo: Repo
+  repoHostIdentity: string
+  forceVisible: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { githubIssueCommand } = getRepositoryGitHooksSearchParts(repo, t)
+  const issueCommand = useRepositoryIssueCommand({
+    repoId: repo.id,
+    repoHostIdentity,
+    selectedHostId: getRepoExecutionHostId(repo)
+  })
+  return (
+    <SearchableSetting
+      title={t(
+        'auto.components.settings.RepositoryHooksSection.da00f141c2',
+        'Custom GitHub issue command'
+      )}
+      description={t(
+        'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
+        'Optional per-user override for the linked-issue command.'
+      )}
+      className="py-4"
+      forceVisible={forceVisible}
+      keywords={githubIssueCommand.keywords}
+    >
+      <RepositoryIssueCommandSetting {...issueCommand} />
+    </SearchableSetting>
   )
 }

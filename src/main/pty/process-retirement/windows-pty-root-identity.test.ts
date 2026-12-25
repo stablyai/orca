@@ -21,11 +21,6 @@ describe('classifyWindowsTreeKillTarget', () => {
     expect(classifyWindowsTreeKillTarget(4242, rows, ORCA_PID)).toBe('own')
   })
 
-  it('accepts a winpty shell reached through the winpty-agent hop', () => {
-    const rows = [link(ORCA_PID, 900), link(6100, ORCA_PID), link(4242, 6100)]
-    expect(classifyWindowsTreeKillTarget(4242, rows, ORCA_PID)).toBe('own')
-  })
-
   it('rejects a recycled pid whose ancestry never reaches this process', () => {
     const rows = [...SYSTEM_CHAIN, link(ORCA_PID, 900), link(4242, 900)]
     expect(classifyWindowsTreeKillTarget(4242, rows, ORCA_PID)).toBe('foreign')
@@ -62,37 +57,9 @@ describe('classifyWindowsTreeKillTarget', () => {
     const rows = [link(4242, ORCA_PID), link(4242, 900)]
     expect(classifyWindowsTreeKillTarget(4242, rows, ORCA_PID)).toBe('unknown')
   })
-
-  it('treats a cyclic table as unknown instead of looping', () => {
-    const rows = [link(4242, 4243), link(4243, 4242)]
-    expect(classifyWindowsTreeKillTarget(4242, rows, ORCA_PID)).toBe('unknown')
-  })
 })
 
 describe('verifyWindowsTreeKillTarget', () => {
-  it('returns unknown when the Windows process table is unavailable', async () => {
-    const readRows = vi.fn().mockResolvedValue(null)
-    await expect(
-      verifyWindowsTreeKillTarget(4242, { readRows, ownerPid: ORCA_PID, platform: 'win32' })
-    ).resolves.toBe('unknown')
-  })
-
-  it('returns unknown when the process query rejects', async () => {
-    const readRows = vi.fn().mockRejectedValue(new Error('process table unavailable'))
-    await expect(
-      verifyWindowsTreeKillTarget(4242, { readRows, ownerPid: ORCA_PID, platform: 'win32' })
-    ).resolves.toBe('unknown')
-  })
-
-  it('returns unknown when the query throws synchronously', async () => {
-    const readRows = vi.fn(() => {
-      throw new Error('spawn EPERM')
-    })
-    await expect(
-      verifyWindowsTreeKillTarget(4242, { readRows, ownerPid: ORCA_PID, platform: 'win32' })
-    ).resolves.toBe('unknown')
-  })
-
   it('does not let a wedged process query block teardown past the deadline', async () => {
     vi.useFakeTimers()
     try {

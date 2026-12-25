@@ -1,8 +1,8 @@
-import { isWatcherProcessFailure } from '../../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { createFileWatchEventBatcher } from './file-watch-event-batcher'
 import { dirListingPageCache } from './files-read-dir-page'
-import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/files-target-params'
+import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 
 export async function runFileWatchStream(args: {
   runtime: OrcaRuntimeService

@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { Store } from '../../loading-store/store'
-import type { ProfileStateStartupPaneAlias } from '../../loading-store/profile-state-authority'
-import { ProfileStateAuthorityBootstrapError } from '../profile-state-recovery-required'
+import type { ProfileStateStartupPaneAlias } from '../../loading-store/profile-writing/profile-state-authority'
+import { ProfileStateAuthorityBootstrapError } from '../recovery/profile-state-recovery-required'
 import {
   PROFILE_STATE_LEGACY_BACKUP_COUNT,
   profileStateLegacyBackupPath
 } from './profile-state-legacy-backup-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
   try {
@@ -26,7 +27,7 @@ export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
       }
     }
     throw new ProfileStateAuthorityBootstrapError(
-      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${error instanceof Error ? error.message : String(error)}`
+      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${errorMessage(error)}`
     )
   }
 }

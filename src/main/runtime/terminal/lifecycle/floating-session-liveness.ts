@@ -1,12 +1,16 @@
+import { reconsiderCreatorRest } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from './pty-controller-inventory-refresh'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { indexFloatingSnapshotPtyBindings } from './floating-snapshot-pty-bindings'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 
+import { botGroupOfRoomMailAddress } from '../../../../shared/bots/groups/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
 export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory {
@@ -62,7 +66,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
           this.terminalIdentity.setPtyConnected(pty, true)
           pty.disconnectedAt = null
           this.markPtyLivenessLive(ptyId)
-          this.refreshPtyForegroundAgent(ptyId)
+          void this.ptyForegroundAgent.refresh(ptyId)
         }
       } else if (pty && !this.leafExistsForPty(ptyId)) {
         this.terminalIdentity.setPtyConnected(pty, false)
@@ -77,24 +81,34 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (pty.connected) {
       return
     }
+    // Materialize the last preview before releasing the retained tail rings.
+    const keptPreview = readTerminalTailPreview(pty)
     // Keep disconnected records addressable for status/exit, but release their transcripts.
-    pty.tailBuffer = []
-    pty.tailTranscriptBuffer = []
+    pty.releasedLinesTotal = Math.max(pty.releasedLinesTotal ?? 0, pty.tailLinesTotal)
+    pty.tailBuffer = EMPTY_TAIL_LINE_RING
+    pty.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
     pty.tailTranscriptChars = 0
     pty.tailPartialLine = ''
     pty.tailPendingAnsi = ''
     pty.tailRedrawCursor = null
     pty.tailTruncated = false
     pty.tailLinesTotal = 0
+    pty.tailPreview = keptPreview
     pty.waitBlockedAt = null
     // Empty tails invalidate cached wait scans before resumed output.
     pty.tailWaitState = undefined
   }
 
   protected pruneDisconnectedPtyRecords(): void {
-    const retained = [...this.ptysById.values()]
-      .filter((pty) => !pty.connected && !this.leafExistsForPty(pty.ptyId))
-      .sort((a, b) => (a.disconnectedAt ?? 0) - (b.disconnectedAt ?? 0))
+    let retained = [...this.ptysById.values()].filter(
+      (pty) => !pty.connected && !this.leafExistsForPty(pty.ptyId)
+    )
+    if (retained.length > DISCONNECTED_PTY_RECORD_MAX) {
+      // An open slept pane's handle still names its stopped process; that archive goes with the pane.
+      const sleptPtyIds = this.terminalIdentity.getSleptPtyIds()
+      retained = retained.filter((pty) => !sleptPtyIds.has(pty.ptyId))
+    }
+    retained.sort((a, b) => (a.disconnectedAt ?? 0) - (b.disconnectedAt ?? 0))
     const staleCount = Math.max(0, retained.length - DISCONNECTED_PTY_RECORD_MAX)
     for (const stale of retained.slice(0, staleCount)) {
       // Bound retained exited-terminal archives in long-lived runtimes.
@@ -107,46 +121,48 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     const pty = this.ptysById.get(ptyId)
     // Remote disconnect is unverifiable; its host-owned status survives until certified exit.
     const processDeathCertified =
-      pty?.connectionId === null ||
-      this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited'
+      pty?.connectionId === null || this.getPtyLivenessVerdict(ptyId)?.status === 'exited'
     if (processDeathCertified) {
-      this.clearLiveProgramStatusFacet(ptyId)
+      this.agentStatusPublisher.clearLiveFacet(ptyId)
       this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
+      void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     this.advancePtyLifecycleGeneration(ptyId)
-    this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
+    this.antigravityPaneMoves.forget(ptyId)
+    this.pairedRendererTerminals.setOwned(ptyId, false)
     this.terminalIdentity.removePty(ptyId)
-    this.pendingPtyHandleReplacementFences.delete(ptyId)
-    this.recentPtyOutputById.delete(ptyId)
+    this.providerTerminalHandles.forgetReplacementFence(ptyId)
+    this.recentPtyOutputs.forget(ptyId)
     this.launchComposerReadyByPtyId.delete(ptyId)
     this.setupCompletionTokenByPtyId.delete(ptyId)
-    this.clearWaitBlockedCheckState(ptyId)
+    this.waitBlockedChecks.forget(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.ptyOutputSequenceById.delete(ptyId)
-    this.providerSequenceInitializedPtys.delete(ptyId)
-    this.providerSequenceOffsetByPtyId.delete(ptyId)
+    this.outputSequences.forget(ptyId)
     this.providerSnapshotPreferredPtys.delete(ptyId)
     this.providerModeTrackersByPtyId.delete(ptyId)
-    this.providerModeSnapshotScansByPtyId.delete(ptyId)
-    this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+    this.providerBuffers.forget(ptyId)
     this.forgetProviderVisibleState(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.liveProgramStatusFacetPtyIds.delete(ptyId)
+    this.agentStatusPublisher.forgetLiveFacet(ptyId)
     this.terminalSpawnCommandsByPtyId.delete(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
-    this.invalidatePtyIncarnationHandle(ptyId)
+    this.terminalHandleRetirement.retireIncarnation(ptyId)
     this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
-    this.osc7ScanTailByPtyId.delete(ptyId)
-    this.terminalCwdByPtyId.delete(ptyId)
-    this.terminalFileUriHostnameByPtyId.delete(ptyId)
+    this.escapeTails.clear(ptyId)
+    this.terminalCwds.forget(ptyId)
     this.wslDistroByPtyId.delete(ptyId)
+    this.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
+    this.retireTerminalTurnStop(ptyId)
     const handle = this.handleByPtyId.get(ptyId)
     if (handle) {
+      this.terminalIdentity.unbindPty(ptyId)
+      if (this.terminalHandleRetirement.hasMovedOnFrom(handle, ptyId)) {
+        return
+      }
       // Pruning can bypass onPtyExit; release leader teams here too.
       this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-      this.terminalIdentity.unbindPty(ptyId)
       this.terminalIdentity.removeSynthetic(handle)
       const record = this.handles.get(handle)
       if (record?.tabId.startsWith('pty:')) {
@@ -179,11 +195,20 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     return this.leavesByPtyId.get(ptyId) ?? []
   }
 
+  /** Mail for a bot group's room arrived; the runtime copies it into the room. */
+  protected botGroupRoomMailArrived(_groupId: string): void {}
+
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.
-  notifyMessageArrived(handle: string, messageType?: string): void {
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
     if (messageType === 'heartbeat') {
+      return
+    }
+    // A bot on another computer answered a group's question: it goes to that room, never a mailbox.
+    const roomGroupId = botGroupOfRoomMailAddress(handle)
+    if (roomGroupId !== null) {
+      this.botGroupRoomMailArrived(roomGroupId)
       return
     }
     if (!handle.startsWith('dispatch:')) {
@@ -191,7 +216,13 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     } else {
       // A waiting ask rechecks its question, which a settled Dispatch has closed.
       this.messageWaiters.notifyPrefix(questionAnswerWaitPrefix(handle.slice('dispatch:'.length)))
+      // A helper that settled may have been all that held back its creator's report.
+      reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
-    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
+    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
+  }
+
+  notifyCommittedEscalation(handle: string, id: string): void {
+    this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }
 }

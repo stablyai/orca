@@ -1,4 +1,4 @@
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/agent-session-lease-adjudication'
+import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_SESSION_LEASE_TTL_MS,
@@ -6,7 +6,10 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
-const RENEW_INTERVAL_MS = Math.floor(AGENT_SESSION_LEASE_TTL_MS / 3)
+/** A crash ends a running turn at its last renewal, so only settled chats renew more slowly. */
+const RENEW_INTERVAL_MS = 10_000
+const SETTLED_RENEW_INTERVAL_MS = AGENT_SESSION_LEASE_TTL_MS / 3
+const SETTLED_RENEW_TICKS = SETTLED_RENEW_INTERVAL_MS / RENEW_INTERVAL_MS
 
 const HELD_CHILD: AgentSessionOwnerProbe = {
   outcome: 'identity-matched',
@@ -16,6 +19,7 @@ const HELD_CHILD: AgentSessionOwnerProbe = {
 export class StructuredAgentSessionLeaseRenewer {
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
+  private ticks = 0
   /** Never rejects: timer failures are logged and must not also fail teardown. */
   private inFlight: Promise<void> = Promise.resolve()
 
@@ -66,19 +70,25 @@ export class StructuredAgentSessionLeaseRenewer {
   }
 
   private async renewOnce(): Promise<void> {
-    const records = this.input.store.listRecords().filter(
+    // Settled chats share one tick, so they share one commit.
+    const settledDue = this.ticks++ % SETTLED_RENEW_TICKS === 0
+    const records = this.input.store.listLeaseHolders().filter(
       (record) =>
+        (settledDue || record.lastTurn?.state !== 'settled') &&
         !record.lease.unreconciled &&
         record.lease.claimStatus === 'live' &&
         record.lease.ownerProcess !== null &&
         // Recovery has no owned transport; renewing would make an orphan PID appear healthy.
         record.lease.handoffStage !== 'recovering'
     )
+    if (records.length === 0) {
+      return
+    }
     // Held children prove ownership even when PID probes lack start-time/token evidence.
     const holds = (record: AgentSessionRecord): boolean =>
       this.input.holdsLiveChild(record.sessionId, record.lease.runtimeFence)
-    const held = records.filter(holds)
-    const unheld = records.filter((record) => !held.includes(record))
+    const held = new Set(records.filter(holds))
+    const unheld = records.filter((record) => !held.has(record))
     const probes =
       unheld.length > 0 ? await this.probe(unheld) : new Map<string, AgentSessionOwnerProbe>()
     for (const record of held) {
@@ -105,6 +115,9 @@ export class StructuredAgentSessionLeaseRenewer {
         childProbe: probe,
         now
       })
+    }
+    if (renewals.length === 0) {
+      return
     }
     // Batch healthy renewals; retry superseded entries individually to preserve isolation.
     let results: PromiseSettledResult<AgentSessionRecord>[]

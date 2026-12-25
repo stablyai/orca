@@ -1,142 +1,208 @@
 import {
   ALL_GROUP_KEY,
-  PINNED_GROUP_KEY,
-  getProjectGroupHeaderKey
-} from '../../../../../../shared/sidebar-list/group-keys'
+  getProjectGroupHeaderKey,
+  PINNED_GROUP_KEY
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-section-rows'
-import type { WorktreeDragGroup } from './worktree-manual-order'
-import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folder-workspace-occurrences'
+import { workspaceRowKey } from '../listing/renderable-rows'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { WorktreeDragGroup } from './worktree-manual-order'
+import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
-const FOLDER_WORKSPACE_DRAG_GROUP_PREFIX = 'folder-workspaces:'
+const HOST_DRAG_GROUP_SEPARATOR = '|'
+const FOLDER_WORKSPACES_SECTION_PREFIX = 'folder-workspaces:'
 
-// Why apart from the section's worktrees: every emitter orders folder workspaces only among themselves.
-function getFolderWorkspaceDragGroupKey(sectionKey: string): string {
-  return `${FOLDER_WORKSPACE_DRAG_GROUP_PREFIX}${sectionKey}`
+/** Under host sections a row drags only within its own host's copy of a section. */
+export function hostScopedDragGroupKey(sectionKey: string, hostHeaderKey: string | null): string {
+  return hostHeaderKey ? `${hostHeaderKey}${HOST_DRAG_GROUP_SEPARATOR}${sectionKey}` : sectionKey
 }
 
-// Why only under its own project group header: lanes interleave folders of different groups,
-// and the drag geometry needs one group's rows to sit together.
-export function getFolderWorkspaceRowDragGroupKey(
-  sectionKey: string,
-  folderWorkspace: { projectGroupId: string }
+export function getDragGroupHostHeaderKey(groupKey: string): string | null {
+  if (!groupKey.startsWith('host:')) {
+    return null
+  }
+  const separator = groupKey.indexOf(HOST_DRAG_GROUP_SEPARATOR)
+  return separator > 0 ? groupKey.slice(0, separator) : null
+}
+
+export function getDragGroupSectionKey(groupKey: string): string {
+  if (!groupKey.startsWith('host:')) {
+    return groupKey
+  }
+  const separator = groupKey.indexOf(HOST_DRAG_GROUP_SEPARATOR)
+  return separator > 0 ? groupKey.slice(separator + 1) : groupKey
+}
+
+/** Folder workspaces reorder only below their own project group's header, whose host-scoped key is
+ * `headerGroupKey`; other sections mix folders of different groups. */
+export function getFolderWorkspaceDragGroupKey(
+  headerGroupKey: string | null,
+  projectGroupId: string
 ): string | null {
-  return sectionKey === getProjectGroupHeaderKey(folderWorkspace.projectGroupId)
-    ? getFolderWorkspaceDragGroupKey(sectionKey)
+  return headerGroupKey &&
+    getDragGroupSectionKey(headerGroupKey) === getProjectGroupHeaderKey(projectGroupId)
+    ? hostScopedDragGroupKey(
+        `${FOLDER_WORKSPACES_SECTION_PREFIX}${projectGroupId}`,
+        getDragGroupHostHeaderKey(headerGroupKey)
+      )
     : null
 }
 
-// Why: the board, status lanes, pin and nesting act only on git worktrees, so these drags only reorder.
+/** These drags only reorder: no pin, status, nesting or board drop. */
 export function isFolderWorkspaceDragGroupKey(groupKey: string): boolean {
-  return groupKey.startsWith(FOLDER_WORKSPACE_DRAG_GROUP_PREFIX)
+  return getDragGroupSectionKey(groupKey).startsWith(FOLDER_WORKSPACES_SECTION_PREFIX)
 }
 
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
- * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragIndexes keys
+ * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragGroupKeys keys
  * them; every other row groups under the header above it. */
 export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
-  let current: { key: string; ids: string[] } | null = null
-  let currentFolders: { key: string; ids: string[] } | null = null
-  const folderLaneIds = new Map<string, string[]>()
-  const naturalWorktreeKeys = getNaturalWorktreeKeys(rows)
+  let hostHeaderKey: string | null = null
+  let currentKey: string | null = null
+  let currentIds: string[] | null = null
+  const laneIdsByKey = new Map<string, string[]>()
+  let naturalWorktreeKeys: Set<string> | undefined
+  const addToLane = (laneKey: string, identity: string): void => {
+    let ids = laneIdsByKey.get(laneKey)
+    if (!ids) {
+      ids = []
+      laneIdsByKey.set(laneKey, ids)
+      groups.push({ key: laneKey, worktreeIds: ids })
+    }
+    ids.push(identity)
+  }
 
-  for (const row of rows) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      currentKey = null
+      currentIds = null
+      continue
+    }
     if (row.type === 'header') {
-      current = { key: row.key, ids: [] }
-      currentFolders = null
-      groups.push({ key: current.key, worktreeIds: current.ids })
+      currentKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
+      currentIds = null
       continue
     }
     if (row.type === 'folder-workspace') {
-      const key = getFolderWorkspaceRowDragGroupKey(
-        current?.key ?? ALL_GROUP_KEY,
-        row.folderWorkspace
+      const groupKey = getFolderWorkspaceDragGroupKey(
+        currentKey,
+        row.folderWorkspace.projectGroupId
       )
-      if (!key) {
-        continue
+      if (groupKey) {
+        addToLane(groupKey, getFolderWorkspaceHostIdentity(row.folderWorkspace))
       }
-      if (!currentFolders) {
-        currentFolders = { key, ids: [] }
-        groups.push({ key, worktreeIds: currentFolders.ids })
-      }
-      currentFolders.ids.push(getFolderWorkspaceHostIdentity(row.folderWorkspace))
       continue
     }
     if (
-      row.type === 'host-header' ||
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
-      row.type === 'pending-creation'
+      row.type === 'pending-creation' ||
+      row.type === 'project-window-marker'
     ) {
       continue
     }
     const worktreeKey = getWorktreeHostIdentity(row.worktree)
-    if (row.sectionKey === PINNED_GROUP_KEY && naturalWorktreeKeys.has(worktreeKey)) {
-      continue
+    if (row.sectionKey === PINNED_GROUP_KEY) {
+      naturalWorktreeKeys ??= getNaturalWorktreeKeys(rows)
+      if (naturalWorktreeKeys.has(worktreeKey)) {
+        continue
+      }
     }
     if (isFolderLaneSectionKey(row.sectionKey)) {
-      let ids = folderLaneIds.get(row.sectionKey)
-      if (!ids) {
-        ids = []
-        folderLaneIds.set(row.sectionKey, ids)
-        groups.push({ key: row.sectionKey, worktreeIds: ids })
-      }
-      ids.push(worktreeKey)
+      addToLane(hostScopedDragGroupKey(row.sectionKey, hostHeaderKey), worktreeKey)
       continue
     }
-    if (!current) {
-      current = { key: ALL_GROUP_KEY, ids: [] }
-      groups.push({ key: current.key, worktreeIds: current.ids })
+    const targetKey =
+      currentKey ?? hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+    if (!currentIds || (currentKey === null && groups.at(-1)?.key !== targetKey)) {
+      currentIds = []
+      groups.push({ key: targetKey, worktreeIds: currentIds })
     }
-    current.ids.push(worktreeKey)
+    currentIds.push(worktreeKey)
   }
 
-  return groups.filter((group) => group.worktreeIds.length > 0)
+  return groups
 }
 
-export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
-  groupKeyByRowKey: Map<string, string>
-  groupIndexByRowKey: Map<string, number>
-} {
-  const groupKeyByRowKey = new Map<string, string>()
-  const groupIndexByRowKey = new Map<string, number>()
-  const groupIndexes = new Map<string, number>()
-  const naturalWorktreeKeys = getNaturalWorktreeKeys(rows)
-  const indexRow = (rowKey: string, groupKey: string): void => {
-    const index = groupIndexes.get(groupKey) ?? 0
-    groupKeyByRowKey.set(rowKey, groupKey)
-    groupIndexByRowKey.set(rowKey, index)
-    groupIndexes.set(groupKey, index + 1)
+export function hasSidebarDragDropTarget(
+  rows: readonly HostSectionRow[],
+  groups: readonly WorktreeDragGroup[],
+  sourceGroupKey: string
+): boolean {
+  let draggableWorktreeCount = 0
+  for (const group of groups) {
+    draggableWorktreeCount += group.worktreeIds.length
+    if (draggableWorktreeCount > 1) {
+      return true
+    }
   }
-  let sectionKey = ALL_GROUP_KEY
+  let hostHeaderKey: string | null = null
   for (const row of rows) {
-    if (row.type === 'header') {
-      sectionKey = row.key
-      groupIndexes.set(row.key, 0)
-      groupIndexes.set(getFolderWorkspaceDragGroupKey(row.key), 0)
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
       continue
     }
     if (row.type === 'folder-workspace') {
-      const groupKey = getFolderWorkspaceRowDragGroupKey(sectionKey, row.folderWorkspace)
+      return true
+    }
+    if (row.type === 'header') {
+      if (row.key === PINNED_GROUP_KEY) {
+        return true
+      }
+      if (
+        row.icon.kind === 'workspace-status' &&
+        hostScopedDragGroupKey(row.key, hostHeaderKey) !== sourceGroupKey
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function getWorktreeDragGroupKeys(rows: readonly HostSectionRow[]): Map<string, string> {
+  const groupKeyByRowKey = new Map<string, string>()
+  let hostHeaderKey: string | null = null
+  let headerGroupKey: string | null = null
+  let naturalWorktreeKeys: Set<string> | undefined
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      headerGroupKey = null
+      continue
+    }
+    if (row.type === 'header') {
+      headerGroupKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
+      continue
+    }
+    if (row.type === 'folder-workspace') {
+      const groupKey = getFolderWorkspaceDragGroupKey(
+        headerGroupKey,
+        row.folderWorkspace.projectGroupId
+      )
       if (groupKey) {
-        // Folder rows use their host-qualified identity as the row key.
-        indexRow(getFolderWorkspaceHostIdentity(row.folderWorkspace), groupKey)
+        groupKeyByRowKey.set(workspaceRowKey(row), groupKey)
       }
       continue
     }
     if (row.type !== 'item') {
       continue
     }
-    if (
-      row.sectionKey === PINNED_GROUP_KEY &&
-      naturalWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))
-    ) {
-      continue
+    if (row.sectionKey === PINNED_GROUP_KEY) {
+      naturalWorktreeKeys ??= getNaturalWorktreeKeys(rows)
+      if (naturalWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
+        continue
+      }
     }
-    indexRow(row.rowKey, row.sectionKey)
+    groupKeyByRowKey.set(
+      row.rowKey,
+      hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+    )
   }
-  return { groupKeyByRowKey, groupIndexByRowKey }
+  return groupKeyByRowKey
 }

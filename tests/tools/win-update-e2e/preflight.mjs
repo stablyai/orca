@@ -1,4 +1,4 @@
-// Refuse unrelated live Orca app processes before installer/process work; target-scoped isolated mode leaves real installs/apps elsewhere untouched.
+// Refuse unrelated live Orca processes before installer/process work; isolated mode refuses a machine with a registered per-user install.
 
 import path from 'node:path'
 import { assertWin32, isElevated } from './platform-guard.mjs'
@@ -6,14 +6,18 @@ import { runCommandSync } from './powershell-runner.mjs'
 import { captureBaseline } from './window-watch.mjs'
 import { locateInstalledExe } from './installer-steps.mjs'
 import { findDaemonProcesses } from './daemon-processes.mjs'
+import { discoverInstallRegistryState } from './registry-shortcut-backup.mjs'
 
-// Find app processes by excluding daemon-entry.js from Orca.exe command lines; exe path scopes isolated-target refusals.
+// Sync with the taskkill /IM names in customUnInstall, config/nsis/orca-installer-hooks.nsh.
+const UNINSTALLER_KILLED_IMAGES = new Set(['orca.exe', 'orca-terminal-daemon.exe'])
+
+// Find app processes by excluding daemon-entry.js from Orca.exe command lines.
 export function findAppProcesses() {
   const command = [
     `$procs = @(Get-CimInstance Win32_Process -Filter "Name = 'Orca.exe'" -ErrorAction SilentlyContinue |`,
     `  Where-Object { -not ($_.CommandLine -match 'daemon-entry\\.js') })`,
     `$out = @($procs | ForEach-Object {`,
-    `  [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath; commandLine = $_.CommandLine } })`,
+    `  [pscustomobject]@{ pid = $_.ProcessId; commandLine = $_.CommandLine } })`,
     `ConvertTo-Json -InputObject @{ processes = $out } -Depth 4 -Compress`
   ].join('\n')
   // Fail closed on process-query failure rather than assume no user Orca is running.
@@ -54,8 +58,13 @@ function isPathUnder(childPath, parentDir) {
 }
 
 // Return baseline/warnings/existingInstall and write visible-window snapshot.
-// Require no running target app and explicit consent to overwrite existing target install; isolated mode scopes both checks to installDir.
-export function preflight({ baselinePath, allowExistingInstall = false, installDir = null }) {
+// Require no running Orca app, no daemon teardown would kill, and explicit consent to overwrite an existing install (scoped to installDir in isolated mode).
+export function preflight({
+  baselinePath,
+  allowExistingInstall = false,
+  installDir = null,
+  keepInstall = false
+}) {
   assertWin32('preflight')
   const warnings = []
   const isolated = Boolean(installDir)
@@ -67,31 +76,30 @@ export function preflight({ baselinePath, allowExistingInstall = false, installD
     )
   }
 
-  const appProcesses = findAppProcesses()
   if (isolated) {
-    const inTarget = appProcesses.filter((p) => p.path && isPathUnder(p.path, installDir))
-    if (inTarget.length > 0) {
-      const listing = inTarget.map((p) => `  pid ${p.pid}: ${p.path}`).join('\n')
+    // Mirror NSIS uninstallOldVersion: before installing to /D it runs the registered uninstaller
+    // against InstallLocation (or the uninstaller's folder), deleting that install and stopping its app.
+    // No existsSync check: PowerShell 5.1 stdout uses the OEM code page, so a non-ASCII path can arrive garbled.
+    const { uninstallString, installLocation } = discoverInstallRegistryState({ failClosed: true })
+    const uninstaller = /"([^"]+)"/.exec(uninstallString ?? '')?.[1]
+    const registeredTarget = uninstaller ? installLocation || path.dirname(uninstaller) : null
+    if (registeredTarget && !isPathUnder(registeredTarget, installDir)) {
       throw new Error(
-        `Refusing to run: ${inTarget.length} Orca app process(es) are running from the ` +
-          `isolated target dir ${installDir} that this harness did not start. Close them ` +
-          `first (this harness never kills pre-existing user processes):\n${listing}`
+        `Refusing to run: a per-user Orca install is registered at ${registeredTarget}. The installer ` +
+          `uninstalls it before installing to --install-dir, which deletes it and stops its ` +
+          `running app. Run on a machine without a per-user Orca install (a CI runner or VM).`
       )
     }
-    const elsewhere = appProcesses.filter((p) => !(p.path && isPathUnder(p.path, installDir)))
-    if (elsewhere.length > 0) {
-      warnings.push(
-        `${elsewhere.length} Orca app process(es) are running from outside the isolated ` +
-          `target dir (pids: ${elsewhere.map((p) => p.pid).join(', ')}). Isolated mode never ` +
-          `touches them; proceeding.`
-      )
-    }
-  } else if (appProcesses.length > 0) {
+  }
+
+  // Path never matters: a real uninstall ends Orca by image name, wherever it runs from.
+  const appProcesses = findAppProcesses()
+  if (appProcesses.length > 0) {
     const listing = appProcesses.map((p) => `  pid ${p.pid}: ${p.commandLine}`).join('\n')
     throw new Error(
-      `Refusing to run: ${appProcesses.length} Orca app process(es) are already ` +
-        `running that this harness did not start. Close them first (this harness ` +
-        `never kills pre-existing user processes):\n${listing}`
+      `Refusing to run: ${appProcesses.length} Orca app process(es) are already running that ` +
+        `this harness did not start. The test build's uninstaller force-kills every Orca.exe of ` +
+        `this user. Close them first:\n${listing}`
     )
   }
 
@@ -102,8 +110,8 @@ export function preflight({ baselinePath, allowExistingInstall = false, installD
     throw new Error(
       isolated
         ? `Refusing to run: an install already exists in the isolated target dir ` +
-            `${existingInstall}. Pass --allow-existing-install to overwrite it (isolated mode ` +
-            `never touches the real install elsewhere), or point --install-dir at an empty dir.`
+            `${existingInstall}. Pass --allow-existing-install to overwrite it, or point ` +
+            `--install-dir at an empty dir.`
         : `Refusing to run: an Orca install already exists at ${existingInstall}. ` +
             `This run would silently OVERWRITE it with the --from/--to versions and ` +
             `leave the --to version installed — destroying a real Orca install on a ` +
@@ -125,6 +133,18 @@ export function preflight({ baselinePath, allowExistingInstall = false, installD
   }
 
   const existingDaemons = findDaemonProcesses()
+  const teardownUninstalls = isolated || (!keepInstall && !existingInstall)
+  const uninstallerKills = teardownUninstalls
+    ? existingDaemons.filter((d) => UNINSTALLER_KILLED_IMAGES.has(d.name.toLowerCase()))
+    : []
+  if (uninstallerKills.length > 0) {
+    const listing = uninstallerKills.map((d) => `  pid ${d.pid}: ${d.commandLine}`).join('\n')
+    throw new Error(
+      `Refusing to run: ${uninstallerKills.length} Orca terminal daemon(s) are already running ` +
+        `that this harness did not start. Teardown uninstalls the test build, and its uninstaller ` +
+        `force-kills them and their terminals. Stop them first, or run on a CI runner or VM:\n${listing}`
+    )
+  }
   if (existingDaemons.length > 0) {
     warnings.push(
       `${existingDaemons.length} pre-existing daemon process(es) found on this machine ` +

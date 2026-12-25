@@ -2,35 +2,43 @@ import { useEffect, useState } from 'react'
 import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
-} from '../../../../../shared/browser-user-agent-mode'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../../shared/execution-host'
-import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
+} from '../../../../../shared/browser/identity/browser-user-agent-mode'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  getBrowserUserAgentDescription,
+  getBrowserUserAgentSearchEntry
+} from './browser-user-agent-search'
 
-type BrowserUserAgentSettingProps = {
-  hostId: ExecutionHostId
-}
-
-export function BrowserUserAgentSetting({
-  hostId
-}: BrowserUserAgentSettingProps): React.JSX.Element {
+export function BrowserUserAgentSetting(): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<BrowserIdentityModeStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const title = t('settings.browser.userAgent.title', 'Browser identity')
-  const description = t(
-    'settings.browser.userAgent.description',
-    'Choose the user agent for every browser profile and page. Changes take effect after a restart.'
+  // This desktop's identity drives its local, SSH and This device pages whichever host is focused.
+  const hostsPages = !isWebClientLocation()
+  const hasServers = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
   )
-  const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
+  const description =
+    hostsPages && hasServers
+      ? `${getBrowserUserAgentDescription(t)} ${t(
+          'settings.browser.userAgent.serverPagesNote',
+          "Server (streamed) pages use that server's identity; set it there with orca browser identity set."
+        )}`
+      : getBrowserUserAgentDescription(t)
 
   useEffect(() => {
     setStatus(null)
     setError(null)
-    if (!isLocal) {
+    if (!hostsPages) {
       return
     }
     let disposed = false
@@ -43,13 +51,13 @@ export function BrowserUserAgentSetting({
       })
       .catch((reason) => {
         if (!disposed) {
-          setError(reason instanceof Error ? reason.message : String(reason))
+          setError(errorMessage(reason))
         }
       })
     return () => {
       disposed = true
     }
-  }, [isLocal])
+  }, [hostsPages])
 
   const setMode = (mode: BrowserUserAgentMode): void => {
     setSaving(true)
@@ -62,15 +70,15 @@ export function BrowserUserAgentSetting({
         } else if (!result.ok) {
           setError(result.error.message)
         } else {
-          setStatus({ identity: result.identity, migrationNotice: null })
+          setStatus({ identity: result.identity })
         }
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .catch((reason) => setError(errorMessage(reason)))
       .finally(() => setSaving(false))
   }
 
   let control: React.JSX.Element
-  if (!isLocal) {
+  if (!hostsPages) {
     control = (
       <span className="text-xs text-muted-foreground">
         {t(
@@ -137,6 +145,7 @@ export function BrowserUserAgentSetting({
             {t('settings.browser.userAgent.restartRequired', 'Restart required')}
           </div>
         ) : null}
+
         {error ? <div className="text-[11px] text-destructive">{error}</div> : null}
       </div>
     )
@@ -147,7 +156,7 @@ export function BrowserUserAgentSetting({
       id={BROWSER_USER_AGENT_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={['browser', 'identity', 'user agent', 'native', 'cleaned', 'restart']}
+      keywords={getBrowserUserAgentSearchEntry().keywords}
     >
       <SettingsRow label={title} description={description} control={control} />
     </SearchableSetting>

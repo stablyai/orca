@@ -1,12 +1,34 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
+import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
+  toSpaceWindowMessage,
   type SpaceWindowState
 } from './space-window-state'
-import { revealWorkspaceSpaceChange } from '../status-bar/workspace-space-open-change'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSpaceChange } from '../../../../shared/workspace-disk-space/workspace-space-change'
+
+async function revealWorkspaceSpaceChangeLazy(
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined,
+  change: WorkspaceSpaceChange
+): Promise<void> {
+  const { revealWorkspaceSpaceChange } =
+    await import('../status-bar/workspace-storage/table/workspace-space-open-change')
+  await revealWorkspaceSpaceChange(worktreeId, executionHostId, change)
+}
+
+async function refreshLinkedIssueForWorktreeLazy(
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined
+): Promise<void> {
+  const { refreshLinkedIssueForWorktree } =
+    await import('../status-bar/workspace-storage/decisions/workspace-space-issue-freshness')
+  refreshLinkedIssueForWorktree(worktreeId, executionHostId)
+}
 
 export function SpaceWindowStatePublisher(): null {
   useEffect(() => {
@@ -29,8 +51,9 @@ export function SpaceWindowStatePublisher(): null {
         const { editorDrafts, ...withoutDrafts } = state
         const update = includeDrafts || editorDrafts !== lastPublishedDrafts ? state : withoutDrafts
         lastPublishedDrafts = editorDrafts
-        void publishWindowState(update).catch(() => {
+        void publishWindowState(toSpaceWindowMessage(update)).catch((error: unknown) => {
           lastPublishedDrafts = null
+          console.error('[workspace-space] Failed to publish Space window state', error)
         })
       }
     }
@@ -62,7 +85,7 @@ export function SpaceWindowStatePublisher(): null {
     })
     const offReveal = api.onRevealWorktree?.((worktreeId, executionHostId, change) => {
       if (change) {
-        void revealWorkspaceSpaceChange(worktreeId, executionHostId, change)
+        void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change)
         return
       }
       activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
@@ -70,9 +93,15 @@ export function SpaceWindowStatePublisher(): null {
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()
     })
+    const offIssueRefresh = api.onIssueRefreshRequested?.((worktreeId, executionHostId) => {
+      void refreshLinkedIssueForWorktreeLazy(worktreeId, executionHostId)
+    })
     const offAnalysis = api.onWindowAnalysis?.((analysis) => {
       if (typeof analysis.scannedAt === 'number') {
-        useAppStore.setState({ workspaceSpaceAnalysis: analysis })
+        const sanitized = sanitizeDesktopWorkspaceSpaceAnalysis(analysis, useAppStore.getState())
+        if (sanitized) {
+          useAppStore.setState({ workspaceSpaceAnalysis: sanitized })
+        }
       }
     })
     return () => {
@@ -84,6 +113,7 @@ export function SpaceWindowStatePublisher(): null {
       offClose?.()
       offReveal?.()
       offRefresh?.()
+      offIssueRefresh?.()
       offAnalysis?.()
     }
   }, [])

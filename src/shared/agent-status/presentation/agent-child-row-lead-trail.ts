@@ -4,14 +4,18 @@ import type { AgentChildRowModel } from './agent-child-row-model'
 import type { AgentChildDisplayState } from '../child-work/agent-status-child-work-display'
 import { formatAgentTypeLabel } from './agent-type-label'
 import { formatAgentToolPreviewLine } from './agent-tool-preview'
-import { agentNoUpdateLabel } from './agent-row-decay-state'
-import type { BackgroundTaskSay } from '../../background-task-copy'
-import { backgroundTaskStateReason, backgroundTaskStateWord } from '../../background-task-roster'
+import type { agentNoUpdateLabel } from './agent-row-decay-state'
+import type { BackgroundTaskSay } from './background-tasks/background-task-copy'
+import {
+  backgroundTaskStateReason,
+  backgroundTaskStateWord
+} from './background-tasks/background-task-roster'
 
-/** The words each surface supplies: desktop translates them, mobile reads English. */
+/** The words each surface supplies, in its own UI language. */
 export type AgentChildRowCopy = {
   stateLabel: (state: AgentChildDisplayState) => string
   ended: () => string
+  noUpdate: typeof agentNoUpdateLabel
   sayBackgroundTask: BackgroundTaskSay
 }
 
@@ -31,15 +35,11 @@ export function agentChildRowName(
 }
 
 export function agentChildRowLeadTrail(
-  row: Pick<AgentChildRowModel, 'displayState'>,
   name: string,
   detail: string
 ): { lead: string; trail: string } {
-  // Lead with monitoring state so truncation still distinguishes passive work.
-  if (row.displayState === 'monitoring' && detail) {
-    return { lead: detail, trail: detail === name ? '' : name }
-  }
-  return { lead: name, trail: detail }
+  // The name leads in every state, monitoring included: its dot glyph already says so.
+  return { lead: name, trail: detail === name ? '' : detail }
 }
 
 /** Reuse CLI row phrasing for the same child-work facts. */
@@ -56,7 +56,8 @@ export function agentChildRowDetailText(
     case 'operation':
       return formatAgentToolPreviewLine(
         { toolName: detail.toolName, toolInput: detail.input },
-        false
+        false,
+        row.displayState === 'working'
       )
     case 'monitoring':
       return copy.stateLabel('monitoring')
@@ -65,7 +66,7 @@ export function agentChildRowDetailText(
     case 'ended':
       return copy.ended()
     case 'no-update':
-      return agentNoUpdateLabel({ updatedAt: row.recencyAt }, now)
+      return copy.noUpdate({ updatedAt: row.recencyAt }, now)
     case 'role':
       return formatAgentTypeLabel(detail.agentType)
     case 'reason':

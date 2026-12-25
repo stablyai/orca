@@ -2,6 +2,7 @@ import {
   agentStatusSubjectsEqual,
   type AgentStatusSubject
 } from '../contracts/agent-status-subject'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 export const AGENT_CHILD_WORK_KINDS = [
   'agent',
@@ -84,16 +85,22 @@ export type AgentChildWorkInput = {
   description?: string
   agentType?: string
   model?: string
+  /** Reasoning effort, in the provider's own words (`high`, `medium`). */
+  effort?: string
   totalTokens?: number
   providerTiming?: AgentChildWorkProviderTiming
   /** Invocation owner (spawner or launching agent); absence identifies the session lead. */
   parentChildWorkId?: AgentChildWorkId
   /** Host-only: settlement consults it; never projected to a view. */
   residency?: AgentChildWorkResidency
+  /** Host-only: restated after a restart, before the journal had its start. */
+  startUnsaved?: true
   /** Only while live and working, waiting or blocked. */
   operation?: AgentChildWorkOperation
   /** Newest thing the child said; `outcome` says whether it is a result or an error. */
   lastMessage?: string
+  /** A workflow run's newest progress snapshot. */
+  workflow?: AgentChildWorkWorkflow
   firstObservedAt: number
   /** The child's own evidence clock: the last time the host admitted evidence for it. */
   observedAt: number

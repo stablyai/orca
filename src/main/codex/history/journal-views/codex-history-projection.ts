@@ -1,6 +1,7 @@
+import { isCapCut } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
-import { interruptedAgentJournalToolCall } from '../../../../shared/agent-journal-tool-call-lifecycle'
+import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
@@ -10,6 +11,9 @@ import type {
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
+import { STATUS_TRACKED_TOOL_TYPES } from './codex-history-source-facts'
+import { generatedImageBlocks } from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
+import { savedAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export function preserveSavedHistoryPayload(
   item: CodexThreadItem,
@@ -36,7 +40,9 @@ export function preserveSavedHistoryPayload(
         item.status == null
           ? old
           : state === 'completed'
-            ? { kind: 'diff', path: patch.path, patch: patch.patch }
+            ? old.kind === 'diff'
+              ? old
+              : { kind: 'diff', path: patch.path, patch: patch.patch }
             : {
                 kind: 'tool-call',
                 name: 'Diff',
@@ -55,12 +61,12 @@ export function preserveSavedHistoryPayload(
     item.result == null &&
     item.failure == null
   ) {
-    translated = old
+    translated = { ...old, blocks: generatedImageBlocks(old.blocks) }
   }
   if (
     old?.kind === 'tool-call' &&
     translated.kind === 'tool-call' &&
-    ['commandExecution', 'mcpToolCall', 'collabAgentToolCall'].includes(item.type)
+    STATUS_TRACKED_TOOL_TYPES.includes(item.type)
   ) {
     if (item.status == null) {
       translated.state = old.state
@@ -69,8 +75,25 @@ export function preserveSavedHistoryPayload(
       translated = interruptedAgentJournalToolCall(translated)
     }
     if (translated.output === undefined && old.output !== undefined) {
+      if (
+        saved?.agentId &&
+        item.type === 'commandExecution' &&
+        translated.state !== 'running' &&
+        (old.state === 'running' ||
+          old.codexHelperPreview ||
+          (old.output.truncated && !isCapCut(old.output)))
+      ) {
+        translated.codexHelperPreview = true
+      }
+      if (old.codexHelperSnapshot) {
+        translated.codexHelperSnapshot = true
+      }
       translated.output = old.output
     }
+  }
+  // The app is the host's own capture; Codex's history never names it.
+  if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
+    translated = { ...translated, mcpApp: old.mcpApp }
   }
   return translated
 }
@@ -79,19 +102,29 @@ export function projectCodexHistoryItem(
   item: CodexThreadItem,
   saved: AgentJournalRenderItem | null = null,
   interrupted = false,
-  helperName?: CodexHelperName
+  helperName?: CodexHelperName,
+  turnId?: string
 ): AgentJournalItemBody | null {
   if (item.type === 'subAgentActivity') {
     return null
   }
   let body =
     item.type === 'contextCompaction'
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? savedAgentSessionCompactionRow(saved?.body)
       : codexJournalItem(item, helperName).body
   if (!body) {
     return null
   }
-  body = preserveSavedHistoryPayload(item, body, saved)
+  const prior = saved?.body
+  const reused =
+    (item.type === 'commandExecution' || item.type === 'mcpToolCall') &&
+    prior?.kind === 'tool-call' &&
+    turnId &&
+    prior.codexHelperTurnId &&
+    prior.codexHelperTurnId !== turnId
+  if (!reused) {
+    body = preserveSavedHistoryPayload(item, body, saved)
+  }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {
     body = interruptedAgentJournalToolCall(body)
     if (item.type === 'commandExecution') {

@@ -2,7 +2,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   branchHostedReviewOwner,
   type HostedReviewOwner
-} from '../../../../../../shared/worktree/hosted-review-branch-ownership'
+} from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
 import {
   deleteCopyTombstones,
   moveCopyTombstones,
@@ -37,6 +37,10 @@ export function observeDetachedHostedReviewOwner(
     detachedOwnersByCopy.delete(key)
   }
   return owner
+}
+
+export function hasDetachedHostedReviewOwners(): boolean {
+  return detachedOwnersByCopy.size > 0
 }
 
 /** An attached listing row proves the copy reattached; its old proof must not judge a later detach. */

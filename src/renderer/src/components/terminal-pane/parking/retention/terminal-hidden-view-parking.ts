@@ -1,15 +1,17 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parseAppSshPtyId } from '../../../../../../shared/ssh-pty-id'
+import {
+  isPtySessionIdOwnedByWorktree,
+  PTY_SESSION_ID_SEPARATOR
+} from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 
 // Hysteresis avoids quick-switch remounts; bounded hot-retain keeps recent worktrees warm. Reducing remount frequency matters more than replay size.
 export const TERMINAL_WORKTREE_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 4
-export const TERMINAL_WORKTREE_PARK_DELAY_MS = TERMINAL_WORKTREE_COLD_PARK_DELAY_MS
 export const TERMINAL_TAB_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_TAB_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
@@ -51,10 +53,17 @@ function getPendingActivationSpawnCount(value: boolean | number | undefined): nu
   return typeof value === 'number' && value > 0 ? value : 0
 }
 
-function hasPendingActivationSpawn(tab: ColdParkableTerminalTab): boolean {
+/** Settled tabs keep the flag only as sort metadata (see isTerminalActivationSpawnSettled). */
+export type ActivationSpawnSettled = (tabId: string) => boolean
+
+function hasPendingActivationSpawn(
+  tab: ColdParkableTerminalTab,
+  isActivationSpawnSettled?: ActivationSpawnSettled
+): boolean {
   return (
     getPendingActivationSpawnCount(tab.pendingActivationSpawn) > 0 &&
-    (!tab.ptyId || !isRemoteRuntimePtyId(tab.ptyId))
+    (!tab.ptyId || !isRemoteRuntimePtyId(tab.ptyId)) &&
+    isActivationSpawnSettled?.(tab.id) !== true
   )
 }
 
@@ -68,17 +77,15 @@ export function isSnapshotBackedTerminalPty(ptyId: string | null, worktreeId: st
   }
   // Daemon-fail-open IDs lack session models; remount would respawn instead of restoring the shell.
   const separatorIdx = ptyId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
-  return separatorIdx !== -1 && ptyId.slice(0, separatorIdx) === worktreeId
+  return separatorIdx !== -1 && isPtySessionIdOwnedByWorktree(ptyId, worktreeId)
 }
 
 export type TerminalParkRestorePolicy = {
-  /** settings.terminalSshViewParking !== false — the C1 SSH-parking kill switch. */
+  /** settings.terminalSshViewParking !== false — the SSH-parking kill switch. */
   sshParkingEnabled?: boolean
   /** Exact paired environments whose host advertises bounded snapshot restore. */
   pairedRuntimeParkingEnvironmentIds?: ReadonlySet<string>
 }
-
-import './paired-runtime-parking-capabilities'
 
 // SSH uses local main’s model; paired PTYs require their exact host’s bounded-restore capability.
 export function isParkRestorableTerminalPty(
@@ -113,6 +120,7 @@ export function canParkTerminalWorktreeRenderers(args: {
   nowMs: number
   coldParkDelayMs?: number
   restorePolicy?: TerminalParkRestorePolicy
+  isActivationSpawnSettled?: ActivationSpawnSettled
 }): boolean {
   if (
     !args.parkingEnabled ||
@@ -134,7 +142,7 @@ export function canParkTerminalWorktreeRenderers(args: {
     if (args.pendingStartupByTabId[tab.id] !== undefined) {
       return false
     }
-    if (hasPendingActivationSpawn(tab)) {
+    if (hasPendingActivationSpawn(tab, args.isActivationSpawnSettled)) {
       return false
     }
     return isParkRestorableTerminalPty(tab.ptyId, args.worktreeId, args.restorePolicy)
@@ -151,6 +159,7 @@ export function canParkTerminalTabRenderer(args: {
   /** Worktree-scoped post-measure cool-down (measure windows are per-worktree). */
   parkCooldownUntilMs?: number | null
   restorePolicy?: TerminalParkRestorePolicy
+  isActivationSpawnSettled?: ActivationSpawnSettled
 }): boolean {
   const tab = args.terminalTab
   if (
@@ -168,7 +177,7 @@ export function canParkTerminalTabRenderer(args: {
   if (args.pendingStartupByTabId[tab.id] !== undefined) {
     return false
   }
-  if (hasPendingActivationSpawn(tab)) {
+  if (hasPendingActivationSpawn(tab, args.isActivationSpawnSettled)) {
     return false
   }
   return isParkRestorableTerminalPty(tab.ptyId, args.worktreeId, args.restorePolicy)
@@ -230,43 +239,6 @@ export function selectIdsBeyondHotRetain(
   return coldParkedIds
 }
 
-export function selectColdParkedTerminalWorktrees(
-  args: {
-    worktrees: readonly TerminalWorktreeColdParkCandidate[]
-    pendingStartupByTabId: Readonly<Record<string, unknown>>
-    parkingEnabled: boolean
-    nowMs: number
-    restorePolicy?: TerminalParkRestorePolicy
-  } & TerminalColdParkPolicyOverrides
-): Set<string> {
-  if (!args.parkingEnabled) {
-    return new Set()
-  }
-  const coldParkDelayMs = args.coldParkDelayMs ?? TERMINAL_WORKTREE_COLD_PARK_DELAY_MS
-  const candidates: ColdParkRetainCandidate[] = []
-  for (const worktree of args.worktrees) {
-    if (
-      worktree.hiddenSinceMs === null ||
-      !canParkTerminalWorktreeRenderers({
-        ...worktree,
-        pendingStartupByTabId: args.pendingStartupByTabId,
-        parkingEnabled: args.parkingEnabled,
-        nowMs: args.nowMs,
-        coldParkDelayMs,
-        ...(args.restorePolicy ? { restorePolicy: args.restorePolicy } : {})
-      })
-    ) {
-      continue
-    }
-    candidates.push({ id: worktree.worktreeId, hiddenSinceMs: worktree.hiddenSinceMs })
-  }
-  return selectIdsBeyondHotRetain(candidates, {
-    nowMs: args.nowMs,
-    hotRetainMs: args.hotRetainMs ?? TERMINAL_WORKTREE_HOT_RETAIN_MS,
-    hotRetainLimit: args.hotRetainLimit ?? TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
-  })
-}
-
 export function selectColdParkedTerminalTabs(
   args: {
     worktreeId: string
@@ -276,6 +248,7 @@ export function selectColdParkedTerminalTabs(
     nowMs: number
     parkCooldownUntilMs?: number | null
     restorePolicy?: TerminalParkRestorePolicy
+    isActivationSpawnSettled?: ActivationSpawnSettled
   } & TerminalColdParkPolicyOverrides
 ): Set<string> {
   if (!args.parkingEnabled) {
@@ -294,6 +267,7 @@ export function selectColdParkedTerminalTabs(
         nowMs: args.nowMs,
         coldParkDelayMs,
         parkCooldownUntilMs: args.parkCooldownUntilMs,
+        isActivationSpawnSettled: args.isActivationSpawnSettled,
         ...(args.restorePolicy ? { restorePolicy: args.restorePolicy } : {})
       })
     ) {

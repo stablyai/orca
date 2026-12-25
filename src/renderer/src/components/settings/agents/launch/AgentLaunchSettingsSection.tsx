@@ -11,7 +11,7 @@ import {
   projectAgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   AgentLaunchSettingsCatalog,
   type AgentPermissionsRenderer
@@ -45,7 +45,7 @@ export function AgentLaunchSettingsSection({
     environmentId ? state.runtimeEnvironments.find((entry) => entry.id === environmentId) : null
   )
   return (
-    <section className="space-y-8">
+    <section className="space-y-10">
       {!environmentId ? (
         <LocalAgentLaunchSettings
           settings={settings}

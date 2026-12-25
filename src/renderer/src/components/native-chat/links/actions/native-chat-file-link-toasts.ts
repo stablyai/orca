@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { readIpcErrorMessage } from '@/lib/ipc-error'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 export function showFileLinkNotFoundToast(filePath: string): void {
   toast.error(
@@ -24,6 +24,17 @@ export function showFileLinkUnverifiableToast(filePath: string, error: unknown):
   )
 }
 
+/** The path exists, but this computer has no route to it (e.g. a paired workspace folder no explorer owns). */
+export function showFileLinkFolderUnavailableToast(filePath: string): void {
+  toast.error(
+    translate(
+      'components.native-chat.fileLinks.folderUnavailable',
+      "This computer can't open the folder {{value0}}",
+      { value0: filePath }
+    )
+  )
+}
+
 /** e.g. `~/x` when the workspace gives no way to know the home folder. */
 export function showFileLinkUnresolvedToast(pathText: string): void {
   toast.error(
@@ -31,6 +42,17 @@ export function showFileLinkUnresolvedToast(pathText: string): void {
       'components.native-chat.fileLinks.unresolved',
       "Couldn't resolve {{value0}} in this workspace",
       { value0: pathText }
+    )
+  )
+}
+
+/** An explicit "Open in Orca Browser" that showed no page; it never falls back to the editor silently. */
+export function showFileOrcaBrowserOpenFailureToast(filePath: string): void {
+  toast.error(
+    translate(
+      'components.native-chat.fileLinks.orcaBrowserFailed',
+      "Couldn't open {{value0}} in the Orca Browser",
+      { value0: filePath.split(/[\\/]/).pop() || filePath }
     )
   )
 }

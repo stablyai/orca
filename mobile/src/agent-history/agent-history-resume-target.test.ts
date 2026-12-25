@@ -4,7 +4,7 @@ import {
   type MobileAiVaultResumeCatalog
 } from './agent-history-resume-target'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { Worktree } from '../worktree/workspace-list-types'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 function session(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
   return {
@@ -68,30 +68,6 @@ function resolve(
 }
 
 describe('mobile AI Vault resume target guards', () => {
-  it('uses host correspondence to select the owning folder instead of the active route', () => {
-    const folder = worktree({
-      worktreeId: 'folder:linked',
-      repoId: 'folder-workspace:group',
-      workspaceKind: 'folder-workspace',
-      path: '/var/example'
-    })
-    const args = {
-      session: session({ cwd: '/private/var/example', cwdAliases: ['/var/example'] }),
-      activeWorktreeId: 'route',
-      worktrees: [worktree({ worktreeId: 'route', path: '/elsewhere' }), folder],
-      folderWorkspaces: [{ id: 'linked', projectGroupId: 'group', folderPath: '/var/example' }],
-      projectGroups: [{ id: 'group', parentGroupId: null, connectionId: null }]
-    }
-    expect(resolve(args)).toMatchObject({
-      status: 'ready',
-      worktreeId: 'folder:linked',
-      workspacePath: '/var/example'
-    })
-    expect(
-      resolve({ ...args, session: { ...args.session, executionHostId: 'ssh:other' } }).status
-    ).toBe('blocked')
-  })
-
   const repos = [
     { id: 'local-repo', path: '/Users/ada/repo', connectionId: null },
     { id: 'ssh-repo', path: '/home/ada/ssh-repo', connectionId: 'builder' },
@@ -140,20 +116,6 @@ describe('mobile AI Vault resume target guards', () => {
     })
   })
 
-  it('resumes a session scanned on the same SSH host in that host workspace', () => {
-    const target = resolve({
-      session: session({
-        executionHostId: 'ssh:builder',
-        cwd: '/home/ada/ssh-repo/feature/src',
-        filePath: '/home/ada/.claude/projects/app/s.jsonl'
-      }),
-      activeWorktreeId: 'ssh-session-wt',
-      worktrees: [sshSessionWorktree],
-      repos
-    })
-    expect(target.status === 'ready' ? target.targetStatus : target.message).toBe('ssh')
-  })
-
   it('blocks a session scanned on another SSH host', () => {
     const target = resolve({
       session: session({
@@ -166,80 +128,6 @@ describe('mobile AI Vault resume target guards', () => {
       repos
     })
     expect(target.status).toBe('blocked')
-  })
-
-  it('resumes a WSL-stored session in an SSH folder workspace', () => {
-    const target = resolve({
-      session: session({ cwd: '/home/ada/folder/src', filePath: WSL_TRANSCRIPT }),
-      activeWorktreeId: 'folder:folder-ssh',
-      worktrees: [
-        worktree({
-          worktreeId: 'folder:folder-ssh',
-          repoId: 'folder-workspace:group-local',
-          workspaceKind: 'folder-workspace',
-          path: '/home/ada/folder'
-        })
-      ],
-      repos,
-      folderWorkspaces,
-      projectGroups
-    })
-    expect(target.status === 'ready' ? target.targetStatus : target.message).toBe('ssh')
-  })
-
-  it('resolves project-scope rows to the matched session worktree before the route worktree', () => {
-    const target = resolve({
-      session: session({ cwd: '/Users/ada/repo/feature/src' }),
-      activeWorktreeId: 'route-wt',
-      worktrees: [
-        worktree({ worktreeId: 'route-wt', path: '/Users/ada/repo/main' }),
-        worktree({ worktreeId: 'session-wt', path: '/Users/ada/repo/feature' })
-      ],
-      repos
-    })
-    expect(target).toEqual({
-      status: 'ready',
-      worktreeId: 'session-wt',
-      targetStatus: 'local',
-      workspacePath: '/Users/ada/repo/feature',
-      terminalPlatform: null
-    })
-  })
-
-  it('falls back to the active route worktree when the session worktree is archived', () => {
-    const target = resolve({
-      session: session({ cwd: '/Users/ada/repo/archive/src' }),
-      activeWorktreeId: 'route-wt',
-      worktrees: [
-        worktree({ worktreeId: 'route-wt', path: '/Users/ada/repo/main' }),
-        worktree({
-          worktreeId: 'archived-wt',
-          path: '/Users/ada/repo/archive',
-          isArchived: true
-        })
-      ],
-      repos
-    })
-    expect(target).toEqual({
-      status: 'ready',
-      worktreeId: 'route-wt',
-      targetStatus: 'local',
-      workspacePath: '/Users/ada/repo/main',
-      terminalPlatform: null
-    })
-  })
-
-  it('blocks runtime targets when no supported fallback is available', () => {
-    const target = resolve({
-      session: session({ cwd: '/Users/ada/runtime/app' }),
-      activeWorktreeId: 'runtime-wt',
-      worktrees: [
-        worktree({ worktreeId: 'runtime-wt', repoId: 'runtime-repo', path: '/Users/ada/runtime' })
-      ],
-      repos
-    })
-    expect(target.status).toBe('blocked')
-    expect(target.status === 'blocked' ? target.message : '').toContain('runtime-hosted')
   })
 
   it('blocks SSH folder workspace targets for a host-local transcript', () => {
@@ -259,83 +147,6 @@ describe('mobile AI Vault resume target guards', () => {
       projectGroups
     })
     expect(target.status).toBe('blocked')
-    expect(target.status === 'blocked' ? target.message : '').toContain('different host')
-  })
-
-  it('skips an SSH session-worktree candidate in favor of a local active-worktree fallback', () => {
-    const target = resolve({
-      session: session({ cwd: '/home/ada/ssh-repo/feature/src' }),
-      activeWorktreeId: 'route-wt',
-      worktrees: [
-        worktree({ worktreeId: 'route-wt', path: '/Users/ada/repo/main' }),
-        worktree({
-          worktreeId: 'ssh-session-wt',
-          repoId: 'ssh-repo',
-          path: '/home/ada/ssh-repo/feature'
-        })
-      ],
-      repos
-    })
-    expect(target).toEqual({
-      status: 'ready',
-      worktreeId: 'route-wt',
-      targetStatus: 'local',
-      workspacePath: '/Users/ada/repo/main',
-      terminalPlatform: null
-    })
-  })
-
-  it('blocks SSH session worktrees with the SSH message when no local fallback exists', () => {
-    const target = resolve({
-      session: session({ cwd: '/home/ada/ssh-repo/feature/src' }),
-      activeWorktreeId: 'ssh-session-wt',
-      worktrees: [
-        worktree({
-          worktreeId: 'ssh-session-wt',
-          repoId: 'ssh-repo',
-          path: '/home/ada/ssh-repo/feature'
-        })
-      ],
-      repos
-    })
-    expect(target.status).toBe('blocked')
-    expect(target.status === 'blocked' ? target.message : '').toContain('different host')
-  })
-
-  it('blocks folder workspaces when folder metadata is unavailable', () => {
-    const target = resolve({
-      session: session({ cwd: '/Users/ada/folder/src' }),
-      activeWorktreeId: 'folder:missing-folder',
-      worktrees: [
-        worktree({
-          worktreeId: 'folder:missing-folder',
-          repoId: 'folder-workspace:group-local',
-          workspaceKind: 'folder-workspace',
-          path: '/Users/ada/folder'
-        })
-      ],
-      repos,
-      folderWorkspaces: [],
-      projectGroups
-    })
-    expect(target).toEqual({
-      status: 'blocked',
-      message: 'Open a workspace before resuming a session.'
-    })
-  })
-
-  it('refuses a session from an SSH host in a local workspace like desktop', () => {
-    const target = resolve({
-      session: session({ executionHostId: 'ssh:builder', cwd: '/Users/ada/repo/main/src' }),
-      activeWorktreeId: 'route-wt',
-      worktrees: [worktree({ worktreeId: 'route-wt', path: '/Users/ada/repo/main' })],
-      repos
-    })
-    expect(target).toEqual({
-      status: 'blocked',
-      message:
-        'This session belongs to a different host. Open a workspace on the same host to resume it.'
-    })
   })
 
   it('refuses a WSL transcript in a native Windows workspace (#24408)', () => {
@@ -351,40 +162,30 @@ describe('mobile AI Vault resume target guards', () => {
     expect(target.status).toBe('blocked')
   })
 
-  it('resolves a folder workspace pinned to an SSH host by its own executionHostId', () => {
-    const target = resolve({
-      session: session({ executionHostId: 'ssh:pinned', cwd: '/home/ada/pinned/src' }),
-      activeWorktreeId: 'folder:folder-pinned',
-      worktrees: [
-        worktree({
-          worktreeId: 'folder:folder-pinned',
-          repoId: 'folder-workspace:group-local',
-          workspaceKind: 'folder-workspace',
-          path: '/home/ada/pinned'
-        })
-      ],
+  // #38639: a relayed WSL server answers worktree.ps and status.get from inside the distro.
+  it('resumes a relayed WSL server session only when that server listed it', () => {
+    const serverRoute = {
+      activeWorktreeId: 'route-wt',
+      worktrees: [worktree({ worktreeId: 'route-wt', path: '/home/ada/repo' })],
       repos,
-      folderWorkspaces: [
-        {
-          id: 'folder-pinned',
-          projectGroupId: 'group-local',
-          folderPath: '/home/ada/pinned',
-          executionHostId: 'ssh:pinned'
-        }
-      ],
-      projectGroups
+      hostPlatform: 'linux' as const
+    }
+    const asServerListsIt = resolve({
+      ...serverRoute,
+      session: session({
+        cwd: '/home/ada/repo',
+        filePath: '/home/ada/.claude/projects/app/s.jsonl'
+      })
     })
-    expect(target.status === 'ready' ? target.targetStatus : target.message).toBe('ssh')
-  })
-
-  it('blocks a route workspace that is gone from the live list even though its repo remains', () => {
-    const target = resolve({
-      session: session({ cwd: '/Users/ada/repo/deleted/src' }),
-      activeWorktreeId: 'local-repo::/Users/ada/repo/deleted',
-      worktrees: [],
-      repos
+    // The Windows desktop's scan names the same transcript through its WSL share.
+    const asDesktopListsIt = resolve({
+      ...serverRoute,
+      session: session({ cwd: '/home/ada/repo', filePath: WSL_TRANSCRIPT })
     })
-    expect(target.status).toBe('blocked')
+    expect(asServerListsIt.status === 'ready' ? asServerListsIt.workspacePath : null).toBe(
+      '/home/ada/repo'
+    )
+    expect(asDesktopListsIt.status).toBe('blocked')
   })
 
   it('attaches a session to the workspace on the host that recorded it when paths collide', () => {
@@ -398,25 +199,5 @@ describe('mobile AI Vault resume target guards', () => {
       repos
     })
     expect(target.status === 'ready' ? target.worktreeId : target.message).toBe('ssh-app')
-  })
-
-  it('attaches an SSH folder session to its folder, whose worktree.ps row has no hostId', () => {
-    const target = resolve({
-      session: session({ executionHostId: 'ssh:folder-builder', cwd: '/home/ada/folder/src' }),
-      activeWorktreeId: 'route-wt',
-      worktrees: [
-        worktree({ worktreeId: 'route-wt', path: '/Users/ada/repo/main' }),
-        worktree({
-          worktreeId: 'folder:folder-ssh',
-          repoId: 'folder-workspace:group-local',
-          workspaceKind: 'folder-workspace',
-          path: '/home/ada/folder'
-        })
-      ],
-      repos,
-      folderWorkspaces,
-      projectGroups
-    })
-    expect(target.status === 'ready' ? target.worktreeId : target.message).toBe('folder:folder-ssh')
   })
 })

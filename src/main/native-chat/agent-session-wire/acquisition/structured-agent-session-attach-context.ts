@@ -1,3 +1,4 @@
+import type { AgentSessionSubscribers } from '../publication/subscribers/structured-agent-session-subscribers'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
 import type { StructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
@@ -8,7 +9,7 @@ import type { StructuredAgentSessionAttachLock } from './structured-agent-sessio
 
 import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession,
@@ -18,17 +19,27 @@ import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-
 import type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionConversationOpenOptions } from '../host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
+import type { PendingGoneRunRepairEvidence } from '../delivery/structured-agent-session-pending-gone-run-commit'
 
 export type StructuredAgentSessionAttachContext = {
   deps: StructuredAgentSessionHostDeps
   runtimeState: StructuredAgentSessionHostRuntimeState
-  sessions: Map<string, StructuredAgentSessionHostSession>
-  subscribers: {
-    snapshot: (sessionId: string, journal: AgentSessionJournal, fence: number) => void
+  sessions: Map<string, StructuredAgentSessionHostSession> &
+    Pick<
+      StructuredAgentSessionConversations,
+      'observeSettledTurns' | 'snapshotSource' | 'observeConversationPublications'
+    >
+  subscribers: Pick<
+    AgentSessionSubscribers,
+    'publishLiveText' | 'promptSuggestions' | 'contextUsage' | 'liveTextReaders'
+  > & {
+    rebaseFence: (sessionId: string, journal: AgentSessionJournal, fence: number) => void
     publish: (
       sessionId: string,
       journal: AgentSessionJournal,
-      activity?: AgentSessionTurnActivity | null
+      activity?: AgentSessionTurnActivity | null,
+      renewActivity?: boolean | 'queue-only'
     ) => void
   }
   tasks: StructuredAgentSessionTaskQueue
@@ -49,6 +60,7 @@ export type StructuredAgentSessionAttachContext = {
     sessionId: string,
     options?: StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
+  trackPendingGoneRunRepair?: (sessionId: string, evidence?: PendingGoneRunRepairEvidence) => void
 }
 
 export type StructuredAgentSessionAttachOptions = {
@@ -68,6 +80,29 @@ export type StructuredAgentSessionAttachOptions = {
   /** An agent start's: its steps run outside the session's serialize and commit under it. */
   lock?: StructuredAgentSessionAttachLock
   startupAttemptId?: string
+  /** A replayed start's launch account; see `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AttachFlowInput['accountFence']
+  /** Host authority for this acquisition only. Never copied to a replay. */
+  targetAccount?: AttachFlowInput['targetAccount']
   /** The attach made its child the session's. */
   onPublished?: () => void
+}
+
+/** What a start's own startup attempt carries to its acquisition from the attach options. */
+export function attachStartupAttemptFields(
+  options: StructuredAgentSessionAttachOptions,
+  selection?: StructuredAgentSessionHostSession['restartSelection']
+): Pick<
+  AttachFlowInput,
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent' | 'targetAccount'
+> {
+  return {
+    ...(selection && selection.messageId === options.startedFor
+      ? { restartAccountCurrent: selection.current }
+      : {}),
+    ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
+    ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
+    ...(options.targetAccount ? { targetAccount: options.targetAccount } : {}),
+    ...(options.accountFence ? { accountFence: options.accountFence } : {})
+  }
 }

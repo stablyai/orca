@@ -7,16 +7,17 @@ import {
   selectExistingMcpConfigCandidates,
   type McpConfigDirectoryEntry,
   type McpConfigInspection
-} from '../../../../../shared/mcp-config'
+} from '../../../../../shared/mcp/configuration/mcp-config'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { joinPath } from '../../../lib/path'
-import { extractIpcErrorMessage } from '../../../lib/ipc-error'
+import { extractIpcErrorMessage } from '../../errors/ipc-error'
 
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 function isMissingFileError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return /ENOENT|no such file|not found/i.test(message)
 }
 

@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { ChevronDown, Zap } from 'lucide-react'
 import { Toggle, toggleVariants } from '@/components/ui/toggle'
 import {
@@ -11,9 +12,9 @@ import type {
   SessionOptionSelectChoice,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/native-chat-session-option-labels'
-import { isFastServiceTier } from '../../../../../../../shared/agent-session/options/structured-agent-session-discovered-model'
-import { loneFastTier } from '../../../../../../../shared/native-chat/input/native-chat-session-speed-tiers'
+import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { isFastServiceTier } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { loneFastTier } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 
 /** A lone Fast tier toggles like Claude's Fast; anything else opens a list instead of a segmented switcher. */
@@ -57,8 +58,27 @@ export function NativeChatSessionSpeedButton(props: {
           data-pressed={Boolean(picked && isFastServiceTier(picked))}
           className={toggleVariants({ variant: 'chip', size: 'xs' })}
         >
-          {picked && isFastServiceTier(picked) ? <Zap className="size-3" /> : null}
-          {shown ? nameOf(shown) : label}
+          {/* Sized to its widest name, bolt included, so picking a tier never resizes the footer. */}
+          <span className="grid">
+            {[...new Set([label, ...[standard, ...tiers].map(nameOf)])].map((name) => (
+              <span
+                key={name}
+                aria-hidden={name !== (shown ? nameOf(shown) : label) || undefined}
+                className={cn(
+                  'col-start-1 row-start-1 inline-flex items-center gap-1',
+                  name !== (shown ? nameOf(shown) : label) && 'invisible'
+                )}
+              >
+                <Zap
+                  className={cn(
+                    'size-3',
+                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) && 'invisible'
+                  )}
+                />
+                {name}
+              </span>
+            ))}
+          </span>
           <ChevronDown className="size-3 opacity-70" />
         </button>
       </DropdownMenuTrigger>

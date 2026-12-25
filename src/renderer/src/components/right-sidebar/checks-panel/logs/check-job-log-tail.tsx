@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { PRCheckJob } from '../../../../../../shared/github/check-types'
+import type { PRCheckJob } from '../../../../../../shared/github/checks/check-types'
 import type { CheckDetailsReadingOwner } from '@/components/editor/check-details/reading/check-details-reading-owner'
 import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCheckLogReadingPosition } from './use-check-log-reading-position'
 
 const LOG_EXCERPT_ERROR_LINE_PATTERN =
@@ -64,8 +65,11 @@ function CopyButton({
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      void window.api.ui.writeClipboardText(text).then(() => {
-        if (!isMountedRef.current) {
+      void copyClipboardText({
+        text,
+        failureMessage: t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy")
+      }).then((wasCopied) => {
+        if (!wasCopied || !isMountedRef.current) {
           return
         }
         clearCopiedResetTimer()
@@ -76,7 +80,7 @@ function CopyButton({
         }, 1500)
       })
     },
-    [clearCopiedResetTimer, text]
+    [clearCopiedResetTimer, t, text]
   )
 
   return (

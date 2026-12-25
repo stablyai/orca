@@ -1,17 +1,17 @@
-import { parseExecutionHostId } from '../../../shared/execution-host'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim
-} from '../../../shared/workspace-layout/legacy-terminal-row-claims'
+} from '../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
   liveAtShutdown,
   sweepUnattachedTerminalRows
-} from '../../../shared/workspace-layout/unattached-terminal-row-sweep'
+} from '../../../shared/workspace-layout/terminal-topology/unattached-terminal-row-sweep'
 
 /** Removed leaves cannot claim terminal ownership. */
 function mountedPtyIds(layout: TerminalLayoutSnapshot): string[] {
@@ -70,7 +70,10 @@ type SessionRepair = (
 ) => WorkspaceSessionState
 
 /** Repair desktop-restored partitions; paired servers own their layout repairs. */
-function repairRestoredSessions(state: PersistedState, repair: SessionRepair): PersistedState {
+export function repairRestoredSessions(
+  state: PersistedState,
+  repair: SessionRepair
+): PersistedState {
   const sshRepoIds = new Set(state.repos.filter((repo) => repo.connectionId).map((repo) => repo.id))
   const sshRepoWorkspace = (key: string): boolean => sshRepoIds.has(getRepoIdFromWorktreeId(key))
   const workspaceSession = repair(state.workspaceSession, sshRepoWorkspace)
@@ -115,4 +118,8 @@ export function sweepPersistedUnattachedTerminalRows(state: PersistedState): Per
     const ownLive = liveAtShutdown(session)
     return sweepUnattachedTerminalRows(session, (key) => ownLive(key) || listedAnywhere.has(key))
   })
+}
+
+export function repairPersistedTabTerminalPanes(state: PersistedState): PersistedState {
+  return bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(state))
 }

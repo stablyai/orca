@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
+import { useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { readStructuredAgentSessionItem } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
@@ -11,6 +12,7 @@ import {
   isNativeChatToolOutputClipped,
   NATIVE_CHAT_TOOL_OUTPUT_COPY,
   nativeChatToolFullPayload,
+  nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
 import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -31,15 +33,22 @@ export function NativeChatToolOutput({
     loading?: boolean
     failed?: boolean
   } | null>(null)
-  useEffect(
-    () => () => setDetail((held) => (held?.body === body && held.owner === owner ? null : held)),
-    [body, owner]
+  useNativeChatPaneLifetimeEffect(
+    useCallback(
+      () => () => setDetail((held) => (held?.body === body && held.owner === owner ? null : held)),
+      [body, owner]
+    )
   )
   const current = detail?.body === body && detail.owner === owner ? detail : null
   const full = current?.full
   const loading = current?.loading === true
   const failed = current?.failed === true
-  const clipped = isNativeChatToolOutputClipped(body, { expanded, fullLoaded: Boolean(full) })
+  const source = full?.head ?? body.output
+  const output = useMemo(() => nativeChatToolOutputText(source), [source])
+  const clipped = isNativeChatToolOutputClipped(
+    { ...body, output },
+    { expanded, fullLoaded: Boolean(full) }
+  )
   const partial = useMemo(() => (full ? nativeChatToolOutputPartialSizes(full) : null), [full])
 
   const showFull = async (): Promise<void> => {
@@ -63,7 +72,8 @@ export function NativeChatToolOutput({
       const item = await readStructuredAgentSessionItem(owner.target, owner.sessionId, itemId)
       const payload = item?.itemId === itemId ? nativeChatToolFullPayload(item.body) : null
       if (!payload) {
-        throw new Error('Output is unavailable')
+        finish({ failed: true })
+        return
       }
       finish({ full: payload })
     } catch {
@@ -80,7 +90,7 @@ export function NativeChatToolOutput({
           body.isError ? 'text-destructive' : 'text-chat-foreground'
         )}
       >
-        {full ? full.head : expanded ? body.output : truncateToolDetail(body.output)}
+        {full || expanded ? output : truncateToolDetail(output)}
       </pre>
       {partial ? (
         <p className="text-xs text-chat-foreground-faint">

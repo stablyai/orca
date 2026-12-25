@@ -1,29 +1,34 @@
 import { releaseUnreferencedEditorContent } from '../editor/tabs/editor-tab-retirement'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import { replaceablePreviewTab } from '../editor/tabs/replaceable-preview-tab'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import type { Tab, TabGroup } from '../../../../../shared/tab-types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabsSlice } from './tabs-slice-contract'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { ensureWorktreeGroup, findGroupForTab, updateGroup } from './tab-group-state'
-import { pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import { recordRecentTabActivation, sanitizeRecentTabIds } from './tab-selection-history'
 import {
   applyTabOrderSortValues,
   canReplacePreviewContentType,
   dedupeTabOrder,
   insertTabIdIntoOrder
-} from '../../../../../shared/workspace-layout/tab-order'
+} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { emptySplitGroup, insertSplitGroup, splitGroupEntries } from './tabs-group-actions'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { createdTabPreviewFlag } from './tab-preview-flag'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
-import { replaceRecordEntries, replaceTabBuckets } from '../../keyed-record-transitions'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsCreateActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'createUnifiedTab' | 'createUnifiedTabInSplit'> {
   return {
     createUnifiedTab: (worktreeId, contentType, init) => {
@@ -70,11 +75,8 @@ export function createTabsCreateActions(
         let nextTabs = existingTabs
         let nextOrder = dedupeTabOrder(group.tabOrder)
         if (init?.isPreview) {
-          const existingPreview = existingTabs.find(
-            (tab) =>
-              tab.groupId === group.id &&
-              tab.isPreview &&
-              canReplacePreviewContentType(contentType, tab.contentType)
+          const existingPreview = replaceablePreviewTab(current, existingTabs, group.id, (tab) =>
+            canReplacePreviewContentType(contentType, tab.contentType)
           )
           if (existingPreview) {
             if (isEditorTabContentType(existingPreview.contentType)) {
@@ -136,7 +138,7 @@ export function createTabsCreateActions(
         const sanitizedRecent = sanitizeRecentTabIds(group.recentTabIds, nextOrder)
         // Automation-created browsers paint without stealing the visible group selection.
         const nextRecent = shouldActivate
-          ? pushRecentTabId(sanitizedRecent, created.id)
+          ? recordRecentTabActivation(group.recentTabIds, nextOrder, group.activeTabId, created.id)
           : sanitizedRecent
         // The split insert and ensureGroup touch only this workspace.
         return {
@@ -162,10 +164,16 @@ export function createTabsCreateActions(
           layoutByWorktree: replaceRecordEntries(current.layoutByWorktree, [
             [
               worktreeId,
-              (split ? split.layout : current.layoutByWorktree[worktreeId]) ?? {
-                type: 'leaf',
-                groupId: group.id
-              }
+              split
+                ? split.layout
+                : // A created group is the workspace's only group, so any layout left over (its
+                  // groups closed under another owner, e.g. a remote host's mirrored tabs) points
+                  // at groups that no longer exist. Keeping it hides the new tab: an empty strip
+                  // and a 0-size pane until a workspace switch rebuilds the layout.
+                  ((groupCreated ? undefined : current.layoutByWorktree[worktreeId]) ?? {
+                    type: 'leaf',
+                    groupId: group.id
+                  })
             ]
           ])
         }

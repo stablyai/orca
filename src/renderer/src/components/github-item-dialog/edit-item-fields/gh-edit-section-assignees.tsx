@@ -1,8 +1,8 @@
 import React from 'react'
 import { ChevronDown, LoaderCircle, Pencil } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
+import { cn } from '@/lib/class-names'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 const checkIcon = (
@@ -54,7 +54,7 @@ export function GHEditSectionAssigneesColumn({
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
             {repoAssignees.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
+              <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
                 {repoAssignees.error}
               </div>
             ) : (
@@ -166,7 +166,7 @@ export function GHEditSectionAssigneesPill({
       </PopoverTrigger>
       <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
         {repoAssignees.error ? (
-          <div className="px-2 py-3 text-center text-[12px] text-destructive">
+          <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
             {repoAssignees.error}
           </div>
         ) : (

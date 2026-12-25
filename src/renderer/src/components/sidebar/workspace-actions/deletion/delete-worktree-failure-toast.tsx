@@ -1,20 +1,41 @@
+// @protected-copy
+import React, { useEffect } from 'react'
 import { toast } from 'sonner'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '../../../ui/button'
-import { getDeleteWorktreeToastCopy } from './delete-worktree-toast'
+import {
+  DELETE_WORKTREE_FAILURE_TOAST_MS,
+  deleteWorktreeFailureToastId,
+  getDeleteWorktreeToastCopy
+} from './delete-worktree-toast'
+import { isSameWorktreeInstance } from './worktree-delete-request'
 import { useTranslate } from '@/i18n/use-translate'
-import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
-import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/nested-removal'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   isLockedWorktreeRemovalError,
+  isStructuredSessionForceDeleteReason,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal'
+} from '../../../../../../shared/worktree/removal/removal'
 
-type DeleteWorktreeFailureToastOptions = {
+const LazyDeleteNestedWorktreesDialog = lazyWithRetry(
+  () =>
+    import('./DeleteNestedWorktreesDialog').then((module) => ({
+      default: module.DeleteNestedWorktreesDialog
+    })),
+  { reloadKey: 'delete-nested-worktrees-dialog' }
+)
+
+export type DeleteWorktreeFailureToastOptions = {
   error: string
   canForceDelete: boolean
   forceDeleteReason: WorktreeForceDeleteReason | null
@@ -31,19 +52,38 @@ type DeleteWorktreeFailureToastOptions = {
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   onNestedDeleted?: () => void
+  /** The workspace is inside an offline distro: Orca can only forget it. */
+  onRemoveFromOrca?: () => void
+  /** A git worktree row: dismiss once the store no longer lists it. */
+  dismissWhenRowRemoved?: boolean
+  /** The refused row's instance: a replacement at the same path counts as removed. */
+  instanceId?: string
 }
 
-// Qualify toast IDs by host because worktree IDs may repeat across machines.
-function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
-  return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
-}
-
-/** A workspace deleted from another surface must not keep a toast offering to delete it. */
-export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
-  toast.dismiss(deleteWorktreeFailureToastId(target))
+/** Whether the store still lists the refused workspace on the host the toast names. */
+function useWorktreeStillListed(
+  worktreeId: string,
+  executionHostId: ExecutionHostId | null | undefined,
+  instanceId: string | undefined,
+  enabled: boolean
+): boolean {
+  return useAppStoreFields(
+    ['worktreesByRepo'],
+    (state) =>
+      !enabled ||
+      findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId).some(
+        (row) =>
+          (!executionHostId || (row.hostId ?? LOCAL_EXECUTION_HOST_ID) === executionHostId) &&
+          isSameWorktreeInstance(row.instanceId, instanceId)
+      )
+  )
 }
 
 function DeleteWorktreeFailureToastBody({
+  worktreeId,
+  executionHostId,
+  dismissWhenRowRemoved,
+  instanceId,
   description,
   canForceDelete,
   canWaiveArchiveHook,
@@ -55,8 +95,13 @@ function DeleteWorktreeFailureToastBody({
   toastId,
   nestedRemovalTarget,
   worktreeName,
-  onNestedDeleted
+  onNestedDeleted,
+  onRemoveFromOrca
 }: {
+  worktreeId: string
+  executionHostId?: ExecutionHostId | null
+  dismissWhenRowRemoved: boolean
+  instanceId?: string
   description?: string
   canForceDelete: boolean
   canWaiveArchiveHook: boolean
@@ -69,8 +114,21 @@ function DeleteWorktreeFailureToastBody({
   nestedRemovalTarget?: WorktreeRemovalTarget
   worktreeName: string
   onNestedDeleted?: () => void
+  onRemoveFromOrca?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // A row removed or replaced another way: its buttons would act on nothing, or on the replacement.
+  const listed = useWorktreeStillListed(
+    worktreeId,
+    executionHostId,
+    instanceId,
+    dismissWhenRowRemoved
+  )
+  useEffect(() => {
+    if (!listed) {
+      toast.dismiss(toastId)
+    }
+  }, [listed, toastId])
   const viewChanges = (): void => {
     toast.dismiss(toastId)
     onViewChanges()
@@ -92,12 +150,14 @@ function DeleteWorktreeFailureToastBody({
           </Button>
         ) : null}
         {nestedRemovalTarget ? (
-          <DeleteNestedWorktreesDialog
-            target={nestedRemovalTarget}
-            worktreeName={worktreeName}
-            onDeleted={onNestedDeleted}
-            dismissToast={() => toast.dismiss(toastId)}
-          />
+          <React.Suspense fallback={null}>
+            <LazyDeleteNestedWorktreesDialog
+              target={nestedRemovalTarget}
+              worktreeName={worktreeName}
+              onDeleted={onNestedDeleted}
+              dismissToast={() => toast.dismiss(toastId)}
+            />
+          </React.Suspense>
         ) : null}
         {canForceDelete ? (
           <WorktreeForceDeleteButton
@@ -105,6 +165,19 @@ function DeleteWorktreeFailureToastBody({
             onForceDelete={onForceDelete}
             onAlwaysForceDelete={onAlwaysForceDelete}
           />
+        ) : null}
+        {onRemoveFromOrca ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              toast.dismiss(toastId)
+              onRemoveFromOrca()
+            }}
+          >
+            {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
+          </Button>
         ) : null}
         {canWaiveArchiveHook ? (
           <Button type="button" variant="destructive" size="sm" onClick={deleteAnyway}>
@@ -131,7 +204,10 @@ export function showDeleteWorktreeFailureToast({
   executionHostId,
   worktreeName,
   nestedRemovalTarget,
-  onNestedDeleted
+  onNestedDeleted,
+  onRemoveFromOrca,
+  dismissWhenRowRemoved,
+  instanceId
 }: DeleteWorktreeFailureToastOptions): void {
   const toastCopy = getDeleteWorktreeToastCopy(
     worktreeName,
@@ -144,19 +220,26 @@ export function showDeleteWorktreeFailureToast({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
-  const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
+  const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
+  const nestedTarget =
+    !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {
     id,
     description: (
       <DeleteWorktreeFailureToastBody
+        worktreeId={worktreeId}
+        executionHostId={executionHostId}
+        dismissWhenRowRemoved={dismissWhenRowRemoved === true}
+        instanceId={instanceId}
         description={toastCopy.description}
         canForceDelete={canForceDelete}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={
           !(
-            isLockedWorktreeRemovalError(error) ||
+            (!sessionRefusal && isLockedWorktreeRemovalError(error)) ||
             (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
           ) || hasKnownChanges === true
         }
@@ -168,10 +251,16 @@ export function showDeleteWorktreeFailureToast({
         nestedRemovalTarget={nestedTarget}
         worktreeName={worktreeName}
         onNestedDeleted={onNestedDeleted}
+        onRemoveFromOrca={onRemoveFromOrca}
       />
     ),
     // A toast offering a destructive choice must not expire before the user reads the reason.
-    duration: canForceDelete || canWaiveArchiveHook === true || nestedTarget ? Infinity : 10000,
+    duration:
+      canForceDelete || canWaiveArchiveHook === true || nestedTarget || onRemoveFromOrca
+        ? Infinity
+        : DELETE_WORKTREE_FAILURE_TOAST_MS,
+    // Replaces a plain fallback toast with this id, whose own button would otherwise stay.
+    action: undefined,
     dismissible: true
   })
 }

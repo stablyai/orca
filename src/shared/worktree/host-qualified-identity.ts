@@ -3,7 +3,7 @@ import {
   normalizeHostPart,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../execution-host'
+} from '../execution-host/execution-host'
 import type { Worktree } from './types'
 
 /** Use a printable separator: HTML replaces NUL in DOM attributes. Host IDs encode | as %7C, so host-first splitting stays exact even when workspace IDs contain |. */
@@ -11,7 +11,7 @@ const HOST_SEPARATOR = '|'
 
 declare const hostScopedWorktreeKeyBrand: unique symbol
 
-// Use for new stores only; retain existing raw-ID stores (D7).
+// Use for new stores only; retain existing raw-ID stores.
 export type HostScopedWorktreeKey = string & { readonly [hostScopedWorktreeKeyBrand]: true }
 
 declare const hostWorktreeTargetBrand: unique symbol
@@ -55,7 +55,7 @@ export function composeWorktreeHostIdentity(
   hostId: ExecutionHostId | undefined,
   worktreeId: string
 ): HostScopedWorktreeKey {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this is the only constructor of the brand; the bytes are the unbranded composite, frozen by golden tests (D25).
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this is the only constructor of the brand; the bytes are the unbranded composite, frozen by golden tests.
   return `${hostId ?? ''}${HOST_SEPARATOR}${worktreeId}` as HostScopedWorktreeKey
 }
 

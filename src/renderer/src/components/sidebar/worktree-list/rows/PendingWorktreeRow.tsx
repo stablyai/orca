@@ -1,7 +1,8 @@
 import React from 'react'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
-import { useAppStore } from '@/store'
-import { cn } from '@/lib/utils'
+import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { cn } from '@/lib/class-names'
 import {
   getCreationProgressLabel,
   type PendingWorktreeCreation
@@ -45,8 +46,11 @@ export function PendingWorktreeRow({
   repoName: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
-  const active = useAppStore((s) => s.activePendingCreationId === creationId)
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
+  const active = useAppStoreKey(
+    'activePendingCreationId',
+    (activePendingCreationId) => activePendingCreationId === creationId
+  )
   if (!entry) {
     return <HostCreationRow repoName={repoName} />
   }

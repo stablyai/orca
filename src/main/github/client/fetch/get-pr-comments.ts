@@ -1,16 +1,23 @@
-import { GITHUB_BODY_MEDIA_TYPE } from '../../body-image-urls'
-import type { PRComment } from '../../../../shared/github/comment-types'
+import { GITHUB_BODY_MEDIA_TYPE } from '../../attachments/body-image-urls'
+import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import { runCoalescedProbe, type CoalescedProbes } from '../../../git/remotes/coalesced-probe'
-import { extractExecError } from '../../../git/exec-error'
-import { githubReadExecutionScope } from '../../github-read-execution-scope'
-import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/github/work-item-ssh-error'
-import { ghExecFileAsync, acquire, release, type LocalGitExecOptions } from '../../gh-utils'
-import { resolveGitHubRepoExecution, type GitHubApiRepository } from '../../github-api-repository'
-import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../rate-limit'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
+import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/github/work-items/work-item-ssh-error'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { acquire, release } from '../../execution/github-operation-slots'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
-import { REVIEW_THREADS_QUERY } from './pr-review-threads-query'
-import type { parsePRConversationResponse } from './pr-conversation-response'
-import { parseRestPRCommentPage } from './pr-conversation-response'
+import { reviewConversationQuery } from './pr-review-threads-query'
+import { readWithRejectedFieldFallback } from './pr-review-thread-subject-fallback'
+
+import {
+  type parsePRConversationResponse,
+  parseRestPRCommentPage
+} from './pr-conversation-response'
 import {
   readCompletePRConversation,
   IncompletePRConversationError
@@ -41,40 +48,43 @@ async function readPRComments(
 
       // Retain successful comment sources when another endpoint fails.
       const reviewThreadsGuard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
-      let threadsResult: { stdout: string } | null = null
-      if (reviewThreadsGuard.blocked) {
-        threadsResult = null
-      } else {
-        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
-        try {
-          threadsResult = await ghExecFileAsync(
-            [
-              'api',
-              'graphql',
-              '-f',
-              `query=${REVIEW_THREADS_QUERY}`,
-              '-f',
-              `owner=${ownerRepo.owner}`,
-              '-f',
-              `repo=${ownerRepo.repo}`,
-              '-F',
-              `pr=${prNumber}`
-            ],
-            ghOptions
-          )
-        } catch (error) {
-          // gh exits nonzero for partial GraphQL errors; keep the successful sources.
-          const { stdout, stderr } = extractExecError(error)
-          threadsResult = stdout ? { stdout } : null
-          console.warn('Failed to fetch review threads:', stderr)
-        }
-      }
+      const threadsResult = reviewThreadsGuard.blocked
+        ? null
+        : await readWithRejectedFieldFallback(ownerRepo, async (without) => {
+            noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+            try {
+              const { stdout } = await ghExecFileAsync(
+                [
+                  'api',
+                  'graphql',
+                  '-f',
+                  `query=${reviewConversationQuery(without)}`,
+                  '-f',
+                  `owner=${ownerRepo.owner}`,
+                  '-f',
+                  `repo=${ownerRepo.repo}`,
+                  '-F',
+                  `pr=${prNumber}`
+                ],
+                ghOptions
+              )
+              return { stdout, failed: false }
+            } catch (error) {
+              // gh exits nonzero for partial GraphQL errors; keep the successful sources.
+              const { stdout, stderr } = extractExecError(error)
+              console.warn('Failed to fetch review threads:', stderr)
+              return { stdout, failed: true }
+            }
+          })
 
-      let conversation: ReturnType<typeof parsePRConversationResponse> = { reviewComments: [] }
-      if (threadsResult) {
+      let conversation: Awaited<ReturnType<typeof parsePRConversationResponse>> = {
+        reviewComments: []
+      }
+      if (threadsResult?.stdout) {
         try {
           conversation = await readCompletePRConversation(
             threadsResult.stdout,
+            threadsResult.without,
             async (query, variables) => {
               await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
               noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
@@ -150,7 +160,7 @@ async function readPRComments(
               ),
               restViewer
             ])
-            const result = parseRestPRCommentPage(stdout, reviews, viewer)
+            const result = await parseRestPRCommentPage(stdout, reviews, viewer)
             const advanced = result.rawIds.some((id) => !rawIds.has(id))
             for (const id of result.rawIds) {
               rawIds.add(id)

@@ -1,8 +1,8 @@
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
-import { confirmLinearIssueWrite } from '@/store/slices/linear/linear-issue-publication'
+import { confirmLinearIssueWrite } from '@/store/slices/linear/linear-issue-write-publication'
 import { linearGetIssue, linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { linearTeamStates } from '@/runtime/linear/runtime-linear-project-client'
-import type { LinearMutationResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearMutationResult } from '../../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
@@ -11,7 +11,7 @@ import type {
   WorkspaceStatusDefinition,
   Worktree
 } from '../../../../../../shared/worktree/types'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace-statuses'
+import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 
 export type WorkspaceBoardTaskStatusSyncResult = {
   updated: number

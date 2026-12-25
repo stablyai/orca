@@ -3,18 +3,18 @@ import {
   getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host'
-import type { Repo } from '../../../shared/repo-types'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
-import { githubAvatarIcon, type RepoIcon } from '../../../shared/repo-icon'
+} from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+import { githubAvatarIcon, type RepoIcon } from '../../../shared/repository/appearance/repo-icon'
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getProjectProviderIdentity } from '../../../shared/project-host-setup-projection'
+import { getProjectProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
 import { probeGitRemoteIdentity } from './repo-git-remote-identity'
 import { getProjectRuntimeReadGitOptions } from '../execution-host/project-runtime-git-options'
-import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/local-git-runtime-route'
+import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
-import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/wsl-move-background-backoff'
+import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
@@ -36,6 +36,8 @@ type RepoIdentityStore = ProjectRuntimeResolutionStore & {
 
 type EnrichmentOptions = {
   onChanged?: () => void
+  /** Its Git config just changed, so an earlier "no remote" answer no longer holds. */
+  recheckRepoId?: string
 }
 
 type InFlightProbe = {
@@ -165,7 +167,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
   const promise = (async () => {
     // A local project's runtime may run its Git in a distro, whatever its path.
     const git = getProjectRuntimeReadGitOptions(store, repo)
-    // E9: git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
+    // Git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
     // Checked synchronously first so host repos keep probing without an extra await.
     if (
       wslDistroForPath(repo.path, git.wslDistro) &&
@@ -175,7 +177,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     }
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
       signal: controller.signal,
-      // Only the D1c router reads it, to wait for a stopped distro; main's sweep keeps its tier.
+      // Only the project-runtime Git router reads it, to wait for a stopped distro; main's sweep keeps its tier.
       ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {}),
       ...git
     })
@@ -215,20 +217,36 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   return dueAt <= now
 }
 
+function retireLocation(locationKey: string): void {
+  probeRetryAfterByLocation.delete(locationKey)
+  inFlightProbesByLocation.get(locationKey)?.controller.abort()
+  inFlightProbesByLocation.delete(locationKey)
+}
+
+// A row on an unreachable host can share the id; its hold stays.
+function retireMissingIdentityAnswers(allRepos: Repo[], repoId: string): boolean {
+  const missing = allRepos.filter(
+    (repo) =>
+      repo.id === repoId &&
+      repo.kind !== 'folder' &&
+      !repo.gitRemoteIdentity &&
+      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
+  missing.map(getRepoLocationKey).forEach(retireLocation)
+  return missing.length > 0
+}
+
 function retireRemovedLocations(allRepos: Repo[]): void {
   const liveKeys = new Set(
     allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
   )
-  for (const locationKey of probeRetryAfterByLocation.keys()) {
+  // A wedged probe may never reach finally; retire it before this location can be re-added.
+  for (const locationKey of [
+    ...probeRetryAfterByLocation.keys(),
+    ...inFlightProbesByLocation.keys()
+  ]) {
     if (!liveKeys.has(locationKey)) {
-      probeRetryAfterByLocation.delete(locationKey)
-    }
-  }
-  for (const [locationKey, entry] of inFlightProbesByLocation) {
-    // A wedged probe may never reach finally; retire it before this location can be re-added.
-    if (!liveKeys.has(locationKey)) {
-      entry.controller.abort()
-      inFlightProbesByLocation.delete(locationKey)
+      retireLocation(locationKey)
     }
   }
 }
@@ -275,6 +293,12 @@ export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
 ): void {
+  if (
+    options.recheckRepoId &&
+    !retireMissingIdentityAnswers(store.getRepos(), options.recheckRepoId)
+  ) {
+    return
+  }
   // Retire even during a stuck sweep so removed repos do not retain probes.
   try {
     retireRemovedLocations(store.getRepos())
@@ -303,23 +327,4 @@ export function enrichMissingRepoGitRemoteIdentities(
         pendingChangeListeners.clear()
       }
     })
-}
-
-export async function flushRepoGitRemoteIdentityEnrichmentForTests(): Promise<void> {
-  // A queued rerun replaces sweepInFlight when the current pass settles.
-  while (sweepInFlight) {
-    await sweepInFlight
-  }
-  await Promise.all([...inFlightProbesByLocation.values()].map((entry) => entry.promise))
-}
-
-export function resetRepoGitRemoteIdentityEnrichmentForTests(): void {
-  for (const entry of inFlightProbesByLocation.values()) {
-    entry.controller.abort()
-  }
-  inFlightProbesByLocation.clear()
-  probeRetryAfterByLocation.clear()
-  pendingChangeListeners.clear()
-  sweepInFlight = null
-  rerunRequested = false
 }

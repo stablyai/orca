@@ -1,11 +1,14 @@
-import { throwIfAiVaultScanCancelled, waitForAiVaultScan } from '../../ai-vault-scan-cancellation'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   openTranscriptReadStream,
   wslGatedReadFile
-} from '../../../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/wsl-transcript-fs-error'
+} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname } from 'node:path'
-import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { grokTranscriptPathForMetadata } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
@@ -15,16 +18,17 @@ import {
   finalizeSession,
   sessionIdFromFileName,
   updateTimeline
-} from '../../session-scanner-accumulator'
-import { addSessionContent, addSessionText } from '../../session-scanner-messages'
+} from '../../parsing/session-scanner-accumulator'
+import { addSessionContent, addSessionText } from '../../parsing/session-scanner-messages'
 import {
   extractGrokFirstUserPromptText,
   stripGrokUserQueryEnvelope
 } from './session-scanner-grok-user-text'
-import { asRecord } from '../../session-scanner-record-value'
-import { extractString, parseJsonObject } from '../../session-scanner-values'
-import { normalizeTitleText } from '../../session-scanner-text-normalization'
-import { numberValue } from '../../session-scanner-token-values'
+import { asRecord } from '../../parsing/session-record-fields'
+import { extractString } from '../../../../shared/text/trimmed-string'
+import { parseJsonObject } from '../../parsing/session-json-object'
+import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import { numberValue } from '../../parsing/session-scanner-token-values'
 
 const GROK_PREVIEW_SCAN_LIMIT = 4096
 
@@ -64,13 +68,22 @@ export function grokSessionCwd(summary: Record<string, unknown>): string | null 
   return extractString(asRecord(summary.info)?.cwd)
 }
 
+// Grok shows these synthetic user rows as prompts; other reasons are runtime-injected (reminders, wakes).
+const GROK_PROMPT_SYNTHETIC_REASONS = new Set([
+  'interjection',
+  'scheduler_fired',
+  'agent_message',
+  'parent_agent_message',
+  'parent_human_message'
+])
+
 async function consumeGrokChatHistory(
   accumulator: SessionAccumulator,
   transcriptPath: string,
   signal?: AbortSignal
 ): Promise<void> {
   const input = openTranscriptReadStream(transcriptPath, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       await waitForAiVaultScan(accumulator.messages.drain?.() ?? Promise.resolve(), signal)
@@ -84,6 +97,10 @@ async function consumeGrokChatHistory(
       }
 
       if (role === 'user') {
+        const syntheticReason = extractString(record.synthetic_reason)
+        if (syntheticReason && !GROK_PROMPT_SYNTHETIC_REASONS.has(syntheticReason)) {
+          continue
+        }
         const text = extractGrokFirstUserPromptText(record.content)
         if (text) {
           accumulator.title ??= normalizeTitleText(text)
@@ -109,16 +126,12 @@ async function consumeGrokChatHistory(
     }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    // Summary-only sessions can list; WSL refusal must propagate so incomplete history is not cached as current.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (error instanceof Error && error.name === 'AbortError')
-    ) {
+    // Only a missing transcript lists summary-only; other failures propagate so the cache retries.
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after read failures too.
-    lines.close()
+    // Destroy the gated stream after read failures too.
     input.destroy()
   }
 }

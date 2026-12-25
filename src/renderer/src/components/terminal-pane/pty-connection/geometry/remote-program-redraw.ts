@@ -3,19 +3,31 @@ import {
   TERMINAL_VIEWPORT_MIN_ROWS,
   clampTerminalViewport
 } from '../../../../../../shared/terminal/viewport/terminal-viewport'
-import { onOverrideChange } from '@/lib/pane-manager/mobile-fit-overrides'
+import { onOverrideChange } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 // Wait after host-confirmed short grid before restoring height so Node TUIs observe two distinct SIGWINCH sizes.
 export const REMOTE_PROGRAM_REDRAW_RESTORE_MS = 250
 // Why: hosts that predate desktop fit answers never confirm; put the row back anyway.
 export const REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS = 2_000
 
+export type RemoteProgramRedraw = {
+  flushRemoteProgramRedraw: () => void
+  remoteProgramRedrawRestore: (() => void) | null
+  remoteProgramRedrawPtyId: string | null
+  requestRemoteProgramRedraw: (reason: string) => void
+}
+
+type RemoteProgramRedrawSession = PaneSessionBase &
+  RemoteProgramRedraw &
+  Pick<ConnectPanePtySession, 'isRendererPtyResizeAuthoritative' | 'shouldSuppressDesktopPtyResize'>
+
 /** When no host image exists, nudge idle differential TUIs to repaint instead of retaining a stale frame or the loss banner until manual resize (#26887). */
-export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
+export function bindRemoteProgramRedraw(session: RemoteProgramRedrawSession): void {
   session.remoteProgramRedrawRestore = null
 
   session.remoteProgramRedrawPtyId = null

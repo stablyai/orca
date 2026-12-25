@@ -1,5 +1,15 @@
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser-url'
-import '../../../../shared/constants'
+import {
+  startBrowserPageAttach,
+  waitForBrowserPageReady
+} from '../../guest-lifecycle/browser-page-memory'
+import { startBrowserGuestHistoryRestore } from '../../guest-lifecycle/browser-guest-history-snapshot'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
+import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  isSameExtensionNavigation,
+  parseChromeExtensionUrl
+} from '../../../../shared/browser/extensions/browser-extension-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
@@ -8,10 +18,7 @@ import {
   type BrowserRoutePageGuestIdentity
 } from './browser-route-page-authority'
 import { isRouteGuestDestroyed, isValidRoutePageRegistration } from './browser-route-guest-guard'
-import {
-  createBrowserRouteGuestPopupController,
-  type BrowserRouteGuestPopupDependencies
-} from './browser-route-guest-popups'
+import { createBrowserRouteGuestPopupController } from './browser-route-guest-popups'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
 
 export function createBrowserRouteGuestState(
@@ -27,8 +34,17 @@ export function createBrowserRouteGuestState(
   const whenDestroyed = new Promise<void>((resolve) => {
     resolveDestroyed = resolve
   })
+  let rendererWebContentsId: number | null = null
+  try {
+    const hostId = guest.hostWebContents?.id
+    if (typeof hostId === 'number' && Number.isInteger(hostId) && hostId > 0) {
+      rendererWebContentsId = hostId
+    }
+  } catch {}
   const state: BrowserRouteGuestState = {
     guest,
+    guestId: guest.id,
+    rendererWebContentsId,
     guestAuthority: Symbol('browser-route-guest'),
     partition,
     registration: null,
@@ -57,15 +73,22 @@ export function createBrowserRouteGuestState(
 
 export function installBrowserRouteGuestQuarantine(
   state: BrowserRouteGuestState,
-  dependencies: BrowserRouteGuestPopupDependencies & {
-    isPopupNavigationAllowed: (url: string) => boolean
-  }
+  dependencies: BrowserRouteWebContentsRegistryDependencies,
+  isPopupNavigationAllowed: (url: string) => boolean
 ): void {
   const popups = createBrowserRouteGuestPopupController({
     opener: state.guest,
     partition: state.partition,
-    isNavigationAllowed: dependencies.isPopupNavigationAllowed,
-    dependencies
+    isNavigationAllowed: isPopupNavigationAllowed,
+    dependencies: {
+      getPartitionForSession: (routeSession) => dependencies.getPartitionForSession(routeSession),
+      reportBlockedPopup: (blocked) => dependencies.reportBlockedPopup?.(blocked),
+      popupReleased: (opener) => dependencies.popupReleased?.(opener),
+      openNewTabPopup: dependencies.openNewTabPopup,
+      releaseAgentLead: dependencies.releaseAgentLead,
+      isAgentCommandShownHere: dependencies.isAgentCommandShownHere,
+      isPersonCommandRunning: dependencies.isPersonCommandRunning
+    }
   })
   state.popups = popups
   state.guest.setWindowOpenHandler(popups.windowOpenHandler)
@@ -75,13 +98,32 @@ export function installBrowserRouteGuestQuarantine(
   state.guest.on('destroyed', state.onDestroyed)
 }
 
+type RouteGuestNavigationState = {
+  guest: Pick<WebContents, 'getURL'> & {
+    session?: { extensions?: { getExtension(extensionId: string): unknown } }
+  }
+  navigationGranted: boolean
+  registration: BrowserRoutePageGuestIdentity | null
+}
+
 export function isBrowserRouteGuestNavigationAllowed(
-  state: BrowserRouteGuestState,
+  state: RouteGuestNavigationState,
   rawUrl: string,
   isCurrent: () => boolean,
   allowUnregisteredBlank = true
 ): boolean {
   try {
+    const extensionUrl = parseChromeExtensionUrl(rawUrl)
+    if (extensionUrl) {
+      // Same-extension page moves stay inside the route guest's own loaded extension; web pages never cross in.
+      return Boolean(
+        state.navigationGranted &&
+        state.registration &&
+        isCurrent() &&
+        isSameExtensionNavigation(state.guest.getURL(), rawUrl) &&
+        state.guest.session?.extensions?.getExtension(extensionUrl.extensionId)
+      )
+    }
     const normalized = normalizeBrowserNavigationUrl(rawUrl)
     return (
       (allowUnregisteredBlank && normalized === ORCA_BROWSER_BLANK_URL) ||
@@ -98,11 +140,12 @@ export function isBrowserRouteGuestNavigationAllowed(
   }
 }
 
+/** `state` is the registration's current guest, or undefined once it lost its page. */
 export async function navigateBrowserRouteGuest(
   registration: BrowserRoutePageGuestIdentity,
   rawUrl: string,
   state: BrowserRouteGuestState | undefined,
-  isCurrent: () => boolean
+  history?: History
 ): Promise<boolean> {
   const normalized = normalizeBrowserNavigationUrl(rawUrl)
   if (
@@ -111,13 +154,15 @@ export async function navigateBrowserRouteGuest(
     !normalized ||
     normalized.startsWith('file:') ||
     !state.navigationGranted ||
-    browserRoutePageKey(state.registration) !== browserRoutePageKey(registration) ||
-    !isCurrent()
+    browserRoutePageKey(state.registration) !== browserRoutePageKey(registration)
   ) {
     return false
   }
   try {
-    await state.guest.loadURL(normalized)
+    await (startBrowserPageAttach(state.guest, normalized)
+      ? waitForBrowserPageReady(registration.browserPageId, state.guest)
+      : ((history && startBrowserGuestHistoryRestore(state.guest, history)) ??
+        state.guest.loadURL(normalized)))
     return true
   } catch {
     return false
@@ -171,4 +216,39 @@ export function retireBrowserRouteGuest(input: {
     input.revokeUnregistered(input.state)
   }
   return isRouteGuestDestroyed(input.state.guest) ? 'retired' : 'retiring'
+}
+
+export function retireBrowserRouteGuestPage(
+  state: BrowserRouteGuestState,
+  dependencies: BrowserRouteWebContentsRegistryDependencies,
+  revoke: () => void
+): void {
+  if (state.retirementRequested) {
+    return
+  }
+  state.retirementRequested = true
+  state.navigationGranted = false
+  // Fence popups before the logical retirement round trip.
+  state.popups?.closeAll()
+  const registration = state.registration
+  const pageAuthority = state.pageAuthority
+  if (!registration || pageAuthority === null) {
+    revoke()
+    return
+  }
+  let started = false
+  try {
+    started = dependencies.retirePreparedPage({
+      partition: registration.partition,
+      browserPageId: registration.browserPageId,
+      pageHostGeneration: registration.pageHostGeneration,
+      rendererWebContentsId: registration.rendererWebContentsId,
+      pageAuthority
+    })
+  } catch {
+    // Exact guest stays revoked even if logical retirement cannot start.
+  }
+  if (!started) {
+    revoke()
+  }
 }

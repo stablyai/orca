@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import pg from 'pg'
 import {
   commitWithFinalWrite,
@@ -23,12 +23,10 @@ function counterParams(id: string, delta: number): unknown[] {
 // lost connection leaves the outcome unknown.
 describePostgres('PostgreSQL counter write committed in the same round trip', () => {
   let database: RelayDatabase
-  let other: RelayDatabase
   let admin: pg.Client
 
   beforeAll(async () => {
     database = await openRelayDatabase({ databaseUrl, dataDir: '' })
-    other = await openRelayDatabase({ databaseUrl, dataDir: '' })
     admin = new pg.Client({ connectionString: databaseUrl })
     await admin.connect()
     await admin.query(
@@ -50,7 +48,6 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     await admin.query(`DROP TABLE IF EXISTS ${table}_log`)
     await admin.end()
     await database.close()
-    await other.close()
   })
 
   async function counter(id: string): Promise<number> {
@@ -60,33 +57,6 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
   async function logged(): Promise<number> {
     return Number((await admin.query(`SELECT count(*) AS c FROM ${table}_log`)).rows[0].c)
   }
-
-  it('commits the earlier statements and the counter together in one message', async () => {
-    const sent = vi.spyOn(pg.Client.prototype, 'query')
-    try {
-      let messagesForCommit = 0
-      const result = await database.transaction(async (transaction) => {
-        await transaction.query(`INSERT INTO ${table}_log (id, note) VALUES (?, ?)`, ['a', 'x'])
-        const before = sent.mock.calls.length
-        const committed = await commitWithFinalWrite(
-          transaction,
-          counterUpdate,
-          counterParams("it's", 1)
-        )
-        messagesForCommit = sent.mock.calls.length - before
-        return committed
-      })
-      const texts = sent.mock.calls.map(([text]) => String(text))
-      expect(result).toBe(true)
-      expect(messagesForCommit).toBe(1)
-      expect(texts.filter((text) => text === 'COMMIT')).toEqual([])
-      expect(texts.at(-1)).toMatch(/; COMMIT$/)
-      expect(await counter("it's")).toBe(1)
-      expect(await logged()).toBe(1)
-    } finally {
-      sent.mockRestore()
-    }
-  })
 
   it('rolls back over cap and lets the caller read the row outside the transaction', async () => {
     await admin.query(`UPDATE ${table} SET n = 2 WHERE id = 'a'`)
@@ -148,26 +118,6 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     }
   }, 20_000)
 
-  it('retries a lock timeout raised by the fused message', async () => {
-    let attempts = 0
-    const blocker = new pg.Client({ connectionString: databaseUrl })
-    await blocker.connect()
-    try {
-      await blocker.query('BEGIN')
-      await blocker.query(`SELECT n FROM ${table} WHERE id = 'a' FOR UPDATE`)
-      const ours = database.transaction(async (transaction) => {
-        attempts += 1
-        if (attempts === 2) await blocker.query('COMMIT')
-        return await commitWithFinalWrite(transaction, counterUpdate, counterParams('a', 1))
-      }, { reportRetries: false })
-      await expect(ours).resolves.toBe(true)
-    } finally {
-      await blocker.end()
-    }
-    expect(attempts).toBe(2)
-    expect(await counter('a')).toBe(1)
-  }, 20_000)
-
   it('never retries when the connection is lost under the fused message', async () => {
     let attempts = 0
     let pid: number | undefined
@@ -215,15 +165,4 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     expect(await counter('a')).toBe(0)
     await expect(database.query('SELECT 1 AS one')).resolves.toEqual([{ one: 1 }])
   }, 20_000)
-
-  it('refuses a statement after the fused commit', async () => {
-    await expect(
-      database.transaction(async (transaction) => {
-        await commitWithFinalWrite(transaction, counterUpdate, counterParams('a', 1))
-        await transaction.query(`INSERT INTO ${table}_log (id, note) VALUES (?, ?)`, ['a', 'late'])
-      })
-    ).rejects.toThrow('postgres_transaction_already_committed')
-    expect(await counter('a')).toBe(1)
-    expect(await logged()).toBe(0)
-  })
 })

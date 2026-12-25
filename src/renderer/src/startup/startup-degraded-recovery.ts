@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '../store'
-import { getStartupErrorFallbackUI } from '../lib/startup-ui-hydration'
+import { useAppStore } from '../store/index'
+import { getStartupErrorFallbackUI } from '../app-shell/startup/startup-ui-hydration'
 import {
   announceWebHostUnreachableAtStartup,
   isWebHostUnreachableAtStartup
@@ -10,11 +10,10 @@ import {
   announceWebPairingRefusedAtStartup,
   isWebPairingRefusedAtStartup
 } from './startup-web-pairing-refused'
-import {
-  collectTerminalProviderSnapshotPtyIds,
-  refreshTerminalProviderSnapshotCapabilities
-} from '../components/terminal/terminal-provider-snapshot-capability'
-import { probeTerminalProviderGoneSessions } from '../components/terminal/terminal-provider-gone-sessions'
+import { refreshTerminalProviderSnapshotCapabilities } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
+import { collectTerminalProviderSnapshotPtyIds } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import { probeTerminalProviderGoneSessions } from '../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { relaunchFromStartupNotice } from './startup-relaunch'
 
 type DegradedStartupRecoveryArgs = {
   error: unknown
@@ -51,9 +50,7 @@ function announceDegradedStartup(): void {
     dismissible: true,
     action: {
       label: translate('auto.App.caea5b51b9', 'Restart now'),
-      onClick: () => {
-        void window.api.app.relaunch()
-      }
+      onClick: relaunchFromStartupNotice
     }
   })
 }
@@ -79,11 +76,11 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
     return
   }
   // Why: degraded mode stays interactive; later repo/runtime changes must not remain gated forever.
-  useAppStore.setState({ startupWorktreeRefreshCompleted: true })
+  useAppStore.setState({ startupWorktreeRefreshCompleted: true, startupSessionHydrated: true })
   // Apply defaults only if ui.get never hydrated or debounced writes clobber ui.json (#1158).
   const fallbackUI = getStartupErrorFallbackUI(uiHydrated)
   if (fallbackUI) {
-    hydratePersistedUI(fallbackUI, 'startup')
+    hydratePersistedUI(fallbackUI, 'startup-fallback')
   }
   const hostUnreachable = await isWebHostUnreachableAtStartup(error)
   if (isCancelled()) {
@@ -109,7 +106,7 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
     void probeTerminalProviderGoneSessions(restoredPtyIds)
     await refreshTerminalProviderSnapshotCapabilities(restoredPtyIds)
     await reconnectPersistedTerminals(abortSignal)
-    await window.api.app.recoverLegacyWorkerTerminalsForRendererStartup()
+    await window.api.app.recoverLegacyWorkerTerminalsForRendererStartup({ afterReconnect: true })
     // Reconnect does not set the success chain’s final flag; release restoration readers on degraded boot too.
     if (!isCancelled()) {
       useAppStore.setState({ terminalStartupRestorationReady: true })

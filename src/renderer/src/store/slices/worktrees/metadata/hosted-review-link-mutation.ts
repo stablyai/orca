@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppStoreSet } from '../../../types'
 import {
   clearCopyReviewLinks,
   deleteCopyTombstones,
@@ -14,23 +12,18 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { applyDetectedWorktreeUpdates } from '../listing/detected-worktree-meta'
-import type { HostedReviewLinkKey } from '../listing/worktree-slice-types'
+
 import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
   HOSTED_REVIEW_LINK_KEYS,
-  canonicalHostedReviewBranchIdentity
-} from '../../../../../../shared/worktree/hosted-review-links'
+  canonicalHostedReviewBranchIdentity,
+  type HostedReviewLinkKey
+} from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
 import { deleteDetachedOwners, moveDetachedOwners } from './detached-hosted-review-owners'
 import type {
   HostedReviewClearUpdates,
   HostedReviewContext
-} from '../../../../../../shared/worktree/hosted-review-branch-ownership'
-
-export {
-  CLEARED_HOSTED_REVIEW_LINK_UPDATES,
-  HOSTED_REVIEW_LINK_KEYS,
-  canonicalHostedReviewBranchIdentity
-}
+} from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
 
 export const hostedReviewLinkMutationGenerationByWorktreeId = new Map<string, number>()
 export const hostedReviewLinkClearTombstonesByCopy = new Map<
@@ -111,8 +104,12 @@ export function pruneHostedReviewLinkMutationGenerations(worktreeIds: Iterable<s
 }
 
 export function resolveHostedReviewLinkWorktreeId(worktreeId: string): string {
-  let current = worktreeId
-  const seen = new Set<string>()
+  const first = hostedReviewLinkWorktreeIdAliases.get(worktreeId)
+  if (!first) {
+    return worktreeId
+  }
+  let current = first
+  const seen = new Set<string>([worktreeId])
   while (!seen.has(current)) {
     seen.add(current)
     const next = hostedReviewLinkWorktreeIdAliases.get(current)
@@ -166,21 +163,6 @@ export function migrateHostedReviewLinkMutationGeneration(
     )
     hostedReviewLinkMutationGenerationByWorktreeId.delete(oldWorktreeId)
   }
-}
-
-export function getHostedReviewLinkMutationGenerationForTests(worktreeId: string): number {
-  return getHostedReviewLinkMutationGeneration(worktreeId)
-}
-
-export function getHostedReviewLinkWorktreeAliasCountForTests(): number {
-  return hostedReviewLinkWorktreeIdAliases.size
-}
-
-export function resetHostedReviewLinkMutationGenerationForTests(): void {
-  hostedReviewLinkMutationGenerationByWorktreeId.clear()
-  hostedReviewLinkClearTombstonesByCopy.clear()
-  hostedReviewLinkWorktreeIdAliases.clear()
-  deleteDetachedOwners()
 }
 
 export function hostedReviewLinksAreCleared(
@@ -272,20 +254,24 @@ export function sanitizeHostedReviewLinksForBranchClear<
 export function sanitizeHostedReviewLinksForBranchClears<
   T extends Pick<Worktree, 'id' | 'branch'> &
     Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head' | 'linkedItems'>>
->(worktrees: readonly T[], currentWorktrees?: readonly T[]): T[] {
-  let changed = false
-  const sanitized = worktrees.map((worktree) => {
+>(worktrees: T[], currentWorktrees?: readonly T[]): T[] {
+  if (hostedReviewLinkClearTombstonesByCopy.size === 0) {
+    return worktrees
+  }
+  let sanitized: T[] | null = null
+  for (let index = 0; index < worktrees.length; index++) {
+    const worktree = worktrees[index]
     const next = sanitizeHostedReviewLinksForBranchClear(worktree, currentWorktrees)
     if (next !== worktree) {
-      changed = true
+      sanitized ??= [...worktrees]
+      sanitized[index] = next
     }
-    return next
-  })
-  return changed ? sanitized : [...worktrees]
+  }
+  return sanitized ?? worktrees
 }
 
 export function applyHostedReviewLinkClear(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   copy: WorktreeCopyClear,
   updates: HostedReviewClearUpdates = CLEARED_HOSTED_REVIEW_LINK_UPDATES

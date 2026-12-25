@@ -2,7 +2,9 @@ import { computerProviderUnavailableMessage } from './computer-provider-unavaila
 import { currentComputerProvider, shutdownComputerProviders } from './computer-provider-lifecycle'
 import { RuntimeClientError } from './runtime-client-error'
 import { ComputerTreeBaselines } from './computer-snapshot-tree-diff'
-import type { ComputerProviderCapabilities } from '../../shared/runtime-types'
+import type { ComputerProviderCapabilities } from '../../shared/computer/computer-use-runtime-types'
+import { computerTypeTextTargetUnsupportedMessage } from '../../shared/computer/computer-use-type-text-target'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type SidecarRequest = {
   id: number
@@ -53,10 +55,13 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
 
   switch (method) {
     case 'capabilities': {
-      return withTreeDiffCapability(await provider.capabilities())
+      return withSidecarObservation(await provider.capabilities())
     }
     case 'listApps': {
       return await provider.listApps()
+    }
+    case 'launchApp': {
+      return await provider.launchApp(params)
     }
     case 'listWindows': {
       return await provider.listWindows(params)
@@ -77,6 +82,12 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
       return treeBaselines.apply(params, await provider.action('drag', params))
     }
     case 'typeText': {
+      if (params.elementIndex !== undefined) {
+        const unsupported = computerTypeTextTargetUnsupportedMessage(await provider.capabilities())
+        if (unsupported) {
+          throw new RuntimeClientError('unsupported_capability', unsupported)
+        }
+      }
       return treeBaselines.apply(params, await provider.action('typeText', params))
     }
     case 'pressKey': {
@@ -99,13 +110,17 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
 }
 
-function withTreeDiffCapability(
+function withSidecarObservation(
   capabilities: ComputerProviderCapabilities
 ): ComputerProviderCapabilities {
   const { supports } = capabilities
   return {
     ...capabilities,
-    supports: { ...supports, observation: { ...supports.observation, treeDiff: true } }
+    supports: {
+      ...supports,
+      // Older helpers claim element frames, but no provider returns any.
+      observation: { ...supports.observation, elementFrames: false, treeDiff: true }
+    }
   }
 }
 
@@ -131,7 +146,7 @@ function errorToResponse(error: unknown): { code: string; message: string } {
   }
   return {
     code: 'accessibility_error',
-    message: error instanceof Error ? error.message : String(error)
+    message: errorMessage(error)
   }
 }
 

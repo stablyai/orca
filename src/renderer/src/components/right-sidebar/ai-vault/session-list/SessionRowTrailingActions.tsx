@@ -15,14 +15,12 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
+import { cn } from '@/lib/class-names'
+import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import './ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
-import './ai-vault-session-worktree'
 import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
@@ -201,7 +199,7 @@ export function SessionRowTrailingActions({
                   size="icon-xs"
                   aria-label={t(
                     'components.agentSessionContinuation.handOffToAnotherAgent',
-                    'Hand Off to Another Agent'
+                    'Hand Off to Agent'
                   )}
                   draggable={false}
                   onClick={(event) => {
@@ -217,7 +215,7 @@ export function SessionRowTrailingActions({
               <TooltipContent side="top" sideOffset={4}>
                 {t(
                   'components.agentSessionContinuation.handOffToAnotherAgent',
-                  'Hand Off to Another Agent'
+                  'Hand Off to Agent'
                 )}
               </TooltipContent>
             </Tooltip>
