@@ -175,6 +175,35 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe(expected)
   })
 
+  it('formats a link when the opening stars arrive in one input event', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(6)
+        type(editor, [' ', '**', 'a', '*', '*'])
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[guide **a**](u)')
+  })
+
+  it('moves an undoable opener with edits outside history', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(6)
+        type(editor, ' **a')
+        editor.view.dispatch(closeHistory(editor.state.tr).insertText('x', 7, 9))
+        editor.view.dispatch(editor.state.tr.insertText('z', 2).setMeta('addToHistory', false))
+        editor.commands.undo()
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[gzuide **a**](u)')
+  })
+
   it('completes a typed opener restored by undoing its replacement', () => {
     const markdown = withEditor(
       (editor) => {

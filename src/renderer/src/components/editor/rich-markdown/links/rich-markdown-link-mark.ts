@@ -16,7 +16,6 @@ import { emphasisShortcutPatterns } from '../schema/rich-markdown-emphasis-short
 import { typedLinkStaysText } from './rich-markdown-typed-link'
 import {
   correctMarkInputRule,
-  delimiterAfterLinkRule,
   delimiterBeforeLinkRule
 } from '../schema/rich-markdown-mark-input-rule'
 
@@ -169,11 +168,7 @@ export const RichMarkdownLink = Link.extend({
       rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
       return correctMarkInputRule(rule, this.type, { checkDelimiters: false })
     })
-    return [
-      delimiterBeforeLinkRule(this.type),
-      delimiterAfterLinkRule(this.type),
-      ...typedLinkRules
-    ]
+    return [delimiterBeforeLinkRule(this.type), ...typedLinkRules]
   },
   addPasteRules() {
     const pasteRules = getExtensionField<NonNullable<typeof Link.config.addPasteRules>>(

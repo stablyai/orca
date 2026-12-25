@@ -48,6 +48,26 @@ const openerKey = new PluginKey<Openers>('richMarkdownTypedLinkOpeners')
 
 const typedLinkOpeners = new Plugin<Openers>({
   key: openerKey,
+  props: {
+    handleTextInput(view, from, _to, text, insert) {
+      if (!/[*_~]/.test(text)) {
+        return false
+      }
+      const tr = insert()
+      const openers: number[] = []
+      for (const match of text.matchAll(/[*_~]/g)) {
+        const pos = from + match.index
+        if (view.state.schema.marks.link?.isInSet(tr.doc.nodeAt(pos)?.marks ?? [])) {
+          openers.push(pos)
+        }
+      }
+      if (!openers.length) {
+        return false
+      }
+      view.dispatch(tr.setMeta(openerKey, openers))
+      return true
+    }
+  },
   state: {
     init: () => ({ positions: [], undo: [], redo: [] }),
     apply(tr, current, oldState, newState) {
@@ -67,13 +87,18 @@ const typedLinkOpeners = new Plugin<Openers>({
         }
         return { positions: redo.at(-1) ?? [], undo: [...undo, positions], redo: redo.slice(0, -1) }
       }
-      const opener: unknown = tr.getMeta(openerKey)
-      const mapped = positions.flatMap((pos) => {
-        const result = tr.mapping.mapResult(pos)
-        return result.deleted ? [] : [result.pos]
-      })
-      if (typeof opener === 'number') {
-        mapped.push(opener)
+      const mapPositions = (saved: number[]): number[] =>
+        saved.flatMap((pos) => {
+          const result = tr.mapping.mapResult(pos)
+          return result.deleted ? [] : [result.pos]
+        })
+      const mapped = mapPositions(positions)
+      const typed: unknown = tr.getMeta(openerKey)
+      if (Array.isArray(typed) && typed.every((pos) => typeof pos === 'number')) {
+        mapped.push(...typed)
+      }
+      if (tr.getMeta('addToHistory') === false) {
+        return { positions: mapped, undo: undo.map(mapPositions), redo: redo.map(mapPositions) }
       }
       return {
         positions: mapped,
@@ -91,19 +116,6 @@ export const TypedLinkOpeners = Extension.create({
   priority: 50,
   addProseMirrorPlugins: () => [typedLinkOpeners]
 })
-
-export function delimiterAfterLinkRule(type: MarkType): InputRule {
-  return new InputRule({
-    find: /\s[*_~]$/,
-    undoable: false,
-    handler: ({ state, range, match }) => {
-      const { $from } = state.selection
-      if (range.from + 1 === $from.pos && type.isInSet(state.storedMarks ?? $from.marks())) {
-        state.tr.insertText(match[0].slice(1)).setMeta(openerKey, $from.pos)
-      }
-    }
-  })
-}
 
 /** At the start of a block a typed delimiter would join the link after it and look like part of its label. */
 export function delimiterBeforeLinkRule(type: MarkType): InputRule {
