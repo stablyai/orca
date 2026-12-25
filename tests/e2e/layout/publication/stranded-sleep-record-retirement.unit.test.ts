@@ -15,10 +15,7 @@ import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/
 import { followSleepingRecordsInLayoutOwner } from '@/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
-import {
-  installSpawnDeferredSleep,
-  type SpawnDeferredSleepSession
-} from '@/components/terminal-pane/pty-connection/spawn/spawn-deferred-sleep'
+import { installSpawnDeferredSleep } from '@/components/terminal-pane/pty-connection/spawn/spawn-deferred-sleep'
 
 vi.mock('@/store/index', async () => {
   const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
@@ -141,13 +138,17 @@ it('saves the record under the fresh tab when the host defers its start', async 
     cacheKey: paneKey,
     paneStartup: pendingStartupByTabId[tabId],
     deps: { tabId, worktreeId: WORKTREE_ID }
-  } as unknown as SpawnDeferredSleepSession
+  } as unknown as Parameters<typeof installSpawnDeferredSleep>[0]
   installSpawnDeferredSleep(pane)
   pane.keepUnrunResumeHandle(null)
   await layoutApplyTestTransport.settle()
   await Promise.all(main.edits)
-  for (const command of layoutApplyTestTransport.sent) {
-    expect((await main.runtime.applyLayoutCommand(command)).ok).toBe(true)
+  const inTab = { workspace: WORKTREE_ID, tabId }
+  for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
+    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+  }
+  for (const { records, recordOnly } of layoutApplyTestTransport.sentOfType('sleep')) {
+    await main.runtime.applyLayoutCommand({ type: 'sleep', ...inTab, records, recordOnly })
   }
 
   expect(main.savedKeys()).toEqual([paneKey])
