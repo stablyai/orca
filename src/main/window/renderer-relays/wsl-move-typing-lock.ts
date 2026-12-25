@@ -29,16 +29,17 @@ export function askWindowToLockTyping(
   contents: WebContents,
   reason: WslMoveTypingLockReason
 ): Promise<WslMoveWindowSave> {
-  if (reason === 'give-back' && !contents.isDestroyed() && contents.isLoadingMainFrame()) {
+  if (reason !== 'move' && !contents.isDestroyed() && contents.isLoadingMainFrame()) {
     return Promise.resolve(NOT_SAVED)
   }
   return ask(contents, (requestId) => ({ phase: 'lock', requestId, reason }))
 }
 
 export async function askWindowForUnsavedFiles(
-  contents: WebContents
+  contents: WebContents,
+  reason: WslMoveTypingLockReason
 ): Promise<WslMoveUnsavedFile[]> {
-  return (await ask(contents, (requestId) => ({ phase: 'check', requestId }))).unsavedFiles
+  return (await ask(contents, (requestId) => ({ phase: 'check', requestId, reason }))).unsavedFiles
 }
 
 function ask(
