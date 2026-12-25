@@ -25,12 +25,12 @@ const draft = (dirtyDraftContent: string, extra: Partial<PersistedOpenFile> = {}
 
 const sshDraft = draft('ssh', { filePath: '/srv/b.txt', externalSshTargetId: 'box' })
 
-const list = (editsHandedOver: boolean, files: PersistedOpenFile[]) =>
+const list = (editsHandedOver: boolean, files: PersistedOpenFile[], owner = LOCAL_ID) =>
   listWslMoveKeptEdits(
     {
       getWorkspaceSession: () => ({
         ...getDefaultWorkspaceSession(),
-        openFilesByWorktree: { [LOCAL_ID]: files }
+        openFilesByWorktree: { [owner]: files }
       })
     },
     userDataPath,
@@ -73,6 +73,18 @@ it('leaves out what a move brought along itself, except other hosts’ files', (
     'ssh'
   ])
 })
+
+it.each(['\\\\nas\\work\\app', '\\\\wsl.localhost\\Debian\\home\\dev\\app'])(
+  'lists the texts of a workspace that stayed behind on %s, as files of no host to ask',
+  (path) => {
+    move('move-1', 'retained')
+    const filePath = `${path}\\a.txt`
+    const [kept, ...others] = list(true, [draft('one', { filePath })], `app::${path}`)
+    expect(others).toEqual([])
+    expect(kept?.file).toMatchObject({ filePath, dirtyDraftContent: 'one' })
+    expect(kept?.file.runtimeEnvironmentId).toBeUndefined()
+  }
+)
 
 it('waits for the newest move of a project to reach the host', () => {
   move('move-1', 'retained')
