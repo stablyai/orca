@@ -119,7 +119,9 @@ function asSharePath(path: string): string {
 export function isUnmovedOnUnknownDrive(row: LocalRow, ref: WslMoveProjectRef): boolean {
   const letter = wslMappedDriveLetterForCheck(row.path)
   const known = letter && wslMappedDriveLastKnownShare(letter)
-  return letter !== null && (!known || known.lookup === 'failed') && !isMoved(row, ref)
+  // An older build saved "nowhere" without saying whether the lookup had failed.
+  const isKnown = known && (known.share !== null || known.lookup === 'read')
+  return letter !== null && !isKnown && !isMoved(row, ref)
 }
 
 /** A project (repo or folder workspace) on this machine: in a distro when its path is a `\\wsl$` share or on a drive mapped to one, else a Windows drive run through WSL. */

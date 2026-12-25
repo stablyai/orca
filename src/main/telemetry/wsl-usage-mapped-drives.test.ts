@@ -14,13 +14,17 @@ it('counts projects on a drive mapped into a distro as bridge projects, and name
   seedWslMappedDriveAnswers([
     { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' },
     { letter: 'D', share: null, at: 1, lookup: 'read' },
-    { letter: 'F', share: null, at: 1, lookup: 'failed' }
+    { letter: 'F', share: null, at: 1, lookup: 'failed' },
+    { letter: 'G', share: null, at: 1 },
+    { letter: 'Y', share: '\\\\wsl.localhost\\Ubuntu', at: 1 }
   ])
   const paths = {
     mapped: 'Z:\\home\\me\\app',
     windowsFolderOfMapped: 'Z:\\mnt\\c\\app',
     local: 'D:\\app',
     failed: 'F:\\app',
+    savedByOlderBuild: 'G:\\app',
+    mappedByOlderBuild: 'Y:\\home\\me\\old',
     neverAsked: 'Q:\\app'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the counts read only the catalog.
@@ -34,7 +38,8 @@ it('counts projects on a drive mapped into a distro as bridge projects, and name
 
   expect(collectWslProjects(store, false, () => new Map(), null)).toEqual([
     { location: 'distro_fs', kind: 'git', distro: 'Ubuntu', bridge: 'unmoved' },
-    { location: 'distro_fs', kind: 'git', distro: 'Ubuntu' }
+    { location: 'distro_fs', kind: 'git', distro: 'Ubuntu' },
+    { location: 'distro_fs', kind: 'git', distro: 'Ubuntu', bridge: 'unmoved' }
   ])
-  expect(countProjectsOnUnknownDrives(store)).toBe(2)
+  expect(countProjectsOnUnknownDrives(store)).toBe(3)
 })
