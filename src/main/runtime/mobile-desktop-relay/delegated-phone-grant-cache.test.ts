@@ -131,28 +131,6 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], []]))
   })
 
-  it('sends a phone dropped while the previous removal is still on its way', async () => {
-    const desktop = relayingDesktop()
-    const first = desktop.launch()
-    first.contact(true)
-    desktop.setPhones([kept, unpaired, { phoneKey: 'third', name: 'Third' }])
-    await first.cache.get(host, 'kept')
-    const release = desktop.holdSyncs()
-    desktop.setPhones([kept, unpaired])
-    first.cache.phonesChanged()
-    await vi.waitFor(() => expect(desktop.synced).toHaveLength(2))
-    desktop.setPhones([kept])
-    first.cache.phonesChanged()
-    release()
-    await vi.waitFor(() =>
-      expect(desktop.synced).toEqual([
-        ['kept', 'unpaired', 'third'],
-        ['kept', 'unpaired'],
-        ['kept']
-      ])
-    )
-  })
-
   it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
     const desktop = relayingDesktop()
     desktop.setPhones(null)

@@ -1,7 +1,7 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {
@@ -52,7 +52,7 @@ export function withHostCloudClient<T>(
 
 async function setUpSlackApp(
   context: RpcContext,
-  { botId, teamId, viaOrca }: { botId: string; teamId: string; viaOrca?: true },
+  { botId, teamId, viaOrca, adminRequest }: BotSlackSetUp,
   expectedAccountId?: string
 ) {
   const { runtime } = context
@@ -77,7 +77,7 @@ async function setUpSlackApp(
       client.setUpSlackApp(
         botId,
         teamId,
-        mayUseOrca,
+        mayUseOrca ? { viaOrca: true, adminRequest } : undefined,
         expectedAccountId === undefined
           ? undefined
           : () =>
@@ -97,7 +97,8 @@ async function setUpSlackApp(
       const { value } = result
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
-      } else if (value.state !== 'installed') {
+      } else if (value.state === 'allow' || value.state === 'adding') {
+        // 'busy' started nothing, so nothing waits yet.
         await recordSlack(runtime, botId, {
           pending: teamId,
           accountChanged: () => (cloud?.signedInAccount() ?? null) !== account

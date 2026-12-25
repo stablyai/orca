@@ -14,7 +14,7 @@ import {
 import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-sparse-checkout-cache-invalidation'
-import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {

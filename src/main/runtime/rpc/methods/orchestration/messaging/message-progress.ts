@@ -12,8 +12,8 @@ import { mailboxOwnerPane } from '../../../../orchestration/mailbox/routing/mail
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { structuredMailWasDeliveredWhole } from '../../../../orchestration/mailbox/structured-mail/structured-mail-whole'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 
 /** `at` is absent where Orca stored no time. */

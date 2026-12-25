@@ -5,6 +5,7 @@ import {
   pushSetupScriptImportUnsupportedField
 } from './setup-script-import-command-limits'
 import { SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS } from './setup-script-import-limits'
+import { posixSetupStep, type ImportedStep } from './posix-setup-step'
 import { asRecord, collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
 
 const COPILOT_SETUP_STEPS_PATH = '.github/workflows/copilot-setup-steps.yml'
@@ -17,7 +18,6 @@ const GITHUB_WORKSPACE_REFERENCE = /\$\{GITHUB_WORKSPACE\}|\$GITHUB_WORKSPACE\b/
 const SAFE_WORKING_DIRECTORY = /^[A-Za-z0-9_@%+=:,./][A-Za-z0-9_@%+=:,./-]*$/
 
 type RunDefaults = { shell?: unknown; workingDirectory?: unknown }
-type ImportedStep = { run: string; workingDirectory?: string; pipefail: boolean }
 
 export async function inspectCopilotSetupStepsConfig(
   readFile: SetupScriptImportFileRead
@@ -51,7 +51,7 @@ export async function inspectCopilotSetupStepsConfig(
       imported.push(step)
     }
   }
-  const commands = imported.map((step) => stepToShell(step, imported.length > 1))
+  const commands = imported.map((step) => posixSetupStep(step, imported.length > 1))
   if (imported.some((step) => step.pipefail)) {
     commands.unshift('#!/usr/bin/env bash')
   }
@@ -127,21 +127,4 @@ function stepToImported(
     return null
   }
   return { run, workingDirectory, pipefail: shell === 'bash' }
-}
-
-/** Each Actions step is its own process, so a subshell keeps one step's cd/exit/set from leaking. */
-function stepToShell(step: ImportedStep, isolateStep: boolean): string {
-  if (!isolateStep && !step.workingDirectory && !step.pipefail) {
-    return step.run
-  }
-  const lines = ['(']
-  if (step.workingDirectory) {
-    lines.push(`cd ${step.workingDirectory} || exit 1`)
-  }
-  // Actions enables pipefail for explicit bash, so keep it scoped to that step.
-  if (step.pipefail) {
-    lines.push('set -o pipefail')
-  }
-  lines.push(step.run, ')')
-  return lines.join('\n')
 }

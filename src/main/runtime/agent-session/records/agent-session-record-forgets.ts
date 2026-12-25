@@ -6,8 +6,8 @@ import type { JournalSqlDatabase } from '../../../native-chat/agent-session-jour
 import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
-} from '../../../native-chat/agent-session-journal/journal-message-chats'
-import type { JournalMailAttempt } from '../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-message-chats'
+import type { JournalMailAttempt } from '../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'

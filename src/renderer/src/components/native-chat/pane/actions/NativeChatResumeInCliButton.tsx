@@ -79,8 +79,8 @@ export function NativeChatResumeInCliButton({
   )
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
   const label = t(
-    'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-    'Continue in terminal'
+    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+    'Open a copy in terminal'
   )
   if (!executionHostScope || !agent) {
     return null
@@ -110,7 +110,13 @@ export function NativeChatResumeInCliButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
-        {label}
+        <span className="block">{label}</span>
+        <span className="block">
+          {t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCliTooltipChat',
+            'This chat keeps its own session and any running work.'
+          )}
+        </span>
       </TooltipContent>
     </Tooltip>
   )

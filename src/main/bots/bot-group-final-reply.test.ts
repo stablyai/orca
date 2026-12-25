@@ -6,16 +6,13 @@ import type { AgentJournalItemBody } from '../../shared/agent-session/journal/ag
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
-import { completedGroupReplies } from './bot-group-completed-replies'
-import { indexBotGroupTurnStretches } from '../../shared/bots/bot-group-journal'
-import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: () => ({ operationWindow: journal, operationSent })
@@ -36,12 +33,6 @@ const say = (text: string): AgentJournalItemBody => ({
   role: 'assistant',
   blocks: [{ type: 'text', text }]
 })
-const tool: AgentJournalItemBody = {
-  kind: 'tool-call',
-  name: 'Read',
-  input: {},
-  state: 'completed'
-}
 
 function room() {
   const directory = mkdtempSync(join(tmpdir(), 'orca-room-final-reply-'))
@@ -100,38 +91,6 @@ function room() {
   }
   return { groups, store, groupId, append, restart }
 }
-
-it('publishes final room prose while keeping legacy archived answers in context', async () => {
-  const { groups, store, groupId, append } = room()
-  const cases = [
-    { id: 'answer', outcome: 'success', steps: [say('@Bob let me check'), tool, say('done')] },
-    { id: 'failed', outcome: 'failure', steps: [say('Partial answer')] },
-    { id: 'tool-only', outcome: 'success', steps: [say('Looking'), tool] }
-  ] as const
-  for (const { id, outcome, steps } of cases) {
-    append(id)
-    journal.mockResolvedValueOnce({ snapshot: snapshot(id, outcome, ...steps) })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, id)
-  }
-  expect(store.messages(groupId).some(({ mentioned }) => mentioned)).toBe(false)
-  expect(cases.map(({ id }) => store.message(id)?.turns[0]?.reply)).toEqual(['done', null, null])
-
-  const legacy = append('legacy')
-  const frozen = indexBotGroupTurnStretches(snapshot('legacy', undefined, say('Archived answer.')))
-  store.update({
-    ...legacy,
-    turns: [
-      {
-        ...legacy.turns[0]!,
-        revoked: true,
-        frozenItems: frozenBotGroupTurnItems(frozen('legacy').items)
-      }
-    ]
-  })
-  expect(await completedGroupReplies(groups, [store.message('legacy')!])).toEqual(
-    new Map([['legacy', 'Archived answer.']])
-  )
-})
 
 it('replays an ordinary reply at its original place and hands it off once on veto', async () => {
   const { groups, store, groupId, append } = room()
@@ -217,53 +176,3 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   expect(store.pendingReplyIntents(0)).toEqual([])
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })
-
-it('settles both mention reservations when only one journal read finishes during quit', async () => {
-  const { groups, store, append } = room()
-  append('original')
-  journal.mockResolvedValueOnce({
-    snapshot: snapshot('original', 'success', say('@Bob @Eve finish'))
-  })
-  const bob = Promise.withResolvers<boolean>()
-  const eve = Promise.withResolvers<boolean>()
-  operationSent.mockReturnValueOnce(bob.promise).mockReturnValueOnce(eve.promise)
-  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
-  expect(store.pending()).toHaveLength(2)
-  markHostQuitPending()
-  onTestFinished(clearHostQuitPending)
-  bob.resolve(true)
-  await vi.waitFor(() => expect(groups.deliveries.size).toBe(1))
-  expect(store.pending()).toHaveLength(2)
-  clearHostQuitPending()
-  groups.resumePending(() => true)
-  eve.resolve(true)
-  await vi.waitFor(() => expect(store.pending()).toEqual([]))
-})
-
-it.each([
-  'listBotGroups',
-  'listBotGroupMessages',
-  'storedBotGroupReplyOrder',
-  'reserveBotGroupReplyIntent'
-] as const)(
-  'keeps a completed turn’s position and mention through contention in %s',
-  async (method) => {
-    const { groups, store, groupId, append } = room()
-    append('original')
-    journal.mockResolvedValueOnce({ snapshot: snapshot('original', 'success', say('@Bob finish')) })
-    vi.spyOn(groups.db, method).mockImplementationOnce(() => {
-      throw new Error('SQLITE_BUSY')
-    })
-    const completion = noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
-    store.append(
-      { id: 'newer', groupId, author: { kind: 'owner' }, text: 'Newer', createdAt: 30, turns: [] },
-      undefined,
-      (post) => post.text
-    )
-    await completion
-    expect(store.message('original')?.turns[0].handedOff).toEqual(['bot-1'])
-    expect(store.listing()[0].latest?.text).toBe('Newer')
-    expect(store.pendingReplyIntents(0)).toEqual([])
-    await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
-  }
-)

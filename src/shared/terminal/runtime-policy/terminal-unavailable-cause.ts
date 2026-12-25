@@ -3,7 +3,6 @@
  * repairable requires proof that rebuilding node-pty fixes the fault. Unverifiable probes must never trigger repair (#14830). */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import '../../remote-runtime/protocol/runtime-capability-degradation'
 
 const TerminalUnavailableHostSchema = lazyZodSchema(() =>
   z
@@ -36,5 +35,3 @@ export const TerminalUnavailableCauseSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-
-export type TerminalUnavailableCause = z.infer<typeof TerminalUnavailableCauseSchema>

@@ -18,8 +18,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SkillRefLimitError,
-  structuredAgentSessionSendBody,
-  structuredAgentSessionStoredText
+  structuredAgentSessionSendBody
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
@@ -40,14 +39,6 @@ export function nativeChatStructuredPrompt(
     draftText,
     attachments.map((attachment) => attachment.id)
   )
-}
-
-/** The words that prompt is stored as, and read back by Rewind and a queued edit. */
-export function nativeChatStructuredStoredPrompt(
-  draftText: string,
-  attachments: readonly Pick<NativeChatComposerImageAttachment, 'id'>[]
-): string {
-  return structuredAgentSessionStoredText(nativeChatStructuredPrompt(draftText, attachments))
 }
 
 export function classifyNativeChatStructuredSubmission(

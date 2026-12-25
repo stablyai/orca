@@ -2,9 +2,9 @@
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../src/shared/bots/bot-share-errors'
-import type { BotShareFlag } from '../../../../src/shared/bots/bot-package'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+} from '../../../../src/shared/bots/sharing/bot-share-errors'
+import type { BotShareFlag } from '../../../../src/shared/bots/sharing/bot-package'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { botShareErrorCode } from './bot-share-operations'
 

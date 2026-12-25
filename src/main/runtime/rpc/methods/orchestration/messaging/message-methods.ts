@@ -7,6 +7,11 @@ import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestra
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type {
+  InboxReplyMessage,
+  InboxReplyPage
+} from '../../../../orchestration/db/messages/inbox-reply-read'
 import {
   InboxParams,
   TaskCreateParams,
@@ -33,7 +38,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       if (params.id) {
         return await readMessageProgress(params.id, params.from, ctx)
       }
-      const db = ctx.runtime.getOrchestrationDb()
+      const { runtime, signal } = ctx
+      const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.getRun(params.run)) {
         const hint = params.run.startsWith('run:')
@@ -41,21 +47,28 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           : ''
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
-      // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(
-            resolveOrchestrationParty(params.terminal, db).address,
-            params.limit,
-            undefined,
-            params.run
-          )
-        : db.getInbox(params.limit, params.run)
-      return {
-        messages: messages.map(
-          ({ answer_sender_snapshot: _answer, reply_to: _replyTo, ...message }) => message
-        ),
-        count: messages.length
-      }
+      // Return empty for stale/unknown handles because historical mail outlives handle deletion.
+      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const messages: InboxReplyMessage[] = []
+      let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
+      let page: InboxReplyPage
+      do {
+        page = await orchestrationReader().read(
+          db,
+          'inboxReply',
+          {
+            mailbox,
+            runId: params.run,
+            pendingQuestions: params.pendingQuestions,
+            limit,
+            beforeSequence: messages.at(-1)?.sequence
+          },
+          signal
+        )
+        messages.push(...page.messages)
+        limit -= page.messages.length
+      } while (page.more)
+      return { messages, count: messages.length }
     }
   }),
 

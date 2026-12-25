@@ -1,5 +1,6 @@
 import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
   resolveAntigravityLoginEmail,
@@ -28,7 +29,7 @@ import type {
 export class AntigravityLaunchRestoreError extends Error {
   readonly holder: string | null
   constructor(cause: unknown, holder: string | null) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'AntigravityLaunchRestoreError'
     this.holder = holder
   }
