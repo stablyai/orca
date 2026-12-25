@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
-import { Text, View, type LayoutRectangle } from 'react-native'
+import { Alert, Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
   Bot,
@@ -17,6 +17,7 @@ import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
+import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
@@ -37,12 +38,73 @@ import {
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import type { MobileQueuedCardControl } from './mobile-queued-card-actions'
+import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const subscribeNever = () => () => undefined
+
+/** Never a message id, so Edit and Delete stay available while the request is out. */
+const COMMAND_STOP_KEY = '\u0000command-stop'
+
+/** The card's button and its ⋯ row: asks, then sends one request. */
+export function queuedCommandStopAction(
+  card: MobileQueuedMessageCard | undefined,
+  { busyIds, run }: MobileQueuedCardActions,
+  t: Translate
+): ActionSheetAction | undefined {
+  const stopCommands = card?.stopCommands
+  if (!stopCommands || !card.switchesTo) {
+    return undefined
+  }
+  const agent = mobileTuiAgentLabel(card.switchesTo)
+  // Resolves once answered, so the card's action lock also covers the open question.
+  const ask = () =>
+    new Promise<boolean>((resolve) =>
+      Alert.alert(
+        t(
+          'chat.queuedMessages.stopCommandsTitle',
+          'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
+          {
+            from: mobileTuiAgentLabel('codex'),
+            agent
+          }
+        ),
+        t(
+          'chat.queuedMessages.stopCommandsWarning',
+          "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued."
+        ),
+        [
+          {
+            text: t('common.cancel', 'Cancel'),
+            style: 'cancel',
+            isPreferred: true,
+            onPress: () => resolve(false)
+          },
+          {
+            text: t('chat.queuedMessages.stopCommandsConfirm', 'Stop all commands'),
+            onPress: () => resolve(stopCommands())
+          }
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) }
+      )
+    )
+  return {
+    id: 'stopCommands',
+    label: t(
+      'chat.queuedMessages.stopCommands',
+      'Stop all commands to switch harness to {{agent}}',
+      { agent }
+    ),
+    icon: CircleStop,
+    disabled: busyIds.has(COMMAND_STOP_KEY),
+    closeBeforePress: true,
+    onPress: () => void run(COMMAND_STOP_KEY, ask)
+  }
+}
 
 type QueuedMessageCardRowProps = {
   dragHandle?: ReactNode
@@ -64,6 +126,8 @@ type QueuedMessageCardRowProps = {
   onToggleExpanded: () => void
   onSend: () => void
   onMore: () => void
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: ActionSheetAction
   onEditorLayout: (row: LayoutRectangle) => void
   /** The compact row's height, so the list can scroll to a row that needs attention. */
   onRowHeight?: (height: number) => void
@@ -106,6 +170,7 @@ function QueuedMessageCardContents({
   onToggleExpanded,
   onSend,
   onMore,
+  stopCommands,
   onRowHeight,
   dragHandle
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
@@ -269,6 +334,17 @@ function QueuedMessageCardContents({
           />
         </View>
       </View>
+      {stopCommands ? (
+        <MobilePendingButton
+          label={stopCommands.label}
+          numberOfLines={0}
+          style={[styles.headerAction, styles.card]}
+          labelStyle={styles.actionLabel}
+          spinnerColor={colors.textPrimary}
+          disabled={stopCommands.disabled}
+          onPress={stopCommands.onPress}
+        />
+      ) : null}
       {returned && card.caption ? (
         <View style={styles.expandedBody}>
           <Text style={[styles.caption, styles.captionReturned]}>{card.caption}</Text>

@@ -28,7 +28,7 @@ import {
 import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
+import { MobileQueuedMessageCardRow, queuedCommandStopAction } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
@@ -276,6 +276,7 @@ export function MobileNativeChatQueuedMessages({
         onToggleExpanded={() => toggleExpanded(card.messageId)}
         onSend={() => void run(card.messageId, onSend)}
         onMore={() => setMenuFor(card.messageId)}
+        stopCommands={queuedCommandStopAction(card, { busyIds, run }, t)}
         onEditorLayout={reveal}
         onRowHeight={(height) => measureRow({ messageIds, showAll }, card.messageId, height, show)}
       />
@@ -362,6 +363,7 @@ export function MobileNativeChatQueuedMessages({
                 }
               ]
             : []),
+          ...[queuedCommandStopAction(menuCard, { busyIds, run }, t) ?? []].flat(),
           ...(menuCard?.from && menuSender && openSender && agentMessageSenderCanOpen(menuSender)
             ? [
                 {
