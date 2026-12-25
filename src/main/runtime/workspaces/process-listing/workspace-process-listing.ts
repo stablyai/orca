@@ -37,12 +37,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
   listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
 
   /** Workspaces active in live secondary windows, so worktree.ps treats them as active too. */
-  protected getSecondaryWindowActiveWorkspaces(): readonly {
+  protected abstract getSecondaryWindowActiveWorkspaces(): readonly {
     readonly hostId: ExecutionHostId
     readonly workspaceKey: string
-  }[] {
-    return []
-  }
+  }[]
 
   async getWorktreePs(
     limit = 200,

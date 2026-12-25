@@ -30,6 +30,8 @@ import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-au
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isLaunchStarting } from '../launch/launch-evidence'
 import { unshownPtyTitle } from './unshown-pty-title'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { detectExplicitIdleStatusFromTitle } from '../wait/terminal-wait-detection'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithGetPtyRecordForPaneKey {
   createTerminalIdentityRawInputs(): TerminalIdentityRawInputs {
@@ -313,5 +315,21 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       return this.issueHandle(leaf, context)
     }
     return panePty ? this.issuePtyHandle(panePty, context) : null
+  }
+
+  protected getAdoptedPtyExplicitIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null {
+    const title = pty.lastOscTitle ?? this.getAdoptedPtyTitle(pty)
+    return title ? detectExplicitIdleStatusFromTitle(title) : null
+  }
+
+  protected getAdoptedPtyTitle(pty: RuntimePtyWorktreeRecord): string | null {
+    for (const leaf of this.leaves.values()) {
+      const title =
+        leaf.ptyId === pty.ptyId ? (leaf.paneTitle ?? this.tabs.get(leaf.tabId)?.title) : null
+      if (title) {
+        return title
+      }
+    }
+    return null
   }
 }

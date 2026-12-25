@@ -190,16 +190,4 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
     resume: this.terminalWorkerRestartResume,
     failLost: (dispatchId) => this.failLostRestartWorker(dispatchId)
   })
-
-  override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
-    // Read first: the exit may prune the PTY's record.
-    const worktreeId = this.ptysById.get(args[0])?.worktreeId
-    const result = super.onPtyExit(...args)
-    if (worktreeId) {
-      this.orcadMigration.installDeferredShellHistory(worktreeId)
-    }
-    return result
-  }
 }
