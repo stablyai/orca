@@ -1,7 +1,7 @@
 import { dirname } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 
 export function expandRevealAncestors(worktreeId: string, ancestorDirs: readonly string[]): void {
   useAppStore.setState((state) => {

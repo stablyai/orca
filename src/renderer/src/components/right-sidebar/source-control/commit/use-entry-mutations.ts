@@ -12,7 +12,7 @@ import {
   notifyEditorExternalFileChange,
   requestEditorFileSave,
   requestEditorSaveQuiesce
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
@@ -30,7 +30,10 @@ import {
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
+import {
+  runGitPathMutationWithEditorsHeld,
+  saveEditorsBeforeStage
+} from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
   activeRepoTarget,
@@ -78,6 +81,8 @@ export function useSourceControlEntryMutations({
             void runEntryMutation(operation, filePath, mutate)
           }
         })
+        // The row may be stale, such as a file deleted since the last status read.
+        await refreshActiveGitStatusAfterMutation()
         return
       }
       // Clear only this worktree's failure slot; another worktree may have filled it while this attempt ran.
@@ -89,8 +94,22 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
-    [runEntryMutation]
+    (filePath: string): Promise<void> =>
+      runEntryMutation('stage', filePath, async (context, path) => {
+        if (activeWorktreeId && worktreePath) {
+          await saveEditorsBeforeStage(
+            {
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              repoTarget: activeRepoTarget,
+              connectionId: context.connectionId
+            },
+            [path]
+          )
+        }
+        await stageRuntimeGitPath(context, path)
+      }),
+    [activeRepoTarget, activeWorktreeId, runEntryMutation, worktreePath]
   )
 
   const handleUnstage = useCallback(

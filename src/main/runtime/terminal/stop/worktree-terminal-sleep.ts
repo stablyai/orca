@@ -16,12 +16,12 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
-import { sleptNothing } from './worktree-terminal-sleep-result'
+import { sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
 import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
-const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
+export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
 export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
@@ -225,7 +225,7 @@ export class WorktreeTerminalSleep {
         await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
-          throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+          throw Object.assign(new Error(sleepStopFailure(failedStop)), {
             ptyId: orderedLivePtyIds[failedStopIndex],
             ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
           })
@@ -258,7 +258,7 @@ export class WorktreeTerminalSleep {
           ptyId: orderedLivePtyIds[failedStopIndex],
           cause: failedStop.status === 'rejected' ? failedStop.reason : 'stop_not_acknowledged'
         })
-        throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+        throw Object.assign(new Error(sleepStopFailure(failedStop)), {
           ptyId: orderedLivePtyIds[failedStopIndex],
           remainingLivePtyIds: [...remainingLivePtyIds].sort(),
           ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})

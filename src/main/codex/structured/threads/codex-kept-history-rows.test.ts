@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
@@ -48,8 +48,25 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
+const COMMAND = {
+  type: 'commandExecution',
+  id: 'cmd-1',
+  command: 'ls',
+  cwd: '/w',
+  status: 'completed'
+}
+
 /** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
-async function streamRunningTurn(c: Chat, clock: { now: number }, partial: string) {
+async function streamRunningTurn(
+  c: Chat,
+  clock: { now: number },
+  partial: string,
+  completes = false,
+  /** The turn that also ran `cmd-1` to its end. */
+  commandTurnId?: string,
+  /** `cmd-1` was still running when the session ended. */
+  commandCut = false
+) {
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
@@ -91,6 +108,16 @@ async function streamRunningTurn(c: Chat, clock: { now: number }, partial: strin
   const reply = { type: 'agentMessage', id: 'a-0', text: '' }
   send('item/started', { turnId, item: reply })
   send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  if (completes) {
+    send('item/completed', { turnId, item: { ...reply, text: partial } })
+  }
+  if (commandTurnId) {
+    send('item/completed', { turnId: commandTurnId, item: COMMAND })
+  }
+  if (commandCut) {
+    send('item/started', { turnId, item: { ...COMMAND, status: 'inProgress' } })
+    translator.handle({ type: 'ended', sessionId: SESSION, reason: 'exited' })
+  }
   translator.flush()
   await c.deferred.drained()
   translator.dispose()
@@ -118,8 +145,22 @@ it('settles a streamed running reply only from a terminal Codex history turn', a
   expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
 })
 
+type KeptInput = Parameters<typeof openKeptCodexState>[0]
+type KeptRequest = KeptInput['connection']['request']
+
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
-async function reopenKept(c: Chat, turns: unknown[]) {
+async function reopenKept(
+  c: Chat,
+  turns: unknown[],
+  request: KeptRequest = async () => ({
+    data: turns,
+    nextCursor: null
+  }),
+  options: Partial<Pick<KeptInput, 'savedHelpers' | 'signal' | 'onError'>> & {
+    keep?: () => Promise<void>
+  } = {}
+) {
+  const { keep, ...input } = options
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -127,14 +168,15 @@ async function reopenKept(c: Chat, turns: unknown[]) {
   })
   await openKeptCodexState({
     connection: {
-      request: async () => ({ data: turns, nextCursor: null }),
+      request,
       relay: {
         reattached: false,
         rebuilt: true,
         ownServer: false,
-        releaseOutput: () => {},
+        releaseOutput: async () => {},
         endedWork: () => undefined,
-        openWork: () => undefined
+        openWork: () => undefined,
+        ...(keep ? { keep } : {})
       }
     },
     translator,
@@ -144,7 +186,8 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     timeoutMs: 5_000,
     onError: (_threadId, error) => {
       throw error
-    }
+    },
+    ...input
   })
   const complete = (turnId: string, item: unknown) =>
     translator.handle({
@@ -252,4 +295,140 @@ it('keeps a backfilled row to its own turn when Codex reuses a tool item id', as
     ['{"query":"second"}', 'running'],
     ['{"query":"third"}', 'completed']
   ])
+})
+
+it('restores the end of a long Codex page after a journal epoch change', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
+  })
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
+})
+
+it('restores a large command output once, then picks up its late reply', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const command = {
+    type: 'commandExecution',
+    id: 'cmd-1',
+    command: 'pnpm build',
+    cwd: '/w',
+    status: 'completed',
+    exitCode: 0,
+    aggregatedOutput: `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  }
+  await c.open([{ ...first, status: 'inProgress', completedAt: null, items: [user, command] }], {
+    liveTurns: true
+  })
+  await c.reopen()
+  const tool = async () =>
+    (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  const saved = await tool()
+  assert(saved?.body.kind === 'tool-call')
+  expect(saved.body.output).toMatchObject({
+    truncated: true,
+    byteLength: 17_039_366,
+    digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+  })
+  await c.open([{ ...first, items: [user, command, reply] }])
+  expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
+  expect(await tool()).toEqual(saved)
+})
+
+it.each([
+  ['every finished item is saved', true, [], null],
+  ['a reply was cut while streaming', false, [], 'Missing saved item'],
+  [
+    'a reply finished unseen',
+    true,
+    [{ type: 'agentMessage', id: 'a-1', text: 'unseen' }],
+    'Missing saved item'
+  ],
+  ['a command finished unseen', true, [COMMAND], 'Missing saved item'],
+  ['a command saved in this turn', true, [COMMAND], null, 'turn-0'],
+  [
+    "a command finished unseen under an earlier one's id",
+    true,
+    [COMMAND],
+    'Missing saved item',
+    'turn-earlier'
+  ],
+  [
+    'a command was saved as interrupted before it finished unseen',
+    true,
+    [COMMAND],
+    'Missing saved item',
+    undefined,
+    true
+  ],
+  ['a reply was saved as ended without its last words', 'answ', [], 'Missing saved item'],
+  [
+    'a helper with a saved card',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'carded' }],
+    null
+  ],
+  [
+    'a helper started unseen',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'unseen' }],
+    'Missing saved item'
+  ]
+])(
+  'reattaches an oversized running turn on a shared server only without losing items: %s',
+  async (_name, replySaved, unseen, failure, commandTurnId?: string, commandCut?: boolean) => {
+    const clock = { now: STARTED_AT * 1000 + 125 }
+    const c = await chat(clock)
+    const { prompt, reply } = await streamRunningTurn(
+      c,
+      clock,
+      typeof replySaved === 'string' ? replySaved : 'answer',
+      replySaved !== false,
+      commandTurnId,
+      commandCut
+    )
+    const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
+    const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
+    const request: KeptRequest = async (method, params) => {
+      if (method === 'thread/items/list') {
+        return { data: items.map((item) => ({ turnId: 'turn-0', item })), nextCursor: null }
+      }
+      if (params?.itemsView === 'full') {
+        throw new CodexAppServerFrameSizeError(method, 200, 150)
+      }
+      return { data: [header], nextCursor: null }
+    }
+    const reopened = reopenKept(c, [], request, { savedHelpers: new Set(['carded']) })
+    await (failure ? expect(reopened).rejects.toThrow(failure) : reopened)
+  }
+)
+
+it.each([
+  ['a normal turn', false],
+  ['an oversized turn', true]
+])('leaves a kept agent for Stop to close when aborted while reading %s', async (_name, big) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const abort = new AbortController()
+  let kept = 0
+  const request: KeptRequest = async (method, params) => {
+    if (big && params?.itemsView === 'full') {
+      throw new CodexAppServerFrameSizeError(method, 200, 150)
+    }
+    abort.abort(new Error('stopped while starting'))
+    return { data: [turn(0)], nextCursor: null }
+  }
+  const keep = async () => void kept++
+  await expect(
+    reopenKept(c, [], request, { signal: abort.signal, keep, onError: () => {} })
+  ).rejects.toThrow('stopped while starting')
+  expect(kept).toBe(0)
 })

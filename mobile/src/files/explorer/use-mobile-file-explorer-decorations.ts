@@ -72,7 +72,7 @@ function combineIgnored(results: UseQueryResult<string[]>[]): Set<string> {
 export function useMobileFileExplorerDecorations(args: {
   host: { hostId: string; client: RpcClient | null }
   target: HostQueryTarget & { worktree: string }
-  /** Hosts old enough to need the whole-tree fallback get no decorations. */
+  /** False until the root folder is listed. */
   enabled: boolean
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]
@@ -88,8 +88,15 @@ export function useMobileFileExplorerDecorations(args: {
     { enabled }
   )
   const entries = status?.kind === 'ready' ? status.status.entries : undefined
-  const statusByPath = useMemo(() => buildStatusMap(entries ?? []), [entries])
-  const folderStatusByPath = useMemo(() => buildFolderStatusMap(entries ?? []), [entries])
+  const ignoreCase = status?.kind === 'ready' && status.status.ignoreCase === true
+  const statusByPath = useMemo(
+    () => buildStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
+  const folderStatusByPath = useMemo(
+    () => buildFolderStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
   const repository = enabled && status?.kind === 'ready' && !status.status.readError

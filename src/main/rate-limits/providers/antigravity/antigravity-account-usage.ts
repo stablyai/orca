@@ -4,13 +4,14 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { probeAntigravityUsageVault } from '../../../antigravity/native-account-vault-probe'
+import { probeAntigravityUsageVault } from '../../../antigravity/accounts/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
   getAntigravityAccountService,
   getAntigravityAccountVaultPath
-} from '../../../antigravity/native-account-host'
+} from '../../../antigravity/accounts/native-account-host'
 import {
+  AntigravityAccountsUnreadableError,
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
   resolvePromptFreeLogin,
@@ -18,15 +19,15 @@ import {
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
-} from '../../../antigravity/native-account-usage-reading'
+} from '../../../antigravity/accounts/native-account-usage-reading'
 import {
   readInactiveAntigravityAccounts,
   recordInactiveAntigravityUsageReadings,
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
-} from '../../../antigravity/native-account-inactive-usage'
+} from '../../../antigravity/accounts/native-account-inactive-usage'
 import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
-import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
+import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
@@ -148,7 +149,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw vault.error
+        const service = await getAntigravityAccountService(resolved.serviceTarget)
+        throw new AntigravityAccountsUnreadableError(vault.error, service.savedAccounts)
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.

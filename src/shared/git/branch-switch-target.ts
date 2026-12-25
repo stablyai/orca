@@ -5,6 +5,7 @@ export function isBranchNameValid(name: string): boolean {
   return (
     name.length > 0 &&
     name !== '@' &&
+    name !== 'HEAD' &&
     !name.startsWith('-') &&
     !name.startsWith('/') &&
     !name.endsWith('/') &&

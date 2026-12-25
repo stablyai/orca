@@ -55,7 +55,7 @@ export type PluginListEntry = {
   /** `name` ends with " (publisher)" because another listed plugin shares the name. */
   nameShowsPublisher?: boolean
   /** Listed by (and if installed, installed from) the official or community catalog, so a public
-   *  install count may show. Never for dev, local or Git installs. */
+   *  install count and orca.dev page may show. Never for dev, local or Git installs. */
   installCountEligible?: boolean
 }
 

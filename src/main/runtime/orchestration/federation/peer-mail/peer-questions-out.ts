@@ -4,6 +4,8 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { resolveBareOrchestrationRecipient } from '../../../rpc/methods/orchestration/messaging/recipient-routing'
+import { botRequestRecord } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
+import { botRequestNoticePayload } from '../../db/bot-requests/bot-request-outcomes'
 import { peerMailLocalRecipient, peerMailPairing } from './peer-mail-delivery'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -50,6 +52,13 @@ export function settlePeerQuestionsOut(
 ): void {
   const named = reply.botAnswer?.requestId ?? reply.notice?.requestId ?? reply.replyTo
   if (named) {
+    if (botRequestRecord(db, named)?.peerConversation === conversationId) {
+      if (reply.notice) {
+        db.botRequestOutcomes.recordBotRequestOutcome(named, 'unanswered')
+      } else {
+        db.botRequestOutcomes.recordBotAnswer(named)
+      }
+    }
     db.db
       .prepare(
         `UPDATE peer_questions_out SET awaiting = NULL
@@ -102,13 +111,13 @@ export function tellUnpairedPeerQuestions(
   for (const row of waiting) {
     const id = String(row.message_id)
     const threadKey = typeof row.thread_id === 'string' ? row.thread_id : id
-    const conversation = db.getPeerMailConversation(String(row.conversation_id))
+    const conversation = db.peerMail.getPeerMailConversation(String(row.conversation_id))
     const handle = conversation ? peerMailLocalRecipient(runtime, conversation) : String(row.asker)
     const recipient = resolveBareOrchestrationRecipient({
       runtime,
       db,
       handle,
-      keepLegacyAttachedRouting: true
+      noSenderToRefuse: true
     })
     const told = runLifecycleWriteTransaction(db.db, 'peer_question_unpaired', () => {
       const settled = db.db
@@ -119,7 +128,10 @@ export function tellUnpairedPeerQuestions(
       if (settled === 0) {
         return null
       }
-      return db.insertMessage({
+      if (botRequestRecord(db, id)) {
+        db.botRequestOutcomes.recordBotRequestOutcome(id, 'dropped')
+      }
+      return db.messages.insertMessage({
         from: serverName,
         to: recipient.ok ? recipient.to : handle,
         subject: 'Re: Question',
@@ -127,17 +139,19 @@ export function tellUnpairedPeerQuestions(
           ? `${reason} Your question ${id} there may already be answered. Check the replies in this thread, or ask again.`
           : `${reason} Your question ${id} there will not be answered. Decide without it, or ask again.`,
         threadId: threadKey,
+        replyTo: id,
+        payload: botRequestNoticePayload(id),
         runId: recipient.ok ? recipient.runId : undefined
       })
     })
     if (told) {
       anyTold = true
-      runtime.notifyMessageArrived(told.to_handle, told.type)
+      runtime.parts.mail.notifyMessageArrived(told.to_handle, told.type)
     }
   }
   if (anyTold) {
     // The asking chats' cards settle too, on a host with nothing else to announce it.
-    runtime.notifyPeerMailReturned()
+    runtime.parts.mail.notifyPeerMailReturned()
   }
 }
 

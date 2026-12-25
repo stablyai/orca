@@ -30,7 +30,12 @@ const watchHostJournal: ChatJournalWatch = (sessionId, onChange, relevant) => {
   return host ? subscribeForRedrive(host, sessionId, onChange, relevant) : () => {}
 }
 
-type WatchedSession = { approvals: Map<string, Set<string>>; stop: () => void }
+type WatchedSession = {
+  approvals: Map<string, Set<string>>
+  /** Approvals whose last check could not read them or store their close. */
+  unchecked: Set<string>
+  stop: () => void
+}
 
 export class ChatWorkerApprovalWatch {
   private readonly sessions = new Map<string, WatchedSession>()
@@ -64,6 +69,7 @@ export class ChatWorkerApprovalWatch {
       const watch = this.deps.watchJournal ?? watchHostJournal
       session = {
         approvals,
+        unchecked: new Set(),
         stop: watch(
           sessionId,
           () => void this.check(sessionId),
@@ -83,12 +89,16 @@ export class ChatWorkerApprovalWatch {
     session.approvals.set(approvalId, dispatchIds)
   }
 
-  async check(sessionId: string): Promise<void> {
+  /** `only` limits the read to one approval and any whose last check failed, so a burst is not re-read for each. */
+  async check(sessionId: string, only?: string): Promise<void> {
     const session = this.sessions.get(sessionId)
     if (!session || this.deps.signal.aborted) {
       return
     }
     for (const [approvalId, dispatchIds] of session.approvals) {
+      if (only !== undefined && approvalId !== only && !session.unchecked.has(approvalId)) {
+        continue
+      }
       // An unreadable chat proves nothing: keep watching.
       const prompt = await (this.deps.readPrompt ?? readChatWorkerPrompt)(
         sessionId,
@@ -97,7 +107,12 @@ export class ChatWorkerApprovalWatch {
       if (this.deps.signal.aborted) {
         return
       }
-      if (prompt === undefined || prompt?.body.resolution.state === 'pending') {
+      if (prompt?.body.resolution.state === 'pending') {
+        session.unchecked.delete(approvalId)
+        continue
+      }
+      session.unchecked.add(approvalId)
+      if (prompt === undefined) {
         continue
       }
       const appStartedAt = Date.now() - process.uptime() * 1000
@@ -113,7 +128,7 @@ export class ChatWorkerApprovalWatch {
           if (this.deps.signal.aborted) {
             return
           }
-          const dispatch = db.getDispatchContextById(dispatchId)
+          const dispatch = db.dispatches.getDispatchContextById(dispatchId)
           if (!dispatch || closeReportedApproval(db, dispatch, approvalId, outcome, this.deps)) {
             dispatchIds.delete(dispatchId)
           }
@@ -121,6 +136,7 @@ export class ChatWorkerApprovalWatch {
       }
       if (!outcome || dispatchIds.size === 0) {
         session.approvals.delete(approvalId)
+        session.unchecked.delete(approvalId)
       }
     }
     if (session.approvals.size === 0 && this.sessions.get(sessionId) === session) {
@@ -144,7 +160,7 @@ export class ChatWorkerApprovalWatch {
       if (
         !db ||
         approvalId.startsWith(TERMINAL_APPROVAL_ID_PREFIX) ||
-        db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
+        db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
       ) {
         continue
       }

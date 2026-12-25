@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
@@ -7,18 +7,27 @@ import { shallow, useShallow } from '@/store/shallow'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+} from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   selectRuntimePaneTitlesForWorktree,
   selectLivePtyIdsForWorktree
 } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  currentWindowKey,
+  splitWindowsElsewhere,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { ownerWindowKeyOfWorkspace } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
 import { useWorktreeStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import {
   deriveNotesSendAgentTargets,
   type NotesSendAgentTarget
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
+import type { CrossWindowNotesSendTarget } from '#shared/window-ownership/window-ownership-contracts'
 import {
   orderSendTargetsByWorktreeAgentRows,
   type OrderedSendTarget
@@ -133,4 +142,59 @@ export function useNotesSendTargets(worktreeId: string): OrderedSendTarget[] {
     () => orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows),
     [agentRows, sendTargets]
   )
+}
+
+const EMPTY_CROSS_WINDOW_TARGETS: readonly CrossWindowNotesSendTarget[] = []
+
+/** Active sessions of `worktreeId` hosted in sibling windows when the workspace is split across windows. */
+export function useCrossWindowNotesSendTargets(
+  worktreeId: string
+): readonly CrossWindowNotesSendTarget[] {
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const executionHostId = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    getExecutionHostIdForWorktree(state, worktreeId)
+  )
+  const listNotesSendTargets =
+    typeof window !== 'undefined' ? window.api?.ownership?.listNotesSendTargets : undefined
+  const hasSiblingWindows =
+    ownerWindowKeyOfWorkspace(worktreeId, executionHostId, ownershipSnapshot) !==
+      currentWindowKey() ||
+    splitWindowsElsewhere(worktreeId, executionHostId, ownershipSnapshot).length > 0
+  const requestKey = `${executionHostId}\0${worktreeId}`
+  const [result, setResult] = useState<{
+    key: string
+    targets: readonly CrossWindowNotesSendTarget[]
+  }>({ key: '', targets: EMPTY_CROSS_WINDOW_TARGETS })
+
+  useEffect(() => {
+    if (!hasSiblingWindows || !listNotesSendTargets) {
+      return
+    }
+    let cancelled = false
+    void listNotesSendTargets({ hostId: executionHostId, workspaceKey: worktreeId })
+      .then((next) => {
+        if (!cancelled) {
+          setResult({ key: requestKey, targets: next })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResult({ key: requestKey, targets: EMPTY_CROSS_WINDOW_TARGETS })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    executionHostId,
+    hasSiblingWindows,
+    listNotesSendTargets,
+    ownershipSnapshot,
+    requestKey,
+    worktreeId
+  ])
+
+  return hasSiblingWindows && result.key === requestKey
+    ? result.targets
+    : EMPTY_CROSS_WINDOW_TARGETS
 }

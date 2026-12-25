@@ -34,6 +34,7 @@ import {
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
+  getManagedServerStatusProblem,
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
@@ -182,7 +183,7 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: managed?.statusError ?? null,
+      managedStatusError: managed ? getManagedServerStatusProblem(managed) : null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
       managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
@@ -282,14 +283,19 @@ export function RuntimeServerRow({
           />
         ) : null}
         {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
+          <ManagedServerConfirmations
+            lifecycle={managed}
+            forgettable={managedForgettable}
+            environmentId={environment.id}
+          />
         ) : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
             details={row.effectiveDetails}
             remoteUpdate={remoteUpdate}
-            problem={row.problem ?? problemLine?.text ?? null}
+            help={problemLine?.help}
+            problem={row.problem ?? (problemLine?.help ? null : problemLine?.text) ?? null}
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
           >
@@ -338,12 +344,13 @@ export function RuntimeServerRow({
             showConnect={
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
-            showDisconnect={row.isReachable}
+            showDisconnect={row.canDisconnect || connecting}
             showMakeDefault={Boolean(onMakeDefault) && !isActive}
             showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
+            disconnectDisabled={switching || disconnecting || removing}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
             managedItems={

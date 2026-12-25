@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
 import { readRuntimeFileRange } from '@/runtime/files/reads/runtime-file-range-client'
 import { useTranslate } from '@/i18n/use-translate'
-import { detectCsvDelimiter } from '../document/csv-delimiter-detection'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvFooter, csvChosenDelimiter } from '../CsvViewer'
 import { CsvGrid } from '../grid/CsvGrid'
 import { markCsvPreviewFailed, type CsvFilePreview } from './csv-file-content'
@@ -9,7 +10,7 @@ import type { CsvDelimiterChoice } from '../csv-delimiter-picker'
 import { useCsvPagedPreview } from './useCsvPagedPreview'
 import { EditorFileLoadErrorView } from '../../loading/EditorFileLoadErrorView'
 import { useCsvColumnWidths } from '../grid/columns/useCsvColumnWidths'
-import { buildFileViewPreferenceKey } from '../../view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { openCsvHttpLink } from '../csv-link-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
@@ -44,7 +45,7 @@ export default function CsvPagedViewer({
       .then((bytes) => {
         if (!canceled) {
           setSniff({
-            delimiter: detectCsvDelimiter(filePath, new TextDecoder().decode(bytes), {
+            delimiter: detectCsvDelimiter(filePath, decodeTextWithByteOrderMark(bytes) ?? '', {
               truncated: file.snapshot.size > CSV_SNIFF_PREFIX_BYTES
             }),
             error: null

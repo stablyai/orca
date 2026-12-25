@@ -89,7 +89,7 @@ export function useSourceControlDiscardConfirmation({
       if (paths.length === 0) {
         return
       }
-      const operation = bulkOperation.begin(activeWorktreeId)
+      const operation = bulkOperation.begin(activeWorktreeId, 'discard')
       await runWithFinally(
         async () => {
           const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
@@ -110,7 +110,8 @@ export function useSourceControlDiscardConfirmation({
                       connectionId
                     },
                     filePaths
-                  )
+                  ),
+                ({ keptWorktreePaths }) => keptWorktreePaths
               ),
             discardMany,
             discardOne: discardSingle,

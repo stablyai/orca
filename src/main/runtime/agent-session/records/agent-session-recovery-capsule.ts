@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   MAX_FAILURE_FIELD_LENGTH,
   normalizeState,
@@ -65,6 +65,17 @@ export class AgentSessionRecoveryCapsule {
     return this.withLock(async () => {
       const { entries, failed } = await this.readState()
       return [...entries, ...failed].some(({ marker }) => marker.sessionId === sessionId)
+    })
+  }
+
+  /** The chat's own records, for a caller that must tell an open offer from a filed failure. */
+  recordsOf(sessionId: string, now: number): Promise<StoredRecords> {
+    return this.withLock(async () => {
+      const { entries, failed } = normalizeState(await this.readState(), now)
+      return {
+        entries: entries.filter(({ marker }) => marker.sessionId === sessionId),
+        failed: failed.filter(({ marker }) => marker.sessionId === sessionId)
+      }
     })
   }
 

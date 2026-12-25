@@ -50,8 +50,8 @@ const localeCatalogRead = defineRpcOperation({
 })
 
 const syncing = new Set<CatalogLocale>()
-// The stored read plus a relay round trip with the largest catalog fit well inside; past it the page opens in English.
-const FIRST_PAINT_CATALOG_WAIT_MS = 3_000
+// Bound first paint to the local store lookup only; remote catalogs sync in background and swap in place.
+const FIRST_PAINT_CATALOG_WAIT_MS = 150
 
 const storeKey = (locale: CatalogLocale): string => `i18n-catalog:${locale}`
 
@@ -111,28 +111,6 @@ function whenConnected(client: CatalogClient, failedGeneration: number | null): 
         resolve(ready())
       }
     })
-  })
-}
-
-// Rejects when the connection drops first, so a first paint never waits on a reply that can't come.
-function beforeConnectionLoss<T>(client: CatalogClient, work: Promise<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const stop = client.onStateChange((state) => {
-      if (state !== 'connected') {
-        stop()
-        reject(new CatalogSendFailed('[i18n] connection lost before the catalog arrived'))
-      }
-    })
-    work.then(
-      (value) => {
-        stop()
-        resolve(value)
-      },
-      (error: unknown) => {
-        stop()
-        reject(error)
-      }
-    )
   })
 }
 
@@ -219,7 +197,7 @@ function syncOnce(
   )
 }
 
-// What a first paint may wait for: the stored copy, else one request while connected.
+// What a first paint may wait for: only the local stored copy; uncached remote catalogs sync in background.
 async function firstCatalog(current: CatalogSource, locale: CatalogLocale): Promise<HeldCatalog> {
   // Only a locale with no catalog installed is asked for, so nothing is held in memory here.
   const known = await readStoredCatalog(current.store, locale)
@@ -228,10 +206,8 @@ async function firstCatalog(current: CatalogSource, locale: CatalogLocale): Prom
     syncOnce(current, locale, known)
     return known
   }
-  if (current.client.getState() !== 'connected') {
-    throw new CatalogSendFailed('[i18n] no connection for the catalog yet')
-  }
-  return beforeConnectionLoss(current.client, askHost(current, locale, undefined))
+  syncOnce(current, locale, undefined)
+  throw new CatalogSendFailed(`[i18n] no local ${locale} catalog for first paint`)
 }
 
 async function loadCatalog(current: CatalogSource, locale: CatalogLocale): Promise<LocaleCatalog> {

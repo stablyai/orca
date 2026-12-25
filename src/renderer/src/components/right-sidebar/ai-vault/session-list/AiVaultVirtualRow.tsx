@@ -17,8 +17,8 @@ import {
   aiVaultSessionRowResumeGating,
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
-import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
+import { isAiVaultSessionInCurrentWorktree } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
   type AiVaultSessionWorktreeInfo
@@ -209,10 +209,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
     <div
       ref={measureElement}
       data-index={index}
-      data-selected={selected ? 'true' : undefined}
       className={cn(
         'left-0 w-full',
-        row.type === 'session' && 'ai-vault-session-row',
+        row.type === 'session' && 'px-2 py-0.75',
         activeStickyHeader ? 'sticky top-0 z-10 bg-sidebar' : 'absolute top-0'
       )}
       style={activeStickyHeader ? undefined : { transform: `translateY(${start}px)` }}
@@ -226,6 +225,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       ) : (
         <VaultSessionRow
           session={row.session}
+          selected={selected}
           searchHit={searchHit}
           sourceHostLabel={sourceHostLabel}
           liveState={getSessionLiveState(row.session)}

@@ -2,6 +2,8 @@ import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agent-id'
+import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
 
 export const AI_VAULT_AGENTS = [
   'claude',
@@ -48,10 +50,17 @@ export function isAiVaultScanCancelledError(error: unknown): boolean {
   )
 }
 
-export type AiVaultAgent = (typeof AI_VAULT_AGENTS)[number]
+export type BuiltInAiVaultAgent = (typeof AI_VAULT_AGENTS)[number]
+export type AiVaultAgent = BuiltInAiVaultAgent | (string & {})
+
+export function isBuiltInAiVaultAgent(value: unknown): value is BuiltInAiVaultAgent {
+  return AI_VAULT_AGENTS.some((agent) => agent === value)
+}
 
 export function isAiVaultAgent(value: unknown): value is AiVaultAgent {
-  return AI_VAULT_AGENTS.some((agent) => agent === value)
+  return (
+    typeof value === 'string' && (isBuiltInAiVaultAgent(value) || isValidCustomAcpAgentId(value))
+  )
 }
 
 /** The agents Session History may list `agent`'s sessions under. */
@@ -65,6 +74,7 @@ export type AiVaultSort = 'updated' | 'created'
 export const AI_VAULT_SEARCH_SORTS = ['relevance', 'newest'] as const
 /** Order of full-text search results; the list above has its own `AiVaultSort`. */
 export type AiVaultSearchSort = (typeof AI_VAULT_SEARCH_SORTS)[number]
+export type AiVaultSessionKind = 'all' | 'main' | 'subagents'
 export type AiVaultGroup = 'project' | 'folder' | 'agent'
 
 export const AI_VAULT_AGENT_LABELS = {
@@ -94,7 +104,7 @@ export const AI_VAULT_AGENT_LABELS = {
   jcode: 'Jcode',
   kiro: 'Kiro',
   dsh: 'DeepSeek Harness'
-} as const satisfies Record<AiVaultAgent, string>
+} as const satisfies Record<BuiltInAiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {
   role: 'user' | 'assistant' | 'system' | 'tool' | 'unknown'
@@ -159,11 +169,16 @@ export type AiVaultSession = {
   resumeCommand: string
   /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
   installedAgentCommand?: string
-  subagent: AiVaultSessionSubagentInfo | null
+  /** Independently listed workers, distinct from on-demand child transcripts. */
+  subagentSource?: 'orca' | 'codex'
+  /** Hosts before v1.4.133 omit it. */
+  subagent?: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {
     sessionId: string
     workspaceId: string
+    /** The chat's agent now; present only when this row's file is from a conversation the chat has left. */
+    agent?: string
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number
@@ -241,6 +256,8 @@ export type AiVaultListArgs = {
   afterFingerprint?: string | null
   /** Opt-in promises this client starts IDE history in a new CLI conversation. */
   includeAntigravityIdeSessions?: boolean
+  /** Also return sessions archived in Claude, so a lookup by id can still find one. Older hosts ignore it. */
+  includeArchived?: boolean
   limit?: number
   unlimited?: boolean
   force?: boolean
@@ -291,5 +308,5 @@ export type AiVaultListResult = {
 }
 
 export function aiVaultAgentLabel(agent: AiVaultAgent): string {
-  return AI_VAULT_AGENT_LABELS[agent]
+  return isBuiltInAiVaultAgent(agent) ? AI_VAULT_AGENT_LABELS[agent] : formatAgentTypeLabel(agent)
 }

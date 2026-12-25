@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { ENVIRONMENT_DOCTOR_METHOD } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-runtime'
 import { EnvironmentDoctorParams } from '../../../../../shared/rpc-contract/host-management/environment-doctor-params'
 import { runEnvironmentDoctor } from '../../../../environment-doctor/environment-doctor'
@@ -10,8 +11,9 @@ export const ENVIRONMENT_DOCTOR_METHODS = [
     name: ENVIRONMENT_DOCTOR_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EnvironmentDoctorParams,
-    handler: async ({ path }) =>
+    handler: async ({ path }): Promise<RpcResultByMethod['environment.doctor']> =>
       runEnvironmentDoctor(
         { worktreePath: path },
         createHostEnvironmentDoctorDeps({ refreshShellPath: true })

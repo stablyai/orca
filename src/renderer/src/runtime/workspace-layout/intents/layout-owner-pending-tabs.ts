@@ -17,6 +17,7 @@ type PendingTab = {
 }
 
 const pending = new Map<string, PendingTab>()
+const pendingArchives = new Map<PendingTab['waiters'], string>()
 const byEntity = new Map<string, Map<string, Set<string>>>()
 let revision = 0
 
@@ -88,22 +89,81 @@ export function pendingTabGroupId(tabId: string): string | undefined {
   return ask?.kind === 'open' ? ask.groupId : undefined
 }
 
+/** Runs `run` once no open into this group is pending; at once when none is. */
+export function afterPendingGroupOpens(groupId: string, run: () => void): void {
+  const asked = [...pending.keys()].filter((tabId) => pendingTabGroupId(tabId) === groupId)
+  if (asked.length === 0) {
+    run()
+  } else {
+    // An open asked meanwhile may still fill the group.
+    afterPendingTabs(asked, () => afterPendingGroupOpens(groupId, run))
+  }
+}
+
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'
 }
 
-/** Runs `run` once main answered every open or close this workspace waits on; at once when there is none.
- *  A frame can draw or drop the tab first, so the open tabs do not tell. */
-export function afterPendingWorkspaceAsks(
-  worktreeId: string,
+/** An archive closes via RPC, without owning the layout's pending tab or its waiters. */
+export function beginPendingArchive(worktreeId: string): () => void {
+  const waiters: PendingTab['waiters'] = []
+  pendingArchives.set(waiters, worktreeId)
+  return () => {
+    if (pendingArchives.delete(waiters)) {
+      for (const done of waiters) {
+        done(null)
+      }
+    }
+  }
+}
+
+/** A frame can draw or drop the tab before main answers. Detach on timeout even if main never answers. */
+export function pendingWorkspaceAsks(
   kind: PendingAsk['kind'],
-  run: () => void
-): void {
-  const asked = [...pending].flatMap(([tabId, { worktreeId: workspace, ask }]) =>
-    workspace === worktreeId && ask.kind === kind ? [tabId] : []
-  )
-  afterPendingTabs(asked, () => run())
+  includesWorkspace: (worktreeId: string) => boolean,
+  timeoutMs: number
+): Promise<void> | undefined {
+  if (!pending.size && (kind === 'open' || !pendingArchives.size)) {
+    return
+  }
+  const lists: PendingTab['waiters'][] = []
+  for (const { worktreeId, ask, waiters } of pending.values()) {
+    if (ask.kind === kind && includesWorkspace(worktreeId)) {
+      lists.push(waiters)
+    }
+  }
+  if (kind === 'close') {
+    for (const [waiters, id] of pendingArchives) {
+      if (includesWorkspace(id)) {
+        lists.push(waiters)
+      }
+    }
+  }
+  if (!lists.length) {
+    return
+  }
+  return new Promise<void>((resolve) => {
+    let remaining = lists.length
+    const timer = setTimeout(() => {
+      for (const list of lists) {
+        const index = list.indexOf(done)
+        if (index !== -1) {
+          list.splice(index, 1)
+        }
+      }
+      resolve()
+    }, timeoutMs)
+    function done(): void {
+      if (--remaining === 0) {
+        clearTimeout(timer)
+        resolve()
+      }
+    }
+    for (const list of lists) {
+      list.push(done)
+    }
+  })
 }
 
 /** Notes that a closeFile's cleanup waits on this tab's pending close. */
@@ -203,6 +263,7 @@ export function afterPendingTabs(
 
 export function _resetPendingTabsForTests(): void {
   pending.clear()
+  pendingArchives.clear()
   revision++
   byEntity.clear()
 }

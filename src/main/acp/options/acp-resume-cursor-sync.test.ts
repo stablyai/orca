@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
-import { syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import { assertAcpOpenModelList, syncAcpResumeCursor } from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -274,4 +274,31 @@ describe('mid-session ACP resumeCursor sync', () => {
       })
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
   })
+})
+
+describe('assertAcpOpenModelList', () => {
+  it.each([
+    ['a worker chat', 'antigravity', 'chat-1', true, 'safe', 'acp-empty-model-list'],
+    ['a one-to-one chat', 'antigravity', 'chat-1', false, 'never', undefined],
+    [
+      'a group member',
+      'antigravity',
+      'bot-group-member-r-b',
+      false,
+      'safe',
+      'acp-empty-model-list'
+    ],
+    ['another agent', 'grok', 'chat-1', true, 'never', undefined]
+  ] as const)(
+    'replays an empty model list only when nobody can resend: %s (#82065)',
+    (_chat, agent, sessionId, dispatched, retry, replayOnce) => {
+      const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
+      expect(() =>
+        assertAcpOpenModelList({ agent, dialect }, false, new AcpStructuredOptions(dialect), {
+          sessionId,
+          hasActiveWorkerDispatch: () => dispatched
+        })
+      ).toThrow(expect.objectContaining({ retry, replayOnce }))
+    }
+  )
 })

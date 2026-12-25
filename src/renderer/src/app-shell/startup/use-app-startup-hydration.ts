@@ -27,7 +27,7 @@ import { collectActiveWorkspaceSshTargetIds } from '../../startup/active-workspa
 import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-view-attributes-startup'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import { refreshTerminalProviderSnapshotCapabilities } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
-import { collectTerminalProviderSnapshotPtyIds } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import { collectTerminalProviderSnapshotPtyIds } from '@/store/terminals/pty/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import {
   getRepoExecutionHostId,
@@ -110,7 +110,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         // Before the session read: a moved project's local rows must leave before the host's merge in.
         // Started before the repo list too; this startup load does not prune, so it need not wait.
-        const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
+        const wslMovedProjectsPromise = useAppStore
+          .getState()
+          .fetchWslMovedProjects({ beforeSessionRead: true })
         // Desktop-only read; must land before the first live host catalog so that answer can drop deleted projects.
         const hostCatalogSeedPromise = timeRendererStartupStep('seed-host-repo-catalogs', () =>
           useAppStore.getState().seedReposFromHostCatalogSnapshots()

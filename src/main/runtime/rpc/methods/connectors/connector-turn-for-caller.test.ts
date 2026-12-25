@@ -2,7 +2,7 @@
 // one it verified as another chat, or verified as none (a paired client, no evidence), says none; the
 // host's own delivery of a run's result reads the turn.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { OWNER_ACTS_FOR } from '../../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../../../shared/bots/access/bot-acts-for'
 
 const { reply } = vi.hoisted(() => ({ reply: vi.fn() }))
 // The owner's own turn: only a caller Orca trusts may say so.
@@ -16,16 +16,20 @@ const CHAT = '55555555-5555-4555-8555-555555555555'
 const OTHER_CHAT = '66666666-6666-4666-8666-666666666666'
 
 const runtime = {
-  getOrchestrationDb: () => ({}),
-  bots: { enabled: () => true, list: () => [] },
-  getExternalConversationSeam: () => ({
-    replyTarget: () => ({
-      key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-      turnId: 2,
-      place: 'slack:T1:C1:1712.1'
-    })
-  }),
-  getConnectorCloud: () => ({ cloudFeatures: () => new Set<string>(), reply })
+  parts: {
+    bots: {
+      getExternalConversationSeam: () => ({
+        replyTarget: () => ({
+          key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
+          turnId: 2,
+          place: 'slack:T1:C1:1712.1'
+        })
+      }),
+      getConnectorCloud: () => ({ cloudFeatures: () => new Set<string>(), reply }),
+      records: { enabled: () => true, list: () => [] }
+    },
+    orchestration: { getOrchestrationDb: () => ({}) }
+  }
 }
 
 function context(callerSessionId?: string): unknown {

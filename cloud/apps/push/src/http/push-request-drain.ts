@@ -6,14 +6,18 @@ export class PushRequestDrain {
   private readonly waiters = new Set<() => void>()
 
   readonly middleware: MiddlewareHandler = async (context, next) => {
-    if (this.draining) return context.json({ error: 'shutting_down' }, 503)
+    if (this.draining) {
+      return context.json({ error: 'shutting_down' }, 503)
+    }
     this.active++
     try {
       await next()
     } finally {
       this.active--
       if (this.active === 0) {
-        for (const resolve of this.waiters) resolve()
+        for (const resolve of this.waiters) {
+          resolve()
+        }
         this.waiters.clear()
       }
     }

@@ -1,17 +1,19 @@
+import { isFiniteNumber } from '../../validation/finite-number'
+
 export const DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT = 5_000
 export const DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN = 1_000
 export const DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX = 50_000
 export const DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS = [5_000, 10_000, 25_000, 50_000] as const
+
+// Why more for a WSL-moved pane: its first subscriber is the only one to see the history the host
+// replayed from the move, and the 1000-row cut would drop the rest for good. Same byte budget.
+export const MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS = 5000
 
 export const LEGACY_TERMINAL_SCROLLBACK_BYTES_1_MB = 1_000_000
 
 export const LEGACY_TERMINAL_SCROLLBACK_BUCKET_5K_MAX_BYTES = 17_500_000
 export const LEGACY_TERMINAL_SCROLLBACK_BUCKET_10K_MAX_BYTES = 37_500_000
 export const LEGACY_TERMINAL_SCROLLBACK_BUCKET_25K_MAX_BYTES = 75_000_000
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
 
 function clampRows(value: number, min: number): number {
   return Math.min(DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX, Math.max(min, Math.floor(value)))

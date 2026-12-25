@@ -1,3 +1,4 @@
+import { restoreOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -10,6 +11,7 @@ import {
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
+import type { SessionOptions } from '../sessions/session-options'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { isRecord } from '#shared/validation/record'
 
@@ -203,8 +205,9 @@ export function adoptHandoverSessionRecord(params: {
     if (pty.cell) {
       rememberPtyCellSize(handle, pty.cell)
     }
-    const baseOpts = {
+    const baseOpts: SessionOptions = {
       sessionId: record.sessionId,
+      shellMarkHistoryUnknown: true,
       incarnationId: record.incarnationId,
       cols: record.cols,
       rows: record.rows,
@@ -221,6 +224,7 @@ export function adoptHandoverSessionRecord(params: {
         startupCommandDeliveredInShellArgs: pty.startupCommandDeliveredInShellArgs,
         reportsChildExitStatus: pty.reportsChildExitStatus,
         sessionId: record.sessionId,
+        isAgent: Boolean(record.launchAgent),
         startupAgentRecognition: null
       }),
       shellReadySupported: false,
@@ -238,6 +242,8 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
+    restoreOpenCodeTerminalProfile(session, record.openCodeProfileId)
+    session.launchNote.current = record.launchNote ?? null
     access.sessions.set(record.sessionId, session)
     return 'adopted'
   } catch (error) {

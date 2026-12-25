@@ -6,8 +6,8 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import type { Store } from '../../persistence/loading-store/store'
 import { BOT_AVATAR_FILE, mascotAvatar } from '../../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
-import { BotController } from '../bot-controller'
-import { botsRootFolder, localBotHomeFilesystem } from '../bot-home'
+import { BotController } from '../core/bot-controller'
+import { botsRootFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 
 /** A PNG header for a square image; `salt` changes the bytes without changing the size. */
 function squarePng(size: number, salt = 0): Uint8Array {
@@ -44,6 +44,7 @@ describe('BotController', () => {
       getStore: () => store,
       resolveRepo: vi.fn(),
       notifyReposChanged: vi.fn(),
+      assertNoLiveChildWorker: vi.fn(),
       resolveFolderConnectionId: () => null,
       teardownFolderWorkspacePtys: vi.fn(async () => undefined),
       acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
@@ -60,6 +61,7 @@ describe('BotController', () => {
       leaveBotGroups: vi.fn(async () => {}),
       botsRoot: () => botsRootFolder(),
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })

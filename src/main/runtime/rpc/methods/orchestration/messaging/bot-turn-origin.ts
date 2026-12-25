@@ -4,23 +4,23 @@
 // automation's prompt names no place here (its record can't say which thread its results answer).
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   readBotActingTurnWithin,
   type BotWakingPlace
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
-} from '../../../../../bots/bot-item-slack-origin'
+} from '../../../../../bots/items/bot-item-slack-origin'
 import {
   isRootTurnRecord,
   isRootUserMessage,
   turnMessages
-} from '../../../../../bots/bot-turn-messages'
+} from '../../../../../bots/turns/bot-turn-messages'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import {
@@ -37,13 +37,15 @@ async function readNewestTurn(
   chatId: string | null,
   fallback: 'slack' | 'always' | false = false
 ) {
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   const link = seam?.linkForSession?.(sessionId) ?? null
   const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
   const conversation = target
     ? { ...target.key, ...(target.slackPlace ? { slackPlace: target.slackPlace } : {}) }
     : link
-  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
+  const recorded = chatId
+    ? db.botConversationActsFor.getBotConversationActsFor(chatId)?.actsFor
+    : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
   const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')
@@ -112,7 +114,7 @@ export async function readBotTurnStart(
   let slackOrigin: BotItemSlackOrigin | null = null
   if (mode && r.link?.source === 'slack') {
     try {
-      const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+      const accountId = runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null
       const dir = accountId ? getProfileUserDataPath() : null
       const hostId = dir
         ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))

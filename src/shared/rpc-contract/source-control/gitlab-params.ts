@@ -7,6 +7,7 @@ import {
   ClientWriteId,
   requiredString
 } from '../rpc-param-primitives'
+import { FullGitObjectId } from './git-params'
 
 export const RepoSelector = lazyZodSchema(() =>
   z.object({
@@ -115,6 +116,8 @@ export const UpdateMr = lazyZodSchema(() =>
     updates: z.object({
       title: z.string().optional(),
       body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
       readyForReview: z.literal(true).optional()
@@ -131,11 +134,15 @@ export const UpdateMrReviewers = lazyZodSchema(() =>
   })
 )
 
+/** `expectedHeadSha`: the MR head the client reviewed; older hosts drop it and merge unfenced. */
 export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
+      .nullable()
+      .optional()
   })
 )
 
@@ -143,7 +150,8 @@ export const AddIssueComment = lazyZodSchema(() =>
   RepoSelector.extend({
     number: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -151,7 +159,8 @@ export const AddMRComment = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -168,7 +177,8 @@ export const AddMRInlineComment = lazyZodSchema(() =>
       startSha: requiredString('Start SHA is required'),
       headSha: requiredString('Head SHA is required')
     }),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

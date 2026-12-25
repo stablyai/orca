@@ -1,7 +1,8 @@
 import { Bell, CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Animated, RefreshControl, StyleSheet, View, type HostInstance } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { Animated, StyleSheet, View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
+import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import {
   activityEntryNeedsYou,
   activityEntryUnread,

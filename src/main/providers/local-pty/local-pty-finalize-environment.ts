@@ -56,7 +56,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
 
   // Scope history per workspace to avoid sharing a global shell history.
   const worktreeId = spawn.worktreeId
-  const historyEnabled = worktreeId && (getOptions().isHistoryEnabled?.() ?? true)
+  const historyEnabled =
+    worktreeId &&
+    spawn.historyIsolationEnabled !== false &&
+    (getOptions().isHistoryEnabled?.() ?? true)
   // WSL launches wsl.exe outside, but history targets the inner bash shell.
   const isWslTerminal =
     Boolean(plan.wslInfo || plan.worktreeWslContext || plan.preferredWslContext) ||
