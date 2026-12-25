@@ -59,4 +59,15 @@ describe('a phone row keeps its declared model and app build', () => {
     expect(reloaded.getDevice(phone.deviceId)?.mobileIdentity).toEqual(ipad)
     expect(reloaded.getDevice(old.deviceId)?.mobileIdentity).toBeUndefined()
   })
+
+  it('tells the listener about an identity-only change, without a structural one', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.addDevice('Mobile 1/2/2026', 'mobile')
+    registry.updateLastSeen(phone.deviceId)
+    const changes: { labelOnly: boolean }[] = []
+    registry.setOnPairedDevicesChanged((change) => changes.push(change))
+    registry.setMobileIdentity(phone.deviceId, ipad)
+    registry.setMobileIdentity(phone.deviceId, ipad)
+    expect(changes).toEqual([{ labelOnly: true }])
+  })
 })
