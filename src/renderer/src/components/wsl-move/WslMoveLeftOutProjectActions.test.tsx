@@ -185,4 +185,23 @@ describe('a project a move leaves on this computer', () => {
       expect.objectContaining({ hostId: 'local' })
     )
   })
+
+  it('counts the open chats its removal closes', async () => {
+    const workspaceId = `app::${repo.path}`
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the dialog counts by.
+    const rows = {
+      worktreesByRepo: { app: [{ id: workspaceId, repoId: 'app', isMainWorktree: true }] },
+      unifiedTabsByWorktree: {
+        [workspaceId]: ['agent-session', 'terminal', 'agent-session'].map((contentType, index) => ({
+          id: `tab-${index}`,
+          contentType
+        }))
+      }
+    } as unknown as Partial<AppState>
+    useAppStore.setState({ ...rows, openModal: initial.openModal })
+    show('repo', 'app', true)
+    render(<RemoveFolderDialog />)
+    await click('Remove from this computer')
+    expect(screen.getByRole('dialog').textContent?.match(/\d+/g)).toEqual(['2'])
+  })
 })
