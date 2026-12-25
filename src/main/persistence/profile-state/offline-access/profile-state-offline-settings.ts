@@ -42,7 +42,8 @@ export type ProfileStateOfflineLocation = {
 export type AgentHookSettings = Pick<
   GlobalSettings,
   'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission' | 'agentDefaultEnv'
->
+> &
+  Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 
 export type AgentHookSettingsUpdate = {
   settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents' | 'agentDefaultEnv'>
@@ -283,8 +284,10 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
     settings.agentHookAdmission,
     settings.agentStatusHooksEnabled !== false
   )
+  const command = isPlainRecord(settings.agentCmdOverrides) && settings.agentCmdOverrides.polytoken
   return {
     ...hookLaunchPaths(settings.agentDefaultEnv),
+    ...(typeof command === 'string' ? { agentCmdOverrides: { polytoken: command } } : {}),
     ...(admission ? { agentHookAdmission: admission } : {}),
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)

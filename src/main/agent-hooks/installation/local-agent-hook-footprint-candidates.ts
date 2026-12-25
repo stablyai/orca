@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path'
+import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
 import {
   AGENT_HOOK_TARGETS,
   type AgentHookTarget
@@ -184,11 +185,12 @@ export function collectFootprintCandidates(
   const claudeConfigDir =
     readUserClaudeConfigDirAsSet(env, platform) ??
     (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
+  const polytoken = polytokenLaunchRoots(launchSettings)
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
     polytoken: [
-      ...resolveDir(launchSettings?.agentDefaultEnv?.polytoken?.POLYTOKEN_CONFIG_PATH),
-      ...resolveDir(launchSettings?.agentDefaultEnv?.polytoken?.XDG_CONFIG_HOME, 'polytoken')
+      ...resolveDir(polytoken?.POLYTOKEN_CONFIG_PATH),
+      ...resolveDir(polytoken?.XDG_CONFIG_HOME, 'polytoken')
     ],
     devin: isWindows
       ? [join(home, 'AppData/Roaming/devin'), ...resolveDir(getEnv('APPDATA'), 'devin')]

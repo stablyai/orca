@@ -97,7 +97,7 @@ export function resolvePolytokenHookDirectory(
   launch: unknown,
   home: string
 ): string | null {
-  if (!profile) {
+  if (!profile || launch === null) {
     return null
   }
   const value = (key: string) =>

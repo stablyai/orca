@@ -1,3 +1,5 @@
+import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   extractExecutableToken,
@@ -20,6 +22,20 @@ export type ManagedHookDetectionSettings = Partial<
   >
 > | null
 
+export function managedHookOverrideToken(
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined,
+  agent: TuiAgent,
+  platform: NodeJS.Platform
+): string | null {
+  const command = settings?.agentCmdOverrides?.[agent]
+  if (agent === 'polytoken' && command && platform !== 'win32') {
+    const input = command.trim()
+    const { start, end } = unwrapAgentCommandSlice(input, 'posix')
+    return extractExecutableToken(input.slice(start, end), { platform })
+  }
+  return extractExecutableToken(command, { platform })
+}
+
 export function buildManagedHookDetectionCommands(
   settings: ManagedHookDetectionSettings,
   platform: NodeJS.Platform
@@ -28,9 +44,7 @@ export function buildManagedHookDetectionCommands(
   return MANAGED_AGENT_HOOK_TARGETS.filter((target) => !disabled.has(target.tuiAgent)).flatMap(
     (target) => {
       const commands = new Set(target.executableCandidates)
-      const override = extractExecutableToken(settings?.agentCmdOverrides?.[target.tuiAgent], {
-        platform
-      })
+      const override = managedHookOverrideToken(settings, target.tuiAgent, platform)
       if (override && isSafeOverrideExecutableToken(override)) {
         commands.add(override)
       }
