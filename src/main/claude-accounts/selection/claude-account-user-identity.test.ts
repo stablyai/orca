@@ -31,7 +31,9 @@ vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   }
 }))
 
-const hooks = vi.hoisted(() => ({ duringSignInRead: undefined as (() => void) | undefined }))
+const hooks = vi.hoisted((): { duringSignInRead: (() => void) | undefined } => ({
+  duringSignInRead: undefined
+}))
 vi.mock('../sign-in/claude-account-folder', async (importOriginal) => {
   const original = await importOriginal<typeof ClaudeAccountFolder>()
   return {
