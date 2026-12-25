@@ -7,7 +7,7 @@ import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-sessio
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotTurn } from '../runtime/rpc/methods/orchestration/messaging/bot-recipient'
-import { turnActsForOwner, type BotActingTurn } from './bot-request-asker'
+import { turnActsForOwner, type BotActingTurn } from './access/bot-request-asker'
 
 /** Whether two ids name one agent session, however each is spelled. */
 export const sameSession = (a: string, b: string): boolean =>

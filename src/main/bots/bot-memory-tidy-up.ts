@@ -28,7 +28,7 @@ import {
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-background-run-history'
+} from './automations/bot-background-run-history'
 import { isUntaggedUserMessage, ownerOnlyTurns } from './bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */

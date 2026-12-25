@@ -49,7 +49,7 @@ export function usePRFileSectionLoader(args: {
   sectionsRef: MutableRefObject<DiffSection[]>
   loadedIndicesRef: MutableRefObject<Set<number>>
   loadingIndicesRef: MutableRefObject<Set<number>>
-  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro (E9). */
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro. */
   wakeIndicesRef: MutableRefObject<Set<number>>
   generationRef: MutableRefObject<number>
   fileByPath: Map<string, GitHubPRFile>

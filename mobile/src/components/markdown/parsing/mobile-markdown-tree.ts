@@ -3,6 +3,10 @@ import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
 import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
+import {
+  CLAUDE_INSIGHT_TITLE,
+  takeClaudeInsightHeading
+} from '../../../../../src/shared/markdown/claude-insight-quotes'
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
@@ -19,7 +23,8 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
-import { withLastBlockClosed } from './mobile-markdown-forming-tail'
+import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
+import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
@@ -27,6 +32,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileMarkdownUnknownTags)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -243,6 +249,13 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   forEachGitHubCallout(root, (quote, kind) => {
     quote.data = { ...quote.data, callout: kind }
   })
+  if (env.chatMath) {
+    for (const node of root.children) {
+      if (takeClaudeInsightHeading(node)) {
+        node.data = { ...node.data, callout: 'tip', calloutTitle: CLAUDE_INSIGHT_TITLE }
+      }
+    }
+  }
   return root
 }
 
@@ -265,7 +278,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
+      const text = splitTagLines(unindentImages(normalizeMobileMarkdownPreviewHtml(piece)))
       if (!text) {
         return []
       }
@@ -273,7 +286,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
         return [{ type: 'text', value: text }]
       }
       if (nested) {
-        return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
+        return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
       const blocks = toTree(markdown.parse(text, env), text, env)
       withoutHtml(blocks, true, env, images)
@@ -302,13 +315,13 @@ export function parseMobileMarkdownTree(
   parsed?: { env: MathEnv; tokens: readonly Token[] },
   documentImages = false
 ): Root {
-  const env = parsed?.env ?? { chatMath }
-  let tokens = parsed?.tokens ?? markdown.parse(source, env)
-  let text = source
-  if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
-    tokens = text === source ? tokens : markdown.parse(text, env)
+  // Each read has its own env: footnotes pile up in one that is parsed into twice.
+  const read = (text: string): MarkdownRead => {
+    const env: MathEnv = { chatMath }
+    return { text, tokens: markdown.parse(text, env), env }
   }
+  const typed = parsed ? { text: source, ...parsed } : read(source)
+  const { text, tokens, env } = growing ? withLastBlockClosed(typed, hasBlockTableAt, read) : typed
   const root = toTree(tokens, text, env)
   const images: Image[] | null = documentImages ? [] : null
   withoutHtml(root, false, env, images)
@@ -317,5 +330,3 @@ export function parseMobileMarkdownTree(
 
 /** markdown-it's tokens for the text, as every parse here reads them. */
 export const markdownTokens = (source: string, env: MathEnv): Token[] => markdown.parse(source, env)
-
-export { mobileMarkdownCodeLines } from './mobile-markdown-code-lines'
