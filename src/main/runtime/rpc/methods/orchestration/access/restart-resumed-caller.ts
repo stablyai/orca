@@ -37,15 +37,18 @@ export function restartResumedCallerHandle(
   if (!handle || handle === from || !paneKey || !db) {
     return null
   }
-  const dispatch = db.getActiveDispatchForIdentity(handle, paneKey)
-  const stage = dispatch?.assignee_handle === handle && db.getWorkerDispatch(dispatch.id)?.stage
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
+  const stage =
+    dispatch?.assignee_handle === handle &&
+    db.workerDispatches.getWorkerDispatch(dispatch.id)?.stage
   const rebound =
     dispatch?.assignee_handle === handle &&
     (dispatch.consumer_generation > 1 ||
       stage === WORKER_RESTART_RESUMED_STAGE ||
       stage === WORKER_RESTART_OFFERED_STAGE)
   const session =
-    dispatch && readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatch.id))
+    dispatch &&
+    readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id))
   // Only the worker's own conversation in that pane speaks for it, never another agent started there.
   return rebound &&
     session &&

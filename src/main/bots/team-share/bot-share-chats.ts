@@ -31,7 +31,7 @@ import type {
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botOfSession } from '../bot-session-tabs'
+import { botOfSession } from '../chats/bot-session-tabs'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
   readBotConversationActsFor,

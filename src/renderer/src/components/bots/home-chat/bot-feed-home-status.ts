@@ -28,12 +28,7 @@ import {
   type HomeFeedActivity
 } from './bot-feed-home-status-projection'
 
-export {
-  agentStatusEntryFromSessionSummary,
-  botHomeFeedAgentStatusEntries,
-  EMPTY_FEED_AGENT_STATUS_ENTRIES,
-  rankBotFeedHomeStatus
-}
+export { agentStatusEntryFromSessionSummary, rankBotFeedHomeStatus }
 
 const EMPTY_HOME_FLAGS_MAP: ReadonlyMap<string, HomeFeedActivity> = new Map()
 const NO_SUBSCRIBE = (): (() => void) => () => {}

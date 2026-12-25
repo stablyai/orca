@@ -1,17 +1,21 @@
 import { terminalForkTurnEnd } from '../../../../../src/shared/native-chat/terminal-fork-point'
 import type { MobileWorktreeForkMode } from '../../mobile-structured-chat-worktree-fork'
-import { mobileForkSupport, mobileTerminalForkPoints } from './mobile-native-chat-fork-points'
+import {
+  mobileForkHostStates,
+  mobileForkSupport,
+  mobileNativeChatTurnKeys,
+  mobileTerminalForkPoints
+} from './mobile-native-chat-fork-points'
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import {
-  AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { latestAgentSessionContextClearSequence } from '../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentSessionForkSource } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   nativeChatForkInventory,
   nativeChatForkSupport,
@@ -19,10 +23,7 @@ import {
 } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-fork-offer'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
-import {
-  nativeChatTurnMembership,
-  type NativeChatTurnJournal
-} from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatTurnJournal } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useMobileRegisteredAgent } from '../agent-session/use-mobile-registered-agent'
 
@@ -90,17 +91,10 @@ export function useMobileNativeChatFork(input: {
     onCopy?: CopyTextCallback
   ) => Promise<void>
 }): MobileNativeChatFork {
-  const host: StructuredAgentSessionHostCapabilityState = !input.hostCapabilities
-    ? 'unknown'
-    : input.hostCapabilities.includes(AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY)
-      ? 'supported'
-      : 'unsupported'
-  const inheritedOriginal: StructuredAgentSessionHostCapabilityState =
-    !input.hostCapabilities || input.hostStatusPending
-      ? 'unknown'
-      : input.hostCapabilities.includes(AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY)
-        ? 'supported'
-        : 'unsupported'
+  const { host, inheritedOriginal } = mobileForkHostStates(
+    input.hostCapabilities,
+    input.hostStatusPending
+  )
   const registered = useMobileRegisteredAgent(input.client, host === 'supported', input.agent)
   const support = useMemo(
     () => nativeChatForkSupport(host, registered, input.sessionForkSupport, inheritedOriginal),
@@ -109,22 +103,25 @@ export function useMobileNativeChatFork(input: {
   const { messages, turnJournal, agentWorking, sessionId, agent, createFork, createWorktreeFork } =
     input
   const { client, createNewChat } = input
-  const turns = useMemo(() => {
-    const membership = nativeChatTurnMembership(messages, turnJournal)
-    const keyById = new Map(
-      messages.map((message, index) => [message.id, membership.turnKeys[index]])
-    )
-    return {
-      keyById,
-      liveTurnKey: membership.liveTurnKey,
-      latestTurnKey: membership.turnKeys.findLast((key) => key !== undefined)
-    }
-  }, [messages, turnJournal])
-  const contextFloorSequence = latestAgentSessionContextClearSequence(turnJournal?.items ?? [])
-  // The sheet's row is a display projection; only one naming the agent's own message forks.
-  const { forkableItemIds, inheritedThroughSequence } = useMemo(
-    () => nativeChatForkInventory(turnJournal?.items ?? []),
-    [turnJournal]
+  // A streamed text change leaves turn identity, forkable rows and the /clear boundary intact.
+  const structure = projectionBesideStreamedText(messages)
+  const items = turnJournal && rowsBesideStreamedText(turnJournal.items)
+  const { submissions, latestTurn, working } = turnJournal ?? {}
+  // nativeChatRowOffersFork only uses turn keys to exclude live replies or require the latest turn.
+  const needsTurnKeys = agentWorking || (support.kind === 'known' && support.fork === 'tip')
+  const turns = useMemo(
+    () =>
+      needsTurnKeys && items?.length && submissions
+        ? mobileNativeChatTurnKeys(structure, { items, submissions, latestTurn, working })
+        : null,
+    [items, submissions, latestTurn, working, structure, needsTurnKeys]
+  )
+  const { forkableItemIds, inheritedThroughSequence, contextFloorSequence } = useMemo(
+    () => ({
+      ...nativeChatForkInventory(items ?? []),
+      contextFloorSequence: latestAgentSessionContextClearSequence(items ?? [])
+    }),
+    [items]
   )
   const terminal = input.terminal === true
   const { terminalForkSupported, worktreeForkSupported, subagentForkSupported } = mobileForkSupport(
@@ -152,7 +149,7 @@ export function useMobileNativeChatFork(input: {
               ? 'disabled'
               : 'available'
       }
-      const turnKey = turns.keyById.get(message.id)
+      const turnKey = turns?.keyById.get(message.id)
       const offered =
         !!sessionId &&
         isTuiAgent(agent ?? '') &&
@@ -160,8 +157,8 @@ export function useMobileNativeChatFork(input: {
           {
             message,
             inSubagentSection: false,
-            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns.liveTurnKey),
-            inLatestTurn: turnKey !== undefined && turnKey === turns.latestTurnKey
+            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns?.liveTurnKey),
+            inLatestTurn: turnKey !== undefined && turnKey === turns?.latestTurnKey
           },
           { support, contextFloorSequence, forkableItemIds, inheritedThroughSequence }
         )
@@ -220,22 +217,19 @@ export function useMobileNativeChatFork(input: {
   )
   const forkToWorktree = useCallback(
     (message: NativeChatMessage, mode: MobileWorktreeForkMode = 'worktree') => {
-      if (worktreeForkSupported) {
+      return (
+        worktreeForkSupported &&
         start(message, (forkAgent, forkFrom) => createWorktreeFork(forkAgent, forkFrom, mode))
-      }
+      )
     },
     [createWorktreeFork, start, worktreeForkSupported]
   )
   const forkLatestToWorktree = useCallback(
     (mode: MobileWorktreeForkMode = 'worktree'): boolean => {
       const message = messages.findLast((candidate) => offerFor(candidate) === 'available')
-      return (
-        worktreeForkSupported &&
-        !!message &&
-        start(message, (forkAgent, forkFrom) => createWorktreeFork(forkAgent, forkFrom, mode))
-      )
+      return !!message && forkToWorktree(message, mode)
     },
-    [createWorktreeFork, messages, offerFor, start, worktreeForkSupported]
+    [forkToWorktree, messages, offerFor]
   )
   const startNewChatWithMessage = useCallback(
     (message: NativeChatMessage, onCopy?: CopyTextCallback) => {

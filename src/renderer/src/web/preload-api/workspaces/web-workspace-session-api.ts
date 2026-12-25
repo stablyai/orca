@@ -84,6 +84,7 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       setPureClientFrozen: undefined,
       onPureClientFrozenChanged: undefined,
       listPureClientFrozen: undefined,
+      listUnsavedServerFiles: undefined,
       savePureClientDesktopOverlay: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},

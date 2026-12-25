@@ -93,7 +93,7 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  { reason, error }: { reason: string; error?: string },
+  { reason, error, detail }: { reason: string; error?: string; detail?: string },
   now: number,
   appVersion: string,
   paused: boolean
@@ -126,7 +126,8 @@ export function failedAttempt(
       nextAttemptAt: now + delay,
       reason,
       retries: retries + 1,
-      ...(error ? { error } : {})
+      ...(error ? { error } : {}),
+      ...(detail ? { detail } : {})
     }
     return withWslMoveOrchestratorState(record, next, now)
   }
@@ -144,7 +145,7 @@ export function failedAttempt(
   const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
   return withWslMoveOrchestratorState(
     record,
-    { kind: 'backoff', nextAttemptAt: now + delay, reason },
+    { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },
     now,
     counted
   )

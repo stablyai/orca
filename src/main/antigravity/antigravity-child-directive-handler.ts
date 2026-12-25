@@ -32,8 +32,6 @@ import {
 } from './antigravity-swarm-kill-reconciliation'
 import type { CachedFileStat } from './antigravity-racy-stat'
 
-export { syncAntigravitySwarmMembers }
-
 export type ParentDirectiveQueue = {
   items: ParentTranscriptDirective[]
   index: number

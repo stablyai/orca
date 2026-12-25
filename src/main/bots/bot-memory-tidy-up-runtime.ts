@@ -8,18 +8,18 @@ import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
+import { botTurns, runtimeBotAutomationSessions } from './runs/bot-automation-sessions'
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
-import { botChatReads } from './bot-chat-reads'
-import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
+import { botChatReads } from './chats/bot-chat-reads'
+import { withoutExpiredAttachmentReferencesInText } from './soul-memory/bot-chat-attachment-references'
 import { agentSessionAttachmentStoreRoot } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { tidyUpNoteBody } from '../../shared/bots/soul-memory/bot-tidy-up'
-import { writeInChat } from './bot-chat-status-line'
+import { writeInChat } from './chats/bot-chat-status-line'
 import { tidyUpOffNoteBody } from '../../shared/bots/look-around/bot-look-around-off-note'
-import { botRunFailure } from './bot-run-failure-code'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
-import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
+import { botRunFailure } from './runs/bot-run-failure-code'
+import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
+import { LOOK_FAILURES_TO_TURN_OFF } from './look-around/bot-look-around-failures'
 import {
   chatsSpokenInSince,
   ownerChatLines,
@@ -28,10 +28,10 @@ import {
   TIDY_UP_MEMORY_FILES,
   type TidyUpChat,
   type TidyUpMemoryFile
-} from './bot-memory-tidy-up'
-import { hostSalvageStore } from './bot-memory-salvage-store'
-import { hostOwnerNames } from './bot-owner-names'
-import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
+} from './soul-memory/bot-memory-tidy-up'
+import { hostSalvageStore } from './soul-memory/bot-memory-salvage-store'
+import { hostOwnerNames } from './soul-memory/bot-owner-names'
+import { BotTidyUpRunner } from './soul-memory/bot-memory-tidy-up-runner'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotTidyUpRunner>()

@@ -18,14 +18,7 @@ import {
   subscribeNativeChatHostOutage,
   type NativeChatHostOutage
 } from './native-chat-host-outage-latch'
-export {
-  nativeChatHostOutageKind,
-  NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS
-} from './native-chat-host-outage-latch'
-export type {
-  NativeChatHostOutage,
-  NativeChatHostOutageKind
-} from './native-chat-host-outage-latch'
+export type { NativeChatHostOutage } from './native-chat-host-outage-latch'
 
 /** Use host connection state; the chat stream cannot establish host availability. */
 export function useNativeChatHostOutage(

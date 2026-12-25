@@ -47,7 +47,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends OrcaRuntimeWithRe
   ): void
 
   /** Invoked only when a PTY is created or its worktree/connection changes (off the output hot path). */
-  protected onPtyWorkspaceAssigned(_pty: RuntimePtyWorktreeRecord): void {}
+  protected abstract onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void
 
   /** Date changed inventory titles once so reconciliation cannot masquerade as new shell evidence. */
   protected recordPtyWorktree(

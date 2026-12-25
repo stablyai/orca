@@ -2,7 +2,7 @@
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { BOT_CHAT_ID_PREFIX, type BotChatCloseOutcome } from '../../../../shared/bots/bot-chat-row'
 import { BotChatsClose } from '../../../../shared/rpc-contract/bots-params'
-import { closeBotChatOnRequest } from '../../../bots/bot-chat-close-request'
+import { closeBotChatOnRequest } from '../../../bots/chats/bot-chat-close-request'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { chatPersonOf } from '../../../bots/team-share/chat-tab-person'
 import { dispatchStarterOf } from '../../../bots/team-share/dispatch-starter'

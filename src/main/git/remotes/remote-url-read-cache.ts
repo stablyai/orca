@@ -11,8 +11,6 @@ import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { isRemoteListedAbsent } from './remote-name-listing'
 import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
 
-export { REMOTE_URL_PROBE_TIMEOUT_MS }
-
 export type RemoteUrlProbeContext = {
   repoPath: string
   connectionId?: string | null
