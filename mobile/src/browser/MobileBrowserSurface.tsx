@@ -92,9 +92,9 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       setHandoff(null)
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
-      // The streamed page is where the drawn tab picks up.
+      // The streamed page is where the drawn tab picks up, or the page a pending handoff is still taking there.
       setResume((current) => ({
-        url: isBlankBrowserUrl(tab.url) ? current.url : tab.url,
+        url: handoff ? handoff.url : isBlankBrowserUrl(tab.url) ? current.url : tab.url,
         generation: current.generation + 1
       }))
     }

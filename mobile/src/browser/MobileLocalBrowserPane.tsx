@@ -107,6 +107,8 @@ export function MobileLocalBrowserPane({
       return
     }
     setAddressFocused(false)
+    // A remount before native navigation reports it must reopen the typed address.
+    onUrlChange(next)
     void viewRef.current?.load(next)
   }
 
