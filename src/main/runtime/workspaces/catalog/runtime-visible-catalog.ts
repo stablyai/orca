@@ -3,9 +3,12 @@ import { isThreadHomeGroup } from '../../repositories/thread-home'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
+  parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { buildFolderHostGroupIndex } from '../../../../shared/folder-workspaces/folder-host-group-index'
+import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -24,8 +27,10 @@ import {
   visibleProjectHostSetups,
   visibleRepos
 } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import { repoBelongsToAnyOrcadSource } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-ownership'
 import { botsRootFolder, isBotsProjectGroup } from '../../../bots/bot-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { folderCatalogOf, type FolderCatalog } from './workspace-selector-candidates'
 
 type CatalogSource = Pick<
   RuntimeStore,
@@ -120,26 +125,16 @@ const NOTHING_HIDDEN: RuntimeHiddenRepos = {
 
 const repoRowKey = (repoId: string, hostId: ExecutionHostId): string => `${hostId}\0${repoId}`
 
-/** Hidden repo rows are host-qualified: the same repo id may remain visible on another host. */
-export function runtimeHiddenRepos(store: CatalogSource | null): RuntimeHiddenRepos {
-  if (!store) {
-    return NOTHING_HIDDEN
-  }
-  const all = store.getRepos()
-  const visible = runtimeVisibleRepos(store)
-  if (visible.length === all.length) {
-    return NOTHING_HIDDEN
-  }
-  const keyOf = (repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>): string =>
-    repoRowKey(repo.id, getRepoExecutionHostId(repo))
-  const visibleKeys = new Set(visible.map(keyOf))
-  const hiddenKeys = new Set(all.map(keyOf).filter((key) => !visibleKeys.has(key)))
+const keyOfRepo = (repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>): string =>
+  repoRowKey(repo.id, getRepoExecutionHostId(repo))
+
+function buildHiddenRepos(all: Repo[], hiddenKeys: Set<string>): RuntimeHiddenRepos {
   if (hiddenKeys.size === 0) {
     return NOTHING_HIDDEN
   }
   const lookup = createRepoRowExecutionHostLookup(all)
   const hasRepo = (repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>): boolean =>
-    hiddenKeys.has(keyOf(repo))
+    hiddenKeys.has(keyOfRepo(repo))
   return {
     size: hiddenKeys.size,
     hasRepo,
@@ -152,6 +147,104 @@ export function runtimeHiddenRepos(store: CatalogSource | null): RuntimeHiddenRe
       const rows = all.filter((repo) => repo.id === worktree.repoId)
       return rows.length > 0 && rows.every(hasRepo)
     }
+  }
+}
+
+/** Hidden repo rows are host-qualified: the same repo id may remain visible on another host. */
+export function runtimeHiddenRepos(store: CatalogSource | null): RuntimeHiddenRepos {
+  if (!store) {
+    return NOTHING_HIDDEN
+  }
+  const all = store.getRepos()
+  const visible = runtimeVisibleRepos(store)
+  if (visible.length === all.length) {
+    return NOTHING_HIDDEN
+  }
+  const visibleKeys = new Set(visible.map(keyOfRepo))
+  return buildHiddenRepos(all, new Set(all.map(keyOfRepo).filter((key) => !visibleKeys.has(key))))
+}
+
+/** Excludes only retained orcad SSH source rows so WSL-move guards keep their own behavior. */
+export function runtimeHiddenOrcadSourceRepos(store: CatalogSource | null): RuntimeHiddenRepos {
+  const hiddenIds = runtimeHiddenRetainedSourceTargetIds(store)
+  if (!store || hiddenIds.length === 0) {
+    return NOTHING_HIDDEN
+  }
+  const hiddenTargets = new Set(hiddenIds)
+  const all = store.getRepos()
+  const hiddenKeys = new Set(
+    all.filter((repo) => repoBelongsToAnyOrcadSource(repo, hiddenTargets)).map(keyOfRepo)
+  )
+  return buildHiddenRepos(all, hiddenKeys)
+}
+
+export function filterVisibleOrcadWorktrees<T extends { repoId: string; hostId?: string | null }>(
+  store: CatalogSource | null,
+  worktrees: T[]
+): T[] {
+  if (worktrees.length === 0) {
+    return worktrees
+  }
+  const hidden = runtimeHiddenOrcadSourceRepos(store)
+  return hidden.size === 0
+    ? worktrees
+    : worktrees.filter((worktree) => !hidden.hasWorktree(worktree))
+}
+
+export function filterOrcadWorktreesForSelector<
+  T extends { repoId: string; hostId?: string | null }
+>(store: CatalogSource | null, worktrees: T[], excludeHiddenOrcadSources?: boolean): T[] {
+  return excludeHiddenOrcadSources ? filterVisibleOrcadWorktrees(store, worktrees) : worktrees
+}
+
+/** Filters hidden retained orcad folders while keeping full groups/repos for host derivation. */
+export function visibleOrcadFolderCatalogOf(store: CatalogSource | null): FolderCatalog {
+  const catalog = folderCatalogOf(store)
+  const hiddenIds = runtimeHiddenRetainedSourceTargetIds(store)
+  if (hiddenIds.length === 0 || catalog.folderWorkspaces.length === 0) {
+    return catalog
+  }
+  const hiddenTargets = new Set(hiddenIds)
+  const groupIndex = buildFolderHostGroupIndex(catalog.projectGroups ?? [])
+  const folderWorkspaces = catalog.folderWorkspaces.filter((folder) => {
+    const groupConnection = groupIndex.byId.get(folder.projectGroupId)?.at(-1)?.connectionId ?? null
+    const connection = folder.connectionId ?? groupConnection
+    if (connection !== null && hiddenTargets.has(connection)) {
+      return false
+    }
+    const result = resolveQualifiedFolderWorkspaceResult(
+      { ...catalog, folderWorkspaces: [folder] },
+      folder.id,
+      undefined,
+      groupIndex
+    )
+    if (result.kind === 'selected') {
+      const host = parseExecutionHostId(result.value.hostId)
+      if (host?.kind === 'ssh' && hiddenTargets.has(host.targetId)) {
+        return false
+      }
+    }
+    return true
+  })
+  return { ...catalog, groupIndex, folderWorkspaces }
+}
+
+export function folderCatalogForSelector(
+  store: CatalogSource | null,
+  excludeHiddenOrcadSources?: boolean
+): FolderCatalog {
+  return excludeHiddenOrcadSources ? visibleOrcadFolderCatalogOf(store) : folderCatalogOf(store)
+}
+
+export function orcadSelector(
+  store: CatalogSource | null,
+  options?: { excludeHiddenOrcadSources?: boolean }
+) {
+  const exclude = options?.excludeHiddenOrcadSources
+  return {
+    keep: <T extends { repoId: string; hostId?: string | null }>(rows: T[]) =>
+      filterOrcadWorktreesForSelector(store, rows, exclude),
+    catalog: () => folderCatalogForSelector(store, exclude)
   }
 }
 

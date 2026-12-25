@@ -7,6 +7,7 @@ import type {
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import type { GitWorktreeSelectorOptions } from '../../workspaces/catalog/workspace-selector-candidates'
 import { MobileMarkdownTabs } from '../../files/paths/runtime-markdown-tab-operations'
 import { RuntimeHeadlessTabProperties } from '../layout/headless-tab-properties'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
@@ -45,8 +46,8 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
     floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
-    resolveGitWorktree: (selector, scopedReads) =>
-      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    resolveGitWorktree: (selector, scopedReads, options) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads, options),
     peekListedWorktrees: (worktreeId) => {
       const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
       return snapshot
@@ -80,15 +81,17 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
   })
 
   protected resolveRuntimeGitTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
-    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector, options)
   }
 
   resolveRuntimeFileTarget(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
-    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector, options)
   }
 
   resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {

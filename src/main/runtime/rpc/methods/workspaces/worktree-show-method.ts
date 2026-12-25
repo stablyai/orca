@@ -9,7 +9,8 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
     const worktree = await runtime.showManagedWorktree(params.worktree, undefined, {
-      matchFolders: params.matchFolderWorkspaces === true
+      matchFolders: params.matchFolderWorkspaces === true,
+      excludeHiddenOrcadSources: true
     })
     const prov = worktree.orchestrationProvenance
     // Output-only task provenance when the workspace has no saved parent of any kind (#61985).

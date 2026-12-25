@@ -26,6 +26,7 @@ import {
 } from './runtime-resolved-worktree-cache'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
+import type { GitWorktreeSelectorOptions } from './workspace-selector-candidates'
 import { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
 import { RepoWorktreeScans } from './repo-worktree-scans'
 
@@ -113,9 +114,10 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrches
   protected resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
   ): Promise<ResolvedWorktree> {
-    return this.workspaceSelectors.resolveGitWorktree(selector, requiredHostId, reads)
+    return this.workspaceSelectors.resolveGitWorktree(selector, requiredHostId, reads, options)
   }
 
   protected resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo> {

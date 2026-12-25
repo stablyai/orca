@@ -57,18 +57,20 @@ export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateMa
       getStore: () => this.store,
       requireStore: () => this.requireStore(),
       resolveFolderWorkspace: (selector) => this.workspaceSelection.resolveFolder(selector),
-      resolveGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+      resolveGitTarget: (selector, options) => this.resolveRuntimeGitTarget(selector, options),
       notifyFolderWorkspaceChanged: () => this.notifyFolderWorkspaceChanged()
     },
     {
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
+      resolveWorktree: (selector, options) =>
+        this.resolveGitWorktreeSelector(selector, undefined, undefined, options),
       resolveParent: (selector, options) => this.worktreeLineage.resolveParent(selector, options),
       validateParent: (worktree, parent) => this.worktreeLineage.validateParent(worktree, parent),
       readStoreInstallationId: () => this.worktreeLineage.readStoreInstallationId(),
       invalidateResolved: () => this.invalidateResolvedWorktreeCache(),
       invalidateScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
       notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
-      showWorktree: (selector) => this.showManagedWorktree(selector)
+      showWorktree: (selector, hostId, options) =>
+        this.showManagedWorktree(selector, hostId, options)
     }
   )
 

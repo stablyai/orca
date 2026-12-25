@@ -27,7 +27,7 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
   readonly structuredSessionLocations = new StructuredSessionLocations({
     getStore: () => this.store,
     requireStore: () => this.requireStore(),
-    resolveFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+    resolveFileTarget: (selector, options) => this.resolveRuntimeFileTarget(selector, options)
   })
 
   readonly modelCatalogWorkspaceFolder = new ModelCatalogWorkspaceFolder(
