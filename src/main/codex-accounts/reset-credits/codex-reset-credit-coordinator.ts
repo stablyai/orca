@@ -6,6 +6,9 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   buildCodexResetCreditExpectedScope,
+  findOfferedCodexResetCredit,
+  getAnnouncedCodexResetCredit,
+  type AnnouncedCodexResetCredit,
   type CodexResetCreditExpectedScope
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
@@ -37,6 +40,11 @@ import {
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
   return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+}
+
+// Naming an expired reset can only fail; without a name Codex picks one that is left.
+function spendableCreditId(credit: AnnouncedCodexResetCredit | null): string | undefined {
+  return credit && credit.expiresAt > Date.now() ? credit.id : undefined
 }
 
 type CodexResetCreditCoordinatorDependencies = {
@@ -160,6 +168,7 @@ export class CodexResetCreditCoordinator {
       }
       return this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
         idempotencyKey: randomUUID(),
+        creditId: spendableCreditId(getAnnouncedCodexResetCredit(initialRateLimits.codex)),
         target,
         codexHomePath: homeResolution.codexHomePath
       })
@@ -201,12 +210,19 @@ export class CodexResetCreditCoordinator {
           }
           throw error
         }
+        if (attempt.credit === undefined) {
+          attempt.credit = findOfferedCodexResetCredit(
+            expectedScope.offerRevision,
+            validation.rateLimits.codex
+          )
+        }
         if (isFresh) {
           await this.ledger.markProviderPending(idempotencyKey, attempt)
         }
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
+            creditId: spendableCreditId(attempt.credit),
             target: expectedScope.target,
             codexHomePath: validation.managedHomePath
           })

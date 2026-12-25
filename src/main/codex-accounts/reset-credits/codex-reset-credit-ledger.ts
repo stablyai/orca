@@ -3,7 +3,10 @@ import type {
   CodexResetCreditAttemptLedger,
   DurableCodexResetCreditAttempt
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
-import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type {
+  AnnouncedCodexResetCredit,
+  CodexResetCreditExpectedScope
+} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,
   RateLimitRuntimeTarget
@@ -18,6 +21,8 @@ export type CodexResetCreditAttempt = {
   state: 'fresh' | 'providerPending' | 'settled'
   promise: Promise<unknown> | null
   settledOutcome: CodexRateLimitResetOutcome | null
+  /** Chosen once so a retry repeats the same request; unset before that and after a restart. */
+  credit?: AnnouncedCodexResetCredit | null
 }
 
 export function resetScopeKey(scope: CodexResetCreditExpectedScope): string {

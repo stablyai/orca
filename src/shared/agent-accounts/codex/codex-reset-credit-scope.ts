@@ -28,7 +28,7 @@ function windowRevision(window: RateLimitWindow | null): readonly unknown[] | nu
   return [window.usedPercent, window.windowMinutes, window.resetsAt]
 }
 
-function buildOfferRevision(limits: ProviderRateLimits): string {
+function listedCreditsRevision(limits: ProviderRateLimits): string {
   const credits = limits.rateLimitResetCredits
   const creditRows = [...(credits?.credits ?? [])]
     .map((credit) => [credit.status, credit.expiresAt, credit.grantedAt] as const)
@@ -38,16 +38,46 @@ function buildOfferRevision(limits: ProviderRateLimits): string {
       return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0
     })
 
-  // Include fetch revision in the opaque CAS token so refresh invalidates confirmations based on old quota data.
   return `v1:${JSON.stringify([
     credits?.availableCount ?? 0,
     credits?.totalEarnedCount ?? null,
     credits?.nextExpiresAt ?? null,
-    creditRows,
+    creditRows
+  ]).slice(0, -1)},`
+}
+
+function buildOfferRevision(limits: ProviderRateLimits): string {
+  // Include fetch revision in the opaque CAS token so refresh invalidates confirmations based on old quota data.
+  return `${listedCreditsRevision(limits)}${JSON.stringify([
     windowRevision(limits.session),
     windowRevision(limits.weekly),
     limits.updatedAt
-  ])}`
+  ]).slice(1)}`
+}
+
+export type AnnouncedCodexResetCredit = { id: string; expiresAt: number }
+
+/** The reset whose expiry the offer shows; null when the reading gives it no id. */
+export function getAnnouncedCodexResetCredit(
+  limits: ProviderRateLimits | null
+): AnnouncedCodexResetCredit | null {
+  const resets = limits?.rateLimitResetCredits
+  for (const { id, status, expiresAt } of resets?.credits ?? []) {
+    if (id && status === 'available' && expiresAt !== null && expiresAt === resets?.nextExpiresAt) {
+      return { id, expiresAt }
+    }
+  }
+  return null
+}
+
+/** The reset an earlier offer announced; null once the listed resets differ from that offer's. */
+export function findOfferedCodexResetCredit(
+  offerRevision: string,
+  limits: ProviderRateLimits | null
+): AnnouncedCodexResetCredit | null {
+  return limits && offerRevision.startsWith(listedCreditsRevision(limits))
+    ? getAnnouncedCodexResetCredit(limits)
+    : null
 }
 
 export function buildCodexResetCreditExpectedScope({
