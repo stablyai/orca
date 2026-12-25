@@ -218,8 +218,12 @@ async function runCommandLookup(spec: CommandLookupSpec): Promise<string> {
     return stdout
   } catch (error) {
     // Why: one slow or failing login shell must not discard the commands it already found.
-    const stdout = (error as { stdout?: unknown }).stdout
-    return process.platform !== 'win32' && typeof stdout === 'string' ? stdout : ''
+    return process.platform !== 'win32' &&
+      error instanceof Error &&
+      'stdout' in error &&
+      typeof error.stdout === 'string'
+      ? error.stdout
+      : ''
   }
 }
 
