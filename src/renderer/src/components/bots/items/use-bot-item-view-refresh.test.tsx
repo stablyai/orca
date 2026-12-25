@@ -59,6 +59,39 @@ it('stays unrefreshed while a change that arrived during the first read is still
   expect(result.current.refreshed).toBe(true)
 })
 
+it('stays unrefreshed on a hidden mid-read notice until visibility returns', async () => {
+  const uid = 'hidden-queued-read'
+  const reads: ((page: Page) => void)[] = []
+  showBotItem.mockReset().mockImplementation(() => new Promise((resolve) => reads.push(resolve)))
+  const page = (title: string): Page => ({
+    item: makeTestBotItem(22, { uid, title }),
+    events: [],
+    earlierCursor: null
+  })
+  const { result } = renderHook(() => useBotItemView(bot, uid))
+  expect(reads).toHaveLength(1)
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+  act(() =>
+    emitBotsChangedWindowEvent('local', {
+      botIds: [bot.id],
+      kinds: ['items'],
+      itemUids: { [bot.id]: [uid] }
+    })
+  )
+  await act(async () => reads[0]!(page('Stale while hidden')))
+  expect(result.current.item?.title).toBe('Stale while hidden')
+  expect(result.current.refreshed).toBe(false)
+  expect(reads).toHaveLength(1)
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  expect(reads).toHaveLength(2)
+  await act(async () => reads[1]!(page('Fresh after visible')))
+  expect(result.current.item?.title).toBe('Fresh after visible')
+  expect(result.current.refreshed).toBe(true)
+})
+
 async function startEarlierRead(number: number) {
   const item = makeTestBotItem(number, {
     owner: { botId: bot.id, name: null },

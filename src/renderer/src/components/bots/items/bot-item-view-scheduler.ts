@@ -95,7 +95,7 @@ export function createBotItemViewScheduler(runRead: () => Promise<void>): BotIte
 
   return {
     schedule,
-    isAgainQueued: () => again,
+    isAgainQueued: () => again || missedWhileHidden,
     dispose: () => {
       live = false
       clearTimer()
