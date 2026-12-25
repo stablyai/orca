@@ -137,6 +137,13 @@ export function abortStagedUploadRequests(
   }
 }
 
+export type StagedUploadPrepareControls = {
+  pickedAudio?: readonly ChatAttachmentSpan[]
+  codexAudio?: boolean
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
 export type StagedInput = {
   text: string
   attachments?: readonly { path: string; connectionId?: string | null }[]

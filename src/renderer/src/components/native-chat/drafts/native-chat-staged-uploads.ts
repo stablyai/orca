@@ -1,14 +1,10 @@
-import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../shared/agent-session/agent-session-attachments'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
-import {
-  type StagedInput,
-  abortStagedUploadRequests,
-  runWithUploadSlot
-} from './native-chat-staged-upload-queue'
+import type { StagedInput, StagedUploadPrepareControls } from './native-chat-staged-upload-queue'
+import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
 import * as failure from './native-chat-staged-upload-failure'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
@@ -207,12 +203,7 @@ export async function runStagedUploadsForOwner(
   }
 }
 
-export type StagedUploadPrepareControls = {
-  pickedAudio?: readonly ChatAttachmentSpan[]
-  codexAudio?: boolean
-  onProgress?: () => void
-  signal?: AbortSignal
-}
+export type { StagedUploadPrepareControls }
 
 const abortError = (reason: unknown): Error =>
   new Error(reason === 'stalled' ? 'Upload stalled.' : 'Upload cancelled.')
