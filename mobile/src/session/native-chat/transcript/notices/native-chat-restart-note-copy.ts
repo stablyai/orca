@@ -10,8 +10,7 @@ import {
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 const WORDS = new Map<string, (t: Translate) => string>([
-  [ASKED, (t) => t('chat.restartNote.asked', ASKED)],
-  [CONTINUED, (t) => t('chat.restartNote.continued', CONTINUED)],
+  [CONTINUED, (t) => t('chat.restartNote.continued', ASKED)],
   [REFUSED, (t) => t('chat.restartNote.refused', REFUSED)],
   [UNCONFIRMED, (t) => t('chat.restartNote.unconfirmed', UNCONFIRMED)],
   [NOT_CONNECTED, (t) => t('chat.restartNote.notConnected', NOT_CONNECTED)]

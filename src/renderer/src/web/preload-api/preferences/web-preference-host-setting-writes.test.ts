@@ -20,7 +20,7 @@ it('extracts and forwards host workspace directory and nesting settings for pair
     workspaceDir: '/srv/orca/workspaces',
     nestWorkspaces: false
   })
-  expect(runtimeWorkspaceDirectorySettings({ workspaceDir: '' })).toEqual({})
+  expect(runtimeWorkspaceDirectorySettings({ workspaceDir: '' })).toEqual({ workspaceDir: '' })
   expect(
     runtimeWorkspaceDirectorySettingUpdates({
       workspaceDir: '/srv/orca/next',

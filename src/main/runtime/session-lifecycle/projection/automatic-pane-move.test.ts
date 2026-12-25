@@ -9,7 +9,7 @@ import {
   EMPTY_TRANSCRIPT_LINE_RING
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { AutomaticPaneMover } from './automatic-pane-move'
+import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
 import {
   createAntigravityAutomaticTerminalAdapter,
   createClaudeAutomaticTerminalAdapter,
@@ -141,7 +141,7 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
     }
   })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  await Promise.all(panes.map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted).toEqual(['p1', 'p2'])
   expect(noted.get('p1-next')).toBe('acct-b')
   expect(noted.get('p2-next')).toBe('acct-b')
@@ -149,13 +149,13 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
   hostAccount = 'acct-c'
   panes.splice(0, 2, makePane('p1-next', 't1:l1', 's1'), makePane('p2-next', 't2:l2', 's2'))
   const beforeSecond = restarted.length
-  await mover.moveAfterSwitch('claude', adapter, 'acct-b')
+  await Promise.all(panes.slice(0, 2).map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted.slice(beforeSecond)).toEqual(['p1-next', 'p2-next'])
   expect(noted.get('p1-next-next')).toBe('acct-c')
   expect(noted.get('p2-next-next')).toBe('acct-c')
 })
 
-it('carries spent accounts and mid-spawn replacements across overlapping A->B->C switches', async () => {
+it('moves a pane independently onto the latest host account without moving untouched siblings', async () => {
   let hostAccount: string | null = 'acct-b'
   const accounts = new Map<string, string | null | undefined>([
     ['p1', 'acct-a'],
@@ -184,24 +184,17 @@ it('carries spent accounts and mid-spawn replacements across overlapping A->B->C
       }
     }
   }
-  let secondSwitch: Promise<void> | undefined
   const mover = new AutomaticPaneMover({
     isSwitchingEnabled: () => true,
     phaseOf: () => 'rest',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId) => {
-      if (ptyId === 'p1') {
-        // B -> C commits while p1 is mid-spawn during A -> B.
-        hostAccount = 'acct-c'
-        secondSwitch = mover.moveAfterSwitch('claude', adapter, 'acct-b')
-      }
-      return { ok: true, ptyId: `${ptyId}-next` }
-    }
+    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
   })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  await secondSwitch
-  expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-c', 'acct-c', 'acct-d'])
+  expect((await mover.movePane('claude', adapter, panes[0])).moved).toBe(true)
+  hostAccount = 'acct-c'
+  expect((await mover.movePane('claude', adapter, panes[1])).moved).toBe(true)
+  expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-b', 'acct-c', 'acct-d'])
 })
 
 it('prunes orphaned Claude restart notes and caches account snapshots across busy panes until the host selection changes', async () => {
@@ -253,15 +246,10 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
     forgetAgyInvocation: () => {}
   }
   const adapter = createClaudeAutomaticTerminalAdapter(rt)
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    phaseOf: () => 'working',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: vi.fn()
-  })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  await adapter.panes()
   expect(restartedClaudePanes.size).toBe(0)
+  expect(adapter.hostAccount()).toBe('acct-b')
   expect(getSnapshot).toHaveBeenCalledTimes(1)
 
   // A switch that keeps running sessions changes the saved selection without bumping the epoch.
@@ -333,7 +321,9 @@ it('skips Antigravity foreground probes for busy panes, skips session-null panes
     restartAgentPaneInPlace: restart
   })
 
-  await mover.moveAfterSwitch('antigravity', { ...adapter, hostAccount: () => 'acct-b' }, 'acct-a')
+  for (const pane of await adapter.panes()) {
+    await mover.movePane('antigravity', { ...adapter, hostAccount: () => 'acct-b' }, pane)
+  }
   expect(agyInFront).not.toHaveBeenCalled()
   expect(restart).not.toHaveBeenCalled()
 
@@ -345,4 +335,39 @@ it('skips Antigravity foreground probes for busy panes, skips session-null panes
     session: { key: 'session_id', id: 'c1' }
   })
   expect(prevExit).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['a screen still catching up', true, null],
+  ['the last read before the stop', false, UNSENT_INPUT]
+])('keeps a pane whose unsent text shows only on %s', async (_case, unsentRead, stopRefusal) => {
+  let refusal: string | null = null
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => refusal,
+    readUnsentText: async () => unsentRead,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+      const current = await stillCurrent()
+      refusal = stopRefusal
+      return current && beforeStop(makePty(ptyId))
+        ? { ok: true, ptyId: `${ptyId}-next` }
+        : { ok: false, reason: 'busy' }
+    }
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    panes: async () => [],
+    paneAccount: () => 'acct-a'
+  }
+
+  expect(await mover.movePane('claude', adapter, makePane('p1', 't1:l1', 's1'))).toEqual({
+    moved: false,
+    reason: UNSENT_INPUT
+  })
+  expect(held).toEqual(['t1:l1'])
 })

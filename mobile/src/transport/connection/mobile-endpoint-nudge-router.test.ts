@@ -13,6 +13,7 @@ function createRouter(readLocalNetwork: () => Promise<string | null>) {
     isStopped: () => false,
     isForeground: () => true,
     setForeground: () => {},
+    hedgeNetworkChange: () => {},
     scheduleDirectProbe: () => {},
     readLocalNetwork,
     onNetworkChange: () => {},

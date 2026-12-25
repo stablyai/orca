@@ -3,11 +3,11 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { probeManagedOrcadTunnel } from './orcad-managed-tunnel-resume'
+import { ensureManagedOrcadServing } from './orcad-managed-serving'
 import {
-  ensureManagedOrcadServing,
-  forgetManagedOrcadServingVerdict
-} from './orcad-managed-serving'
-import { getManagedOrcadCrashLoopBrake } from './orcad-managed-crash-loop'
+  noteManagedOrcadTunnelsLoaded,
+  onForgetManagedOrcadAutomaticFailures
+} from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
@@ -114,15 +114,9 @@ export async function managedOrcadPairingFailureStands(
   )
 }
 
-/** Explicit connect clears recent repair failures and re-arms automatic starts. */
-export function forgetManagedOrcadAutomaticFailures(
-  userDataPath: string,
-  environmentId: string
-): void {
+onForgetManagedOrcadAutomaticFailures((userDataPath, environmentId) =>
   pairingRepairs.get(userDataPath)?.forgetFailures(environmentId)
-  getManagedOrcadCrashLoopBrake().forget(environmentId)
-  forgetManagedOrcadServingVerdict(environmentId)
-}
+)
 
 async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
   try {
@@ -134,10 +128,6 @@ async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
 
 export function verifyManagedTunnelServing(environment: KnownRuntimeEnvironment) {
   return managedTunnels.verifyServing(environment)
-}
-
-export function disposeOrcadManagedTunnels(): void {
-  managedTunnels.dispose()
 }
 
 // System SSH forwards have independent processes and can outlive Orca.
@@ -156,6 +146,12 @@ export function recoverOrcadManagedTunnelsAfterHostResume(
   })
 }
 
+noteManagedOrcadTunnelsLoaded({
+  shutdown: shutdownOrcadManagedTunnels,
+  close: (environmentId) => closeOrcadManagedTunnel(environmentId),
+  recoverAfterHostResume: recoverOrcadManagedTunnelsAfterHostResume
+})
+
 export function startOrcadManagedTunnel(
   environmentId: string,
   target: SshTarget,
@@ -165,6 +161,8 @@ export function startOrcadManagedTunnel(
 ): Promise<number> {
   return managedTunnels.start(environmentId, target, connection, remotePort, checks)
 }
+
+export const captureOrcadManagedTunnelClose = managedTunnels.captureClose
 
 export function closeOrcadManagedTunnel(environmentId: string): Promise<void> {
   return managedTunnels.close(environmentId)

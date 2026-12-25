@@ -7,12 +7,14 @@ import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
   clearActiveTelegramPairings,
+  finishTelegramConnect,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
@@ -180,16 +182,26 @@ describe('Telegram Group Privacy auto-disable', () => {
     return { username, connected }
   }
 
-  it('disables privacy on connect so owner plain @bot mentions start work while outsiders do not', async () => {
+  it('enables private topics and disables privacy on connect so owner plain @bot mentions start work while outsiders do not', async () => {
     const { username, connected } = await pairScout({ canReadAllGroupMessages: false })
     expect(connected.status).toBe('connected')
     await vi.waitFor(() => {
       expect(host.getCredential('800101')?.canReadAllGroupMessages).toBe(true)
+      expect(host.getCredential('800101')?.hasTopicsEnabled).toBe(true)
     })
     expect(
       fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
     ).toEqual([
-      { token: SCOUT_TOKEN, method: 'setMySettings', body: { can_read_all_group_messages: true } }
+      {
+        token: SCOUT_TOKEN,
+        method: 'setMySettings',
+        body: {
+          can_read_all_group_messages: true,
+          has_topics_enabled: true,
+          allows_users_to_create_topics: true,
+          has_topic_sidebar: true
+        }
+      }
     ])
 
     // Unauthorized group member's plain "@bot hi" gets a denial notice and starts no work.
@@ -258,6 +270,7 @@ describe('Telegram Group Privacy auto-disable', () => {
       ownerName: 'Maya Lin',
       ownerUsername: 'mayalin',
       canReadAllGroupMessages: false,
+      hasTopicsEnabled: false,
       updatedAt: FIXED_ISO
     })
     const restarted = new TelegramHostService({
@@ -277,6 +290,7 @@ describe('Telegram Group Privacy auto-disable', () => {
       await vi.waitFor(() => {
         expect(restarted.getCredential('800101')?.canReadAllGroupMessages).toBe(true)
       })
+      expect(restarted.getCredential('800101')?.hasTopicsEnabled).toBe(false)
       expect(
         fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
       ).toEqual([
@@ -287,7 +301,15 @@ describe('Telegram Group Privacy auto-disable', () => {
       await restarted.poller.stopAll()
     }
 
-    // Subsequent launch skips setMySettings because the saved flag already says privacy is off.
+    // Subsequent launch and reconnect of the same bot skip topic flags so turning them off in BotFather sticks.
+    const pendingSettings: Promise<unknown>[] = []
+    const trackedFetch: typeof fetch = (input, init) => {
+      const p = fetch(input, init)
+      if (String(input).includes('/setMySettings')) {
+        pendingSettings.push(p)
+      }
+      return p
+    }
     const nextLaunch = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
@@ -297,6 +319,7 @@ describe('Telegram Group Privacy auto-disable', () => {
       stateStore: new TelegramStateStore(join(dir, 'state-next.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
+      fetchFn: trackedFetch,
       now: () => FIXED_NOW_MS
     })
     try {
@@ -307,6 +330,23 @@ describe('Telegram Group Privacy auto-disable', () => {
         },
         { timeout: 5000 }
       )
+      const reconnected = await finishTelegramConnect({
+        host: nextLaunch,
+        updateBot,
+        input: {
+          botId: 'bot-scout',
+          token: SCOUT_TOKEN,
+          ownerUserId: '5001',
+          replaceTelegramBotId: '800101'
+        },
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: trackedFetch
+      })
+      expect(reconnected.status).toBe('connected')
+      // Drain microtasks, any in-flight setMySettings call, and a real server round-trip before asserting none was sent.
+      await nextLaunch.getClient('800101')?.getMe()
+      await Promise.allSettled(pendingSettings)
+      expect(pendingSettings).toHaveLength(0)
       expect(
         fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
       ).toHaveLength(1)
@@ -314,6 +354,133 @@ describe('Telegram Group Privacy auto-disable', () => {
       nextLaunch.stop()
       await nextLaunch.poller.stopAll()
     }
+  })
+
+  it('ignores a delayed setMySettings completion after the connection is replaced by a reconnect', async () => {
+    let releaseStaleSettings = () => {}
+    let settingsStarted = () => {}
+    const staleStarted = new Promise<void>((resolve) => {
+      settingsStarted = resolve
+    })
+    let staleSettingsPromise: Promise<boolean> | null = null
+    const origSetMySettings = TelegramBotApiClient.prototype.setMySettings
+    const setMySettingsSpy = vi
+      .spyOn(TelegramBotApiClient.prototype, 'setMySettings')
+      .mockImplementation(function (this: TelegramBotApiClient, params) {
+        const promise = origSetMySettings.call(this, params)
+        staleSettingsPromise ??= promise
+        return promise
+      })
+    let heldFirst = false
+    const delayedFetch: typeof fetch = async (input, init) => {
+      if (!heldFirst && String(input).includes('/setMySettings')) {
+        heldFirst = true
+        settingsStarted()
+        await new Promise<void>((resolve) => {
+          releaseStaleSettings = resolve
+        })
+        return new Response(JSON.stringify({ ok: true, result: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+      return fetch(input, init)
+    }
+    const racedHost = new TelegramHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({}),
+      credentialStore: new TelegramCredentialStore(join(dir, 'bots-race.enc')),
+      stateStore: new TelegramStateStore(join(dir, 'state-race.json')),
+      isEnabled: () => true,
+      apiBaseUrl: fake.baseUrl,
+      fetchFn: delayedFetch,
+      now: () => FIXED_NOW_MS
+    })
+    try {
+      await racedHost.start()
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username: 'scout_a8f29c10fe_bot',
+        can_join_groups: true,
+        can_read_all_group_messages: false,
+        has_topics_enabled: false,
+        supports_inline_queries: false
+      })
+      const first = await finishTelegramConnect({
+        host: racedHost,
+        updateBot,
+        input: { botId: 'bot-scout', token: SCOUT_TOKEN, ownerUserId: '5001' },
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: delayedFetch
+      })
+      expect(first.status).toBe('connected')
+      await staleStarted
+
+      // User turned topics off in BotFather and reconnected before connection A's setMySettings finished.
+      fake.setCanReadAllGroupMessages(SCOUT_TOKEN, true)
+      const reconnected = await finishTelegramConnect({
+        host: racedHost,
+        updateBot,
+        input: {
+          botId: 'bot-scout',
+          token: SCOUT_TOKEN,
+          ownerUserId: '5001',
+          replaceTelegramBotId: '800101'
+        },
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: delayedFetch
+      })
+      expect(reconnected.status).toBe('connected')
+      expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
+
+      // Connection A's delayed response arrives now; wait for its setMySettings promise (and its .then handler) to settle.
+      releaseStaleSettings()
+      expect(staleSettingsPromise).not.toBeNull()
+      await staleSettingsPromise
+      expect((await racedHost.credentialStore.getBot('800101'))?.hasTopicsEnabled).toBe(false)
+      expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
+    } finally {
+      releaseStaleSettings()
+      setMySettingsSpy.mockRestore()
+      racedHost.stop()
+      await racedHost.poller.stopAll()
+    }
+  })
+
+  it('falls back to disabling group privacy and logs once when Telegram rejects a topic flag with 400', async () => {
+    const { connected } = await pairScout({
+      canReadAllGroupMessages: false,
+      beforePoll: () => {
+        fake.injectNextError(SCOUT_TOKEN, 'setMySettings', {
+          status: 400,
+          errorCode: 400,
+          description: 'Bad Request: TOPIC_SIDEBAR_UNSUPPORTED'
+        })
+      }
+    })
+    expect(connected.status).toBe('connected')
+    await vi.waitFor(() => {
+      expect(host.getCredential('800101')?.canReadAllGroupMessages).toBe(true)
+    })
+    expect(host.getCredential('800101')?.hasTopicsEnabled).toBeUndefined()
+    expect(host.getPollerDiagnostics('800101')?.apiErrors).toHaveLength(1)
+    expect(
+      fake.recordedCalls
+        .filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
+        .map((c) => c.body)
+    ).toEqual([
+      {
+        can_read_all_group_messages: true,
+        has_topics_enabled: true,
+        allows_users_to_create_topics: true,
+        has_topic_sidebar: true
+      },
+      { can_read_all_group_messages: true }
+    ])
   })
 
   it('does not break connect or start when setMySettings fails and logs only in redacted diagnostics', async () => {
@@ -332,6 +499,11 @@ describe('Telegram Group Privacy auto-disable', () => {
             errorCode: 400,
             description: `Bad Request for bot${SCOUT_TOKEN}`
           })
+          fake.injectNextError(SCOUT_TOKEN, 'setMySettings', {
+            status: 400,
+            errorCode: 400,
+            description: `Bad Request for bot${SCOUT_TOKEN}`
+          })
         }
       })
       expect(connected.status).toBe('connected')
@@ -340,14 +512,14 @@ describe('Telegram Group Privacy auto-disable', () => {
       }
 
       await vi.waitFor(() => {
-        expect(host.getPollerDiagnostics('800101')?.apiErrors).toContainEqual(
+        expect(host.getPollerDiagnostics('800101')?.apiErrors).toEqual([
           expect.objectContaining({
             method: 'setMySettings',
             httpStatus: 400,
             errorCode: 400,
             kind: 'api_error'
           })
-        )
+        ])
       })
       const connectBundle = buildTelegramDiagnosticsBundle({
         telegramBotId: '800101',

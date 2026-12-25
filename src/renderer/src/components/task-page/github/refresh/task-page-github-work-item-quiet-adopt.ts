@@ -85,7 +85,7 @@ export function adoptQuietSearchFieldsForItem(args: {
       if (attempts < MAX_LAG_TRAILS && !wallExceeded) {
         needTrailing = true
       }
-      // K21: never force-accept lagging search.
+      // Never force-accept lagging search.
       return
     }
     adopt()
@@ -97,10 +97,13 @@ export function adoptQuietSearchFieldsForItem(args: {
   tryFamily(
     'state',
     () => {
-      args.patchWorkItem(args.item.id, { state: args.serverItem.state }, args.item.repoId, {
-        sourceContext: args.sourceContext,
-        ownerRepo
-      })
+      const { state, type, stateReason } = args.serverItem
+      args.patchWorkItem(
+        args.item.id,
+        type === 'issue' ? { state, stateReason } : { state },
+        args.item.repoId,
+        { sourceContext: args.sourceContext, ownerRepo }
+      )
     },
     () => {
       const last = getLastConfirmedClientValue(

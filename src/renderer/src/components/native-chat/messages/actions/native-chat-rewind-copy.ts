@@ -1,9 +1,7 @@
 import { translate } from '@/i18n/i18n'
+import { nativeChatRewindOutcomeUnknownCopy } from './native-chat-rewind-outcome-unknown-copy'
 import type { AgentSessionRewindCheckpointUnavailableReason } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import {
-  agentSessionRewindReasonNotice,
-  type AgentSessionRewindNotice
-} from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { AgentSessionRewindNotice } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 
 const copy = {
   unsupported: () =>
@@ -42,11 +40,7 @@ const copy = {
       'components.native-chat.rewind.proofMismatch',
       "The agent's history didn't match this chat. Check the conversation before continuing."
     ),
-  'outcome-unknown': () =>
-    translate(
-      'components.native-chat.rewind.outcomeUnknown',
-      "Orca couldn't confirm whether the conversation went back to an earlier message. It checks before your next message is sent."
-    ),
+  'outcome-unknown': nativeChatRewindOutcomeUnknownCopy,
   refused: () =>
     translate(
       'components.native-chat.rewind.refused',
@@ -106,10 +100,6 @@ const copy = {
 
 export function sayNativeChatRewind(notice: AgentSessionRewindNotice): string {
   return copy[notice]()
-}
-
-export function nativeChatRewindReasonCopy(reason: string | undefined): string {
-  return copy[agentSessionRewindReasonNotice(reason)]()
 }
 
 export function sayNativeChatRewindCheckpointUnavailable(

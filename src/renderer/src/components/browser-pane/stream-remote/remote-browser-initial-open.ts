@@ -1,12 +1,15 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
+import {
+  isBlankBrowserUrl,
+  ORCA_BROWSER_BLANK_URL
+} from '../../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
-import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { isLocalBrowserViewportPresetWrite } from '@/store/slices/browser/pages/browser-page-viewport-actions'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Why 60s: placement, create and the owner-pinned goto each wait up to 15s before the open settles.
 const UNSETTLED_CEILING_MS = 60_000
@@ -24,15 +27,9 @@ type PendingOpen = {
 const pendingByPageId = new Map<string, PendingOpen>()
 // A replaced staging row's open continues on the row that replaced it.
 const movedPageIds = new Map<string, string>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let stopObserving: (() => void) | null = null
 let localLoadingPageId: string | undefined
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 function currentPageId(pageId: string): string {
   return movedPageIds.get(pageId) ?? pageId
@@ -156,7 +153,7 @@ export function markRemoteBrowserPendingInitialOpen(
       origin === 'local' ? findPage(useAppStore.getState().browserPagesByWorkspace, pageId) : null
   })
   if (added) {
-    notify()
+    listeners.notify()
   }
   return owner
 }
@@ -188,7 +185,7 @@ export function clearRemoteBrowserPendingInitialOpen(
     return
   }
   if (removePending(id)) {
-    notify()
+    listeners.notify()
   }
 }
 
@@ -263,7 +260,7 @@ export function transferRemoteBrowserPendingInitialOpen(
   setPending(toPageId, { owner: pending.owner, deadlineAt: pending.deadlineAt, localRow: null })
   removePending(fromPageId, toPageId)
   movedPageIds.set(fromPageId, toPageId)
-  notify()
+  listeners.notify()
 }
 
 /** The streamed viewport's New Tab gate: a blank page that is still opening its first address shows the stream instead. */
@@ -278,12 +275,7 @@ export function isRemoteBrowserPendingInitialOpen(pageId: string): boolean {
   return pendingByPageId.has(pageId)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useRemoteBrowserPendingInitialOpen(pageId: string): boolean {
   const read = useCallback(() => isRemoteBrowserPendingInitialOpen(pageId), [pageId])
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }

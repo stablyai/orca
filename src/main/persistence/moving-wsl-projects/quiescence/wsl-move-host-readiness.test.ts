@@ -48,6 +48,7 @@ function hostDeps() {
       isHostReady: () => ready,
       removalPending: () => false,
       hasHost: () => true,
+      keptDisconnected: () => false,
       connect,
       add: async (): Promise<WslHostAddResult> => ({ ok: true, environmentId: 'unused' })
     }
@@ -74,5 +75,5 @@ it('connects a running distro without leave to boot it', async () => {
   const prepared = prepareWslMoveHost(deps, distro)
   await vi.advanceTimersByTimeAsync(0)
   expect(await prepared).toBe('ready')
-  expect(connect).toHaveBeenCalledWith(distro, { noBoot: true })
+  expect(connect).toHaveBeenCalledWith(distro, { noBoot: true, background: true })
 })

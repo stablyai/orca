@@ -17,7 +17,8 @@ vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-rout
   getClaudeProfileRouter: () => ({ userConfigDir: () => host.routerConfigDir })
 }))
 vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
-  claudeManagedSettingsFile: () => host.managedFile
+  claudeManagedSettingsFile: (env?: NodeJS.ProcessEnv) =>
+    env?.CLAUDE_CODE_MANAGED_SETTINGS_PATH ?? host.managedFile
 }))
 vi.mock('../../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
   hostShellEnvironment: async () => host.shellEnv
@@ -46,7 +47,11 @@ type Files = {
 
 async function detects(
   files: Files,
-  env: { shell?: Record<string, string>; process?: Record<string, string> } = {}
+  env: {
+    launch?: Record<string, string>
+    shell?: Record<string, string>
+    process?: Record<string, string>
+  } = {}
 ): Promise<boolean> {
   const home = mkdtempSync(join(tmpdir(), 'orca-claude-billing-'))
   homes.push(home)
@@ -73,7 +78,7 @@ async function detects(
   for (const name of [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']) {
     vi.stubEnv(name, env.process?.[name] ?? '')
   }
-  return claudeUsesNonSubscriptionAuth(configDir)
+  return claudeUsesNonSubscriptionAuth(configDir, env.launch)
 }
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {
@@ -123,4 +128,22 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
   expect(await detects({ shellConfigDirGlobalConfig: { primaryApiKey: 'sk-test' } })).toBe(true)
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   expect(await detects({}, { shell: { anthropic_api_key: 'sk-test' } })).toBe(true)
+})
+
+it('uses the system login file when the launch has no CLAUDE_CONFIG_DIR', async () => {
+  expect(await detects({ globalConfig: { primaryApiKey: 'fixture' } }, { launch: {} })).toBe(true)
+  expect(
+    await detects(
+      { globalConfig: { customApiKeyResponses: { rejected: ['fixture'] } } },
+      { launch: { ANTHROPIC_API_KEY: 'fixture' } }
+    )
+  ).toBe(false)
+})
+
+it('reads the managed settings selected by the launch', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'orca-usage-policy-'))
+  homes.push(home)
+  const file = join(home, 'policy.json')
+  writeFileSync(file, JSON.stringify({ apiKeyHelper: 'fixture' }))
+  expect(await detects({}, { launch: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: file } })).toBe(true)
 })

@@ -1,4 +1,4 @@
-// A desktop's own browser tabs in a server workspace (pages in this desktop's webview) are written to the server before frames draw it (L315).
+// A desktop's own browser tabs in a server workspace (pages in this desktop's webview) are written to the server before frames draw it.
 
 import type { AppState } from '@/store/types'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -11,8 +11,8 @@ export type DesktopTabHandover = {
   entityId: string
   /** Sent in order, each once the one before was applied. */
   commands: WindowLayoutCommand[]
-  /** How the server closes it again: a browser tab by layout, an editor tab as a session tab. */
-  closesByLayout?: true
+  /** A browser tab or editor view without a session row must close through the server layout. */
+  closesByLayout: boolean
 }
 
 /**

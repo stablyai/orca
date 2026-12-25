@@ -4,6 +4,7 @@ import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-f
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
 import type {
+  BrowserAuthNotice,
   BrowserPasskeyRequest,
   BrowserProfileListResult,
   BrowserPdfResult,
@@ -20,14 +21,48 @@ import type {
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
   const location = [result.title, result.url].filter(Boolean).join(' — ')
+  const statusLine = formatHttpAuthStatusLine(result.httpStatus, result.authNotice)
   const header = [
     `page: ${result.browserPageId}`,
     ...(location ? [location] : []),
+    ...(statusLine ? [statusLine] : []),
     ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
   ].join('\n')
   const body = formatSnapshotBody(result.snapshot)
   const fallback = result.domFallback ? `\n\n${result.domFallback}` : ''
   return `${header}\n${body}${fallback}`
+}
+
+function formatAuthProfile(notice: BrowserAuthNotice): string {
+  const label = notice.profileLabel || notice.profileId
+  const imported = notice.importedFrom ? `, imported from ${notice.importedFrom}` : ''
+  return `profile "${label}"${imported}`
+}
+
+function formatHttpAuthStatusLine(
+  httpStatus: number | undefined,
+  authNotice: BrowserAuthNotice | undefined
+): string | undefined {
+  if (authNotice) {
+    const profile = formatAuthProfile(authNotice)
+    const code = authNotice.httpStatus ?? httpStatus
+    if (authNotice.kind === 'not-found-sign-in-prompt') {
+      return code !== undefined
+        ? `status: ${code} (page prompts to sign in; ${profile})`
+        : `auth: page prompts to sign in (${profile})`
+    }
+    if (authNotice.kind === 'http-auth-error') {
+      const reason = code === 403 ? 'access denied' : 'authentication required'
+      return code !== undefined
+        ? `status: ${code} (${reason}; ${profile})`
+        : `auth: ${reason} (${profile})`
+    }
+    return `auth: sign-in page (${profile})`
+  }
+  if (httpStatus !== undefined && httpStatus >= 400) {
+    return `status: ${httpStatus}`
+  }
+  return undefined
 }
 
 function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {
@@ -126,7 +161,9 @@ export function formatTabList(
       const profile = options.showProfile ? `  [${t.profileLabel ?? t.profileId ?? 'Unknown'}]` : ''
       const popup = t.openerBrowserPageId ? `  (popup opened by ${t.openerBrowserPageId})` : ''
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}`
+      const status =
+        t.httpStatus !== undefined && t.httpStatus >= 400 ? `  [HTTP ${t.httpStatus}]` : ''
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}`
     })
     .join('\n')
 }
@@ -135,9 +172,14 @@ export function formatBrowserProfileList(result: BrowserProfileListResult): stri
   if (result.profiles.length === 0) {
     return 'No browser profiles found.'
   }
+  const hasExplicitDefault = result.defaultProfileId !== undefined
+  const defaultProfileId = result.defaultProfileId ?? 'default'
   return result.profiles
     .map((profile) => {
-      const marker = profile.scope === 'default' ? '* ' : '  '
+      const isDefault = hasExplicitDefault
+        ? profile.id === defaultProfileId
+        : profile.scope === 'default'
+      const marker = isDefault ? '* ' : '  '
       const source = profile.source?.browserFamily ?? 'none'
       return `${marker}${profile.id}  ${profile.label}  ${profile.scope}  source:${source}`
     })
@@ -150,6 +192,7 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `page: ${tab.browserPageId}`,
     `title: ${tab.title}`,
     `url: ${tab.url}`,
+    ...(tab.httpStatus !== undefined && tab.httpStatus >= 400 ? [`status: ${tab.httpStatus}`] : []),
     `active: ${tab.active}`,
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`,
@@ -191,6 +234,10 @@ export function formatBrowserActionEffects(result: unknown): string {
   }
   if (effects.loadError) {
     lines.push(`Load failed: ${effects.loadError}`)
+  }
+  const statusLine = formatHttpAuthStatusLine(effects.httpStatus, effects.authNotice)
+  if (statusLine) {
+    lines.push(statusLine)
   }
   for (const tab of effects.newTabs ?? []) {
     lines.push(

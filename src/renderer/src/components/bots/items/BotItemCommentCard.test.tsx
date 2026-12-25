@@ -19,7 +19,11 @@ import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 // A body's height follows its text, as a cut would measure it: long text overflows 3 lines (57px), short text fits.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
+let customHeight: ((node: HTMLElement) => number) | null = null
 function tall(node: HTMLElement): number {
+  if (customHeight) {
+    return customHeight(node)
+  }
   return (node.textContent?.length ?? 0) > 100 ? 400 : 20
 }
 beforeAll(() => {
@@ -44,7 +48,11 @@ afterAll(() => {
     }
   })
 })
-afterEach(cleanup)
+afterEach(() => {
+  customHeight = null
+  vi.restoreAllMocks()
+  cleanup()
+})
 
 const reply = (id: string, to: string, at: number): BotItemEvent => ({
   id,
@@ -546,4 +554,55 @@ it('folds a multi-question ask as answered count while keeping the owner reply c
   )
   expect(answerCard.textContent).toContain('You')
   expect(answerCard.textContent).toContain('Region? → Yes')
+})
+
+it('keeps four 1-line paragraphs and 5 lines with a blank line uncollapsed when hidden height is under 3 line-heights', () => {
+  const nativeGetComputedStyle = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+    const base = nativeGetComputedStyle(el)
+    return new Proxy(base, {
+      get(target, prop, receiver) {
+        if (prop === 'lineHeight') {
+          return '19px'
+        }
+        return Reflect.get(target, prop, receiver)
+      }
+    })
+  })
+  // Measure each markdown block at 19px per line plus 10px per paragraph gap (my-2.5).
+  customHeight = (node) => {
+    const paragraphs = node.querySelectorAll('p')
+    if (paragraphs.length === 0) {
+      return 19
+    }
+    let lines = 0
+    for (const p of paragraphs) {
+      lines += p.querySelectorAll('br').length + 1
+    }
+    return lines * 19 + (paragraphs.length - 1) * 10
+  }
+
+  const fourParagraphs = longPlain('c1', 'One\n\nTwo\n\nThree\n\nFour', 1)
+  const fiveLinesWithBlank = longPlain('c2', 'Line 1  \nLine 2\n\nLine 3  \nLine 4  \nLine 5', 2)
+  const sixLines = longPlain('c3', 'L1  \nL2  \nL3  \nL4  \nL5  \nL6', 3)
+  const latest = longPlain('c4', 'Latest.', 4)
+
+  render(
+    <Activity item={asking(null)} events={[fourParagraphs, fiveLinesWithBlank, sixLines, latest]} />
+  )
+
+  const c1 = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const c2 = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
+  const c3 = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c3"]')!
+
+  expect(c1.querySelectorAll('p')).toHaveLength(4)
+  expect(c1.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(c1.querySelector('button[aria-expanded]')).toBeNull()
+
+  expect(c2.querySelectorAll('p')).toHaveLength(2)
+  expect(c2.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(c2.querySelector('button[aria-expanded]')).toBeNull()
+
+  expect(c3.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(c3.querySelector('button[aria-expanded]')?.textContent).toContain('Show more')
 })

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   CODE_CLIPBOARD_LINE_ENDING_MAX_LENGTH,
   toCodeClipboardText,
-  toLfPastedText
+  toLfPastedText,
+  withoutRenderedCodeNewline
 } from './clipboard-line-endings'
 
 describe('toCodeClipboardText', () => {
@@ -17,6 +18,14 @@ describe('toCodeClipboardText', () => {
   it('leaves oversized text unchanged on Windows', () => {
     const text = '\n'.repeat(CODE_CLIPBOARD_LINE_ENDING_MAX_LENGTH + 1)
     expect(toCodeClipboardText(text, true)).toBe(text)
+  })
+})
+
+describe('withoutRenderedCodeNewline', () => {
+  it('drops only the rendered newline, keeping an authored blank last line', () => {
+    expect(withoutRenderedCodeNewline('  a\nb\n')).toBe('  a\nb')
+    expect(withoutRenderedCodeNewline('a\n\n')).toBe('a\n')
+    expect(withoutRenderedCodeNewline('a')).toBe('a')
   })
 })
 

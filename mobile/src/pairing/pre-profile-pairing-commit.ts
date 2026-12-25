@@ -26,6 +26,7 @@ import type {
 } from './mobile-relay-pairing-journal-store'
 import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay-log'
 import type { recordHostDescriptorFromStatus } from '../host-descriptors/host-descriptor-recorder'
+import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
 
 type PairingCommitDependencies = {
   platform: string
@@ -51,10 +52,12 @@ function recordWinnerDescriptor(
   status: HostStatusReply | null
 ): void {
   if (!status) {
+    noteHostEndpointReplaced(hostId)
     return
   }
   try {
-    recordDescriptorFromStatusFn(hostId, status)
+    // Re-pairing may reuse this host id for a different live clone (shared key); do not mark prior runtime stale.
+    recordDescriptorFromStatusFn(hostId, status, { endpointReplacement: true })
   } catch {
     // Best-effort bookkeeping; the host is already saved.
   }

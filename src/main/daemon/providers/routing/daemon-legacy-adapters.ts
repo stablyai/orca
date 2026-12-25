@@ -1,5 +1,4 @@
 import { readdir, unlink } from 'node:fs/promises'
-import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonHistoryDir as getHistoryDir,
@@ -17,7 +16,9 @@ import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
+import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type DiscoveredLegacyDaemonEndpoint = {
   protocolVersion: number
@@ -36,7 +37,7 @@ async function readPresentArtifactNames(
   try {
     runtimeEntries = await readdir(runtimeDir)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? 'missing' : null
+    return isFileMissing(error) ? 'missing' : null
   }
   const names = new Set(runtimeEntries)
   const uid = process.getuid?.()
@@ -46,7 +47,7 @@ async function readPresentArtifactNames(
         names.add(entry)
       }
     } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) {
+      if (!isFileMissing(error)) {
         return null
       }
     }
@@ -65,7 +66,7 @@ export async function discoverRelayDaemonVersions(
   skipVersions: ReadonlySet<number>,
   currentVersion: number,
   probeCurrent: (socketPath: string) => Promise<boolean>
-): Promise<{ versions: number[]; unreachable: boolean }> {
+): Promise<{ versions: number[]; unreachable: boolean; currentUnreachable: boolean }> {
   const versions: number[] = []
   let unreachable = false
   if (!skipVersions.has(currentVersion)) {
@@ -75,13 +76,18 @@ export async function discoverRelayDaemonVersions(
       unreachable = true
     }
   }
+  const currentUnreachable = unreachable
   const legacy = await discoverLegacyDaemonEndpoints(runtimeDir, {
     skipVersions,
     onUnreachable: () => {
       unreachable = true
     }
   })
-  return { versions: [...versions, ...legacy.map((e) => e.protocolVersion)], unreachable }
+  return {
+    versions: [...versions, ...legacy.map((e) => e.protocolVersion)],
+    unreachable,
+    currentUnreachable
+  }
 }
 
 /**
@@ -93,6 +99,7 @@ export async function discoverLegacyDaemonEndpoints(
   options?: {
     skipVersions?: ReadonlySet<number>
     onUnreachable?: (protocolVersion: number) => void
+    protocolVersions?: readonly number[]
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
   const presentNames = await readPresentArtifactNames(runtimeDir)
@@ -100,7 +107,7 @@ export async function discoverLegacyDaemonEndpoints(
     return []
   }
   const endpoints: DiscoveredLegacyDaemonEndpoint[] = []
-  for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
+  for (const protocolVersion of options?.protocolVersions ?? PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
     if (options?.skipVersions?.has(protocolVersion)) {
       continue
     }
@@ -135,10 +142,14 @@ export async function discoverLegacyDaemonEndpoints(
 export async function createLegacyDaemonAdapters(
   runtimeDir: string,
   historyPath = getHistoryDir(),
-  currentEndpoint?: { socketPath: string; tokenPath: string; protocolVersion: number },
-  retained = new Set<DaemonClient>()
+  currentEndpoint?: CrossProtocolHandoverOptions['current'],
+  retained = new Set<DaemonClient>(),
+  legacyProtocolVersions?: readonly number[]
 ): Promise<DaemonPtyAdapter[]> {
-  const endpoints = await discoverLegacyDaemonEndpoints(runtimeDir)
+  const endpoints = await discoverLegacyDaemonEndpoints(
+    runtimeDir,
+    legacyProtocolVersions ? { protocolVersions: legacyProtocolVersions } : undefined
+  )
   const remaining: DaemonPtyAdapter[] = []
   for (const endpoint of endpoints) {
     let imported: string | undefined

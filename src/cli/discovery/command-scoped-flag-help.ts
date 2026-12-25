@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -51,10 +52,19 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'emulator tap': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label'
+  },
+  'emulator wait': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label',
+    gone: '--gone                 Wait until no element with the label is on screen'
+  },
   'emulator gesture': {
     points: '--points <json>        Touch points JSON (see Notes); also accepted positionally'
   },
-  'extension reload': {
+  'browser extension reload': {
     'extension-id':
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
     path: '--path <folder>        Source folder of exactly one installed unpacked extension'
@@ -117,6 +127,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
   },
+  'host name': {
+    name: '--name <name>          Name reported to clients by the selected runtime'
+  },
+  'environment add': {
+    name: '--name <name>          Local name for this server, used with --environment',
+    'pairing-code': '--pairing-code <code>  Pairing code for the server you want to save'
+  },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
     yes: '--yes                  With --force, accept that uncounted terminals the server runs itself end'
@@ -136,6 +153,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'project setup-delete': {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
+  },
+  'emulator attach': {
+    split: '--split                Open the emulator tab in its own split'
+  },
+  'emulator kill': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator shutdown': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator close-tab': {
+    tab: '--tab <id>             Emulator tab id, from `orca emulator tabs`'
   },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
@@ -207,7 +236,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree rm': {
     force:
-      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion',
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and continues even if Orca cannot prove that stopped terminals and agent sessions exited; does not force branch deletion',
     'delete-branch':
       '--delete-branch        Also delete the local branch, only when Orca proves it is merged',
     'run-hooks': "--run-hooks            Run the repo's orca.yaml archive hook before removing",
@@ -234,59 +263,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   ports: {
     all: '--all                  List every listener on the workspace host, not just this workspace'
   },
-  snapshot: {
-    interactive:
-      '--interactive          Only interactive elements (buttons, inputs, links); no page text',
-    compact: '--compact              Drop empty structural nodes',
-    depth: '--depth <n>            Limit the tree to n levels',
-    selector: '--selector <css>       Snapshot only the element matching this CSS selector',
-    urls: '--urls                 Include link URLs',
-    delta: '--delta                Return only what changed since the last --delta snapshot',
-    full: '--full                 Return the whole tree and reset the --delta baseline'
-  },
-  screenshot: {
-    'if-changed':
-      '--if-changed           Skip saving when the page looks the same as the last capture',
-    annotate: '--annotate             Label interactive elements; label [N] is ref @eN'
-  },
-  exec: {
-    command: '--command <text>       agent-browser command and arguments, e.g. "get text @e3"'
-  },
-  wait: {
-    selector: '--selector <sel>       Wait for an element by ref or CSS selector',
-    timeout: '--timeout <ms>         How long to wait for the condition, or a plain pause',
-    text: '--text <text>          Wait until this text appears on the page',
-    url: '--url <pattern>        Wait until the page URL contains this text or matches a glob',
-    load: '--load <state>         Wait for load or domcontentloaded (networkidle only on quiet pages)',
-    fn: '--fn <js>              Wait until this JavaScript expression is truthy',
-    state: '--state <state>        With --selector, wait for hidden or visible'
-  },
-  download: {
-    selector: '--selector <ref>       Element ref or CSS selector of the download link',
-    path: '--path <path>          File path to save the download to'
-  },
-  highlight: {
-    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
-  },
-  'mouse click': {
-    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
-    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
-    button: '--button <btn>         Mouse button: left (default), right, or middle'
-  },
-  'mouse move': {
-    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
-    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
-  },
-  'mouse down': {
-    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
-    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
-    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
-  },
-  'mouse up': {
-    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
-    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
-    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
-  }
+  ...BROWSER_COMMAND_SCOPED_FLAG_HELP
 }
 
 export function formatCommandScopedFlagHelp(command: string, flag: string): string | undefined {

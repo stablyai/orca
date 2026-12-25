@@ -25,7 +25,12 @@ import { buildAssembledWorkspaceSurfaces } from './terminal-surface-assembled'
 
 export { collectWorkspacePaneFacts, projectWorkspaceSurfaces, toRuntimeSyncedLeaves }
 
-export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
+export type MainPaneFacts = {
+  binding: string
+  sleeping: boolean
+  incarnationId?: string
+  manualTitle?: string
+}
 
 /** One workspace's share of main's surfaces, in the order the whole projection lists them. */
 export type WorkspaceSurfaces = {

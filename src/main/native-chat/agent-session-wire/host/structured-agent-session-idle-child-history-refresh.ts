@@ -1,178 +1,173 @@
-// Safe idle-child retirement and post-retirement reconciliation on proven external advance.
-
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import type { AgentSessionConversationView as View } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
+import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
-import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
-import type * as History from './structured-agent-session-at-rest-history-refresh'
-import type { StructuredAgentSessionHostSession as HostSession } from './structured-agent-session-host-types'
-import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
+import type { RefreshOpenAtRestHistoryContext } from './structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
+import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
 
-const rewinding = (r: View) =>
-  r.rewind?.phase === 'prepared' || r.rewind?.phase === 'provider-succeeded'
-const homeKey = (h: View['accountHome'] | undefined) =>
-  !h ? '' : 'path' in h ? `${h.variable}:${h.path}` : JSON.stringify(h)
-const stateKey = (r: View, c: NonNullable<HostSession['child']>) => {
-  const h = activeProviderContext(r).head?.handle
-  return `${h ? `${h.nativeId}\0${h.resumeCursor ?? ''}` : ''}\0${homeKey(r.accountHome)}\0${homeKey(r.launchedAccount?.accountHome)}\0${r.launchedAccount?.accountId ?? ''}\0${homeKey(c.accountHome)}\0${c.accountKey ?? ''}`
+/** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
+export type StructuredAgentSessionTurnCommit = {
+  readonly epoch: string
+  readonly turns: readonly { itemId: string; turnId: string; userItemId?: string }[]
+  dispatchBlocked?: () => boolean
+  journalIdle?: () => boolean | undefined
+  readonly committedAt: number
+  readonly fence: number
+  readonly generation: string | null
 }
 
-async function hasQueuedSend(s: HostSession, signal?: AbortSignal) {
-  const [rec, pending] = await Promise.all([
-    s.journal.reads.input({ kind: 'recoverable-submissions' }),
-    s.journal.reads.pendingSubmissions()
+export type DispatchWorkCheck = (
+  record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>,
+  settlement?: StructuredAgentSessionTurnCommit
+) => boolean
+
+/** Read-only check for whether an idle child's external transcript provably advanced. */
+export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
+  settlement: StructuredAgentSessionTurnCommit
+}
+
+function sourceKey(view: AgentSessionConversationView) {
+  return JSON.stringify([
+    view.provider,
+    activeProviderContext(view).head?.handle,
+    view.providerContextBoundary?.operationId,
+    view.rewind?.operationId,
+    view.rewind?.phase,
+    view.accountHome,
+    view.launchedAccount,
+    view.location,
+    view.launchDirectory,
+    view.providerSwitchedAtFence
   ])
-  signal?.throwIfAborted()
-  return (
-    structuredAgentSessionHandingOver(s.journal).size > 0 ||
-    pending.length > 0 ||
-    rec.submissions.some(isQueuedAgentJournalSubmission)
-  )
 }
 
-export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
-  ctx: History.RefreshOpenAtRestHistoryContext,
-  id: string,
-  session: HostSession,
-  record: View,
-  atRest: Pick<
-    typeof History,
-    'isOwnerObservationAtRest' | 'reconcileAtRestSession' | 'withAtRestProofSignal'
-  >
-): Promise<void> {
-  const { deps, sessions, runtimeState: rt, clientDelivery, retireIdleChild: retire, signal } = ctx
+export async function releaseStaleChild(
+  context: RefreshOpenAtRestHistoryContext,
+  session: StructuredAgentSessionHostSession,
+  record: AgentSessionConversationView,
+  prove: NonNullable<StructuredAgentSessionAdapter['proveExternalHistoryAdvance']>
+): Promise<AgentSessionConversationView | null> {
+  const { deps, sessions, runtimeState, retireIdleChild, signal } = context
+  const { child, journal, lastProviderTurnCommit: settlement } = session
+  const id = record.sessionId
   const adapter = deps.agents?.registration(record.provider)?.adapter
-  const reconcile = adapter?.reconcileAtRestHistory
-  const prove = adapter?.proveExternalHistoryAdvance
-  const { child, lastProviderTurnCommit: commit } = session
-  const okCommit =
-    commit?.fence === child?.fence &&
-    commit?.generation === child?.generation &&
-    commit?.physicalCursor.epoch === session.journal.physicalCursor().epoch &&
-    Number.isFinite(commit.committedAt) &&
-    commit.committedAt > 0
   if (
-    !reconcile ||
-    !prove ||
-    !retire ||
-    child?.phase !== 'ready' ||
-    child.close ||
-    record.currentFence !== child.fence ||
-    !okCommit
+    !child ||
+    !retireIdleChild ||
+    !context.tasks ||
+    !settlement ||
+    !sameProviderChild(settlement, child) ||
+    settlement.epoch !== journal.physicalCursor().epoch ||
+    child.fence !== record.currentFence
   ) {
-    return
+    return null
   }
-  const initCursor = session.journal.cursor()
-  const initPhysical = session.journal.physicalCursor()
-  const initNativeId = activeProviderContext(record).head?.handle.nativeId ?? null
-  const initState = stateKey(record, child)
+
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
+  const cursor = journal.cursor()
+  const physical = journal.physicalCursor()
+  const source = sourceKey(record)
   const quiet = () =>
     !signal?.aborted &&
     sessions.get(id) === session &&
-    !ctx.isStarting(id) &&
-    keptRunningProviderRelayPid(id) === null &&
-    !rt?.hasDeliveryWork?.(id) &&
-    !rt?.hasPendingIngress?.(id) &&
-    structuredAgentSessionHandingOver(session.journal).size === 0
-  const isIdle = (): boolean => {
-    const local =
-      quiet() &&
-      unchanged() &&
-      child.phase === 'ready' &&
-      !(session.lastEndedChild && sameProviderChild(session.lastEndedChild, child)) &&
-      !session.switchCommand &&
-      !session.restartResume &&
-      session.lastProviderTurnCommit === commit &&
-      !rt?.acquireAborts?.has(id) &&
-      !clientDelivery?.childWorkOpen?.(id) &&
-      !deps.adapter?.holdsDispatch?.(id) &&
-      (child.heldSends?.()?.size ?? 0) === 0
-    const latest = local ? deps.store.getConversation(id) : null
-    const obs = latest?.ownerObservation
+    !context.isStarting(id) &&
+    !runtimeState?.hasDeliveryWork?.(id) &&
+    !runtimeState?.hasPendingIngress?.(id) &&
+    !runtimeState?.acquireAborts?.has(id) &&
+    !session.switchCommand &&
+    !session.restartResume &&
+    !structuredAgentSessionHandingOver(journal).size &&
+    keptRunningProviderRelayPid(id) === null
+  const current = () => {
+    if (
+      !unchanged() ||
+      !quiet() ||
+      child.phase !== 'ready' ||
+      context.clientDelivery?.childWorkOpen(id) ||
+      adapter?.liveTurnId?.(id) ||
+      adapter?.holdsDispatch?.(id) ||
+      child.heldSends?.()?.size ||
+      session.lastProviderTurnCommit !== settlement ||
+      (session.lastEndedChild && sameProviderChild(session.lastEndedChild, child))
+    ) {
+      return false
+    }
+    const latest = deps.store.getConversation(id)
+    const owner = latest?.ownerObservation
     return (
-      latest?.currentFence === record.currentFence &&
-      latest.provider === record.provider &&
-      stateKey(latest, child) === initState &&
-      !rewinding(latest) &&
-      !deps.hasOpenDispatch?.(latest) &&
-      obs?.claimStatus === 'live' &&
-      !obs.unreconciled &&
-      obs.handoffStage === null &&
-      obs.handoffOperationId === null
+      latest?.currentFence === child.fence &&
+      sourceKey(latest) === source &&
+      owner?.claimStatus === 'live' &&
+      !owner.unreconciled &&
+      owner.handoffStage === null &&
+      owner.handoffOperationId === null
     )
   }
-  const retiredQuiet = () =>
-    quiet() &&
-    session.child === null &&
-    session.lastEndedChild?.fence === child.fence &&
-    session.lastEndedChild?.generation === child.generation &&
-    sameJournalCursor(initCursor, session.journal.cursor()) &&
-    sameJournalCursor(initPhysical, session.journal.physicalCursor())
-  if (!isIdle()) {
-    return
+  if (!current()) {
+    return null
   }
-  try {
-    const owner = { store: deps.store, sessions }
-    const [work, queued] = await Promise.all([
-      readHostStructuredAgentSessionWork(owner, id, { kind: 'child-work' }, signal),
-      hasQueuedSend(session, signal)
-    ])
-    let revalidate: (() => Promise<boolean>) | undefined
-    const advanced = async () =>
-      isIdle() &&
-      !work.activeTurn &&
-      !work.actionablePrompt &&
-      !queued &&
-      (await prove({
-        record,
-        journal: session.journal,
-        logger: deps.logger,
-        committedAt: commit.committedAt,
-        onRevalidate: (verify) => {
-          revalidate = () => atRest.withAtRestProofSignal(signal, 10_000, verify)
-        },
-        ...(signal ? { signal } : {}),
-        assertCurrent: () => {
-          if (!isIdle()) {
-            throw new Error('session-child-active')
-          }
-        }
-      }))
-    if (
-      !(await advanced()) ||
-      !isIdle() ||
-      !(await retire(id, isIdle, revalidate ?? advanced, signal)) ||
-      !retiredQuiet() ||
-      (await hasQueuedSend(session, signal))
-    ) {
-      return
+  // Only reuse the preflight journal decision. The post-drain check always reads fresh.
+  const initialCheck = async (read: () => Promise<boolean>) => {
+    const cached = settlement.journalIdle?.()
+    if (cached !== undefined) {
+      return cached
     }
-    const fresh = deps.store.getConversation(id)
-    const okFresh =
-      fresh?.provider === record.provider &&
-      fresh.currentFence > record.currentFence &&
-      fresh.providerSwitchedAtFence === record.providerSwitchedAtFence &&
-      (activeProviderContext(fresh).head?.handle.nativeId ?? null) === initNativeId &&
-      !rewinding(fresh) &&
-      atRest.isOwnerObservationAtRest(fresh.ownerObservation) &&
-      fresh.ownerObservation.deathEvidence?.ownerFence === record.currentFence
-    if (!okFresh || (await structuredAgentSessionKeptAtOpen(fresh)) || !retiredQuiet()) {
-      return
+    const free = await read()
+    if (current()) {
+      settlement.journalIdle = () => (unchanged() ? free : undefined)
     }
-    await atRest.reconcileAtRestSession(ctx, id, session, fresh, reconcile)
-  } catch (error) {
-    if (!signal?.aborted && !(error instanceof Error && error.message.startsWith('session-'))) {
-      deps.logger.warn('reconciling external provider history on open failed', {
-        scope: 'open-at-rest-history-reconcile',
-        sessionId: record.sessionId,
-        error
-      })
-    }
+    return free
   }
+  const revalidate = await prove({
+    record,
+    journal,
+    settlement,
+    signal,
+    logger: deps.logger,
+    assertCurrent: () => {
+      if (!current()) {
+        throw new Error('session-child-active')
+      }
+    }
+  })
+  if (
+    !revalidate ||
+    settlement.journalIdle?.() === false ||
+    settlement.dispatchBlocked?.() ||
+    !current() ||
+    !(await retireIdleChild(context.tasks, id, current, { revalidate, initialCheck })) ||
+    !quiet()
+  ) {
+    return null
+  }
+
+  const [pending, recoverable] = await Promise.all([
+    journal.reads.pendingSubmissions(),
+    journal.reads.input({ kind: 'recoverable-submissions' })
+  ])
+  const fresh = deps.store.getConversation(id)
+  if (
+    !fresh ||
+    !quiet() ||
+    session.child ||
+    !session.lastEndedChild ||
+    !sameProviderChild(session.lastEndedChild, child) ||
+    pending.length ||
+    recoverable.submissions.some(isQueuedAgentJournalSubmission) ||
+    !sameJournalCursor(cursor, journal.cursor()) ||
+    !sameJournalCursor(physical, journal.physicalCursor()) ||
+    fresh.currentFence <= child.fence ||
+    fresh.ownerObservation.deathEvidence?.ownerFence !== child.fence ||
+    sourceKey(fresh) !== source
+  ) {
+    return null
+  }
+  return fresh
 }

@@ -43,7 +43,7 @@ export function renderCommittedLayer(
 // One cached blit plus the in-progress shape keeps per-frame cost independent of committed ink.
 export function blitMarkupScene(
   canvas: HTMLCanvasElement,
-  committedLayer: HTMLCanvasElement,
+  committedLayer: HTMLCanvasElement | null,
   inProgress: MarkupShape | null,
   cssWidth: number,
   cssHeight: number,
@@ -61,7 +61,7 @@ export function blitMarkupScene(
   // Blit in device coordinates, stretching if the cached layer briefly lags a DPR change to avoid clipping or offset.
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
-  if (committedLayer.width > 0 && committedLayer.height > 0) {
+  if (committedLayer && committedLayer.width > 0 && committedLayer.height > 0) {
     ctx.drawImage(committedLayer, 0, 0, width, height)
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0)

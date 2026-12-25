@@ -18,7 +18,7 @@ import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/d
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import type { ClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import type { ClaudeStructuredLaunch } from '../../../claude/structured/launch/claude-structured-launch-resolution'
@@ -119,6 +119,7 @@ async function seedLiveChat(
   await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'untracked' },
     ...(handle
       ? {
           link: {

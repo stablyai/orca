@@ -9,13 +9,15 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 
-vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }))
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
   BottomDrawer: ({ children }: { children: ReactNode }) =>
     createElement('BottomDrawer', null, children)
 }))
 vi.mock('../../components/nav-bar/SheetHeader', () => ({
   SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
+}))
+vi.mock('../../components/sheets/ConfirmModal', () => ({
+  ConfirmContent: (props: Record<string, unknown>) => createElement('Confirm', props)
 }))
 vi.mock('./QuickCommandsList', () => ({
   QuickCommandsList: (props: Record<string, unknown>) => createElement('List', props),

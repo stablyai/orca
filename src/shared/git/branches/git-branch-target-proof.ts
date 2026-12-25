@@ -1,11 +1,12 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import {
-  branchMergesIntoTargetWithoutTreeChanges,
-  branchMergesWithoutTreeChanges,
-  readBranchTreeChanges
+  readBranchTreeChanges,
+  readParentsOfNoOpMerge,
+  readParentsOfNoOpMergeIntoTarget
 } from './git-branch-tree-proof'
 import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
+import { readBranchHistory, repeatEditsLanded } from './git-branch-repeat-edit-proof'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
@@ -87,6 +88,23 @@ async function listSquashCandidateCommits(
   })
 }
 
+function isCaptureOverflowError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  if (
+    ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') ||
+    ('outputTruncated' in error && error.outputTruncated === true)
+  ) {
+    return true
+  }
+  return (
+    'message' in error &&
+    typeof error.message === 'string' &&
+    /maxBuffer|output truncated/i.test(error.message)
+  )
+}
+
 async function candidateBatchMatchesPatchId(
   runGit: GitBranchCleanupExec,
   commits: readonly string[],
@@ -97,24 +115,26 @@ async function candidateBatchMatchesPatchId(
   if (commits.length === 0) {
     return false
   }
-  const candidatePatches = await readOptionalGitRawStdout(
-    runGit,
-    [
-      'log',
-      '--no-walk=unsorted',
-      '--no-show-signature',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--cc',
-      '-p',
-      '--format=commit %H',
-      '--stdin'
-    ],
-    { stdin: `${commits.join('\n')}\n` }
-  )
-  if (candidatePatches === null) {
-    if (commits.length <= 1) {
+  let candidatePatches: string
+  try {
+    const { stdout } = await runGit(
+      [
+        'log',
+        '--no-walk=unsorted',
+        '--no-show-signature',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--cc',
+        '-p',
+        '--format=commit %H',
+        '--stdin'
+      ],
+      { stdin: `${commits.join('\n')}\n` }
+    )
+    candidatePatches = stdout
+  } catch (error) {
+    if (!isCaptureOverflowError(error) || commits.length <= 1) {
       return false
     }
     // Split on capture overflow so large combined patches still respect the per-commit buffer budget.
@@ -152,7 +172,7 @@ async function candidateBatchMatchesPatchId(
     if (
       commitPatchId === branchPatchId &&
       commitOid &&
-      (await branchMergesWithoutTreeChanges(runGit, commitOid, branchRef, capabilities))
+      (await readParentsOfNoOpMerge(runGit, commitOid, branchRef, capabilities))
     ) {
       return true
     }
@@ -230,31 +250,43 @@ export async function branchLandsInTarget(
       return false
     }
   }
+  const tipParents = await readParentsOfNoOpMergeIntoTarget(
+    runGit,
+    targetOid,
+    branchOid,
+    mergeBases,
+    branchChanges ?? [],
+    capabilities
+  )
+  if (tipParents?.length === 1 && mergeBases.includes(tipParents[0])) {
+    return true
+  }
+  // A no-op merge needs the branch's edits and its merge count: one listing gives both.
+  const history = tipParents ? await readBranchHistory(runGit, targetOid, branchOid) : undefined
+  const mergeCount = history
+    ? history.mergeCount
+    : await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  if (mergeCount === null) {
+    return false
+  }
+  // A matching net patch can hide an undo, even when the target merged into the branch.
+  const netMatches =
+    tipParents !== null ||
+    (mergeCount > 0 &&
+      (await branchNetPatchMatchesTargetSquashCommit(
+        runGit,
+        targetOid,
+        branchOid,
+        mergeBase,
+        capabilities
+      )))
   if (
-    await branchMergesIntoTargetWithoutTreeChanges(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBases,
-      branchChanges ?? [],
-      capabilities
-    )
+    netMatches &&
+    history !== null &&
+    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount, history))
   ) {
     return true
   }
-  const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
-  // Why: the commit proof below skips merges, so it may run only when Git says there are none.
-  if (branchOnlyMerges === null) {
-    return false
-  }
-  if (branchOnlyMerges > 0) {
-    return branchNetPatchMatchesTargetSquashCommit(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBase,
-      capabilities
-    )
-  }
-  return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
+  // The commit proof skips merge commits.
+  return mergeCount === 0 && branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
 }

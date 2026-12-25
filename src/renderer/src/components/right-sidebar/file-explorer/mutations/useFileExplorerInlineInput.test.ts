@@ -8,7 +8,6 @@ import {
   NEW_IPYNB_CONTENT
 } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
@@ -79,7 +78,6 @@ function renderInlineInput(): {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       worktreePath: '/repo',
       expanded: new Set(),
-      rowProjection: createFileExplorerRowProjection([]),
       scrollRef: { current: null },
       refreshDir: async () => {}
     })

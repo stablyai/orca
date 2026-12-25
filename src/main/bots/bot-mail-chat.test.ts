@@ -5,7 +5,7 @@ import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { makeTestBot } from './bot.test-fixture'
 import { botShareListedBots } from './team-share/bot-share-access'
 
@@ -30,15 +30,14 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
   [ALICE_HOME]: [alice],
   [OWNER_SIDE]: [{ kind: 'owner' }]
 }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
+const actsForDb = {
+  listBotConversationActsFor: (roots: readonly string[]) =>
+    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+} as unknown as OrchestrationDb
 const sources = {
-  getOrchestrationDb: () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
-    ({
-      listBotConversationActsFor: (roots: readonly string[]) =>
-        new Map(
-          roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
-        )
-    }) as unknown as OrchestrationDb,
+  getOrchestrationDb: () => actsForDb,
+  getExistingOrchestrationDb: () => actsForDb,
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')

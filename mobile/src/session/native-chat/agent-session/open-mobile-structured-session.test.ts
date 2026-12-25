@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { StructuredSessionOpenSource } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { openMobileStructuredSession } from './open-mobile-structured-session'
 
@@ -51,5 +52,87 @@ describe('openMobileStructuredSession', () => {
       tab: { id: TAB_ID, sessionId: SESSION_ID, agent: 'claude' }
     })
     expect(calls).toEqual(['orchestration.partyLocation', 'session.tabs.activate'])
+  })
+
+  describe("a group member's chat", () => {
+    const MEMBER = 'bot-group-member-1'
+    const named: StructuredSessionOpenSource = {
+      kind: 'notification',
+      sessionId: MEMBER,
+      worktreeId: 'folder:bot-home'
+    }
+    const history: StructuredSessionOpenSource = {
+      kind: 'history',
+      structuredSession: { sessionId: MEMBER, workspaceId: 'folder:bot-home' }
+    }
+    const foundByLookup: StructuredSessionOpenSource = {
+      kind: 'sender',
+      party: { address: 'bot:Writer', orcaSessionId: null, terminalHandle: null },
+      messageIds: []
+    }
+    const group = (room: object) => ({
+      id: 'g-1',
+      name: 'Room',
+      hostId: 'local',
+      revision: 1,
+      folder: 'room',
+      folderWorkspaceId: 'folder-1',
+      createdAt: 1,
+      members: [],
+      replyMode: { kind: 'all' },
+      ...room
+    })
+    const holder = [{ botId: 'b-1', sessionId: MEMBER }]
+    const inThread = group({ threads: [{ id: 't-1', createdAt: 1, members: holder }] })
+    const listed = (...groups: object[]) => ({ ok: true, result: { groups } })
+    const refused = (code: string) => ({ ok: false, error: { code, message: code } })
+
+    // Any request besides the lookup and the groups read (a tab activation, a reveal) throws.
+    async function open(source: StructuredSessionOpenSource, groupsReply: object) {
+      const sendRequest = async (method: string) => {
+        if (method === 'orchestration.partyOpen') {
+          const location = { kind: 'chat', sessionId: MEMBER, worktreeId: 'folder:bot-home' }
+          return { ok: true, result: { location } }
+        }
+        if (method === 'bots.groups.list') {
+          return groupsReply
+        }
+        throw new Error(`unexpected RPC method: ${method}`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: openMobileStructuredSession only calls getState, getGeneration, sendRequest, and onStateChange.
+      const client = {
+        getState: () => 'connected' as const,
+        getGeneration: () => 1,
+        sendRequest,
+        onStateChange: () => () => {}
+      } as unknown as RpcClient
+      return openMobileStructuredSession({ client, source, current: () => true })
+    }
+
+    it.each([
+      ['named by a notification', named, inThread, 't-1'],
+      ['named by a history row', history, group({ members: holder }), undefined],
+      ['found by a sender lookup', foundByLookup, inThread, 't-1'],
+      ['that has left its room', named, group({ formerSessionIds: [MEMBER] }), undefined]
+    ])('opens as its room when %s', async (_name, source, room, threadId) => {
+      await expect(open(source, listed(room))).resolves.toEqual({
+        kind: 'room',
+        groupId: 'g-1',
+        threadId
+      })
+    })
+
+    it.each([
+      ['no room holds it', listed(group({})), 'gone'],
+      ['the groups read fails', refused('internal'), 'unreachable'],
+      ['the host is too old to list groups', refused('method_not_found'), 'unsupported']
+    ])('is refused, never revealed, when %s', async (_name, reply, reason) => {
+      for (const source of [named, foundByLookup]) {
+        await expect(open(source, reply)).resolves.toMatchObject({
+          kind: 'failed',
+          failure: { reason }
+        })
+      }
+    })
   })
 })

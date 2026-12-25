@@ -23,6 +23,8 @@ export async function acquireScriptedAcpRun(input: {
   toolFree: boolean
   spec?: AcpLaunchSpec
   permissionMode?: 'full-access'
+  initializeMeta?: Record<string, unknown>
+  script?: (child: FakeAcpChild) => void
 }) {
   const spec = input.spec ?? KILO_LAUNCH_SPEC
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-scripted-data-'))
@@ -83,7 +85,11 @@ export async function acquireScriptedAcpRun(input: {
   const agent = child!.agent
   const configured: string[] = []
   agent.on('initialize', (frame) =>
-    agent.reply(frame, { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: {} })
+    agent.reply(frame, {
+      protocolVersion: ACP_PROTOCOL_VERSION,
+      agentCapabilities: {},
+      ...(input.initializeMeta ? { _meta: input.initializeMeta } : {})
+    })
   )
   agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'agent-1' }))
   agent.on('session/set_config_option', (frame) => {
@@ -102,9 +108,11 @@ export async function acquireScriptedAcpRun(input: {
       ]
     })
   })
-  await session.open(new AbortController().signal)
+  input.script?.(child!)
+  const opened = await session.open(new AbortController().signal)
   return {
     session,
+    opened,
     child: child!,
     agent,
     botFolder,

@@ -180,6 +180,7 @@ export async function catchUpCodexThread(input: {
       if (input.helper?.inherited?.size) {
         view.covered = new Set([...(view.covered ?? []), ...input.helper.inherited])
       }
+      const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view, input.helper !== undefined)
         : {
@@ -190,10 +191,12 @@ export async function catchUpCodexThread(input: {
           }
       const turnIds = input.helper ? [...new Set([...view.known, ...missing.order])] : missing.order
       input.onTurnIds?.(turnIds, missing.starts)
+      const order = new Map(missing.order.map((id, index) => [id, index]))
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,
         epoch: history.cursor().epoch,
+        signal,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
@@ -202,13 +205,12 @@ export async function catchUpCodexThread(input: {
             ? continuedOutsideNotice(missing.rewound)
             : undefined,
         liveTurns: input.liveTurns === true,
-        ...(input.helper ? { helper: input.helper } : {}),
+        helper: input.helper && { ...input.helper, order, replySlots: view.replySlots },
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })
       discardHelpers = staging.discardHelpers
       try {
-        const order = new Map(missing.order.map((id, index) => [id, index]))
         const rank = (turn: Record<string, unknown>) => order.get(String(turn.id)) ?? Infinity
         const supplied = returned
           .filter(
@@ -258,7 +260,7 @@ export async function catchUpCodexThread(input: {
         }
         const plan = staging.finish()
         restoreHelpers = staging.restoreHelpers
-        return plan ? { ...plan, expectedCursor: view.physicalCursor } : null
+        return plan ? { ...plan, expectedCursor } : null
       } finally {
         staging.dispose()
       }

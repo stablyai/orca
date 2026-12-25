@@ -17,6 +17,7 @@ import * as daemonLiveHandoverGate from '../launch/daemon-live-handover-gate'
 import { retireLegacyHandoverSource } from '../launch/daemon-live-handover-rebind'
 import { createNoopDaemonFileLog } from '../observability/daemon-file-log'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { createRestartedProvider } from '../providers/lifecycle/daemon-provider-restart'
 import { DaemonPtyAdapter } from '../providers/adapter/daemon-pty-adapter'
 import {
@@ -25,6 +26,7 @@ import {
   replaceDaemonProvider,
   installDaemonProvider
 } from '../providers/lifecycle/daemon-provider-state'
+import { findUnlistedLiveDaemon } from '../providers/lifecycle/unlisted-live-daemon'
 import {
   adoptRetainedRelay,
   connectRetainedRelays,
@@ -227,7 +229,11 @@ it
       tokenPath: join(dir, `daemon-v${v}.token`),
       pidPath: join(dir, `daemon-v${v}.pid`)
     })
-    const [plainEp, legacy, current] = [ep(72), ep(73), ep(74)]
+    const plainV = RUST_PTY_HANDOVER_PROTOCOL_VERSION - 1
+    const legacyV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+    const currentV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+    const [plainEp, legacy, current] = [ep(plainV), ep(legacyV), ep(currentV)]
+    const legacyVersions = [plainV, legacyV]
     const ledgerDir = join(dir, 'terminals')
     const policy = () => new HostTerminalPolicy(null, { ORCA_DAEMON_MAX_HOST_TERMINALS: '2' })
     const writePid = (p: string, launchNonce: string) =>
@@ -289,7 +295,7 @@ it
       const oldExport = (targetProtocolVersion?: number) =>
         req(old, 'exportHandoverState', { targetProtocolVersion })
       const declined = (reason: string) => ({ ok: false, reason })
-      for (const p of [undefined, 73, 74.5]) {
+      for (const p of [undefined, legacyV, currentV + 0.5]) {
         expect(await oldExport(p)).toEqual(declined('provider_relays_active'))
       }
       if (scenario === 'lost prepare and failed abort') {
@@ -303,8 +309,8 @@ it
         vi.spyOn(RustPtyHostClient.prototype, 'abortHandover').mockRejectedValueOnce(
           new Error('abort timed out')
         )
-        await expect(oldExport(74)).rejects.toThrow('prepare timed out')
-        expect(await oldExport(74)).toEqual(declined('handover_already_in_progress'))
+        await expect(oldExport(currentV)).rejects.toThrow('prepare timed out')
+        expect(await oldExport(currentV)).toEqual(declined('handover_already_in_progress'))
         old.disconnect()
         await old.ensureConnectedWithin(3000)
         await eventually(async () =>
@@ -323,7 +329,7 @@ it
           ...legacy,
           runtimeDir: dir,
           launchStaged: async (socketPath, tokenPath) => {
-            const srv = makeServer({ socketPath, tokenPath, protocolVersion: 73 })
+            const srv = makeServer({ socketPath, tokenPath, protocolVersion: legacyV })
             await srv.start()
             return { socketPath, tokenPath, shutdown: srv.shutdown, isAlive: () => true }
           }
@@ -383,9 +389,15 @@ it
         if (held) {
           host['closeInternal'] = () => {}
         }
-        const legacyAdapters = await createLegacyDaemonAdapters(dir, dir, current, retained)
+        const legacyAdapters = await createLegacyDaemonAdapters(
+          dir,
+          dir,
+          current,
+          retained,
+          legacyVersions
+        )
         spy.mockRestore()
-        expect(legacyAdapters.map((a) => a.protocolVersion).sort()).toEqual([72, 73])
+        expect(legacyAdapters.map((a) => a.protocolVersion).sort()).toEqual([plainV, legacyV])
         const opts = {
           current: new DaemonPtyAdapter({ ...current, historyPath: dir, runtimeDir: dir }),
           legacy: legacyAdapters,
@@ -425,7 +437,7 @@ it
             : router.discoverDaemonSessions())
           claimed = true
           await eventually(() =>
-            expect(router.getLegacyAdapters().map((a) => a.protocolVersion)).toEqual([72])
+            expect(router.getLegacyAdapters().map((a) => a.protocolVersion)).toEqual([plainV])
           )
           if (!earlyExit) {
             if (scenario.endsWith('after connect') && router instanceof DegradedDaemonPtyProvider) {
@@ -438,7 +450,8 @@ it
               router = restarted
             }
             const relay = await checkRetainedRelay('after', 'before\nafter')
-            expect(relay['eventListeners']['listeners']).toHaveLength(0)
+            // PTY event routing was detached; only watchProviderRelayClient's tool-relay listener remains.
+            expect(relay['eventListeners']['listeners']).toHaveLength(1)
             expect(relay['disconnectedListeners']['listeners']).toHaveLength(1)
             expect(relay.legacyReleaseListeners.size).toBe(0)
             await closeRelay(relay, idle.relayId)
@@ -464,7 +477,9 @@ it
       if (aborted) {
         expect(await tryCrossProtocolDaemonHandover({ legacy, current })).toBe('skipped')
       } else {
-        expect(await createLegacyDaemonAdapters(dir, dir, current, retained)).toEqual([])
+        expect(
+          await createLegacyDaemonAdapters(dir, dir, current, retained, legacyVersions)
+        ).toEqual([])
         expect(retained.size).toBe(1)
         expect(completions).toBe(interrupted ? 2 : 1)
       }
@@ -483,8 +498,11 @@ it
         await expect(req(old, 'createOrAttach', { ...session, sessionId: 'new' })).rejects.toThrow(
           /temporarily unavailable/
         )
-        expect(await spawn('new')).toEqual({ refused: 'unavailable' })
-        expect(await oldExport(74)).toEqual(declined('handover_already_in_progress'))
+        expect(await spawn('new')).toEqual({
+          refused: 'unavailable',
+          noSpawn: 'daemon-pre-spawn-refusal'
+        })
+        expect(await oldExport(currentV)).toEqual(declined('handover_already_in_progress'))
         expect(await req(old, 'shutdownIfIdle')).toEqual({ retiring: false })
         await next.ensureConnectedWithin(3000)
         if (interrupted) {
@@ -495,11 +513,14 @@ it
           vi.mocked(daemonLiveHandoverGate.liveHandoverDeclineReason).mockResolvedValueOnce(
             'host already gone'
           )
-          expect(await createLegacyDaemonAdapters(dir, dir, current)).toEqual([])
+          expect(
+            await createLegacyDaemonAdapters(dir, dir, current, undefined, legacyVersions)
+          ).toEqual([])
           old.disconnect()
           installDaemonProvider(null, new DaemonPtyAdapter(current), retained)
           try {
             await checkRetainedRelay('inventory', 'before\nafter\ninventory')
+            await expect(findUnlistedLiveDaemon(dir)).resolves.toBeNull()
           } finally {
             await disconnectDaemon()
           }

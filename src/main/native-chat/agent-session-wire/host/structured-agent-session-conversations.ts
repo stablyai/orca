@@ -1,11 +1,13 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isDisplayOnlySentRequest,
   type JournalWriterCommit
-} from '../../agent-session-journal/journal-writer-changes'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
+} from '../../agent-session-journal/writing/journal-writer-changes'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostDeps
+} from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import { StructuredAgentSessionSnapshotRoutes } from './structured-agent-session-snapshot-routes'
@@ -40,6 +42,7 @@ export class StructuredAgentSessionConversations extends Map<
 
   constructor(
     private readonly delivery: {
+      agents: () => StructuredAgentSessionHostDeps['agents']
       observe?: (
         sessionId: string,
         journal: AgentSessionJournal,
@@ -61,7 +64,10 @@ export class StructuredAgentSessionConversations extends Map<
     }
   ) {
     super()
-    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(delivery.logger)
+    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(
+      delivery.logger,
+      delivery.agents
+    )
     this.snapshots = new StructuredAgentSessionSnapshotRoutes(delivery.logger)
   }
 
@@ -71,7 +77,9 @@ export class StructuredAgentSessionConversations extends Map<
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
     session.workChanged = () => this.delivery.workChanged?.(sessionId)
     const { journal } = session
-    if (this.get(sessionId)?.journal === journal) {
+    const previous = this.get(sessionId)
+    if (previous?.journal === journal) {
+      session.lastPlanWrite = previous.lastPlanWrite
       this.touch(sessionId)
       this.delivery.observe?.(sessionId, journal)
       this.delivery.onOpened?.(sessionId)
@@ -96,29 +104,23 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      if (!isDisplayOnlySentRequest(commit)) {
+      if (commit.planWrite) {
         const live = this.get(sessionId)
-        if (live?.child) {
-          let turnAt: number | undefined
-          for (const item of commit.publication?.items ?? []) {
-            const turn = readAgentJournalTurn(item.body)
-            if (turn && turn.state !== 'running') {
-              turnAt = Math.max(turnAt ?? 0, turn.completedAt ?? 0)
-            }
-          }
-          if (turnAt !== undefined) {
-            live.lastProviderTurnCommit = {
-              physicalCursor: journal.physicalCursor(),
-              committedAt: Math.max(this.delivery.now(), turnAt),
-              fence: live.child.fence,
-              generation: live.child.generation
-            }
-          }
+        if (live) {
+          live.lastPlanWrite = commit.planWrite
         }
+      }
+      if (!isDisplayOnlySentRequest(commit)) {
         operational = true
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()
-        this.settledTurns.deliver(sessionId, journal, commit)
+        this.settledTurns.deliver(
+          sessionId,
+          journal,
+          commit,
+          this.get(sessionId),
+          this.delivery.now
+        )
         try {
           this.delivery.observe?.(sessionId, journal, commit)
         } catch (error) {

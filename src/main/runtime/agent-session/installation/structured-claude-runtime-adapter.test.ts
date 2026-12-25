@@ -17,7 +17,7 @@ import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/d
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { recordingStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { readDeletedChats } from '../records/agent-session-record-forgets'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
@@ -104,6 +104,7 @@ async function seedClaudeChat(
   await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'untracked' },
     ...(handle
       ? {
           link: {

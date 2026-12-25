@@ -3,6 +3,10 @@ import { useAppStore } from '@/store/index'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetWebSessionFocusIntentForTests } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
+import {
+  activateFrameDrawnCreatedTerminal,
+  captureTerminalCreateSelection
+} from './web-runtime-terminal-placement-settlement'
 import { createWebRuntimeSessionTerminalResult } from '../creation/web-runtime-terminal-create-operation'
 import { webTerminalMirroredTabId } from './web-session-terminal-placement'
 
@@ -249,4 +253,99 @@ it('updates activeTabType and activeTabId when creating without targetGroupId fr
   expect(state.activeTabType).toBe('terminal')
   expect(state.activeTabTypeByWorktree[worktreeId]).toBe('terminal')
   expect(state.activeTabId).toBe(created)
+})
+
+it('selects the second tab when two empty-group creates settle out of order', async () => {
+  const firstId = webTerminalMirroredTabId('term-1')
+  const secondId = webTerminalMirroredTabId('term-2')
+  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    activeGroupIdByWorktree: { [worktreeId]: 'left' },
+    groupsByWorktree: {
+      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: null, tabOrder: [] }]
+    },
+    unifiedTabsByWorktree: { [worktreeId]: [] }
+  })
+
+  const firstSelection = captureTerminalCreateSelection(worktreeId)
+  const secondSelection = captureTerminalCreateSelection(worktreeId)
+
+  // Layout auto-selects the first tab before either create settles, and the second settles first.
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [worktreeId]: [
+        makeUnifiedTab({ id: firstId, groupId: 'left', worktreeId, contentType: 'terminal' }),
+        makeUnifiedTab({ id: secondId, groupId: 'left', worktreeId, contentType: 'terminal' })
+      ]
+    },
+    groupsByWorktree: {
+      [worktreeId]: [
+        { id: 'left', worktreeId, activeTabId: firstId, tabOrder: [firstId, secondId] }
+      ]
+    }
+  })
+
+  const secondSettling = activateFrameDrawnCreatedTerminal(
+    environmentId,
+    worktreeId,
+    'term-2',
+    secondSelection
+  )
+  // Let second settle past waitForMirroredTerminalTab into the batch wait before first reports its ID.
+  await Promise.resolve()
+  await Promise.resolve()
+  const firstSettling = activateFrameDrawnCreatedTerminal(
+    environmentId,
+    worktreeId,
+    'term-1',
+    firstSelection
+  )
+  await Promise.all([secondSettling, firstSettling])
+  expect(useAppStore.getState().groupsByWorktree[worktreeId][0].activeTabId).toBe(secondId)
+})
+
+it('preserves explicit user navigation to an earlier batch terminal before settlement', async () => {
+  const firstId = webTerminalMirroredTabId('term-1')
+  const secondId = webTerminalMirroredTabId('term-2')
+  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    activeGroupIdByWorktree: { [worktreeId]: 'left' },
+    groupsByWorktree: {
+      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: null, tabOrder: [] }]
+    },
+    unifiedTabsByWorktree: { [worktreeId]: [] }
+  })
+
+  const firstSelection = captureTerminalCreateSelection(worktreeId)
+  const secondSelection = captureTerminalCreateSelection(worktreeId)
+
+  // Layout initially auto-selects tab-2, then the user explicitly switches to tab-1 before settlement.
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [worktreeId]: [
+        makeUnifiedTab({ id: firstId, groupId: 'left', worktreeId, contentType: 'terminal' }),
+        makeUnifiedTab({ id: secondId, groupId: 'left', worktreeId, contentType: 'terminal' })
+      ]
+    },
+    groupsByWorktree: {
+      [worktreeId]: [
+        { id: 'left', worktreeId, activeTabId: secondId, tabOrder: [firstId, secondId] }
+      ]
+    }
+  })
+  useAppStore.setState({
+    groupsByWorktree: {
+      [worktreeId]: [
+        { id: 'left', worktreeId, activeTabId: firstId, tabOrder: [firstId, secondId] }
+      ]
+    }
+  })
+
+  await Promise.all([
+    activateFrameDrawnCreatedTerminal(environmentId, worktreeId, 'term-2', secondSelection),
+    activateFrameDrawnCreatedTerminal(environmentId, worktreeId, 'term-1', firstSelection)
+  ])
+  expect(useAppStore.getState().groupsByWorktree[worktreeId][0].activeTabId).toBe(firstId)
 })

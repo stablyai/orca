@@ -2,7 +2,6 @@ import React, { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   jiraGetIssueForTarget,
@@ -66,6 +65,7 @@ export default function JiraIssueWorkspace({
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
     optimisticCommentsRef,
     pendingField,
     priorities,
@@ -76,6 +76,7 @@ export default function JiraIssueWorkspace({
     setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
+    setLabelsSource,
     setPendingField,
     setTitleDraft,
     titleDraft
@@ -106,6 +107,7 @@ export default function JiraIssueWorkspace({
     setFullIssue,
     setTitleDraft,
     setLabelsDraft,
+    setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
     onCommentsChanged: () => displayed && void loadComments(displayed, requestIdRef.current)
   })
@@ -182,7 +184,10 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
+    labelsSource,
     setTitleDraft,
+    setLabelsDraft,
+    setLabelsSource,
     mutateIssue
   })
 
@@ -254,7 +259,6 @@ export default function JiraIssueWorkspace({
               commentDraft={commentDraft}
               setCommentDraft={setCommentDraft}
               commentSubmitting={commentSubmitting}
-              canSubmitComment={hasBoundedCommentBodyText(commentDraft)}
               handleSubmitComment={() => void handleSubmitComment()}
             />
           </div>

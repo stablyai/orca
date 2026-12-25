@@ -7,6 +7,7 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import type {
@@ -15,6 +16,15 @@ import type {
 } from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
+import * as browser from '@/lib/browser/navigation/http-link-routing'
+import {
+  setWindowOwnershipSnapshot,
+  startWindowOwnershipClientSync
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
+} from '../../../../shared/window-ownership/window-claims'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (orig) =>
   (
@@ -27,7 +37,8 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (orig) 
   ).runtimeLayoutClientWithTestFrames(await orig())
 )
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog', async (orig) => ({
+  ...(await orig<object>()),
   readHostBots: vi.fn(),
   refreshBotHost: vi.fn(async () => {})
 }))
@@ -39,6 +50,68 @@ vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', ()
 }))
 
 const home = 'folder:fw-cos'
+it.each(['secondary', 'other'])(
+  'checks the initial %s claim before opening a routed URL',
+  async (owner) => {
+    const initial = Promise.withResolvers<WindowOwnershipSnapshot>()
+    const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('orca-browser')
+    vi.stubGlobal('api', {
+      ...window.api,
+      ownership: {
+        windowKey: 'secondary',
+        windowKind: 'workspace',
+        get: () => initial.promise,
+        onChanged: () => () => {}
+      }
+    })
+    const unsubs: (() => void)[] = []
+    onTestFinished(() => {
+      unsubs.forEach((unsubscribe) => unsubscribe())
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+      vi.unstubAllGlobals()
+    })
+    startWindowOwnershipClientSync(unsubs)
+    const opening = applyBotOpenRequest({
+      botId: fixtureCos.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: { kind: 'web', url: 'https://example.org/', background: false }
+    })
+    await vi.waitFor(() => expect(readHostBots).toHaveBeenCalled())
+    initial.resolve({
+      claims: [
+        { windowKey: owner, claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: home }] }
+      ],
+      ownerByWorkspace: { [workspaceIdentityOf('local', home)]: owner }
+    })
+    await opening
+    expect(open).toHaveBeenCalledTimes(owner === 'secondary' ? 1 : 0)
+    expect(toast.error).toHaveBeenCalledTimes(owner === 'secondary' ? 0 : 1)
+  }
+)
+
+it('opens a routed web link once in the current home and rejects a stale home', async () => {
+  const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('orca-browser')
+  const request: BotOpenRequest = {
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'web', url: 'https://example.org/pull/7', background: false }
+  }
+  await applyBotOpenRequest(request)
+  expect(open).toHaveBeenCalledWith(
+    'https://example.org/pull/7',
+    expect.objectContaining({
+      worktreeId: home,
+      forceInApp: true,
+      sourceOwner: { kind: 'local' }
+    })
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  await applyBotOpenRequest({ ...request, homeWorkspaceKey: 'folder:stale' })
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(toast.error).toHaveBeenCalledTimes(1)
+})
 const folder = makeFolderWorkspace({
   id: fixtureCos.folderWorkspaceId,
   name: 'Home',
@@ -68,6 +141,42 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+it('blocks a local Item URL before it reaches a selected paired twin of the bot folder', async () => {
+  const call = vi.fn().mockRejectedValue(new Error('Unexpected paired request'))
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: {
+      call,
+      prepareBrowserClientHostPlacement: async () => ({ kind: 'server' })
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const status = createCompatibleRuntimeStatusResponse('paired').result
+  useAppStore.setState({
+    activeWorktreeId: home,
+    activeWorkspaceExecutionHostId: 'runtime:paired',
+    folderWorkspaces: [
+      folder,
+      { ...folder, executionHostId: 'runtime:paired', folderPath: '/srv/bot' }
+    ],
+    runtimeStatusByEnvironmentId: new Map([['paired', { status, checkedAt: 1 }]])
+  })
+  await applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'web', url: 'https://example.org/private', background: false }
+  })
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+      description: 'Link open was blocked.'
+    })
+  )
+  expect(call).not.toHaveBeenCalled()
 })
 
 async function expectFocusedFile(name: string, contentType: 'editor' | 'browser') {
@@ -132,7 +241,7 @@ it.each([true, false])(
       expect.objectContaining({ worktreeId: home, worktreePath: '/bot', hostFileOnly: true })
     )
     const deps = open.mock.calls[0][3]
-    expect(Boolean(deps.confineToWorktree)).toBe(confined)
+    expect(Boolean(deps.confineTo)).toBe(confined)
     expect(deps.openInOwnerWindow).toBeUndefined()
   }
 )
@@ -196,3 +305,24 @@ it('discards a delayed bot refresh when a newer file opens', async () => {
   expect(open).toHaveBeenCalledExactlyOnceWith('/bot/new.md', null, null, expect.anything())
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it.each(['home', 'item'] as const)(
+  'opens the bot home for a %s open taken before its workspaces load',
+  async (kind) => {
+    useAppStore.setState({
+      workspaceSessionReady: false,
+      folderWorkspaces: [],
+      activeWorktreeId: null
+    })
+    const opening = applyBotOpenRequest({
+      botId: fixtureCos.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: kind === 'home' ? { kind } : { kind, uid: 'item-1' }
+    })
+    expect(readHostBots).not.toHaveBeenCalled()
+    useAppStore.setState({ ...ready, folderWorkspaces: [folder] })
+    await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe(home)
+  }
+)

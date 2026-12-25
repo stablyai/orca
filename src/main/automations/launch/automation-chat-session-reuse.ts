@@ -165,6 +165,13 @@ export async function observeRuntimeAutomationChatRun(
       const recovery = await import('../observation/self-sent-run-restart-recovery')
       await recovery.sendRunPromptKeptAtRestart(runtime, run, signal)
     }
+    if (automation?.bot && run.chatSessionId) {
+      const { observeBotAutomationRun } = await import('../observation/runtime-bot-run-observer')
+      const botObservation = await observeBotAutomationRun(runtime, run, automation, signal)
+      if (botObservation) {
+        return botObservation
+      }
+    }
     observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
       automation
     })

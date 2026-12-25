@@ -227,24 +227,22 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.appliedTitles).toEqual(titlesBeforeRestart)
   })
 
-  // Transport errors retain their token; cancel the ready deadline so it cannot later withdraw Reconnect.
-  it('keeps a transport error actionable when the stream never said ready', async () => {
+  it('retires a pre-ready viewer on transport error even without close', async () => {
     const harness = createHarness()
     harness.lifecycle.open()
     await settle()
-    expect(harness.streams).toHaveLength(1)
-
-    harness.streams[0].emitTransportError('runtime_timeout', 'socket hiccup')
+    const stale = harness.streams[0]
+    stale.emitTransportError('runtime_timeout', 'socket hiccup')
+    stale.emitReady()
+    expect(stale.unsubscribeCount).toBe(1)
+    expect(harness.currentStatusKind).toBe('retrying')
+    harness.lifecycle.contactRegained()
+    harness.lifecycle.contactRegained()
     await settle()
-    expect(harness.reconnectOffered).toBe(true)
-
-    // Long enough for the ready deadline to have fired.
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.busyLog.at(-1)).toBe(false)
-    expect(harness.subscribeAttempts).toBe(1)
+    harness.streams[1].emitReady()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(harness.subscribeAttempts).toBe(2)
+    expect(harness.currentStatusKind).toBe('live')
   })
 
   it('reopens with the same lifecycle after a StrictMode cleanup cycle', async () => {
@@ -295,7 +293,7 @@ describe('RemoteBrowserStreamLifecycle reconnect affordance', () => {
   it('does not carry a spent offer into the next open', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'socket died'))
+    harness.failEverySubscribe(rpcError('browser_unavailable', 'legacy host'))
     harness.streams[0].emitEnd()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(harness.reconnectOffered).toBe(true)
@@ -334,7 +332,7 @@ describe('RemoteBrowserStreamLifecycle silent budget drain', () => {
   })
 })
 
-// Socket failure can deliver error then close; close must replace the temporary stop with automatic recovery. Manual-disconnect E2E covers only close.
+// An error and a close can describe the same dropped viewer.
 describe('RemoteBrowserStreamLifecycle transport error', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -359,37 +357,89 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
 
     harness.streams[1].emitTransportError('runtime_timeout', 'socket hiccup')
     await settle()
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'still down'))
+    harness.failEverySubscribe(rpcError('browser_unavailable', 'legacy host'))
     harness.streams[1].emitClose()
     await settle()
     const attemptsAfterClose = harness.subscribeAttempts
 
     await vi.advanceTimersByTimeAsync(120_000)
 
-    // A full ladder, not the tail of the earlier one.
-    expect(harness.subscribeAttempts - attemptsAfterClose).toBe(5)
+    // The transport retry leaves all five bounded retries available.
+    expect(harness.subscribeAttempts - attemptsAfterClose).toBe(6)
     expect(harness.reconnectOffered).toBe(true)
   })
 
-  // Once close starts automatic recovery, hide manual Reconnect until that budget is exhausted.
-  it('withdraws the offer once the close starts the retry budget', async () => {
+  it('survives a long outage, ignores stale close and stops all work on park', async () => {
+    const harness = createHarness()
+    const park = await openStreamAndConfirmReady(harness)
+    harness.failEverySubscribe(rpcError('runtime_unavailable', 'still down'))
+    harness.streams[0].emitTransportError('runtime_unavailable', 'socket reset by peer')
+    harness.streams[0].emitClose()
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(harness.subscribeAttempts).toBe(7)
+    expect(harness.currentStatusKind).toBe('retrying')
+    expect(harness.currentError).toBeNull()
+    harness.failEverySubscribe(null)
+    harness.queueSubscribeError(rpcError('browser_unavailable', 'provider starting'))
+    harness.lifecycle.contactRegained()
+    await settle()
+    expect(harness.currentStatusKind).toBe('retrying')
+    await vi.advanceTimersByTimeAsync(8_000)
+    const replacement = harness.streams[1]
+    expect(replacement.pageId).toBe('page-1')
+    replacement.emitReady()
+    replacement.emitClose()
+    park()
+    harness.lifecycle.contactRegained()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(harness.subscribeAttempts).toBe(9)
+    expect(harness.rpcLog.filter((m) => m === 'browser.tabCreate')).toHaveLength(1)
+  })
+
+  it('bounds retries for an unqualified browser error from the stream', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
-
-    harness.streams[0].emitTransportError('runtime_unavailable', 'socket reset by peer')
-    await settle()
-    expect(harness.reconnectOffered).toBe(true)
-
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'still down'))
-    harness.streams[0].emitClose()
-    await settle()
-    expect(harness.reconnectOffered).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(600)
-    expect(harness.reconnectOffered).toBe(false)
-
+    harness.failEverySubscribe(rpcError('browser_error', 'unknown'))
+    harness.streams[0].emitStreamError('unknown')
+    expect(harness.currentStatusKind).toBe('retrying')
     await vi.advanceTimersByTimeAsync(60_000)
+    expect(harness.subscribeAttempts).toBe(6)
     expect(harness.reconnectOffered).toBe(true)
+  })
+
+  it('keeps the stored page on helper loss and closes it once on confirmed absence', async () => {
+    const harness = createHarness()
+    const handle = { environmentId: 'env-1', remotePageId: 'page-1' }
+    harness.seedStoredHandle(handle)
+    const first = harness.holdNextTabShow()
+    harness.lifecycle.open()
+    first.fail(
+      Object.assign(rpcError('browser_unavailable', 'socket'), { data: { reason: 'transport' } })
+    )
+    await settle()
+    expect(harness.storedHandle).toEqual(handle)
+    expect(harness.closedPages).toEqual([])
+    const openMiss = harness.holdNextTabShow()
+    harness.lifecycle.contactRegained()
+    openMiss.fail(rpcError('browser_tab_not_found', 'client-only inventory'))
+    await settle()
+    expect(harness.storedHandle).toEqual(handle)
+    expect(harness.closedPages).toEqual([])
+    harness.streams[0].emitReady()
+    const legacyMiss = harness.holdNextTabShow()
+    harness.streams[0].emitClose()
+    legacyMiss.fail(rpcError('browser_tab_not_found', 'client-only inventory'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(harness.closedPages).toEqual([])
+    harness.streams[1].emitReady()
+    const gone = harness.holdNextTabShow()
+    harness.streams[1].emitClose()
+    harness.queueSubscribeError(rpcError('browser_tab_not_found', 'gone'))
+    gone.fail(rpcError('browser_tab_not_found', 'gone'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(harness.closedPages).toEqual(['page-1'])
+    expect(harness.subscribeAttempts).toBe(3)
+    expect(harness.rpcLog).not.toContain('browser.tabCreate')
   })
 })
 

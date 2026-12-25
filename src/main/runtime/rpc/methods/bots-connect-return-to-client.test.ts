@@ -10,7 +10,10 @@ import { BOT_CONNECT_METHODS } from './bots-connect'
 
 const START = `${CONNECTOR_PATHS.github}/connect`
 const REDEEM = `${CONNECTOR_PATHS.github}/connect/redeem`
+const LINEAR_START = `${CONNECTOR_PATHS.linear}/connect`
+const LINEAR_REDEEM = `${CONNECTOR_PATHS.linear}/connect/redeem`
 const RESULT = 'r'.repeat(43)
+const NONCE = 'n'.repeat(43)
 const LINKED = {
   identity: { userId: '7', name: 'Ada', handle: 'ada' },
   install: 'installed'
@@ -21,11 +24,16 @@ fake.forced.set(START, {
   status: 200,
   body: { authorizeUrl: 'https://github.com/login/oauth/authorize?state=s' }
 })
+fake.forced.set(LINEAR_START, {
+  status: 200,
+  body: { authorizeUrl: 'https://linear.app/oauth/authorize?state=s' }
+})
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only these runtime members.
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
     bots: { assertEnabled: () => {} },
+    notifyConnectorStatusChanged: () => {},
     getConnectorCloud: () =>
       new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
   }
@@ -48,7 +56,9 @@ async function call<Name extends Method['name']>(
 
 afterEach(async () => {
   fake.release(START)
+  fake.release(LINEAR_START)
   await call('bots.connect.cancel', { source: 'github' })
+  await call('bots.connect.cancel', { source: 'linear' })
   fake.requests.length = 0
 })
 
@@ -154,4 +164,34 @@ it('refuses Slack identity-linking calls when team sharing is off without touchi
       process.env.ORCA_TEST_TEAM_SHARING = before
     }
   }
+})
+
+it('forwards clientLoopback to cloud and redeems once via bots.connect.redeem', async () => {
+  const started = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client',
+    clientLoopback: { port: 45_123, nonce: NONCE }
+  })
+  if (!started.ok) {
+    throw new Error(started.error)
+  }
+  expect(started.value.clientLoopback).toBe(true)
+  expect(fake.requestsTo(LINEAR_START).map((request) => request.body)).toEqual([
+    { v: 1, loopbackPort: 45_123, loopbackNonce: NONCE, loginKey: expect.any(String) }
+  ])
+  expect(await call('bots.connect.wait', { tripId: started.value.tripId })).toEqual({
+    state: 'done',
+    result: { ok: true, value: null }
+  })
+
+  fake.forced.set(LINEAR_REDEEM, { status: 200, body: LINKED })
+  expect(await call('bots.connect.redeem', { source: 'linear', result: RESULT })).toEqual({
+    ok: true,
+    value: LINKED
+  })
+  expect(await call('bots.connect.redeem', { source: 'linear', result: RESULT })).toEqual({
+    ok: false,
+    error: 'expired'
+  })
 })

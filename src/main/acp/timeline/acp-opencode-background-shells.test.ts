@@ -23,6 +23,7 @@ import { AcpLiveChildWork } from '../journal/acp-live-child-work'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { acpRelayOpenWork, acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-background-task-timeline'
 
 const SESSION = 'oc-session-1'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode2')!.dialect
@@ -44,8 +45,12 @@ const shellUpdate = (
   rawOutput: { metadata }
 })
 
-function createHarness(dialect = OPENCODE_DIALECT) {
-  const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect })
+function createHarness(dialect = OPENCODE_DIALECT, probeLocalPid?: AcpLocalPidProbe) {
+  const translator = new AcpTimelineTranslator({
+    sessionId: SESSION,
+    dialect,
+    ...(probeLocalPid ? { probeLocalPid } : {})
+  })
   const childWork = new AcpLiveChildWork(
     () => ({ subagents: false, backgroundTasks: false }),
     (taskId) => translator.backgroundTasks.hidesFromChildWork(taskId)
@@ -113,7 +118,12 @@ describe('OpenCode background shell tasks', () => {
       state: 'completed' as const
     }
     const running = shellUpdate('call_1', { status: 'RUNNING', shellID: 'sh_1', exit: '0' })
-    expect(opencodeToolReceiptRunning(running)).toBe('sh_1')
+    expect(opencodeToolReceiptRunning(running)).toEqual({ taskId: 'sh_1' })
+    expect(
+      opencodeToolReceiptRunning(
+        shellUpdate('call_1', { status: 'running', shellID: 'sh_1', pid: 42 })
+      )
+    ).toEqual({ taskId: 'sh_1', pid: 42 })
     expect(opencodeToolBackgroundTasks(running, tool, 10)).toEqual([
       expect.objectContaining({ taskId: 'sh_1', state: 'working', wakePinned: true, startedAt: 10 })
     ])
@@ -187,6 +197,76 @@ describe('OpenCode background shell tasks', () => {
         )
       )
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
+  })
+
+  it('promotes a late terminal receipt for an unverifiable shell evicted from the settled cache', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100, 'call_1', 'sh_1')
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    h.update(chunk('msg_wake', 'Finished.'), 300)
+    expect(h.blocks(h.apply(h.translator.endAgentTurn(400), 400))).toMatchObject([
+      { taskId: 'sh_1', state: 'unverifiable', settledAt: 400 }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+
+    // Evict sh_1's unverifiable block from the 128-entry settled cache.
+    h.translator.openPrompt('msg-3', 500)
+    for (let i = 0; i < 129; i++) {
+      launchShell(h, 600 + i * 10, `call_${i}`, `sh_${i + 2}`)
+      h.update(
+        shellUpdate(`call_${i}`, { shellID: `sh_${i + 2}`, status: 'completed', exit: 0 }),
+        605 + i * 10
+      )
+    }
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_poll', { shellID: 'sh_1', status: 'completed', exit: 0 }),
+        2_000
+      )
+    ).toMatchObject([
+      {
+        taskId: 'sh_1',
+        state: 'done',
+        label: 'gh run watch',
+        parentToolUseId: 'call_1',
+        settledAt: 2_000
+      }
+    ])
+  })
+
+  it('promotes a late receipt naming the external id of a handed-off unverifiable task evicted from the settled alias cache', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    startCall(h, 'call_bg', { command: 'gh run watch', background: true }, 100)
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    h.taskBlocks(shellUpdate('call_bg', { status: 'running', shellID: 'sh_1' }), 300)
+    h.update(chunk('msg_wake', 'Done.'), 400)
+    expect(h.blocks(h.apply(h.translator.endAgentTurn(450), 450))).toMatchObject([
+      { taskId: 'call_bg', state: 'unverifiable', settledAt: 450 }
+    ])
+
+    // Evict call_bg from the 128-entry settled caches (block and sh_1 alias) with handed-off completions.
+    for (let i = 0; i < 129; i++) {
+      const at = 500 + i * 10
+      h.translator.openPrompt(`msg_churn_${i}`, at)
+      startCall(h, `call_${i}`, { command: `job ${i}`, background: true }, at + 1)
+      h.apply(
+        h.translator.promptResult(`msg_churn_${i}`, { stopReason: 'end_turn' }, at + 2),
+        at + 2
+      )
+      h.update(shellUpdate(`call_${i}`, { status: 'running', shellID: `sh_${i + 2}` }), at + 3)
+      h.update(
+        shellUpdate(`call_${i}`, { shellID: `sh_${i + 2}`, status: 'completed', exit: 0 }),
+        at + 4
+      )
+    }
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_poll', { shellID: 'sh_1', status: 'completed', exit: 0 }),
+        2_000
+      )
+    ).toMatchObject([{ taskId: 'call_bg', state: 'done', label: 'gh run watch', settledAt: 2_000 }])
   })
 
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
@@ -475,5 +555,142 @@ describe('OpenCode background shell tasks', () => {
       }
     }
     expect(subagentWork.busy).toBe(false)
+  })
+
+  it('settles observed-local wake-pinned shells when their pid exits across turns, failures, and handoffs', () => {
+    const pidStates = new Map<number, AcpLocalPidProbeResult>([
+      [1001, 'alive'],
+      [1002, 'alive'],
+      [1003, 'alive'],
+      [1004, 'alive'],
+      [2001, 'alive'],
+      [2002, 'alive'],
+      [4001, 'exited'],
+      [4002, 'unknown']
+    ])
+    const h = createHarness(OPENCODE_DIALECT, (pid) => pidStates.get(pid) ?? 'exited')
+
+    // Turn 1: sh_t1 exits mid-turn, sh_t2 exits in turn 2, sh_live stays running,
+    // sh_remote (ESRCH at pin time) and sh_eperm (unknown at pin time) are never tracked as local.
+    h.translator.openPrompt('msg-1', 100)
+    for (const [callId, shellID, pid] of [
+      ['call_t1', 'sh_t1', 1001],
+      ['call_t2', 'sh_t2', 1002],
+      ['call_live', 'sh_live', 1003],
+      ['call_err', 'sh_err', 1004],
+      ['call_remote', 'sh_remote', 4001],
+      ['call_eperm', 'sh_eperm', 4002]
+    ] as const) {
+      startCall(h, callId, { command: shellID, background: true }, 110)
+      h.update(shellUpdate(callId, { status: 'running', shellID, pid }), 115)
+    }
+    // Start a call that hands off at turn 1 end before its running receipt arrives.
+    startCall(h, 'call_handoff', { command: 'handed-off', background: true }, 118)
+
+    pidStates.set(1001, 'exited')
+    const turn1End = h.apply(
+      h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200),
+      200
+    )
+    expect(h.blocks(turn1End)).toContainEqual(
+      expect.objectContaining({ taskId: 'sh_t1', state: 'unverifiable', settledAt: 200 })
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual([
+      'sh_t2',
+      'sh_live',
+      'sh_err',
+      'sh_remote',
+      'sh_eperm',
+      'call_handoff'
+    ])
+
+    // Turn 2: call_handoff receives its running receipt with pid, sh_t2 (pinned in turn 1) exits,
+    // and both call_handoff and sh_direct exit before turn 2 ends.
+    h.translator.openPrompt('msg-2', 300)
+    h.update(
+      shellUpdate('call_handoff', { status: 'running', shellID: 'sh_handoff', pid: 2001 }),
+      310
+    )
+    startCall(h, 'call_direct', { command: 'direct', background: true }, 312)
+    h.update(
+      shellUpdate('call_direct', { status: 'running', shellID: 'sh_direct', pid: 2002 }),
+      315
+    )
+    // A subsequent running poll omitting pid preserves the previously observed local pid.
+    h.update(shellUpdate('call_poll_t2', { status: 'running', shellID: 'sh_t2' }), 320)
+
+    pidStates.set(1002, 'exited')
+    pidStates.set(2001, 'exited')
+    pidStates.set(2002, 'exited')
+    const turn2End = h.apply(
+      h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 400),
+      400
+    )
+    expect(h.blocks(turn2End)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ taskId: 'sh_t2', state: 'unverifiable', settledAt: 400 }),
+        expect.objectContaining({ taskId: 'call_handoff', state: 'unverifiable', settledAt: 400 }),
+        expect.objectContaining({ taskId: 'sh_direct', state: 'unverifiable', settledAt: 400 })
+      ])
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual([
+      'sh_live',
+      'sh_err',
+      'sh_remote',
+      'sh_eperm'
+    ])
+
+    // Turn 3 (failed): late terminal polls promote both direct and handed-off settled shells to done,
+    // and an error turn end settles exited local pids while preserving live/non-local ones.
+    h.translator.openPrompt('msg-3', 500)
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_late_1', { shellID: 'sh_t2', status: 'completed', exit: 0 }),
+        510
+      )
+    ).toMatchObject([{ taskId: 'sh_t2', state: 'done', settledAt: 510 }])
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_late_2', { shellID: 'sh_handoff', status: 'completed', exit: 0 }),
+        520
+      )
+    ).toMatchObject([{ taskId: 'call_handoff', state: 'done', settledAt: 520 }])
+
+    pidStates.set(1004, 'exited')
+    const turn3End = h.apply(h.translator.promptResult('msg-3', { stopReason: 'error' }, 550), 550)
+    expect(h.blocks(turn3End)).toMatchObject([
+      { taskId: 'sh_err', state: 'unverifiable', settledAt: 550 }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_live', 'sh_remote', 'sh_eperm'])
+
+    // Turn 4 (cancelled): settles exited local pids while keeping non-local shells working.
+    h.translator.openPrompt('msg-4', 600)
+    pidStates.set(1003, 'exited')
+    const turn4End = h.apply(
+      h.translator.promptResult('msg-4', { stopReason: 'cancelled' }, 650),
+      650
+    )
+    expect(h.blocks(turn4End)).toMatchObject([
+      { taskId: 'sh_live', state: 'unverifiable', settledAt: 650 }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_remote', 'sh_eperm'])
+
+    // Without a local pid probe wired, pid-bearing shells stay live across turn end.
+    const unprobed = createHarness(OPENCODE_DIALECT)
+    unprobed.translator.openPrompt('msg-u', 700)
+    startCall(unprobed, 'call_u', { command: 'remote', background: true }, 710)
+    unprobed.update(
+      shellUpdate('call_u', { status: 'running', shellID: 'sh_u', pid: 999_999_999 }),
+      715
+    )
+    expect(
+      unprobed.blocks(
+        unprobed.apply(
+          unprobed.translator.promptResult('msg-u', { stopReason: 'end_turn' }, 720),
+          720
+        )
+      )
+    ).toEqual([])
+    expect(unprobed.translator.backgroundTasks.runningIds).toEqual(['sh_u'])
   })
 })

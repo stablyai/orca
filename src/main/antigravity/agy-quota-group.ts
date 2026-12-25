@@ -1,11 +1,8 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  ProviderRateLimits,
-  RateLimitRuntimeTarget
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
-import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as order from '../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -16,7 +13,7 @@ import {
 import { readAgyConversationBackend } from './agy-conversation-backend'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
-import { antigravityOAuthGrant, storedAntigravityReading } from './native-account-usage-schema'
+import { antigravityOAuthGrant } from './native-account-usage-schema'
 import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-switch-reason'
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
@@ -66,20 +63,63 @@ export function agyRecordQuotaGroup(
 }
 
 export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
+
+export function agyGroupSpentUntil(
+  reading: ProviderRateLimits | null | undefined,
+  group: AgyQuotaGroup,
+  now: number,
+  staleMs: number
+): number | null | undefined {
+  if (
+    !reading ||
+    reading.status !== 'ok' ||
+    reading.error !== null ||
+    reading.extraUsage?.enabled ||
+    now - reading.updatedAt > staleMs ||
+    !reading.buckets?.length
+  ) {
+    return undefined
+  }
+  let until: number | undefined
+  for (const bucket of reading.buckets) {
+    const matches =
+      group === 'all' ||
+      (bucket.id
+        ? bucket.id.startsWith(`${group}-`)
+        : group === 'gemini'
+          ? /^gemini\b/i.test(bucket.group ?? '')
+          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+    if (matches && bucket.usedPercent >= 100) {
+      if (bucket.resetsAt === null) {
+        return null
+      }
+      if (bucket.resetsAt > now) {
+        until = Math.max(until ?? 0, bucket.resetsAt)
+      }
+    }
+  }
+  return until
+}
+
+export function agyCooldownUntil(
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  account: string,
+  group: AgyQuotaGroup,
+  now: number
+) {
+  const p = [codec.hostCooldownPayer('antigravity', account)]
+  const d = order.deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  return order.payerCooldownUntil('antigravity', p, d, cooldowns, now)
+}
 
 export const isAgyAccountCoolingDown = (
   cooldowns: Readonly<Record<string, number>> | undefined,
   accountId: string,
   group: AgyQuotaGroup,
   now: number
-): boolean => {
-  const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
-  return Boolean(
-    cooldowns &&
-    (active('all') || (group === 'all' ? active('gemini') || active('3p') : active(group)))
-  )
-}
+): boolean => agyCooldownUntil(cooldowns, accountId, group, now) !== undefined
 
 export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
@@ -110,7 +150,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }
@@ -137,32 +177,10 @@ export function readAgySwitchBackups(
     selectedAccountId: vault.selectedAccountId,
     selected: source,
     accountCount: vault.accounts.length,
+    accountIds: new Set(vault.accounts.map((account) => account.id)),
     backups,
     noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }
-}
-
-export function pickAgySwitchCandidate(
-  backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
-  group: AgyQuotaGroup,
-  target: RateLimitRuntimeTarget,
-  now: number,
-  staleMs: number
-): { accountId: string; label: string } | undefined {
-  for (const { account } of backups) {
-    if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
-      agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)
-    ) {
-      continue
-    }
-    return {
-      accountId: account.id,
-      label: getOptionalEmailAccountInlineLabel(account, 'Google account')
-    }
-  }
-  return undefined
 }
 
 type AgySwitchCutLike = {
@@ -247,25 +265,5 @@ export function agyReadingVetoesGroup(
   now: number,
   staleMs: number
 ): boolean {
-  return !reading ||
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    reading.extraUsage?.enabled ||
-    now - reading.updatedAt > staleMs ||
-    !reading.buckets?.length
-    ? false
-    : reading.buckets.some((bucket) => {
-        const matches =
-          group === 'all' ||
-          (bucket.id
-            ? bucket.id.startsWith(`${group}-`)
-            : group === 'gemini'
-              ? /^gemini\b/i.test(bucket.group ?? '')
-              : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-        return (
-          matches &&
-          bucket.usedPercent >= 100 &&
-          (bucket.resetsAt === null || bucket.resetsAt > now)
-        )
-      })
+  return agyGroupSpentUntil(reading, group, now, staleMs) !== undefined
 }

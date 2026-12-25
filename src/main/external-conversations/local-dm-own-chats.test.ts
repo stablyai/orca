@@ -42,8 +42,8 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import '../runtime/orchestration/db/contract-constants'
@@ -66,6 +66,7 @@ import {
 } from './external-conversation-links'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { LocalTurnReplyQueue } from './local-turn-reply-queue'
 
 vi.mock('../imessage/imessage-switch', () => ({ requireIMessageHost: () => {} }))
 
@@ -275,13 +276,18 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     bots,
     chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
   }
+  const localTurnReplies = new LocalTurnReplyQueue({
+    journal: () => replyJournal,
+    onSaved: onFilled
+  })
   const seam = new ExternalConversationSeam({
     store,
     receipts: new DeliveryReceipts(() => orchDb),
     onWorkspaceRemoved: () => () => {},
     readHookRow: () => null,
     onAgentPaneChange: () => () => {},
-    replyFill: () => conversationReplyFill(() => replyJournal, onFilled)
+    replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+    enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
   })
 
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
@@ -393,23 +399,16 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       reply
     )
   const seedLegacyBotChatLink = (source: 'lark' | 'telegram' | 'imessage', externalId: string) => {
-    folderRecord = {
-      ...folderRecord,
-      externalConversations: [
-        ...(folderRecord.externalConversations ?? []),
-        {
-          source,
-          externalId,
-          sessionId: HOME_CHAT_ID,
-          paneKey: chatPaneKey(HOME_CHAT_ID),
-          agent: bot.agent,
-          bot: { kind: 'bot-chat', botId: bot.id },
-          createdAt: BASE_NOW - 10_000
-        }
-      ]
-    }
+    ;(folderRecord.externalConversations ??= []).push({
+      source,
+      externalId,
+      sessionId: HOME_CHAT_ID,
+      paneKey: chatPaneKey(HOME_CHAT_ID),
+      agent: bot.agent,
+      bot: { kind: 'bot-chat', botId: bot.id },
+      createdAt: BASE_NOW - 10_000
+    })
   }
-
   return {
     dir,
     store,
@@ -422,11 +421,9 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     finishLatestInboundTurn,
     runWorkerReportTurn,
     runOrcaTypedTurn,
-    reopenJournal: () => {
-      journalDb.close()
-      journalDb = openJournalDb()
-    },
+    reopenJournal: () => (journalDb.close(), (journalDb = openJournalDb())),
     close: () => {
+      localTurnReplies.dispose()
       seam.dispose('connectors_disabled')
       orchDb.close()
       journalDb.close()

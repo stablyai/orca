@@ -66,9 +66,6 @@ vi.mock('../../ipc/worktrees/local-worktree-runtime-options', () => ({
   getLocalGitOptionsForRepo: () => ({ wslDistro: 'Ubuntu' })
 }))
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined } }))
-vi.mock('../../ipc/filesystem/source-control/filesystem-git-history-handlers', () => ({
-  registerFilesystemGitHistoryHandlers: () => undefined
-}))
 vi.mock('../../providers/execution-host-provider-dispatch', () => ({
   requireReachableGitRoute: () => undefined
 }))
@@ -91,7 +88,7 @@ vi.mock('../../project-groups/folder-workspace-path-status', () => ({
   getResolvedFolderWorkspacePathStatus: state.folderStatus
 }))
 vi.mock('../../git/repositories/discovery/repo-detection', () => ({
-  inspectGitRepoAccessAsync: async () => ({ isRepo: true })
+  inspectGitRepoForRegistrationAsync: async () => ({ isRepo: true })
 }))
 vi.mock('../../git/command-runner/host-routing/windows-host-git-environment', () => ({
   awaitWindowsHostGitEnvironmentReady: state.envReady
@@ -200,7 +197,7 @@ describe('a Git status or diff the user opens on a WSL-mapped drive', () => {
       gitStatusCancellations: { begin: () => null, finish: () => undefined }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
-    await registerFilesystemGitStatusHandlers(context as never, {
+    registerFilesystemGitStatusHandlers(context as never, {
       handle: (channel, listener) => handlers.set(channel, listener)
     })
     const status = await handlers.get('git:status')?.(

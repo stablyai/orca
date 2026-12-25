@@ -91,7 +91,7 @@ export class AcpAgentTurns {
     }
     if (ending.cancel !== undefined || ending.stopReason === 'cancelled') {
       return [
-        ...(wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []),
+        ...this.settleWakePinned(turn, ending.at, join, wakeTurn),
         ...this.backgroundTasks.translate(
           this.tools.backgrounded.settleInTurn(turn, 'idle', ending.at),
           join,
@@ -100,6 +100,7 @@ export class AcpAgentTurns {
       ]
     }
     if (ending.stopReason !== 'end_turn') {
+      const wakeSettled = this.settleWakePinned(turn, ending.at, join, false)
       this.backgroundTasks.touchWakePinned(ending.at)
       const settled = this.backgroundTasks.translate(
         this.tools.backgrounded.settleInTurn(turn, 'unverifiable', ending.at),
@@ -108,14 +109,19 @@ export class AcpAgentTurns {
       )
       const filter = this.dialect.canOutliveFailedTurn
       if (!this.dialect.reactiveWakeups || !filter) {
-        return settled
+        return [...wakeSettled, ...settled]
       }
       const { events, tasks } = this.tools.background(turn, join, {
         at: ending.at,
         unverifiable: true,
         include: filter
       })
-      return [...settled, ...events, ...this.backgroundTasks.translate(tasks, join, ending.at)]
+      return [
+        ...wakeSettled,
+        ...settled,
+        ...events,
+        ...this.backgroundTasks.translate(tasks, join, ending.at)
+      ]
     }
     const { nextTurn } = ending
     if (nextTurn !== undefined) {
@@ -126,7 +132,7 @@ export class AcpAgentTurns {
     if (!this.dialect.reactiveWakeups) {
       return []
     }
-    const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
+    const wakeSettled = this.settleWakePinned(turn, ending.at, join, wakeTurn)
     this.backgroundTasks.touchWakePinned(ending.at)
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
     const { events, tasks } = this.tools.background(
@@ -142,12 +148,32 @@ export class AcpAgentTurns {
   private settleWakePinned(
     turn: string,
     at: number,
+    join: ProviderTimelineJoin,
+    includeUnconfirmed: boolean
+  ): ProviderTimelineEvent[] {
+    const exited = this.backgroundTasks.wakePinnedExited()
+    if (!includeUnconfirmed) {
+      return this.settleWakeTaskIds(exited, at, join)
+    }
+    const unconfirmed = this.backgroundTasks.wakePinnedUnconfirmed(turn)
+    const ids = exited.length === 0 ? unconfirmed : [...new Set([...unconfirmed, ...exited])]
+    return this.settleWakeTaskIds(ids, at, join)
+  }
+
+  private settleWakeTaskIds(
+    taskIds: readonly string[],
+    at: number,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
-    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end.
-    const updates = this.backgroundTasks
-      .wakePinnedUnconfirmed(turn)
-      .map((taskId) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
+    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end or exited local pid.
+    if (taskIds.length === 0) {
+      return []
+    }
+    const updates = taskIds.map((taskId) => ({
+      taskId,
+      state: 'unverifiable' as const,
+      settledAt: at
+    }))
     for (const settled of updates) {
       this.tools.backgrounded.settleExternal(settled)
     }

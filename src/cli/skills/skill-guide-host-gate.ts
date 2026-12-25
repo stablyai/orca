@@ -17,7 +17,11 @@ export function filterHostCapabilityBlocks(markdown: string, enabled: ReadonlySe
   )
 }
 
-type SharingSettings = { artifactSharingEnabled?: boolean; agentSkillSharingEnabled?: boolean }
+type SharingSettings = {
+  artifactSharingEnabled?: boolean
+  artifactSharingBlockedByTeam?: boolean
+  agentSkillSharingEnabled?: boolean
+}
 
 /** Mirrors the publish commands' targets; any unreadable state hides the blocks (fail closed). */
 export async function readEnabledHostCapabilities(
@@ -31,7 +35,10 @@ export async function readEnabledHostCapabilities(
       { timeoutMs: 2_000 }
     )
     const settings = response.result?.settings
-    if (settings?.artifactSharingEnabled === true) {
+    if (
+      settings?.artifactSharingEnabled === true &&
+      settings.artifactSharingBlockedByTeam !== true
+    ) {
       enabled.add('artifact-publishing')
     }
     // `skills share` refuses forwarded and remote invocations, so their hosts cannot publish skills.

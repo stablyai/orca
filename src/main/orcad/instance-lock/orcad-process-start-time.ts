@@ -1,5 +1,5 @@
 // Linux ticks/boot ID avoid drifting wall time; Windows uses kernel creation time. Unknown never proves exit.
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, readlinkSync, statSync } from 'node:fs'
 import { parseLinuxStartTicks } from './parse-linux-start-ticks'
 import {
   getProcessStartedAtMs,
@@ -8,13 +8,18 @@ import {
 } from '../../daemon/endpoint/identity/daemon-process-start-time'
 import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
 
-export type OrcadProcessIncarnation = { linuxStartTicks: string; bootId: string }
+export type OrcadProcessIncarnation = {
+  linuxStartTicks: string
+  bootId: string
+  linuxPidNs?: string
+}
 
 /** Older writers omit incarnation fields. */
 export type OrcadRecordedIdentity = {
   startedAtMs: number | null
   linuxStartTicks?: string
   bootId?: string
+  linuxPidNs?: string
   /** Holder POSIX uid (decimal) or Windows username. */
   identity?: string
 }
@@ -43,8 +48,16 @@ export function readOrcadProcessIncarnation(pid: number): OrcadProcessIncarnatio
   try {
     const linuxStartTicks = parseLinuxStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf8'))
     const bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+    let linuxPidNs: string | undefined
+    try {
+      const link = readlinkSync(`/proc/${pid}/ns/pid`).trim()
+      const colon = link.indexOf(':')
+      linuxPidNs = colon !== -1 ? link.slice(colon + 1) : link || undefined
+    } catch {
+      linuxPidNs = undefined
+    }
     return linuxStartTicks && /^\d+$/.test(linuxStartTicks) && bootId
-      ? { linuxStartTicks, bootId }
+      ? { linuxStartTicks, bootId, ...(linuxPidNs ? { linuxPidNs } : {}) }
       : null
   } catch {
     return null
@@ -102,7 +115,11 @@ export function recordedOrcadProcessIncarnation(
   recorded: OrcadRecordedIdentity
 ): OrcadProcessIncarnation | null {
   return recorded.linuxStartTicks && recorded.bootId
-    ? { linuxStartTicks: recorded.linuxStartTicks, bootId: recorded.bootId }
+    ? {
+        linuxStartTicks: recorded.linuxStartTicks,
+        bootId: recorded.bootId,
+        ...(recorded.linuxPidNs ? { linuxPidNs: recorded.linuxPidNs } : {})
+      }
     : null
 }
 
@@ -117,7 +134,9 @@ export function compareOrcadProcessIdentity(
     if (!actual) {
       return 'unknown'
     }
-    return actual.bootId === expected.bootId && actual.linuxStartTicks === expected.linuxStartTicks
+    return actual.bootId === expected.bootId &&
+      actual.linuxStartTicks === expected.linuxStartTicks &&
+      (!expected.linuxPidNs || !actual.linuxPidNs || actual.linuxPidNs === expected.linuxPidNs)
       ? 'matches'
       : 'differs'
   }

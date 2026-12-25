@@ -4,8 +4,11 @@ import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-upda
 import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
 import type * as NudgeCampaign from '../nudges/nudge-campaign'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
-import { UpdaterSetup } from './updater-setup'
+import type { UpdaterSetup } from './updater-setup'
 
+type ReadyFeed = { state: 'ready'; tags: string[] }
+
+const fromPartition = vi.fn()
 const { autoUpdater, nativeUpdater, fetchNudge, fetchNewerReleaseTagsWithReadiness } =
   await vi.hoisted(async () => {
     const { EventEmitter } = await import('node:events')
@@ -21,14 +24,13 @@ const { autoUpdater, nativeUpdater, fetchNudge, fetchNewerReleaseTagsWithReadine
         id: 'campaign-1',
         minVersion: '1.0.0'
       })),
-      fetchNewerReleaseTagsWithReadiness: vi.fn<() => Promise<{ state: 'ready'; tags: string[] }>>(
-        async () => ({ state: 'ready', tags: ['v1.1.0'] })
-      )
+      fetchNewerReleaseTagsWithReadiness: vi.fn<() => Promise<ReadyFeed>>()
     }
   })
 
 vi.mock('electron', () => ({
   app: Object.assign(new EventEmitter(), { isPackaged: true, getVersion: () => '1.0.0' }),
+  session: { fromPartition },
   autoUpdater: nativeUpdater,
   powerMonitor: new EventEmitter()
 }))
@@ -51,16 +53,28 @@ vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => nu
 vi.mock('../updater-lifecycle-diagnostics', () => ({ recordUpdaterLifecycle: vi.fn() }))
 
 describe('updater off/team-disable cancellation and rollout-flags polling', () => {
-  beforeEach(() => {
+  let updater: UpdaterSetup
+
+  beforeEach(async () => {
+    vi.resetModules()
     vi.useFakeTimers()
     autoUpdater.removeAllListeners()
     nativeUpdater.removeAllListeners()
+    fromPartition.mockReset().mockReturnValue({
+      webRequest: { onBeforeRequest: vi.fn() },
+      setProxy: async () => {}
+    })
     autoUpdater.checkForUpdates.mockClear()
     fetchNudge.mockClear()
     fetchNewerReleaseTagsWithReadiness.mockReset().mockResolvedValue({
       state: 'ready',
       tags: ['v1.1.0']
     })
+
+    const { applyProxyToElectronUpdaterSession } = await import('./electron-updater-proxy-session')
+    await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://proxy.test:8080' })
+    const setup = await import('./updater-setup')
+    updater = new setup.UpdaterSetup()
   })
 
   afterEach(() => {
@@ -68,46 +82,20 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     vi.useRealTimers()
   })
 
-  it('cancels an in-flight preflight check when automatic updates are turned off', async () => {
-    let resolvePreflight!: (value: { state: 'ready'; tags: string[] }) => void
-    fetchNewerReleaseTagsWithReadiness.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePreflight = resolve
-        })
-    )
+  it.each([
+    { change: 'updates remain enabled', launches: 1 },
+    { change: 'automatic updates turn off', launches: 0 },
+    { change: 'team policy disables updates', launches: 0 }
+  ])('gates the launch when $change during preflight', async ({ change, launches }) => {
+    const preflight = Promise.withResolvers<ReadyFeed>()
+    fetchNewerReleaseTagsWithReadiness.mockReturnValueOnce(preflight.promise)
+    fetchNudge.mockResolvedValueOnce(null)
 
     let mode: AutomaticUpdateMode = 'notify'
-    const updater = new UpdaterSetup()
+    let policy: TeamUpdatePolicy | undefined
+    let onPolicyChanged!: () => void
     updater.setupAutoUpdater(null, {
       getAutomaticUpdateMode: () => mode,
-      getLastUpdateCheckAt: Date.now
-    })
-
-    updater.checkForUpdates()
-    mode = 'off'
-    updater.applyAutomaticUpdatesSetting()
-
-    resolvePreflight({ state: 'ready', tags: ['v1.1.0'] })
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
-  })
-
-  it('cancels an in-flight preflight check when team policy disables updates', async () => {
-    let resolvePreflight!: (value: { state: 'ready'; tags: string[] }) => void
-    fetchNewerReleaseTagsWithReadiness.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePreflight = resolve
-        })
-    )
-
-    let policy: TeamUpdatePolicy | undefined
-    let onPolicyChanged: (() => void) | undefined
-    const updater = new UpdaterSetup()
-    updater.setupAutoUpdater(null, {
-      getAutomaticUpdateMode: () => 'notify',
       getTeamUpdatePolicy: () => policy,
       onTeamUpdatePolicyChanged: (listener) => {
         onPolicyChanged = listener
@@ -116,17 +104,25 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     })
 
     updater.checkForUpdates()
-    policy = { orgIds: ['org-1'], disableUpdates: true }
-    onPolicyChanged?.()
+    expect(fetchNewerReleaseTagsWithReadiness).toHaveBeenCalledTimes(1)
+    expect(fromPartition).not.toHaveBeenCalled()
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    if (change === 'automatic updates turn off') {
+      mode = 'off'
+      updater.applyAutomaticUpdatesSetting()
+    } else if (change === 'team policy disables updates') {
+      policy = { orgIds: ['org-1'], disableUpdates: true }
+      onPolicyChanged()
+    }
 
-    resolvePreflight({ state: 'ready', tags: ['v1.1.0'] })
+    preflight.resolve({ state: 'ready', tags: ['v1.1.0'] })
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(fromPartition).toHaveBeenCalledTimes(launches)
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(launches)
   })
 
   it('keeps polling nudge.json for rollout flags when updates are off without launching checks', async () => {
-    const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
       getAutomaticUpdateMode: () => 'off',
       getLastUpdateCheckAt: Date.now
@@ -139,6 +135,8 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     // Polling timer stays armed so rollout flags and kill switches still refresh.
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
     expect(fetchNudge).toHaveBeenCalledTimes(2)
+    expect(fetchNewerReleaseTagsWithReadiness).not.toHaveBeenCalled()
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(fromPartition).not.toHaveBeenCalled()
   })
 })

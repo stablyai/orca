@@ -207,6 +207,27 @@ describe('frame apply races', () => {
     expect(errors).toEqual([])
   })
 
+  it('a selected diff stays selected through frames after its open is answered', async () => {
+    const { tabId, leafId } = await terminalInMain()
+    layoutApplyTestTransport.answerWith('pending')
+    store.getState().openDiff(WT, NOTES, 'notes.txt', 'plaintext', false, { preview: false })
+    const command = layoutApplyTestTransport.sent.at(-1)!
+    // Main's frame lands before its reply.
+    layoutApplyTestTransport.answerWith('apply')
+    const reply = await layoutApplyTestTransport.call({ command })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    layoutApplyTestTransport.answerPending(reply)
+    await main!.settle()
+
+    // One frame drawn without a build, then one the workspace rebuilds for.
+    await shellTitled(tabId, leafId)
+    await recolored(tabId)
+
+    expect(errors).toEqual([])
+    expect(store.getState().activeFileIdByWorktree[WT]).toBe(`${WT}::diff::unstaged::notes.txt`)
+    expect(store.getState().activeTabTypeByWorktree[WT]).toBe('editor')
+  })
+
   it('a refused open leaves nothing pending and keeps no selection over a rebuild', async () => {
     const { tabId } = await terminalInMain()
     layoutApplyTestTransport.answerWith({ refuse: 'invalid_params' })

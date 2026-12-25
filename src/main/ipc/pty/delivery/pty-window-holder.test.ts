@@ -14,8 +14,8 @@ import {
   disposePtyIpc,
   installPtyIpc
 } from '../register-handlers'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import {
   PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS,
   PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS
@@ -47,7 +47,7 @@ import {
   setupInstalledPtyHarness
 } from './pty-window-holder-test-harness'
 
-describe('PTY per-window holder, delivery, input, and view-state invariants (P3)', () => {
+describe('PTY per-window holder, delivery, input, and view-state invariants', () => {
   const originalLocalProvider = getLocalPtyProvider()
 
   beforeEach(() => {
@@ -315,7 +315,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ])
   })
 
-  it('detaches the old window hidden claim and resets cumulative ACK accounting to zero on round-trip (F5)', () => {
+  it('detaches the old window hidden claim and resets cumulative ACK accounting to zero on round-trip', () => {
     const windowB = new FakeWindow()
     const { ipc, main, session } = setupHarness([windowB])
     ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
@@ -463,7 +463,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ])
   })
 
-  it('preserves other windows holders, queues, readiness, and visibility across main-window re-attach (F1)', () => {
+  it('preserves other windows holders, queues, readiness, and visibility across main-window re-attach', () => {
     const main1 = new FakeWindow()
     const main2 = new FakeWindow()
     const main3 = new FakeWindow()
@@ -620,7 +620,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     expect(resolvePtyHolderWindow('pty-b')).toBe(main.asDelivery())
   })
 
-  it('setDefaultWindow releases the old default slot credit and marks without touching other windows (F4)', () => {
+  it('setDefaultWindow releases the old default slot credit and marks without touching other windows', () => {
     const windowB = new FakeWindow()
     const newMain = new FakeWindow()
     const { ipc, main, session, fakeProvider, knownFullTrust } = setupHarness([windowB, newMain])
@@ -670,7 +670,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     expect(isHiddenRendererPty('pty-b')).toBe(true)
   })
 
-  it('drops old-slot accounting on move and ignores late ACKs from the old window (F5)', () => {
+  it('drops old-slot accounting on move and ignores late ACKs from the old window', () => {
     const windowB = new FakeWindow()
     const { ipc, main, session, fakeProvider } = setupHarness([windowB])
     ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
@@ -691,16 +691,17 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     expect(fakeProvider.acks).toEqual([{ id: 'pty-1', chars: 5 }])
   })
 
-  it('enforces holder checks on pty:kill, pty:killFenced, and pty:attachPane (F6)', async () => {
+  it('enforces holder checks on pty:kill, pty:killFenced, and pty:attachPane', async () => {
     const windowB = new FakeWindow()
     const companion = new FakeWindow()
     const { ipc, main, session, fakeProvider } = setupHarness([windowB])
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
     ptyIncarnationById.set('pty-1', 'inc-1')
 
+    const startup = Promise.withResolvers<void>()
     installPtyKillIpcHandler({
       ptyWindowHolders: session.ptyWindowHolders,
-      getLocalPtyProviderStartupPromise: () => undefined,
+      getLocalPtyProviderStartupPromise: () => startup.promise,
       shutdownProviderAndDetectExit: async (provider, id, opts) => {
         await provider.shutdown(id, opts)
         return true
@@ -709,8 +710,11 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
       sendPtyExitToRenderer: session.sendPtyExitToRenderer
     })
 
-    // Move pty-1 to windowB: non-holder (main) and companion are refused on kill/killFenced/attachPane.
+    const replacing = ipc.invokeFrom(main.webContents, 'pty:kill', { id: 'pty-1', replaced: true })
     expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
+    startup.resolve()
+    await expect(replacing).rejects.toThrow('terminal_pane_owner_changed')
+    expect(ptyIncarnationById.get('pty-1')).toBe('inc-1')
 
     await ipc.invokeFrom(main.webContents, 'pty:kill', { id: 'pty-1' })
     await ipc.invokeFrom(companion.webContents, 'pty:kill', { id: 'pty-1' })
@@ -769,7 +773,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     expect(fakeProvider.kills).toEqual(['pty-2'])
   })
 
-  it('cleans up a destroyed window using its stored WebContents without reading window.webContents (F7)', async () => {
+  it('cleans up a destroyed window using its stored WebContents without reading window.webContents', async () => {
     const windowB = new FakeWindow()
     windowB.throwWebContentsAfterDestroy = true
     const { ipc, session } = setupHarness([windowB])
@@ -781,7 +785,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     await expect(serializePromise).resolves.toBeNull()
   })
 
-  it('keeps hidden daemon PTYs backgrounded and avoids duplicate cleanup in closed-before-destroyed order (N1)', () => {
+  it('keeps hidden daemon PTYs backgrounded and avoids duplicate cleanup in closed-before-destroyed order', () => {
     const main1 = new FakeWindow()
     const main2 = new FakeWindow()
     const { ipc, session, fakeProvider } = setupInstalledPtyHarness([main1, main2])
@@ -894,7 +898,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ])
   })
 
-  it('orders large multi-chunk heldInput ahead of new-window writes and logs/notifies refused heldInput (N2)', async () => {
+  it('orders large multi-chunk heldInput ahead of new-window writes and logs/notifies refused heldInput', async () => {
     const windowB = new FakeWindow()
     const { ipc, main, fakeProvider } = setupHarness([windowB])
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)

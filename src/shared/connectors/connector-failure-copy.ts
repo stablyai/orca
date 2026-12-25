@@ -11,7 +11,7 @@ const machineWord = (platform: string | undefined) =>
   platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'PC' : 'computer'
 
 /** A reset time in the machine's zone ("6:39 PM EDT", with its day when far); UTC when unreadable. */
-function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
+export function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
   const options: Intl.DateTimeFormatOptions = {
     hour: 'numeric',
     minute: '2-digit',
@@ -51,8 +51,15 @@ export function connectorFailureSentence(
         return `${account} is out of usage for now. Try again later.`
       }
       const until = zonedResetTime(resetsAt, at, failure.timeZone)
-      return WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
-        ? `${account} hit its weekly limit until ${until}. Send again then.`
+      const model = failure.usageLimit?.model
+      const hit =
+        model && failure.usageLimit?.window === 'weeklyModel'
+          ? `hit its ${model} limit`
+          : WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
+            ? 'hit its weekly limit'
+            : undefined
+      return hit
+        ? `${account} ${hit} until ${until}. Send again then.`
         : `${account} is out of usage until ${until}. Send again then.`
     }
     case 'not_set_up':
@@ -61,6 +68,8 @@ export function connectorFailureSentence(
       return bot
         ? `${bot}’s folder is missing on ${ownersMachine}, so it can’t run.`
         : `The folder is missing on ${ownersMachine}.`
+    case 'model_unavailable':
+      return `${agent} can’t use this chat’s model, so ${actor} stopped. The bot’s owner can pick another model in Orca.`
     case 'unconfirmed':
       return `Lost track of this on ${ownersMachine}. It may still finish. Check Orca.`
     case 'agent_error':

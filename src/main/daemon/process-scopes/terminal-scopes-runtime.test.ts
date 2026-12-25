@@ -38,7 +38,7 @@ async function wrap(overrides: Partial<AppProviderScopeDeps> = {}) {
     sliceExists: async (path) => path === TERMINAL_SLICE_PATH,
     findExecutable: async (name) => `/usr/bin/${name}`,
     supportsNoExpandEnvironment: async () => true,
-    resolveManagerRuntimeDir: async () => null,
+    resolveManagerRuntimeDir: async () => env.XDG_RUNTIME_DIR,
     ...overrides
   })
   return wrapProviderOwnerInTerminalScope(OWNER, OWNER_ARGS, env, scope)
@@ -90,6 +90,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
 
   it('stays direct until the daemon terminal slice proves scopes work', async () => {
     expect(await wrap({ sliceExists: async () => false })).toEqual(direct)
+    expect(await wrap({ resolveManagerRuntimeDir: async () => null })).toEqual(direct)
   })
 
   it('ignores legacy or missing daemon scopes and a missing systemd-run', async () => {
@@ -136,7 +137,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
       sliceExists: async (path) => path === TERMINAL_SLICE_PATH,
       findExecutable: async (name) => `/usr/bin/${name}`,
       supportsNoExpandEnvironment: async () => true,
-      resolveManagerRuntimeDir: async () => null
+      resolveManagerRuntimeDir: async () => env.XDG_RUNTIME_DIR
     })
     const pathWithEquals = '/opt/orca=dev/bin/orca-provider-exec'
     const envWithDbus = { ...env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' }

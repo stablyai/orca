@@ -206,10 +206,14 @@ describe('bots.telegram.* RPCs', () => {
           (c) =>
             c.token === TOKEN &&
             c.method === 'setMySettings' &&
-            c.body.can_read_all_group_messages === true
+            c.body.can_read_all_group_messages === true &&
+            c.body.has_topics_enabled === true &&
+            c.body.allows_users_to_create_topics === true &&
+            c.body.has_topic_sidebar === true
         )
       ).toBe(true)
       expect(host.getCredential('777001')?.canReadAllGroupMessages).toBe(true)
+      expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(true)
     })
     expect(bot.telegramBots?.[0]?.ownerTelegramUserId).toBe('5001')
 
@@ -224,7 +228,7 @@ describe('bots.telegram.* RPCs', () => {
         status: 'ok',
         canReadAllGroupMessages: true,
         canJoinGroups: true,
-        hasTopicsEnabled: false
+        hasTopicsEnabled: true
       }
     })
 

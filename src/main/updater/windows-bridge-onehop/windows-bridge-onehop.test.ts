@@ -168,6 +168,7 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
       lastGoodTag: null,
       source: 'newer'
     }),
+    prepareUpdaterProxy: async () => true,
     loadAutoUpdater: () => updater,
     createUpdaterLogger: () => null,
     resolveInstallDirectory: () => 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca',
@@ -353,6 +354,23 @@ describe('runWindowsBridgeOneHop', () => {
       expect(second).toEqual({ action: 'continue', reason: 'loop-guard' })
       expect(resolveFeed).not.toHaveBeenCalled()
     }
+  })
+
+  it('never starts a check when the updater proxy settles after bridge cancellation', async () => {
+    vi.useFakeTimers()
+    const proxy = Promise.withResolvers<boolean>()
+    const { deps, updater } = makeRunnerHarness({ prepareUpdaterProxy: () => proxy.promise })
+    const checks: string[] = []
+    updater.checkForUpdatesImpl = async () => {
+      checks.push('started')
+      return null
+    }
+    const result = runWindowsBridgeOneHop(deps)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await result).toEqual({ action: 'continue', reason: 'timeout' })
+    proxy.resolve(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(checks).toEqual([])
   })
 
   it('allows steady-slow downloads past 2 min, times out on 30 s stall, and enforces 10 min ceiling and 15 s check cap', async () => {

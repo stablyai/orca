@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -9,13 +9,18 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../../providers/accounts/automatic-switch-adapter'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
+  hostTestAttachParams,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const RESET = NOW + 60 * 60_000
 
@@ -54,6 +59,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     acquiredAccountHome: () => currentHome,
     now: () => NOW + 1000,
     usageLimitAutoContinue: {
+      accountWitness: () => currentHome.path,
       isAccountSwitchingEnabled: () => true,
       isEnabled: () => true,
       isWorkspaceAsleep: () => asleep,
@@ -114,7 +120,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
   }
 
-  const failWithUsageLimit = async (name: string, at: number) => {
+  const failWithUsageLimit = async (name: string, at: number, reset = true) => {
     const turn = { provider: 'orca' as const, clientMessageId: name }
     const turnItemId = agentJournalItemKey(turn)
     // Status row lands before turn completion, matching real provider failure commits.
@@ -124,7 +130,9 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
         kind: 'status',
         tone: 'warning',
         ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: reset ? { resetsAt: RESET } : {}
+          }),
           { surface: 'row' }
         )
       },
@@ -156,6 +164,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     startTurn,
     settleContinuations,
     failWithUsageLimit,
+    selectOther: () => void (currentHome = { ...home, path: `${home.path}-other` }),
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
@@ -513,3 +522,176 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await ctx.rig.dispose()
   }
 })
+
+it.each([
+  [true, false],
+  [false, false],
+  [true, true]
+])(
+  'waits for acceptance when another chat selected the account (reset %s, idle eviction %s)',
+  async (reset, evict) => {
+    const ctx = await setupQuietSwitchRig('codex')
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const host = ctx.rig.host
+    const send = host.send.bind(host)
+    let sends = 0
+    host.send = async (...args) => {
+      sends++
+      entered.resolve()
+      await gate.promise
+      return send(...args)
+    }
+    try {
+      await ctx.startTurn('late')
+      if (reset) {
+        ctx.selectOther()
+      } else {
+        ctx.setSwitch(async () => {
+          ctx.selectOther()
+          return undefined
+        })
+      }
+      const turn = await ctx.failWithUsageLimit('late', NOW + 1000, reset)
+      const verdicts: unknown[] = []
+      const observe = () =>
+        host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then((v) => verdicts.push(v))
+      const first = observe()
+      await entered.promise
+      const second = observe()
+      await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+      expect(verdicts).toEqual([])
+      expect(ctx.completions).toEqual([])
+      if (evict) {
+        const previous = ctx.fence()
+        await host.serialize(SESSION, () =>
+          host
+            .collaboratorsForTests()
+            .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+        )
+        expect(ctx.fence()).toBeGreaterThan(previous)
+      }
+      gate.resolve()
+      if (evict) {
+        await eventually(async () => {
+          await host.usageLimitContinue.tick()
+          expect(sends).toBe(2)
+        })
+      }
+      await Promise.all([first, second])
+      expect(verdicts).toEqual(['moved', 'moved'])
+      await ctx.settleContinuations()
+      await host.usageLimitContinue.tick()
+      expect(sends).toBe(evict ? 2 : 1)
+      expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+    } finally {
+      gate.resolve()
+      await ctx.rig.dispose()
+    }
+  }
+)
+
+it('retries stale account attribution without rediscovering clean running-root candidates', async () => {
+  const ctx = await setupQuietSwitchRig('codex')
+  try {
+    await appendUsageLimitedTurn(ctx.journal, { fence: ctx.fence(), resetsAt: RESET })
+    await ctx.rig.restartHostProcess()
+    const { host } = ctx.rig
+    const { sessions, deps } = host.collaboratorsForTests()
+    expect(sessions.has(SESSION)).toBe(false)
+    // Let startup recovery drain before counting the tick's reader requests.
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    using reads = vi.spyOn(deps.journalDatabase.readers, 'database')
+    let witness = 'before'
+    deps.usageLimitAutoContinue!.accountWitness = () => witness
+    ctx.setSwitch(async () => {
+      witness = 'after'
+      return undefined
+    })
+    const attributed: string[] = []
+    deps.launchAccountHome = async (record) => {
+      attributed.push(witness)
+      return record.accountHome
+    }
+
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(attributed).toEqual(['before', 'after']))
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    expect(
+      reads.mock.calls
+        .map(([operation]) => operation)
+        .filter(({ kind }) => kind === 'running-root-chats')
+    ).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it.each([false, true])(
+  'waits past a pre-failure sweep when following the selected account (concurrent limit %s)',
+  async (concurrent) => {
+    const ctx = await setupQuietSwitchRig('codex')
+    const { host, store } = ctx.rig
+    const gate = Promise.withResolvers<void>()
+    try {
+      const peer = 'session-beta'
+      const ids = concurrent ? [peer, SESSION] : [SESSION]
+      if (concurrent) {
+        const envelope = { ...hostTestAttachParams(null).envelope, sessionId: peer }
+        const params = hostTestAttachParams(null, {
+          envelope,
+          accountHome: store.getRecord(SESSION)!.accountHome
+        })
+        expect(await host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
+        await host.setSessionTabVisibility(peer, true)
+        await eventually(() =>
+          expect(host.collaboratorsForTests().sessions.get(peer)?.child?.phase).toBe('ready')
+        )
+      }
+      await ctx.startTurn('late')
+      let moves = 0
+      if (concurrent) {
+        ctx.setSwitch(async ({ cuts }) => {
+          if (moves) {
+            return undefined
+          }
+          moves++
+          return { ...cuts[0], handled: [cuts[0]], movedTo: 'B' }
+        })
+      } else {
+        ctx.selectOther()
+      }
+      const { clientDelivery } = host.collaboratorsForTests()
+      const read = clientDelivery.readUsageLimitCut.bind(clientDelivery)
+      const reading = Promise.withResolvers<void>()
+      vi.spyOn(clientDelivery, 'readUsageLimitCut').mockImplementationOnce(async (...args) => {
+        const before = await read(...args)
+        reading.resolve()
+        await gate.promise
+        return before
+      })
+      const sweeping = host.usageLimitContinue.tick()
+      await reading.promise
+      for (const id of ids) {
+        const { journal } = await host.conversation(id)
+        await appendUsageLimitedTurn(journal, {
+          name: 'late',
+          fence: store.getRecord(id)!.lease.runtimeFence,
+          resetsAt: RESET
+        })
+      }
+      const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'late' })
+      const verdicts = ids.map((id) => host.usageLimitContinue.awaitLimitSwitch(id, turn))
+      gate.resolve()
+      await sweeping
+      await host.usageLimitContinue.tick()
+      expect(await Promise.all(verdicts)).toEqual(concurrent ? ['moved', 'moved'] : ['moved'])
+      expect(moves).toBe(concurrent ? 1 : 0)
+    } finally {
+      gate.resolve()
+      await ctx.rig.dispose()
+    }
+  }
+)

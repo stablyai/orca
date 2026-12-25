@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../journal-domain-schema'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { startJournalDeferredIndexes } from './journal-deferred-indexes'
 
@@ -51,6 +51,8 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db, 'journal_submission_accepted_fence')).toBe(true)
     expect(hasIndex(db, 'journal_submission_unsettled_handed_over')).toBe(true)
     expect(hasIndex(db, 'journal_items_prediction_denied_status')).toBe(true)
+    expect(hasIndex(db, 'journal_items_usage_limit_status')).toBe(false)
+    expect(hasIndex(db, 'journal_items_turn_work_position')).toBe(false)
     expect(afterBuilds).toBe(7)
     stop()
   } finally {

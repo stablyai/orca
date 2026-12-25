@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import { workerAbandonWarning } from './worker-abandon-warning'
 import { exposeDispatchContext } from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -16,14 +17,19 @@ import {
   showContextOnlyWorker
 } from './observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
-import { readArchivedWorkerOutput } from './output/worker-archive-read'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import {
+  readReleasingOrReleasedWorkerOutput,
+  readSettledMissingWorkerOutput
+} from './output/worker-archive-read'
 import { readStructuredWorkerOutput } from '../structured-workers/orchestration-structured-worker-lifecycle'
 import { releaseStructuredWorkerSession } from '../structured-workers/orchestration-structured-worker-session'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readExactWorkerOutput } from './output/worker-output'
 import { projectWorkerShowCustody } from './observation/worker-show-custody'
-import { liveWorkerTerminalAutoReleaseAt } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  liveWorkerTerminalAutoReleaseAt,
+  WORKER_SETTLED_STATE_SET
+} from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { failedWorkerStartHasOutput } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import { readFederatedWorkerOutput } from '../../../../orchestration/legacy-remote-home/federated-worker-read'
 import { showFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-show'
@@ -194,6 +200,12 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         )
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
+      // A later worker may have taken over this terminal: never name it for closing then.
+      const agentMayRun =
+        abandoned.disposition === 'abandoned' ||
+        (abandoned.disposition === 'already_abandoned' &&
+          worker.agent_terminal_handle !== null &&
+          db.getLatestDispatchForTerminal(worker.agent_terminal_handle)?.id === params.dispatch)
       return {
         dispatchId: params.dispatch,
         state: worker.state,
@@ -201,10 +213,17 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Kept for --json readers: this attempt was no longer current, as main reported it.
         stale: abandoned.superseded || abandoned.disposition === 'already_settled',
         processAction: 'none',
-        warning:
-          abandoned.disposition === 'abandoned'
-            ? 'Possibly-live resources were retained; no process was stopped or deleted.'
-            : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
+        agentTerminalHandle: agentMayRun ? (worker.agent_terminal_handle ?? undefined) : undefined,
+        warning: agentMayRun
+          ? workerAbandonWarning({
+              dispatchId: params.dispatch,
+              agentHandle: worker.agent_terminal_handle,
+              environment:
+                orchestrationCaller?.kind === 'peer'
+                  ? '<its server>'
+                  : db.getFederatedDispatch(params.dispatch)?.environment_id
+            })
+          : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }
     }
@@ -226,65 +245,44 @@ async function readLocalWorkerOutput(
       `Worker Dispatch ${params.dispatch} has no agent terminal.`
     )
   }
-  const resource = db.getWorkerTerminalResourceByOwner(params.dispatch)
+  const { dispatch: dispatchId, source, cursor, limit } = params
+  const workerState = worker?.state ?? 'unsupervised'
+  const readCommon = { dispatchId, workerState, source, cursor, limit }
+  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
   if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
-    // Archive capture is not close evidence; recheck the execution host while releasing.
-    let liveness: 'live' | 'unverifiable' | 'exited' =
-      resource.release_state === 'released' ? 'exited' : 'unverifiable'
-    if (resource.release_state === 'releasing') {
-      const observed = await inspectWorkerTerminal(runtime, db, params.dispatch)
-      liveness =
-        observed.status === 'live'
-          ? 'live'
-          : observed.status === 'exited'
-            ? 'exited'
-            : 'unverifiable'
-    }
-    if (isStructuredWorkerHandle(resource.terminal_handle)) {
-      // A released chat's history is read from its closed session, which needs the host after a restart.
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    }
-    return readArchivedWorkerOutput({
-      db,
-      dispatchId: params.dispatch,
-      workerState: worker?.state ?? 'unsupervised',
-      resource,
-      source: params.source,
-      cursor: params.cursor,
-      limit: params.limit,
-      liveness
-    })
+    return readReleasingOrReleasedWorkerOutput({ runtime, db, resource, ...readCommon })
   }
-  const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
+  const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
   if (!observation.exact) {
+    const fallback =
+      resource && WORKER_SETTLED_STATE_SET.has(workerState) && observation.status === 'missing'
+        ? await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
+        : null
+    if (fallback) {
+      return fallback
+    }
     throw new OrchestrationError(
       'worker_identity_changed',
-      `Worker Dispatch ${params.dispatch} no longer resolves to its exact process.`
+      `Worker Dispatch ${dispatchId} no longer resolves to its exact process.`
     )
   }
   // Read through the handle inspectWorkerTerminal proved live, including incarnation-fenced remints.
   const liveHandle = observation.terminalHandle ?? terminalHandle
   const structured = await readStructuredWorkerOutput({
     db,
-    dispatchId: params.dispatch,
-    workerState: worker?.state ?? 'unsupervised',
+    ...readCommon,
     // Reuse observation: reading a journal proves host installation, never provider-child liveness.
     liveness:
       observation.status === 'live' || observation.status === 'exited'
         ? observation.status
-        : 'unverifiable',
-    source: params.source,
-    cursor: params.cursor,
-    limit: params.limit
+        : 'unverifiable'
   })
   if (structured) {
     return structured
   }
   const output = await readExactWorkerOutput({
     runtime,
-    dispatchId: params.dispatch,
     terminalHandle: liveHandle,
-    workerState: worker?.state ?? 'unsupervised',
     terminalStatus:
       observation.status === 'exited'
         ? 'exited'
@@ -298,15 +296,13 @@ async function readLocalWorkerOutput(
           ? 'exited'
           : 'live',
     attachedAt: worker?.created_at ?? dispatch.dispatched_at ?? dispatch.created_at,
-    source: params.source,
-    cursor: params.cursor,
-    limit: params.limit
+    ...readCommon
   })
-  const afterRead = await inspectWorkerTerminal(runtime, db, params.dispatch)
+  const afterRead = await inspectWorkerTerminal(runtime, db, dispatchId)
   if (!afterRead.exact) {
     throw new OrchestrationError(
       'worker_identity_changed',
-      `Worker Dispatch ${params.dispatch} changed process while output was read.`
+      `Worker Dispatch ${dispatchId} changed process while output was read.`
     )
   }
   return output

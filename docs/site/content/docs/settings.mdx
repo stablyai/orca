@@ -1,14 +1,42 @@
 ---
 title: Settings reference
 description: 'Complete reference to every Orca Settings pane: updates, appearance, chat, terminal, agents, MCP servers, browser, voice, SSH, plugins, and shortcuts.'
+keywords: ['settings', 'preferences', 'keyboard shortcuts', 'keybindings', 'theme', 'appearance']
 ---
 
 Settings are grouped into panes. Everything here is searchable with `Cmd-,` then typing a keyword. Feature pages in these docs link directly to the relevant pane.
 
+## Settings file
+
+Orca keeps your portable preferences in `~/.orca/settings.json`: theme, language, fonts, terminal, editor, diff, tab, confirmation, and chat options. Put the file in your dotfiles or sync it to use the same preferences on every computer.
+
+This is rolling out gradually. If **Settings → General** doesn't show `settings.json` at the bottom, your copy of Orca doesn't use the file yet.
+
+```json
+{
+  // Comments and trailing commas are fine.
+  "appearance.theme": "dark",
+  "terminal.fontSize": 14,
+  "diff.defaultView": "side-by-side",
+  "confirm.deleteWorkspace": false
+}
+```
+
+- **Changes go both ways.** Changing a preference in Settings updates its line and keeps your comments and order. Editing the file applies while Orca is running.
+- **A missing line means Orca's default.** Orca creates the file the first time a preference differs from its default.
+- **Existing preferences move over by themselves.** When a file is already there, its values win and Orca adds the preferences it lacks.
+- **Symlinks work.** Orca saves through the link and keeps it.
+- **Problems never lose settings.** If the file is empty, has a mistake or is read-only, Orca keeps your last preferences on this computer and saves new changes to the file once it can. The `settings.json` footer at the bottom of **Settings → General** shows what is wrong.
+- **Some settings stay on this computer**: accounts, secrets, folders, commands, environment variables, permissions, and experimental features. Orca ignores them in the file.
+
+See [every name and value](#settingsjson-names). Keyboard shortcuts live beside it in `~/.orca/keybindings.json`.
+
+If you go back to an Orca version without the settings file, it starts from your latest preferences but does not update the file. After you upgrade again, the file's values win.
+
 ## General
 
 - **Orca CLI** — register the bundled command-line tool for shells and agents.
-- **Update behavior** — under **General → Orca Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
+- **Update behavior** — under **General → Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
 - **Updates** — check for and install updates. **Update Delay** waits None (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip Delay Once** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
 
 | Modifier                                               | Effect                                                                                                                                         |
@@ -31,6 +59,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 ## Appearance
 
+- **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - Editor minimap toggle.
@@ -45,6 +74,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 Choose whether agents open as chats under **Settings → Chat** or **Settings → Agents** for this computer (a [Remote Orca Server](/docs/remote-servers)'s settings page doesn't offer it). **Open agents as** sets the default to **Chat** or **Terminal**, and each supported agent's row in the **Installed** list has its own **Chat | CLI** override. Existing users keep their previous launch choices, and existing conversations keep their form. See [Chat UI](/docs/agents/native-chat).
 
 - **Behavior** — choose whether follow-ups queue, whether sending moves the scroll position, when idle chat agents stop, whether working chats resume after a restart, and whether a usage-limited chat continues automatically after its limit resets. Set permission defaults for new sessions under **Agents**; an existing chat keeps its own mode.
+- **Background compaction** — prepare context summaries while Codex, Claude, Pi, and OpenCode 2.3.1 or later work. Prepared summaries count toward usage even if the chat ends before compaction.
 - **Agents** — choose Chat or CLI for each supported agent. Choices apply to starts from this desktop, including CLI, orchestration, and relayed phone launches. If Antigravity's chat runtime is not installed, its row offers **Install**; **Remove** stops its running chats and removes the runtime while keeping chat history.
 - **Appearance** — choose a chat **Font family** (with a preview and suggestions from installed fonts), **Text size** and **Code text size** in pixels, **Line height**, **Width**, and **Contrast**. Turn on **Match terminal interface** to use your terminal's font and colors for the whole chat, and stay in sync if you change your terminal theme later; the font and size controls are disabled while it is on. **Reset chat appearance** restores the defaults.
 - **Inline visuals** — let the agent show charts, diagrams, and mockups inside its replies. Applies to newly started chats.
@@ -81,6 +111,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Installed agents — enable or disable detected CLIs so launch menus only show the ones you want to use.
 - **Default agent** — under **New agents**, choose Auto, Blank Terminal, or an installed agent for new sessions on the selected host.
 - **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
+- **Agent CLI auto-updates** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
 - **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
 - **Folder trust** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
@@ -89,6 +120,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Orca. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `orca agent hooks on|off|status`.
 - **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Caffeinate** (coffee icon). Hidden on paired web clients.
+- **Keep the screen on** — off by default, so the screen can turn off and lock while the computer stays awake. Turn it on if a locked screen gets in an agent's way, such as a password manager that locks its SSH agent, or if a MacBook on battery with the lid closed goes to sleep when its external display does. Windows PCs with Modern Standby and Linux systems with systemd older than 257 can sleep once the screen turns off, so Orca always keeps their screen on while it keeps them awake. Also in the coffee menu.
 - **Skill freshness** — the Agents pane and skill cards still show full status. Sidebar navigation only badges skills that need action (**Update available**, **Needs attention** / review); healthy, loading, and optional not-installed rows stay quiet. Use **Update** in the dialog to refresh global skills in the background (no terminal). Progress appears on the status bar; closing the dialog does not cancel the run. See [Orca skills](/docs/cli/skills#keep-skills-up-to-date).
 
 ## MCP servers
@@ -184,6 +216,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 ## Shortcuts
 
 - Full keymap — every binding remappable.
+- **Terminal shortcuts** — choose **Orca first** (default) so Orca app shortcuts such as Toggle Sidebar (`Cmd+B` on macOS, `Ctrl+B` on Windows / Linux) stay active inside terminals, or **Terminal first** so shell and TUI chords such as tmux's `Ctrl+B` prefix take precedence. Some shortcuts, such as copy and pane navigation, stay active under either policy; remap any that a TUI needs.
 - Toggle Sleeping Workspaces ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
 - **Toggle Child Workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
 - **Toggle Workspace Board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.
@@ -224,3 +257,145 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - **Browser extensions** — enable Chrome Web Store extensions in local browser profiles after a restart. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - **Cloud VM** — show setup controls and workspace **Run on** targets for repo-owned, on-demand environments (cloud sandboxes, VMs, or local Docker). Setup guide and recipe install live under this experimental toggle. See [Ways to run Orca](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).
 - Features not yet stable — behavior may change.
+
+## settings.json names
+
+A missing line means the default.
+
+### Appearance and sidebar
+
+| Name                               | Values                                                 | Default       |
+| ---------------------------------- | ------------------------------------------------------ | ------------- |
+| `appearance.theme`                 | `"system"`, `"light"`, `"dark"`                        | `"system"`    |
+| `appearance.language`              | `"system"` or a language code such as `"en"` or `"ja"` | `"system"`    |
+| `appearance.fontFamily`            | Font for Orca's interface                              | `"Geist"`     |
+| `appearance.codeFontSmoothing`     | `"grayscale"`, `"native"` (macOS)                      | `"grayscale"` |
+| `appearance.reduceVisualEffects`   | `true`, `false`                                        | `false`       |
+| `appearance.showAppNameInTitleBar` | `true`, `false`                                        | `true`        |
+| `sidebar.showTasks`                | `true`, `false`                                        | `true`        |
+| `sidebar.showAutomations`          | `true`, `false`                                        | `true`        |
+| `sidebar.showArtifacts`            | `true`, `false`                                        | `false`       |
+| `sidebar.showSkills`               | `true`, `false`                                        | `false`       |
+| `sidebar.keepPinnedInLists`        | `true`, `false`                                        | `false`       |
+| `sidebar.compactCards`             | `true`, `false`                                        | `false`       |
+
+### Terminal
+
+| Name                                | Values                                             | Default                        |
+| ----------------------------------- | -------------------------------------------------- | ------------------------------ |
+| `terminal.fontFamily`               | Font name                                          | Depends on the system          |
+| `terminal.fontSize`                 | Pixels                                             | `14`                           |
+| `terminal.fontWeight`               | 100–900                                            | Depends on the system          |
+| `terminal.boldFontWeight`           | 100–900                                            | `700`                          |
+| `terminal.lineHeight`               | 1–3 times the font size                            | `1`                            |
+| `terminal.ligatures`                | `"auto"`, `"on"`, `"off"`                          | `"auto"`                       |
+| `terminal.darkTheme`                | Theme name                                         | `"Ghostty Default Style Dark"` |
+| `terminal.lightTheme`               | Theme name                                         | `"Builtin Tango Light"`        |
+| `terminal.separateLightTheme`       | `false` uses the dark theme in light mode too      | `true`                         |
+| `terminal.backgroundOpacity`        | 0–1                                                | From the theme                 |
+| `terminal.minimumContrastRatio`     | 1–21; 1 keeps the app's own colors                 | Automatic                      |
+| `terminal.cursorStyle`              | `"block"`, `"bar"`, `"underline"`                  | `"block"`                      |
+| `terminal.cursorBlink`              | `true`, `false`                                    | `true`                         |
+| `terminal.cursorOpacity`            | 0–1                                                | From the theme                 |
+| `terminal.paddingX`                 | Pixels on each side                                | `4`                            |
+| `terminal.paddingY`                 | Pixels above and below                             | `4`                            |
+| `terminal.darkDividerColor`         | Color                                              | `"#3f3f46"`                    |
+| `terminal.lightDividerColor`        | Color                                              | `"#d4d4d8"`                    |
+| `terminal.dividerThickness`         | 1–32 pixels                                        | `3`                            |
+| `terminal.activePaneOpacity`        | 0–1                                                | `1`                            |
+| `terminal.inactivePaneOpacity`      | 0–1                                                | `0.9`                          |
+| `terminal.paneFadeMs`               | 0–5000 milliseconds                                | `140`                          |
+| `terminal.scrollSpeed`              | 0.1–10                                             | `1.15`                         |
+| `terminal.fastScrollSpeed`          | 1–20                                               | `5`                            |
+| `terminal.tuiScrollSpeed`           | Whole number from 1, for full-screen terminal apps | `1`                            |
+| `terminal.scrollbackRows`           | 1000–50000 rows                                    | `5000`                         |
+| `terminal.scrollToBottomOnInput`    | `true`, `false`                                    | `true`                         |
+| `terminal.copyOnSelect`             | `true`, `false`; also applies to chats             | `false`                        |
+| `terminal.trimIndentationOnCopy`    | `true`, `false`                                    | `true`                         |
+| `terminal.wordSeparators`           | Characters that end a double-click selection       | Automatic                      |
+| `terminal.linkMiddleClickAction`    | `"open"`, `"menu"`, `"none"`                       | `"open"`                       |
+| `terminal.hideMouseWhileTyping`     | `true`, `false`                                    | `false`                        |
+| `terminal.focusFollowsMouse`        | `true`, `false`                                    | `false`                        |
+| `terminal.inlineImages`             | `true`, `false`                                    | `true`                         |
+| `terminal.headerImagePreviews`      | `true`, `false`                                    | `true`                         |
+| `terminal.shortcutPriority`         | `"orca"`, `"terminal"`                             | `"orca"`                       |
+| `terminal.shellHistoryPerWorkspace` | `true`, `false`                                    | `true`                         |
+
+### Editor, Markdown, and diffs
+
+| Name                                  | Values                                 | Default              |
+| ------------------------------------- | -------------------------------------- | -------------------- |
+| `editor.fontFamily`                   | Font name; `""` uses the terminal font | `""`                 |
+| `editor.fontSize`                     | 10–24 pixels                           | Same as the terminal |
+| `editor.fontWeight`                   | 100–900                                | Regular              |
+| `editor.lineHeight`                   | 1–3 times the font size, or pixels     | Automatic            |
+| `editor.ligatures`                    | `"auto"`, `"on"`, `"off"`              | `"off"`              |
+| `editor.wordWrap`                     | `true`, `false`                        | `true`               |
+| `editor.minimap`                      | `true`, `false`                        | `false`              |
+| `editor.inlineBlame`                  | `true`, `false`                        | `false`              |
+| `editor.highlightAmbiguousCharacters` | `true`, `false`                        | `true`               |
+| `editor.previewTabs`                  | `true`, `false`                        | `true`               |
+| `editor.autoSave`                     | `true`, `false`                        | `false`              |
+| `editor.autoSaveDelayMs`              | 250–10000 milliseconds                 | `1000`               |
+| `editor.formatOnSave`                 | `true`, `false`                        | `false`              |
+| `editor.insertFinalNewline`           | `true`, `false`                        | `false`              |
+| `editor.endOfLine`                    | `"auto"`, `"lf"`, `"crlf"`             | `"auto"`             |
+| `markdown.defaultView`                | `"rich"`, `"source"`                   | `"rich"`             |
+| `markdown.spellcheck`                 | `true`, `false`                        | `true`               |
+| `markdown.reviewNotes`                | `true`, `false`                        | `true`               |
+| `diff.defaultView`                    | `"inline"`, `"side-by-side"`           | `"inline"`           |
+| `diff.wordWrap`                       | `true`, `false`                        | `false`              |
+| `diff.showWhitespace`                 | `true`, `false`                        | `false`              |
+| `diff.collapseUnchangedLines`         | `true`, `false`                        | `false`              |
+| `diff.showFileTree`                   | `true`, `false`                        | `false`              |
+
+### Files and Git
+
+| Name                        | Values                                                   | Default           |
+| --------------------------- | -------------------------------------------------------- | ----------------- |
+| `files.showGitIgnored`      | `true`, `false`                                          | `true`            |
+| `files.followSymlinks`      | `true`, `false`                                          | `false`           |
+| `git.branchPrefix`          | `"git-username"`, `"custom"`, `"none"`                   | `"git-username"`  |
+| `git.customBranchPrefix`    | Used when `git.branchPrefix` is `"custom"`               | `""`              |
+| `git.autoRenameBranches`    | `true`, `false`; also renames the workspace              | `true`            |
+| `git.jiraKeyCase`           | `"lowercase"`, `"preserve"`                              | `"lowercase"`     |
+| `git.updateLocalBaseBranch` | `true` updates it when you create a workspace            | `false`           |
+| `git.compareWithUpstream`   | `true`, `false`                                          | `false`           |
+| `git.changesView`           | `"list"`, `"tree"`                                       | `"list"`          |
+| `git.changesGroupOrder`     | `"changes-first"`, `"staged-first"`, `"untracked-first"` | `"changes-first"` |
+| `git.prUpdates`             | `"automatic"`, `"less-often"`, `"rarely"`, `"manual"`    | `"automatic"`     |
+
+### Tabs, links, and confirmations
+
+| Name                       | Values                                                                              | Default    |
+| -------------------------- | ----------------------------------------------------------------------------------- | ---------- |
+| `tab.switchOrder`          | `"recent"`, `"position"`                                                            | `"recent"` |
+| `tab.autoName`             | `true`, `false`                                                                     | `false`    |
+| `links.openInOrca`         | `true`, `false`                                                                     | `false`    |
+| `links.openInBackground`   | `true`, `false`                                                                     | `false`    |
+| `links.invertWithShift`    | Shift opens links the other way                                                     | `false`    |
+| `links.clickAction`        | `"menu"`, `"open"`, or `"none"` to require Cmd/Ctrl. Web links in chats always open | `"menu"`   |
+| `links.previews`           | `true`, `false`                                                                     | `true`     |
+| `confirm.closePinnedTab`   | `true`, `false`                                                                     | `true`     |
+| `confirm.closeRunningWork` | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteWorkspace`  | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteChat`       | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteAutomation` | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteArtifact`   | `true`, `false`                                                                     | `true`     |
+
+### Agents and chat
+
+| Name                                   | Values                                                          | Default      |
+| -------------------------------------- | --------------------------------------------------------------- | ------------ |
+| `agents.defaultAgent`                  | `"auto"`, `"none"`, or an agent such as `"claude"` or `"codex"` | `"auto"`     |
+| `agents.openAs`                        | `"terminal"`, `"chat"`                                          | `"terminal"` |
+| `chat.autoName`                        | `true`, `false`                                                 | `true`       |
+| `chat.inlineVisuals`                   | `true`, `false`                                                 | `true`       |
+| `chat.linkIssueNumbers`                | `true`, `false`                                                 | `true`       |
+| `chat.promptSuggestions`               | `true`, `false`                                                 | `true`       |
+| `chat.promptSuggestionsForOtherAgents` | `true`, `false`                                                 | `false`      |
+| `chat.scrollToLatestOnSend`            | `true`, `false`                                                 | `true`       |
+| `chat.showChangedFiles`                | `true`, `false`                                                 | `true`       |
+| `chat.showCiResults`                   | `true`, `false`                                                 | `true`       |
+| `chat.showOpenedPullRequests`          | `true`, `false`                                                 | `true`       |
+| `chat.spellcheck`                      | `true`, `false`                                                 | `true`       |

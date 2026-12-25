@@ -82,6 +82,30 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
   })
 })
 
+it('reads auth.json and cli-config.json saved with a UTF-8 BOM', async () => {
+  writeFileSync(join(dir, 'auth.json'), `\uFEFF${JSON.stringify({ accessToken: jwt })}`)
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    `\uFEFF${JSON.stringify({ authInfo: { email: 'bom@example.com', displayName: 'BOM User' } })}`
+  )
+
+  const result = await readCursorAuthSession({
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  })
+
+  expect(result).toMatchObject({
+    status: 'ok',
+    session: {
+      source: 'cli',
+      token: { raw: jwt, subject: 'auth0|user_1' },
+      email: 'bom@example.com',
+      displayName: 'BOM User'
+    }
+  })
+})
+
 // Cursor 3.x encrypts the IDE token at rest: `cursor-safe-storage:v1:` + v10 + AES-256-GCM under the
 // DPAPI-wrapped os_crypt key in the profile's Local State.
 function safeStorageEncrypt(token: string, key: Buffer): string {
@@ -213,15 +237,17 @@ function safeStorageCbcEncrypt(
   return `cursor-safe-storage:v1:${Buffer.concat([Buffer.from(version), ciphertext]).toString('base64')}`
 }
 
+// 3 s limit plus the 250 ms grace for pending output.
+const SHORT_LOOKUP_MS = 3_250
+
 function nextKeychainPrompt() {
   const started = Promise.withResolvers<{
-    timeout: number
     finish: (error: Error | null, stdout?: string) => void
     kill: () => void
   }>()
-  execFile.mockImplementationOnce((_file, _args, { timeout }, finish) => {
+  execFile.mockImplementationOnce((_file, _args, _options, finish) => {
     const kill = vi.fn(() => queueMicrotask(() => finish(new Error('killed'))))
-    started.resolve({ timeout, finish, kill })
+    started.resolve({ finish, kill })
     return { kill }
   })
   return started.promise
@@ -237,36 +263,28 @@ function macIde() {
   return { options, click }
 }
 
-it.each(['watchdog', 'SIGTERM'])(
-  'recovers once when an overlapping short lookup hits %s',
-  async (cause) => {
-    const { options, click } = macIde()
-    const first = nextKeychainPrompt()
-    const poll = readCursorAuthSession(options)
-    const short = await first
-    const replacement = nextKeychainPrompt()
-    const refresh = Promise.all([click(), click()])
-    await vi.waitFor(() => expect(readCursorDesktopProfile).toHaveBeenCalledTimes(3))
-    if (cause === 'watchdog') {
-      await vi.advanceTimersToNextTimerAsync()
-      expect(short.kill).toHaveBeenCalledOnce()
-    } else {
-      short.finish(Object.assign(new Error('timeout'), { killed: true, signal: 'SIGTERM' }))
-    }
-    expect(await poll).toMatchObject({ status: 'error' })
-    const long = await replacement
-    expect(long.timeout).toBeGreaterThan(short.timeout)
-    await vi.advanceTimersByTimeAsync(short.timeout)
-    expect(long.kill).not.toHaveBeenCalled()
-    expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject(
-      { status: 'error' }
-    )
-    long.finish(null, 'fixture')
-    expect(await refresh).toMatchObject([{ status: 'ok' }, { status: 'ok' }])
-    expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
-    expect(execFile).toHaveBeenCalledTimes(2)
-  }
-)
+it('recovers once when an overlapping short lookup times out', async () => {
+  const { options, click } = macIde()
+  const first = nextKeychainPrompt()
+  const poll = readCursorAuthSession(options)
+  const short = await first
+  const replacement = nextKeychainPrompt()
+  const refresh = Promise.all([click(), click()])
+  await vi.waitFor(() => expect(readCursorDesktopProfile).toHaveBeenCalledTimes(3))
+  await vi.advanceTimersByTimeAsync(SHORT_LOOKUP_MS)
+  expect(short.kill).toHaveBeenCalledOnce()
+  expect(await poll).toMatchObject({ status: 'error' })
+  const long = await replacement
+  await vi.advanceTimersByTimeAsync(SHORT_LOOKUP_MS)
+  expect(long.kill).not.toHaveBeenCalled()
+  expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
+    status: 'error'
+  })
+  long.finish(null, 'fixture')
+  expect(await refresh).toMatchObject([{ status: 'ok' }, { status: 'ok' }])
+  expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
 
 it('joins a pending desktop prompt through timeout without replacing it', async () => {
   const { click } = macIde()
@@ -275,7 +293,7 @@ it('joins a pending desktop prompt through timeout without replacing it', async 
   const child = await started
   const second = click()
   await vi.waitFor(() => expect(readCursorDesktopProfile).toHaveBeenCalledTimes(2))
-  await vi.advanceTimersToNextTimerAsync()
+  await vi.runAllTimersAsync()
   expect(child.kill).toHaveBeenCalledOnce()
   expect(await Promise.all([first, second])).toMatchObject([
     { status: 'error', failureKind: 'keychain-unavailable' },
@@ -364,7 +382,9 @@ it('keeps a fresh key for this click, then replaces it only within the remaining
   await vi.advanceTimersByTimeAsync(1.5)
   const reading = click(rotation)
   const child = await replacement
-  expect(child.timeout).toBe(Math.floor(rotation.deadline - performance.now()))
+  // The lookup limit is the next timer; it must expire on the click's deadline.
+  await vi.advanceTimersToNextTimerAsync()
+  expect(Math.ceil(rotation.deadline - performance.now())).toBe(1)
   child.finish(null, 'fixture')
   expect(await reading).toMatchObject({ status: 'ok' })
   expect(execFile).toHaveBeenCalledTimes(2)

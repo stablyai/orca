@@ -6,7 +6,7 @@ import {
   quietRichMarkdownEditorHost
 } from '../document/rich-markdown-editor-host.test-support'
 import { createRichMarkdownEditorScope } from '../document/document-scope'
-import { listMarkdown } from './html-list-markdown'
+import { blockMarkdown } from './html-block-markdown'
 import { markdownToHtml } from './markdown-to-html'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
 import { currentMarkdown } from '../editing/editor-content'
@@ -400,7 +400,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!)).toBe(
+    expect(blockMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
@@ -657,8 +657,11 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(
       'a<br data-source-break=""><code>b</code>'
     )
-    expect(surface('*a\nhttps://x*file').editor.querySelector('a')?.getAttribute('href')).toBe(
-      'https://x*file'
+    expect(surface('*a\nhttps://x*file').editor.querySelector('em a')?.getAttribute('href')).toBe(
+      'https://x'
+    )
+    expect(surface('_a\nhttps://x_file').editor.querySelector('a')?.getAttribute('href')).toBe(
+      'https://x_file'
     )
     expect(surface('[x](\u00a0javascript:)').editor.querySelector('a')).toBeNull()
 
@@ -845,6 +848,47 @@ describe('the editor document, from markdown and back', () => {
 
     expect(saved).toBe('[a](https://x.com "Read the docs")')
     expect(surface(saved).html).toBe(pasted.editor.innerHTML)
+  })
+
+  it('keeps square brackets in a link label and image alt through save and reopen', () => {
+    const pasted = surface('')
+    pasted.editor.innerHTML =
+      '<p><a href="https://x.com">see [draft] and [x](y)</a> <a href="https://y.com"><b>a [b]</b> c</a></p>' +
+      '<p><img src="https://x.com/a.png" alt="a ] b [c]"> <a href="https://z.com"><img src="https://x.com/b.png" alt="[d]"></a></p>'
+    const saved = currentMarkdown(pasted.scope)
+
+    expect(saved).toBe(
+      '[see &#91;draft&#93; and &#91;x&#93;(y)](https://x.com) [**a &#91;b&#93;** c](https://y.com)\n\n' +
+        '![a &#93; b [c&#93;](https://x.com/a.png) [![&#91;d&#93;](https://x.com/b.png)](https://z.com)'
+    )
+    const reopened = surface(saved)
+    const links = reopened.editor.querySelectorAll('a')
+    expect(Array.from(links, (link) => [link.getAttribute('href'), link.textContent])).toEqual([
+      ['https://x.com', 'see [draft] and [x](y)'],
+      ['https://y.com', 'a [b] c'],
+      ['https://z.com', '']
+    ])
+    const images = reopened.editor.querySelectorAll('img')
+    expect(Array.from(images, (image) => image.getAttribute('alt'))).toEqual(['a ] b [c]', '[d]'])
+    expect(images[1]!.parentElement).toBe(links[2])
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  // Brackets the reader already takes as part of a label must not gain a reference on save.
+  it('saves a label whose brackets already read as one link exactly as written', () => {
+    const markdown =
+      '[a \\[b](https://x.com) and [![c \\[d](https://x.com/a.png) e](https://y.com) and ' +
+      '[f ![g](javascript:alert(1)) `[h]`](https://z.com) and [https://x.test/[i]](https://w.com)\n\n' +
+      '[see [draft]](https://x.com) and https://x.test/a[1] and ![j [k](https://x.com/b.png)'
+    const { scope, editor } = surface(markdown)
+    const links = editor.querySelectorAll('a:not([data-bare-url])')
+
+    expect(Array.from(links, (link) => link.getAttribute('href'))).toEqual([
+      'https://x.com',
+      'https://y.com',
+      'https://z.com'
+    ])
+    expect(currentMarkdown(scope)).toBe(markdown)
   })
 
   it('keeps a javascript: link or image as the text it was written as', () => {

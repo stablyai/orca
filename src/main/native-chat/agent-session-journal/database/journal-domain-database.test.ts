@@ -22,7 +22,7 @@ import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import { openJournalLegacySource } from './journal-legacy-source'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
-import { journalSqlRetryRows } from '../journal-sql-retry-rows.test-fixture'
+import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
 import { prepareJournalDomainImport } from '../journal-domain-import'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import {
@@ -32,19 +32,22 @@ import {
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { migrateJournalDomainSchema } from '../journal-domain-schema'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
-import { readJournalDomainOutline, saveJournalDomainOutlineCache } from '../journal-domain-outline'
-import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-domain-send-and-prompt-reads'
-import { sqlJournalStatusItems } from '../journal-sql-status-items'
-import { JournalSqlScope } from '../journal-sql-scope'
-import { JournalSqlStatusContext } from '../journal-sql-status-context'
+import {
+  readJournalDomainOutline,
+  saveJournalDomainOutlineCache
+} from '../outline/journal-domain-outline'
+import { readJournalDomainEarliestAcceptedOperationSequence } from '../chat-reads/journal-domain-send-and-prompt-reads'
+import { sqlJournalStatusItems } from '../status/journal-sql-status-items'
+import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlTurnUsageLimitBetween
-} from '../journal-sql-usage-limit-lookup'
+} from '../status/journal-sql-usage-limit-lookup'
 import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './journal-submission-window-indexes'
-import { hasJournalLookupIndex, hasJournalTableIndex } from '../journal-sql-index-presence'
+import { hasJournalLookupIndex, hasJournalTableIndex } from './journal-sql-index-presence'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -66,6 +69,28 @@ function open(filename: string): Database.Database {
   expect(readOnly).toBe(false)
   return db
 }
+
+it('rebuilds an outline stamped by the projection that listed automation runs', () => {
+  const db = open(join(directory(), 'outline.db'))
+  db.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence)
+      VALUES('s1', 'w1', 'ep1', 0, 1);
+  `)
+  const scope = new JournalSqlScope(db, 's1', 'ep1')
+  const budget = 64 * 1024
+  const initial = readJournalDomainOutline(scope, budget)
+  expect(
+    saveJournalDomainOutlineCache(db, {
+      ...initial.cache!,
+      json: JSON.stringify({ ...initial.outline, cacheVersion: 3 })
+    })
+  ).toBe(true)
+
+  const rebuilt = readJournalDomainOutline(scope, budget)
+  expect(rebuilt).toEqual(initial)
+  expect(saveJournalDomainOutlineCache(db, rebuilt.cache!)).toBe(true)
+  expect(readJournalDomainOutline(scope, budget)).toEqual({ outline: initial.outline })
+})
 
 function legacy(stateDirectory: string): Database.Database {
   const filename = journalDatabasePath(stateDirectory)
@@ -720,38 +745,4 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
   expect(outlineSql).toContain('INDEXED BY journal_items_visible_position')
   expect(outlineSql).not.toContain('journal_items_send_place')
   prepareSpy.mockRestore()
-})
-
-it('rebuilds an outline an earlier build cached, and serves one this build cached', () => {
-  const db = open(join(directory(), 'outline-cache.db'))
-  const source = JSON.stringify({
-    item: { itemId: 'msg-1', sequence: 1, body: { kind: 'message', role: 'user', blocks: [] } },
-    message: { id: 'msg-1', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
-    preview: { text: 'hello', imageCount: 0 }
-  })
-  // The earlier build's outline still lists a message this build no longer does.
-  const earlier = JSON.stringify({
-    sessionId: 's1',
-    cursor: { sequence: 1 },
-    entries: [{ itemId: 'resume', sequence: 1, preview: 'Orca restarted.', imageCount: 0 }],
-    omittedEntries: 0
-  })
-  db.exec(`
-    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
-      VALUES('s1', 'w1', 'ep1', 1, 0, 1);
-    INSERT INTO journal_items(
-      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
-      hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
-      payload_json, outline_source_json, placement_json
-    ) VALUES ('s1', 'ep1', 'msg-1', 1, 1, 1, 0, 1, 0, 1, 'message', 'user', NULL, NULL, NULL,
-      '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[]}}',
-      '${source}', '{}');
-    INSERT INTO journal_outline_cache VALUES('s1', 'ep1', 1, 0, 65536, '${earlier}');
-  `)
-  const scope = new JournalSqlScope(db, 's1', 'ep1')
-
-  const rebuilt = readJournalDomainOutline(scope, 65536)
-  expect(rebuilt.outline.entries.map((entry) => entry.itemId)).toEqual(['msg-1'])
-  expect(saveJournalDomainOutlineCache(db, rebuilt.cache!)).toBe(true)
-  expect(readJournalDomainOutline(scope, 65536)).toEqual({ outline: rebuilt.outline })
 })

@@ -32,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
 export type ReadAntigravityTranscriptResult =
-  | { ok: true; turns: AntigravityTranscriptTurn[]; tailSettled: boolean }
+  | { ok: true; turns: AntigravityTranscriptTurn[] }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 
 type ReadFailure = Extract<ReadAntigravityTranscriptResult, { ok: false }>
@@ -139,7 +139,7 @@ export async function readAntigravityTranscriptTurns(
   }
   const afterStamp = await revalidateAntigravitySourceStamp(input.source, input.signal)
   return afterStamp === input.source.stamp
-    ? turnOverlay.materializeResult(overlay)
+    ? { ok: true, turns: turnOverlay.materializeTranscriptTurns(overlay) }
     : { ok: false, reason: 'file-changed' }
 }
 
@@ -228,7 +228,7 @@ async function readMonolithicTranscript(
       ) {
         return { ok: false, reason: 'file-changed' }
       }
-      const result = turnOverlay.materializeResult(overlay)
+      const turns = turnOverlay.materializeTranscriptTurns(overlay)
       restorable = undefined
       if (anchors) {
         turnCheckpoint.storeTranscriptCheckpoint(filePath, {
@@ -241,7 +241,7 @@ async function readMonolithicTranscript(
         // Unterminated trailing line: keep the prior newline-aligned checkpoint untouched.
         turnCheckpoint.restoreTranscriptCheckpoint(filePath, checkpoint)
       }
-      return result
+      return { ok: true, turns }
     }
   } finally {
     if (restorable) {
@@ -267,7 +267,6 @@ function applyTranscriptLine(
     return null
   }
   const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
-  turnOverlay.observeTail(overlay, parsedRecord, decoded?.message.role)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
   }

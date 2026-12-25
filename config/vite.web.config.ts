@@ -2,9 +2,11 @@ import { markdownParserAliases } from './build-plugins/markdown-parser-exports.t
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
+import { createRendererCssSupportedFallbacksPlugin } from './build-plugins/renderer-css-supported-fallbacks.ts'
 import { createMinifyLocaleJsonPlugin } from './build-plugins/minify-locale-json.ts'
 import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-assets.ts'
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
@@ -25,6 +27,8 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
 
 export default defineConfig({
   root: resolve('src/renderer'),
+  // Keep direction selectors in sync with the desktop renderer.
+  css: { lightningcss: { exclude: Features.DirSelector } },
   cacheDir: resolve('.cache/vite/web'),
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
@@ -32,6 +36,7 @@ export default defineConfig({
     createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
+    createRendererCssSupportedFallbacksPlugin(),
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
@@ -62,6 +67,8 @@ export default defineConfig({
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
     target: 'es2022',
+    // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
     rollupOptions: {
       input: resolve('src/renderer/web-index.html'),
       onwarn: ignoreIneffectiveDynamicImport,

@@ -82,7 +82,7 @@ describe('bot failure codes', () => {
       expect(failure && botFailureEnglish(failure)).toBe(stored)
     }
     expect(new BotFailureError('groupReplierNotMember').message).toBe(
-      'Choose a current room member in Room replies.'
+      'Choose a room member under Replies: first.'
     )
     expect(automationRunFailure('botPaused', { bot: 'Ada' })).toEqual({
       error: 'Ada is paused, so Orca skipped this run.',
