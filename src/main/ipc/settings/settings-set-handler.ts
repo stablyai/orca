@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
   confirmDisablePasswordReauth?: () => Promise<boolean>
@@ -218,6 +219,7 @@ export async function handleSettingsSet(
   }
   const saved = hooks?.finish(result)
   const before = saved?.before ?? initial
+  trackAgentHookMasterSettingUpdate(before, result, sanitizedArgs, 'desktop')
   if (args.theme) {
     hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
