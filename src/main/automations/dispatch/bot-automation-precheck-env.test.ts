@@ -38,7 +38,7 @@ function precheckSession(
 ): string | undefined {
   const db = new OrchestrationDb(':memory:')
   if (actsFor) {
-    db.recordBotConversationActsFor('named-chat', { actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
   }
   const sources = {
     getOrchestrationDb: () => db,

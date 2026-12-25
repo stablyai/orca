@@ -1,5 +1,4 @@
 import { AgentHookServerStateContract } from './server-state-contract'
-import { createCanonicalAgentStatusStore } from '../../native-chat/agent-session-wire/command-details/structured-command-detail-slots'
 
 import type { createServer } from 'node:http'
 
@@ -19,26 +18,19 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-observation'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 
-import type { AgentStatusStore } from '../../../shared/agent-status/store/agent-status-store'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
-import type { AgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
-import type {
-  AgentHookAuthorityEvidence,
-  EnrichedAgentHookEventPayload,
-  PaneKeyAliasEntry,
-  PaneKeyAliasPersistenceListener,
-  PaneStatusClearListener,
-  ProviderSessionChangeListener,
-  RetiredPaneFence,
-  ServerAgentStatusListener,
-  ServerStatusLineListener,
-  StatusChangeListener,
-  StatusDropListener,
-  StatusFreshnessListener,
-  StatusRowMutationListener
-} from './server-types'
+import type { EnrichedAgentHookEventPayload } from './server-types'
+import { CanonicalStatusRows } from './canonical-status-rows'
+import { PaneKeyAliases } from './pane-key-aliases'
+import { StatusSubscribers } from './status-subscribers'
+import { LaunchAuthority } from './launch-authority'
+import { PaneRetirementFences } from './pane-retirement-fences'
+import { PaneStatusGate } from './pane-status-gate'
+import { LastStatusRestore } from './last-status-restore'
+import { LastStatusDocument } from './last-status-document'
+import { StatusPersistence } from './status-persistence'
+import { StatusRowTiming } from './status-row-timing'
 import { RevisionedMap } from './revisioned-map'
-import { noteRestoredStateEdge } from './status-restored-state'
 import type { TerminalModelWait } from './terminal-model-waits'
 import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
@@ -88,12 +80,12 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     worktreeId = passedRecord?.worktreeId
   ): PaneAgentIdentity | null {
     let savedRecord = passedRecord ?? undefined
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
     const legacy = this.state.lastStatusByPaneKey.get(resolved) as
       | EnrichedAgentHookEventPayload
       | undefined
-    const row = legacy ?? this.getTmuxSelectedStatus(resolved)
+    const row = legacy ?? this.tmuxStatus.selectedStatus(resolved)
     if (!row && passedRecord === undefined) {
       savedRecord = this.terminalPaneLifecycle?.readSavedRecord?.(resolved)
     }
@@ -151,28 +143,21 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     )
   }
 
-  // Lazy initialization avoids needing live crypto when the singleton module is imported.
-  private canonicalStatusStoreInstance: AgentStatusStore | null = null
-  // Its private exact-command slots live and die with this instance (`commandDetailSlotsOf`).
-  protected get canonicalStatusStore(): AgentStatusStore {
-    this.canonicalStatusStoreInstance ??= createCanonicalAgentStatusStore()
-    return this.canonicalStatusStoreInstance
-  }
-  protected readonly canonicalListingOrder = new Map<string, number>()
+  protected readonly canonicalStatus = new CanonicalStatusRows()
+  protected readonly paneKeyAliases = new PaneKeyAliases()
   /** Proven exits outlive the rows they reconcile. */
-  protected tracksStatusPersistence = (): boolean => false
   protected readonly agentExitedAtByPaneKey = new RevisionedMap<string, AgentExitEvidence>(() =>
-    this.tracksStatusPersistence()
+    this.statusPersistence.savesChanges()
   )
 
   /** A successor or worker attach invalidates the old agent's exit. */
   forgetAgentExit(paneKey: string): void {
     const forgotten = forgetAgentExit(this.agentExitedAtByPaneKey, paneKey)
     if (
-      forgetAgentExit(this.agentExitedAtByPaneKey, this.resolvePaneKeyAlias(paneKey)) ||
+      forgetAgentExit(this.agentExitedAtByPaneKey, this.paneKeyAliases.resolve(paneKey)) ||
       forgotten
     ) {
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
     }
   }
   /** An exit recorded before a launch belongs to the process that launch replaced. */
@@ -181,102 +166,72 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
       this.forgetAgentExit(paneKey)
     }
   }
-  protected readonly canonicalSubjectsByPane = new Map<string, Map<string, AgentStatusSubject>>()
-  private statusListingOrder = 0
-  protected nextStatusListingOrder = (): number => ++this.statusListingOrder
-
-  protected resetCanonicalStatus(): void {
-    this.canonicalStatusStoreInstance = null
-    this.canonicalListingOrder.clear()
-    this.canonicalSubjectsByPane.clear()
-  }
   protected server: ReturnType<typeof createServer> | null = null
   protected port = 0
   protected token = ''
   // Detect cross-talk between dev and packaged hook endpoints.
   protected env = 'production'
-  protected onAgentStatus: ServerAgentStatusListener = null
-  protected onClaudeStatusLine: ServerStatusLineListener = null
-  protected onStartupPromptClaim: ((body: unknown) => boolean | 'pending') | null = null
-  protected clearStartupPromptClaims: (() => void) | null = null
   protected statusHooksEnabled = true
   protected statusHookGeneration = 0
-  protected onPaneStatusCleared: PaneStatusClearListener | null = null
-  protected paneStatusClearListeners = new Set<PaneStatusClearListener>()
-  protected statusDropListeners = new Set<StatusDropListener>()
-  protected statusChangeListeners = new Set<StatusChangeListener>()
-  protected statusFreshnessListeners = new Set<StatusFreshnessListener>()
-  protected providerSessionChangeListeners = new Set<ProviderSessionChangeListener>()
-  protected statusRowMutationListeners = new Set<StatusRowMutationListener>()
+  protected readonly subscribers = new StatusSubscribers()
   // Hydration and spool replay belong to the owner lifetime, not each transport bind attempt.
   protected ownerStateInitialized = false
   // Runtime handles survive pane remints; this in-memory index owns no rows.
   protected paneKeyByTerminalHandle = new Map<string, string>()
-  // Additive subscribers survive window teardown and work under headless serve.
-  protected enrichedStatusListeners = new Set<(payload: EnrichedAgentHookEventPayload) => void>()
   protected state: HookListenerState = createHookListenerState({
-    nextListingOrder: this.nextStatusListingOrder,
-    isCanonicalPaneKey: (paneKey) => this.canonicalSubjectsByPane.has(paneKey),
+    nextListingOrder: this.canonicalStatus.nextListingOrder,
+    isCanonicalPaneKey: (paneKey) => this.canonicalStatus.subjectsByPane.has(paneKey),
     ...this.legacyRowHooks,
-    onMutation: (key, before, after) => {
-      if (this.tracksStatusPersistence()) {
-        this.statusPersistDirtyKeys.add(key)
-        if (!after) {
-          this.statusPersistRemovedKeys.add(key)
-        }
-      }
-      noteRestoredStateEdge(this.restoredStateEdges, key, before, after)
-    }
+    onMutation: (key, before, after) => this.statusPersistence.noteRow(key, before, after)
   })
-  protected readonly statusPersistDirtyKeys = new Set<string>()
-  protected readonly statusPersistRemovedKeys = new Set<string>()
-  protected readonly restoredStateEdges = { authority: 0, turnKeys: new Set<string>() }
   protected get legacyRowHooks(): Parameters<typeof createHookListenerState>[0] {
     return {}
   }
-  protected onTransportInterference: ((report: HookTransportInterferenceReport) => void) | null =
-    null
   protected transportInterference = createHookTransportInterferenceTracker(
     (report: HookTransportInterferenceReport) => {
       console.warn(describeHookTransportInterference(report))
-      this.onTransportInterference?.(report)
+      this.subscribers.transportInterference?.(report)
     }
   )
   // Hydrated work is UI continuity, not current-runtime liveness evidence.
   protected runtimeObservedStatusPaneKeys = new Set<string>()
-  protected hydratedAuthorityCommitments: readonly AgentHookAuthorityEvidence[] = Object.freeze([])
-  // Authority revisions bypass throttling to preserve replay fencing after a crash.
-  protected hydratedLaunchTokenHashByPaneKey = new RevisionedMap<string, string>(() =>
-    this.tracksStatusPersistence()
+  protected readonly launchAuthority = new LaunchAuthority(
+    this.state.lastStatusByPaneKey,
+    (paneKey) => this.paneKeyAliases.resolve(paneKey),
+    () => this.statusPersistence.savesChanges()
   )
-  protected persistedAuthorityCommitmentsByPaneKey = new RevisionedMap<
-    string,
-    AgentHookAuthorityEvidence
-  >(() => this.tracksStatusPersistence())
-  protected revokedHydratedAuthorityCommitments = new WeakSet<AgentHookAuthorityEvidence>()
-  protected currentAuthorityObservations = new Map<string, AgentHookAuthorityEvidence>()
-  protected legacyPaneKeyAliases = new Map<string, PaneKeyAliasEntry>()
-  // Index every retired alias so reattachment finds the full fence; eviction falls back to single-key lifting.
-  protected retiredPaneFencesByKey = new Map<string, RetiredPaneFence>()
-  protected paneKeyAliasPersistenceListener: PaneKeyAliasPersistenceListener | null = null
-  // Without userDataPath, persistence is disabled and replay remains in memory.
-  protected lastStatusFilePath: string | null = null
-  protected statusPersistTimer: ReturnType<typeof setTimeout> | null = null
-  protected statusPersistDueAt = 0
-  protected lastStatusPersistStartedAt = Number.NEGATIVE_INFINITY
-  protected lastPersistedAuthorityFingerprint: string | null = null
-  protected activeHookTurnCompletedAtByPaneKey = new Map<string, number>()
-  protected closedAgentStatusTabIds = new Set<string>()
-  protected closedAgentStatusPaneKeys = new Set<string>()
-  protected restartedStatusLaunchTokenHashByPaneKey = new Map<
-    string,
-    { hash: string; allowRetainedOwner?: true }
-  >()
+  protected readonly paneFences = new PaneRetirementFences(
+    this.state.lastStatusByPaneKey,
+    this.paneKeyAliases
+  )
+  protected readonly paneGate = new PaneStatusGate(this.state, this.paneKeyAliases, this.paneFences)
   protected connectionTimestampWatermarkById = new Map<string, number>()
-  // Transport clears remove rows, but replay must retain evidence age rather than renew it.
-  protected evidenceObservedAtByPaneKey = new Map<string, number>()
+  protected readonly lastStatusRestore: LastStatusRestore = new LastStatusRestore({
+    state: this.state,
+    aliases: this.paneKeyAliases,
+    authority: this.launchAuthority,
+    exits: this.agentExitedAtByPaneKey,
+    connectionWatermarks: this.connectionTimestampWatermarkById,
+    placementKeepsRow: (row) => this.placementKeepsRow(row)
+  })
+  protected readonly statusPersistence: StatusPersistence = new StatusPersistence({
+    statusHooksEnabled: () => this.statusHooksEnabled,
+    authority: this.launchAuthority,
+    exits: this.agentExitedAtByPaneKey,
+    document: new LastStatusDocument({
+      rows: this.state.lastStatusByPaneKey,
+      authority: this.launchAuthority,
+      exits: this.agentExitedAtByPaneKey,
+      placementKeepsRow: (row) => this.placementKeepsRow(row),
+      turnBootOf: (row) => this.lastStatusRestore.turnBootOf(row)
+    })
+  })
   // Main sequences HTTP, relay and OSC observations for local, WSL and SSH panes.
   protected readonly observations = new AgentStatusObservationSequencer(
     createAgentStatusAuthorityId('main-agent-hooks')
+  )
+  protected readonly rowTiming = new StatusRowTiming(
+    this.state.lastStatusByPaneKey,
+    this.observations
   )
 }
