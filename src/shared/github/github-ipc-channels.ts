@@ -57,6 +57,7 @@ export const BACKEND_GITHUB_PR_MUTATION_CHANNELS = [
   'gh:setPRAutoMerge',
   'gh:updatePRState',
   'gh:markPRReadyForReview',
+  'gh:markPRDraft',
   'gh:rerunPRChecks',
   'gh:requestPRReviewers',
   'gh:removePRReviewers'

@@ -116,10 +116,10 @@ export function PRStatusStrip({
         <Button
           type="button"
           size="toolbar"
-          disabled={!canMergeWithRepoContext || actions.readyPending}
+          disabled={!canMergeWithRepoContext || actions.draftStatePending}
           onClick={actions.markReady}
         >
-          {actions.readyPending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+          {actions.draftStatePending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
           {t('auto.components.PullRequestPage.readyForReview', 'Ready for review')}
         </Button>
       </>

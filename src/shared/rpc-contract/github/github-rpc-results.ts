@@ -35,6 +35,7 @@ export type GitHubRpcResults = {
   'github.issue': IssueInfo | null
   'github.listBindableAccounts': GhAccountBindingInventory
   'github.listWorkItems': ListWorkItemsResult<GitHubHostWorkItem>
+  'github.markPRDraft': GitHubActionResult
   'github.markPRReadyForReview': GitHubActionResult
   'github.mergePR': { ok: true; queued?: boolean } | { ok: false; error: string }
   'github.prCheckDetails': PRCheckRunDetails | null

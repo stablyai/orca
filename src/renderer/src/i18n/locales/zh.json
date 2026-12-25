@@ -4605,6 +4605,9 @@
           "teamMember": "团队成员"
         },
         "markReadyFailed": "无法标记为可供评审",
+        "convertToDraft": "转为草稿",
+        "convertedToDraft": "拉取请求已转为草稿",
+        "convertToDraftFailed": "无法转为草稿",
         "eb722a5a8c": "全部展开",
         "dd94111c18": "全部折叠",
         "statusMergedInto": "已合并到 {{base}}",

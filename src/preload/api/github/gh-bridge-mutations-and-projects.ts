@@ -74,6 +74,14 @@ export const ghMutationsAndProjectsApi = {
     prRepo?: GitHubOwnerRepo | null
   }): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gh:markPRReadyForReview', args),
+  markPRDraft: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    prNumber: number
+    prRepo?: GitHubOwnerRepo | null
+  }): Promise<{ ok: true } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('gh:markPRDraft', args),
   requestPRReviewers: (args: {
     repoPath: string
     repoId?: string | null

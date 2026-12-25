@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FolderKanban,
   GitPullRequestClosed,
+  GitPullRequestDraft,
   MessageSquareText,
   MoreHorizontal,
   Plus
@@ -84,6 +85,7 @@ export function PullRequestPageHeader({
     'auto.components.PullRequestPage.reviewOnGitHub',
     'Review on GitHub'
   )
+  const canConvertToDraft = localState === 'open' && stateActions.canMergeWithRepoContext
   const canClose = localState !== 'closed' && stateActions.canMutateState
 
   return (
@@ -205,18 +207,25 @@ export function PullRequestPageHeader({
               <ExternalLink className="size-4" />
               {t('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')}
             </DropdownMenuItem>
+            {canConvertToDraft || canClose ? <DropdownMenuSeparator /> : null}
+            {canConvertToDraft ? (
+              <DropdownMenuItem
+                disabled={stateActions.draftStatePending}
+                onSelect={stateActions.convertToDraft}
+              >
+                <GitPullRequestDraft className="size-4" />
+                {t('auto.components.PullRequestPage.convertToDraft', 'Convert to draft')}
+              </DropdownMenuItem>
+            ) : null}
             {canClose ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={stateActions.statePending}
-                  onSelect={() => stateActions.changeState('closed')}
-                >
-                  <GitPullRequestClosed className="size-4" />
-                  {t('auto.components.PullRequestPage.96d013ed28', 'Close pull request')}
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={stateActions.statePending}
+                onSelect={() => stateActions.changeState('closed')}
+              >
+                <GitPullRequestClosed className="size-4" />
+                {t('auto.components.PullRequestPage.96d013ed28', 'Close pull request')}
+              </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
