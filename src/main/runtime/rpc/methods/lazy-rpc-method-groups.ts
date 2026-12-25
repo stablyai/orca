@@ -1,5 +1,4 @@
 import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { ACCOUNT_STREAMING_METHOD_NAMES } from './accounts/account-streaming-method-names'
 import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
@@ -12,6 +11,7 @@ import {
   LAZY_BOT_RPC_METHOD_GROUPS,
   LAZY_INTEGRATION_RPC_METHOD_GROUPS
 } from './lazy-integration-rpc-method-groups'
+import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
@@ -34,6 +34,10 @@ const SERVICE_GROUPS = [
       ...e.PLUGIN_INSTALL_METHODS
     ]
   }),
+  group(
+    ['clientWrite.'],
+    async () => (await import('./client-writes/client-write-methods')).CLIENT_WRITE_METHODS
+  ),
   group(['updater.'], async () => (await import('./updater/updater')).UPDATER_METHODS),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
@@ -106,53 +110,6 @@ const SERVICE_GROUPS = [
       ]
     }
   )
-] as const satisfies readonly LazyRpcMethodGroup[]
-
-const REPOSITORY_GROUPS = [
-  group(
-    ['accounts.'],
-    async () => {
-      const [{ ACCOUNT_METHODS }, { ANTIGRAVITY_ACCOUNT_METHODS }, { USAGE_CREDENTIAL_METHODS }] =
-        await Promise.all([
-          import('./accounts/accounts'),
-          import('./accounts/antigravity-accounts'),
-          import('./accounts/usage-credentials')
-        ])
-      return [...ACCOUNT_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS, ...USAGE_CREDENTIAL_METHODS]
-    },
-    { streamingNames: ACCOUNT_STREAMING_METHOD_NAMES }
-  ),
-  group(['orcaAccount.'], async () => (await import('./orca-account')).ORCA_ACCOUNT_METHODS, {
-    streamingNames: ['orcaAccount.subscribe']
-  }),
-  group(['github.'], async () => (await import('./source-control/github/github')).GITHUB_METHODS),
-  group(['stats.'], async () => (await import('./host-management/stats')).STATS_METHODS),
-  group(
-    ['usage.'],
-    async () => (await import('./host-management/usage-analytics')).USAGE_ANALYTICS_METHODS
-  ),
-  group(['pairedServerAsks.'], async () => {
-    const [{ PAIRED_SERVER_ASKS_METHODS }] = await Promise.all([
-      import('./paired-server-asks/paired-server-asks-methods'),
-      loadOrchestrationDbClass()
-    ])
-    return PAIRED_SERVER_ASKS_METHODS
-  }),
-  group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
-  group(
-    [],
-    async () => (await import('./workspaces/worktree-archive-methods')).WORKTREE_ARCHIVE_METHODS,
-    { exactNames: ['worktree.archive', 'worktree.restore'] }
-  ),
-  group(
-    ['orcad.migration.'],
-    async () => (await import('./orcad/orcad-migration')).ORCAD_MIGRATION_METHODS
-  ),
-  group(['files.'], async () => (await import('./files/files')).FILE_METHODS, {
-    streamingNames: ['files.watch']
-  }),
-  group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
-  group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS)
 ] as const satisfies readonly LazyRpcMethodGroup[]
 
 const SESSION_GROUPS = [
@@ -292,7 +249,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly [
   ...typeof LAZY_HOST_RPC_METHOD_GROUPS,
   ...typeof SERVICE_GROUPS,
   ...typeof LAZY_BROWSER_RPC_METHOD_GROUPS,
-  ...typeof REPOSITORY_GROUPS,
+  ...typeof LAZY_REPOSITORY_RPC_METHOD_GROUPS,
   ...typeof SESSION_GROUPS
 ] = [
   ...LAZY_BOT_RPC_METHOD_GROUPS,
@@ -300,6 +257,6 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly [
   ...LAZY_HOST_RPC_METHOD_GROUPS,
   ...SERVICE_GROUPS,
   ...LAZY_BROWSER_RPC_METHOD_GROUPS,
-  ...REPOSITORY_GROUPS,
+  ...LAZY_REPOSITORY_RPC_METHOD_GROUPS,
   ...SESSION_GROUPS
 ]
