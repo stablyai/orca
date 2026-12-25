@@ -151,7 +151,7 @@ function endsHttpUrlAtTerminator(lineText: string, index: number, code: number):
   return code !== 0x28 || lineText.charCodeAt(index - 1) === 0x5d
 }
 
-// Why only checked at a `(` or `!`: a per-character path check slowed the scan of every url.
+// Why only checked at a `(`, `!` or list separator: a per-character path check slowed the scan of every url.
 /** Whether a `/`, `?` or `#` after the scheme comes before endIndex. */
 function hasHttpUrlPath(lineText: string, startIndex: number, endIndex: number): boolean {
   for (let index = lineText.indexOf('://', startIndex) + 3; index < endIndex; index += 1) {
