@@ -15,6 +15,8 @@ import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { pluginChatServices } from './plugin-chat-services-binding'
+import { listPluginSshHosts } from './plugin-ssh-host-list'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
@@ -36,7 +38,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'chats' | 'listSshHosts'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
   requireStore(): { getSettings(): { notifications?: NotificationSettings } }
@@ -126,11 +128,15 @@ export function bindPluginRuntime(
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
-  const delegate = pluginRuntimeDelegate(
-    runtime,
-    statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
-  )
+  const delegate: PluginRuntimeDelegate = {
+    ...pluginRuntimeDelegate(
+      runtime,
+      statuses,
+      pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    ),
+    chats: pluginChatServices(runtime),
+    listSshHosts: listPluginSshHosts
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)

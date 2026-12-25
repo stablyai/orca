@@ -1712,7 +1712,10 @@
             "workspace:create",
             "automation:read",
             "automation:write",
-            "history:read"
+            "history:read",
+            "chat:open",
+            "chat:close",
+            "host:read"
           ],
           "description": "Capability granted on user consent.",
           "x-orca-since": "1.4.160",
@@ -1731,7 +1734,10 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
-            "history:read": "1.4.259"
+            "history:read": "1.4.259",
+            "chat:open": "1.4.323",
+            "chat:close": "1.4.323",
+            "host:read": "1.4.323"
           }
         }
       },
