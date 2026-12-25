@@ -105,7 +105,8 @@ async function run(): Promise<void> {
     latest = null
     const settled = new Promise<void>((resolve) => {
       settle = resolve
-      setTimeout(resolve, NOTICE_WAIT_MS)
+      // Reports follow the commit; a cold renderer can take seconds to reach it.
+      window.webContents.once('did-navigate', () => setTimeout(resolve, NOTICE_WAIT_MS))
     })
     load()
     await settled
