@@ -158,6 +158,19 @@ export type LegacyRecoveryCohortMethods = {
   getLegacyMailHistory: typeof getLegacyMailHistory
 }
 
+/** True while the Run still has a legacy-contract Dispatch in flight. */
+export function hasLiveLegacyDispatch(db: OrchestrationDb, runId: string): boolean {
+  return Boolean(
+    db.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+         WHERE run_id = ? AND contract_version = ? AND status IN ('pending', 'dispatched')
+         LIMIT 1`
+      )
+      .get(runId, LEGACY_CONTRACT_VERSION)
+  )
+}
+
 export function attachLegacyRecoveryCohort(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     initializeLegacyRecoveryCohort,
