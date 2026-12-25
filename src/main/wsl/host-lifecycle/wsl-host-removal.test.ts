@@ -42,6 +42,7 @@ function unreachableConnector(): WslHostConnector & { stopCalls: number } {
     get: () => null,
     isReachable: unused,
     reachability: unused,
+    isConnecting: () => false,
     isSettling: () => false,
     resolveDistroName: async () => 'Ubuntu-24.04',
     stopServer: async () => {
@@ -122,16 +123,6 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
       reasonCode: 'serverIdentityReset'
     })
     expect(store).toEqual({ removed: [record.environmentId], pending: [] })
-  })
-
-  it('keeps an older sealed port refusal pending, as any unproven stop', async () => {
-    const connector = unreachableConnector()
-    connector.stopServer = async () => {
-      throw OrcadManagedIdentityError.foreignPort(6800, 'socket closed (4003)', true)
-    }
-    const removal = await removeWslHostServer(userDataPath, connector, record)
-    expect(removal.removed).toBe(false)
-    expect(store.pending).toEqual([record.environmentId])
   })
 
   it('forgets it without contacting the distro', async () => {

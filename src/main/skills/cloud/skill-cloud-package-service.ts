@@ -12,16 +12,11 @@ import type {
   SkillCloudVersion
 } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-config'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { isTeamFeatureBlocked } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import {
-  AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
-  AgentSkillSharingError
-} from '../../../shared/skills/sharing/agent-skill-sharing-contract'
 import { runSkillCloudOperation } from './skill-cloud-auth'
 import { uploadSkillPackageToSignedPolicy } from './skill-cloud-direct-upload'
 import { skillCloudRequest } from './skill-cloud-request'
 import { SkillCloudRequestError } from './skill-cloud-request-error'
+import { assertTeamAllowsSkillSharing } from './skill-sharing-team-rule'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
@@ -31,15 +26,6 @@ function publishUploadIdempotencyKey(request: SkillCloudPublishRequest): string 
     request.idempotencyKey ??
     createHash('sha256').update(`${request.packageId}\0${request.archiveSha256}`).digest('hex')
   )
-}
-
-function assertTeamAllowsSkillSharing(): void {
-  if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)) {
-    throw new AgentSkillSharingError(
-      AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
-      'Skill sharing is turned off by your team.'
-    )
-  }
 }
 
 function id(value: string): string {
@@ -88,6 +74,7 @@ export class SkillCloudService {
           apiUrl,
           authToken: token,
           path: '/v1/skill-packages/uploads',
+          beforeSend: assertTeamAllowsSkillSharing,
           method: 'POST',
           body: {
             expectedArchiveSha256: request.archiveSha256,
@@ -97,6 +84,8 @@ export class SkillCloudService {
           signal: request.signal
         })
       } catch (error) {
+        // The team's refusal is the answer, even for a version that is already there.
+        assertTeamAllowsSkillSharing()
         const existing = await skillCloudRequest<{ package: SkillCloudPackageDetails }>({
           apiUrl,
           authToken: token,
@@ -123,6 +112,7 @@ export class SkillCloudService {
           policy: upload.upload.policy,
           archivePath: request.archivePath,
           expectedBytes: request.compressedBytes,
+          beforeSend: assertTeamAllowsSkillSharing,
           signal: request.signal
         })
         uploadOperation.complete({
@@ -145,6 +135,7 @@ export class SkillCloudService {
           apiUrl,
           authToken: token,
           path: `/v1/skill-packages/uploads/${id(upload.upload.id)}/finalize`,
+          beforeSend: assertTeamAllowsSkillSharing,
           method: 'POST',
           body: { releaseNotes: request.releaseNotes },
           idempotencyKey: upload.upload.id,
@@ -178,6 +169,7 @@ export class SkillCloudService {
         apiUrl,
         authToken: token,
         path: `/v1/skill-packages/${id(packageId)}/shares`,
+        beforeSend: assertTeamAllowsSkillSharing,
         method: 'POST',
         body: {
           pinnedVersionId: request.pinnedVersionId

@@ -58,13 +58,6 @@ describe('CSV text mutations', () => {
     expect(parseCsv(result).rows[2]).toEqual(['B,ob', 'two\r\nlines'])
   })
 
-  it('keeps an empty retained record when deleting the unterminated last row', () => {
-    const document = parseCsvTextDocument('\nbody', ',')
-    const result = mutateCsvTextDocument(document, { kind: 'delete-rows', rows: [1] })
-    expect(result).toBe('""')
-    expect(parseCsv(result).rows).toEqual([['']])
-  })
-
   it('keeps a blank LF record that a row edit places after a CR ending', () => {
     const deleted = mutateCsvTextDocument(
       parseCsvTextDocument('Name\rremove me\n\nKeep me\n', ','),

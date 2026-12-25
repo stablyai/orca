@@ -1,7 +1,7 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
-import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -30,11 +30,8 @@ export type AutomationRunWaiting = {
 export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
-/**
- * The time a run is listed under everywhere (list, detail, rail, run tables): its scheduled
- * slot. A folded run (repeated identical refusals) is listed under its latest occurrence.
- */
-export function getAutomationRunListedAt(
+/** The occurrence a run stands for: its scheduled slot, or a folded run's latest occurrence. */
+export function getAutomationRunOccurrenceAt(
   run: Pick<AutomationRun, 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
 ): number {
   return (run.occurrenceCount ?? 1) > 1 &&
@@ -42,6 +39,19 @@ export function getAutomationRunListedAt(
     run.lastOccurrenceAt > run.scheduledFor
     ? run.lastOccurrenceAt
     : run.scheduledFor
+}
+
+/**
+ * The time a run is listed under everywhere (list, detail, rail, run tables): its occurrence.
+ * A Rerun keeps the occurrence it retries, so it is listed under when it was started.
+ */
+export function getAutomationRunListedAt(
+  run: Pick<
+    AutomationRun,
+    'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt' | 'rerun' | 'createdAt'
+  >
+): number {
+  return run.rerun ? run.createdAt : getAutomationRunOccurrenceAt(run)
 }
 
 export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean {
@@ -53,6 +63,11 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
     status === 'skipped_unavailable' ||
     status === 'skipped_needs_interactive_auth'
   )
+}
+
+/** The run's agent ended its turn, cleanly or on an error, and rests at its composer. */
+export function automationRunTurnEnded(run: Pick<AutomationRun, 'status' | 'errorCode'>): boolean {
+  return run.status === 'completed' || run.errorCode === 'agentStoppedOnError'
 }
 
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
@@ -95,6 +110,8 @@ export type AutomationRunUsage = {
   totalTokens: number | null
   estimatedCostUsd: number | null
   estimatedCostSource: 'api_equivalent' | null
+  /** Some of the run's tokens have no price, so `estimatedCostUsd` leaves them out. Older hosts and records omit it. */
+  hasUnpricedModels?: true
   providerSessionId: string | null
   attribution: AutomationRunUsageAttribution | null
   collectedAt: number
@@ -134,6 +151,10 @@ export type AutomationRun = {
   sourceContext?: TaskSourceContext | null
   title: string
   scheduledFor: number
+  /** The automation's timezone when the run was made; older records omit it. */
+  scheduledTimezone?: string
+  /** Set on a Rerun: the run it was started from, and the first run of that chain. */
+  rerun?: { sourceRunId: string; originalRunId: string }
   status: AutomationRunStatus
   trigger: AutomationRunTrigger
   workspaceId: string | null
@@ -184,7 +205,7 @@ export type AutomationRun = {
   handledInTurn?: true
   /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
   notStarted?: true
-  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  /** A transient pre-start failure that its scheduler may retry with bounded backoff. */
   retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason

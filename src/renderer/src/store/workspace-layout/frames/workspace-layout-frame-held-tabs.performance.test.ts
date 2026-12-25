@@ -255,3 +255,33 @@ describe('workspace-layout-frame held tabs scaling', () => {
     }
   )
 })
+
+it.each([300, 3000])('skips recovery and ownership work for %i unrelated files', (count) => {
+  const { state, frameSlices, keys } = buildScenario(1)
+  let hostReads = 0
+  let entityReads = 0
+  state.openFiles = Array.from({ length: count }, (_, i) => ({
+    id: String(i),
+    filePath: `/outside/${i}`,
+    relativePath: String(i),
+    worktreeId: 'outside',
+    language: 'typescript',
+    mode: 'edit',
+    isDirty: false,
+    get runtimeEnvironmentId() {
+      hostReads++
+      return 'remote'
+    }
+  }))
+  state.unifiedTabsByWorktree.outside = state.openFiles.map((file) => ({
+    ...unifiedTab('outside', `tab-${file.id}`, 'other', 'editor'),
+    get entityId() {
+      entityReads++
+      return file.id
+    }
+  }))
+
+  const patch = buildLayoutFrameStorePatch(state, frameSlices, keys)
+  expect(patch.openFiles).toBeUndefined()
+  expect({ hostReads, entityReads }).toEqual({ hostReads: 0, entityReads: 0 })
+})

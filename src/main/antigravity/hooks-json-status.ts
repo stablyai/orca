@@ -1,5 +1,4 @@
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { ManagedCommandPredicate } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   activeEntryField,
@@ -9,6 +8,7 @@ import {
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export function hasManagedCommand(
   definitions: HookDefinition[],
@@ -16,7 +16,7 @@ export function hasManagedCommand(
   rawEvent?: Map<number, RawEntryActiveFields>
 ): boolean {
   return definitions.some((definition, defIndex) => {
-    if (!isPlainObject(definition)) {
+    if (!isPlainRecord(definition)) {
       return false
     }
     const rawEntry = rawEvent?.get(defIndex)
@@ -34,7 +34,7 @@ export function hasManagedCommand(
       return false
     }
     return activeHooks.hooks.some((hook, hookIndex) => {
-      if (!isPlainObject(hook)) {
+      if (!isPlainRecord(hook)) {
         return false
       }
       const rawHook = rawEntry?.hooks.get(hookIndex)
@@ -63,7 +63,7 @@ export function bundleHasStaleManagedCommand(
     const rawEvent = rawIndex?.get(eventName)
     for (let defIndex = 0; defIndex < definitions.length; defIndex++) {
       const definition = definitions[defIndex]
-      if (!isPlainObject(definition)) {
+      if (!isPlainRecord(definition)) {
         continue
       }
       const rawEntry = rawEvent?.get(defIndex)
@@ -91,7 +91,7 @@ export function bundleHasStaleManagedCommand(
       }
       for (let hookIndex = 0; hookIndex < activeHooks.hooks.length; hookIndex++) {
         const hook = activeHooks.hooks[hookIndex]
-        if (!isPlainObject(hook)) {
+        if (!isPlainRecord(hook)) {
           continue
         }
         const rawHook = rawEntry?.hooks.get(hookIndex)

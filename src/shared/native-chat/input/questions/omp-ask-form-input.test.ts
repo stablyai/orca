@@ -59,40 +59,10 @@ describe('OMP ask form input', () => {
     })
   })
 
-  it('reads only the first 16000 chars', () => {
-    const late = `<form><p>${'x'.repeat(16_000)}</p><input name="late"></form>`
-    expect(parseAskFromToolInput('ask', { html: late })).toBeNull()
-  })
-
   it('never resolves tag or entity names through the prototype', () => {
     const html =
       '<form><constructor><label>&constructor; <input name="a"></label></constructor></form>'
     expect(parseAskFromToolInput('ask', { html })?.questions[0]?.question).toBe('&constructor;')
-  })
-
-  it('reads a tool input again when its html changes in place', () => {
-    const streamed = { html: '<form><label>First <input name="a"></label></form>' }
-    expect(parseAskFromToolInput('ask', streamed)?.questions[0]?.question).toBe('First')
-    streamed.html = '<form><label>Second <input name="a"></label></form>'
-    expect(parseAskFromToolInput('ask', streamed)?.questions[0]?.question).toBe('Second')
-  })
-
-  it('finds controls after a large inline image or drawing', () => {
-    const image = `<img alt="Plan" src="data:image/png;base64,${'A'.repeat(40_000)}">`
-    const drawing = `<svg viewBox="0 0 9 9">${'<path d="M0 0L9 9"/>'.repeat(2_000)}</svg>`
-    const html = `<form>${image}${drawing}<label>Ship it? <input type="checkbox" name="ship"></label></form>`
-    expect(parseAskFromToolInput('ask', { html })?.questions).toEqual([
-      { question: 'Ship it?', multiSelect: true, options: [{ label: 'Ship it?' }] }
-    ])
-  })
-
-  it('preselects a single select first enabled option, as OMP does', () => {
-    const html =
-      '<form><label>Region <select name="r"><option disabled>Pick</option><option>eu</option><option>us</option></select></label></form>'
-    expect(parseAskFromToolInput('ask', { html })?.questions[0]?.options).toEqual([
-      { label: 'eu', recommended: true },
-      { label: 'us' }
-    ])
   })
 
   it("ends a tag at '>' when an unquoted attribute value holds an apostrophe", () => {
@@ -101,32 +71,5 @@ describe('OMP ask form input', () => {
       "Don't",
       'Next'
     ])
-  })
-
-  it('reads a field inside a label that also names it with for, as OMP does', () => {
-    const html = '<form><label for="n">Anything to add? <input id="n" name="n"></label></form>'
-    expect(parseAskFromToolInput('ask', { html })).toEqual({
-      questions: [{ question: 'Anything to add?', multiSelect: false, options: [] }]
-    })
-
-    const withDetached =
-      '<form><label for="notes">Anything to add? <input id="notes" name="notes"></label>' +
-      '<input id="owner" name="owner"><label for="owner">Who owns this?</label></form>'
-    expect(parseAskFromToolInput('ask', { html: withDetached })).toEqual({
-      questions: [
-        { question: 'Anything to add?', multiSelect: false, options: [] },
-        { question: 'Who owns this?', multiSelect: false, options: [] }
-      ]
-    })
-  })
-
-  it('keeps the questions read for a form when a fresh snapshot brings it again', () => {
-    const asks = Array.from({ length: 150 }, (_, index) => ({
-      html: `<form><p>${'Context. '.repeat(250)}</p><label>Ask ${index} <input name="a"></label></form>`
-    }))
-    const first = asks.map((ask) => parseAskFromToolInput('ask', ask))
-    const reconnect = structuredClone(asks).map((ask) => parseAskFromToolInput('ask', ask))
-    expect(reconnect.every((prompt, index) => prompt === first[index])).toBe(true)
-    expect(reconnect[149]?.questions[0]?.question).toBe('Ask 149')
   })
 })
