@@ -67,7 +67,6 @@ export function retainManualResume(
     record.tabId = parsePaneKey(paneKey)?.tabId
     return true
   }
-  entry.launchUnknown = true
   const now = Date.now()
   entry.records.push({
     paneKey,

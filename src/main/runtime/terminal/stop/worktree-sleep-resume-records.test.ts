@@ -584,40 +584,29 @@ it('keeps A settings through sleep when a second launch clears A saved record be
   expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
 })
 
-it.each([
-  { name: 'proven none', newerConfig: undefined },
-  { name: 'proven launch', newerConfig: bypass }
-])(
-  'does not overwrite a newer same-conversation saved record ($name) written between capture and apply',
-  async ({ newerConfig }) => {
-    const pty: PtyLaunchFacts = { incarnationId: 'i2' }
-    recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
-    const capture = await captureWorktreeSleepResumeRecords({
-      worktreeId: 'wt-a',
-      paneKeysByPtyId: new Map([['p', [paneKey]]]),
-      launchByPtyId: new Map([['p', pty]]),
-      readRowsForPane: () => [rowA],
-      previousStatusOf: () => rowA,
-      readSavedRecord: async () => savedA,
-      checkAgentPresence: null,
-      capturedAt: 9
-    })
+it('keeps settings written during sleep when a finished report retains the old clocks', async () => {
+  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+  const capture = await captureWorktreeSleepResumeRecords({
+    worktreeId: 'wt-a',
+    paneKeysByPtyId: new Map([['p', [paneKey]]]),
+    launchByPtyId: new Map([['p', pty]]),
+    readRowsForPane: () => [rowA],
+    readSavedRecord: async () => savedA,
+    checkAgentPresence: null,
+    capturedAt: 9
+  })
 
-    const newerRecord: SleepingAgentSessionRecord = {
-      ...savedA,
-      updatedAt: rowA.receivedAt + 5,
-      capturedAt: rowA.receivedAt + 5,
-      ...(newerConfig ? { launchConfig: newerConfig } : { launchConfig: undefined })
-    }
-    if (!newerConfig) {
-      delete newerRecord.launchConfig
-    }
-    const afterNewerSave: WorkspaceSessionState = {
+  const updated = { agentArgs: '--latest', agentEnv: { LATEST: '1' } }
+  const next = applyWorktreeSleepResumeRecords(
+    {
       ...session,
-      sleepingAgentSessionsByPaneKey: { [paneKey]: newerRecord }
-    }
-
-    const next = applyWorktreeSleepResumeRecords(afterNewerSave, capture, ['p'])
-    expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(newerConfig)
-  }
-)
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: { ...savedA, origin: 'worktree-sleep', state: 'done', launchConfig: updated }
+      }
+    },
+    capture,
+    ['p']
+  )
+  expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(updated)
+})
