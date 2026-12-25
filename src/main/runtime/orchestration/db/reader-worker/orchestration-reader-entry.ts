@@ -5,6 +5,10 @@ import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -21,12 +25,15 @@ import {
   batchDispatchReports,
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -67,7 +74,7 @@ export function handleOrchestrationRead(
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
@@ -77,6 +84,10 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
+    case 'peerWorkerReportPage':
+      return readPeerWorkerReportPage(connection, request.args)
+    case 'consumedWorkerReports':
+      return readConsumedWorkerReports(connection, request.args)
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
@@ -94,7 +105,7 @@ function runRead(
         request.args.recentLimit
       )
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args.dispatchIds, request.args.now)
+      return readDispatchWorkerListing(connection, request.args)
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,
@@ -102,6 +113,8 @@ function runRead(
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'serverOwnedWorkerRows':
+      return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
@@ -111,6 +124,8 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'inboxReply':
+      return readInboxReply(connection, request.args)
   }
 }
 

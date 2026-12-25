@@ -1,5 +1,6 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   attachEphemeralVmRuntimeToWorkspace,
   cleanupEphemeralVmRuntimeForFailedCreate,
@@ -26,7 +27,7 @@ import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/wi
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
 import {
   currentWindowKey,
-  isWorkspaceWindow
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -53,75 +54,75 @@ export async function executeWorktreeCreation(
     return
   }
 
-  const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
+  // Checkout may run on another host. It must not start a terminal while the user can still choose Chat.
+  const deferAgentLaunch =
+    preparedRequest.agentLaunchRoute === 'structured-native-chat' || preparedRequest.canSwitchToChat
   const creationHostId =
     preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
-  const hostAgentLaunch = hostPlannableAgentLaunch(preparedRequest)
+  const hostAgentLaunch = deferAgentLaunch ? undefined : hostPlannableAgentLaunch(preparedRequest)
   let result: CreatedWorktreeResult
   try {
     const provisionedRoot = getProvisionedRootCreateOptions(preparedRequest)
     const backendStartup =
-      provisionedRoot || structuredLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
-    result = await useAppStore
-      .getState()
-      .createWorktree(
-        preparedRequest.repoId,
-        preparedRequest.name,
-        preparedRequest.baseBranch,
-        preparedRequest.setupDecision,
-        preparedRequest.sparseCheckout,
-        preparedRequest.telemetrySource,
-        preparedRequest.displayName,
-        preparedRequest.linkedIssue,
-        preparedRequest.linkedPR,
-        preparedRequest.pushTarget,
-        preparedRequest.agent ?? undefined,
-        preparedRequest.linkedLinearIssue,
-        preparedRequest.branchNameOverride,
-        preparedRequest.workspaceStatus,
-        preparedRequest.linkedGitLabMR,
-        preparedRequest.linkedGitLabIssue,
-        backendStartup,
-        preparedRequest.pendingFirstAgentMessageRename,
-        creationId,
-        preparedRequest.linkedLinearIssueWorkspaceId,
-        preparedRequest.linkedLinearIssueOrganizationUrlKey,
-        preparedRequest.linkedBitbucketPR,
-        preparedRequest.linkedAzureDevOpsPR,
-        preparedRequest.linkedGiteaPR,
-        preparedRequest.compareBaseRef,
-        {
-          ...setupCreateArgs(preparedRequest),
-          ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
-          memberBaseBranches: preparedRequest.memberBaseBranches,
-          selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
-          ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
-          ...worktreeCreationAgentLaunchOptions(preparedRequest),
-          executionHostId: creationHostId,
-          ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
-          ...(preparedRequest.displayNameKind
-            ? { displayNameKind: preparedRequest.displayNameKind }
-            : {}),
-          ...(preparedRequest.linkedWorkItem !== undefined
-            ? { linkedWorkItem: preparedRequest.linkedWorkItem }
-            : {}),
-          ...(preparedRequest.linkedTaskSourceContext !== undefined
-            ? { linkedTaskSourceContext: preparedRequest.linkedTaskSourceContext }
-            : {}),
-          // Why: the remote host must own task-draft startup so its initial terminal is the agent, not an idle fallback shell.
-          ...(!structuredLaunch &&
-          !backendStartup &&
-          preparedRequest.agent &&
-          preparedRequest.launchDraftPrompt
-            ? { startupDraft: preparedRequest.launchDraftPrompt }
-            : {}),
-          ...(provisionedRoot ? { provisionedRoot } : {}),
-          ...(preparedRequest.parentWorktreeId
-            ? { parentWorktreeId: preparedRequest.parentWorktreeId }
-            : {}),
-          ...(preparedRequest.note ? { note: preparedRequest.note } : {})
-        }
-      )
+      provisionedRoot || deferAgentLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
+    result = await useAppStore.getState().createWorktree({
+      repoId: preparedRequest.repoId,
+      name: preparedRequest.name,
+      baseBranch: preparedRequest.baseBranch,
+      setupDecision: preparedRequest.setupDecision,
+      sparseCheckout: preparedRequest.sparseCheckout,
+      telemetrySource: preparedRequest.telemetrySource,
+      displayName: preparedRequest.displayName,
+      linkedIssue: preparedRequest.linkedIssue,
+      linkedPR: preparedRequest.linkedPR,
+      pushTarget: preparedRequest.pushTarget,
+      createdWithAgent: preparedRequest.agent ?? undefined,
+      linkedLinearIssue: preparedRequest.linkedLinearIssue,
+      branchNameOverride: preparedRequest.branchNameOverride,
+      workspaceStatus: preparedRequest.workspaceStatus,
+      linkedGitLabMR: preparedRequest.linkedGitLabMR,
+      linkedGitLabIssue: preparedRequest.linkedGitLabIssue,
+      startup: backendStartup,
+      pendingFirstAgentMessageRename: preparedRequest.pendingFirstAgentMessageRename,
+      creationId,
+      linkedLinearIssueWorkspaceId: preparedRequest.linkedLinearIssueWorkspaceId,
+      linkedLinearIssueOrganizationUrlKey: preparedRequest.linkedLinearIssueOrganizationUrlKey,
+      linkedBitbucketPR: preparedRequest.linkedBitbucketPR,
+      linkedAzureDevOpsPR: preparedRequest.linkedAzureDevOpsPR,
+      linkedGiteaPR: preparedRequest.linkedGiteaPR,
+      compareBaseRef: preparedRequest.compareBaseRef,
+      options: {
+        ...setupCreateArgs(preparedRequest),
+        ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+        memberBaseBranches: preparedRequest.memberBaseBranches,
+        selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
+        ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
+        ...(deferAgentLaunch ? {} : worktreeCreationAgentLaunchOptions(preparedRequest)),
+        executionHostId: creationHostId,
+        ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
+        ...(preparedRequest.displayNameKind
+          ? { displayNameKind: preparedRequest.displayNameKind }
+          : {}),
+        ...(preparedRequest.linkedWorkItem !== undefined
+          ? { linkedWorkItem: preparedRequest.linkedWorkItem }
+          : {}),
+        ...(preparedRequest.linkedTaskSourceContext !== undefined
+          ? { linkedTaskSourceContext: preparedRequest.linkedTaskSourceContext }
+          : {}),
+        // Why: the remote host must own task-draft startup so its initial terminal is the agent, not an idle fallback shell.
+        ...(!deferAgentLaunch &&
+        !backendStartup &&
+        preparedRequest.agent &&
+        preparedRequest.launchDraftPrompt
+          ? { startupDraft: preparedRequest.launchDraftPrompt }
+          : {}),
+        ...(provisionedRoot ? { provisionedRoot } : {}),
+        ...(preparedRequest.parentWorktreeId
+          ? { parentWorktreeId: preparedRequest.parentWorktreeId }
+          : {}),
+        ...(preparedRequest.note ? { note: preparedRequest.note } : {})
+      }
+    })
   } catch (error) {
     // Missing entry means mid-flight user cancellation; stop silently instead of reporting dismissed work as failure.
     if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
@@ -158,7 +159,7 @@ export async function executeWorktreeCreation(
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
-  if (isWorkspaceWindow() && result.ownerWindowKey !== currentWindowKey()) {
+  if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
     const resolvedHostId =
       normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
     claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
@@ -168,21 +169,33 @@ export async function executeWorktreeCreation(
     })
   }
 
+  // Take the final choice and close the switch in one turn, before either window launches.
+  const pending = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!pending) {
+    return
+  }
+  const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  if (launchRequest.canSwitchToChat) {
+    appStoreActions.updatePendingWorktreeCreation(creationId, {
+      request: { ...launchRequest, canSwitchToChat: false }
+    })
+  }
+  const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
   const otherOwner = claimedIntoThisWorkspaceWindow
     ? null
     : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
-        repoId: preparedRequest.repoId,
-        hasParentWorktree: Boolean(preparedRequest.parentWorktreeId)
+        repoId: launchRequest.repoId,
+        hasParentWorktree: Boolean(launchRequest.parentWorktreeId)
       })
   if (otherOwner) {
     const backendSpawned = result.startupTerminal?.spawned === true
-    const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
-    const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
+    const windowStartup = windowStartupAfterCreate(creationId, launchRequest, result)
+    const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
     const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
     if (!backendSpawned && !result.hostPlannedStartup) {
       await dispatchWorktreeCreationInOwnerWindow({
         creationId,
-        request: preparedRequest,
+        request: launchRequest,
         result,
         target: otherOwner,
         startupOpt: windowStartup.startup,
@@ -193,7 +206,7 @@ export async function executeWorktreeCreation(
     }
     await completeWorktreeCreation({
       creationId,
-      request: preparedRequest,
+      request: launchRequest,
       worktreeId: worktree.id,
       structuredLaunchAccepted: structuredLaunch,
       activation: false,
@@ -208,7 +221,7 @@ export async function executeWorktreeCreation(
     return
   }
 
-  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
+  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944).
   const shouldActivateOnCompletion = isCreatedWorkspaceInView(
     useAppStore.getState(),
     creationId,
@@ -217,7 +230,7 @@ export async function executeWorktreeCreation(
   )
   await launchCreatedWorktreeInWindow({
     creationId,
-    request: preparedRequest,
+    request: launchRequest,
     result,
     creationHostId,
     shouldActivateOnCompletion

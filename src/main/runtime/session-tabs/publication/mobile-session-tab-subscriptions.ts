@@ -6,10 +6,108 @@ import type {
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import { MobileMarkdownTabs } from '../../files/paths/runtime-markdown-tab-operations'
+import { RuntimeHeadlessTabProperties } from '../layout/headless-tab-properties'
+import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
+import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import { tabListOfPty } from '../person/person-workspace-target'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorkspaceFileTargets {
+
+export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadlessTabProperties {
+  protected abstract floatingWorkspaceToResolvedWorktree(
+    ...args: Parameters<
+      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
+  >
+
+  protected abstract resolveFloatingWorkspacePath(
+    ...args: Parameters<
+      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
+  >
+
+  protected abstract resolveFolderWorkspaceLaunchScope(
+    ...args: Parameters<
+      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
+  >
+
+  protected abstract resolveMobileMarkdownWorktreeId(
+    ...args: Parameters<
+      OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']
+    >
+  ): ReturnType<OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']>
+
+  protected readonly runtimeFileTargets = new RuntimeWorkspaceFileTargets({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFolderScope: (selector, options) =>
+      this.resolveFolderWorkspaceLaunchScope(selector, options),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
+    resolveGitWorktree: (selector, scopedReads) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    peekListedWorktrees: (worktreeId) => {
+      const snapshot = this.hasFreshResolvedWorktreeCache() ? this.resolvedWorktrees.peek() : null
+      return snapshot
+        ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
+        : undefined
+    }
+  })
+
+  readonly mobileMarkdownTabs = new MobileMarkdownTabs({
+    resolveWorktreeId: (selector, tabId) => this.resolveMobileMarkdownWorktreeId(selector, tabId),
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    disk: {
+      requireStore: () => this.requireStore(),
+      getWorkspaceSessionForWorktree: (worktreeId) =>
+        this.getWorkspaceSessionForWorktree(worktreeId),
+      resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+      callEnvironment: (environmentId, method, params, expectedPairingRevision) =>
+        this.callOrchestrationWorkerServer(
+          environmentId,
+          method,
+          params,
+          undefined,
+          undefined,
+          expectedPairingRevision === undefined
+            ? undefined
+            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
+        ),
+      environmentPairingRevision: async (environmentId) =>
+        (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
+    }
+  })
+
+  protected resolveRuntimeGitTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+  }
+
+  resolveRuntimeFileTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
+    return this.runtimeFileTargets.resolveWorkspacePath(workspaceId)
+  }
+
+  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    return this.runtimeFileTargets.createWorkspacePathResolver()
+  }
+
   onMobileSessionTabsChanged(
     listener: MobileSessionTabSubscription['listener'],
     clientNavigationId?: string,

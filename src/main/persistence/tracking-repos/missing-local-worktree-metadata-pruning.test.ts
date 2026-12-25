@@ -269,6 +269,29 @@ describe('pruneMissingLocalWorktreeSessionsForRepo', () => {
     expect(state.workspaceSession.openFilesByWorktree).toEqual({ [draftId]: [draft] })
   })
 
+  it('keeps a workspace whose only unsaved text is stranded on a read-only tab (#28302)', () => {
+    const state = makeState()
+    const worktreeId = `${REPO_ID}::/workspace/draft`
+    const file = {
+      filePath: '/workspace/draft/notes.md',
+      relativePath: 'notes.md',
+      worktreeId,
+      language: 'markdown'
+    }
+    state.workspaceSession = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [worktreeId]: [
+          { ...file, readOnly: true, strandedDrafts: [{ ...file, dirtyDraftContent: 'unsaved' }] }
+        ]
+      }
+    }
+
+    expect(
+      pruneMissingLocalWorktreeSessionsForRepo(state, capture(state), [worktreeId], 'linux')
+    ).toEqual([])
+  })
+
   it('keeps an archived workspace whose saved key differs only in Windows path casing', () => {
     const state = makeState(makeRepo({ path: 'C:\\Work\\repo' }))
     state.worktreeMeta[`${REPO_ID}::C:\\Work\\archived`] = {

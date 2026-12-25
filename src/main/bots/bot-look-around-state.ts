@@ -39,13 +39,13 @@ export {
   withoutBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-background-run-history'
+} from './automations/bot-background-run-history'
 import {
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun,
   type LookUsageLimit
-} from './bot-background-run-history'
+} from './automations/bot-background-run-history'
 
 export type BotLookState = BackgroundRuns & {
   /** When the bot first had a conversation; looks start one interval after it. */

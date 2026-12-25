@@ -94,6 +94,7 @@ describe('worker release once the exact process is proven exited', () => {
   const loseWorkerTerminal: WorkerReleaseFixture['loseWorkerTerminal'] = (listing) =>
     fixture.loseWorkerTerminal(listing)
   const goneAfterSettle = () => fixture.goneAfterSettle()
+  const workerBoot = (dispatchId: string) => fixture.workerBoot(dispatchId)
   const saveSession = (resourceId: string, sessionId: string) =>
     fixture.saveSession(resourceId, sessionId)
 
@@ -297,22 +298,6 @@ describe('worker release once the exact process is proven exited', () => {
         JSON.stringify({ kind: 'local', hostId: 'local' })
       )
     ).resolves.toBe('unverifiable')
-  })
-
-  /** The boot stamp the worker's PTY started in, as its terminal row records it. */
-  const workerBoot = (dispatchId: string) => ({
-    read: () =>
-      db.db
-        .prepare(
-          'SELECT process_boot_id FROM worker_terminal_resources WHERE owner_dispatch_id = ?'
-        )
-        .get(dispatchId)?.process_boot_id,
-    set: (stamp: string | null) =>
-      db.db
-        .prepare(
-          'UPDATE worker_terminal_resources SET process_boot_id = ? WHERE owner_dispatch_id = ?'
-        )
-        .run(stamp, dispatchId)
   })
 
   it('proves a local worker started in another boot exited, though no listing can vouch', async () => {
