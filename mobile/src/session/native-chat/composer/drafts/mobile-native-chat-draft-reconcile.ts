@@ -7,15 +7,14 @@ import {
   imageTranscriptUnitPrompt,
   isImageSourceUserTurn,
   nativeChatImageTranscriptUnits,
-  normalizeImageTranscriptMessages,
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { skillInvocationTexts } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
-import {
+import type {
   matchNativeChatPendingSends,
-  type NativeChatPendingSend
+  NativeChatPendingSend
 } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type UnconfirmedSend = {
@@ -120,12 +119,20 @@ function foldedBoundaryIndex(
 }
 
 // Carry phone-local preview URIs onto authoritative rows because host paths/marker-only turns cannot display those photos.
-export function findLandedImagePreviewEchoes(
-  messages: readonly NativeChatMessage[],
-  entries: readonly PendingImagePreviewEcho[],
-  matches?: ReturnType<typeof matchNativeChatPendingSends>
-): LandedImagePreviewEcho[] {
-  const normalized = normalizeImageTranscriptMessages(messages)
+export function findLandedImagePreviewEchoes({
+  messages,
+  echoRows: normalized,
+  pending: entries,
+  matches
+}: {
+  messages: readonly NativeChatMessage[]
+  echoRows: readonly NativeChatMessage[]
+  pending: readonly PendingImagePreviewEcho[]
+  matches: ReturnType<typeof matchNativeChatPendingSends>
+}): LandedImagePreviewEcho[] {
+  if (!entries.some((entry) => entry.images?.length)) {
+    return []
+  }
   const messageIndexById = new Map(normalized.map((message, index) => [message.id, index]))
   // Use raw image-marker provenance; normalized text alone could misidentify a caption-prefix match.
   const imageMessageIds = new Set(
@@ -151,7 +158,6 @@ export function findLandedImagePreviewEchoes(
     }
     const targetText = normalizeNativeChatUserText(entry.text)
     if (targetText.startsWith('/')) {
-      matches ??= matchNativeChatPendingSends(entries, normalized)
       const messageId = matches[index]?.foldedMatchId
       if (messageId) {
         if (!claimedMessageIds.has(messageId)) {
