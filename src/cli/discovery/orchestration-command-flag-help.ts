@@ -41,6 +41,7 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
     cursor: '--cursor <cursor>      Opaque cursor returned by a previous worker-read page'
   },
   'orchestration worker-list': {
+    live: '--live                 Only unsettled attempts of dispatched or blocked Tasks',
     cursor: '--cursor <cursor>      Opaque page cursor copied from nextCursor',
     'terminal-state':
       '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released',

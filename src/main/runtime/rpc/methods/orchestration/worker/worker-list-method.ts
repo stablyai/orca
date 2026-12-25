@@ -16,7 +16,8 @@ import {
 import {
   createWorkerListSnapshot,
   ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
-  pinWorkerListSnapshot
+  pinWorkerListSnapshot,
+  readSnapshotRows
 } from './fleet/worker-list-snapshot-store'
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
@@ -46,7 +47,8 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
     const remoteRows = paged
       ? (params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX)
       : ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS - page.workers.length
-    return await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    const result = await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    return params.live ? { ...result, live: true as const } : result
   }
 })
 
@@ -62,6 +64,7 @@ async function listLocalWorkerPage(
       mode: 'unpaged',
       runId: params.run,
       terminalState: params.terminalState,
+      live: params.live,
       maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS
     })
     if (read.kind === 'error') {
@@ -82,12 +85,19 @@ async function listLocalWorkerPage(
   }
   const limit = params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX
   let cursor: WorkerListCursor | null = params.cursor ? decodeWorkerListCursor(params.cursor) : null
+  if (params.live && params.cursor && cursor?.version !== 3) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A live worker-list needs a cursor from a live worker-list. Restart without --cursor.'
+    )
+  }
   if (cursor?.version === 3) {
     // Pin the v3 snapshot before awaiting the off-main reader so concurrent filtered listings
     // cannot evict it from the bounded store while the database read is in flight.
     const pinnedSnapshot = pinWorkerListSnapshot(runtime, cursor.snapshot.id, {
       runId: params.run,
-      terminalState: params.terminalState
+      terminalState: params.terminalState,
+      live: params.live
     })
     try {
       const rows = await readSnapshotRows(db, pinnedSnapshot.snapshot, cursor, limit)
@@ -109,6 +119,7 @@ async function listLocalWorkerPage(
     mode: 'paged',
     runId: params.run,
     terminalState: params.terminalState,
+    live: params.live,
     limit,
     maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
     legacyCursor: params.cursor && !cursor ? params.cursor : undefined,
@@ -127,10 +138,17 @@ async function listLocalWorkerPage(
     cursor = { version: 2, snapshot: read.snapshot, after: read.resolvedLegacyAfter }
   }
   const { snapshot, rows } = read
-  if (!cursor && params.terminalState && 'databaseId' in snapshot && rows.length > limit) {
+  if (
+    !cursor &&
+    (params.terminalState || params.live) &&
+    'databaseId' in snapshot &&
+    rows.length > limit
+  ) {
     const snapshotId = createWorkerListSnapshot(runtime, {
       runId: params.run,
       terminalState: params.terminalState,
+      live: params.live,
+      inventory: read.inventory,
       databaseId: snapshot.databaseId,
       dispatchIds: rows.map((row) => row.dispatchId)
     })
@@ -153,23 +171,6 @@ async function listLocalWorkerPage(
   })
 }
 
-async function readSnapshotRows(
-  db: OrchestrationDb,
-  stored: ReturnType<typeof pinWorkerListSnapshot>['snapshot'],
-  cursor: Extract<WorkerListCursor, { version: 3 }>,
-  limit: number
-) {
-  const dispatchIds = stored.dispatchIds.slice(cursor.offset, cursor.offset + limit + 1)
-  const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
-    mode: 'v3_snapshot',
-    dispatchIds
-  })
-  if (read.kind === 'error') {
-    throw new OrchestrationError(read.code, read.message)
-  }
-  return read.kind === 'ok' ? read.rows : []
-}
-
 type WorkerListPageArgs = {
   runtime: OrcaRuntimeService
   params: WorkerListPageParams
@@ -186,7 +187,8 @@ async function projectWorkerListPage(args: WorkerListPageArgs) {
     args.snapshotCursor?.version === 3
       ? pinWorkerListSnapshot(args.runtime, args.snapshotCursor.snapshot.id, {
           runId: args.params.run,
-          terminalState: args.params.terminalState
+          terminalState: args.params.terminalState,
+          live: args.params.live
         })
       : null
   try {
@@ -211,23 +213,21 @@ async function projectWorkerListPageWithFilteredSnapshot(
     includeModelWait: true
   })
   // Derive totals and counts from the same pinned membership; live filter scans can count rows the cursor cannot reach.
-  const pinnedCount = filteredSnapshot?.dispatchIds.length
   const carried = snapshotCursor?.version === 3 ? undefined : snapshotCursor?.inventory
   const inventory: WorkerListInventory =
-    pinnedCount !== undefined && params.terminalState
-      ? { total: pinnedCount, counts: { [params.terminalState]: pinnedCount } }
-      : carried && carried.runId === params.run && carried.terminalState === params.terminalState
-        ? carried
-        : {
-            ...(args.prefetchedInventory ??
-              db.countWorkerTerminalInventory({
-                runId: params.run,
-                terminalState: params.terminalState,
-                snapshot: args.snapshot
-              })),
-            ...(params.run ? { runId: params.run } : {}),
-            ...(params.terminalState ? { terminalState: params.terminalState } : {})
-          }
+    filteredSnapshot?.inventory ??
+    (carried && carried.runId === params.run && carried.terminalState === params.terminalState
+      ? carried
+      : {
+          ...(args.prefetchedInventory ??
+            db.countWorkerTerminalInventory({
+              runId: params.run,
+              terminalState: params.terminalState,
+              snapshot: args.snapshot
+            })),
+          ...(params.run ? { runId: params.run } : {}),
+          ...(params.terminalState ? { terminalState: params.terminalState } : {})
+        })
   const nextRow = pageRows.at(-1)
   fleet.page = {
     limit,
