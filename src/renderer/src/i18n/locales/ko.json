@@ -30335,6 +30335,7 @@
       "processRunning": "프로그램(예: 개발 서버나 편집기)을 중지한 후 다시 확인하세요.",
       "agentNotResumable": "해당 터미널에서 에이전트를 종료한 후 다시 확인하세요.",
       "unverifiable": "잠시 기다린 후 다시 확인하세요. 이동을 위해 중지되는 것은 없습니다.",
+      "unverifiableAfterPause": "잠시 기다린 후 다시 확인하세요.",
       "wait": "완료될 때까지 기다린 후 다시 확인하세요.",
       "scrollbackTooLarge": "해당 터미널의 출력을 지운 후 다시 확인하세요."
     },

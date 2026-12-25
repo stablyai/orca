@@ -30203,6 +30203,7 @@
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
+      "unverifiableAfterPause": "Biraz bekleyin, ardından yeniden kontrol edin.",
       "wait": "Bitmesini bekleyin, ardından yeniden kontrol edin.",
       "scrollbackTooLarge": "O terminallerdeki çıktıyı temizleyin, ardından yeniden kontrol edin."
     },

@@ -93,10 +93,14 @@ function wslMoveChatBlockerTitle(
     : t('wslMove.blocker.chatWorking', 'A chat is working or waiting for an answer')
 }
 
-/** What the user can do about a blocker kind, given the actions main offers for it. */
+/**
+ * What the user can do about a blocker kind, given the actions main offers for it.
+ * `leftAsleep`: the refused move already put terminals to sleep.
+ */
 export function wslMoveBlockerHint(
   { kind, chats }: WslMoveBlocker,
-  t: Translate = translate
+  t: Translate = translate,
+  leftAsleep = false
 ): string {
   if (chats && kind === 'agent-working') {
     return t(
@@ -121,10 +125,12 @@ export function wslMoveBlockerHint(
         'Exit the agent in its terminal, then check again.'
       )
     case 'unverifiable':
-      return t(
-        'wslMove.blockerHint.unverifiable',
-        'Wait a moment, then check again. Nothing is stopped to make the move happen.'
-      )
+      return leftAsleep
+        ? t('wslMove.blockerHint.unverifiableAfterPause', 'Wait a moment, then check again.')
+        : t(
+            'wslMove.blockerHint.unverifiable',
+            'Wait a moment, then check again. Nothing is stopped to make the move happen.'
+          )
     case 'automation-running':
     case 'dispatch-running':
       return t('wslMove.blockerHint.wait', 'Wait for it to finish, then check again.')

@@ -30919,6 +30919,7 @@
       "processRunning": "Arrêtez le programme (par exemple un serveur de développement ou un éditeur), puis revérifiez.",
       "agentNotResumable": "Quittez l'agent dans son terminal, puis revérifiez.",
       "unverifiable": "Patientez un instant, puis revérifiez. Rien n'est arrêté pour permettre le déplacement.",
+      "unverifiableAfterPause": "Patientez un instant, puis revérifiez.",
       "wait": "Attendez la fin, puis revérifiez.",
       "scrollbackTooLarge": "Effacez la sortie de ces terminaux, puis revérifiez."
     },

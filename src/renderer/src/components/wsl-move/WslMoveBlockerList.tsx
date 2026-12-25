@@ -17,9 +17,11 @@ export type WslMoveBlockerView = {
 
 export function WslMoveBlockerList({
   blockers,
+  leftAsleep,
   onSkip
 }: {
   blockers: WslMoveBlockerView[]
+  leftAsleep?: boolean
   onSkip?: (refs: WslMoveRowRef[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -47,7 +49,7 @@ export function WslMoveBlockerList({
                   </div>
                 ) : null}
                 <div className="text-xs text-muted-foreground">
-                  {wslMoveBlockerHint(blocker, t)}
+                  {wslMoveBlockerHint(blocker, t, leftAsleep)}
                 </div>
                 {canSkip ? (
                   <Button

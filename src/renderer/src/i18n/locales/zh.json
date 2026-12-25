@@ -30402,6 +30402,7 @@
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "unverifiableAfterPause": "请稍候，然后重新检查。",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },

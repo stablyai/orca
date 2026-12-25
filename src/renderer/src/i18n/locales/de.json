@@ -29493,6 +29493,7 @@
       "processRunning": "Das Programm (zum Beispiel einen Entwicklungsserver oder Editor) stoppen und dann erneut prüfen.",
       "agentNotResumable": "Den Agenten in seinem Terminal beenden und dann erneut prüfen.",
       "unverifiable": "Einen Moment warten und dann erneut prüfen. Es wird nichts gestoppt, um das Verschieben zu ermöglichen.",
+      "unverifiableAfterPause": "Einen Moment warten und dann erneut prüfen.",
       "wait": "Den Abschluss abwarten und dann erneut prüfen.",
       "scrollbackTooLarge": "Die Ausgabe in diesen Terminals leeren und dann erneut prüfen."
     },

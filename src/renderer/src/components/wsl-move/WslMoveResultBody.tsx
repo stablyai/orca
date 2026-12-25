@@ -176,7 +176,9 @@ export function WslMoveResultBody({
             ) : null}
           </div>
         ) : null}
-        {blockers.length > 0 ? <WslMoveBlockerList blockers={blockers} /> : null}
+        {blockers.length > 0 ? (
+          <WslMoveBlockerList blockers={blockers} leftAsleep={leftAsleep} />
+        ) : null}
         {failure ? (
           <p className="text-destructive" role="alert">
             {failure}

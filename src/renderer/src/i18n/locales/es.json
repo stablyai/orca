@@ -30919,6 +30919,7 @@
       "processRunning": "Detén el programa (por ejemplo, un servidor de desarrollo o un editor) y vuelve a comprobarlo.",
       "agentNotResumable": "Sal del agente en su terminal y vuelve a comprobarlo.",
       "unverifiable": "Espera un momento y vuelve a comprobarlo. No se detiene nada para hacer el traslado.",
+      "unverifiableAfterPause": "Espera un momento y vuelve a comprobarlo.",
       "wait": "Espera a que termine y vuelve a comprobarlo.",
       "scrollbackTooLarge": "Borra la salida de esas terminales y vuelve a comprobarlo."
     },
