@@ -6,7 +6,7 @@ import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout
 import {
   isNativeChatTabWideFallbackSafe,
   nativeChatLaunchAgentForLeaf
-} from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {

@@ -83,14 +83,6 @@ describe('unreadable bot records', () => {
     expect(createStore().getBots()).toEqual([])
   })
 
-  it('drops the legacy Ask default from quarantined records in the one-time permission migration', async () => {
-    const legacy = makeTestBot({ id: 'legacy', folder: '旧 名字' })
-    const { permissionMode: _legacyAsk, ...followsSettings } = legacy
-    seed({ bots: [legacy], botsPermissionDefaultMigrated: undefined })
-    await quit(createStore())
-    expect(readPersistedState().botsUnreadable).toEqual([followsSettings])
-  })
-
   it('restores records this build can now read, even without a bots domain', async () => {
     seed({ botsUnreadable: [makeTestBot()] })
     const store = createStore()

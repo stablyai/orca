@@ -244,9 +244,9 @@ M 94 src/shared/orchestration/orchestration-compatibility-evidence.ts
 F 94 0 b0 - 1:1
 M 95 src/shared/agent-hook-listener/providers/claude/claude-hook-plugin.ts
 F 95 0 b0 - 1:1
-M 96 src/main/ipc/pty/host-env/spawn-env-keys.ts
+M 96 src/main/pty/host-env/spawn-env-keys.ts
 F 96 0 b0 - 1:1
-M 97 src/main/ipc/pty/host-env/inherited-orca-identity-env.ts
+M 97 src/main/pty/host-env/inherited-orca-identity-env.ts
 F 97 0 b0 - 1:1
 M 98 src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 F 98 0 b0 - 1:1
@@ -349,9 +349,9 @@ M 140 src/shared/validation/zod-salvage.ts
 F 140 0 b0 - 1:1
 M 141 src/shared/agent-session/conversation-naming/agent-session-conversation-name.ts
 F 141 0 b0 - 1:1
-M 142 src/shared/bots/bot-item-mail-sender.ts
+M 142 src/shared/bots/items/bot-item-mail-sender.ts
 F 142 0 b0 - 1:1
-M 143 src/shared/bots/bot-item-owner.ts
+M 143 src/shared/bots/items/bot-item-owner.ts
 F 143 0 b0 - 1:1
 M 144 src/shared/agent-session/journal/agent-session-journal-bot-item-schemas.ts
 F 144 0 b0 - 1:1
@@ -435,7 +435,7 @@ M 164 src/shared/crash-reporting/crash-report-redaction.ts
 F 164 0 b0 - 1:1
 M 165 src/shared/i18n/english-translate.ts
 F 165 0 b0 - 1:1
-M 166 src/shared/bots/bot-memory-updated-note.ts
+M 166 src/shared/bots/soul-memory/bot-memory-updated-note.ts
 F 166 0 b0 - 1:1
 M 167 src/shared/agent-launch/permissions/agent-full-access-policy.ts
 F 167 0 b0 - 1:1
@@ -578,9 +578,9 @@ M 224 src/shared/agent-launch/permissions/agent-chat-permission-mode.ts
 F 224 0 b0 - 1:1
 M 225 src/shared/native-chat/input/session-options/structured-launch-seed-options.ts
 F 225 0 b0 - 1:1
-M 226 src/shared/bots/bot-launch.ts
+M 226 src/shared/bots/chats/bot-launch.ts
 F 226 0 b0 - 1:1
-M 227 src/shared/bots/bot-request-card-view.ts
+M 227 src/shared/bots/requests/bot-request-card-view.ts
 F 227 0 b0 - 1:1
 M 228 src/shared/native-chat/transcript/events/sent-session-request.ts
 F 228 0 b0 - 1:1
@@ -805,7 +805,7 @@ M 332 src/shared/bots/bot-agents.ts
 F 332 0 b0 - 1:1
 M 333 src/shared/bots/bot-team-shares.ts
 F 333 0 b0 - 1:1
-M 334 src/shared/bots/bot-acts-for.ts
+M 334 src/shared/bots/access/bot-acts-for.ts
 F 334 0 b0 - 1:1
 M 335 src/shared/bots/bot-home-of.ts
 F 335 0 b0 - 1:1
@@ -1440,11 +1440,11 @@ M 633 src/shared/worktree/row-display/card-properties.ts
 F 633 0 b0 - 1:1
 M 634 src/shared/list-overflow.ts
 F 634 0 b0 - 1:1
-M 635 src/shared/bots/bot-sidebar-workspaces.ts
+M 635 src/shared/bots/sidebar/bot-sidebar-workspaces.ts
 F 635 0 b0 - 1:1
-M 636 src/shared/bots/bot-collapsed-preview.ts
+M 636 src/shared/bots/sidebar/bot-collapsed-preview.ts
 F 636 0 b0 - 1:1
-M 637 src/shared/bots/bot-sidebar-view.ts
+M 637 src/shared/bots/sidebar/bot-sidebar-view.ts
 F 637 0 b0 - 1:1
 M 638 src/shared/agent-status/presentation/agents-view-thread-filters.ts
 F 638 0 b0 - 1:1
@@ -1976,7 +1976,7 @@ M 883 src/main/pty/rust-pty-host/pty-backend.ts
 F 883 0 b0 - 1:1
 M 884 src/main/daemon/pty-subprocess/spawn-preflight.ts
 F 884 0 b0 - 1:1
-M 885 src/main/ipc/filesystem/watcher-process/parcel-watcher-process-failure.ts
+M 885 src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts
 F 885 0 b0 - 1:1
 M 886 src/shared/file-watch/runtime-file-watch-limits.ts
 F 886 0 b0 - 1:1
@@ -2171,7 +2171,7 @@ M 967 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-chi
 F 967 0 b0 - 1:1
 M 968 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
 F 968 0 b0 - 1:1
-M 969 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-crash-fuse.ts
+M 969 src/main/filesystem/watcher-process/parcel-watcher-crash-fuse.ts
 F 969 0 b0 - 1:1
 M 970 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
 F 970 0 b0 - 1:1
@@ -2181,7 +2181,7 @@ M 972 src/main/ipc/filesystem/watchers/filesystem-watcher-event-batch.ts
 F 972 0 b0 - 1:1
 M 973 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
 F 973 0 b0 - 1:1
-M 974 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
+M 974 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 F 974 0 b0 - 1:1
 M 975 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
 F 975 0 b0 - 1:1
@@ -2710,7 +2710,7 @@ M 1221 src/main/runtime/terminal/stop/worktree-terminal-sleep-key.ts
 F 1221 0 b0 - 1:1
 M 1222 src/main/runtime/workspaces/lifecycle/workspace-lifecycle-commands.ts
 F 1222 0 b0 - 1:1
-M 1223 src/shared/bots/bot-items.ts
+M 1223 src/shared/bots/items/bot-items.ts
 F 1223 0 b0 - 1:1
 M 1224 src/shared/work-items/task-provider-identity.ts
 F 1224 0 b0 - 1:1
@@ -2946,20 +2946,20 @@ M 1335 src/shared/native-chat/transcript/notices/claude-unchecked-actions-result
 F 1335 0 b0 - 1:1
 M 1336 src/shared/agent-session/lifecycle/stopping/agent-session-orca-stop.ts
 F 1336 0 b0 - 1:1
-M 1337 src/shared/bots/bot-automation-result-note.ts
+M 1337 src/shared/bots/automations/bot-automation-result-note.ts
 F 1337 0 b0 - 1:1
-M 1338 src/shared/bots/bot-context-note.ts
+M 1338 src/shared/bots/turns/bot-context-note.ts
 F 1338 0 b0 - 1:1
-M 1339 src/shared/bots/bot-tidy-up.ts
+M 1339 src/shared/bots/soul-memory/bot-tidy-up.ts
 F 1339 0 b0 - 1:1
 F 1339 13 e0 - 23:81
 F 1339 13 b0 - 23:81
 M 1340 src/shared/bots/bot-failure-copy.ts
 F 1340 0 b0 - 1:1
 F 1340 6 b0 - 136:1
-M 1341 src/shared/bots/bot-look-around-off-note.ts
+M 1341 src/shared/bots/look-around/bot-look-around-off-note.ts
 F 1341 0 b0 - 1:1
-M 1342 src/shared/bots/bot-shared-from.ts
+M 1342 src/shared/bots/sharing/bot-shared-from.ts
 F 1342 0 b0 - 1:1
 M 1343 src/shared/bots/bot-template-catalog/coding.ts
 F 1343 0 b0 - 1:1
@@ -2971,9 +2971,9 @@ M 1346 src/shared/bots/bot-template-catalog/releases.ts
 F 1346 0 b0 - 1:1
 M 1347 src/shared/bots/bot-template-catalog/support.ts
 F 1347 0 b0 - 1:1
-M 1348 src/shared/bots/bot-templates.ts
+M 1348 src/shared/bots/create/bot-templates.ts
 F 1348 0 b0 - 1:1
-M 1349 src/shared/bots/bot-import.ts
+M 1349 src/shared/bots/create/bot-import.ts
 F 1349 0 b0 - 1:1
 M 1350 src/shared/connector-asker-contract.ts
 F 1350 0 b0 - 1:1
@@ -2983,15 +2983,15 @@ M 1352 src/shared/automations/scheduling/automation-schedule-calendar.ts
 F 1352 0 b0 - 1:1
 M 1353 src/shared/automations/scheduling/automation-cron-occurrence.ts
 F 1353 0 b0 - 1:1
-M 1354 src/shared/bots/bot-look-around.ts
+M 1354 src/shared/bots/look-around/bot-look-around.ts
 F 1354 0 b0 - 1:1
-M 1355 src/shared/bots/bot-offer-answers.ts
+M 1355 src/shared/bots/requests/bot-offer-answers.ts
 F 1355 0 b0 - 1:1
-M 1356 src/shared/bots/bot-cancelled-waits.ts
+M 1356 src/shared/bots/automations/bot-cancelled-waits.ts
 F 1356 0 b0 - 1:1
-M 1357 src/shared/bots/bot-avatar-color.ts
+M 1357 src/shared/bots/avatars/bot-avatar-color.ts
 F 1357 0 b0 - 1:1
-M 1358 src/shared/bots/bot-avatar-outfit.ts
+M 1358 src/shared/bots/avatars/bot-avatar-outfit.ts
 F 1358 0 b0 - 1:1
 M 1359 src/shared/connector-bot-discord-contract.ts
 F 1359 0 b0 - 1:1
@@ -3002,7 +3002,7 @@ F 1361 0 b0 - 1:1
 M 1362 src/shared/bots/bot-record-schemas.ts
 F 1362 0 b0 - 1:1
 F 1362 1 b0 - 28:79
-M 1363 src/shared/bots/bot-folder-name.ts
+M 1363 src/shared/bots/folders/bot-folder-name.ts
 F 1363 0 b0 - 1:1
 M 1364 src/shared/bot-types.ts
 F 1364 0 b0 - 1:1
@@ -3011,23 +3011,23 @@ F 1365 0 b0 - 1:1
 F 1365 12 b0 - 61:20
 M 1366 src/shared/google/google-setup-run.ts
 F 1366 0 b0 - 1:1
-M 1367 src/shared/bots/connector-offer-directions.ts
+M 1367 src/shared/bots/connectors/connector-offer-directions.ts
 F 1367 0 b0 - 1:1
-M 1368 src/shared/bots/bot-connector-offer.ts
+M 1368 src/shared/bots/connectors/bot-connector-offer.ts
 F 1368 0 b0 - 1:1
 M 1369 src/shared/file-preview/raster-image-dimensions.ts
 F 1369 0 b0 - 1:1
 M 1370 src/shared/bot-avatar.ts
 F 1370 0 b0 - 1:1
 F 1370 9 b0 - 37:3
-M 1371 src/shared/bots/bot-made-for-workspaces.ts
+M 1371 src/shared/bots/workspaces/bot-made-for-workspaces.ts
 F 1371 0 b0 - 1:1
-M 1372 src/shared/bots/bot-proposal.ts
+M 1372 src/shared/bots/create/bot-proposal.ts
 F 1372 0 b0 - 1:1
 F 1372 15 b0 - 24:14
-M 1373 src/shared/bots/bot-import-cards.ts
+M 1373 src/shared/bots/create/bot-import-cards.ts
 F 1373 0 b0 - 1:1
-M 1374 src/shared/bots/bot-request-card.ts
+M 1374 src/shared/bots/requests/bot-request-card.ts
 F 1374 0 b0 - 1:1
 M 1375 src/shared/google/google-setup-card.ts
 F 1375 0 b0 - 1:1
@@ -3075,11 +3075,11 @@ M 1396 src/shared/file-links/file-uri-path.ts
 F 1396 0 b0 - 1:1
 M 1397 src/shared/native-chat/input/composer/agent-image-paste.ts
 F 1397 0 b0 - 1:1
-M 1398 src/shared/bots/bot-group-compact-command.ts
+M 1398 src/shared/bots/groups/bot-group-compact-command.ts
 F 1398 0 b0 - 1:1
-M 1399 src/shared/bots/bot-group-mention-starts.ts
+M 1399 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1399 0 b0 - 1:1
-M 1400 src/shared/bots/bot-group-reply-address.ts
+M 1400 src/shared/bots/groups/bot-group-reply-address.ts
 F 1400 0 b0 - 1:1
 M 1401 src/shared/bots/bot-group-mentions.ts
 F 1401 0 b0 - 1:1
@@ -3095,13 +3095,13 @@ M 1406 src/shared/bots/bot-group-turn-operations.ts
 F 1406 0 b0 - 1:1
 M 1407 src/shared/bots/bot-group-journal.ts
 F 1407 0 b0 - 1:1
-M 1408 src/shared/bots/bot-group-record-schema.ts
+M 1408 src/shared/bots/groups/bot-group-record-schema.ts
 F 1408 0 b0 - 1:1
 M 1409 src/shared/bots/bot-group-schema.ts
 F 1409 0 b0 - 1:1
-M 1410 src/shared/bots/bot-group-command-schemas.ts
+M 1410 src/shared/bots/groups/bot-group-command-schemas.ts
 F 1410 0 b0 - 1:1
-M 1411 src/shared/bots/bot-group-turn-end.ts
+M 1411 src/shared/bots/groups/bot-group-turn-end.ts
 F 1411 0 b0 - 1:1
 M 1412 src/shared/bots/bot-group.ts
 F 1412 0 b0 - 1:1
@@ -3215,7 +3215,7 @@ M 1465 src/shared/automation-google-triggers.ts
 F 1465 0 b0 - 1:1
 M 1466 src/shared/automation-event-triggers.ts
 F 1466 0 b0 - 1:1
-M 1467 src/shared/bots/bot-agent-setup.ts
+M 1467 src/shared/bots/settings/bot-agent-setup.ts
 F 1467 0 b0 - 1:1
 M 1468 src/shared/rpc-contract/automation-bot-params.ts
 F 1468 0 b0 - 1:1
@@ -3969,7 +3969,7 @@ M 1830 src/shared/agent-hook-listener/providers/jcode/jcode-events.ts
 F 1830 0 b0 - 1:1
 M 1831 src/shared/agent-hook-listener/providers/claude/lifecycle/claude-clear-session.ts
 F 1831 0 b0 - 1:1
-M 1832 src/main/ipc/agent-hooks/agent-status-ipc-boundary.ts
+M 1832 src/main/agent-hooks/observations/agent-status-ipc-boundary.ts
 F 1832 0 b0 - 1:1
 M 1833 src/main/agent-hooks/server/windows-hook-agent-process.ts
 F 1833 0 b0 - 1:1
@@ -4143,7 +4143,7 @@ M 1915 src/main/agent-hooks/server/server-listeners.ts
 F 1915 0 b0 - 1:1
 M 1916 src/main/agent-hooks/server/server-row-ownership.ts
 F 1916 0 b0 - 1:1
-M 1917 src/main/agent-hooks/server/server-question-answered.ts
+M 1917 src/main/agent-hooks/server/question-answered-inference.ts
 F 1917 0 b0 - 1:1
 M 1918 src/shared/agent-status/lifecycle/agent-interrupt-intent.ts
 F 1918 0 b0 - 1:1
@@ -4155,7 +4155,7 @@ M 1921 src/main/agent-hooks/server/claude-permission-dismissal-check.ts
 F 1921 0 b0 - 1:1
 M 1922 src/main/agent-hooks/server/server-status-inference.ts
 F 1922 0 b0 - 1:1
-M 1923 src/main/agent-hooks/server/server-codex-question-skip.ts
+M 1923 src/main/agent-hooks/server/interrupt-inference.ts
 F 1923 0 b0 - 1:1
 M 1924 src/main/agent-hooks/server/server-status-disposition.ts
 F 1924 0 b0 - 1:1
@@ -4167,7 +4167,7 @@ M 1927 src/main/agent-hooks/server/server-status-update.ts
 F 1927 0 b0 - 1:1
 M 1928 src/main/agent-hooks/server/server-status-retries.ts
 F 1928 0 b0 - 1:1
-M 1929 src/main/agent-hooks/server/server-stop-transcript-reply.ts
+M 1929 src/main/agent-hooks/server/stop-reply-reads.ts
 F 1929 0 b0 - 1:1
 M 1930 src/main/agent-hooks/server/server-authority-evidence.ts
 F 1930 0 b0 - 1:1
@@ -4260,7 +4260,7 @@ M 1969 src/main/agent-hooks/server/server-hook-transcript-prefetch.ts
 F 1969 0 b0 - 1:1
 M 1970 src/main/agent-hooks/server/server-ingest-normalization.ts
 F 1970 0 b0 - 1:1
-M 1971 src/main/agent-hooks/server/server-model-wait.ts
+M 1971 src/main/agent-hooks/server/terminal-model-waits.ts
 F 1971 0 b0 - 1:1
 M 1972 src/main/agent-hooks/server/server-ingest-launch.ts
 F 1972 0 b0 - 1:1
@@ -4268,7 +4268,7 @@ M 1973 src/main/agent-hooks/server/server-ingest-terminal.ts
 F 1973 0 b0 - 1:1
 M 1974 src/main/agent-hooks/server/server-ingest-structured.ts
 F 1974 0 b0 - 1:1
-M 1975 src/main/agent-hooks/server/server-ingest-structured-children.ts
+M 1975 src/main/agent-hooks/server/structured-child-work.ts
 F 1975 0 b0 - 1:1
 M 1976 src/main/agent-hooks/server/server-ingest-remote.ts
 F 1976 0 b0 - 1:1
@@ -4422,7 +4422,7 @@ M 2034 src/main/workspaces/space-analysis/workspace-space-analysis-snapshot.ts
 F 2034 0 b0 - 1:1
 M 2035 src/main/workspaces/catalog/local-worktree-path-presence.ts
 F 2035 0 b0 - 1:1
-M 2036 src/main/ipc/worktrees/creation/packed-refs-parser.ts
+M 2036 src/main/git/refs/resolution/packed-refs-parser.ts
 F 2036 0 b0 - 1:1
 M 2037 src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts
 F 2037 0 b0 - 1:1
@@ -4454,7 +4454,7 @@ M 2050 src/main/native-chat/agent-session-journal/journal-sql-reads.ts
 F 2050 0 b0 - 1:1
 M 2051 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain.ts
 F 2051 0 b0 - 1:1
-M 2052 src/shared/bots/bot-row-line.ts
+M 2052 src/shared/bots/sidebar/bot-row-line.ts
 F 2052 0 b0 - 1:1
 M 2053 src/shared/bots/bot-usage-limit-stop.ts
 F 2053 0 b0 - 1:1
@@ -6528,7 +6528,7 @@ M 3037 src/shared/connector-trigger-event-contract.ts
 F 3037 0 b0 - 1:1
 M 3038 src/shared/connector-pr-event-contract.ts
 F 3038 0 b0 - 1:1
-M 3039 src/shared/bots/agent-card-contract.ts
+M 3039 src/shared/bots/sharing/agent-card-contract.ts
 F 3039 0 b0 - 1:1
 M 3040 src/shared/connector-share-contract.ts
 F 3040 0 b0 - 1:1
@@ -7082,7 +7082,7 @@ M 3305 src/main/daemon/pty-subprocess/spawn-environment.ts
 F 3305 0 b0 - 1:1
 M 3306 src/shared/agent-launch/startup/setup-agent-sequencing.ts
 F 3306 0 b0 - 1:1
-M 3307 src/main/ipc/pty/host-env/remote-viewer-clipboard-env.ts
+M 3307 src/main/pty/host-env/remote-viewer-clipboard-env.ts
 F 3307 0 b0 - 1:1
 M 3308 src/main/pty/shell-startup/wsl-orca-env.ts
 F 3308 0 b0 - 1:1
