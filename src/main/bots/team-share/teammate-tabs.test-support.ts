@@ -164,7 +164,7 @@ export async function rig(
     )
     if (!options.firstOpen) {
       const list = personWorkspaceKey({ folderWorkspaceId: homeFolder, ...TEAMMATE })
-      opened.profile.setWorkspaceSession(
+      opened.profile.parts.sessionSnapshots.setWorkspaceSession(
         {
           ...opened.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
           unifiedTabs: { [list]: [] }
