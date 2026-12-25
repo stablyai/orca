@@ -1,2 +1,2 @@
 import { run } from '../../paired.mjs'
-await run('idleback')
+await run('laterestart')
