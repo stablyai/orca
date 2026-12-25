@@ -26,6 +26,21 @@ export function isHardWrappedPathContinuation(text: string): boolean {
   return isHardWrappedPathFragment(text) || isIncompleteHardWrappedPathStart(text)
 }
 
+const FILE_LISTING_ROWS = 8
+const FIRST_FOLDER_PATTERN = /^(?:[A-Za-z]:)?[\\/]?[^\\/]+[\\/]/
+
+/** No real wrapped path starts this many rows with the same folder; joining a listing costs rows² host checks. */
+export function isFileListing(rows: { row: HardWrappedPathFragmentRow }[]): boolean {
+  if (rows.length !== FILE_LISTING_ROWS) {
+    return false
+  }
+  const firstFolder = FIRST_FOLDER_PATTERN.exec(rows[0].row.text)?.[0]
+  return (
+    firstFolder !== undefined &&
+    rows.every(({ row }) => FIRST_FOLDER_PATTERN.exec(row.text)?.[0] === firstFolder)
+  )
+}
+
 export function canStartHardWrappedPath(text: string): boolean {
   if (!hasPathSeparator(text)) {
     return false

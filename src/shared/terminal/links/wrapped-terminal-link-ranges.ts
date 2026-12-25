@@ -3,6 +3,7 @@ import {
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
   isClosedPathWrapper,
+  isFileListing,
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
@@ -28,9 +29,6 @@ export type WrappedLogicalLine = {
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
 const MAX_SOFT_WRAPPED_LINK_CHARS = 20_000
-// Why: hover asks the host about every start/end pair, so a listing of full paths costs rows² lookups.
-// 8 rows still fit a 320-char path in a 40-column pane.
-const MAX_HARD_WRAPPED_PATH_ROWS = 8
 
 function translateLineWithCells(
   line: TerminalLinkBufferLine
@@ -191,7 +189,7 @@ export function buildWrappedLogicalLine(
 export function buildHardWrappedPathLogicalLineCandidates(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number,
-  maxRows = MAX_HARD_WRAPPED_PATH_ROWS
+  maxRows = 20
 ): WrappedLogicalLine[] {
   // Why: agent TUIs may hard-wrap long paths into separate terminal rows, so
   // xterm's isWrapped metadata is absent even though the visible path continues.
@@ -222,7 +220,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
     }
 
     const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
-    for (let rowY = startY + 1; rowY < startY + maxRows; rowY++) {
+    for (let rowY = startY + 1; rowY < startY + maxRows && !isFileListing(sourceRows); rowY++) {
       const line = buffer.getLine(rowY)
       const row = line ? trimHardWrappedPathRow(line) : null
       if (!row) {
