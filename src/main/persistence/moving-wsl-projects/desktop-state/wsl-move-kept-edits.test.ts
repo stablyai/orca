@@ -11,6 +11,8 @@ import { listWslMoveKeptEdits } from './wsl-move-kept-edits'
 
 const UNC = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const LOCAL_ID = `app::${UNC}`
+const HOST_ID = 'app::/home/dev/app'
+const ENV = 'wsl:Ubuntu'
 
 let userDataPath: string
 
@@ -57,12 +59,13 @@ it('names each text an older move left as its host does, and keeps other hostsâ€
       file.worktreeId,
       file.filePath,
       file.relativePath,
+      file.runtimeEnvironmentId,
       file.dirtyDraftContent
     ])
   ).toEqual([
-    ['app', 'wsl:Ubuntu', 'app::/home/dev/app', '/home/dev/app/src/a.txt', 'src/a.txt', 'one'],
-    ['app', 'wsl:Ubuntu', 'app::/home/dev/app', '/home/dev/app/src/a.txt', 'src/a.txt', 'two'],
-    ['app', 'wsl:Ubuntu', 'app::/home/dev/app', '/srv/b.txt', 'src\\a.txt', 'ssh']
+    ['app', ENV, HOST_ID, '/home/dev/app/src/a.txt', 'src/a.txt', ENV, 'one'],
+    ['app', ENV, HOST_ID, '/home/dev/app/src/a.txt', 'src/a.txt', ENV, 'two'],
+    ['app', ENV, HOST_ID, '/srv/b.txt', 'src\\a.txt', undefined, 'ssh']
   ])
   expect(new Set(kept.map(({ id }) => id)).size).toBe(3)
 })
@@ -85,6 +88,29 @@ it.each(['\\\\nas\\work\\app', '\\\\wsl.localhost\\Debian\\home\\dev\\app'])(
     expect(kept?.file.runtimeEnvironmentId).toBeUndefined()
   }
 )
+
+it('names the texts of a folder workspace as its host does', () => {
+  seedWslMoveCutover(
+    userDataPath,
+    wslMoveCutoverFixture('move-1', 'retained', {}, { repoIds: [], folderWorkspaceIds: ['notes'] })
+  )
+  const local = draft('one', {
+    filePath: '\\\\wsl.localhost\\Ubuntu\\srv\\notes\\n.md',
+    relativePath: 'n.md',
+    worktreeId: 'folder:notes'
+  })
+  expect(list(false, [local], 'folder:notes')).toMatchObject([
+    {
+      projectName: 'notes',
+      file: {
+        worktreeId: 'folder:notes',
+        filePath: '/srv/notes/n.md',
+        runtimeEnvironmentId: ENV
+      }
+    }
+  ])
+  expect(list(true, [local], 'folder:notes')).toEqual([])
+})
 
 it('waits for the newest move of a project to reach the host', () => {
   move('move-1', 'retained')

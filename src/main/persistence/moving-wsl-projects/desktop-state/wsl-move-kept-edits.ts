@@ -71,7 +71,7 @@ export function listWslMoveKeptEdits(
       worktreeId === owner && isWindowsAbsolutePathLike(splitWorktreeId(owner)?.worktreePath ?? '')
     for (const text of unsavedDraftFiles(files)) {
       const keepsItsPath = hasStayed || isHostBoundOpenFile(text)
-      if (isHandedOver && !keepsItsPath) {
+      if (!text.dirtyDraftContent || (isHandedOver && !keepsItsPath)) {
         continue
       }
       const file = keepsItsPath

@@ -321,6 +321,23 @@ it('puts the hand-over on disk at once, so a crash cannot repeat it', async () =
   expect(released).toContain('__moved__:move-1')
 })
 
+it('counts edits as handed over from the moment they are kept, for good once windows read them', async () => {
+  const partitions = await launch()
+  const isHandedOver = (id: string): boolean => partitions.overlay.isMoveHandedOver(ENV, id)
+  expect(isHandedOver('move-1')).toBe(false)
+  keepEdits(partitions, 'move-1', [draft('one')])
+  expect(isHandedOver('move-1')).toBe(true)
+  commit(partitions, 'move-1')
+  read(partitions)
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(isHandedOver('move-1')).toBe(true)
+
+  keepEdits(partitions, 'move-2', [draft('two')])
+  putBack.add('move-2')
+  read(partitions)
+  expect(isHandedOver('move-2')).toBe(false)
+})
+
 it('leaves nothing of a move that was put back in the file', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])

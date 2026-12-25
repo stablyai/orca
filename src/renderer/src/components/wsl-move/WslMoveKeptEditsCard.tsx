@@ -41,12 +41,12 @@ export function WslMoveKeptEditsCard({
             {projects.length > 0
               ? t(
                   'wslMove.keptEdits.fromProjects',
-                  'From before the move to WSL: {{projects}}. Opening uses untitled files; your saved files don’t change.',
+                  'From before the move to WSL: {{projects}}. Open creates untitled files in the current workspace; your saved files don’t change.',
                   { projects: projects.join(', ') }
                 )
               : t(
                   'wslMove.keptEdits.fromMove',
-                  'From before the move to WSL. Opening uses untitled files; your saved files don’t change.'
+                  'From before the move to WSL. Open creates untitled files in the current workspace; your saved files don’t change.'
                 )}
           </p>
           <div className="flex flex-wrap gap-1.5">
