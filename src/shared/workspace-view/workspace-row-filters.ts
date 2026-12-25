@@ -82,6 +82,18 @@ export type WorkspaceRowFactReader<Row> = {
   workspaceStatus: (row: Row) => string
 }
 
+/** One switch per status, plus each hidden id no column lists (deleted, or a paired host's), so none hides rows unseen. */
+export function workspaceStatusFilterChoices(
+  statuses: readonly WorkspaceStatusDefinition[],
+  hiddenIds: readonly string[]
+): readonly WorkspaceStatusDefinition[] {
+  const listed = new Set(statuses.map((status) => status.id))
+  const unlisted = [...new Set(hiddenIds)].filter((id) => !listed.has(id))
+  return unlisted.length > 0
+    ? [...statuses, ...unlisted.map((id) => ({ id, label: id }))]
+    : statuses
+}
+
 /** "Hide by status" is a hard boundary: a hidden-status row stays out even as a visible child's ancestor. */
 export function isHiddenByWorkspaceStatus<Row>(
   filters: Pick<WorkspaceRowFilters, 'hideWorkspacesByStatus' | 'hiddenWorkspaceStatusIds'>,
