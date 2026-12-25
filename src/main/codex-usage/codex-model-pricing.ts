@@ -44,7 +44,6 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 30,
     longContext: { input: 10, cachedInput: 1, output: 45 }
   },
-  // Why: the promotional rates ended; OpenAI's model page now lists $5 / $0.50 / $30 (long context 2x input, 1.5x output).
   'gpt-5.6-sol': {
     input: 5,
     cachedInput: 0.5,
