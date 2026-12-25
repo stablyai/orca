@@ -25,7 +25,7 @@ import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
@@ -38,7 +38,7 @@ import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestratio
 import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted
-} from '../../../../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../../../../shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace

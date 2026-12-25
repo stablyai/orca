@@ -3,9 +3,12 @@ import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import { formatAutomationSchedule } from '../../../../src/shared/automations/scheduling/automation-schedules'
-import { botAutomationWhenParts } from '../../../../src/shared/bots/bot-automation-when'
-import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
-import { rollUpBotStatus } from '../../../../src/shared/bots/bot-sidebar-workspaces'
+import { botAutomationWhenParts } from '../../../../src/shared/bots/automations/bot-automation-when'
+import {
+  foldBotStatus,
+  type BotRowStatus
+} from '../../../../src/shared/bots/sidebar/bot-row-status'
+import { rollUpBotStatus } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { isConnectorSource } from '../../../../src/shared/automation-event-triggers'
 import { automationUnheardSources } from '../../../../src/shared/bot-event-sources'
@@ -14,7 +17,7 @@ import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
-import type { BotAutomationView } from '../../../../src/shared/bots/bot-activity-schema'
+import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
 
 export function botAgentLabel(agent: AgentType): string {
   return agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)

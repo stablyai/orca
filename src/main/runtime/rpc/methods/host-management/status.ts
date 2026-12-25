@@ -1,5 +1,5 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
-import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
 import { hostIncarnationField } from '../../../hosts/runtime-status-fleet'
 import { readHostResources } from '../../../hosts/host-resources'

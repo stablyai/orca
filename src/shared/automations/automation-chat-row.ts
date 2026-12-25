@@ -2,7 +2,7 @@
 // label and status. The desktop and the phone draw the same row from these.
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { AutomationOnce, WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from './automation-run-message'
 import type { AutomationRunWording, SayAutomationRun } from './automation-run-row-words'
 

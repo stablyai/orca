@@ -2,6 +2,7 @@ import type { WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { isStopTurnUnproven } from './worker-stop-turn-proof'
 import { settleStopUnknownWorkerTerminalAutoRelease } from '../worker-terminal/worker-terminal-auto-release'
 
 /** `processGone`: the stop proved the worker never started or its process absent, so its terminal closes. */
@@ -23,7 +24,7 @@ export function markWorkerStopUnknown(
       from: 'stopping',
       to: 'stop_unknown',
       projection: {
-        stage: 'stop_outcome_unknown',
+        stage: isStopTurnUnproven(worker) ? worker.stage : 'stop_outcome_unknown',
         last_error: reason,
         updated_at: new Date().toISOString()
       }

@@ -8,7 +8,7 @@ import {
   getSessionArchiveDispatch,
   recordSessionArchiveDispatch
 } from '../../db/session-archive/session-archive-records'
-import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/recorded-worker-launch-options'
 import { archiveWorkerTurn, type WorkerTurnArchiveResult } from './session-archive-writer'
 import { SESSION_ARCHIVE_DIR_ENV } from './session-archive-store'
 import { hasTurnSnapshotListeners } from './turn-snapshot-hooks'

@@ -216,7 +216,8 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     sessionOptions:
-      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
+    listedEfforts: environment.launchPreferences?.listedEfforts
   })
   const resolvedInputs = await declineUndecidedProjectMcpServers(settingsInputs, {
     launchSource: environment.launchSource,

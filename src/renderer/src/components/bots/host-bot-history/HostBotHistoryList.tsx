@@ -21,7 +21,7 @@ import {
   type HostBotCopyHost,
   type HostBotCopyRun
 } from '../../../../../shared/bots/host-bot-copy'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 
 const CATEGORY_LABEL = 'text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
 

@@ -13,10 +13,10 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connector-cloud-status'
+import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import { PairedServerServersResult } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow

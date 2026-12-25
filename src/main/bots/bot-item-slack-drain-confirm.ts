@@ -1,6 +1,6 @@
 // Shared drain runtime types, bounded state helpers, confirmation readback, and startup unlink reconciliation.
 import type { Bot } from '../../shared/bot-types'
-import { formatBotItemNumber } from '../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse

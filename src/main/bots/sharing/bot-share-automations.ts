@@ -4,7 +4,7 @@ import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import { isFleetTrigger } from '../../../shared/automation-fleet-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
-import { botPackageResults } from '../../../shared/bots/bot-package'
+import { botPackageResults } from '../../../shared/bots/sharing/bot-package'
 import type { BotShareable } from './bot-share-sources'
 
 export function readAutomations(
