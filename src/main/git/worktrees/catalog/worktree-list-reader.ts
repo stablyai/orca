@@ -19,6 +19,7 @@ import {
 } from './worktree-path-comparison'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { attachJjBookmarksInListing } from '../jj/jj-bookmark-head'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
@@ -262,8 +263,9 @@ export async function readTranslatedWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return (await readWorktreeList(repoPath, options)).map((worktree) => {
+  const translated = (await readWorktreeList(repoPath, options)).map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
+  return attachJjBookmarksInListing(translated, options)
 }

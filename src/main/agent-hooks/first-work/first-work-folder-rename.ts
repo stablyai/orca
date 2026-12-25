@@ -10,6 +10,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { planWorktreeFolderRename } from '../../workspaces/creation/worktree-folder-rename-target'
 import { hostWorktreeTargetForRepo } from '../../persistence/host-qualified-worktree-meta'
+import { isAddedJjWorkspace } from '../../git/worktrees/jj/jj-command'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
 export type FirstWorkFolderRenameDeps = {
@@ -50,6 +51,10 @@ export async function renameWorktreeFolderOnFirstWork(
     return false
   }
   if (await deps.pathExists(plan.newPath)) {
+    return false
+  }
+  // jj records each workspace's path and has no command to move one.
+  if (await isAddedJjWorkspace(plan.oldPath)) {
     return false
   }
   await deps.moveWorktree(repo.path, plan.oldPath, plan.newPath)
