@@ -49,6 +49,9 @@ const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`
 // Kimi Code's input row, a box side then `>`: its trust prompt, startup spinner and welcome card never draw it.
 // Evidence: kimi-code 2.11.0 source (custom-editor.ts, composer-view.ts); both of its renderers draw the row alike.
 const KIMI_COMPOSER_ROW = new RegExp(`│${SGR_RUN} ${SGR_RUN}>${SGR_RUN} `)
+// Sakana Code's composer row: a rule then `›` at column 1. Its folder-trust question is plain text, before paste mode.
+// Evidence: sakana 0.2.1 startup.
+const SAKANA_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}›`)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
@@ -146,6 +149,12 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     marker: COPILOT_COMPOSER_READY,
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
+  },
+  // No quiet fallback: the shell prompt's 2004h would arm it, and text sent to the trust question declines it.
+  'sakana-composer-prompt': {
+    markerAnchors: [{ enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }],
+    marker: SAKANA_COMPOSER_READY,
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,

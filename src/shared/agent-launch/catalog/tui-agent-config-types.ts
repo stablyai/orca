@@ -19,6 +19,7 @@ export type DraftPasteMarkerSignal =
   | 'antigravity-composer-prompt'
   | 'copilot-composer-prompt'
   | 'qoder-composer-prompt'
+  | 'sakana-composer-prompt'
 
 /** Submit signals may also ask for a grace (`readyAfterMs`); only the paste waiters honour it. */
 export type DraftPasteReadySignal = DraftPasteMarkerSignal | 'opencode-agent-row'
