@@ -1,8 +1,8 @@
 // The shared agent's chat's mic: the screen dictation on a page with one chat, transcribed by
 // the paired computer (or the phone itself) and inserted into the chat's composer.
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useRef, useState } from 'react'
 import type { MobileScreenDictationScope } from '../../session/mobile-screen-dictation-scope'
-import type { MobileSessionFeedbackCapabilitiesModel } from '../../session/use-mobile-session-feedback-capabilities'
 import { useMobileScreenDictation } from '../../session/use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -20,7 +20,7 @@ export function useSharedAgentDictation(args: {
   pairedClient: RpcClient | null
   hostId: string
   worktreeId: string
-  tab: NonNullable<MobileSessionFeedbackCapabilitiesModel['activeSessionTab']>
+  tab: NonNullable<MobileSessionGroups['selection']['activeSessionTab']>
   connState: ConnectionState
   controller: MobileNativeChatController
   showToast: MobileScreenDictationScope['showToast']
