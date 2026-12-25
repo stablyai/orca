@@ -38,7 +38,7 @@ const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
-    acceptance: 'object-result-or-null',
+    acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-auto-close', autoCloseReplySchema)
   })
@@ -56,17 +56,20 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
+function requestMobileWorkerAutoClose(
+  client: RpcClient,
+  subject: MobileWorkerSubject
+): Promise<WorkerAutoCloseState | null> {
+  return workerAutoCloseRead
+    .request(client, subject, REQUEST_OPTIONS)
+    .then((reply) => workerAutoCloseRead.interpret(reply))
+}
+
 export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<WorkerAutoCloseState | null> {
-  return (
-    workerAutoCloseRead
-      .request(client, subject, REQUEST_OPTIONS)
-      .then((reply) => workerAutoCloseRead.interpret(reply) ?? null)
-      // A failed read says nothing about the worker, so it keeps what was last known.
-      .catch(() => readPublishedWorkerAutoClose(JSON.stringify(subject)))
-  )
+  return requestMobileWorkerAutoClose(client, subject).catch(() => null)
 }
 
 export function setMobileWorkerKeptOpen(
@@ -132,7 +135,11 @@ export function useMobileWorkerAutoClose(
       ? Math.min(current.intervalMs, Math.max(0, current.at - Date.now()))
       : 0
     return pollWorkerAutoClose(
-      () => readMobileWorkerAutoClose(client, subject),
+      // A failed read says nothing about the worker, so the poll keeps what was last known.
+      () =>
+        requestMobileWorkerAutoClose(client, subject).catch(() =>
+          readPublishedWorkerAutoClose(key)
+        ),
       (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
