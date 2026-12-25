@@ -37,7 +37,7 @@ export async function buildNetworkSshPolicyEnv(
     cwd: options.cwd,
     wslDistro: options.wslDistro,
     tier: options.admissionTier,
-    signal: options.signal
+    signal: options.admissionSignal ?? options.signal
   })
   let reportTerminated: () => void = () => {}
   const terminated = new Promise<void>((resolve) => {
