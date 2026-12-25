@@ -13,7 +13,7 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
-import { findGroupThreadForEvent } from './lark-group-reply-mode'
+import { resolveLarkGroupThread, runLarkGroupInOrder } from './lark-group-reply-mode'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
@@ -119,17 +119,7 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true)
       }
     }
-    const pendingOpening = (id?: string) =>
-      id && this.topicQueues.has(`${app.appId}:${id}`) ? id : undefined
-    const queueThreadId =
-      event.threadId ??
-      findGroupThreadForEvent(this.deps.stateStore, app.appId, event)?.threadId ??
-      pendingOpening(event.parentId) ??
-      pendingOpening(event.rootId) ??
-      (mentionsApp(app, event) ? event.messageId : undefined)
-    await (queueThreadId
-      ? runSerializedByKey(this.topicQueues, `${app.appId}:${queueThreadId}`, run)
-      : run())
+    await runLarkGroupInOrder(this.deps, this.topicQueues, app, event, runSerializedByKey, run)
   }
 
   private inTopicOrder(event: LarkInboundMessageEvent, run: () => Promise<void>): Promise<void> {
@@ -154,17 +144,33 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const thread = isGroup ? findGroupThreadForEvent(this.deps.stateStore, app.appId, event) : null
+    let thread =
+      isGroup && event.threadId
+        ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
+        : null
+    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    if (isGroup && !thread && event.rootId) {
+      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
+      if (byRoot) {
+        thread = !byRoot.threadId.startsWith('omt_')
+          ? byRoot
+          : (this.deps.stateStore
+              .listThreadsForApp(app.appId)
+              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
+            null)
+      }
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const active = isGroup ? resolveLarkGroupThread(this.deps, app.appId, event, thread) : null
+    const muteThreadId = isGroup ? (active?.threadId ?? event.threadId ?? event.rootId) : undefined
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
       place: {
         kind: isGroup ? 'group' : 'dm',
         chatId: event.chatId,
-        threadId: thread?.threadId,
+        threadId: active?.threadId,
         externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
       },
       author,
@@ -172,8 +178,8 @@ export class LarkRouter {
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
-      bufferTeammate: Boolean(thread),
-      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
+      bufferTeammate: Boolean(active),
+      conversationId: active?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
@@ -210,9 +216,9 @@ export class LarkRouter {
         text: text ?? '',
         role: decision.role,
         isGroup,
-        ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
-        ...(thread
-          ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
+        ...(isGroup && (active || mentionedBot) ? { mentionedBot } : {}),
+        ...(active
+          ? { existingThreadId: active.threadId, existingRootMessageId: active.rootMessageId }
           : {}),
         teammateContext: decision.teammateContext
       })

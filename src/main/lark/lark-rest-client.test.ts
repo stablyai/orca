@@ -304,15 +304,6 @@ describe('LarkRestClient', () => {
         })
         return
       }
-      if (req.url === '/open-apis/im/v1/messages/om_main/reply' && req.method === 'POST') {
-        const parsed: unknown = JSON.parse(body)
-        expect(parsed).not.toHaveProperty('reply_in_thread')
-        sendJson(res, 200, {
-          code: 0,
-          data: { message_id: 'om_reply_main', root_id: 'om_main' }
-        })
-        return
-      }
       if (req.url === '/open-apis/im/v1/messages/om_reply_1' && req.method === 'PATCH') {
         sendJson(res, 200, { code: 0 })
         return
@@ -347,19 +338,6 @@ describe('LarkRestClient', () => {
       messageId: 'om_reply_1',
       threadId: 'omt_thread_1',
       rootId: 'om_root',
-      chatId: undefined
-    })
-
-    const mainReply = await client.replyMessage({
-      messageId: 'om_main',
-      msgType: 'interactive',
-      content: { schema: '2.0' },
-      replyInThread: false
-    })
-    expect(mainReply).toEqual({
-      messageId: 'om_reply_main',
-      threadId: undefined,
-      rootId: 'om_main',
       chatId: undefined
     })
 

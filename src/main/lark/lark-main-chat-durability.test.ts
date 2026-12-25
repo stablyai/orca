@@ -1,8 +1,11 @@
 // Durability, fault-injection, and ultra-early follow-up serialization tests for main_chat Lark group replies.
 import { mkdirSync, mkdtempSync, rmdirSync, rmSync } from 'node:fs'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BotSchema, botLarkGroupReplyMode } from '../../shared/bot-types'
+import { BotUpdate } from '../../shared/rpc-contract/bots-params'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -593,5 +596,126 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     expect(restartedDeliveries).toEqual([
       { kind: 'send', externalId: extId, deliveryId: 'om_follow_after_crash' }
     ])
+  })
+
+  it('defaults larkGroupReplyMode to thread for legacy/malformed bots and round-trips valid BotUpdate modes', () => {
+    const base = {
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local' as const,
+      folder: 'scout',
+      folderWorkspaceId: 'folder:scout',
+      agent: 'claude' as const,
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const legacy = BotSchema.parse(base)
+    expect(legacy.larkGroupReplyMode).toBeUndefined()
+    expect(botLarkGroupReplyMode(legacy)).toBe('thread')
+
+    const mainChat = BotSchema.parse({ ...base, larkGroupReplyMode: 'main_chat' })
+    expect(mainChat.larkGroupReplyMode).toBe('main_chat')
+    expect(botLarkGroupReplyMode(mainChat)).toBe('main_chat')
+
+    const malformed = BotSchema.parse({ ...base, larkGroupReplyMode: 'invalid_mode' })
+    expect(malformed.larkGroupReplyMode).toBeUndefined()
+    expect(botLarkGroupReplyMode(malformed)).toBe('thread')
+
+    expect(
+      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'main_chat' } })
+        .success
+    ).toBe(true)
+    expect(
+      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'thread' } }).success
+    ).toBe(true)
+    expect(
+      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'invalid' } })
+        .success
+    ).toBe(false)
+  })
+
+  it('sends reply_in_thread only when replyInThread is true and omits it when false', async () => {
+    const httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf-8')
+        const replyJson = (status: number, payload: unknown) => {
+          res.writeHead(status, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify(payload))
+        }
+        if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+          replyJson(200, { code: 0, tenant_access_token: 'tok_ops', expire: 7200 })
+          return
+        }
+        if (req.url === '/open-apis/im/v1/messages/om_root/reply' && req.method === 'POST') {
+          expect(JSON.parse(body)).toMatchObject({ reply_in_thread: true })
+          replyJson(200, {
+            code: 0,
+            data: { message_id: 'om_reply_1', thread_id: 'omt_thread_1', root_id: 'om_root' }
+          })
+          return
+        }
+        if (req.url === '/open-apis/im/v1/messages/om_main/reply' && req.method === 'POST') {
+          expect(JSON.parse(body)).not.toHaveProperty('reply_in_thread')
+          replyJson(200, {
+            code: 0,
+            data: { message_id: 'om_reply_main', root_id: 'om_main' }
+          })
+          return
+        }
+        replyJson(404, { code: 404, msg: 'not found' })
+      })
+    })
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = httpServer.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Expected TCP address')
+      }
+      const client = new LarkRestClient({
+        appId: 'cli_testapp00000001',
+        appSecret: 'sec_test_1',
+        region: 'lark',
+        baseUrl: `http://127.0.0.1:${address.port}`
+      })
+      expect(
+        await client.replyMessage({
+          messageId: 'om_root',
+          msgType: 'interactive',
+          content: { schema: '2.0' },
+          replyInThread: true
+        })
+      ).toEqual({
+        messageId: 'om_reply_1',
+        threadId: 'omt_thread_1',
+        rootId: 'om_root',
+        chatId: undefined
+      })
+      expect(
+        await client.replyMessage({
+          messageId: 'om_main',
+          msgType: 'interactive',
+          content: { schema: '2.0' },
+          replyInThread: false
+        })
+      ).toEqual({
+        messageId: 'om_reply_main',
+        threadId: undefined,
+        rootId: 'om_main',
+        chatId: undefined
+      })
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        httpServer.close((e) => (e ? reject(e) : resolve()))
+      )
+    }
   })
 })

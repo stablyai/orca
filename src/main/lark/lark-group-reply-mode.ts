@@ -241,3 +241,67 @@ export function findGroupThreadForEvent(
   }
   return thread
 }
+
+/** Refines a base group thread lookup with main-chat replyMessageId matching and topic isolation. */
+export function resolveLarkGroupThread(
+  deps: { stateStore: LarkStateStore },
+  appId: string,
+  event: Pick<LarkInboundMessageEvent, 'threadId' | 'parentId' | 'rootId'>,
+  fallbackThread: LarkThreadRecord | null
+): LarkThreadRecord | null {
+  if (event.threadId && fallbackThread?.threadId === event.threadId) {
+    return fallbackThread
+  }
+  if (!event.threadId && event.parentId) {
+    const byParent = deps.stateStore.findThread(appId, { replyMessageId: event.parentId })
+    if (byParent && !byParent.threadId.startsWith('omt_')) {
+      return byParent
+    }
+  }
+  if (
+    fallbackThread &&
+    !fallbackThread.threadId.startsWith('omt_') &&
+    !(event.threadId && fallbackThread.replyMode === 'main_chat')
+  ) {
+    return fallbackThread
+  }
+  return findGroupThreadForEvent(deps.stateStore, appId, event)
+}
+
+/** Runs a group inbound handler in per-thread or opening-mention order without early release while opening. */
+export function runLarkGroupInOrder(
+  deps: { stateStore: LarkStateStore },
+  topicQueues: Map<string, Promise<void>>,
+  app: { botOpenId?: string },
+  event: Pick<
+    LarkInboundMessageEvent,
+    'appId' | 'chatType' | 'threadId' | 'parentId' | 'rootId' | 'messageId' | 'mentions'
+  >,
+  serialize: (
+    queues: Map<string, Promise<void>>,
+    key: string,
+    work: (release?: () => void) => Promise<void>
+  ) => Promise<void>,
+  run: (onQueued?: () => void) => Promise<void>
+): Promise<void> {
+  const { appId, threadId } = event
+  const existing = !threadId
+    ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
+    : undefined
+  const pending = (id?: string) => (id && topicQueues.has(`${appId}:${id}`) ? id : undefined)
+  const mentionedBot = Boolean(
+    app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+  )
+  const key =
+    threadId ||
+    existing ||
+    pending(event.parentId) ||
+    pending(event.rootId) ||
+    (mentionedBot ? event.messageId : undefined)
+  const releaseEarly = !threadId && Boolean(existing)
+  return key
+    ? serialize(topicQueues, `${appId}:${key}`, (release?: () => void) =>
+        run(releaseEarly ? release : undefined)
+      )
+    : run()
+}

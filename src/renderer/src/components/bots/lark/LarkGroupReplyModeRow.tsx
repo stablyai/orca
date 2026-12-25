@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { toast } from 'sonner'
 import {
   Select,
   SelectContent,
@@ -7,13 +8,14 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import { updateBot } from '@/lib/bot-catalog'
 import { botLarkGroupReplyMode, type Bot } from '../../../../../shared/bot-types'
 import {
   LARK_GROUP_REPLY_MODES,
   type LarkGroupReplyMode
 } from '../../../../../shared/connector-bot-lark-contract'
+import { botErrorMessage } from '../bot-presentation'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
-import { updateBotReporting } from '../bot-update-reporting'
 
 export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
@@ -32,7 +34,11 @@ export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element 
       return
     }
     setSaving(true)
-    void updateBotReporting(bot, { larkGroupReplyMode: choice }).finally(() => setSaving(false))
+    void updateBot(bot, { larkGroupReplyMode: choice })
+      .catch((error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
+      .finally(() => setSaving(false))
   }
 
   return (

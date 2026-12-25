@@ -5,9 +5,9 @@ import {
   larkEndpoints,
   larkPermissionsImportJson
 } from './connector-bot-lark-contract'
-import { BotSchema, botLarkApps, botLarkGroupReplyMode } from './bot-types'
+import { BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
-import { applyBotUpdates, BotUpdate } from './rpc-contract/bots-params'
+import { applyBotUpdates } from './rpc-contract/bots-params'
 import { conversationPlaceText } from './connectors/external-conversation-link'
 
 function baseBotRecord() {
@@ -87,32 +87,6 @@ describe('Feishu / Lark contracts and bot schema', () => {
       larkApps: [{ appId: 'cli_testapp00000001', region: 'invalid-region' }]
     })
     expect(malformed.larkApps).toBeUndefined()
-  })
-
-  it('defaults larkGroupReplyMode to thread for legacy/malformed bots and round-trips valid modes', () => {
-    const legacy = BotSchema.parse(baseBotRecord())
-    expect(legacy.larkGroupReplyMode).toBeUndefined()
-    expect(botLarkGroupReplyMode(legacy)).toBe('thread')
-
-    const mainChat = BotSchema.parse({ ...baseBotRecord(), larkGroupReplyMode: 'main_chat' })
-    expect(mainChat.larkGroupReplyMode).toBe('main_chat')
-    expect(botLarkGroupReplyMode(mainChat)).toBe('main_chat')
-
-    const malformed = BotSchema.parse({ ...baseBotRecord(), larkGroupReplyMode: 'invalid_mode' })
-    expect(malformed.larkGroupReplyMode).toBeUndefined()
-    expect(botLarkGroupReplyMode(malformed)).toBe('thread')
-
-    expect(
-      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'main_chat' } })
-        .success
-    ).toBe(true)
-    expect(
-      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'thread' } }).success
-    ).toBe(true)
-    expect(
-      BotUpdate.safeParse({ botId: 'bot-scout', updates: { larkGroupReplyMode: 'invalid' } })
-        .success
-    ).toBe(false)
   })
 
   it('prunes Lark Who can ask members when their larkApp is removed and stamps link owners', () => {
