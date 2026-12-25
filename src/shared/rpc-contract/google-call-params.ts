@@ -10,5 +10,8 @@ export const GoogleCallParams = {
   account: z.string().trim().toLowerCase().email().max(320).optional()
 }
 
+/** Set by a CLI that reads a downloaded file in parts instead of inside the reply. */
+export const GoogleDownloadInParts = z.literal(true).optional()
+
 /** A Google id, ref or link, as a command takes it. */
 export const GoogleRef = lazyZodSchema(() => z.string().trim().min(1).max(2_048))

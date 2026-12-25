@@ -103,8 +103,7 @@ export type GoogleApi = {
     service: GoogleService,
     url: string,
     read: (body: unknown) => T | null,
-    headers?: Record<string, string>,
-    timeoutMs?: number
+    headers?: Record<string, string>
   ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
@@ -123,7 +122,8 @@ export type GoogleApi = {
   bytes: (
     service: GoogleService,
     url: string,
-    options?: GoogleDownloadLimits & { headers?: Record<string, string> }
+    /** `maxBodyBytes`: the answer's own limit, when it holds the file encoded. */
+    options?: GoogleDownloadLimits & { maxBodyBytes?: number; headers?: Record<string, string> }
   ) => Promise<Uint8Array>
 }
 
@@ -221,8 +221,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read, headers, timeoutMs) => {
-      const value = await json(service, { method: 'GET', url, headers, timeoutMs }, read, false)
+    get: async (service, url, read, headers) => {
+      const value = await json(service, { method: 'GET', url, headers }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }
@@ -255,7 +255,7 @@ export async function googleApi(
     bytes: async (
       service,
       url,
-      { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, timeoutMs, headers } = {}
+      { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, maxBodyBytes = maxBytes, timeoutMs, headers } = {}
     ) => {
       const response = await call({ method: 'GET', url, headers, timeoutMs })
       if (!response.ok) {
@@ -265,7 +265,7 @@ export async function googleApi(
         new GoogleToolError(
           `That file is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once. Open it in Google instead.`
         )
-      if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+      if (Number(response.headers.get('content-length') ?? 0) > maxBodyBytes) {
         await response.body?.cancel().catch(() => undefined)
         throw tooLarge()
       }
@@ -278,7 +278,7 @@ export async function googleApi(
           break
         }
         total += value.byteLength
-        if (total > maxBytes) {
+        if (total > maxBodyBytes) {
           await reader.cancel().catch(() => undefined)
           throw tooLarge()
         }

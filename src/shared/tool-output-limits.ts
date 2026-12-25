@@ -11,8 +11,11 @@ export const TOOL_TEXT_PAGE_CHARS = 16_000
 /** The most file bytes one unsplit answer carries: base64 of this fits a paired server's 4 MiB reply
  *  with room to spare. */
 export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
-/** The largest file saved to disk; a paired client reads it in parts (at most 64 MiB of base64). */
+/** The largest file saved to disk; the CLI reads it in parts. */
 export const FILE_DOWNLOAD_MAX_BYTES = 25_000_000
+/** One part of it, a multiple of 3 so the parts' base64 joins without padding between them. A larger
+ *  one takes the host too long to encrypt for a paired client in one go. */
+export const FILE_DOWNLOAD_PART_BYTES = 384 * 1024
 /** Covers the whole body, so the largest file fits a link of about 2 Mbit/s. */
 export const FILE_DOWNLOAD_TIMEOUT_MS = 120_000
 

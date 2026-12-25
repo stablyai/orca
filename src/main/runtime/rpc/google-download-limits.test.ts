@@ -14,14 +14,14 @@ const { saveGoogleAccount } = await import('../../google/google-credential-store
 const { googleApi } = await import('../../google/google-api-client')
 const { downloadGmailAttachment } = await import('../../google/google-gmail-read')
 const { downloadDrive } = await import('../../google/google-drive-read')
-const { googleDownloadLimits } = await import('./google-caller-api')
+const { googleDownloadLimits, googleDownloadReply, readGoogleDownloadPart } =
+  await import('./google-download-parts')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'reader@example.com'
 const DRIVE_ID = '1AbCdefghijklmnopqrstuvwx'
-const LOCAL = {}
-const PAIRED = { pairedDeviceId: 'laptop', clientCapabilities: ['rpc.staged-reply.v1'] as const }
-const OLDER_PAIRED = { pairedDeviceId: 'laptop', clientCapabilities: [] }
+const PAIRED = { pairedDeviceId: 'laptop' }
+const IN_PARTS = { inParts: true } as const
 
 function apiHolding(file: Buffer) {
   return googleApi(EMAIL, {
@@ -32,7 +32,18 @@ function apiHolding(file: Buffer) {
         return new Response(new Uint8Array(file))
       }
       if (url.includes('/attachments/')) {
-        return Response.json({ data: file.toString('base64url') })
+        // Printed as Google prints it, with a nested key of the same name and the padding escaped.
+        const answer = {
+          size: file.length,
+          meta: [{ data: 'AAAA' }],
+          data: file.toString('base64')
+        }
+        return new Response(
+          JSON.stringify(answer, null, 2)
+            .replaceAll('=', '\\u003d')
+            .replaceAll('+', '-')
+            .replaceAll('/', '_')
+        )
       }
       return Response.json(
         url.includes('/messages/')
@@ -69,23 +80,34 @@ beforeEach(async () => {
 
 afterEach(() => rmSync(home.dir, { recursive: true, force: true }))
 
-it('saves a file up to 25 MB, or 2.9 MB for a paired client that reads one reply', async () => {
+it('hands a file up to 25 MB to its caller in parts, and 2.9 MB to one that reads a single reply', async () => {
   const deck = Buffer.alloc(5_500_000, 'deck\0\xff', 'latin1')
   const api = await apiHolding(deck)
-  for (const caller of [LOCAL, PAIRED]) {
-    const limits = googleDownloadLimits(caller)
-    const mail = await downloadGmailAttachment(api, 'gmail:att:m1:1', limits)
-    const drive = await downloadDrive(api, DRIVE_ID, limits)
-    expect(Buffer.from(mail.data, 'base64').equals(deck)).toBe(true)
-    expect(Buffer.from(drive.data, 'base64').equals(deck)).toBe(true)
+  const limits = googleDownloadLimits(IN_PARTS)
+  for (const file of [
+    await downloadGmailAttachment(api, 'gmail:att:m1:1', limits),
+    await downloadDrive(api, DRIVE_ID, limits)
+  ]) {
+    const reply = googleDownloadReply(IN_PARTS, PAIRED, file)
+    if (!('downloadId' in reply)) {
+      throw new Error('the file came back whole')
+    }
+    const { downloadId } = reply
+    expect(() => readGoogleDownloadPart({ downloadId, part: 0 }, {})).toThrow('is gone')
+    const parts = Array.from({ length: reply.partCount }, (_, part) =>
+      readGoogleDownloadPart({ downloadId, part }, PAIRED)
+    )
+    expect(Buffer.from(parts.map(({ data }) => data).join(''), 'base64').equals(deck)).toBe(true)
+    expect(() => readGoogleDownloadPart({ downloadId, part: 0 }, PAIRED)).toThrow('is gone')
   }
 
-  const older = googleDownloadLimits(OLDER_PAIRED)
-  await expect(downloadGmailAttachment(api, 'gmail:att:m1:1', older)).rejects.toThrow('2.9 MB')
-  await expect(downloadDrive(api, DRIVE_ID, older)).rejects.toThrow('2.9 MB')
+  const oneReply = googleDownloadLimits({})
+  await expect(downloadGmailAttachment(api, 'gmail:att:m1:1', oneReply)).rejects.toThrow('2.9 MB')
+  await expect(downloadDrive(api, DRIVE_ID, oneReply)).rejects.toThrow('2.9 MB')
+  const note = await downloadDrive(await apiHolding(Buffer.from('note')), DRIVE_ID, oneReply)
+  expect(googleDownloadReply({}, PAIRED, note)).toMatchObject({ data: 'bm90ZQ==' })
 
   const huge = await apiHolding(Buffer.alloc(25_000_001))
-  const limits = googleDownloadLimits(LOCAL)
   await expect(downloadGmailAttachment(huge, 'gmail:att:m1:1', limits)).rejects.toThrow('25 MB')
   await expect(downloadDrive(huge, DRIVE_ID, limits)).rejects.toThrow('25 MB')
 })

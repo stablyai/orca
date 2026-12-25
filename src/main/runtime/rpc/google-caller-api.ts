@@ -4,11 +4,7 @@ import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/access/b
 import { readGoogleRefusal } from '../../bots/connectors/bot-google-access'
 import { botOfToken } from '../../bots/access/bot-of-caller'
 import { botOfSession } from '../../bots/bot-session-tabs'
-import {
-  googleApi,
-  type GoogleApi,
-  type GoogleDownloadLimits
-} from '../../google/google-api-client'
+import { googleApi, type GoogleApi } from '../../google/google-api-client'
 import { listGoogleAccounts, readGoogleDefaultAccount } from '../../google/google-credential-store'
 import { gmailLinksAccount } from '../../google/google-gmail-ref'
 import {
@@ -18,11 +14,6 @@ import {
   botMayUseGoogleAccount,
   googleAccountNotAllowed
 } from '../../../shared/google/google-bot-accounts'
-import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import {
-  FILE_DOWNLOAD_MAX_BYTES,
-  FILE_DOWNLOAD_TIMEOUT_MS
-} from '../../../shared/tool-output-limits'
 import { InvalidArgumentError, type RpcContext } from './core'
 import { readBotWriteTurn } from './methods/bot-write-turn'
 
@@ -50,16 +41,6 @@ export async function googleApiForCaller(
     undefined,
     beforeRequestSignal
   )
-}
-
-/** A paired client that can't read a reply in parts keeps the one-reply limit. */
-export function googleDownloadLimits(
-  context: Pick<RpcContext, 'pairedDeviceId' | 'clientCapabilities'>
-): GoogleDownloadLimits {
-  return context.pairedDeviceId === undefined ||
-    context.clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
-    ? { maxBytes: FILE_DOWNLOAD_MAX_BYTES, timeoutMs: FILE_DOWNLOAD_TIMEOUT_MS }
-    : {}
 }
 
 /** The connected accounts this caller may name: a bot limited to some sees only those. */

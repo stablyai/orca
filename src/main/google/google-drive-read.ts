@@ -154,7 +154,7 @@ export async function downloadDrive(
   api: GoogleApi,
   ref: string,
   limits?: GoogleDownloadLimits
-): Promise<DriveDownload> {
+): Promise<DriveDownload & { bytes: Buffer }> {
   const {
     file,
     ref: { headers }
@@ -163,15 +163,18 @@ export async function downloadDrive(
   if (!exported && file.mimeType.startsWith('application/vnd.google-apps.')) {
     throw new GoogleToolError(`Google can't save a ${file.mimeType} file as a download.`)
   }
-  const data = Buffer.from(
-    await api.bytes('drive', exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id), {
-      ...limits,
-      headers
-    })
+  const bytes = await api.bytes(
+    'drive',
+    exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id),
+    { ...limits, headers }
   )
   const name =
     exported && !file.name.toLowerCase().endsWith(`.${exported.extension}`)
       ? `${file.name}.${exported.extension}`
       : file.name
-  return { file: summarize(file), name, data: data.toString('base64') }
+  return {
+    file: summarize(file),
+    name,
+    bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
 }

@@ -14,10 +14,16 @@ import {
   ContactsFindParams,
   GmailAttachmentParams,
   GmailReadParams,
-  GmailSearchParams
+  GmailSearchParams,
+  GoogleDownloadPartParams
 } from '../../../../shared/rpc-contract/google-read-params'
 import { defineMethod } from '../core'
-import { googleApiForCaller, googleDownloadLimits } from '../google-caller-api'
+import { googleApiForCaller } from '../google-caller-api'
+import {
+  googleDownloadLimits,
+  googleDownloadReply,
+  readGoogleDownloadPart
+} from '../google-download-parts'
 
 export const GOOGLE_READ_METHODS = [
   defineMethod({
@@ -42,11 +48,22 @@ export const GOOGLE_READ_METHODS = [
     share: 'not-shared',
     params: GmailAttachmentParams,
     handler: async (params, context) =>
-      downloadGmailAttachment(
-        await googleApiForCaller(params, context),
-        params.ref,
-        googleDownloadLimits(context)
+      googleDownloadReply(
+        params,
+        context,
+        await downloadGmailAttachment(
+          await googleApiForCaller(params, context),
+          params.ref,
+          googleDownloadLimits(params)
+        )
       )
+  }),
+  defineMethod({
+    name: 'google.readDownload',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GoogleDownloadPartParams,
+    handler: async (params, context) => readGoogleDownloadPart(params, context)
   }),
   defineMethod({
     name: 'google.calendar.list',

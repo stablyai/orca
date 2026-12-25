@@ -658,7 +658,8 @@ import {
   ContactsFindParams,
   GmailAttachmentParams,
   GmailReadParams,
-  GmailSearchParams
+  GmailSearchParams,
+  GoogleDownloadPartParams
 } from './google-read-params'
 import {
   GoogleSetupAnswer,
@@ -2144,6 +2145,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.read': GmailReadParams,
   'google.gmail.search': GmailSearchParams,
   'google.gmail.send': GmailSendParams,
+  'google.readDownload': GoogleDownloadPartParams,
   'google.sheets.append': SheetsAppendParams,
   'google.sheets.create': SheetsCreateParams,
   'google.sheets.read': SheetsReadParams,
