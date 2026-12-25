@@ -9,6 +9,7 @@ import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-comm
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -289,7 +290,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       (error instanceof GitCommandTimeoutError ||
         (await runtimePathExists(candidate.worktreePath).catch(() => true)))
     ) {
-      request.onUnregisteredCheckoutLeft(`${repo.id}::${candidate.worktreePath}`)
+      request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
     }
     throw error
   } finally {
