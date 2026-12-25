@@ -18,6 +18,10 @@ import {
 } from '../pty/environment/windows-discovery-path'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/opencode-launch-capabilities'
+import {
+  readGuestWindowsDriveMountsAsync,
+  withoutWindowsDriveMountDirs
+} from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { windowsSearchPathMayReachWsl } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
@@ -26,7 +30,12 @@ export async function installedOpenCode2Command(
   wslDistro: string | null,
   copying = false
 ): Promise<string | undefined> {
-  let env = process.env
+  // On a WSL host, a Windows copy must not become the command: it can't open the distro's sessions.
+  const mounts = wslDistro ? [] : await readGuestWindowsDriveMountsAsync()
+  let env =
+    mounts.length > 0
+      ? { ...process.env, PATH: withoutWindowsDriveMountDirs(process.env.PATH ?? '', mounts) }
+      : process.env
   if (copying && !wslDistro && process.platform === 'win32') {
     // Check and search the same PATH even if the environment changes while resolving a drive.
     env = { ...process.env }
