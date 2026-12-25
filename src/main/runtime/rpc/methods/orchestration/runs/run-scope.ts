@@ -17,6 +17,7 @@ import {
   unboundWorkerMessage,
   workerRunBindingRefusal
 } from '../../../../orchestration/db/runs/worker-run-binding'
+import { describeDisplacedCoordinator } from './displaced-coordinator'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 
 export type RunScopeParams = {
@@ -120,21 +121,29 @@ const COORDINATOR_RUN_REQUIRED =
 
 // Why: a worker is told where its own mail is, never to bind a Run.
 function unboundCallerError(
+  runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   caller: OrchestrationCallerIdentity,
   explicit: RunRow | undefined
 ): OrchestrationError {
+  const worked = findCallerWorkerDispatches(db, caller)[0]
   if (explicit) {
     // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
-    const holder = mailboxAddressOf(runCoordinatorKey(explicit))
+    const gone = describeDisplacedCoordinator(runtime, db, explicit, caller)?.liveness === 'exited'
+    const holder = gone ? null : mailboxAddressOf(runCoordinatorKey(explicit))
     return new OrchestrationError(
       'consumer_fenced',
       holder
         ? `This caller is not bound to Run ${explicit.id}, which is bound to ${holder}. Nothing changed.`
-        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`
+        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`,
+      holder || worked
+        ? undefined
+        : {
+            effectsApplied: false,
+            recoveryCommand: `orca orchestration run-use --id ${explicit.id}`
+          }
     )
   }
-  const worked = findCallerWorkerDispatches(db, caller)[0]
   return new OrchestrationError(
     'run_required',
     worked ? unboundWorkerMessage(worked) : `${COORDINATOR_RUN_REQUIRED} No effects were applied.`,
@@ -193,7 +202,7 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
   }
   const current = explicit ? db.getCurrentRunForCoordinator(caller) : undefined
   if (!explicit || !current) {
-    throw unboundCallerError(db, caller, explicit)
+    throw unboundCallerError(runtime, db, caller, explicit)
   }
   throw new OrchestrationError(
     'consumer_fenced',
