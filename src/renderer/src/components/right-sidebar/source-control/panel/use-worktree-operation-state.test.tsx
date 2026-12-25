@@ -39,13 +39,13 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
       history: async () => history
     }
   })
-  const status = (head: string, entries: GitStatusEntry[], ahead: number) => {
+  const status = (head: string, entries: GitStatusEntry[], ahead: number, branchName = 'main') => {
     const remoteStatus: GitUpstreamStatus = { hasUpstream: true, ahead, behind: 0 }
     useAppStore.setState({
       gitStatusByWorktree: { wt: entries },
       gitStatusHeadByWorktree: { wt: head }
     })
-    return { activeGitStatusHead: head, entries, remoteStatus }
+    return { activeGitStatusHead: head, branchName, entries, remoteStatus }
   }
   const target = { kind: 'local' as const }
   const { result, rerender } = renderHook(
@@ -65,7 +65,7 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
         activeWorktree: null,
         activeWorktreeId: 'wt',
         beginGitBranchCompareRequest: () => {},
-        branchName: 'main',
+        branchName: props.branchName,
         compareBaseRef: null,
         displayedUpstream: props.remoteStatus,
         entries: props.entries,
@@ -89,7 +89,12 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
   updateCommitDraft('Add a')
   expect(await handleCommit()).toBe(false)
   operationStore.setState({
-    remoteActionError: { kind: 'push', message: 'Push failed', rawError: 'hook' }
+    remoteActionError: {
+      kind: 'push',
+      message: 'Push failed',
+      rawError: 'hook',
+      branchName: 'main'
+    }
   })
   // The upstream counts here still predate the unpushed commit.
   expect(notices()).toEqual(['lint failed', 'Push failed'])
@@ -104,6 +109,15 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
   rerender(status('c3', [{ ...STAGED, area: 'unstaged' }], 2))
   expect(notices()).toEqual([null, 'Push failed'])
   await waitFor(() => expect(operationStore.getState().draft).toBe(''))
+
+  // A terminal checkout of a pushed branch and back; the branch name can change before the counts.
+  const elsewhere = status('c0', [], 0, 'other')
+  rerender(elsewhere)
+  expect(notices()).toEqual([null, 'Push failed'])
+  rerender({ ...elsewhere, branchName: 'main' })
+  expect(notices()).toEqual([null, 'Push failed'])
+
+  rerender(status('c3', [], 2))
   rerender(status('c3', [], 0))
   expect(notices()).toEqual([null, undefined])
 })

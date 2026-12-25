@@ -26,6 +26,7 @@ export function useSourceControlWorktreeOperationState({
   activeRepoTarget,
   activeWorktreeId,
   activeWorktreeInstanceId,
+  branchName,
   conflictOperation,
   entries,
   remoteStatus,
@@ -37,6 +38,7 @@ export function useSourceControlWorktreeOperationState({
   | 'activeRepoTarget'
   | 'activeWorktreeId'
   | 'activeWorktreeInstanceId'
+  | 'branchName'
   | 'conflictOperation'
   | 'entries'
   | 'remoteStatus'
@@ -114,11 +116,16 @@ export function useSourceControlWorktreeOperationState({
     operationStore.setState({
       observedUpstreamStatus: remoteStatus,
       ...(remoteActionError &&
-      remoteActionErrorSettledByUpstream(remoteActionError, observedUpstreamStatus, remoteStatus)
+      remoteActionErrorSettledByUpstream(
+        remoteActionError,
+        observedUpstreamStatus,
+        remoteStatus,
+        branchName || null
+      )
         ? { remoteActionError: null }
         : {})
     })
-  }, [conflictOperation, operationStore, remoteStatus])
+  }, [branchName, conflictOperation, operationStore, remoteStatus])
 
   useEffect(() => {
     const { sentCommit } = operationStore.getState()
