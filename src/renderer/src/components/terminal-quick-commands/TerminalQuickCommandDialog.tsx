@@ -316,6 +316,7 @@ export function TerminalQuickCommandDialog({
               selectedRepo={selectedRepo}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              showFilePlaceholders={!isAgentAction}
               selectedFolderName={selectedFolderName}
               lastRepoScopeIdRef={lastRepoScopeIdRef}
               setAdvancedOpen={setAdvancedOpen}
