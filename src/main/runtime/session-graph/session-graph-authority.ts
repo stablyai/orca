@@ -1,6 +1,6 @@
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as TerminalWorkspaceScope } from '../terminal/launch/terminal-workspace-scope'
-import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-lifecycle'
+import { OrcaRuntimeWithSessionGraphReload } from './session-graph-reload-lifecycle'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { windowStatusReplicaPool } from './window-status-replica-pool'
@@ -16,7 +16,7 @@ import {
 import { readBrowserTabBar } from '../browser/tabs/browser-tab-listing'
 import { HostedPageListDelivery } from '../session-tabs/publication/hosted-page-list-delivery'
 
-export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
+export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithSessionGraphReload {
   protected readonly workspaceSelection = new RuntimeWorkspaceSelection({
     getStore: () => this.store,
     resolveCandidate: (...args) => this.resolveWorkspaceCandidate(...args),

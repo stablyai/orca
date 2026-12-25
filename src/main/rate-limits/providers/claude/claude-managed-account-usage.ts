@@ -66,7 +66,7 @@ async function readInactiveClaudeAccountUsage(
   }
   // A stopped distro can block UNC reads for minutes and strand the sequential inactive-account loop.
   const guestRoot = toWindowsWslPath('/', distro)
-  // A list still naming a stopping distro must not let the reads below boot it (E9).
+  // A list still naming a stopping distro must not let the reads below boot it.
   if (await blockedWslDistroForPath(guestRoot)) {
     return claudeUsageUnavailable()
   }

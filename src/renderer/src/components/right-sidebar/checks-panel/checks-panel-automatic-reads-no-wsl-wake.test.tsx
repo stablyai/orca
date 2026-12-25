@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Opening the panel or its tab is no user act: neither read may start a stopped WSL distro (E9).
+// Opening the panel or its tab is no user act: neither read may start a stopped WSL distro.
 import { act, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

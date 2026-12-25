@@ -5,7 +5,7 @@ import type { AttachedWindowPublisher } from './attached-window-publishers'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { windowStatusReplicaPool } from './window-status-replica-pool'
 
-export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntimeWithSessionTitleAuthority {
+export abstract class OrcaRuntimeWithSessionGraphReload extends OrcaRuntimeWithSessionTitleAuthority {
   /** Phone frames held for an unseeded renderer's snapshot are owed once it loses authority. */
   protected releaseUnseededPhoneFrames(): void {
     for (const worktreeId of windowStatusReplicaPool(this).unseededWorktrees()) {

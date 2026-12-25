@@ -61,7 +61,7 @@ export class RuntimeWorkspaceSelection {
     return connection.kind === 'ssh' ? connection.connectionId : null
   }
 
-  /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro (E9). */
+  /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro. */
   async folderLaunchScope(
     selector: string,
     options: { wslUserAct?: boolean; folderCatalog?: FolderCatalog } = {},

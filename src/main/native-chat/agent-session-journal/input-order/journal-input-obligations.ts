@@ -1,5 +1,5 @@
-import type { JournalInputIndexStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import type { JournalInputIndexStorage } from './journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import { journalInputOrder } from './journal-input-order'
 import {
   agentJournalSubmissionKey,
