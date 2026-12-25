@@ -25,19 +25,65 @@ function envRecord(): Record<string, string> {
   )
 }
 
-function withTeammateModeAuto(args: string[]): string[] {
+type ClaudeAgentTeamsTeammateMode = 'auto' | 'in-process'
+
+type PreparedClaudeAgentTeamsLaunch = {
+  env: Record<string, string>
+  envToDelete?: string[]
+  teammateMode?: ClaudeAgentTeamsTeammateMode
+}
+
+const DEAD_SHIM_ENV_KEYS = new Set([
+  'TMUX',
+  'TMUX_PANE',
+  'TERM',
+  'COLORTERM',
+  'PATH',
+  'ORCA_AGENT_TEAMS_TEAM_ID',
+  'ORCA_AGENT_TEAMS_TOKEN',
+  'ORCA_AGENT_TEAMS_LEADER_PANE',
+  'ORCA_AGENT_TEAMS_SHIM_DIR',
+  'ORCA_AGENT_TEAMS_SHIM_BIN'
+])
+
+function resolveClaudeAgentTeamsLaunch(
+  inheritedEnv: Record<string, string>,
+  launch: PreparedClaudeAgentTeamsLaunch
+): { env: Record<string, string>; teammateMode: ClaudeAgentTeamsTeammateMode } {
+  const baseEnv = { ...inheritedEnv }
+  for (const key of launch.envToDelete ?? []) {
+    delete baseEnv[key]
+  }
+  if (launch.teammateMode === 'in-process') {
+    return { env: { ...baseEnv, ...launch.env }, teammateMode: 'in-process' }
+  }
+  if (launch.teammateMode === 'auto' || Boolean(launch.env.ORCA_AGENT_TEAMS_SHIM_BIN)) {
+    return { env: { ...baseEnv, ...launch.env }, teammateMode: 'auto' }
+  }
+  // Older apps omitted teammateMode and still emitted tmux shim env without ORCA_AGENT_TEAMS_SHIM_BIN.
+  const fallbackEnv = Object.fromEntries(
+    Object.entries(launch.env).filter(([key]) => !DEAD_SHIM_ENV_KEYS.has(key.toUpperCase()))
+  )
+  return { env: { ...baseEnv, ...fallbackEnv }, teammateMode: 'in-process' }
+}
+
+function withTeammateMode(args: string[], mode: ClaudeAgentTeamsTeammateMode): string[] {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--teammate-mode' || arg.startsWith('--teammate-mode=')) {
       return args
     }
   }
-  return ['--teammate-mode', 'auto', ...args]
+  return ['--teammate-mode', mode, ...args]
 }
 
-async function runClaudeAgentTeams(env: Record<string, string>, args: string[]): Promise<number> {
+async function runClaudeAgentTeams(
+  env: Record<string, string>,
+  args: string[],
+  teammateMode: ClaudeAgentTeamsTeammateMode
+): Promise<number> {
   return await new Promise((resolve, reject) => {
-    const child = spawn('claude', withTeammateModeAuto(args), {
+    const child = spawn('claude', withTeammateMode(args, teammateMode), {
       stdio: 'inherit',
       env
     })
@@ -69,7 +115,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const inheritedEnv = envRecord()
     const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
+      launch: PreparedClaudeAgentTeamsLaunch
     }>('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
@@ -77,16 +123,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       prepareAuth: true
     })
-    for (const key of response.result.launch.envToDelete ?? []) {
-      delete inheritedEnv[key]
-    }
-    process.exitCode = await runClaudeAgentTeams(
-      {
-        ...inheritedEnv,
-        ...response.result.launch.env
-      },
-      rawArgs ?? []
+    const { env, teammateMode } = resolveClaudeAgentTeamsLaunch(
+      inheritedEnv,
+      response.result.launch
     )
+    process.exitCode = await runClaudeAgentTeams(env, rawArgs ?? [], teammateMode)
   },
   open: async ({ flags, client, cwd, json }) => {
     const newWindow = flags.get('new-window') === true
