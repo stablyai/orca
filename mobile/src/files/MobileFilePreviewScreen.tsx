@@ -35,12 +35,11 @@ import { useRouteCapability } from '../worktree/execution-hosts/use-route-capabi
 import { useMobileFilePreviewSave } from './preview/use-mobile-file-preview-save'
 import { MobileFilePreviewConflictBar } from './preview/MobileFilePreviewConflictBar'
 import { filePreviewStylesSheet } from './preview/mobile-file-preview-styles'
-import { useMobileFilePreviewBack } from './preview/use-mobile-file-preview-back'
+import { useMobileFilePreviewBackWithDraft } from './preview/use-mobile-file-preview-back'
 import {
   filePreviewEditDraftKey,
   MobileFilePreviewEditDraft
 } from './preview/MobileFilePreviewEditDraft'
-import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
 import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
@@ -282,14 +281,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
     savedContent
   })
 
-  // Unmount retires pending saves; a refused back keeps the document and its save alive.
-  const leave = useCallback(() => router.back(), [router])
   const editDraftKey = filePreviewEditDraftKey(previewSource, previewParams?.hostId, executionHost)
-  const dropEditDraft = () => editDraftKey && dropDocumentEditDraft(editDraftKey)
-  const { confirmingDiscard, requestBack, stay, discard } = useMobileFilePreviewBack({
+  const { back, dropEditDraft } = useMobileFilePreviewBackWithDraft({
     hasUnsavedDraft,
-    leave,
-    onDiscard: dropEditDraft
+    router,
+    hostId: previewParams?.hostId,
+    editDraftKey
   })
   // Reload, once confirmed, drops the draft for what disk holds now.
   const reloadFromDisk = () => {
@@ -319,7 +316,8 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         hasUnsavedDraft={hasUnsavedDraft}
         previewMode={previewMode}
         onPreviewModeChange={setPreviewMode}
-        onBack={requestBack}
+        onBack={back.requestBack}
+        onLongPressBack={previewParams?.hostId ? back.requestLeaveToSessionList : undefined}
         onEdit={() => setEditRequested(true)}
         onSave={() => void save('save')}
         showToast={showToast}
@@ -380,10 +378,10 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       />
       <TransientToast message={toast} bottomInset={insets.bottom} />
       <MobileFilePreviewDiscardModal
-        visible={confirmingDiscard}
+        visible={back.confirmingDiscard}
         saving={saving}
-        onConfirm={discard}
-        onCancel={stay}
+        onConfirm={back.discard}
+        onCancel={back.stay}
       />
     </View>
   )

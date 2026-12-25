@@ -39,6 +39,7 @@ type Props = {
   previewMode: MobilePreviewMode
   onPreviewModeChange: (mode: MobilePreviewMode) => void
   onBack: () => void
+  onLongPressBack?: () => void
   onEdit: () => void
   onSave: () => void
   showToast: (message: string) => void
@@ -64,6 +65,7 @@ export function MobileFilePreviewHeader({
   previewMode,
   onPreviewModeChange,
   onBack,
+  onLongPressBack,
   onEdit,
   onSave,
   showToast
@@ -80,6 +82,7 @@ export function MobileFilePreviewHeader({
             <NavBarButton
               icon={ChevronLeft}
               onPress={onBack}
+              onLongPress={onLongPressBack}
               accessibilityLabel={t('files.filePreviewScreen.backToFiles', 'Back to files')}
             />
           }
