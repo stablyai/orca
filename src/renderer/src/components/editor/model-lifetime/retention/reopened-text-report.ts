@@ -13,9 +13,20 @@ const LAST_RETRY_MS = 60_000
 /** Texts of this computer's main whose new files are open but not known to be saved yet. */
 let awaitingSave: readonly PersistedOpenFile[] = []
 
-/** The text has a file of its own already, so it must not open again. */
+/** Texts a notice's Reopen is creating files for right now. */
+let beingReopened: readonly PersistedOpenFile[] = []
+
+/** Until the returned release, a workspace that comes back does not open these texts as well. */
+export function holdTextsBeingReopened(texts: readonly PersistedOpenFile[]): () => void {
+  beingReopened = [...beingReopened, ...texts]
+  return () => {
+    beingReopened = beingReopened.filter((text) => !texts.includes(text))
+  }
+}
+
+/** The text has, or is getting, a file of its own, so it must not open again. */
 export function isReopened(draft: PersistedOpenFile): boolean {
-  return awaitingSave.some((text) => isSameUnsavedText(text, draft))
+  return [...awaitingSave, ...beingReopened].some((text) => isSameUnsavedText(text, draft))
 }
 
 /** Tells main that files of their own hold these texts now; its copies would open them again.

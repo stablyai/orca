@@ -14,7 +14,7 @@ import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import { reportReopenedTexts } from './reopened-text-report'
+import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
@@ -187,7 +187,9 @@ function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
       Object.values(strandedEditorDrafts)
         .flat()
         .filter(
-          (kept) => kept.workspaceMissing && reopened.some((file) => isSameUnsavedText(file, kept))
+          (kept) =>
+            (kept.workspaceMissing || isReopened(kept)) &&
+            reopened.some((file) => isSameUnsavedText(file, kept))
         )
     )
   )
@@ -246,6 +248,7 @@ export function showClosedUnsavedFilesToast(
         }
         reopening = true
         const asked = holder.files
+        const release = holdTextsBeingReopened(asked.flatMap(({ draft }) => draft ?? []))
         void reopenClosedUnsavedFiles(asked).then((failed) => {
           reopening = false
           const reopened = asked.flatMap((file) =>
@@ -253,6 +256,13 @@ export function showClosedUnsavedFilesToast(
           )
           settleKeptTexts(reopened)
           void reportReopenedTexts(reopened)
+          release()
+          if (failed.length > 0) {
+            // Its workspace may be back by now: a new object makes the recovery look again.
+            useAppStore.setState(({ strandedEditorDrafts }) => ({
+              strandedEditorDrafts: { ...strandedEditorDrafts }
+            }))
+          }
           // Dismiss can release the holder while creation is still in flight.
           if (!holder.files) {
             return
