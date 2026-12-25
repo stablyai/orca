@@ -1,11 +1,14 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withLocalWslMovedChatIds } from './wsl-moved-local-chat-ids'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
 
 /** Chat ids that array spreads, concats and slices copied while `run` was pending. */
 async function countCopiedChatIds(run: () => Promise<unknown>): Promise<number> {
   let copied = 0
-  const count = (list: readonly unknown[]) => {
-    if (list[0] === 'chat-0') {
+  const count = (list: unknown) => {
+    if (Array.isArray(list) && list[0] === 'chat-0') {
       copied += list.length
     }
   }
@@ -14,6 +17,7 @@ async function countCopiedChatIds(run: () => Promise<unknown>): Promise<number> 
   const patched = {
     concat(this: unknown[], ...args: unknown[]) {
       count(this)
+      args.forEach(count)
       return Reflect.apply(concat, this, args)
     },
     slice(this: unknown[], start?: number, end?: number) {
