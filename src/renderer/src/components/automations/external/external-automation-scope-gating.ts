@@ -42,6 +42,10 @@ export function resolveExternalAutomationScopeGate(
   if (entry.servedBy !== undefined) {
     return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden)
   }
+  // Desktop external managers run only on this computer; main rejects an unserved SSH target locally.
+  if (entry.kind === 'ssh') {
+    return notListed(null)
+  }
   if (entry.kind === 'orphan') {
     return notListed(null)
   }

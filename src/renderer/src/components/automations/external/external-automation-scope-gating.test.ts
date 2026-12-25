@@ -24,19 +24,42 @@ function sshEntry(targetId: string): AutomationHostCatalogEntry {
   }
 }
 
+function localEntry(): AutomationHostCatalogEntry {
+  const authority = { kind: 'desktop' } as const
+  const selector = { kind: 'self' } as const
+  return {
+    stableRef: { authority, selector },
+    owner: { authority, selector },
+    stableKey: 'host:desktop:self',
+    label: 'This computer',
+    authorityLabel: 'This computer',
+    kind: 'self',
+    catalogState: 'authoritative',
+    authorityHealth: 'fresh',
+    executionHealth: 'connected',
+    querySupport: 'scoped'
+  }
+}
+
 describe('externalAutomationScopeGate', () => {
-  it('skips the managed SSH target that main rejects as hidden', () => {
+  it('skips managed and plain desktop SSH targets while keeping this computer', () => {
     const managed = { ...sshEntry('managed'), servedBy: 'host:runtime:server:self' }
     const plain = sshEntry('plain')
+    const local = localEntry()
 
     expect(resolveExternalAutomationScopeGate(managed)).toEqual({
       status: 'not-listed',
       probeOwner: null,
       code: EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden
     })
-    expect(externalAutomationProbeOwners([managed, plain])).toEqual([plain.owner])
-    expect(externalAutomationScopes([managed, plain])).toEqual([
-      { owner: plain.owner, provider: 'openclaw' }
+    expect(resolveExternalAutomationScopeGate(plain)).toEqual({
+      status: 'not-listed',
+      probeOwner: null,
+      code: null
+    })
+    expect(externalAutomationProbeOwners([managed, plain, local])).toEqual([local.owner])
+    expect(externalAutomationScopes([managed, plain, local])).toEqual([
+      { owner: local.owner, provider: 'openclaw' }
     ])
   })
 })
