@@ -1,4 +1,4 @@
-import type { BotTemplate } from '../bot-templates'
+import type { BotTemplate } from '../create/bot-templates'
 
 export const BOT_TEMPLATES_SUPPORT: readonly BotTemplate[] = [
   {

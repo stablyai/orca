@@ -9,9 +9,10 @@ import {
   releaseStoredAgentSessionOwnerAfterSurfaceClose
 } from '../../../runtime/agent-session/ownership/agent-session-surface-release-transition'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { QueuePauseReason } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -63,6 +64,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
   cleanIdleEvict?: boolean
+  failure?: AgentSessionFailureFact
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -94,7 +96,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
     ...(canResumeByMail ? { resumeByMail: true } : {}),
-    ...(evictedIdle ? { evictedIdle: true } : {})
+    ...(evictedIdle ? { evictedIdle: true } : {}),
+    ...(input.failure?.kind === 'hostDiskFull' ? { hostDiskFull: true } : {})
   })
 }
 
@@ -146,7 +149,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
           }
         : {}),
       ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
-      ...(exit.outcomeLost ? { outcomeLost: true } : {})
+      ...(exit.outcomeLost ? { outcomeLost: true } : {}),
+      ...(exit.failure ? { failure: exit.failure } : {})
     })
     released = true
   } catch (error) {

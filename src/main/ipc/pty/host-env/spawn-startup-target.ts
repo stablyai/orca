@@ -150,7 +150,7 @@ export async function resolvePtySpawnStartupTarget(
     (process.platform === 'win32' && isWslShellName(rawTerminalRuntimeOptions.shellOverride)
       ? await unnamedWslShellHoldDistro(startHold)
       : undefined)
-  // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
+  // Holds a passive start of a stopped distro, whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
   const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
     args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
     heldWslDistro

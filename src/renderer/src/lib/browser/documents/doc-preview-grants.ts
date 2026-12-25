@@ -85,7 +85,7 @@ export function ensureDocPreviewGrant(
     .mintGrant({
       ...location,
       browserPageId: previewId,
-      // Why: a preview restored at launch or mounted without a click must not wake an idle host (E9).
+      // Why: a preview restored at launch or mounted without a click must not wake an idle host.
       wake: hasRecentUserGestureFor(location.owner.environmentId)
     })
     .then((minted) => ({ ...minted, location }))
@@ -104,7 +104,7 @@ export function ensureDocPreviewGrant(
 }
 
 /**
- * Whether Reload must mint a fresh grant. A relayed WSL host's grant wakes only for its open (E9),
+ * Whether Reload must mint a fresh grant. A relayed WSL host's grant wakes only for its open,
  * so a page reloaded on the same grant can't wake a host the machine has since stopped; the Reload
  * click's gesture must mint a new one. A preview restored passively wakes this way too.
  */

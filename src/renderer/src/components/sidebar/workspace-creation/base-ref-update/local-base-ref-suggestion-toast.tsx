@@ -39,10 +39,6 @@ function toastId(
 // Settings owners whose prompt got "Not now": it offers an owner-wide setting, so it stays quiet until restart.
 const deferredThisSession = new Set<string>()
 
-export function resetLocalBaseRefSuggestionSessionForTests(): void {
-  deferredThisSession.clear()
-}
-
 function SuggestionToastConfirmedCard({
   suggestion,
   onOpenSettings,
