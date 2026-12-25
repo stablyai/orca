@@ -17,6 +17,13 @@ describe('withoutClaudeRootBypass', () => {
         'posix'
       )
     ).toBe('orca claude-teams')
+    expect(
+      withoutClaudeRootBypass(
+        'claude --allow-account-switch --tmux --file a:b c:d --dangerously-skip-permissions',
+        'claude',
+        'posix'
+      )
+    ).toBe('claude --allow-account-switch --tmux --file a:b c:d')
   })
 
   it('leaves commands alone when removal is unsafe or would not stop the refusal', () => {
@@ -26,6 +33,8 @@ describe('withoutClaudeRootBypass', () => {
       'claude --append-system-prompt --dangerously-skip-permissions',
       // The prompt would become another --add-dir directory.
       'claude --add-dir /a --dangerously-skip-permissions fix',
+      // The prompt would become another --file spec.
+      'claude --file a:b --dangerously-skip-permissions fix',
       'claude --dangerously-skip-permissions --permission-mode bypassPermissions',
       'claude --dangerously-skip-permissions --allow-dangerously-skip-permissions',
       'IS_SANDBOX=1 claude --dangerously-skip-permissions',
