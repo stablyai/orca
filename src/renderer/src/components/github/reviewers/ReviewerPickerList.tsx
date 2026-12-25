@@ -17,6 +17,9 @@ export type ReviewerPickerRowState = {
   selected: boolean
   active: boolean
   index: number
+  highlightProps: Pick<React.ComponentProps<'button'>, 'onMouseEnter' | 'onMouseMove'> & {
+    'data-active-reviewer': true | undefined
+  }
 }
 
 const NOTE_CLASS = 'px-3 py-2 text-[13px] text-muted-foreground'
@@ -50,7 +53,12 @@ export function ReviewerPickerList({
   emptyNoteClassName?: string
   renderRow: (reviewer: GitHubAssignableUser, state: ReviewerPickerRowState) => React.JSX.Element
 }): React.JSX.Element {
-  const { suggestedReviewerRows, everyoneElseReviewerRows, keyboardActiveReviewerIndex } = rows
+  const {
+    suggestedReviewerRows,
+    everyoneElseReviewerRows,
+    keyboardActiveReviewerIndex,
+    setActiveReviewerIndex
+  } = rows
   const listRef = useRef<HTMLDivElement>(null)
   const activeLogin = rows.actionableReviewerRows[rows.activeReviewerIndex]?.login
   useLayoutEffect(() => {
@@ -59,24 +67,51 @@ export function ReviewerPickerList({
         ?.querySelector('[data-active-reviewer]')
         ?.scrollIntoView?.({ block: 'nearest' })
     }
-  }, [keyboardActiveReviewerIndex])
+  }, [keyboardActiveReviewerIndex, loading])
 
   const renderReviewer = (
     reviewer: GitHubAssignableUser,
     index: number,
     suggested: boolean
-  ): React.JSX.Element => (
-    <React.Fragment key={reviewer.login}>
-      {renderRow(reviewer, {
-        suggested,
-        selected: selectedReviewerLogins.has(reviewer.login.toLowerCase()),
-        active: activeLogin === reviewer.login,
-        index
-      })}
-    </React.Fragment>
-  )
+  ): React.JSX.Element => {
+    const active = activeLogin === reviewer.login
+    return (
+      <React.Fragment key={reviewer.login}>
+        {renderRow(reviewer, {
+          suggested,
+          selected: selectedReviewerLogins.has(reviewer.login.toLowerCase()),
+          active,
+          index,
+          highlightProps: {
+            'data-active-reviewer': active || undefined,
+            // Arrow-key scrolling under a resting pointer fires mouseenter, which must not move the highlight.
+            onMouseEnter: () => {
+              if (keyboardActiveReviewerIndex === null) {
+                setActiveReviewerIndex(index)
+              }
+            },
+            onMouseMove: () => {
+              if (!active) {
+                setActiveReviewerIndex(index)
+              }
+            }
+          }
+        })}
+      </React.Fragment>
+    )
+  }
   return (
-    <div ref={listRef} id={id} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+    <div
+      ref={listRef}
+      id={id}
+      className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
+      // Wheel scrolling hands the highlight back to the pointer.
+      onWheel={() => {
+        if (keyboardActiveReviewerIndex !== null) {
+          setActiveReviewerIndex(rows.activeReviewerIndex)
+        }
+      }}
+    >
       {loading ? (
         <div className={NOTE_CLASS}>{copy.loading}</div>
       ) : rows.filteredReviewerCandidates.length > 0 ? (

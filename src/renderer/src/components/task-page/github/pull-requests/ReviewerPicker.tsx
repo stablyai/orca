@@ -111,21 +111,15 @@ export function TaskPageGitHubReviewerPicker({
         error={reviewerMetadataError}
         hasReviewerMetadata={hasReviewerMetadata}
         selectedReviewerLogins={selectedReviewerLogins}
-        renderRow={(reviewer, { suggested, selected, active, index }) => (
+        renderRow={(reviewer, { suggested, selected, active, highlightProps }) => (
           <button
             type="button"
-            data-active-reviewer={active || undefined}
+            {...highlightProps}
             className={cn(
               'flex min-h-10 w-full items-center gap-2 border-b border-border/50 px-3 py-2 text-left text-[13px] outline-none last:border-b-0 hover:bg-accent/70',
               active && 'bg-accent text-accent-foreground',
               selected && 'font-medium'
             )}
-            // Scrolling under a resting pointer fires mouseenter, which would undo arrow-key moves.
-            onMouseMove={() => {
-              if (!active) {
-                rows.setActiveReviewerIndex(index)
-              }
-            }}
             onMouseDown={(event) => {
               event.preventDefault()
               void requestReviewer(reviewer)
