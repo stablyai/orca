@@ -63,3 +63,14 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }
+
+/** A follow-up keeps its chat's options without requesting them; a first Dispatch's are only defaults. */
+export function parseRetriedWorkerLaunchOptions(
+  raw: string,
+  dispatch: { follow_up_of_dispatch_id: string | null }
+): RecordedWorkerLaunchOptions {
+  const prior = parseRecordedWorkerLaunchOptions(raw)
+  return dispatch.follow_up_of_dispatch_id && !prior.model && !prior.effort
+    ? { ...prior, ...prior.effective }
+    : prior
+}

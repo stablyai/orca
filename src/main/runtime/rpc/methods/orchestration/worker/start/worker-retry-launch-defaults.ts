@@ -7,7 +7,7 @@ import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/r
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
-  parseRecordedWorkerLaunchOptions,
+  parseRetriedWorkerLaunchOptions,
   type RecordedWorkerLaunchOptions
 } from './launch/recorded-worker-launch-options'
 import {
@@ -83,7 +83,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
+  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
   const federatedPrior = db.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
@@ -104,8 +104,7 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  // A chat follow-up requests neither; only its effective launch says what it ran with.
-  const { model, effort } = prior.model || prior.effort ? prior : (prior.effective ?? {})
+  const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
