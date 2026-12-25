@@ -87,13 +87,16 @@ export function growFullWidthPathRanges(
     const segment = PATH_SEGMENT_REGEX.exec(lineText)?.[0] ?? ''
     endIndex = segmentStart + segment.length
     expectedClosers = nextExpectedClosers
-    if (expectedClosers) {
-      continue
-    }
     const closerIndex = unopenedAsciiCloserIndex(lineText.slice(path.startIndex, endIndex))
     if (closerIndex !== -1) {
       // Why: ending before the closer also stops growth across the next space (`(/tmp/a【b】.md) end`).
       endIndex = path.startIndex + closerIndex
+    }
+    if (expectedClosers) {
+      if (closerIndex !== -1) {
+        break
+      }
+      continue
     }
     if (closes && endIndex >= segmentStart) {
       addRange({

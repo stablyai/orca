@@ -193,7 +193,9 @@ function detectLocalPathLinks(
         scoped,
         wordGluedDrive,
         ...readGoEscapeSplitRanges(path),
-        ...growFullWidthPathRanges(lineText, path, start.rawEndIndex).ranges
+        ...growFullWidthPathRanges(lineText, path, start.rawEndIndex).ranges.filter(
+          (grown) => !terminalFileLinkRangesOverlap(grown, remote)
+        )
       ]) {
         const readingLink = reading ? toParsedTerminalFileLink(reading) : null
         if (readingLink) {
