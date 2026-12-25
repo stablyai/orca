@@ -2,7 +2,7 @@ import type { ClientWorkspaceViewReporter } from '@/attention/client-workspace-v
 import type { AutoAckTabTarget } from '@/attention/agent-auto-ack-targets'
 import type { AppState } from '@/store/types'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { readBotBackgroundSessionTabs } from '@/components/bots/bot-background-sessions'
+import { readBotBackgroundSessionTabs } from '@/components/bots/chats/bot-background-sessions'
 import {
   findTabByIdOrChatAlias,
   isStructuredTab

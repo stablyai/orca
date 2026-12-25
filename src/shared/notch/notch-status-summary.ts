@@ -117,7 +117,9 @@ export function buildNotchSummary({
     }
     seen.add(entry.paneKey)
 
+    // `done` is exempt: it is a terminal state, not a heartbeat, and stays until acknowledged.
     if (
+      entry.state !== 'done' &&
       !isFreshNonDoneAgentStatus(
         {
           state: entry.state,
@@ -130,10 +132,7 @@ export function buildNotchSummary({
         now
       )
     ) {
-      // `done` is exempt: it is a terminal state, not a heartbeat, and stays until acknowledged.
-      if (entry.state !== 'done') {
-        continue
-      }
+      continue
     }
 
     const lane = laneForState(entry.state)
