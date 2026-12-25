@@ -110,7 +110,7 @@ export const devinListedModelSelection: StructuredAgentListedSelection = (option
   return {
     ...options,
     model: match.model,
-    ...(options.effort === undefined && match.effort !== undefined ? { effort: match.effort } : {})
+    ...(!options.effort && match.effort !== undefined ? { effort: match.effort } : {})
   }
 }
 

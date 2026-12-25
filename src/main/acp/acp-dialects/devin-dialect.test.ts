@@ -130,6 +130,10 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
     expect(devinListedModelSelection({ model: 'swe-2.1' }, listedRows)).toEqual({
       model: 'swe-2-1-medium'
     })
+    expect(devinListedModelSelection({ model: 'swe-2-1-high', effort: '' }, listedRows)).toEqual({
+      model: 'swe-2-1-medium',
+      effort: 'high'
+    })
     expect(devinListedModelSelection({ model: 'swe-2-1-medium' }, listedRows)).toBeNull()
   })
 
@@ -215,5 +219,11 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
       )
     ).resolves.toBe(true)
     expect(writes).toEqual([['thought_level', 'xhigh']])
+
+    writes.length = 0
+    await expect(
+      applyAcpMessageOptions(session, { model: 'swe-2-1-minimal' }, setOption, () => true)
+    ).rejects.toThrow(/has no minimal reasoning effort/)
+    expect(writes).toEqual([])
   })
 })
