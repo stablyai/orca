@@ -32,12 +32,8 @@ import {
 } from './mobile-terminal-pty-lookup'
 import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
 import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
-import {
-  retitleStructuredConversationTabs,
-  structuredConversationForked
-} from '../../session-tabs/chat/structured-conversation-tab-title'
+import { retitleConversationsAndForks } from '../../session-tabs/chat/structured-conversation-tab-title'
 import { structuredConversationTabNamer } from '../../session-tabs/chat/structured-conversation-tab-namer'
 import {
   hostMobileTerminalTheme,
@@ -120,35 +116,28 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     }
   }
 
-  refreshStructuredConversationTabTitle(workspaceId: string, sessionId: string): void {
+  refreshStructuredConversationTabTitle(
+    workspaceId: string,
+    sessions: string | ReadonlySet<string>
+  ): void {
+    const ids = typeof sessions === 'string' ? new Set([sessions]) : sessions
     // Each teammate's own workspace in the Home retitles its rows as the Home does.
     for (const list of [workspaceId, ...this.personChatTabs.listsOf(workspaceId)]) {
-      this.retitleStructuredConversationTabs(list, sessionId)
+      this.retitleStructuredConversationTabs(list, ids)
     }
   }
 
-  private retitleStructuredConversationTabs(workspaceId: string, sessionId: string): void {
+  private retitleStructuredConversationTabs(workspaceId: string, ids: ReadonlySet<string>): void {
     const snapshotWorktreeId = this.resolveLocalStructuredSessionSnapshotWorktreeId(workspaceId)
     const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
     if (!snapshot) {
       return
     }
-    // An older fork's shown name reads its source's, so the source's open forks retitle with it.
-    const store = getStructuredAgentSessionHost()?.deps?.store
     const nameFor = structuredConversationTabNamer(
       snapshotWorktreeId,
       this.savedWorkspaceTabs(snapshotWorktreeId)
     )
-    const names = new Map([[sessionId, nameFor(sessionId)]])
-    for (const tab of snapshot.tabs) {
-      if (
-        tab.type === 'agent-session' &&
-        store?.getConversation(tab.sessionId)?.forkedFrom?.sessionId === sessionId
-      ) {
-        names.set(tab.sessionId, nameFor(tab.sessionId))
-      }
-    }
-    const next = retitleStructuredConversationTabs(snapshot, names, structuredConversationForked)
+    const next = retitleConversationsAndForks(snapshot, ids, nameFor)
     if (next) {
       this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(snapshotWorktreeId, next))
     }
