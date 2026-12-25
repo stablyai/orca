@@ -1,5 +1,6 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
+import type SyncDatabase from '../sqlite/sync-database'
 import type {
   BotItemActor,
   BotItemLinkKind,
@@ -15,7 +16,8 @@ import {
 } from './items/bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './items/bot-items-schema'
-import { BotItemsTables } from './items/bot-items-tables'
+import type { BotItemsTables } from './items/bot-items-tables'
+import type { BotItemTransactions } from './items/bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './items/bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './items/bot-items-view-rows'
 import {
@@ -33,7 +35,15 @@ export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
-export class BotItemsReads extends BotItemsTables {
+export class BotItemsReads {
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly readOnly: boolean,
+    private readonly canMutateSchema: boolean,
+    private readonly tables: Pick<BotItemsTables, 'columns' | 'events' | 'get'>,
+    private readonly transactions: Pick<BotItemTransactions, 'waitingAsk'>
+  ) {}
+
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -41,7 +51,7 @@ export class BotItemsReads extends BotItemsTables {
     }
     return this.db
       .prepare(
-        `SELECT ${this.columns.link} FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+        `SELECT ${this.tables.columns.link} FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
@@ -78,7 +88,7 @@ export class BotItemsReads extends BotItemsTables {
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
    *  finished worker's report names. */
   reportFact(uid: string): { item: BotItemRecord; startedIn: string | null } | null {
-    const item = this.get(uid)
+    const item = this.tables.get(uid)
     if (!item) {
       return null
     }
@@ -179,7 +189,7 @@ export class BotItemsReads extends BotItemsTables {
     if (!query.cursor) {
       const items = this.db
         .prepare(
-          `SELECT ${this.columns.items} FROM ${baseWhere}${activeAtMost}
+          `SELECT ${this.tables.columns.items} FROM ${baseWhere}${activeAtMost}
            ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
@@ -191,7 +201,7 @@ export class BotItemsReads extends BotItemsTables {
       query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
         ? this.db
             .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+              `SELECT ${this.tables.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
                ORDER BY number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
@@ -202,7 +212,7 @@ export class BotItemsReads extends BotItemsTables {
       (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
         ? this.db
             .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+              `SELECT ${this.tables.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
                ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
@@ -260,7 +270,7 @@ export class BotItemsReads extends BotItemsTables {
     const closes: Record<string, BotItemClose> = {}
     for (const row of this.db
       .prepare(
-        `SELECT ${this.columns.event} FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
+        `SELECT ${this.tables.columns.event} FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
            WHERE item_uid = json_extract(named.value, '$.uid') AND kind = 'status'
              AND created_at = json_extract(named.value, '$.closedAt')
              AND json_extract(data, '$.to') IN ('done', 'canceled')
@@ -291,12 +301,20 @@ export class BotItemsReads extends BotItemsTables {
     return readBotItemViewRows(
       this.db,
       uids,
-      (item) => this.waitingAsk(item),
+      (item) => this.transactions.waitingAsk(item),
       withWaitingAsks,
       viewer,
       this.canMutateSchema,
       includeLinks
     )
+  }
+
+  /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */
+  latestEventId(botId: string): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
+      .get(botId)
+    return Number(row?.id ?? 0)
   }
 
   showRows(
@@ -310,7 +328,7 @@ export class BotItemsReads extends BotItemsTables {
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
     try {
-      return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
+      return { rows: this.viewRows([uid]), events: this.tables.events(uid, afterId, limit) }
     } finally {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')

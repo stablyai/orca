@@ -70,8 +70,13 @@ export class ComposioEvents {
   }
 
   /** A regenerated key reached `from`'s project: its hook is `to`'s. */
-  rekeyed(from: string, to: string): void {
-    this.store.relabel(from, to)
+  async rekeyed(from: string, to: string): Promise<void> {
+    try {
+      await this.store.relabel(from, to)
+    } catch (error) {
+      // The key is saved already; `liveIngress` relabels the hook later.
+      console.warn('[composio] could not move the events hook to the new key', error)
+    }
   }
 
   /** Runs with the key saved now, and its project for every read and write. */
@@ -92,13 +97,16 @@ export class ComposioEvents {
    * going to a hook saved under another key's name show that key reached this project (it was
    * regenerated), so that record is this project's.
    */
-  private liveIngress(project: string, current?: { url: string }): ComposioSavedIngress | null {
+  private async liveIngress(
+    project: string,
+    current?: { url: string }
+  ): Promise<ComposioSavedIngress | null> {
     const hookId = current ? composioHookIdOf(current.url) : null
-    const earlier = hookId ? this.store.projectOfHook(hookId) : null
-    if (!this.store.read(project) && earlier && earlier !== project) {
-      this.store.relabel(earlier, project)
+    const earlier = hookId ? await this.store.projectOfHook(hookId) : null
+    if (earlier && earlier !== project && !(await this.store.read(project))) {
+      await this.store.relabel(earlier, project)
     }
-    const ingress = this.store.read(project)
+    const ingress = await this.store.read(project)
     return ingress && this.host.automations().some((entry) => entry.id === ingress.automationId)
       ? ingress
       : null
@@ -109,7 +117,7 @@ export class ComposioEvents {
     if ((await this.composio.project()) !== project) {
       throw new Error('The Composio key changed while this ran. Try again.')
     }
-    this.store.write(project, ingress)
+    await this.store.write(project, ingress)
   }
 
   private async pointsAt(ingress: ComposioIngress | null, url: string | undefined) {
@@ -125,7 +133,7 @@ export class ComposioEvents {
         api.triggerOn(composioUserOfBot(botId), trigger)
       ])
       const current = subscriptions[0]
-      const live = this.liveIngress(project, current)
+      const live = await this.liveIngress(project, current)
       const target: ComposioEventsTarget = !current
         ? 'none'
         : (await this.pointsAt(live, current.url))
@@ -147,7 +155,8 @@ export class ComposioEvents {
     return this.exclusive(() =>
       this.withProject(async (api, project) => {
         const current = (await api.webhookSubscriptions())[0]
-        const live = this.liveIngress(project, current) ?? (await this.makeIngress(project, botId))
+        const live =
+          (await this.liveIngress(project, current)) ?? (await this.makeIngress(project, botId))
         return live.hookId
       })
     )
@@ -169,7 +178,7 @@ export class ComposioEvents {
     return this.exclusive(() =>
       this.withProject(async (api, project) => {
         const current = (await api.webhookSubscriptions())[0]
-        const live = this.liveIngress(project, current)
+        const live = await this.liveIngress(project, current)
         if (live?.hookId !== shownHookId) {
           throw new Error(
             'Your Composio key changed since these steps were shown. Choose Change, then start again.'
@@ -199,7 +208,7 @@ export class ComposioEvents {
     return this.exclusive(() =>
       this.withProject(async (api, project) => {
         const current = (await api.webhookSubscriptions())[0]
-        const pointing = await this.pointsAt(this.liveIngress(project, current), current?.url)
+        const pointing = await this.pointsAt(await this.liveIngress(project, current), current?.url)
         if (current && !pointing && !replace) {
           throw new Error(
             'Your Composio project already sends its events to another address. Choose Replace to send them here.'
@@ -207,7 +216,7 @@ export class ComposioEvents {
         }
         // First, as it fails on an app the bot never connected, before the project's address moves.
         await api.turnOnTrigger(composioUserOfBot(botId), trigger, config)
-        const live = this.liveIngress(project)
+        const live = await this.liveIngress(project)
         if (pointing && live && current) {
           // An earlier setup moved the address but its secret never reached the hook.
           if (!live.signed) {
@@ -301,8 +310,8 @@ export class ComposioEvents {
 
   private async keepIngress(api: ComposioApi, project: string): Promise<void> {
     const current = (await api.webhookSubscriptions())[0]
-    const live = this.liveIngress(project, current)
-    const saved = this.store.read(project)
+    const live = await this.liveIngress(project, current)
+    const saved = await this.store.read(project)
     if (!saved) {
       this.place = null
       return
@@ -352,8 +361,8 @@ export class ComposioEvents {
         }
       }
       const current = (await api.webhookSubscriptions())[0]
-      const live = this.liveIngress(project, current)
-      const saved = this.store.read(project)
+      const live = await this.liveIngress(project, current)
+      const saved = await this.store.read(project)
       if (saved) {
         await this.stopIfStillOurs(api, saved)
       }

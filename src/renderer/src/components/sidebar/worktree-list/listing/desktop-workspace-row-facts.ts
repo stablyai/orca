@@ -26,6 +26,7 @@ import {
   isWorkspaceOwnedByOtherWindow,
   type WindowOwnershipLookup
 } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
@@ -37,7 +38,7 @@ export type DesktopWorkspaceRowFactInputs = {
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
   ptyIdsByTabId?: Record<string, string[]> | null
   worktreeIdsWithLivePty?: ReadonlySet<string>
-  browserTabsByWorktree?: Record<string, { id: string }[]> | null
+  browserTabsByWorktree?: Record<string, BrowserActivityTab[]> | null
   worktreeIdsWithLiveAgent: ReadonlySet<string>
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
