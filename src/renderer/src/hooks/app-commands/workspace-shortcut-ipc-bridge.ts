@@ -1,3 +1,4 @@
+import { registerBotNumberShortcuts } from '@/components/bots/bot-number-shortcuts'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -128,4 +129,5 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
       store.setStatusBarVisible(!store.statusBarVisible)
     })
   )
+  registerBotNumberShortcuts(unsubs)
 }

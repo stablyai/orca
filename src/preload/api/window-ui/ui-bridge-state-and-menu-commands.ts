@@ -1,3 +1,4 @@
+import { withNumberShortcutFallback } from '../../../shared/keybindings/number-shortcut-events'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
@@ -150,11 +151,13 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleAgentDashboard', listener)
   },
-  onJumpToWorktreeIndex: (callback: (index: number) => void): (() => void) => {
+  onJumpToWorktreeIndex: (fallback: (index: number) => void): (() => void) => {
+    const callback = withNumberShortcutFallback('workspace', fallback)
     const listener = (_event: Electron.IpcRendererEvent, index: number) => callback(index)
     return subscribeToIpc('ui:jumpToWorktreeIndex', listener)
   },
-  onJumpToTabIndex: (callback: (index: number) => void): (() => void) => {
+  onJumpToTabIndex: (fallback: (index: number) => void): (() => void) => {
+    const callback = withNumberShortcutFallback('tab', fallback)
     const listener = (_event: Electron.IpcRendererEvent, index: number) => callback(index)
     return subscribeToIpc('ui:jumpToTabIndex', listener)
   },

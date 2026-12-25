@@ -31470,6 +31470,11 @@
       "copyLinkDetail": "Open it in another browser or on another device."
     },
     "row": {
+      "slot": "Bot shortcut",
+      "noSlot": "Unassigned",
+      "unavailableSlot": "Unavailable",
+      "slotError": "Could not save the bot shortcut.",
+      "slotHint": "Assign at least one bot number to enable chat shortcuts in bot chats. Workspace numbers switch assigned bots. Tab 1 opens Home and 2–6 open side chats.",
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
