@@ -11,9 +11,11 @@ import { isWorkspaceItemRow } from '../listing/renderable-rows'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getStickyHeaderRowProps,
+  getStickyHeaderTopOffset,
   getWorktreeVirtualRowTransform,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
@@ -78,13 +80,25 @@ function renderHostHeaderVirtualRow(
   row: Extract<RenderRow, { type: 'host-header' }>,
   vItem: VirtualItem
 ): React.JSX.Element {
+  const activeSticky = ctx.activeStickyRef.current
   // Incoming hosts must cover the outgoing sticky group before they pin.
-  const isActiveStickyHost = ctx.activeStickyRef.current.hostIndex === vItem.index
+  const isActiveStickyHost = activeSticky.hostIndex === vItem.index
   const hasHeaderTopSpacing = shouldUseHeaderTopSpacing({
     rows: ctx.renderRows,
     index: vItem.index,
     firstHeaderIndex: ctx.firstHeaderIndex
   })
+  const stickyProps = getStickyHeaderRowProps(vItem, isActiveStickyHost, activeSticky.hostPush)
+  const stickyStyle = isActiveStickyHost
+    ? {
+        ...stickyProps.style,
+        top: `${getStickyHeaderTopOffset({
+          tier: 'host',
+          hasPinnedTier: activeSticky.pinnedIndex !== null,
+          hasHostTier: true
+        })}px`
+      }
+    : stickyProps.style
   return (
     <div
       key={vItem.key}
@@ -98,9 +112,10 @@ function renderHostHeaderVirtualRow(
       className={cn(
         'left-0 right-0 z-30 bg-worktree-sidebar',
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
-        isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
+        isActiveStickyHost ? 'sticky' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
+      {...stickyProps}
+      style={stickyStyle}
     >
       <HostSectionHeader
         row={row}
@@ -135,14 +150,18 @@ export function renderWorktreeVirtualRow(
   }
 
   if (row.type === 'header') {
+    const activeSticky = ctx.activeStickyRef.current
+    const isPinnedHeader = row.key === PINNED_GROUP_KEY
     return renderWorktreeSectionHeaderRow(
       {
         ctx: ctx.header,
         row,
         vItem,
-        isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
-        hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
-        stickyPush: ctx.activeStickyRef.current.groupPush,
+        isActiveStickyHeader:
+          (isPinnedHeader ? activeSticky.pinnedIndex : activeSticky.groupIndex) === vItem.index,
+        hasStickyPinned: activeSticky.pinnedIndex !== null,
+        hasStickyHost: activeSticky.hostIndex !== null,
+        stickyPush: isPinnedHeader ? null : activeSticky.groupPush,
         hasHeaderTopSpacing: shouldUseHeaderTopSpacing({
           rows: ctx.renderRows,
           index: vItem.index,

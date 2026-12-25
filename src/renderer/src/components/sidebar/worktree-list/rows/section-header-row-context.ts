@@ -26,6 +26,7 @@ export type SectionHeaderRowContext = {
     projectGroupId: string
   }) => FolderWorkspacePathStatus | null
   toggleGroupWithScrollAnchor: (groupKey: string) => void
+  onOpenPinnedPicker: (anchorElement: HTMLElement) => void
   toggleAllProjects?: () => void
   projectActions: RepoHeaderProjectActions
   onRenameProjectGroup: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void

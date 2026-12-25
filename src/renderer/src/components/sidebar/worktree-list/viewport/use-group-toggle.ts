@@ -28,8 +28,8 @@ export function useGroupToggleWithScrollAnchor(args: {
     }
     // Why: a collapse removes the rows under the pinned heading. Landing on that heading keeps
     // the user's project at the top; a host collapse also removes it, leaving the pinned host.
-    const { groupIndex, hostIndex } = activeStickyRef.current
-    const pinnedKeys = [groupIndex, hostIndex].flatMap((index) => {
+    const { groupIndex, hostIndex, pinnedIndex } = activeStickyRef.current
+    const pinnedKeys = [groupIndex, hostIndex, pinnedIndex].flatMap((index) => {
       const row = index === null ? undefined : renderRows[index]
       const key = row ? getRenderRowKey(row) : undefined
       return key && key !== anchor.key ? [key] : []

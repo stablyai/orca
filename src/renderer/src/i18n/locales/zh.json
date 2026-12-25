@@ -26997,6 +26997,11 @@
     },
     "loadingActivity": "正在加载活动…",
     "loadingBots": "正在加载 bots…",
+    "pinnedPicker": {
+      "title": "已置顶的工作区",
+      "searchPlaceholder": "搜索已置顶的工作区…",
+      "empty": "没有已置顶的工作区。"
+    },
     "startupWorktreeRefresh": {
       "loading": "正在发现工作区…"
     },

@@ -1,4 +1,8 @@
-import { GROUP_HEADER_ROW_HEIGHT, HOST_STICKY_PINNED_HEIGHT } from '../viewport/virtual-rows'
+import {
+  GROUP_HEADER_ROW_HEIGHT,
+  HOST_STICKY_PINNED_HEIGHT,
+  PINNED_STICKY_PINNED_HEIGHT
+} from '../viewport/virtual-rows'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -9,15 +13,23 @@ const WORKTREE_REVEAL_TOP_CLEARANCE = 6
 export const WORKTREE_SIDEBAR_REVEAL_TOP_INSET =
   GROUP_HEADER_ROW_HEIGHT + WORKTREE_REVEAL_TOP_CLEARANCE
 
-// Why: with host sections the group pins beneath the pinned host card, so the inset must clear both tiers.
-export function getWorktreeSidebarRevealTopInset(hasHostHeaders: boolean): number {
-  return WORKTREE_SIDEBAR_REVEAL_TOP_INSET + (hasHostHeaders ? HOST_STICKY_PINNED_HEIGHT : 0)
+// Why: each sticky tier stacks above the group slot, so the inset must clear every tier in use.
+export function getWorktreeSidebarRevealTopInset(
+  hasHostHeaders: boolean,
+  hasPinnedHeader = false
+): number {
+  return (
+    WORKTREE_SIDEBAR_REVEAL_TOP_INSET +
+    (hasPinnedHeader ? PINNED_STICKY_PINNED_HEIGHT : 0) +
+    (hasHostHeaders ? HOST_STICKY_PINNED_HEIGHT : 0)
+  )
 }
 
-// The range extractor keeps the pinned host mounted whenever host sections exist.
+// The range extractor keeps the pinned section and host mounted whenever their tiers exist.
 function getPinnedHeaderRevealInset(container: HTMLElement): number {
   return getWorktreeSidebarRevealTopInset(
-    container.querySelector('[data-worktree-virtual-row-key^="host:"]') !== null
+    container.querySelector('[data-worktree-virtual-row-key^="host:"]') !== null,
+    container.querySelector('[data-worktree-pinned-header]') !== null
   )
 }
 

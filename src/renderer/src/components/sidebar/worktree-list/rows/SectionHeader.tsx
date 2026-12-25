@@ -1,16 +1,14 @@
 import React from 'react'
-import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
+import { ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
-import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
-import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import type { StickyPushRange } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
@@ -21,19 +19,22 @@ import {
   PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
-import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
-import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
-import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
 import {
   folderBackedProjectGroupOf,
   folderBackedProjectGroupPathStatus
 } from './section-header-folder-group'
 import { RepoHeaderMenuScope } from './repo-header-project-actions'
-import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
+import { toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  getSectionHeaderCollapseLabel,
+  getSectionHeaderRowHandlers,
+  getSectionHeaderStickyPresentation
+} from './section-header-row-surface'
+import { SectionHeaderTitle } from './SectionHeaderContent'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -41,6 +42,7 @@ export function renderWorktreeSectionHeaderRow(
     row: GroupHeaderRow
     vItem: VirtualItem
     isActiveStickyHeader: boolean
+    hasStickyPinned: boolean
     hasStickyHost: boolean
     stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
@@ -103,9 +105,41 @@ export function renderWorktreeSectionHeaderRow(
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
       highlightOnRowHover={isPinnedHeader}
+      interactive={isPinnedHeader}
+      label={isPinnedHeader ? getSectionHeaderCollapseLabel(isHeaderCollapsed, label) : undefined}
       onToggle={toggleHeader}
     />
   ) : null
+  const { stickyProps, stickyStyle } = getSectionHeaderStickyPresentation({
+    vItem,
+    isActiveStickyHeader,
+    isPinnedHeader,
+    hasStickyPinned: args.hasStickyPinned,
+    hasStickyHost: args.hasStickyHost,
+    stickyPush: args.stickyPush
+  })
+  const isHeaderActionable = canToggle || isPinnedHeader
+  const rowHandlers = getSectionHeaderRowHandlers({
+    ctx,
+    isPinnedHeader,
+    isHeaderActionable,
+    headerWorkspaceStatus,
+    toggleHeader
+  })
+  const title = (
+    <SectionHeaderTitle
+      isPinnedHeader={isPinnedHeader}
+      headerTitleTone={headerTitleTone}
+      label={label}
+      row={row}
+      hostContext={hostContext}
+      projectGroupPathStatus={projectGroupPathStatus}
+      folderBackedProjectGroup={folderBackedProjectGroup}
+      projectGroupHostIdForHeader={projectGroupHostId}
+      isRepoHeader={isRepoHeader}
+      onDeleteProjectGroup={ctx.onDeleteProjectGroup}
+    />
+  )
   return (
     <div
       key={vItem.key}
@@ -116,19 +150,17 @@ export function renderWorktreeSectionHeaderRow(
       data-worktree-sticky-header-active={isActiveStickyHeader ? '' : undefined}
       data-index={vItem.index}
       ref={args.measureVirtualRowElement}
+      data-worktree-pinned-header={isPinnedHeader ? '' : undefined}
       className={cn(
         'left-0 right-0',
         // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
         args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
         isActiveStickyHeader
-          ? cn(
-              'sticky z-20 bg-worktree-sidebar',
-              // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
-              args.hasStickyHost ? 'top-[35px]' : '-top-px'
-            )
+          ? cn('sticky bg-worktree-sidebar', isPinnedHeader ? 'z-40' : 'z-20')
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...stickyProps}
+      style={stickyStyle}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
@@ -141,10 +173,16 @@ export function renderWorktreeSectionHeaderRow(
           <div
             id={getWorktreeOptionId(row.key)}
             // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
-            role={canToggle ? 'button' : hostContext ? 'group' : undefined}
-            tabIndex={canToggle ? 0 : undefined}
-            aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
-            aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
+            role={
+              isPinnedHeader ? undefined : canToggle ? 'button' : hostContext ? 'group' : undefined
+            }
+            tabIndex={isPinnedHeader ? undefined : canToggle ? 0 : undefined}
+            aria-label={
+              !isPinnedHeader && hostContext ? `${label} — ${hostContext.label}` : undefined
+            }
+            aria-expanded={
+              !isPinnedHeader && showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined
+            }
             {...drag.headerAttributes}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
             data-workspace-status={headerWorkspaceStatus ?? undefined}
@@ -171,41 +209,8 @@ export function renderWorktreeSectionHeaderRow(
                   ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
                   : sectionPaddingLeft
             }}
-            onDragOver={
-              isPinnedHeader
-                ? ctx.onWorkspacePinDragOver
-                : headerWorkspaceStatus
-                  ? (event) => ctx.onWorkspaceStatusDragOver(event, headerWorkspaceStatus)
-                  : undefined
-            }
-            onDragLeave={
-              isPinnedHeader
-                ? ctx.onWorkspacePinDragLeave
-                : headerWorkspaceStatus
-                  ? ctx.onWorkspaceStatusDragLeave
-                  : undefined
-            }
-            onDrop={
-              headerWorkspaceStatus
-                ? (event) => ctx.onWorkspaceStatusDrop(event, headerWorkspaceStatus)
-                : undefined
-            }
+            {...rowHandlers}
             onPointerDown={drag.onPointerDown}
-            onClick={(event) => {
-              if (!shouldIgnoreRepoHeaderToggle(event)) {
-                toggleHeader(event)
-              }
-            }}
-            onKeyDown={
-              canToggle
-                ? (e) => {
-                    if (!shouldIgnoreRepoHeaderToggle(e) && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault()
-                      toggleHeader(e)
-                    }
-                  }
-                : undefined
-            }
           >
             {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
             <div
@@ -218,34 +223,29 @@ export function renderWorktreeSectionHeaderRow(
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
-              {isPinnedHeader ? null : (
-                <SectionHeaderIcon
-                  repo={row.repo}
-                  showsRepoColor={Boolean(repoHeaderColor)}
-                  visual={headerVisual}
-                />
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
-                    {label}
-                  </div>
-                  {isPinnedHeader ? collapseAffordance : null}
-                  {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                  <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
-                  <FolderPathStatusIndicator status={projectGroupPathStatus} />
-                  <FolderGroupWslBridgeOfflineIndicator
-                    group={folderBackedProjectGroup}
-                    label={label}
-                    hostId={projectGroupHostId}
-                    onDelete={ctx.onDeleteProjectGroup}
+              {isPinnedHeader ? (
+                <>
+                  <button
+                    type="button"
+                    data-pinned-header-trigger=""
+                    aria-label={hostContext ? `${label} — ${hostContext.label}` : label}
+                    aria-haspopup="dialog"
+                    className="flex min-w-0 cursor-pointer items-center gap-1.5 self-stretch text-left"
+                  >
+                    {title}
+                  </button>
+                  {collapseAffordance}
+                </>
+              ) : (
+                <>
+                  <SectionHeaderIcon
+                    repo={row.repo}
+                    showsRepoColor={Boolean(repoHeaderColor)}
+                    visual={headerVisual}
                   />
-                  {isRepoHeader ? (
-                    <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
-                  ) : null}
-                </div>
-              </div>
+                  {title}
+                </>
+              )}
             </div>
 
             {isPinnedHeader ? null : (
