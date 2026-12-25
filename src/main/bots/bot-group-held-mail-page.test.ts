@@ -50,7 +50,7 @@ function heldMail(heldCount: number) {
   store.bindWorker('ctx_bound', 'op-1')
   const mailboxHandle = 'run:release'
   const report = (dispatchId: string) =>
-    db.messages.messages.insertMessage({
+    db.messages.insertMessage({
       from: `dispatch:${dispatchId}`,
       to: mailboxHandle,
       subject: 'Done'
