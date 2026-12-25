@@ -1,3 +1,7 @@
+// Why: hook output names the lint step even when it passed or was killed, so only the linter's own verdict (ESLint, oxlint) proves it failed. Unanchored: monorepo runners prefix every line.
+export const LINT_FAILURE_PATTERN =
+  /(?:✖ \d+ problems? \(|Found \d+ warnings? and )[1-9]\d* errors?\b|ESLint found too many warnings\b|Exceeded maximum number of warnings\b/
+
 export function getNonEmptyTrimmedLines(normalized: string): string[] {
   const lines: string[] = []
   let lineStart = 0

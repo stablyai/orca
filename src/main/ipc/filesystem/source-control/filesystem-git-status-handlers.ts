@@ -94,7 +94,7 @@ export function registerFilesystemGitStatusHandlers(
           : []
         const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
-          // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+          // Background poll: its Git or UNC read would boot a stopped WSL distro.
           await assertWslUncPathRunning(args.worktreePath)
           const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
           // Reuse one registered-worktree lookup for frequent status polls and repo metadata reads.
@@ -148,7 +148,7 @@ export function registerFilesystemGitStatusHandlers(
       }
     ): Promise<GitStatusResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Re-read on every status change: a background poll (E9).
+      // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
       return readWorktreeGitUnlessWslStopped(
         store,
         args.worktreePath,
@@ -208,7 +208,7 @@ export function registerFilesystemGitStatusHandlers(
       args: { worktreePath: string; connectionId?: string }
     ): Promise<GitConflictOperation> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro (E9).
+      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(

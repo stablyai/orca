@@ -3,7 +3,7 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,

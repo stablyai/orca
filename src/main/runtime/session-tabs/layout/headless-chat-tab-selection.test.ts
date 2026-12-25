@@ -1,4 +1,5 @@
 // A windowless host has no desktop to record which tab is shown, so the runtime must.
+import { WorktreeTerminalLeases } from '../../terminal/stop/worktree-terminal-leases'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -162,7 +163,7 @@ it('keeps a chat closed while a terminal pick waits out of the published tabs', 
   await host.pick(`agent-session:${host.a}`)
   const publish = vi.spyOn(host.r.runtime, 'storeMobileSessionSnapshot')
   // The wait after the activation has read the tab list.
-  vi.spyOn(host.r.runtime, 'settleWorktreeTerminalSleep').mockImplementationOnce(async () => {
+  vi.spyOn(WorktreeTerminalLeases.prototype, 'settleSleep').mockImplementationOnce(async () => {
     await host.r.call('owner-desk', 'session.tabs.close', {
       worktree: host.worktree,
       tabId: `agent-session:${host.b}`,

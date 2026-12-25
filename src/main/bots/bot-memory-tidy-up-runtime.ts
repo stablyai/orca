@@ -1,6 +1,6 @@
 // The runtime's one Tidy-up runner, ticked with Look around's on the automation scheduler.
 import { open, readdir, readFile } from 'node:fs/promises'
-import { isBotBackgroundRun } from './bot-background-run-records'
+import { isBotBackgroundRun } from './automations/bot-background-run-records'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '../../shared/bot-types'
@@ -9,7 +9,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
-import { systemBackgroundRunPower } from './bot-background-run-power'
+import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
 import { botChatReads } from './bot-chat-reads'
 import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'

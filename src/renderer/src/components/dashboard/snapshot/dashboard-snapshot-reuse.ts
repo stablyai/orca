@@ -15,7 +15,7 @@ import type { DashboardCardContext } from './dashboard-card-context'
 import { getTranslationScope } from '@/i18n/i18n'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { ShownTabTitles } from './dashboard-card-labels'
-import type { ActiveDashboardWorkspace } from './dashboard-snapshot-workspaces'
+import type { ActiveDashboardWorkspace } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 
 export type DashboardWorkspaceBuild = {
   start: number

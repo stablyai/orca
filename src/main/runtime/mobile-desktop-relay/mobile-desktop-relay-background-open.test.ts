@@ -1,4 +1,4 @@
-// E9: a request its client tagged a poll (a catalog load, a status sync) opens its link without
+// A request its client tagged a poll (a catalog load, a status sync) opens its link without
 // waking a WSL host Orca stopped idle; a person's own request through the same relay still may.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

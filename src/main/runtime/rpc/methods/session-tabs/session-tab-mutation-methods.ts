@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { takeHostPickTicket } from '../../../session-tabs/publication/host-tab-pick-order'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'

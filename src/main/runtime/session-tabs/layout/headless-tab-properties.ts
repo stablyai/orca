@@ -1,3 +1,8 @@
+import { HeadlessTerminalActivation } from './headless-terminal-activation'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { ServerPagePopupPresentation } from '../../../browser/guest-lifecycle/popups/browser-popup-ownership'
+import { CreatedBrowserTabSelection } from './created-browser-tab-selection'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
   renameStructuredSessionTab,
   type SessionTabProps
@@ -20,6 +25,20 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     canSave: () => Boolean(this.store?.setWorkspaceSession)
   })
 
+  protected readonly headlessTerminalActivation = new HeadlessTerminalActivation(
+    {
+      hasReadyWindow: () =>
+        this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.graphStatus === 'ready',
+      hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+      getSnapshots: () => this.mobileSessionTabsByWorktree,
+      getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
+    },
+    this.savedHeadlessTabs
+  )
+
   protected readonly headlessTabMoves = new HeadlessTabMoves(
     this.savedHeadlessTabs,
     this.mobileSessionTabOrder,
@@ -28,6 +47,29 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
       publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
     }
   )
+
+  private readonly createdBrowserTabSelection = new CreatedBrowserTabSelection({
+    getClientPage: (pageId) => getRuntimeBrowserPageRegistry(this).getPage(pageId),
+    hasOffscreenBrowser: () => Boolean(this.offscreenBrowserBackend),
+    isListedPopup: (pageId) => this.agentBrowserBridge?.isListedServerPopupPage?.(pageId) === true,
+    hydrateRows: (...rows) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...rows),
+    getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeRows: (...rows) => this.storeMobileSessionSnapshot(...rows),
+    saveGroups: (...groups) => this.savedHeadlessTabs.setGroups(...groups),
+    emit: (rows) => this.emitMobileSessionTabsSnapshot(rows),
+    selectForCaller: async (worktreeId, tabId, caller) => {
+      this.clientTabNavigation.apply(
+        await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        }),
+        tabId,
+        caller.navigation,
+        caller.clientNavigationId,
+        caller.follows,
+        caller.showingTabId
+      )
+    }
+  })
 
   readonly headlessPaneMoves = new HeadlessPaneMoves(this.savedHeadlessTabs, {
     explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
@@ -187,5 +229,19 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
       return
     }
     this.setWorkspaceSessionForWorktree(worktreeId, nextSession)
+  }
+
+  protected markHeadlessBrowserSessionTabActive(
+    ...page: Parameters<CreatedBrowserTabSelection['select']>
+  ): Promise<void> {
+    return this.createdBrowserTabSelection.select(...page)
+  }
+
+  /** Moves only the paired client whose click opened a server page's popup, as with a link it opens. */
+  async showServerPagePopupToClient(popup: ServerPagePopupPresentation): Promise<void> {
+    await this.createdBrowserTabSelection.select(popup.worktreeId, popup.browserPageId, {
+      focusesHost: false,
+      caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
+    })
   }
 }

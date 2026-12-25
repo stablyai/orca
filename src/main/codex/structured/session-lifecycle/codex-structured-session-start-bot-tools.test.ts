@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -288,6 +289,56 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(opens[1].params).toMatchObject({ threadId: 'thread-old' })
     expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
     expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-old')
+  })
+})
+
+describe('a Codex start that reattaches a kept agent', () => {
+  const keptAgent = (hasRollout: boolean) => {
+    const server = codexAppServer({}, false, (method, params) => {
+      const text =
+        method === 'thread/resume' && !hasRollout
+          ? `no rollout found for thread id ${String(params?.threadId)}`
+          : method === 'thread/turns/list'
+            ? `thread ${String(params?.threadId)} is not materialized yet; thread/turns/list is unavailable before first user message`
+            : null
+      if (text) {
+        throw new CodexAppServerRequestError(
+          method,
+          -32600,
+          `codex app-server ${method} failed: ${text}`,
+          text
+        )
+      }
+      return undefined
+    })
+    const relay = {
+      reattached: true,
+      ownServer: false,
+      releaseOutput: vi.fn(),
+      endedWork: () => undefined,
+      openWork: () => undefined,
+      keep: vi.fn(async () => {})
+    }
+    const connection = { ...server.connection, relay }
+    const { start, openInput } = context(connection, 'thread-old', { supersedeIfUnsaved: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the method a failed kept read calls
+    start.translator = { seedSavedRows: vi.fn() } as unknown as Context['translator']
+    return { server, relay, opening: openCodexStructuredSession(start, openInput) }
+  }
+
+  it('opens the replacement of a never-saved thread without listing turns it cannot have', async () => {
+    const { server, relay, opening } = keptAgent(false)
+    expect((await opening).link).toMatchObject({ handle: { nativeId: 'thread-new' } })
+    expect(server.calls.map((call) => call.method)).not.toContain('thread/turns/list')
+    expect(relay.releaseOutput).toHaveBeenCalledOnce()
+    expect(relay.keep).not.toHaveBeenCalled()
+  })
+
+  it('still hands the agent back when a resumed thread cannot be read', async () => {
+    const { relay, opening } = keptAgent(true)
+    await expect(opening).rejects.toBeInstanceOf(AgentSessionStartFailure)
+    expect(relay.keep).toHaveBeenCalledOnce()
+    expect(relay.releaseOutput).not.toHaveBeenCalled()
   })
 })
 

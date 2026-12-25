@@ -67,7 +67,7 @@ describe("the orchestrator's move initiator", () => {
         records: new Map([[wslMoveJournalKey('Ubuntu'), record]]),
         unknownKeys: new Set()
       }),
-      // A finished move stands, so an R38 offer is adopted as is.
+      // A finished move stands, so a replaced distro's offer is adopted as is.
       finishedMove: () => ({ migrationId: 'm0' })
     })
     const orchestrator = new WslMoveOrchestrator(ports)

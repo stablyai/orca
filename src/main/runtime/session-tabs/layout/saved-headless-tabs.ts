@@ -1,8 +1,13 @@
+import type {
+  RuntimeMobileSessionTabGroup,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
+import { withSavedShownTab } from './saved-active-session-tab'
 import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
@@ -115,6 +120,18 @@ export class SavedHeadlessTabs {
       },
       ...(layout ? { tabGroupLayouts: { ...session.tabGroupLayouts, [worktreeId]: layout } } : {})
     })
+  }
+
+  /** Saves the tab the host shows; only a client's pick enters its group's history. */
+  setActiveTab(
+    worktreeId: string,
+    tab: RuntimeMobileSessionSnapshotTab,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    cause: 'pick' | 'show' = 'show'
+  ): void {
+    this.updateSession(worktreeId, (session) =>
+      withSavedShownTab(session, worktreeId, tab, snapshot.activeGroupId, cause)
+    )
   }
 
   private updateSession(

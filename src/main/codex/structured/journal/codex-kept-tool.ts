@@ -10,9 +10,9 @@ import type { JournalTimelineView } from '../../../native-chat/agent-session-jou
 import type * as timeline from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import * as payload from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
-import { codexToolTurnKey } from '../../../native-chat/agent-session-journal/journal-codex-tool-turn'
+import { codexToolTurnKey } from '../../../native-chat/agent-session-journal/provider-history/journal-codex-tool-turn'
 import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
-import * as cut from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 
 export type CodexHelperToolWrite = timeline.JournalResolvedItem & {
   kind: 'codex-kept-tool'

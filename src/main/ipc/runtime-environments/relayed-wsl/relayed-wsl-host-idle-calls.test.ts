@@ -1,4 +1,4 @@
-// E9 safety net: a window call to a relayed WSL host its machine lists idle goes idle-passive
+// Safety net: a window call to a relayed WSL host its machine lists idle goes idle-passive
 // unless a person asked (`wake`), so a caller that forgot to tag it can't wake the host. The
 // machine's side is the real phone gate, fed the request's own tag as its relay reads it.
 import { beforeEach, describe, expect, it, vi } from 'vitest'

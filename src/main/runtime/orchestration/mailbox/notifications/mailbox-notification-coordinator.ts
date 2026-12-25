@@ -251,6 +251,7 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   /** Also called when PTY records are pruned without an exit callback. */
   forgetReleasedPointerPty(ptyId: string): void {
+    this.deps.pointerDelivery.holds.forgetPty(ptyId)
     try {
       this.deps.getDb()?.forgetReleasedPointerPty(ptyId)
     } catch {
