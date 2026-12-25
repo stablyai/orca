@@ -5,6 +5,7 @@ import type {
   UsageLimitFallbackEntry,
   UsageLimitFallbackFrom
 } from '../../recovery/structured-agent-session-usage-limit-fallback-types'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW as NOW,
@@ -231,4 +232,38 @@ it('leaves a turn whose queued message picked another agent to wait for its rese
   expect(await chat.journal.reads.usageLimitCut()).toMatchObject({ explicitPick: true })
   await chat.host.usageLimitContinue.tick()
   expect(chat.events).toEqual([])
+})
+
+it('hands mail queued behind the limited turn to the fallback agent after its move', async () => {
+  const { host, store, journal } = await limitedChat((journal, fence) =>
+    appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+  )
+  const mail = await rig!.send('take this handoff', 'queue-if-active', {
+    internal: true,
+    from: { kind: 'agent', senders: [], orchestration: null }
+  }).result
+  if (!mail.ok || !('queued' in mail.value)) {
+    throw new Error('expected the mail to queue behind the limited turn')
+  }
+  const card = mail.value.queued.messageId
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  const [move] = await journal.reads.pendingSubmissions()
+  expect(await rig!.handoff(card)).toBeUndefined()
+  await rig!.settleAccepted(move!.clientMessageId, 'moved')
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'moved-turn', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'moved-turn',
+      userItemId: agentJournalSubmissionKey(move!.clientMessageId),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW,
+      completedAt: NOW
+    },
+    { fence: store.getRecord(SESSION)!.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await eventually(async () => expect((await rig!.handoff(card))?.handedOverAt).toBeDefined())
+  expect(store.getRecord(SESSION)?.provider).toBe('codex')
 })
