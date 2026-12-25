@@ -4,7 +4,10 @@
  * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
  */
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import { WSL_MOVE_REFUSAL_VALUES } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+import {
+  WSL_MOVE_LEFT_OUT_REASON_VALUES,
+  WSL_MOVE_REFUSAL_VALUES
+} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
   WslMoveRefusedProject,
@@ -90,10 +93,10 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
 /** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
 export function wslMoveLeftOutReasonProps(
   refused: readonly WslMoveRefusedProject[] | undefined
-): Pick<Props, 'left_out_reason'> {
-  return refused?.some(({ reason }) => reason === 'outside-workspace-tabs')
-    ? { left_out_reason: 'outside_workspace_tabs' }
-    : {}
+): Pick<Props, 'left_out_reasons'> {
+  const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
+  return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
 
 export function wslMoveOutcomeProps(

@@ -18,7 +18,7 @@ describe("the orchestrator's move initiator", () => {
   })
 
   // Telemetry gates automatic moves on this: a wake's move must never read as the user's.
-  it("starts a wake's move as auto and the user's Retry as user", async () => {
+  it("previews and starts a wake's move as auto and the user's Retry as user", async () => {
     const ports = fakePorts()
     const orchestrator = new WslMoveOrchestrator(ports)
     running.push(orchestrator)
@@ -26,12 +26,13 @@ describe("the orchestrator's move initiator", () => {
     await orchestrator.userAction('Debian', 'retry')
     await orchestrator.whenIdle()
     const calls = vi.mocked(ports.start).mock.calls
-    expect(new Map(calls.map(([distro, , , initiator]) => [distro, initiator]))).toEqual(
-      new Map([
-        ['Ubuntu', 'auto'],
-        ['Debian', 'user']
-      ])
-    )
+    const previews = vi.mocked(ports.preview).mock.calls
+    const expected = new Map([
+      ['Ubuntu', 'auto'],
+      ['Debian', 'user']
+    ])
+    expect(new Map(calls.map(([distro, , , initiator]) => [distro, initiator]))).toEqual(expected)
+    expect(new Map(previews.map(([distro, , initiator]) => [distro, initiator]))).toEqual(expected)
   })
   it("keeps the user's Retry as theirs when a later wake resumes it, and only until it ends", async () => {
     const ports = fakePorts()

@@ -85,6 +85,17 @@ describe("Stage 2's own failures", () => {
     expect(orchestrator.list()[0]).toMatchObject({ attempts: 0, state: { kind: 'backoff' } })
   })
 
+  it('report the code of an error a step threw', async () => {
+    const busy = Object.assign(new Error('could not read it'), { code: 'EBUSY' })
+    vi.mocked(ports.preview).mockRejectedValue(busy)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.track).toHaveBeenCalledWith(
+      'connect',
+      expect.objectContaining({ state: expect.objectContaining({ kind: 'backoff' }) }),
+      expect.objectContaining({ outcome: 'reset', errorCode: 'EBUSY' })
+    )
+  })
+
   it('report a preview that keeps failing for a day once, and again after it recovers', async () => {
     const tooLong = () =>
       vi

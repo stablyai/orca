@@ -57,7 +57,7 @@ describe('a run that reached the host', () => {
       }),
       userDataPath: '/nowhere',
       exportManifest: () => {
-        throw new Error('export failed')
+        throw Object.assign(new Error('export failed'), { code: 'EBUSY' })
       },
       quiesce: {},
       gateInputs: () => ({})
@@ -73,8 +73,20 @@ describe('a run that reached the host', () => {
     expect(await run()).toMatchObject({ outcome: 'moved', refused: REFUSED })
   })
 
+  it.each([
+    [{ outcome: 'reset' }, 'reset'],
+    [{ outcome: 'unverifiable', reason: 'no answer' }, 'waiting-for-host']
+  ])('keeps the code of the error it was put back for (%o)', async (reset, outcome) => {
+    resetWslMoveToZero.mockResolvedValueOnce(reset)
+    expect(await run()).toMatchObject({ outcome, errorCode: 'EBUSY' })
+  })
+
   it('returns them when it waits for the host to answer', async () => {
     resetWslMoveToZero.mockRejectedValueOnce(new Error('host unreachable'))
-    expect(await run()).toMatchObject({ outcome: 'waiting-for-host', refused: REFUSED })
+    expect(await run()).toMatchObject({
+      outcome: 'waiting-for-host',
+      errorCode: 'EBUSY',
+      refused: REFUSED
+    })
   })
 })
