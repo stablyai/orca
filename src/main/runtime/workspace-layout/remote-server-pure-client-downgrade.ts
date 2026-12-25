@@ -233,12 +233,12 @@ export function applyCacheCommitToPartitionStores(
       updatedEntriesFromRemoteCache(cache, delta.updatedKeys),
       delta.removedKeys
     )
-    overlay.removeWorkspaces(envId, delta.removedKeys)
+    overlay.noteListed(envId, lastSeen.get(envId) ?? {})
     return
   }
   const snapshot = snapshotMapFromRemoteCache(cache)
   if (snapshot) {
-    overlay.removeWorkspaces(envId, lastSeen.update(envId, snapshot))
+    overlay.noteListed(envId, lastSeen.update(envId, snapshot))
   }
 }
 
