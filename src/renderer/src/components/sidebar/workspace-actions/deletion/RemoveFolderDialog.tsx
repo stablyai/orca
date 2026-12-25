@@ -260,7 +260,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
                 )
               : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
-          <DialogDescription className="text-xs" aria-live="polite">
+          <DialogDescription aria-live="polite">
             {descriptionBeforeName}
             <span className="break-all font-medium text-foreground">{displayName}</span>
             {descriptionAfterName}
