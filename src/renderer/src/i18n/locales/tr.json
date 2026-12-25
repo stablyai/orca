@@ -8795,7 +8795,8 @@
           "deleteFailed": "Orca bunu Cloud'dan silemedi.",
           "deleted": "Cloud'dan silindi",
           "moreActions": "{{name}} için diğer işlemler",
-          "deletePackage": "Cloud'dan sil"
+          "deletePackage": "Cloud'dan sil",
+          "deleteWithLinks": "Tüm bağlantılarla birlikte sil"
         },
         "SkillSharedLinksView": {
           "loading": "Paylaşılan bağlantılar yükleniyor…",
@@ -17202,11 +17203,11 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "1406954883": "Tüm notları temizle...",
             "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
             "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
             "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
             "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
-            "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
             "03194cfff4": "Burada açtığınız bir conflict'ten türetilen yerel oturum durumu.",
@@ -23936,9 +23937,6 @@
         "openTerminal": "Terminalde yanıtla",
         "recommended": "Önerilen",
         "stepOf": "{{value0}} / {{value1}}",
-        "answered": "Yanıtlandı",
-        "previous": "Önceki soru",
-        "nextQuestion": "Sonraki soru",
         "back": "Geri",
         "skipAndSubmit": "Atla ve gönder",
         "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}",
@@ -28358,7 +28356,7 @@
       "chatBillingDetail": "kullandıkça öde",
       "chatBillingShort": "GCP",
       "loginNow": "agy'nin şu anki oturumu",
-      "signedInUnread": "agy'de oturum açık",
+      "signedInUnread": "Oturum açıldı",
       "unreadDetail": "Hangisi olduğunu görmek için hesabı gösterin. macOS anahtar zinciri erişimine izin vermenizi isteyebilir.",
       "showAccount": "Hesabı göster",
       "agyCli": "agy CLI",

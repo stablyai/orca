@@ -7666,7 +7666,8 @@
           "deleteFailed": "Orca はこれをクラウドから削除できませんでした。",
           "deleted": "クラウドから削除しました",
           "moreActions": "{{name}} のその他の操作",
-          "deletePackage": "クラウドから削除"
+          "deletePackage": "クラウドから削除",
+          "deleteWithLinks": "すべてのリンクごと削除"
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",
@@ -16073,11 +16074,11 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "1406954883": "すべてのメモをクリア…",
             "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
             "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
             "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
             "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、「PR を作成」または「MR を作成」を再試行してください。",
-            "1406954883": "すべてのメモをクリア…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
@@ -22673,9 +22674,6 @@
         "openTerminal": "ターミナルで回答する",
         "recommended": "おすすめ",
         "stepOf": "{{value0}} / {{value1}}",
-        "answered": "回答済み",
-        "previous": "前の質問",
-        "nextQuestion": "次の質問",
         "back": "戻る",
         "skipAndSubmit": "スキップして送信",
         "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}",
@@ -28113,7 +28111,7 @@
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
-      "signedInUnread": "agy はサインイン済みです",
+      "signedInUnread": "サインイン済み",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",

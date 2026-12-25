@@ -11,7 +11,7 @@ import { workerFleetOn } from '../orchestration/federation/worker-fleet-switch'
 import { readHostIncarnation } from './host-incarnation'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 
-type FleetSettings =
+export type FleetSettings =
   | { experimentalFleetDashboard?: boolean; experimentalWorkerFleet?: boolean }
   | undefined
 

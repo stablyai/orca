@@ -111,7 +111,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
           ? {
               ptyId: terminal.ptyId,
               paneKeys: terminal.paneKeys,
-              asking: this.isPtyAwaitingUserInput(terminal.ptyId),
+              asking: this.terminalInputHolds.isAwaitingUserInput(terminal.ptyId),
               takesInput: isMailboxTerminalTakingInput(terminal),
               working: terminal.paneKeys.some(
                 (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working'

@@ -2,15 +2,12 @@ import { PtyControllerListings } from '../terminal/lifecycle/pty-controller-list
 import { RuntimeAgentStatusSources } from './runtime-agent-status-sources'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-accounts/managed-account-types'
-
 import type * as Calls from './runtime-host-service-calls'
 import type { RuntimeConstructionBindings as HostBindings } from './runtime-construction-dependencies'
-
 import type {
   LegacyWorkerTerminalAdoption,
   LegacyWorkerTerminalRollback
 } from '../orchestration/terminal-authority/legacy-worker-terminal-surface'
-
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import {
@@ -20,11 +17,8 @@ import {
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../shared/execution-host/execution-host'
 import { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
 import type * as CompatibilityAuthority from '../orchestration/terminal-authority/orchestration-compatibility-authority'
-
-import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import { RuntimeLegacyWorkerTerminalRecoveryPersistence } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
 import { RuntimeLegacyWorkerTerminalRecoveryController } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
-
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
 import { RuntimeProjectHostSetupController } from '../repositories/runtime-project-host-setup-controller'
@@ -34,9 +28,12 @@ import { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-te
 import * as Lazy from './lazy-runtime-host-controllers'
 import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-workspace-pty-teardown'
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
+import { OrchestrationSshAttachments } from '../orchestration/terminal-authority/orchestration-ssh-attachments'
 
 export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgentStatusSources {
-  protected abstract finishGroupFolderCreation: Calls.FinishGroupFolderCreation
+  protected abstract finishGroupFolderCreation(
+    ...args: Parameters<Calls.FinishGroupFolderCreation>
+  ): ReturnType<Calls.FinishGroupFolderCreation>
   declare acquireFileWatcherRemoval: Calls.AcquireFileWatcherRemoval
   protected abstract tryGetWorkspaceSessionHostIdForWorktree(
     worktreeId: string
@@ -56,12 +53,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected abstract updateLegacyWorkerTerminalRecoveryRetry(
     ...args: Calls.UpdateLegacyWorkerTerminalRecoveryRetryArgs
   ): Calls.UpdateLegacyWorkerTerminalRecoveryRetryResult
-  protected abstract resolveFolderWorkspaceConnectionId(workspace: FolderWorkspace): string | null
 
-  protected abstract runWorktreeTerminalMutation<T>(
-    worktreeId: string,
-    operation: () => Promise<T>
-  ): Promise<T>
   protected abstract folderWorkspaceToResolvedWorktree(
     folderWorkspace: FolderWorkspace
   ): ResolvedWorktree
@@ -83,10 +75,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly onTerminalSideEffects!: HostBindings['onTerminalSideEffects'] | null
 
   protected readonly onClaudeTerminalEvidence!: HostBindings['onClaudeTerminalEvidence'] | null
-
-  protected terminalSideEffectLocalConsumerAvailable = false
-
-  protected terminalSideEffectConsumerAvailable = false
 
   readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown' {
     return readRunTerminalClientUse(this, ptyId)
@@ -144,19 +132,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly agentSessionClaimSigner!: HostBindings['agentSessionClaimSigner']
 
-  protected readonly agentPromptLifecycleByPtyId = new Map<
-    string,
-    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
-  >()
-
-  protected readonly agentPromptPermissionSequenceByPtyId = new Map<string, number>()
-
-  protected readonly agentPromptExplicitStatusFloorByPtyId = new Map<string, number>()
-
-  protected readonly orchestrationCompatibilitySshAttachments = new Map<
-    string,
-    CompatibilityAuthority.OrchestrationCompatibilitySshAttachmentAuthority
-  >()
+  readonly orchestrationSshAttachments = new OrchestrationSshAttachments(() =>
+    this.crewChanges.notify()
+  )
 
   protected readonly legacyWorkerRecoveryPersistence =
     new RuntimeLegacyWorkerTerminalRecoveryPersistence(
@@ -184,7 +162,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
         false,
         { includeForegroundProcessEvidence: false, refreshForegroundAgents: false }
       ),
-    runMutation: (worktreeId, operation) => this.runWorktreeTerminalMutation(worktreeId, operation),
+    runMutation: (worktreeId, operation) => this.terminalLeases.run(worktreeId, operation),
     getActivation: (worktreeId) => this.legacyWorkerAdoption.activationOf(worktreeId),
     hasExactPersistedSurface: (candidate) =>
       this.hasExactPersistedTerminalSurfaceIdentity(candidate),
@@ -203,7 +181,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     notifyResolution: (candidate, resolution) =>
       this.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
-    isTerminalProvenAbsent: (candidate) => this.isLeafPtyProvenAbsent(candidate.ptyId),
+    isTerminalProvenAbsent: (candidate) => this.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
     hasRequestedReleases: () =>
       (this.getExistingOrchestrationDb()?.listWorkerTerminalReleaseBacklog(1).length ?? 0) > 0,
     reconcileRequestedReleases: async () => {
@@ -262,7 +240,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     getStore: () => this.store,
     resolveRepo: (...args) => this.managedWorktreeQueries.resolveRepoForConnection(...args),
     notifyReposChanged: () => this.notifyReposChanged(),
-    resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
+    resolveFolderConnectionId: (workspace) => this.workspaceSelection.folderConnectionId(workspace),
     acquireFileWatcherRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
     teardownFolderWorkspacePtys: (...target) =>
       teardownFolderWorkspacePtys(
@@ -301,7 +279,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly repositorySettings = new Lazy.LazyRuntimeRepositorySettingsController({
     ...this.repositoryCatalogDeps,
-    selectRepos: (selector) => this.selectReposBySelector(selector),
+    selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
     forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
     notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options)

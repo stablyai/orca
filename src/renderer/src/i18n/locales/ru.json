@@ -9306,7 +9306,8 @@
           "deleteFailed": "Orca не удалось удалить это из Cloud.",
           "deleted": "Удалено из Cloud",
           "moreActions": "Другие действия для {{name}}",
-          "deletePackage": "Удалить из Cloud"
+          "deletePackage": "Удалить из Cloud",
+          "deleteWithLinks": "Удалить со всеми ссылками"
         },
         "SkillSharedLinksView": {
           "loading": "Загрузка общих ссылок…",
@@ -24899,9 +24900,6 @@
         "openTerminal": "Ответить в терминале",
         "recommended": "Рекомендуется",
         "stepOf": "{{value0}} из {{value1}}",
-        "answered": "Есть ответ",
-        "previous": "Предыдущий вопрос",
-        "nextQuestion": "Следующий вопрос",
         "back": "Назад",
         "skipAndSubmit": "Пропустить и отправить",
         "questionStepLabel": "{{value0}}, {{value1}} из {{value2}}",
@@ -29572,7 +29570,7 @@
       "chatBillingDetail": "оплата по использованию",
       "chatBillingShort": "GCP",
       "loginNow": "Текущий вход agy",
-      "signedInUnread": "В agy выполнен вход",
+      "signedInUnread": "Вход выполнен",
       "unreadDetail": "Покажите учётную запись, чтобы узнать, какая это. macOS может попросить разрешить доступ к связке ключей.",
       "showAccount": "Показать учётную запись",
       "agyCli": "agy CLI",

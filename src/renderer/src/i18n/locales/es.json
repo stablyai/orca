@@ -7841,7 +7841,8 @@
           "deleteFailed": "Orca no pudo eliminar esto de la nube.",
           "deleted": "Eliminado de la nube",
           "moreActions": "Otras acciones para {{name}}",
-          "deletePackage": "Eliminar de la nube"
+          "deletePackage": "Eliminar de la nube",
+          "deleteWithLinks": "Eliminar con todos los enlaces"
         },
         "SkillSharedLinksView": {
           "loading": "Cargando enlaces compartidos…",
@@ -16332,11 +16333,11 @@
             "a1f2c8d901": "Ver"
           },
           "SourceControl": {
+            "1406954883": "Borrar todas las notas...",
             "memberPushSkipped": "Se creó el commit localmente. Hay otra operación en curso. Haz push cuando termine.",
             "memberReviewChanged": "El repositorio cambió. Actualiza la vista y revisa los cambios antes de volver a intentarlo.",
             "incompleteTaskIndex": "El control de código fuente no puede mostrar todos los cambios. Reduce el conjunto de cambios y actualiza la vista antes de hacer commit.",
             "createPrIntentReviewStaged": "Revisa los cambios preparados y vuelve a intentar «Crear PR».",
-            "1406954883": "Borrar todas las notas...",
             "conflictsSection": "Conflictos",
             "cc05b2d088": "Abrir en el Explorador de archivos",
             "03194cfff4": "Estado de la sesión local derivado de un conflicto que abrió aquí.",
@@ -22947,9 +22948,6 @@
         "openTerminal": "Responder en la terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
-        "answered": "Respondida",
-        "previous": "Pregunta anterior",
-        "nextQuestion": "Siguiente pregunta",
         "back": "Atrás",
         "skipAndSubmit": "Omitir y enviar",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
@@ -27715,7 +27713,7 @@
       "chatBillingDetail": "pago por uso",
       "chatBillingShort": "GCP",
       "loginNow": "Sesión actual de agy",
-      "signedInUnread": "agy tiene la sesión iniciada",
+      "signedInUnread": "Sesión iniciada",
       "unreadDetail": "Muestra la cuenta para ver cuál es. macOS puede pedirte que permitas el acceso al llavero.",
       "showAccount": "Mostrar cuenta",
       "agyCli": "CLI de agy",

@@ -260,7 +260,7 @@ it('guards the paired checkout before removal and reports each branch outcome th
       removeWorktreeMeta: () => {}
     })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
+    vi.spyOn(runtime['removalPtys'], 'stop').mockResolvedValue(undefined)
     const rpc = new RpcDispatcher({ runtime, methods: [...WORKTREE_METHODS] })
 
     const marker = join(canonicalPath, 'untracked.txt')

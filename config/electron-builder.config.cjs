@@ -95,7 +95,6 @@ const {
   bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
-  stageBundledDaemonJitRuntime,
   verifyBundledBunAotRuntimeSmoke
 } = require('./bundled-bun-aot-runtime.cjs')
 const {
@@ -751,14 +750,6 @@ module.exports = {
       platform: context.electronPlatformName,
       arch: packagedArch
     })
-    // macOS fetches its own signed helper instead: daemon-jit-release-asset.mjs.
-    if (context.electronPlatformName !== 'darwin') {
-      stageBundledDaemonJitRuntime({
-        resourcesDir,
-        platform: context.electronPlatformName,
-        arch: packagedArch
-      })
-    }
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {

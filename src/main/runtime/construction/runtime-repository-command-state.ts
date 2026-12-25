@@ -7,7 +7,6 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
-import type { RuntimeWorkspaceCatalog } from '../workspaces/catalog/workspace-catalog'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
@@ -137,11 +136,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     recordPROutcome: (...args) => this.hostPRCache?.record(...args)
   })
 
-  protected abstract hasFreshResolvedWorktreeCache(): boolean
-  protected abstract resolveExplicitWorktreeIdScoped(
-    ...args: Parameters<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
-  ): ReturnType<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
-
   /** Set only on a renderer-less host (orcad), whose served PR reads must fill its own cache. */
   hostPRCache: HostPRCache | null = null
 
@@ -157,7 +151,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     if (worktreeIds.length === 0) {
       return { worktrees: [], repos: [] }
     }
-    if (this.hasFreshResolvedWorktreeCache()) {
+    if (this.worktreeCatalog.isFresh()) {
       return { worktrees: await this.listResolvedWorktrees(), repos }
     }
     const prCache = this.store?.getGitHubCache?.().pr
@@ -201,7 +195,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     const reads = createScopedWorktreeReads()
     const resolved = await Promise.all(
       uniqueIds.map((id) =>
-        this.resolveExplicitWorktreeIdScoped(id, LOCAL_EXECUTION_HOST_ID, reads)
+        this.worktreeCatalog.resolveScopedId(id, LOCAL_EXECUTION_HOST_ID, reads)
       )
     )
     return {

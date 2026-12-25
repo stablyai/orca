@@ -1,7 +1,9 @@
 // Pieces of the question card: another surface's look and draft for it, Enter on the card, Escape to fold it, and its box classes.
-import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { cn } from '@/lib/class-names'
+import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { focusPromptCard } from './use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
@@ -109,22 +111,60 @@ export function confirmNativeChatQuestionOnCardEnter(
   return true
 }
 
-/** The bordered body under the band. */
+/** Keep focus inside the card when stepping disables the clicked Back or Next button. */
+export function useReclaimQuestionStepFocus(
+  cardRef: RefObject<HTMLElement | null>,
+  step: number
+): () => void {
+  const reclaimRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!reclaimRef.current) {
+      return
+    }
+    reclaimRef.current = false
+    const card = cardRef.current
+    const active = document.activeElement
+    if (
+      card &&
+      (!card.contains(active) || (active instanceof HTMLElement && active.matches(':disabled')))
+    ) {
+      focusPromptCard(card)
+    }
+  }, [cardRef, step])
+  return () => {
+    reclaimRef.current = Boolean(cardRef.current?.contains(document.activeElement))
+  }
+}
+
+export function renderNativeChatQuestion(
+  content: string,
+  renderQuestion?: (content: string) => React.ReactNode
+): React.ReactNode {
+  return renderQuestion ? (
+    renderQuestion(content)
+  ) : (
+    <NativeChatQuestionText
+      content={content}
+      className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
+    />
+  )
+}
+
+/** The bordered body. */
 export function nativeChatQuestionSurfaceClassName(
   joined: boolean,
   look?: NativeChatQuestionCardLook
 ): string {
   return cn(
-    'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
     joined ? 'rounded-t-none' : 'shadow-sm',
     look?.surfaceClassName
   )
 }
 
-export function nativeChatQuestionFooterClassName(typedOnly: boolean, hasBack: boolean): string {
+export function nativeChatQuestionFooterClassName(inlineAnswer: boolean): string {
   return cn(
-    'native-chat-question-card-footer relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1',
-    typedOnly ? 'p-1.5' : 'px-3.5 pt-3 pb-3.5',
-    hasBack && '@container/question-footer'
+    'native-chat-question-card-footer relative flex shrink-0 flex-wrap gap-x-2 gap-y-1.5 px-2 pb-2',
+    inlineAnswer ? 'items-end justify-end pt-1' : 'items-center pt-2'
   )
 }

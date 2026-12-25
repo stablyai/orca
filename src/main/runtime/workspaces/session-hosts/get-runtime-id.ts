@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
+import { RuntimeRestartRecovery } from '../../orchestration/terminal-authority/runtime-restart-recovery'
 import {
   TerminalSurfaceIdentity,
   type ExactPersistedTerminalSurface,
@@ -19,17 +19,58 @@ import {
 } from '../persisted-surfaces/terminal-surface-identity'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
-import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 import {
   failedWorktreeRemovals,
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
+import type {
+  WorkerTargetPick,
+  WorkerTargetRequest
+} from '../../orchestration/hosts/host-target-pick'
+import {
+  runtimeFederationLeases,
+  stopRuntimeFederationLeases
+} from '../../orchestration/federation/lease/runtime-federation-leases'
 
-export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOperations {
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery {
+  /** Leases on the paired servers that run this Orca's work: list, subscribe to lost/restarted, resolve. */
+  getFederationLeases() {
+    return runtimeFederationLeases(this, () => this.orchestrationEnvironmentTransport)
+  }
+
+  /** Where a worker may be (re)started, best first, by the host registry's placement filters. */
+  async pickWorkerTarget(request: WorkerTargetRequest): Promise<WorkerTargetPick> {
+    const { pickWorkerTarget } = await import('../../orchestration/hosts/host-target-pick')
+    return pickWorkerTarget(this, request)
+  }
+
+  /** The credential gateway address a paired host should use, for the pairing it was given to. */
+  async gatewayUrlFor(environmentId: string, peerFingerprint: string): Promise<string | null> {
+    const [{ gatewayUrlFor }, server] = await Promise.all([
+      import('../../orchestration/hosts/credential-gateway/gateway-host-address'),
+      this.resolveOrchestrationWorkerServer(environmentId)
+    ])
+    return gatewayUrlFor(
+      this.getOrchestrationDb(),
+      environmentId,
+      peerFingerprint,
+      server.peerFingerprint
+    )
+  }
+
+  /** Issues or renews the host's credential gateway client certificate (trust above none only). */
+  async ensureGatewayClientCert(environmentId: string) {
+    const { ensureGatewayClientCert } =
+      await import('../../orchestration/hosts/credential-gateway/gateway-client-issuer')
+    return ensureGatewayClientCert(this, environmentId)
+  }
+
+  override stopOrchestrationFederationRelay(): void {
+    super.stopOrchestrationFederationRelay()
+    // Liveness leases stop with the relay, also on a coordinator whose peer-mail relay never started.
+    stopRuntimeFederationLeases(this)
+  }
 
   private readonly terminalSurfaceIdentity = new TerminalSurfaceIdentity({
     getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
@@ -173,7 +214,7 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOpera
     }
     const worktree =
       this.resolvedWorktrees.lookup(hostId, worktreeId) ??
-      this.buildResolvedWorktreeForHost(worktreeId, hostId)
+      this.worktreeCatalog.forHost(worktreeId, hostId)
     if (!worktree?.displayName) {
       return null
     }
