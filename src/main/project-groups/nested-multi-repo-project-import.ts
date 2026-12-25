@@ -12,6 +12,10 @@ import {
 import { DEFAULT_REPO_BADGE_COLOR } from '../../shared/repository/appearance/repo-badge-color'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import {
+  createProjectMemberIndex,
+  findHostRepoByPath
+} from '../../shared/project/project-member-reconciliation'
+import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../shared/git/remotes/git-remote-identity'
@@ -147,14 +151,11 @@ export async function importNestedAsMultiRepoProject(args: {
     }
   }
 
-  const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor = store
-    .getRepos()
-    .find(
-      (candidate) =>
-        getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-        normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-    )
+  const existingAnchor = findHostRepoByPath({
+    repos: store.getRepos(),
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    targetPath: parentPath
+  })
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
@@ -184,14 +185,15 @@ export async function importNestedAsMultiRepoProject(args: {
     : undefined
   if (project) {
     const existingMembers = project.members ?? []
-    const existingPaths = new Set(
-      existingMembers
-        .map((member) => member.sourcePath)
-        .filter((value): value is string => Boolean(value))
-        .map(normalizeRuntimePathForComparison)
-    )
+    const repoById = new Map(store.getRepos().map((entry) => [entry.id, entry]))
+    const memberIndex = createProjectMemberIndex({
+      members: existingMembers,
+      repoById,
+      hostId: LOCAL_EXECUTION_HOST_ID
+    })
     const nextMembers: ProjectMember[] = [...existingMembers]
-    if (!nextMembers.some((member) => member.repoId === anchorRepo.id)) {
+    if (!memberIndex.hasCandidate({ repoId: anchorRepo.id, path: anchorRepo.path })) {
+      memberIndex.record({ repoId: anchorRepo.id, path: anchorRepo.path })
       nextMembers.unshift({
         id: `member_${anchorRepo.id}`,
         displayName: anchorRepo.displayName,
@@ -201,11 +203,10 @@ export async function importNestedAsMultiRepoProject(args: {
       })
     }
     for (const entry of validatedMembers) {
-      const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
-      if (existingPaths.has(normalizedMember)) {
+      if (memberIndex.hasCandidate({ repoId: entry.existingRepoId, path: entry.repoPath })) {
         continue
       }
-      existingPaths.add(normalizedMember)
+      memberIndex.record({ repoId: entry.existingRepoId, path: entry.repoPath })
       nextMembers.push({
         id: entry.existingRepoId ? `member_${entry.existingRepoId}` : `member_${randomUUID()}`,
         displayName: entry.displayName,
@@ -216,10 +217,13 @@ export async function importNestedAsMultiRepoProject(args: {
         ...(entry.gitRemoteIdentity ? { gitRemoteIdentity: entry.gitRemoteIdentity } : {})
       })
     }
-    store.updateProject?.(project.id, {
-      ...(projectName.trim() ? { displayName: projectName.trim() } : {}),
-      members: nextMembers
-    })
+    const trimmedName = projectName.trim()
+    if (trimmedName || nextMembers.length !== existingMembers.length) {
+      store.updateProject?.(project.id, {
+        ...(trimmedName ? { displayName: trimmedName } : {}),
+        members: nextMembers
+      })
+    }
   }
 
   results.push({

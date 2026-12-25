@@ -4,6 +4,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
+import {
+  createProjectMemberIndex,
+  filterNewScannedRepoEntries,
+  findHostRepoByPath
+} from '../../../../../../shared/project/project-member-reconciliation'
 import type {
   Project,
   ProjectMember,
@@ -62,34 +67,22 @@ export function ProjectMembersSection({
   }, [project?.members, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
-
-  const linkedRepoIds = useMemo(
-    () => new Set(members.map((m) => m.repoId).filter((id): id is string => Boolean(id))),
-    [members]
-  )
-
-  const linkedPaths = useMemo(
-    () =>
-      new Set(
-        members
-          .map((m) => m.sourcePath ?? (m.repoId ? repoById.get(m.repoId)?.path : undefined))
-          .filter((p): p is string => Boolean(p))
-      ),
-    [members, repoById]
-  )
-
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+
+  const memberIndex = useMemo(
+    () => createProjectMemberIndex({ members, repoById, hostId: repoHostId }),
+    [members, repoById, repoHostId]
+  )
 
   const availableRepos = useMemo(
     () =>
       repos.filter(
         (candidate) =>
           getRepoExecutionHostId(candidate) === repoHostId &&
-          !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(candidate.path)
+          !memberIndex.hasCandidate({ repoId: candidate.id, path: candidate.path })
       ),
-    [repos, repoHostId, linkedRepoIds, linkedPaths]
+    [repos, repoHostId, memberIndex]
   )
 
   if (!project || !updateProject) {
@@ -123,13 +116,23 @@ export function ProjectMembersSection({
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
-        if (!pickedPath || linkedPaths.has(pickedPath)) {
+        if (!pickedPath || memberIndex.hasPath(pickedPath)) {
           return
         }
         const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
-        const matchingRepo = repos.find(
-          (r) => getRepoExecutionHostId(r) === repoHostId && r.path === probed.path
-        )
+        const matchingRepo = findHostRepoByPath({
+          repos,
+          hostId: repoHostId,
+          targetPath: probed.path
+        })
+        if (
+          memberIndex.hasCandidate({
+            repoId: matchingRepo?.id,
+            path: matchingRepo?.path ?? probed.path
+          })
+        ) {
+          return
+        }
         const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
         const nextMember: ProjectMember = {
           id: `member_${Date.now()}`,
@@ -162,32 +165,49 @@ export function ProjectMembersSection({
     void window.api.projectGroups
       .scanNested({ path: repo.path })
       .then(async (scan) => {
-        const discovered = scan.repos.filter((entry) => !linkedPaths.has(entry.path))
-        if (discovered.length === 0) {
+        const candidates = filterNewScannedRepoEntries({
+          entries: scan.repos,
+          members,
+          repos,
+          repoById,
+          hostId: repoHostId
+        })
+        const scanIndex = createProjectMemberIndex({ members, repoById, hostId: repoHostId })
+        const addedMembers: ProjectMember[] = []
+        for (const { entry, matchingRepo } of candidates) {
+          const probed = matchingRepo
+            ? null
+            : await window.api.projects.probeMemberPath({ path: entry.path }).catch(() => null)
+          const resolvedRepo =
+            matchingRepo ??
+            (probed
+              ? findHostRepoByPath({ repos, hostId: repoHostId, targetPath: probed.path })
+              : undefined)
+          const resolvedPath = resolvedRepo?.path ?? probed?.path ?? entry.path
+          if (scanIndex.hasCandidate({ repoId: resolvedRepo?.id, path: resolvedPath })) {
+            continue
+          }
+          scanIndex.record({ repoId: resolvedRepo?.id, path: resolvedPath })
+          if (entry.path !== resolvedPath) {
+            scanIndex.record({ path: entry.path })
+          }
+          const resolvedRemote = resolvedRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
+          addedMembers.push({
+            id: `member_${Date.now()}_${addedMembers.length}`,
+            displayName: resolvedRepo?.displayName ?? probed?.displayName ?? entry.displayName,
+            kind: 'git',
+            ...(resolvedRepo
+              ? { repoId: resolvedRepo.id }
+              : { sourcePath: resolvedPath, sourceHostId: repoHostId }),
+            ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
+          })
+        }
+        if (addedMembers.length === 0) {
           toast.info(
             t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
           )
           setSaving(false)
           return
-        }
-        const addedMembers: ProjectMember[] = []
-        for (const entry of discovered) {
-          const matchingRepo = repos.find(
-            (r) => getRepoExecutionHostId(r) === repoHostId && r.path === entry.path
-          )
-          const probed = matchingRepo
-            ? null
-            : await window.api.projects.probeMemberPath({ path: entry.path }).catch(() => null)
-          const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
-          addedMembers.push({
-            id: `member_${Date.now()}_${addedMembers.length}`,
-            displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
-            kind: 'git',
-            ...(matchingRepo
-              ? { repoId: matchingRepo.id }
-              : { sourcePath: entry.path, sourceHostId: repoHostId }),
-            ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
-          })
         }
         const saved = await persistMembers([...members, ...addedMembers])
         if (saved) {
@@ -206,6 +226,9 @@ export function ProjectMembersSection({
   }
 
   const handleLinkExistingRepo = (candidate: Repo): void => {
+    if (memberIndex.hasCandidate({ repoId: candidate.id, path: candidate.path })) {
+      return
+    }
     const nextMember: ProjectMember = {
       id: `member_${candidate.id}`,
       displayName: candidate.displayName,
