@@ -9,7 +9,8 @@ import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/start
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
-import { isClaudeProfileHome } from '../../claude-accounts/profiles/claude-profile-paths'
+import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
+import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
@@ -104,28 +105,18 @@ export class ClaudeAgentViewService {
       const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
       this.defaultConfig =
         env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-      const existing = new Set(
-        (await this.deps.listProfiles(this.userDataPath)).map((dir) => resolve(dir))
-      )
       for (const dir of [
         this.defaultConfig,
         cachedEnv?.CLAUDE_CONFIG_DIR,
         customConfig,
-        ...existing
+        ...(await this.deps.listProfiles(this.userDataPath))
       ]) {
         if (dir) {
           this.configs.add(resolve(dir))
         }
       }
-      if (enabled) {
-        for (const dir of this.configs) {
-          if (isClaudeProfileHome(this.userDataPath, dir) && !existing.has(dir)) {
-            this.configs.delete(dir)
-          }
-        }
-      }
       for (const dir of writesConfig ? this.configs : []) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
+        await this.reconcileDir(dir, enabled)
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
@@ -136,16 +127,21 @@ export class ClaudeAgentViewService {
 
   prepareProfile(configDir: string): Promise<void> {
     const dir = resolve(configDir)
-    if (this.configs.has(dir)) {
+    if (this.configs.has(dir) && this.key !== undefined) {
       return this.tail
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
-      this.configs.add(dir)
       if (this.writesConfig) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
+        await this.reconcileDir(dir, this.enabled)
       }
     })
+  }
+
+  private async reconcileDir(dir: string, enabled: boolean): Promise<void> {
+    const [root, target] = await Promise.all([canonicalPath(this.userDataPath), canonicalPath(dir)])
+    const requireExistingDir = Boolean(claudeProfileHomeAccountId(root, target))
+    await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled, { requireExistingDir })
   }
 
   ready(): Promise<void> {

@@ -140,6 +140,19 @@ it('uses guest System default without setup for unsaved, host, or other-distro W
     expect(runSetup).not.toHaveBeenCalled()
     expect(guest.helper.mock.calls.flatMap((c) => c[0].helperArgs)).not.toContain(selectedId)
   }
+  // Legacy saved WSL account without stored distro keeps routing as in v1.4.323.
+  const legacyWsl = { ...SAVED_ACCOUNT, id: 'legacy-wsl', wslDistro: undefined }
+  const legacyRouter = makeRouter({
+    claudeManagedAccounts: [legacyWsl],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'legacy-wsl' } }
+  })
+  const legacyPrep = await legacyRouter.prepareLaunch('Ubuntu')
+  expect(legacyPrep.provenance).toBe('profile:legacy-wsl:wsl:Ubuntu')
+  expect(legacyPrep.envPatch.CLAUDE_CONFIG_DIR).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/legacy-wsl/home'
+  )
+
   // Control: sign-in in progress still runs guest setup for a provisional ID.
   const runSetup = vi.fn(async () => {})
   const router = new ClaudeWslProfileRouter({

@@ -1,5 +1,4 @@
 import { access } from 'node:fs/promises'
-import { basename, dirname, resolve } from 'node:path'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -10,7 +9,7 @@ import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-import { isClaudeProfileHome } from '../../../claude-accounts/profiles/claude-profile-paths'
+import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -87,10 +86,8 @@ export function isUnsavedClaudeProfileFolder(
   const dir = claudeTranscriptConfigDir(session.transcriptPath)
   const id =
     restartNote?.session.id === session.id
-      ? (restartNote.accountId ?? null)
-      : dir && isClaudeProfileHome(getAppEnvironment().getPath('userData'), dir)
-        ? basename(dirname(resolve(dir)))
-        : null
+      ? restartNote.accountId
+      : dir && claudeProfileHomeAccountId(getAppEnvironment().getPath('userData'), dir)
   const fold = (s: string) => (process.platform === 'win32' ? s.toLowerCase() : s)
   return Boolean(
     id && !saved.some((a) => a.managedAuthRuntime !== 'wsl' && fold(a.id) === fold(id))

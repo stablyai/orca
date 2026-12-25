@@ -229,14 +229,11 @@ export class McpStaleTerminals {
       row?.agentType && isTuiAgent(row.agentType) && isResumableTuiAgent(row.agentType)
         ? row.agentType
         : agent
+    const accounts = this.host.getSettings()?.claudeManagedAccounts ?? []
     if (
       resumeAgent === 'claude' &&
       !(pty.isWsl || pane.wsl || wslDistro || pty.wslDistro || pane.wslDistro) &&
-      isUnsavedClaudeProfileFolder(
-        providerSession,
-        this.host.claudeRestartNoteOf(pty),
-        this.host.getSettings()?.claudeManagedAccounts ?? []
-      )
+      isUnsavedClaudeProfileFolder(providerSession, this.host.claudeRestartNoteOf(pty), accounts)
     ) {
       return null
     }

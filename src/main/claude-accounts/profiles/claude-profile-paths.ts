@@ -278,19 +278,14 @@ export function readUserClaudeConfigDirAsSet(
   return configDir
 }
 
-export function isClaudeProfileHome(
-  dataRoot: string,
-  dir: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  const p = platform === 'win32' ? hostPath.win32 : hostPath.posix
-  if (!p.isAbsolute(dataRoot) || !p.isAbsolute(dir)) {
-    return false
-  }
-  const fold = (s: string) => (platform === 'win32' ? s.toLowerCase() : s)
-  const rel = p.relative(fold(p.resolve(dataRoot, 'claude-profiles')), fold(p.resolve(dir)))
-  const [id, leaf, extra] = rel && !p.isAbsolute(rel) ? rel.split(p.sep) : []
-  return Boolean(id) && id !== '.' && id !== '..' && leaf === 'home' && extra === undefined
+export function claudeProfileHomeAccountId(dataRoot: string, dir: string): string | undefined {
+  const norm = (s: string) => (process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s))
+  const rel =
+    isAbsolute(dataRoot) && isAbsolute(dir)
+      ? relative(norm(join(dataRoot, 'claude-profiles')), norm(dir))
+      : ''
+  const [id, leaf, extra] = rel && !isAbsolute(rel) ? rel.split(sep) : []
+  return id && id !== '.' && id !== '..' && leaf === 'home' && extra === undefined ? id : undefined
 }
 
 export function resolveClaudeDefaultHome(userHome: string, userConfigDir?: string): string {

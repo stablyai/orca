@@ -29,8 +29,8 @@ import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  getClaudeWslSelectionKey,
-  getSelectedClaudeAccountIdForTarget
+  findSelectedClaudeAccount,
+  getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
 type WslSetup = (distro: string, guestHome: string, accountId: string) => Promise<void>
@@ -105,17 +105,11 @@ export class ClaudeWslProfileRouter {
   }
 
   private selectedProfile(home: string, distro: string): ClaudeProfileDescriptor | null {
-    const settings = this.args.getSettings()
-    const id = getSelectedClaudeAccountIdForTarget(settings, {
+    const account = findSelectedClaudeAccount(this.args.getSettings(), {
       runtime: 'wsl',
       wslDistro: distro
     })
-    const account = id ? findClaudeAccount(settings, id) : undefined
-    return account &&
-      account.managedAuthRuntime === 'wsl' &&
-      getClaudeWslSelectionKey(account.wslDistro) === getClaudeWslSelectionKey(distro)
-      ? wslClaudeProfile(home, distro, account.id).profile
-      : null
+    return account ? wslClaudeProfile(home, distro, account.id).profile : null
   }
 
   private pointerIn(home: string): string {
