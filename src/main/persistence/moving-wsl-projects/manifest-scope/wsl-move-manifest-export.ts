@@ -31,6 +31,7 @@ import {
   rewriteOrcadMigrationWorktreeId
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { Store } from '../../loading-store/store'
+import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
@@ -67,6 +68,8 @@ export type WslMoveManifestExportRequest = {
   folderWorkspaceIds: readonly string[]
   /** Slept panes' daemon history: their only copy of the scrollback. */
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  /** Only for the exports of one check, never one that is journaled or sent. */
+  scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
   /** The moving workspaces on a Windows drive. */
@@ -175,7 +178,7 @@ export function exportWslMoveManifest(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf,
+    { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests },
     (state) => {
       const view = foldWslMoveWorktreeSpellings(state, request, onMappedDrive)
       foldedIds = view.folded

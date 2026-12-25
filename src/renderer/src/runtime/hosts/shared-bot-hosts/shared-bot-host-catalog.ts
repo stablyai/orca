@@ -5,7 +5,7 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,

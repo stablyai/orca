@@ -156,8 +156,11 @@ export function growSpacedPathStartRanges(
 }
 
 // Why: a quote opens only at a token start (not after a path separator) or after a Python string prefix (`b'`, `rb"`), so prose apostrophes (`don't`) and `other/'my dir/a.txt'` never do.
-const QUOTED_TEXT_REGEX =
+const STRAIGHT_QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
+const CURLY_DOUBLE_QUOTED_TEXT_REGEX = /\u201C([^\u201C\u201D\r\n]*)\u201D/g
+// Curly quotes name their opening side, so only `’` needs a check: before a letter it is an apostrophe.
+const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p{N}])/gu
 
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
@@ -193,17 +196,27 @@ function detectShellEscapedQuotedRanges(lineText: string): DetectedTerminalFileL
 /** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
-  if (!lineText.includes('"') && !lineText.includes("'")) {
-    return ranges
+  const patterns: RegExp[] = []
+  if (lineText.includes('"') || lineText.includes("'")) {
+    ranges.push(...detectShellEscapedQuotedRanges(lineText))
+    patterns.push(STRAIGHT_QUOTED_TEXT_REGEX)
   }
-  ranges.push(...detectShellEscapedQuotedRanges(lineText))
-  for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
-    const text = match[1] ?? match[2]
-    if (!isQuotedPathGuess(text)) {
-      continue
+  if (lineText.includes('\u201C')) {
+    patterns.push(CURLY_DOUBLE_QUOTED_TEXT_REGEX)
+  }
+  if (lineText.includes('\u2018')) {
+    patterns.push(CURLY_SINGLE_QUOTED_TEXT_REGEX)
+  }
+  // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
+  for (const pattern of patterns) {
+    for (const match of lineText.matchAll(pattern)) {
+      const text = match[1] ?? match[2]
+      if (!isQuotedPathGuess(text)) {
+        continue
+      }
+      const endIndex = (match.index ?? 0) + match[0].length - 1
+      ranges.push({ text, startIndex: endIndex - text.length, endIndex })
     }
-    const endIndex = (match.index ?? 0) + match[0].length - 1
-    ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
 }
