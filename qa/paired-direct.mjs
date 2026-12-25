@@ -20,6 +20,9 @@ export async function run(...names) {
       if (n === 'control') { await T.type('a.txt', 'TEXTA' + w); await T.look('0 typed'); await T.restart('nothing disconnected'); await T.back(); await T.look('0 after a restart, never disconnected'); await T.clean('after 0') }
       else if (n === 'cli') await removedByCommand(T, tag, w, open)
       else if (n === 'six') { await T.six(); await step('server Orca ends', () => H.quitApp()); await H.killApp().catch(() => ''); await step('start, server gone', () => C.startApp(tag, OFF)); await sleep(20000); log('row ' + short(await T.page())); await T.remove('6 server unreachable') }
+      else if (n === 'unreachable') {
+        await T.type('a.txt', 'TEXTA' + w); if (!await T.disconnect()) { log('SETUP: no Disconnect, case not run'); continue } await step('server Orca ends', () => H.quitApp()); await H.killApp().catch(() => ''); await T.reconnect(); await T.look('11 Connect while the server is gone'); log('second Disconnect offered ' + await T.disconnect()); await T.look('11 disconnected again')
+        await step('server Orca starts again', () => H.startApp('dh' + w, OFF)); await sleep(15000); await T.reconnect(); await sleep(8000); await T.look('11 connected, server back'); await T.restart('after 11'); await T.back(); await T.look('11 after a restart'); await T.clean('after 11') }
       else await T[n]() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await C.shot('threw-' + n).catch(() => '') } }
   } catch (e) { log('CASE THREW ' + e.stack) } finally { for (const X of [C, H]) try { await X.killApp() } catch {} process.exit(0) }
 }

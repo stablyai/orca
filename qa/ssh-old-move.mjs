@@ -95,6 +95,14 @@ async function stopCase(tag) {
   }
   await end()
 }
+// #82770: an unsaved text while the host's own server is renewed by "Restart Orca's server…"
+async function renewCase(tag) {
+  await start(tag, 'new'); await connect(); log('open ' + short(await open('first', true))); log('typed ' + short(await typeIn('RENEW-TEXT '))); await sleep(5000); if (!/RENEW-TEXT/.test(await shown('renew typed'))) return log('SETUP: the text is not there, case not run')
+  const pid = () => root(`pgrep -af 'MainThread|orcad' | cut -c1-120`); log('server before ' + pid()); log('host row ' + short(await settingsLine()))
+  const m = await js(`const b=[...document.querySelectorAll('button')].filter(b=>/^More actions/.test(b.getAttribute('aria-label')||''));const seen=[];for(const x of b){x.scrollIntoView({block:'center'});await zz(400);x.dispatchEvent(new PointerEvent('pointerdown',e0));x.dispatchEvent(new PointerEvent('pointerup',e0));await zz(900);const all=[...document.querySelectorAll('[role=menuitem]')];seen.push([x.getAttribute('aria-label'),all.map(e=>e.innerText)]);const i=all.find(e=>/^Restart Orca.s server/.test(e.innerText.trim()));if(i){i.click();await zz(5000);return {clicked:true,seen,dialog:[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,900))}}document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await zz(700)}return {clicked:false,seen}`).catch(String); await q.shot('renew-dialog'); log('Restart the server ' + short(m, 2500)); if (!m?.clicked) return log('SETUP: "Restart Orca’s server…" is not offered, case not run')
+  log('confirmed ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>!b.disabled&&/^Restart$/.test(b.innerText.trim()))`))); await sleep(45000); log('host row ' + short(await settingsLine())); await q.leaveSettings(); await connect(); await sleep(10000); log('server after ' + pid()); log('open ' + short(await open('first', false)))
+  const n = async (t) => { await shown(t); log(`RESULT ${t}: text in ${short((await texts()).filter(([, v]) => /RENEW-TEXT/.test(v)))}, on disk ${short(disk('first'))}`) }; await n('renew, server restarted'); await end(); await start(tag, 'new'); await connect(); await sleep(15000); await open('first', false); await n('renew, after an Orca restart'); await end()
+}
 export async function run(...hows) {
   app(); const tag = 'sm' + Date.now().toString(36).slice(-4); try {
     q.hold('qarun'); buildOld(); const key = sshd(tag)
@@ -103,6 +111,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'twice') await twice(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
