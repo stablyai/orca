@@ -45,6 +45,7 @@ import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { createProviderWorktreeFromRpc } from './worktree-provider-create'
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
@@ -116,9 +117,12 @@ export const WORKTREE_METHODS = [
     name: 'worktree.create',
     ...notShared('workspace'),
     params: WorktreeCreate,
-    handler: async (params, context) =>
+    handler: async (params, context) => {
+      if (params.target) {
+        return createProviderWorktreeFromRpc(params, params.target, context)
+      }
       // Mobile and CLI retries share clientMutationId; return the same pending/created worktree. Callers without keys run plainly.
-      context.runtime.dedupeWorktreeCreate(
+      return context.runtime.dedupeWorktreeCreate(
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
@@ -165,6 +169,7 @@ export const WORKTREE_METHODS = [
           }
         }
       )
+    }
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
   defineMethod({

@@ -10,11 +10,13 @@ import {
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 
 const VM_RECIPE_LOAD_CONCURRENCY = 4
 
 export type PluginVmRecipeRegistration = {
   pluginKey: string
+  pluginRevision: string
   recipe: OrcaVmRecipe
 }
 
@@ -57,6 +59,7 @@ export class PluginVmRecipeRegistry {
       async (plugin): Promise<VmRecipeLoadResult> => {
         try {
           const approved = isApproved(plugin)
+          const pluginRevision = pluginApprovedRevision(plugin)
           const registrations: PluginVmRecipeRegistration[] = []
           const seen = new Set<string>()
           for (const contribution of plugin.manifest.contributes.vmRecipes) {
@@ -71,7 +74,7 @@ export class PluginVmRecipeRegistry {
               throw new Error(`duplicate VM recipe id "${recipe.id}"`)
             }
             seen.add(recipe.id)
-            registrations.push({ pluginKey: plugin.pluginKey, recipe })
+            registrations.push({ pluginKey: plugin.pluginKey, pluginRevision, recipe })
           }
           // Verify after reading so the in-memory commands shown/activated are
           // bound to the exact tree identity the user reviewed.

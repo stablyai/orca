@@ -6,6 +6,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { explicitRuntimeEnvironmentId } from '../../../../shared/remote-runtime/host-store/runtime-environment-selection'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
@@ -81,12 +82,13 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const id = explicitRuntimeEnvironmentId(selector) ?? selector
   return traceTrackedRpcCall(
     {
       scope: 'remote',
       method,
       // A selector may be the user's environment name; trace only opaque ids.
-      ...(ENVIRONMENT_ID_PATTERN.test(selector) ? { environmentId: selector } : {}),
+      ...(ENVIRONMENT_ID_PATTERN.test(id) ? { environmentId: id } : {}),
       params,
       signals: [options?.signal]
     },

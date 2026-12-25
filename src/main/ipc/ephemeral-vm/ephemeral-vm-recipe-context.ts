@@ -1,9 +1,17 @@
 import type { Store } from '../../persistence/loading-store/store'
+import {
+  isWorkspaceRecipeApproved,
+  resolveApprovedWorkspaceRecipe
+} from '../../ephemeral-vm/provider-workspace-recipe'
+import { hashOrcaHookContent } from '../../../shared/hashing/orca-hook-content-hash'
+import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/vm-recipe-trust-content'
+import { toEphemeralVmRuntimeRecipeSnapshot } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
+import { mutateEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { OrcaHooks, OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import { listEphemeralVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesCachedAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isFolderRepo, isGitRepoKind } from '../../../shared/repository/repo-kind'
 import {
@@ -97,17 +105,6 @@ export function getRecipeRepo(store: Store, repoId: string): RecipeRepoResult {
   return { ok: true, repo }
 }
 
-// Snapshots keep the original commands but omit timeouts and the environment allowlist.
-function currentRecipeOptions({
-  timeoutSeconds,
-  passEnv
-}: OrcaVmRecipe): Pick<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
-  return {
-    ...(timeoutSeconds ? { timeoutSeconds } : {}),
-    ...(passEnv ? { passEnv } : {})
-  }
-}
-
 export async function getRuntimeRecipeContext(
   store: Store,
   userDataPath: string,
@@ -117,58 +114,99 @@ export async function getRuntimeRecipeContext(
   repoPath: string
   recipe: OrcaVmRecipe
 }> {
-  const runtime = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+  let runtime = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
+    (entry) => entry.id === runtimeId
+  )
   if (!runtime) {
     throw new EphemeralVmFailureError(ephemeralVmFailure('runtimeNotFound', { runtimeId }))
   }
   const repo = runtime.repoId ? getRecipeRepo(store, runtime.repoId) : null
-  if (!repo?.ok) {
-    // Why: a re-added or removed repo must not strand the VM; the snapshot plus recorded checkout
-    // path are everything destroy needs (stablyai/orca#17293). Only trust the path while it still
-    // holds the same recipe, so a different checkout later placed there can't run its scripts.
-    const fallback = runtime.recipe && runtime.repoPath ? runtime.recipe : null
-    if (fallback && runtime.repoPath) {
-      const sameRecipe = ((await loadHooksAsync(runtime.repoPath))?.environmentRecipes ?? []).find(
-        (entry) => entry.id === fallback.id && entry.create === fallback.create
+  let repoPath = repo?.ok ? repo.repo.path : undefined
+  let hooks: OrcaHooks | null = null
+  if (!repoPath && runtime.repoPath && runtime.recipe) {
+    const saved = runtime.recipe
+    hooks = await loadHooksAsync(runtime.repoPath)
+    if (
+      hooks?.environmentRecipes?.some(
+        (entry) => entry.id === saved.id && entry.create === saved.create
       )
-      if (sameRecipe) {
-        return {
-          runtime,
-          repoPath: runtime.repoPath,
-          recipe: { ...fallback, ...currentRecipeOptions(sameRecipe) }
-        }
-      }
+    ) {
+      repoPath = runtime.repoPath
     }
+  }
+  if (!repoPath) {
     throw new EphemeralVmFailureError(
-      repo ? repo.failure : ephemeralVmFailure('runtimeRepoMissing', { runtimeId })
+      repo && !repo.ok ? repo.failure : ephemeralVmFailure('runtimeRepoMissing', { runtimeId })
     )
   }
-  const repoRecipe = ((await loadHooksAsync(repo.repo.path))?.environmentRecipes ?? []).find(
-    (entry) => entry.id === runtime.recipeId
-  )
-  // A repo recipe shadowing a plugin with the same id must not impose its settings on the saved commands.
-  const sameCreate = repoRecipe !== undefined && repoRecipe.create === runtime.recipe?.create
-  const fromRepo = sameCreate ? currentRecipeOptions(repoRecipe) : {}
-  const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : repoRecipe
+  const recipe =
+    runtime.recipe ??
+    (repo?.ok
+      ? (
+          await resolveApprovedWorkspaceRecipe(
+            store,
+            repo.repo,
+            { kind: 'recipe', id: runtime.recipeId },
+            () => null
+          )
+        )?.recipe
+      : undefined)
   if (!recipe) {
     throw new EphemeralVmFailureError(
       ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })
     )
   }
-  return { runtime, repoPath: repo.repo.path, recipe }
-}
-
-export async function resolveRecipeForRepo(
-  repoPath: string,
-  recipeId: string,
-  pluginRecipes: readonly OrcaVmRecipe[] = []
-): Promise<OrcaVmRecipe | null> {
-  return (
-    combineEphemeralVmRecipes(
-      (await loadHooksAsync(repoPath))?.environmentRecipes ?? [],
-      pluginRecipes
-    ).find((recipe) => recipe.id === recipeId) ?? null
-  )
+  if (!runtime.recipe) {
+    return { runtime, repoPath, recipe }
+  }
+  let timeoutFallback: OrcaVmRecipe['timeoutSeconds']
+  if (!runtime.recipeExecutionOptions) {
+    if (repo?.ok) {
+      hooks = await loadHooksAsync(repoPath)
+    }
+    const matching = hooks?.environmentRecipes?.find(
+      (entry) =>
+        entry.id === recipe.id &&
+        entry.create === recipe.create &&
+        entry.suspend === recipe.suspend &&
+        entry.resume === recipe.resume &&
+        entry.destroy === recipe.destroy &&
+        Boolean(entry.destroyDisabled) === Boolean(recipe.destroyDisabled)
+    )
+    timeoutFallback = matching?.timeoutSeconds
+    if (
+      matching &&
+      repo?.ok &&
+      isWorkspaceRecipeApproved(
+        store,
+        repo.repo.id,
+        hashOrcaHookContent(getVmRecipeTrustContent(hooks))
+      )
+    ) {
+      const migrated = await mutateEphemeralVmRuntime(userDataPath, {
+        kind: 'recoverRecipeOptions',
+        runtimeId,
+        createdAt: runtime.createdAt,
+        options: toEphemeralVmRuntimeRecipeSnapshot(matching).recipeExecutionOptions
+      })
+      if (!migrated) {
+        throw new Error(
+          `Ephemeral VM runtime changed before recovering recipe settings: ${runtimeId}`
+        )
+      }
+      runtime = migrated
+    }
+  }
+  const options = runtime.recipeExecutionOptions
+  return {
+    runtime,
+    repoPath,
+    recipe: {
+      ...recipe,
+      passEnv: options ? (options.passEnv ?? undefined) : [],
+      timeoutSeconds: options ? options.timeoutSeconds : timeoutFallback
+    }
+  }
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow

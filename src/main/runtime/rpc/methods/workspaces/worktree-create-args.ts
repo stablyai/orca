@@ -9,6 +9,7 @@ import {
   type RuntimeRepoSelector
 } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import { InvalidArgumentError } from '../../core'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type ManagedWorktreeCreateArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
@@ -32,6 +33,9 @@ export function buildManagedWorktreeCreateArgs(
     callerScope?: { kind: string }
   }
 ): ManagedWorktreeCreateArgs {
+  if (params.target) {
+    throw new InvalidArgumentError('Create the provider workspace before launching an agent on it.')
+  }
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   const launchSource = callerLaunchSource(origin ?? {}, params.launchSource)
   // Why: another owner's provenance is a label only; this host's create policy stays as before.

@@ -6,6 +6,8 @@ import {
   EphemeralVmRecipeResultSchema
 } from '../ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmFailure } from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { RECIPE_PASS_ENV_ENTRY_PATTERN } from '../ephemeral-vm-recipes/ephemeral-vm-recipe-env'
+import { MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS } from '../ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 
 export const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
   z.enum([
@@ -33,7 +35,7 @@ export const EphemeralVmRuntimeConnectionModeSchema = lazyZodSchema(() =>
   z.enum(['orca-server', 'ssh'])
 )
 
-const EphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
+export const EphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
   z
     .object({
       id: z.string().min(1),
@@ -49,12 +51,26 @@ const EphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const EphemeralVmRecipeExecutionOptionsSchema = lazyZodSchema(() =>
+  z.object({
+    // null records an approved default (inherit all); an absent options object is legacy.
+    passEnv: z.array(z.string().regex(RECIPE_PASS_ENV_ENTRY_PATTERN)).nullable(),
+    timeoutSeconds: z
+      .partialRecord(
+        z.enum(['create', 'suspend', 'resume', 'destroy']),
+        z.number().int().min(1).max(MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS)
+      )
+      .optional()
+  })
+)
+
 export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     recipeId: z.string().min(1),
     /** Snapshot lifecycle commands so later pack updates/disabling/removal cannot change an existing runtime’s cleanup. */
     recipe: EphemeralVmRuntimeRecipeSchema.optional(),
+    recipeExecutionOptions: EphemeralVmRecipeExecutionOptionsSchema.optional(),
     repoId: z.string().min(1).optional(),
     /** Repo checkout the lifecycle commands ran from, so destroy still works if `repoId` stops resolving. */
     repoPath: z.string().min(1).optional(),
@@ -132,7 +148,13 @@ export type EphemeralVmRuntimeStatusPatch = {
   runtimeEnvironmentId?: string
   sshTargetId?: string | null
   recipeResult?: EphemeralVmRuntimeRecord['recipeResult']
+  recipeExecutionOptions?: EphemeralVmRuntimeRecord['recipeExecutionOptions']
   updatedAt?: number
+}
+
+export type EphemeralVmRuntimeUpdateGuard = {
+  status?: EphemeralVmRuntimeStatus
+  workspaceId?: string | null
 }
 
 /** Suspend/resume over IPC: failures come back as values so the code reaches the renderer catalog. */
@@ -167,6 +189,7 @@ const RollbackEphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
 export const RollbackEphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
   EphemeralVmRuntimeRecordSchema.extend({
     recipe: RollbackEphemeralVmRuntimeRecipeSchema.optional(),
+    recipeExecutionOptions: z.undefined().optional(),
     recipeResult: z.union([
       EphemeralVmRecipeLegacyResultSchema,
       EphemeralVmRecipeConnectionResultSchema

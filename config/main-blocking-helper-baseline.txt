@@ -469,18 +469,12 @@
 1 src/main/emulator/simctl-simulator-devices.ts
 1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
-2 src/main/ephemeral-vm/failed-start-cleanup.ts
-6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
-3 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
-2 src/main/ephemeral-vm/runtime-attachment.ts
-21 src/main/ephemeral-vm/runtime-provisioning-persistence.ts
-19 src/main/ephemeral-vm/runtime-service.ts
-9 src/main/ephemeral-vm/runtime-ssh-cleanup.ts
+2 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
 4 src/main/ephemeral-vm/workspace-removal.ts
 1 src/main/ephemeral-vm/workspace-resume-wake.ts # split from workspace-resume.ts (8 -> 7 + 1) to decouple wake check from VM resume graph
-7 src/main/ephemeral-vm/workspace-resume.ts
-3 src/main/ephemeral-vm/workspace-suspend.ts
+1 src/main/ephemeral-vm/workspace-resume.ts
+1 src/main/ephemeral-vm/workspace-suspend.ts
 8 src/main/external-editors/external-editor-launch.ts
 1 src/main/external-editors/remote-ssh-editor-launch.ts
 23 src/main/filesystem/atomic-file-publication.ts
@@ -547,11 +541,8 @@
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
 22 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
-4 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
-1 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
-7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
-4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
-2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
+1 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
+1 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
 1 src/main/ipc/filesystem/search/filesystem-list-files.ts
 1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
@@ -1049,7 +1040,7 @@
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
-3 src/main/runtime/construction/desktop-workspace-services.ts
+2 src/main/runtime/construction/desktop-workspace-services.ts
 1 src/main/runtime/construction/orca-runtime-agent-transitions.ts
 1 src/main/runtime/construction/orca-runtime-terminal-worker-restart-resume.ts
 1 src/main/runtime/construction/runtime-agent-projections.ts
@@ -1783,7 +1774,6 @@
 9 src/shared/remote-runtime/host-store/runtime-environment-store-operations.ts
 1 src/shared/remote-runtime/host-store/runtime-environment-store-read-cache.ts
 2 src/shared/remote-runtime/host-store/runtime-environment-store-records.ts
-1 src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts
 3 src/shared/remote-runtime/host-store/runtime-environment-wsl-host-operations.ts
 2 src/shared/remote-runtime/host-store/wsl-host-deployment-store.ts
 6 src/shared/remote-runtime/remote-runtime-client-framing.ts

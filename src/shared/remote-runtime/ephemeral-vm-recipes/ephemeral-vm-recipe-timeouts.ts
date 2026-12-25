@@ -24,14 +24,12 @@ export function getEphemeralVmRecipeTimeoutSeconds(
   return recipe.timeoutSeconds?.[mode]
 }
 
-/** Runtime records keep a recipe snapshot under a strict schema that current and older builds
- * share, so the snapshot never carries timeoutSeconds or passEnv; lifecycle calls re-read them
- * from the repo's orca.yaml instead (see getRuntimeRecipeContext). */
-export function toEphemeralVmRuntimeRecipeSnapshot(
-  recipe: OrcaVmRecipe
-): Omit<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
-  const { timeoutSeconds: _timeoutSeconds, passEnv: _passEnv, ...snapshot } = recipe
-  return snapshot
+export function toEphemeralVmRuntimeRecipeSnapshot(recipe: OrcaVmRecipe) {
+  const { timeoutSeconds, passEnv, ...commands } = recipe
+  return {
+    recipe: commands,
+    recipeExecutionOptions: { passEnv: passEnv ?? null, timeoutSeconds }
+  }
 }
 
 /** "15m", "1h 30m", "45s": compact enough to read the same in every locale. */

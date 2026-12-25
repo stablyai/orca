@@ -58,6 +58,8 @@ export type AddEnvironmentArgs = {
   hostPlatform?: NodeJS.Platform
   /** Recorded only when the code turns out to be for an already saved server. */
   runtimeId?: string
+  /** A VM runtime must reserve the saved host ID before registration. */
+  reservedEnvironmentId?: string
 }
 
 export type AddEnvironmentOutcome = {
@@ -114,8 +116,11 @@ function saveEnvironmentFromPairingCode(
   if (existing) {
     throw remoteServerPairingStoreError('nameTaken', { name: existing.name })
   }
+  if (store.environments.some((entry) => entry.id === args.reservedEnvironmentId)) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', 'Environment ID is already saved.')
+  }
   const environment = createEnvironmentFromPairingOffer({
-    id: randomUUID(),
+    id: args.reservedEnvironmentId ?? randomUUID(),
     name: args.name,
     now,
     offer,
@@ -126,10 +131,7 @@ function saveEnvironmentFromPairingCode(
   })
   const next = {
     version: 1 as const,
-    environments: [
-      ...store.environments.filter((entry) => entry.id !== environment.id),
-      environment
-    ].sort((a, b) => a.name.localeCompare(b.name))
+    environments: [...store.environments, environment].sort((a, b) => a.name.localeCompare(b.name))
   }
   writeEnvironmentStore(userDataPath, next)
   return { environment, updatedExisting: false }
@@ -155,7 +157,7 @@ export function removeEnvironment(
   const environment = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
   assertNoIndependentSshAccess(environment)
   const store = readPersistedEnvironmentStore(userDataPath)
-  const persisted = resolveEnvironmentFromStore(store, environment.id)
+  const persisted = resolveEnvironmentFromStore(store, `id:${environment.id}`)
   const current = currentPairing(userDataPath, persisted)
   assertNoIndependentSshAccess(current)
   assertExpectedPairingRevision(current, expectedPairingRevision, selector)

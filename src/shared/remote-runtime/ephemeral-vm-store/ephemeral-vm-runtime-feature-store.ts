@@ -10,7 +10,9 @@ import {
 import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-secure-json-file'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
 import {
+  EphemeralVmRecipeExecutionOptionsSchema,
   EphemeralVmRuntimeRecordSchema,
+  EphemeralVmRuntimeRecipeSchema,
   type EphemeralVmRuntimeRecord
 } from './ephemeral-vm-runtimes'
 
@@ -24,7 +26,13 @@ const EphemeralVmRuntimeFeatureEntrySchema = lazyZodSchema(() =>
       recipeId: z.string().min(1),
       createdAt: z.number().finite(),
       recipeCheckoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
-      resultCheckoutMode: z.literal('provisioned-root').optional()
+      resultCheckoutMode: z.literal('provisioned-root').optional(),
+      approvedRecipe: z
+        .object({
+          recipe: EphemeralVmRuntimeRecipeSchema,
+          options: EphemeralVmRecipeExecutionOptionsSchema
+        })
+        .optional()
     })
     .strict()
 )
@@ -56,25 +64,23 @@ export function getEphemeralVmRuntimeFeatureStorePath(userDataPath: string): str
   return join(userDataPath, EPHEMERAL_VM_RUNTIME_FEATURES_FILE)
 }
 
-export function assertEphemeralVmRuntimeCheckoutModeCanPersist(
+export function assertEphemeralVmRuntimeFeaturesCanPersist(
   userDataPath: string,
-  args: {
-    id: string
-    recipeId: string
-    createdAt: number
-    checkoutMode: NonNullable<NonNullable<EphemeralVmRuntimeRecord['recipe']>['checkoutMode']>
-  }
+  runtime: EphemeralVmRuntimeRecord
 ): void {
+  const feature = featureEntryFromRuntime(runtime)
+  if (!feature) {
+    return
+  }
   const snapshot = readEphemeralVmRuntimeFeatureStore(userDataPath)
   if (!snapshot.writable) {
     throw new Error('Could not preserve ephemeral VM runtime compatibility metadata.')
   }
   const required: EphemeralVmRuntimeFeatureEntry = {
-    id: args.id,
-    recipeId: args.recipeId,
-    createdAt: args.createdAt,
-    recipeCheckoutMode: args.checkoutMode,
-    ...(args.checkoutMode === 'provisioned-root' ? { resultCheckoutMode: 'provisioned-root' } : {})
+    ...feature,
+    ...(feature.recipeCheckoutMode === 'provisioned-root'
+      ? { resultCheckoutMode: 'provisioned-root' }
+      : {})
   }
   try {
     assertFeatureStoreCanPersist(snapshot, mergeFeatureEntries(snapshot.features, [required]))
@@ -157,7 +163,11 @@ export function featureEntryFromRuntime(
   const recipeCheckoutMode = runtime.recipe?.checkoutMode
   const resultCheckoutMode =
     runtime.recipeResult?.schemaVersion === 2 ? runtime.recipeResult.checkoutMode : undefined
-  if (!recipeCheckoutMode && !resultCheckoutMode) {
+  const approvedRecipe =
+    runtime.recipe && runtime.recipeExecutionOptions
+      ? { recipe: runtime.recipe, options: runtime.recipeExecutionOptions }
+      : undefined
+  if (!recipeCheckoutMode && !resultCheckoutMode && !approvedRecipe) {
     return null
   }
   return {
@@ -165,7 +175,8 @@ export function featureEntryFromRuntime(
     recipeId: runtime.recipeId,
     createdAt: runtime.createdAt,
     ...(recipeCheckoutMode ? { recipeCheckoutMode } : {}),
-    ...(resultCheckoutMode ? { resultCheckoutMode } : {})
+    ...(resultCheckoutMode ? { resultCheckoutMode } : {}),
+    ...(approvedRecipe ? { approvedRecipe } : {})
   }
 }
 
@@ -196,6 +207,12 @@ function restoreRuntimeFeatures(
     ...runtime,
     ...(runtime.recipe && feature.recipeCheckoutMode
       ? { recipe: { ...runtime.recipe, checkoutMode: feature.recipeCheckoutMode } }
+      : {}),
+    ...(feature.approvedRecipe
+      ? {
+          recipe: feature.approvedRecipe.recipe,
+          recipeExecutionOptions: feature.approvedRecipe.options
+        }
       : {}),
     ...(feature.resultCheckoutMode && runtime.recipeResult
       ? {

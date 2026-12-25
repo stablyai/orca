@@ -3,6 +3,7 @@ import {
   parseExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { explicitRuntimeEnvironmentId } from '../../shared/remote-runtime/host-store/runtime-environment-selection'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
@@ -64,9 +65,11 @@ export async function describeClientEnvironment(
   if (!selector) {
     return { id: null, name: null }
   }
-  const saved = (await listEnvironments(client.userDataPath)).find(
-    (environment) => environment.id === selector || environment.name === selector
-  )
+  const environments = await listEnvironments(client.userDataPath)
+  const explicitId = explicitRuntimeEnvironmentId(selector)
+  const saved =
+    environments.find(({ id }) => id === (explicitId ?? selector)) ??
+    (explicitId === undefined ? environments.find(({ name }) => name === selector) : undefined)
   return saved ? { id: saved.id, name: saved.name } : { id: selector, name: selector }
 }
 

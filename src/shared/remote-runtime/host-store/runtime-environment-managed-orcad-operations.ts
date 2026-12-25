@@ -103,7 +103,7 @@ export function removeManagedOrcadEnvironment(
   expectedPairingRevision?: number
 ): void {
   const store = readPersistedEnvironmentStore(userDataPath)
-  const persisted = resolveEnvironmentFromStore(store, environmentId)
+  const persisted = resolveEnvironmentFromStore(store, `id:${environmentId}`)
   // Throws before the store write when the entry is unreadable, so its link is never orphaned.
   const current = currentPairing(userDataPath, persisted)
   assertExpectedPairingRevision(current, expectedPairingRevision, environmentId)

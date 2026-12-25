@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WorkspaceProviderTargetSchema } from '../../worktree/creation/workspace-provider-target'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
@@ -34,6 +35,7 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .pipe(z.string().min(1, 'Missing repo selector')),
       /** Scope same-ID repo copies by host; absent retains legacy selector lookup, which refuses ambiguous IDs. */
       repoHostId: OptionalExecutionHostId,
+      target: WorkspaceProviderTargetSchema.optional(),
       name: OptionalString,
       /** Generated names may skip/retire candidates; absent means user-typed and bypasses that policy. */
       nameWasGenerated: z.boolean().optional(),

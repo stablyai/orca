@@ -238,15 +238,17 @@ export async function ensureHooksApproved(
       return paired.skip
     }
     const trustRepos = [...reposForPairedHookTrustHost(state.repos, inspectedHostId)]
-    const alreadyTrusted = paired.trust
-      ? canUseRepoWideTrust(paired.trust, trustRepos, repoId)
-      : isDesktopHookRepoTrusted(
-          { ...state, repos: trustRepos },
-          repoId,
-          context,
-          scriptKind,
-          inspectedHostId
-        )
+    const alreadyTrusted =
+      scriptKind !== 'vmRecipe' &&
+      (paired.trust
+        ? canUseRepoWideTrust(paired.trust, trustRepos, repoId)
+        : isDesktopHookRepoTrusted(
+            { ...state, repos: trustRepos },
+            repoId,
+            context,
+            scriptKind,
+            inspectedHostId
+          ))
     if (alreadyTrusted) {
       return RUN_ANY
     }

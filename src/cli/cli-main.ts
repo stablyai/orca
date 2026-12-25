@@ -34,7 +34,7 @@ import {
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
-import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
+import { ignoresRemoteSelection, runsOnCallersOrca } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT,
@@ -120,6 +120,10 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    if (parsed.commandPath.join(' ') === 'worktree create' && parsed.flags.has('on')) {
+      const { readWorktreeCreateOn } = await import('./workspaces/worktree-create-on.js')
+      readWorktreeCreateOn(parsed.flags)
+    }
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -201,7 +205,10 @@ export async function runCliMain(
     // null suppresses RuntimeClient's ORCA_PAIRING_CODE / ORCA_ENVIRONMENT default parameters.
     const suppressed = ignoreRemoteSelection || explicitLocal ? null : undefined
     // Explicit hosts and saved environments override inherited pairing codes, never explicit codes.
-    const remoteEnvironment = hostEnvironmentId ?? storeEnvironment?.selector ?? suppressed
+    const remoteEnvironment =
+      hostEnvironmentId === null
+        ? (storeEnvironment?.selector ?? suppressed)
+        : `id:${hostEnvironmentId}`
     const pairingDefault = remoteEnvironment === undefined ? undefined : null
     const remotePairingCode = typeof pairingCode === 'string' ? pairingCode : pairingDefault
     let client: RuntimeClient | undefined
@@ -271,19 +278,6 @@ export function runCliExecutable(argv: string[], cwd: string): Promise<void> {
       useInlineEnvironmentStoreForCli()
     }
   }).finally(closeAdmittedEnvironmentStore)
-}
-
-const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
-
-function runsOnCallersOrca(
-  commandPath: readonly string[],
-  flags: ReadonlyMap<string, string | boolean>
-): boolean {
-  return (
-    commandPath[0] === 'orchestration' &&
-    ON_CALLERS_ORCA_COMMANDS.has(commandPath[1] ?? '') &&
-    flags.has('on')
-  )
 }
 
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {

@@ -1,7 +1,5 @@
-import {
-  listEphemeralVmRuntimes,
-  updateEphemeralVmRuntimeStatus
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmFailure } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
@@ -10,25 +8,25 @@ export async function removeEphemeralVmRuntimeSshTarget(args: {
   runtime: EphemeralVmRuntimeRecord
   removeTarget: (targetId: string) => Promise<void>
 }): Promise<EphemeralVmRuntimeRecord> {
-  const current = getCurrentRuntime(args.userDataPath, args.runtime)
+  const current = await getCurrentRuntime(args.userDataPath, args.runtime)
   if (!current.sshTargetId) {
     return finishCompletedCleanup(args.userDataPath, current)
   }
   try {
     await args.removeTarget(current.sshTargetId)
   } catch {
-    const latest = getCurrentRuntime(args.userDataPath, current)
+    const latest = await getCurrentRuntime(args.userDataPath, current)
     if (!latest.sshTargetId) {
       return finishCompletedCleanup(args.userDataPath, latest)
     }
-    return updateEphemeralVmRuntimeStatus(args.userDataPath, latest.id, {
+    return writeEphemeralVmRuntimeStatus(args.userDataPath, latest.id, {
       status: 'cleanup_failed',
       cleanupLastError: ephemeralVmFailure('sshTargetRemoveFailed')
     })
   }
-  const latest = getCurrentRuntime(args.userDataPath, current)
+  const latest = await getCurrentRuntime(args.userDataPath, current)
   const status = latest.cleanupStatus === 'succeeded' ? 'cleaned' : latest.status
-  return updateEphemeralVmRuntimeStatus(args.userDataPath, latest.id, {
+  return writeEphemeralVmRuntimeStatus(args.userDataPath, latest.id, {
     status,
     ...(status === 'cleaned' ? { cleanupLastError: null } : {}),
     connectionMode: null,
@@ -36,21 +34,25 @@ export async function removeEphemeralVmRuntimeSshTarget(args: {
   })
 }
 
-function getCurrentRuntime(
+async function getCurrentRuntime(
   userDataPath: string,
   fallback: EphemeralVmRuntimeRecord
-): EphemeralVmRuntimeRecord {
-  return listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === fallback.id) ?? fallback
+): Promise<EphemeralVmRuntimeRecord> {
+  return (
+    (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
+      (entry) => entry.id === fallback.id
+    ) ?? fallback
+  )
 }
 
-function finishCompletedCleanup(
+async function finishCompletedCleanup(
   userDataPath: string,
   runtime: EphemeralVmRuntimeRecord
-): EphemeralVmRuntimeRecord {
+): Promise<EphemeralVmRuntimeRecord> {
   if (runtime.cleanupStatus !== 'succeeded' || runtime.status === 'cleaned') {
     return runtime
   }
-  return updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+  return writeEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
     status: 'cleaned',
     cleanupLastError: null,
     connectionMode: null,

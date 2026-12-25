@@ -8115,6 +8115,8 @@
           "issueCommand": "이슈 명령",
           "newVmRecipe": "새 VM 레시피",
           "vmRecipe": "VM 레시피",
+          "vmRecipeApprovalScope": "이 컴퓨터에서 이 저장소에 대해 표시된 VM 레시피를 승인합니다. CLI는 스크립트에서도 승인된 버전을 확인 없이 사용할 수 있습니다. 새 VM에 대한 승인을 철회하려면 저장소 설정의 ‘{{scripts}}’에서 ‘{{revoke}}’를 선택하세요. 기존 VM은 저장된 수명 주기 명령을 계속 사용합니다.",
+          "vmRecipeApprove": "승인하고 실행",
           "thisRepository": "이 저장소",
           "initializeChangedTitle": "{{repo}}의 초기화 스크립트가 변경되었습니다 — 새 버전을 실행할까요?",
           "refreshChangedTitle": "{{repo}}의 새로고침 스크립트가 변경되었습니다 — 새 버전을 실행할까요?",

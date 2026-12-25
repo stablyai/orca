@@ -12,7 +12,6 @@ import {
 } from './ephemeral-vm-recipe-context'
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
 import type { PluginService } from '../../plugins/plugin-service'
-import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   cancelEphemeralVmProvision,
@@ -33,6 +32,15 @@ export function registerEphemeralVmHandlers(
 ): void {
   const resolvePluginService = async (): Promise<PluginService | undefined> =>
     typeof pluginService === 'function' ? await pluginService() : pluginService
+  const resolvePluginRecipes = async () => {
+    const service = await resolvePluginService()
+    if (!service) {
+      return []
+    }
+    const { getApprovedPluginVmRecipes } =
+      await import('../../plugins/contributions/plugin-approved-vm-recipes')
+    return getApprovedPluginVmRecipes(service)
+  }
   if (ipc === ipcMain) {
     for (const ch of [
       'listRecipes',
@@ -46,24 +54,17 @@ export function registerEphemeralVmHandlers(
   }
   registerEphemeralVmRuntimeHandlers(store, ipc)
   if (!options?.skipStartupReconcile) {
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    void reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
 
   ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
-    return listRecipes(
-      store,
-      args.repoId,
-      await getApprovedPluginVmRecipes(await resolvePluginService())
-    )
+    return listRecipes(store, args.repoId, await resolvePluginRecipes())
   })
 
   ipc.handle(
     'ephemeralVm:listRecipeCatalog',
     async (): Promise<EphemeralVmRecipeCatalogEntry[]> => {
-      return listRecipeCatalog(
-        store,
-        await getApprovedPluginVmRecipes(await resolvePluginService())
-      )
+      return listRecipeCatalog(store, await resolvePluginRecipes())
     }
   )
 
@@ -77,7 +78,7 @@ export function registerEphemeralVmHandlers(
       if (!repo.ok) {
         return repo.doctor(args.recipeId)
       }
-      const pluginRecipes = await getApprovedPluginVmRecipes(await resolvePluginService())
+      const pluginRecipes = await resolvePluginRecipes()
       return doctorEphemeralVmRecipe({
         repoPath: repo.repo.path,
         recipeId: args.recipeId,

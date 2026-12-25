@@ -36,9 +36,10 @@ import {
   resolveWorktreeCreateCwdContext,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
-import { createWorktreeWithAgent } from './worktree-create-agent-launch'
+import { readCliAgentLaunch } from '../agents/agent-launch-request'
+import { createWorktreeWithAgent, getOptionalStartupAgent } from './worktree-create-agent-launch'
+import { createWorktreeOnProvider } from './worktree-create-provider'
+import { readWorktreeCreateOn } from './worktree-create-on'
 import { memberResolutionError } from './worktree-create-capabilities'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
@@ -71,20 +72,6 @@ import {
   resolveReferenceInputs
 } from '../references/reference-input'
 
-function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent | undefined {
-  const agent = getPresentStringFlag(flags, 'agent')
-  if (agent === undefined) {
-    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
-      flags.has(name)
-    )
-    if (needsAgent) {
-      throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
-    }
-    return undefined
-  }
-  return parseCliAgent(agent)
-}
-
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
@@ -113,6 +100,15 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
+    const provider = readWorktreeCreateOn(flags)
+    if (provider) {
+      const agent = getOptionalStartupAgent(flags)
+      const launch = agent
+        ? readCliAgentLaunch(flags, agent, { createsWorktree: false })
+        : undefined
+      await createWorktreeOnProvider(context, provider, launch)
+      return
+    }
     const referenceInputs = getCreateReferenceInputs(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)

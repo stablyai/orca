@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
@@ -14,6 +14,7 @@ import {
   pickEphemeralVmFailureCode
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resumeEphemeralVmRuntime } from './runtime-service'
+import { runEphemeralVmWorkspaceLifecycle } from './runtime-cleanup-control'
 import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
@@ -42,11 +43,22 @@ export async function resumeEphemeralVmWorkspace(
   request: VmWakeRequest
 ): Promise<EphemeralVmRuntimeRecord | null> {
   const userDataPath = app.getPath('userData')
-  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
-  const runtime = readRuntime()
+  const runtime = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   if (!runtime) {
     return null
   }
+  return runEphemeralVmWorkspaceLifecycle({ userDataPath, runtimeId: runtime.id }, () =>
+    resumeWorkspaceRuntime(store, userDataPath, workspaceId, runtime, request)
+  )
+}
+
+async function resumeWorkspaceRuntime(
+  store: Store,
+  userDataPath: string,
+  workspaceId: string,
+  runtime: EphemeralVmRuntimeRecord,
+  request: VmWakeRequest
+): Promise<EphemeralVmRuntimeRecord | null> {
   // A VM recorded as up whose host Orca gave up reaching may have been stopped or reclaimed by its
   // provider (#34089): its recipe's resume brings it back. A failure there keeps the record as it
   // was, so a VM that was only out of reach is still reconnected as before.
@@ -59,33 +71,43 @@ export async function resumeEphemeralVmWorkspace(
   if (runtime.status !== 'suspended' && runtime.status !== 'resume_failed' && !lostContact) {
     return runtime
   }
-  const restoreAfterFailedRecovery = (): void => {
-    if (lostContact) {
+  const restoreAfterFailedRecovery = async (from: 'resume_failed' | 'running'): Promise<void> => {
+    if (lostContact && runtime.status !== from) {
       // The record stays as it was; a lifecycle error only shows on a resume_failed VM.
-      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { status: runtime.status })
+      await writeEphemeralVmRuntimeStatus(
+        userDataPath,
+        runtime.id,
+        { status: runtime.status },
+        { status: from, workspaceId }
+      )
     }
   }
   // After the recipe marked the VM running, an SSH host Orca cannot reach again is still a failed
   // resume, saved with its reason so the row can explain it after a restart.
-  const failAfterResume = (error: unknown): void => {
+  const failAfterResume = async (error: unknown): Promise<void> => {
     if (lostContact) {
-      restoreAfterFailedRecovery()
+      await restoreAfterFailedRecovery('running')
       return
     }
-    updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-      status: 'resume_failed',
-      lifecycleLastError: ephemeralVmFailureFromError(error)
-    })
+    await writeEphemeralVmRuntimeStatus(
+      userDataPath,
+      runtime.id,
+      { status: 'resume_failed', lifecycleLastError: ephemeralVmFailureFromError(error) },
+      { status: 'running', workspaceId }
+    )
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
-  const latest = readRuntime()
+  const latest = recipeContext.runtime
   if (
-    !latest ||
-    latest.id !== runtime.id ||
-    latest.status === 'cleaned' ||
-    latest.cleanupStatus === 'succeeded'
+    !latest.repoId ||
+    latest.workspaceId !== workspaceId ||
+    latest.status === 'cleanup_pending' ||
+    latest.status === 'cleaned'
   ) {
-    return latest?.id === runtime.id ? latest : null
+    return null
+  }
+  if (latest.status === 'cleanup_failed' || latest.cleanupStatus === 'succeeded') {
+    return latest
   }
   if (lostContact && runtime.connectionMode === 'orca-server' && !recipeContext.recipe.resume) {
     // Nothing can restart this VM, and only the user can tell whether it is gone. Retry the
@@ -99,10 +121,11 @@ export async function resumeEphemeralVmWorkspace(
     userDataPath,
     repoPath: recipeContext.repoPath,
     recipe: recipeContext.recipe,
-    runtimeId: runtime.id
+    runtimeId: runtime.id,
+    expectedWorkspaceId: workspaceId
   })
   if (!result.ok) {
-    restoreAfterFailedRecovery()
+    await restoreAfterFailedRecovery('resume_failed')
     throw new EphemeralVmFailureError({
       error: result.error,
       ...pickEphemeralVmFailureCode(result)
@@ -150,10 +173,12 @@ export async function resumeEphemeralVmWorkspace(
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
-      return updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
-        connectionMode: 'ssh',
-        sshTargetId: target.id
-      })
+      return writeEphemeralVmRuntimeStatus(
+        userDataPath,
+        result.runtime.id,
+        { connectionMode: 'ssh', sshTargetId: target.id },
+        { status: 'running', workspaceId }
+      )
     }
     try {
       const ssh = await connectRuntimeOwnedSshTarget({
@@ -163,15 +188,20 @@ export async function resumeEphemeralVmWorkspace(
       // The reconnect can move the server's tunnel and re-pair it; the waiting open expects that.
       const reached = await resolveEnvironment(userDataPath, ssh.environmentId)
       noteRecipeVmWakePairing(reached.id, reached.pairingRevision ?? reached.createdAt)
-      const woken = updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
-        connectionMode: 'ssh',
-        sshTargetId: ssh.targetId,
-        runtimeEnvironmentId: ssh.environmentId
-      })
+      const woken = await writeEphemeralVmRuntimeStatus(
+        userDataPath,
+        result.runtime.id,
+        {
+          connectionMode: 'ssh',
+          sshTargetId: ssh.targetId,
+          runtimeEnvironmentId: ssh.environmentId
+        },
+        { status: 'running', workspaceId }
+      )
       reestablishWokenServer(userDataPath, ssh.environmentId)
       return woken
     } catch (error) {
-      failAfterResume(error)
+      await failAfterResume(error)
       throw error
     }
   }

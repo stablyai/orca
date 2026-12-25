@@ -54,6 +54,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           ? 'vmRecipe'
           : 'setup'
   const scriptContent = typeof modalData.scriptContent === 'string' ? modalData.scriptContent : ''
+  const isVmRecipe = scriptKind === 'vmRecipe'
   const contentHash = typeof modalData.contentHash === 'string' ? modalData.contentHash : ''
   const versionOnly = modalData.versionOnly === true
   const repoWideTrust = modalData.repoWideTrust === true
@@ -166,6 +167,25 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           </div>
         )}
 
+        {isVmRecipe && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'auto.components.sidebar.OrcaYamlTrustDialog.vmRecipeApprovalScope',
+              'This approves the VM recipes shown for this repository on this computer. The CLI can use approved versions without asking, including in scripts. To revoke approval for new VMs, choose {{revoke}} under {{scripts}} in the repository settings. Existing VMs keep their saved lifecycle commands.',
+              {
+                revoke: t(
+                  'components.settings.RepositoryHooksSection.revokeOrcaYamlApproval',
+                  'Revoke'
+                ),
+                scripts: t(
+                  'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
+                  'orca.yaml scripts'
+                )
+              }
+            )}
+          </p>
+        )}
+
         {repoWideTrust && (
           <p className="text-xs text-muted-foreground">
             <Trans
@@ -189,9 +209,14 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
               autoFocus={!repoWideTrust}
               onClick={() => resolveAndClose('run')}
             >
-              {versionOnly
-                ? t('auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb', 'Run hooks')
-                : t('worktree.setupTrust.runOnce', 'Run once')}
+              {isVmRecipe
+                ? t(
+                    'auto.components.sidebar.OrcaYamlTrustDialog.vmRecipeApprove',
+                    'Approve and run'
+                  )
+                : versionOnly
+                  ? t('auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb', 'Run hooks')
+                  : t('worktree.setupTrust.runOnce', 'Run once')}
             </Button>
           )}
           {/* Why: repo-wide trust is ignored for a repo id on several hosts. */}

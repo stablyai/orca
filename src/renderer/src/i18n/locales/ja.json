@@ -8094,6 +8094,8 @@
           "issueCommand": "Issue コマンド",
           "newVmRecipe": "新しい VM レシピ",
           "vmRecipe": "VM レシピ",
+          "vmRecipeApprovalScope": "このコンピューター上で、このリポジトリに表示されている VM レシピを承認します。CLI はスクリプトから実行する場合も、承認済みのバージョンを確認なしで使用できます。新しい VM の作成に対する承認を取り消すには、リポジトリ設定の「{{scripts}}」で「{{revoke}}」を選択してください。既存の VM は保存済みのライフサイクルコマンドを保持します。",
+          "vmRecipeApprove": "承認して実行",
           "thisRepository": "このリポジトリ",
           "initializeChangedTitle": "{{repo}} の初期化スクリプトが変更されました — 新しいバージョンを実行しますか？",
           "refreshChangedTitle": "{{repo}} の更新スクリプトが変更されました — 新しいバージョンを実行しますか？",

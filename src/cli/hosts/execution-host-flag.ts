@@ -10,6 +10,7 @@ import {
   ambiguousSshTargets,
   crossKindNextSteps,
   findEnvironmentByName,
+  findEnvironmentBySelector,
   findSshTargetByName,
   fetchSshTargetSummaries,
   LOCAL_HOST_LIST_NAME,
@@ -22,6 +23,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { isPairedRelayedWslSelector } from './relayed-wsl-refusal'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
+import { explicitRuntimeEnvironmentId } from '../../shared/remote-runtime/host-store/runtime-environment-selection'
 
 export type HostFlagRoutingSelection = {
   // Enumerating SSH targets needs the running host; defer lookup until error recovery.
@@ -85,24 +87,23 @@ export async function resolveHostFlagEnvironmentId(
       import('../../shared/remote-runtime/host-store/runtime-environment-store.js')
     ])
   const userDataPath = getDefaultUserDataPath()
-  const environments = (await listEnvironments(userDataPath)).map((candidate) => ({
-    id: candidate.id,
-    name: candidate.name
-  }))
+  const environments = (await listEnvironments(userDataPath)).map(({ id, name }) => ({ id, name }))
   const wanted = host.kind === 'runtime' ? host.environmentId : host.alias
   const flagSpelling = host.kind === 'runtime' ? `--host ${host.id}` : `--host ${host.alias}`
-  // Accept environment names but canonicalize them to IDs for stored-host comparisons.
-  const environment = findEnvironmentByName(environments, wanted)
+  const environment =
+    host.kind === 'runtime'
+      ? environments.find(({ id }) => id === wanted)
+      : findEnvironmentByName(environments, wanted)
   if (!environment) {
-    assertEnvironmentNameUnambiguous(environments, wanted, flagSpelling)
-    // A missing server alias may still name the local machine or one of its SSH targets.
     if (host.kind === 'alias') {
+      assertEnvironmentNameUnambiguous(environments, wanted, flagSpelling)
+      // A missing server alias may still name the local machine or one of its SSH targets.
       return null
     }
     const sshTargets = await selection.listSshTargets()
     throw new RuntimeClientError(
       'invalid_argument',
-      `Unknown Orca server in ${flagSpelling}: no paired Orca server is named or has id ${wanted}.`,
+      `Unknown Orca server in ${flagSpelling}: no paired Orca server has id ${wanted}.`,
       {
         knownEnvironments: environments,
         knownSshTargets: sshTargets,
@@ -140,7 +141,7 @@ export async function resolveHostFlagEnvironmentId(
     const { value } = selection.environmentSelector
     const selected = isLocalEnvironmentSelector(value)
       ? null
-      : (findEnvironmentByName(environments, value) ??
+      : (findEnvironmentBySelector(environments, value) ??
         (await resolveEnvironment(userDataPath, value)))
     if (selected?.id !== environment.id) {
       throw new RuntimeClientError(
@@ -299,11 +300,17 @@ export async function resolveEnvironmentSelectorForStore(
   if (isPairedRelayedWslSelector(selector, environments)) {
     return { selector, id: selector }
   }
-  const found = findEnvironmentByName(environments, selector)
+  const explicitId = explicitRuntimeEnvironmentId(selector)
+  const found = findEnvironmentBySelector(environments, selector)
   if (found) {
-    return { selector: found.name === selector ? selector : found.id, id: found.id }
+    return {
+      selector: explicitId !== undefined || found.name === selector ? selector : found.id,
+      id: found.id
+    }
   }
-  assertEnvironmentNameUnambiguous(environments, selector, `--environment ${selector}`)
+  if (explicitId === undefined) {
+    assertEnvironmentNameUnambiguous(environments, selector, `--environment ${selector}`)
+  }
   const sshTargets = await listSshTargetsForSuggestion()
   throw new RuntimeClientError(
     'invalid_argument',

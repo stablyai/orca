@@ -1,9 +1,10 @@
 import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
-import {
-  listEphemeralVmRuntimes,
-  updateEphemeralVmRuntimeStatus
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
+import type {
+  EphemeralVmRuntimeRecord,
+  EphemeralVmRuntimeStatusPatch
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type {
   EphemeralVmRecipeContext,
   EphemeralVmRecipeStartFailure,
@@ -18,7 +19,10 @@ import {
   persistProvisionedEphemeralVmRuntime
 } from './runtime-provisioning-persistence'
 import { getProvisionedRootResumeIntegrityError } from './resume-integrity'
-import { runControlledEphemeralVmRuntimeCleanup } from './runtime-cleanup-control'
+import {
+  readActiveEphemeralVmRuntime,
+  runControlledEphemeralVmRuntimeCleanup
+} from './runtime-cleanup-control'
 import {
   ephemeralVmFailure,
   ephemeralVmFailureFromError,
@@ -30,6 +34,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   userDataPath: string
   repoPath: string
   recipe: OrcaVmRecipe
+  assertApproval?: () => void
   repoId?: string
   projectId?: string
   workspaceId?: string
@@ -40,6 +45,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   expectedRefHead?: string
   orcaVersion?: string
   extraEnv?: Record<string, string>
+  onProvisionStarted?: (runtimeId: string) => void
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -62,7 +68,7 @@ export type CleanupEphemeralVmRuntimeArgs = {
   repoPath: string
   recipe: OrcaVmRecipe
   runtimeId: string
-  expectedWorkspaceId?: string
+  expectedWorkspaceId?: string | null
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -98,8 +104,10 @@ export type ResumeEphemeralVmRuntimeResult = SuspendEphemeralVmRuntimeResult
 export async function provisionEphemeralVmRuntime(
   args: ProvisionEphemeralVmRuntimeArgs
 ): Promise<ProvisionEphemeralVmRuntimeResult> {
-  const writeAhead = beginEphemeralVmProvisioning(args)
+  const writeAhead = await beginEphemeralVmProvisioning(args)
   try {
+    args.onProvisionStarted?.(writeAhead.instanceId)
+    args.assertApproval?.()
     const start = await new ShellRecipeDriver(args.recipe, args.repoPath).runCreate({
       context: {
         projectId: args.projectId,
@@ -122,14 +130,14 @@ export async function provisionEphemeralVmRuntime(
     })
     if (!start.ok) {
       await persistFailedEphemeralVmStart(args, writeAhead, start)
-      endEphemeralVmProvisioning(args, writeAhead)
+      await endEphemeralVmProvisioning(args, writeAhead)
       return { ok: false, start }
     }
     const runtime = await persistProvisionedEphemeralVmRuntime(args, start, writeAhead)
-    endEphemeralVmProvisioning(args, writeAhead)
+    await endEphemeralVmProvisioning(args, writeAhead)
     return { ok: true, start, runtime }
   } catch (error) {
-    endEphemeralVmProvisioning(args, writeAhead, error)
+    await endEphemeralVmProvisioning(args, writeAhead, error)
     throw error
   }
 }
@@ -140,6 +148,7 @@ export function cleanupEphemeralVmRuntime(
   return runControlledEphemeralVmRuntimeCleanup({
     userDataPath: args.userDataPath,
     runtimeId: args.runtimeId,
+    expectedWorkspaceId: args.expectedWorkspaceId,
     signal: args.signal,
     run: (signal) => cleanupEphemeralVmRuntimeOnce({ ...args, signal })
   })
@@ -148,13 +157,14 @@ export function cleanupEphemeralVmRuntime(
 async function cleanupEphemeralVmRuntimeOnce(
   args: CleanupEphemeralVmRuntimeArgs
 ): Promise<CleanupEphemeralVmRuntimeResult> {
-  const existing = listEphemeralVmRuntimes(args.userDataPath).find(
+  const existing = (await listEphemeralVmRuntimesCachedAsync(args.userDataPath)).find(
     (entry) => entry.id === args.runtimeId
   )
   if (!existing) {
     throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
   }
-  if (args.expectedWorkspaceId !== undefined && existing.workspaceId !== args.expectedWorkspaceId) {
+  const workspaceId = existing.workspaceId ?? null
+  if (args.expectedWorkspaceId !== undefined && workspaceId !== args.expectedWorkspaceId) {
     throw new Error('VM workspace ownership changed before cleanup.')
   }
   if (existing.status === 'provisioning' && isEphemeralVmProvisionLive(existing.id)) {
@@ -169,13 +179,18 @@ async function cleanupEphemeralVmRuntimeOnce(
   }
 
   const now = args.now ?? Date.now()
-  const running = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
-    status: 'cleanup_pending',
-    cleanupStatus: args.recipe.destroyDisabled ? 'disabled' : 'running',
-    cleanupLastAttemptAt: now,
-    cleanupLastError: null,
-    updatedAt: now
-  })
+  const running = await writeEphemeralVmRuntimeStatus(
+    args.userDataPath,
+    existing.id,
+    {
+      status: 'cleanup_pending',
+      cleanupStatus: args.recipe.destroyDisabled ? 'disabled' : 'running',
+      cleanupLastAttemptAt: now,
+      cleanupLastError: null,
+      updatedAt: now
+    },
+    { status: existing.status, workspaceId }
+  )
   const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath)
     .runDestroy({
       context: contextFromRuntime(args.repoPath, running),
@@ -190,20 +205,18 @@ async function cleanupEphemeralVmRuntimeOnce(
     const failure = cleanup.error
       ? { error: cleanup.error, ...pickEphemeralVmFailureCode(cleanup) }
       : ephemeralVmFailure('destroyFailed')
-    const failed = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
+    const failed = await updateUnchangedRuntime(args.userDataPath, running, {
       status: 'cleanup_failed',
       cleanupStatus: 'failed',
-      cleanupLastError: failure,
-      updatedAt: Date.now()
+      cleanupLastError: failure
     })
     return { ok: false, runtime: failed, error: failure.error }
   }
 
-  const cleaned = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
+  const cleaned = await updateUnchangedRuntime(args.userDataPath, running, {
     status: 'cleaned',
     cleanupStatus: cleanup.skipped ? 'disabled' : 'succeeded',
-    cleanupLastError: null,
-    updatedAt: Date.now()
+    cleanupLastError: null
   })
   return { ok: true, runtime: cleaned, skipped: cleanup.skipped }
 }
@@ -211,15 +224,7 @@ async function cleanupEphemeralVmRuntimeOnce(
 export async function suspendEphemeralVmRuntime(
   args: CleanupEphemeralVmRuntimeArgs
 ): Promise<SuspendEphemeralVmRuntimeResult> {
-  const existing = listEphemeralVmRuntimes(args.userDataPath).find(
-    (entry) => entry.id === args.runtimeId
-  )
-  if (!existing) {
-    throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
-  }
-  if (!existing.recipeResult) {
-    throw new Error(`Ephemeral VM runtime never finished provisioning: ${args.runtimeId}`)
-  }
+  const existing = await readActiveEphemeralVmRuntime(args)
   const suspend = await new ShellRecipeDriver(args.recipe, args.repoPath).runSuspend({
     context: contextFromRuntime(args.repoPath, existing),
     recipeResult: existing.recipeResult,
@@ -233,29 +238,21 @@ export async function suspendEphemeralVmRuntime(
       error: suspend.error ?? 'Suspend failed.',
       ...pickEphemeralVmFailureCode(suspend)
     }
-    return recordLifecycleFailure(args.userDataPath, existing.id, 'suspend_failed', failure)
+    return recordLifecycleFailure(args.userDataPath, existing, 'suspend_failed', failure)
   }
 
-  const suspended = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
-    status: suspend.skipped ? existing.status : 'suspended',
-    ...(suspend.skipped ? {} : { lifecycleLastError: null }),
-    updatedAt: Date.now()
-  })
+  const suspended = await updateUnchangedRuntime(
+    args.userDataPath,
+    existing,
+    suspend.skipped ? {} : { status: 'suspended', lifecycleLastError: null }
+  )
   return { ok: true, runtime: suspended, skipped: suspend.skipped }
 }
 
 export async function resumeEphemeralVmRuntime(
   args: CleanupEphemeralVmRuntimeArgs
 ): Promise<ResumeEphemeralVmRuntimeResult> {
-  const existing = listEphemeralVmRuntimes(args.userDataPath).find(
-    (entry) => entry.id === args.runtimeId
-  )
-  if (!existing) {
-    throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
-  }
-  if (!existing.recipeResult) {
-    throw new Error(`Ephemeral VM runtime never finished provisioning: ${args.runtimeId}`)
-  }
+  const existing = await readActiveEphemeralVmRuntime(args)
   const resume = await new ShellRecipeDriver(args.recipe, args.repoPath).runResume({
     context: contextFromRuntime(args.repoPath, existing),
     recipeResult: existing.recipeResult,
@@ -266,40 +263,49 @@ export async function resumeEphemeralVmRuntime(
 
   if (!resume.ok) {
     const failure = { error: resume.error, ...pickEphemeralVmFailureCode(resume) }
-    return recordLifecycleFailure(args.userDataPath, existing.id, 'resume_failed', failure)
+    return recordLifecycleFailure(args.userDataPath, existing, 'resume_failed', failure)
   }
 
   const resumeIntegrityError = resume.skipped
     ? null
     : getProvisionedRootResumeIntegrityError(existing.recipeResult, resume.result)
   if (resumeIntegrityError) {
-    return recordLifecycleFailure(args.userDataPath, existing.id, 'resume_failed', {
+    return recordLifecycleFailure(args.userDataPath, existing, 'resume_failed', {
       error: resumeIntegrityError
     })
   }
 
-  const runtime = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
+  const runtime = await updateUnchangedRuntime(args.userDataPath, existing, {
     status: 'running',
     lifecycleLastError: null,
-    ...(!resume.skipped ? { recipeResult: resume.result } : {}),
-    updatedAt: Date.now()
+    ...(!resume.skipped ? { recipeResult: resume.result } : {})
   })
   return { ok: true, runtime, skipped: resume.skipped }
 }
 
 /** Persist the failed status with its reason so the sidebar can explain it after a restart. */
-function recordLifecycleFailure(
+async function recordLifecycleFailure(
   userDataPath: string,
-  runtimeId: string,
+  existing: EphemeralVmRuntimeRecord,
   status: 'suspend_failed' | 'resume_failed',
   failure: EphemeralVmFailure
-): { ok: false; runtime: EphemeralVmRuntimeRecord } & EphemeralVmFailure {
-  const runtime = updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
+): Promise<{ ok: false; runtime: EphemeralVmRuntimeRecord } & EphemeralVmFailure> {
+  const runtime = await updateUnchangedRuntime(userDataPath, existing, {
     status,
-    lifecycleLastError: failure,
-    updatedAt: Date.now()
+    lifecycleLastError: failure
   })
   return { ok: false, runtime, ...failure }
+}
+
+function updateUnchangedRuntime(
+  userDataPath: string,
+  runtime: EphemeralVmRuntimeRecord,
+  patch: EphemeralVmRuntimeStatusPatch
+) {
+  return writeEphemeralVmRuntimeStatus(userDataPath, runtime.id, patch, {
+    status: runtime.status,
+    workspaceId: runtime.workspaceId ?? null
+  })
 }
 
 function contextFromRuntime(

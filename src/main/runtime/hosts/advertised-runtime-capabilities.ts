@@ -81,6 +81,7 @@ import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/prot
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
+import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
@@ -212,7 +213,8 @@ export class AdvertisedRuntimeCapabilities {
           (capability !== update.REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
           // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
-          (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
+          (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn) &&
+          capability !== WORKSPACE_PROVIDER_CREATE_CAPABILITY
       )
       capabilities.push(
         ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),

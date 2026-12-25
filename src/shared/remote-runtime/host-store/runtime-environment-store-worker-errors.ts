@@ -2,8 +2,15 @@ import { RuntimeEnvironmentStoreError } from './runtime-environment-store-record
 import { RuntimeEnvironmentSidecarInvalidError } from './runtime-environment-sidecar'
 import { WslHostDeploymentStoreInvalidError } from './wsl-host-deployment-store'
 import type { EnvironmentStoreError } from './runtime-environment-store-worker-protocol'
+import { EphemeralVmRuntimeStoreError } from '../ephemeral-vm-store/ephemeral-vm-runtime-store-error'
 
 export function deserializeEnvironmentStoreError(error: EnvironmentStoreError): Error {
+  if (error.name === 'EphemeralVmRuntimeStoreError') {
+    return new EphemeralVmRuntimeStoreError(
+      error.code === 'invalid_argument' ? 'invalid_argument' : 'runtime_error',
+      error.message
+    )
+  }
   if (error.name === 'RuntimeEnvironmentStoreError') {
     return new RuntimeEnvironmentStoreError(
       error.code === 'invalid_argument' ? 'invalid_argument' : 'runtime_error',

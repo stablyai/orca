@@ -14,6 +14,7 @@ import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
 } from '#shared/remote-runtime/protocol/protocol-version'
+import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { WorktreeRemovalPtyStop } from '../workspaces/removal/worktree-removal-pty-stop'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifier } from './events/runtime-notifier-contract'
@@ -160,6 +161,8 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     return this.graphStatus
   }
 
+  protected abstract supportsProviderWorkspaceCreate(): boolean
+
   getStatus(): RuntimeStatus {
     // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
     const hasRenderer = Boolean(this.hasAuthoritativeWindow())
@@ -195,7 +198,9 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
       liveLeafCount: this.leaves.size,
       runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-      capabilities,
+      capabilities: this.supportsProviderWorkspaceCreate()
+        ? [...capabilities, WORKSPACE_PROVIDER_CREATE_CAPABILITY]
+        : capabilities,
       ...(degradations ? { degradations } : {}),
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
       ...windowsProcessStartTimeStatus(),

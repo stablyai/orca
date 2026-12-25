@@ -53,7 +53,7 @@ export function registerLazyEphemeralVmHandlers(
     startupReconciled = true
     const { reconcileInterruptedEphemeralVmProvisionsOnStartup } =
       await import('../../ephemeral-vm/runtime-provisioning-persistence')
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    await reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
 
   registerLazyIpcHandleGroup(EPHEMERAL_VM_IPC_CHANNELS, async (ipc) => {

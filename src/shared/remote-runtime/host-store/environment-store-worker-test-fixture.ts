@@ -28,9 +28,7 @@ function workerPath(): string {
   if (!bundleRoot) {
     bundleRoot = mkdtempSync(join(tmpdir(), 'orca-environment-worker-'))
     buildSync({
-      entryPoints: [
-        resolve('src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts')
-      ],
+      entryPoints: [resolve('src/main/runtime/hosts/runtime-environment-store-worker-entry.ts')],
       outfile: join(bundleRoot, 'runtime-environment-store-worker-entry.js'),
       bundle: true,
       platform: 'node',

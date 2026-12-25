@@ -9256,6 +9256,8 @@
           "issueCommand": "Issue-Befehl",
           "newVmRecipe": "Neues VM-Rezept",
           "vmRecipe": "VM-Rezept",
+          "vmRecipeApprovalScope": "Damit genehmigst du die angezeigten VM-Rezepte für dieses Repository auf diesem Computer. Die CLI kann genehmigte Versionen ohne Rückfrage verwenden, auch in Skripten. Um die Genehmigung für neue VMs zu widerrufen, wähle in den Repository-Einstellungen unter „{{scripts}}“ die Option „{{revoke}}“. Bestehende VMs behalten ihre gespeicherten Lebenszyklusbefehle.",
+          "vmRecipeApprove": "Genehmigen und ausführen",
           "thisRepository": "dieses Repository",
           "initializeChangedTitle": "Initialisierungsskript von {{repo}} wurde geändert – neue Version ausführen?",
           "refreshChangedTitle": "Aktualisierungsskript von {{repo}} wurde geändert – neue Version ausführen?",

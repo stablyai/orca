@@ -17,12 +17,58 @@ import { persistRuntimeManagedWorktreeSortOrder } from './metadata/runtime-manag
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type {
+  ProviderWorktreeCreateResult,
+  WorkspaceProviderTarget
+} from '../../../shared/worktree/creation/workspace-provider-target'
+import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
+
+export type ProviderWorkspaceCreateParams = {
+  target: WorkspaceProviderTarget
+  name: string
+  baseBranch?: string
+  branchNameOverride?: string
+  createdWithAgent?: TuiAgent
+}
+
+type ProviderWorkspaceCreator = (
+  repo: Repo,
+  params: ProviderWorkspaceCreateParams,
+  signal?: AbortSignal
+) => Promise<ProviderWorktreeCreateResult>
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
 }
 
 export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateManagedWorktree {
+  private providerWorkspaceCreator?: ProviderWorkspaceCreator
+
+  setProviderWorkspaceCreator(create: ProviderWorkspaceCreator): void {
+    this.providerWorkspaceCreator = create
+  }
+
+  protected override supportsProviderWorkspaceCreate(): boolean {
+    return this.providerWorkspaceCreator !== undefined
+  }
+
+  async createManagedProviderWorkspace(
+    repoSelector: RuntimeRepoSelector,
+    params: ProviderWorkspaceCreateParams,
+    signal?: AbortSignal
+  ): Promise<ProviderWorktreeCreateResult> {
+    if (!this.providerWorkspaceCreator) {
+      throw new Error('Creating a workspace on a provider requires a running Orca desktop.')
+    }
+    return this.providerWorkspaceCreator(
+      await this.resolveRepoSelector(repoSelector),
+      params,
+      signal
+    )
+  }
+
   private readonly worktreeCreation = new ManagedWorktreeCreation(
     {
       requireStore: () => this.requireStore(),

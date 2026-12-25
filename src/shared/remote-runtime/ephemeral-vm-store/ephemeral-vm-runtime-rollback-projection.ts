@@ -26,9 +26,16 @@ export function partitionRuntimesForRollback(runtimes: readonly EphemeralVmRunti
 export function projectRuntimeForRollback(
   runtime: EphemeralVmProvisionedRuntimeRecord
 ): EphemeralVmRuntimeRecord {
-  const recipe = runtime.recipe
-    ? (({ checkoutMode: _checkoutMode, ...rollbackRecipe }) => rollbackRecipe)(runtime.recipe)
+  const { recipeExecutionOptions, ...record } = runtime
+  const recipe = record.recipe
+    ? (({ checkoutMode: _checkoutMode, ...rollbackRecipe }) => rollbackRecipe)(record.recipe)
     : undefined
+  if (recipe && recipeExecutionOptions) {
+    // An older app can list the VM but cannot run its commands without the saved policy.
+    recipe.suspend = recipe.suspend ? 'exit 1' : undefined
+    recipe.resume = recipe.resume ? 'exit 1' : undefined
+    recipe.destroy = recipe.destroy ? 'exit 1' : undefined
+  }
   const recipeResult =
     runtime.recipeResult.schemaVersion === 2
       ? (({ checkoutMode: _checkoutMode, ...rollbackResult }) => ({
@@ -37,7 +44,7 @@ export function projectRuntimeForRollback(
         }))(runtime.recipeResult)
       : runtime.recipeResult
   return RollbackEphemeralVmRuntimeRecordSchema.parse({
-    ...runtime,
+    ...record,
     ...(recipe ? { recipe } : {}),
     recipeResult
   })
@@ -52,6 +59,13 @@ export function mergeRuntimeFeatures<T extends { id: string; recipeId: string; c
     merged.set(featureIdentity(entry), entry)
   }
   return sortRuntimeFeatures([...merged.values()])
+}
+
+export function compareRuntimeRecords(
+  a: EphemeralVmRuntimeRecord,
+  b: EphemeralVmRuntimeRecord
+): number {
+  return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
 }
 
 export function runtimeFeatureListsEqual<

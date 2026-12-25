@@ -7,6 +7,7 @@ import type * as core3 from './runtime-environment-wsl-host-operations'
 import type * as core4 from './runtime-environment-resume-pairing-operations'
 import type * as core5 from './runtime-environment-store-records'
 import type * as core6 from './wsl-host-deployment-store'
+import type { executeEphemeralVmRuntimeMutation } from '../ephemeral-vm-store/ephemeral-vm-runtime-store-command'
 
 export type EnvironmentStoreCommand =
   | { operation: 'listEnvironments'; args: Parameters<typeof core0.listEnvironments> }
@@ -100,7 +101,15 @@ export type EnvironmentStoreCommand =
       args: Parameters<typeof core5.readEnvironmentStoreRecords>
     }
   | { operation: 'readWslHostDeployments'; args: Parameters<typeof core6.readWslHostDeployments> }
+  | {
+      operation: 'mutateEphemeralVmRuntime'
+      args: Parameters<typeof executeEphemeralVmRuntimeMutation>
+    }
 export type EnvironmentStoreSuccess =
+  | {
+      operation: 'mutateEphemeralVmRuntime'
+      value: ReturnType<typeof executeEphemeralVmRuntimeMutation>
+    }
   | { operation: 'listEnvironments'; value: ReturnType<typeof core0.listEnvironments> }
   | {
       operation: 'addEnvironmentFromPairingCode'

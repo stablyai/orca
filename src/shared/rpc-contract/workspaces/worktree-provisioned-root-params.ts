@@ -33,6 +33,7 @@ export const WorktreeAdoptProvisionedRoot = lazyZodSchema(() =>
     manualOrder: create.manualOrder,
     pushTarget: create.pushTarget,
     createdWithAgent: create.createdWithAgent,
+    cliProvenanceRequest: create.cliProvenanceRequest,
     comment: create.comment,
     parentWorkspace: create.parentWorkspace,
     parentWorkspaceOrigin: create.parentWorkspaceOrigin,

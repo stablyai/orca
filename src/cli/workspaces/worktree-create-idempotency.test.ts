@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RETRY_NOT_REPLAYABLE_CODE } from '../../shared/orchestration/orchestration-retry-request-id'
 import {
+  WORKSPACE_PROVIDER_CREATE_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -11,6 +12,7 @@ import {
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { createWorktreeIdempotently } from './worktree-create-idempotency'
+import { createWorktreeOnProvider } from './worktree-create-provider'
 
 const REQUEST_ID = '22222222-2222-4222-8222-222222222222'
 
@@ -193,5 +195,75 @@ describe('worktree create CLI timeout budget and idempotent retry', () => {
       data: { effectsApplied: false, requestId, reason: 'receipt_absent' }
     })
     expect(serverCreateCount).toBe(1)
+  })
+
+  it('recovers a provider create after a lost reply without running the provider or launching an agent again', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger()
+    const client = new RuntimeClient(process.cwd(), undefined, null, null)
+    const target = { kind: 'plugin' as const, pluginKey: 'example.providers', id: 'dev' }
+    const flags = new Map([
+      ['repo', 'id:repo-1'],
+      ['on', 'plugin:example.providers/dev'],
+      ['name', 'provider-workspace'],
+      ['agent', 'codex']
+    ])
+    const create = () =>
+      createWorktreeOnProvider({ client, flags, cwd: process.cwd(), json: true }, target, {
+        agent: 'codex'
+      })
+    const capabilities = [
+      WORKSPACE_PROVIDER_CREATE_CAPABILITY,
+      WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+    ]
+    let runs = 0
+    const call = vi
+      .spyOn(RuntimeClient.prototype, 'call')
+      .mockImplementation(async (method, _, options) => {
+        if (method === 'status.get') {
+          return {
+            id: 'status',
+            ok: true,
+            result: { runtimeId: 'rt-1', capabilities },
+            _meta: { runtimeId: 'rt-1' }
+          }
+        }
+        expect(method).toBe('worktree.create')
+        const selected = readRecord(options?.requestSelection?.paramsForStatus({ capabilities }))
+        options?.requestSelection?.onDispatch?.()
+        const result = await ledger.run(worktreeCreateDedupeOptions(selected), async () => ({
+          worktree: { id: `repo-1::/worktree-${++runs}` },
+          host: { id: `runtime:environment-${runs}` }
+        }))
+        if (selected.clientMutationReplayOnly !== true) {
+          throw new RuntimeClientError('runtime_timeout', 'Lost the create reply.')
+        }
+        return { id: 'replay', ok: true, result, _meta: { runtimeId: 'rt-1' } }
+      })
+    const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const failure = await create().catch((error: unknown) => error)
+      if (!(failure instanceof RuntimeClientError)) {
+        throw new Error('Expected the lost reply to return a runtime error')
+      }
+      const requestId = readRecord(failure.data).requestId
+      if (typeof requestId !== 'string') {
+        throw new Error('Expected the lost reply to carry a request ID')
+      }
+      flags.set('retry-request', requestId)
+      await create()
+      const reply = JSON.parse(String(output.mock.calls[0]?.[0]))
+      expect(reply).toMatchObject({
+        result: {
+          worktree: { id: 'repo-1::/worktree-1' },
+          host: { id: 'runtime:environment-1' }
+        }
+      })
+      ledger.dispose()
+      await expect(create()).rejects.toMatchObject({ code: RETRY_NOT_REPLAYABLE_CODE })
+    } finally {
+      ledger.dispose()
+      call.mockRestore()
+      output.mockRestore()
+    }
   })
 })
