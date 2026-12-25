@@ -87,7 +87,10 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['hermes', (options) => hermesHookService.install(options)],
   ['devin', () => devinHookService.install()],
   ['kimi', () => kimiHookService.install()],
-  ['polytoken', (options) => polytokenHookService.install(options?.launchSettings)],
+  [
+    'polytoken',
+    (options) => polytokenHookService.install(options?.launchSettings, options?.shouldContinue)
+  ],
   ['muse', () => museHookService.install()],
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
@@ -113,7 +116,6 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['copilot', () => copilotHookService.refreshManagedScripts()],
   ['devin', () => devinHookService.refreshManagedScripts()],
   ['kimi', () => kimiHookService.refreshManagedScripts()],
-  ['polytoken', () => polytokenHookService.refreshManagedScripts()],
   ['muse', () => museHookService.refreshManagedScripts()],
   ['zcode', () => zcodeHookService.refreshManagedScripts()],
   ['dsh', () => dshHookService.refreshManagedScripts()],

@@ -1,10 +1,10 @@
-import { access, constants, readFile, stat } from 'node:fs/promises'
+import { access, constants, readFile, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { posix } from 'node:path'
+import { dirname, posix } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { localPolytokenHookPath } from './polytoken-launch-roots'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
@@ -17,10 +17,12 @@ import {
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { ensurePolytokenProfile } from '../agent-hooks/installation/agent-home-login-shell'
 import {
-  refreshManagedScriptIfPresent,
-  restoreManagedScript
-} from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+  skippedStatus,
+  errorStatus
+} from '../agent-hooks/installation/managed-agent-hook-status-report'
+import { restoreManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { polytokenHookScript } from './polytoken-hook-script'
 import { hasCurrentPolytokenHooks, SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'
@@ -48,79 +50,136 @@ function planHooks(raw: string | null, action: Action, script: string, configPat
   }
 }
 
+function manualMerge(configPath: string, template: string, ready: boolean) {
+  return hooksJsonErrorStatus(
+    'polytoken',
+    configPath,
+    ready
+      ? `Existing hooks left unchanged. Merge the Orca entries from ${template} into ${configPath}, then retry.`
+      : `Move the conflicting template at ${template} aside and retry setup before merging.`
+  )
+}
+
+async function readOptional(path: string) {
+  return readFile(path, 'utf8').catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
 async function localHooks(
   action: Action,
-  settings?: AgentLaunchProfileSettings
+  settings?: AgentLaunchProfileSettings,
+  shouldContinue?: () => boolean
 ): Promise<AgentHookInstallStatus> {
-  const configPath = localPolytokenHookPath(settings)
-  if (!configPath) {
-    return hooksJsonErrorStatus(
-      'polytoken',
-      homedir(),
-      'Could not resolve the login shell Polytoken configuration directory'
-    )
-  }
   if (process.platform === 'win32') {
     return {
       agent: 'polytoken',
       state: 'skipped',
-      configPath,
+      configPath: '',
       managedHooksPresent: false,
       detail: 'Polytoken requires a POSIX host'
     }
   }
-  return withHooksJsonPathLock(configPath, async () => {
-    const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return null
+  await ensurePolytokenProfile()
+  const configPath = localPolytokenHookPath(settings)
+  const script = getSharedManagedScriptPath(SCRIPT_NAME)
+  const cancelled = () =>
+    skippedStatus('polytoken', 'hooks_disabled', 'Hook installation cancelled.')
+  return withHooksJsonPathLock<AgentHookInstallStatus>(script, async () => {
+    // The guarded registrations become no-ops across all profiles without modifying a live rule set.
+    if (action === 'remove') {
+      await rm(script, { force: true })
+      return {
+        agent: 'polytoken',
+        state: 'not_installed',
+        configPath: configPath ?? script,
+        managedHooksPresent: false,
+        detail:
+          'Shared hook script removed. Remove inactive Orca entries from each Polytoken hooks.json manually.'
       }
-      throw error
-    })
-    const script = getSharedManagedScriptPath(SCRIPT_NAME)
+    }
+    if (!configPath) {
+      return hooksJsonErrorStatus(
+        'polytoken',
+        homedir(),
+        'Could not resolve the Polytoken configuration directory'
+      )
+    }
+    const raw = await readOptional(configPath)
     const next = planHooks(raw, action, script, configPath)
     if (!('text' in next)) {
       return next
     }
-    if (action === 'status' && next.status.state === 'installed') {
-      const usable = await stat(script)
-        .then(async (info) => {
-          if (!info.isFile()) {
-            return false
-          }
-          await access(script, constants.R_OK | constants.X_OK)
-          return true
-        })
-        .catch(() => false)
-      if (!usable) {
-        return {
-          ...next.status,
-          state: 'partial',
-          detail: 'Polytoken hook script is missing or not runnable'
-        }
+    const content = polytokenHookScript(dirname(configPath))
+    const current = raw !== null && hasCurrentPolytokenHooks(raw, script)
+    if (action === 'status') {
+      if (next.status.state !== 'installed') {
+        return next.status
       }
+      const usable =
+        current &&
+        (await stat(script)
+          .then(async (info) => {
+            if (!info.isFile()) {
+              return false
+            }
+            await access(script, constants.R_OK | constants.X_OK)
+            return (await readOptional(script)) === content
+          })
+          .catch(() => false))
+      return usable
+        ? next.status
+        : {
+            ...next.status,
+            state: 'partial',
+            hasManagedEntries: false,
+            detail: 'Polytoken hooks are inactive or outdated. Retry setup to enable this profile.'
+          }
     }
-    if (action === 'install') {
-      await restoreManagedScript(script, polytokenHookScript())
+    if (shouldContinue && !shouldContinue()) {
+      return cancelled()
     }
-    if (next.text && next.text !== raw) {
-      await writeHooksJsonAsync(configPath, {}, { serialized: next.text, expectedRaw: raw })
+    if (raw !== null && !current) {
+      const template = getSharedManagedScriptPath('polytoken-hooks.json')
+      const managed = updatePolytokenHooks(null, 'install', script).text
+      const existing = await readOptional(template)
+      if (existing === null) {
+        await writeHooksJsonAsync(
+          template,
+          {},
+          { serialized: managed, expectedRaw: null, shouldContinue }
+        )
+      }
+      return shouldContinue && !shouldContinue()
+        ? cancelled()
+        : manualMerge(configPath, template, existing === null || existing === managed)
     }
-    return next.status
-  })
+    if (raw === null) {
+      await writeHooksJsonAsync(
+        configPath,
+        {},
+        { serialized: next.text, expectedRaw: null, shouldContinue }
+      )
+    }
+    if (shouldContinue && !shouldContinue()) {
+      return cancelled()
+    }
+    await restoreManagedScript(script, content, { shouldContinue })
+    return shouldContinue && !shouldContinue() ? cancelled() : next.status
+  }).catch((error: unknown) => ({
+    ...errorStatus('polytoken', error),
+    configPath: configPath ?? script
+  }))
 }
 
 export const polytokenHookService = {
-  install: (settings?: AgentLaunchProfileSettings) => localHooks('install', settings),
+  install: (settings?: AgentLaunchProfileSettings, shouldContinue?: () => boolean) =>
+    localHooks('install', settings, shouldContinue),
   remove: (settings?: AgentLaunchProfileSettings) => localHooks('remove', settings),
   getStatus: (settings?: AgentLaunchProfileSettings) => localHooks('status', settings),
-  async refreshManagedScripts(): Promise<void> {
-    if (process.platform !== 'win32') {
-      await refreshManagedScriptIfPresent(
-        getSharedManagedScriptPath(SCRIPT_NAME),
-        polytokenHookScript()
-      )
-    }
-  },
   async installRemote(
     sftp: SFTPWrapper & { publishGuarded?: GuardedHookPublisher },
     home: string,
@@ -140,26 +199,17 @@ export const polytokenHookService = {
     if (!('text' in next)) {
       return next
     }
-    await writeManagedScriptRemote(sftp, script, polytokenHookScript())
-    if (sftp.publishGuarded && raw !== null) {
-      if (hasCurrentPolytokenHooks(raw, script)) {
-        return next.status
-      }
+    if (raw !== null && !hasCurrentPolytokenHooks(raw, script)) {
       const template = posix.join(home, '.orca', 'agent-hooks', 'polytoken-hooks.json')
       const managed = updatePolytokenHooks(null, 'install', script).text
       const ready = await writeTextFileRemoteAtomic(sftp, template, managed, {
         computedFrom: null,
         publish: sftp.publishGuarded
       })
-      return hooksJsonErrorStatus(
-        'polytoken',
-        configPath,
-        ready
-          ? `Existing WSL hooks left unchanged. Merge the Orca entries from ${template} into ${configPath}, then retry.`
-          : `Existing WSL hooks left unchanged. Review the conflicting template at ${template} before retrying.`
-      )
+      return manualMerge(configPath, template, ready)
     }
     if (
+      raw === null &&
       !(await writeTextFileRemoteAtomic(sftp, configPath, next.text, {
         computedFrom: raw,
         publish: sftp.publishGuarded
@@ -171,6 +221,7 @@ export const polytokenHookService = {
         'Polytoken hooks changed during installation'
       )
     }
+    await writeManagedScriptRemote(sftp, script, polytokenHookScript(configDir))
     return next.status
   }
 }

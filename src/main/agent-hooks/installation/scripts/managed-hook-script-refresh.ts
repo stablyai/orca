@@ -77,14 +77,15 @@ export async function refreshManagedScriptIfPresent(
 export async function restoreManagedScript(
   scriptPath: string,
   content: string | Buffer,
-  options: { moveLockedTargetAside?: boolean } = {}
+  options: { moveLockedTargetAside?: boolean; shouldContinue?: () => boolean } = {}
 ): Promise<void> {
   await mkdir(dirname(scriptPath), { recursive: true })
   await writeManagedScriptAtomically(
     scriptPath,
     content,
     true,
-    options.moveLockedTargetAside === true
+    options.moveLockedTargetAside === true,
+    options.shouldContinue
   )
 }
 
@@ -92,7 +93,8 @@ async function writeManagedScriptAtomically(
   scriptPath: string,
   content: string | Buffer,
   allowMissing: boolean,
-  moveLockedTargetAside = false
+  moveLockedTargetAside = false,
+  shouldContinue?: () => boolean
 ): Promise<boolean> {
   const existing = await readExistingScript(scriptPath)
   if (!existing.exists && !allowMissing) {
@@ -101,6 +103,9 @@ async function writeManagedScriptAtomically(
   if (existing.exists && existing.content?.equals(Buffer.from(content))) {
     // chmod bumps ctime, so only repair the mode when it is actually wrong.
     if (process.platform !== 'win32' && ((await stat(scriptPath)).mode & 0o7777) !== 0o755) {
+      if (shouldContinue && !shouldContinue()) {
+        return false
+      }
       await chmod(scriptPath, 0o755)
     }
     return true
@@ -113,6 +118,9 @@ async function writeManagedScriptAtomically(
       await chmod(tmpPath, 0o755)
     }
     if (!allowMissing && !(await scriptStillExists(scriptPath))) {
+      return false
+    }
+    if (shouldContinue && !shouldContinue()) {
       return false
     }
     await renameOverLockedTargetAsync(tmpPath, scriptPath, moveLockedTargetAside)

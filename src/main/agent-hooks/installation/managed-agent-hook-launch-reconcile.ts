@@ -51,11 +51,11 @@ function needsLaunchInstall(
   if (previous?.skipReason === 'cli_not_found') {
     return true
   }
-  return (
-    agent === 'polytoken' &&
-    previous?.state === 'installed' &&
-    previous.configPath !== localPolytokenHookPath(getSettings())
-  )
+  if (agent !== 'polytoken' || (previous?.state !== 'installed' && previous?.state !== 'error')) {
+    return false
+  }
+  const current = localPolytokenHookPath(getSettings())
+  return current !== null && current !== previous.configPath
 }
 
 export async function reconcileManagedAgentHooksForLaunch(

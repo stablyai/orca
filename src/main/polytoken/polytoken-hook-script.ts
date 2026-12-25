@@ -1,3 +1,4 @@
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   buildPosixHookSpoolLines,
@@ -5,11 +6,17 @@ import {
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 // Empty stdout and exit 0 let blocking hooks proceed even if Orca is unavailable.
-export function polytokenHookScript(): string {
+export function polytokenHookScript(directory?: string): string {
   return [
     '#!/bin/sh',
     'payload=$({ command -p head -c 262144 2>/dev/null || head -c 262144; } 2>/dev/null)',
     POSIX_HOOK_STDIN_DRAIN_COMMAND,
+    // Old profiles can retain a registration, but only the selected directory may post events.
+    ...(directory
+      ? [
+          `[ "\${POLYTOKEN_CONFIG_PATH:-\${XDG_CONFIG_HOME:-$HOME/.config}/polytoken}" -ef ${quotePosixShell(directory)} ] || exit 0`
+        ]
+      : []),
     'case "${POLYTOKEN_NON_INTERACTIVE:-}" in 1|true) exit 0 ;; esac',
     'payload="${payload#"${payload%%[![:space:]]*}"}"',
     'case "$payload" in \'{\'*) ;; *) exit 0 ;; esac',
