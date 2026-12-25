@@ -177,6 +177,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     if (drainNeeded) {
       await this.startLegacyWslAuthDrain(target, { throwOnFailure: true })
     }
+    failed.watch.signal.throwIfAborted()
   }
 
   protected async resolveLegacyWslAuthDestination(

@@ -2,6 +2,8 @@ import {
   watchPaneStart,
   type PaneStartWatch
 } from '../../../codex-accounts/legacy-wsl-auth-drain/pane-start-watch'
+import { afterWslWait } from '../../../../shared/terminal/pty/wsl-slow-start-notice'
+import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -54,6 +56,11 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
       },
       () => resolvePtySpawnHostEnvForAct(args, watch ?? undefined)
     )
+  } catch (error) {
+    if (watch?.waited && error instanceof Error && !isClosedPaneRefusal(error.message)) {
+      throw new Error(afterWslWait(error.message))
+    }
+    throw error
   } finally {
     watch?.stop()
   }

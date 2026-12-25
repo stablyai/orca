@@ -1,3 +1,4 @@
+import { isAfterWslWait } from '../../../../../shared/terminal/pty/wsl-slow-start-notice'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
@@ -153,7 +154,9 @@ export function handleWindowsCodexRestartError(
     onKept()
     return true
   }
-  const refusal = readWindowsCodexRestartRefusal(message)
+  // Remounting after a start that waited for WSL would wait again, or wake a workspace put to sleep.
+  const refusal =
+    readWindowsCodexRestartRefusal(message) ?? (isAfterWslWait(message) ? message : null)
   if (refusal) {
     // Remounting after a refused restart would open a fresh shell in this pane.
     session.settlePaneAttachAttempt('failed')

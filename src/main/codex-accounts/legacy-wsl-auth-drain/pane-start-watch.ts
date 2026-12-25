@@ -1,5 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { TERMINAL_PANE_CLOSED } from '../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { WORKSPACE_SLEPT_BEFORE_START } from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -57,7 +58,7 @@ export function watchPaneStart(
     onCallerAwaitedTab(leaveIfAwaited),
     onWorkspaceSleep((slept) => {
       if (worktreeId && worktreeIdsEqual(slept, worktreeId)) {
-        left.abort(new Error('The workspace was put to sleep before this terminal started.'))
+        left.abort(new Error(WORKSPACE_SLEPT_BEFORE_START))
       }
     }),
     onOwnershipItemGone((gone) => {
