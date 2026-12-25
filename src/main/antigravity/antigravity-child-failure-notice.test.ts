@@ -124,6 +124,52 @@ describe('Antigravity subagent system error notices', () => {
     expect(translator.subagents.openIds).toEqual(['awake', 'new'])
   })
 
+  it('dates each wake at its send step, keeping notices from during composition out of newer work', async () => {
+    const brain = makeTempBrain()
+    let open = true
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', () => open)
+    await observer.readyForTest
+    const writing = '2026-12-24T10:05:00Z'
+    const during = '2026-12-24T10:05:20Z'
+    const sent = '2026-12-24T10:05:48Z'
+    const ids = ['earlier', 'idle', 'failed', 'stopped', 'missing']
+    appendJsonLines(parentTranscript, [
+      ...ids.map((id) => ({
+        type: 'GENERIC',
+        created_at: '2026-12-24T10:00:00Z',
+        content: `Created the following subagent:\n{"conversationId":"${id}"}`
+      })),
+      {
+        type: 'PLANNER_RESPONSE',
+        step_index: 5,
+        created_at: writing,
+        tool_calls: ids.map((Recipient) => ({ name: 'send_message', args: { Recipient } }))
+      }
+    ])
+    await observer.flushForTest!()
+    queueNotice(brain, 'idle', 'Subagent idle has gone idle.', during)
+    queueNotice(brain, 'failure', failureNotice('Probe', 'failed'), during)
+    queueNotice(
+      brain,
+      'stop',
+      '[Notice] All your subagents and background tasks have been stopped due to server restart.',
+      during
+    )
+    appendJsonLines(
+      parentTranscript,
+      [6, 7, 8, 9].map((step_index) => ({
+        type: 'GENERIC',
+        step_index,
+        created_at: step_index === 6 ? during : sent,
+        content: 'Message sent'
+      }))
+    )
+    open = false
+    await observer.flushForTest!()
+    observer.dispose()
+    expect(translator.subagents.openIds).toEqual(['idle', 'failed', 'stopped', 'missing'])
+  })
+
   it('finds a late failure after the inbox watcher could not start', async () => {
     vi.mocked(watch).mockImplementationOnce(() => {
       throw Object.assign(new Error('watch limit'), { code: 'ENOSPC' })

@@ -79,6 +79,13 @@ export async function applyAntigravityParentDirective(
   }
   if (directive.kind === 'tool-result-settled') {
     prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+    for (const child of ctx.roster.values()) {
+      if (child.pendingWakeStep === directive.stepIndex) {
+        child.pendingWakeStep = undefined
+        child.workStartedAt = Date.parse(directive.createdAt ?? '') || Infinity
+        break
+      }
+    }
     return
   }
   if (directive.kind === 'spawned') {
@@ -98,6 +105,7 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
+      child.pendingWakeStep = undefined
       child.workStartedAt = Date.parse(directive.createdAt ?? '') || 0
       startWorking(ctx, child)
     }
@@ -146,8 +154,10 @@ export async function applyAntigravityParentDirective(
         child = ctx.roster.reopenSubagent(snap.id)
       }
     }
-    if (child && directive.createdAt) {
-      child.workStartedAt = Date.parse(directive.createdAt) || child.workStartedAt
+    if (child) {
+      // The planner timestamp predates delivery. Only the send result can date this wake.
+      child.pendingWakeStep = directive.expectedStepIndex
+      child.workStartedAt = Infinity
     }
     if (child && child.state !== 'working') {
       startWorking(ctx, child)
