@@ -1,5 +1,5 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // A dispatched command may have succeeded even if its reply is incomplete.
 export class UnreadableAgentBrowserReply extends BrowserError {
@@ -29,7 +29,7 @@ export type AgentBrowserRunOptions = {
   onFreshLaunch?: (step: number) => void
 }
 
-type OnBrowserLaunch = (relaunched: boolean) => void
+export type OnBrowserLaunch = (relaunched: boolean, step?: number) => void
 
 type AgentBrowserBatchEntry = { result?: unknown }
 
@@ -83,9 +83,9 @@ function withoutLifecycle(
     return data
   }
   const { lifecycle, ...rest } = data
-  if (isRecord(lifecycle) && lifecycle.launched === true) {
+  if (isPlainRecord(lifecycle) && lifecycle.launched === true) {
     const relaunched = lifecycle.relaunchedBrowser === true
-    onBrowserLaunch?.(relaunched)
+    onBrowserLaunch?.(relaunched, step)
     if (!relaunched && step !== undefined) {
       onFreshLaunch?.(step)
     }

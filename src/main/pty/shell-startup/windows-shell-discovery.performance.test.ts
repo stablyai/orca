@@ -68,7 +68,9 @@ import { resolveSetupRunnerShellAsync } from '../../workspace-hooks/worktree-run
 import {
   isGitBashAvailableAsync,
   isGitForWindowsBashLauncherPathAsync,
+  readCachedGitBashAvailability,
   refreshGitBashAvailabilityAsync,
+  refreshGitBashForConfiguredShell,
   resolveGitBashPathAsync,
   setGitBashAvailabilityCacheForTests
 } from './git-bash'
@@ -139,6 +141,23 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
     vi.unstubAllEnvs()
   })
 
+  it('shares one discovery walk with the setup runner and refreshes on the next request', async () => {
+    const settings = { terminalWindowsShell: 'git-bash' }
+    const prepare = async () => {
+      const gitBashProbe = await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
+      return resolveSetupRunnerShellAsync(settings, 'win32', { gitBashProbe })
+    }
+    expect(await Promise.all([prepare(), prepare()])).toEqual([
+      { family: 'posix' },
+      { family: 'posix' }
+    ])
+    expect(fsSpies.access).toHaveBeenCalledTimes(1)
+    fsSpies.access.mockRejectedValue(new Error('ENOENT'))
+    expect(await prepare()).toEqual({ family: 'cmd' })
+    fsSpies.access.mockResolvedValue(undefined)
+    expect(await prepare()).toEqual({ family: 'posix' })
+  })
+
   it.each([10, 100])(
     'performs 0 sync existsSync and O(1) async access across %i concurrent/warm Git Bash reads',
     async (count) => {
@@ -147,7 +166,7 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
       expect(cold).toEqual(Array(count).fill(DEFAULT_BASH))
       expect(fsSpies.access).toHaveBeenCalledTimes(1)
 
-      // Warm reads across callers perform 0 additional FS calls.
+      // A concurrent warm burst shares one fresh search, so no launch uses a removed Git Bash.
       fsSpies.access.mockClear()
       const warm = await Promise.all(
         Array.from({ length: count }, (_, index) =>
@@ -155,9 +174,16 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
         )
       )
       expect(warm.every(Boolean)).toBe(true)
+      expect(fsSpies.access).toHaveBeenCalledTimes(1)
+
+      // Polled reads stay on the cache.
+      fsSpies.access.mockClear()
+      for (let i = 0; i < count; i += 1) {
+        expect(readCachedGitBashAvailability()).toBe(true)
+      }
       expect(fsSpies.access).toHaveBeenCalledTimes(0)
 
-      // Converted main callers reuse the warm async cache with 0 sync existsSync calls.
+      // Profiles, spawn and setup each search once, with 0 sync existsSync calls.
       const profiles = await getLocalPtyProfiles()
       expect(profiles.some((profile) => profile.path === DEFAULT_BASH)).toBe(true)
       const deferred = createLocalPtyLaunchPlan(
@@ -171,8 +197,9 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
       expect(
         await resolveSetupRunnerShellAsync({ terminalWindowsShell: 'git-bash' }, 'win32')
       ).toEqual({ family: 'posix' })
-      expect(fsSpies.access).toHaveBeenCalledTimes(0)
+      expect(fsSpies.access).toHaveBeenCalledTimes(3)
 
+      fsSpies.access.mockClear()
       // Explicit IPC/RPC fresh checks join concurrent callers into 1 scan regardless of N.
       const gitBashCapability = HOST_CAPABILITY_METHODS.find(
         (method) => method.name === 'host.gitBash.isAvailable'

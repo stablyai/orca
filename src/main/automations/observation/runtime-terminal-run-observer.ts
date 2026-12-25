@@ -13,6 +13,7 @@ import {
   judgeHeldRunTurn,
   judgeIdleRun,
   captureRunAgentTurn,
+  failedTurnContinuedFrom,
   judgeRunExit,
   type RunAgentReply,
   type AutomationRunAgentEvidence,
@@ -85,13 +86,15 @@ function observationOf(
   tail: readonly string[],
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
-  if (verdict.kind === 'completed') {
-    const turn = judged?.turn()
+  const turn = judged?.turn()
+  if (verdict.kind === 'completed' || turn?.failure) {
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
     if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)
     }
-    return { status: 'completed', outputSnapshot, error: null }
+    return turn?.failure
+      ? { status: 'dispatch_failed', outputSnapshot, ...turn.failure }
+      : { status: 'completed', outputSnapshot, error: null }
   }
   const { kind: _kind, ...failure } = verdict
   return { status: 'dispatch_failed', outputSnapshot: snapshotOf(tail), ...failure }
@@ -214,12 +217,35 @@ export function createRuntimeAutomationRunTerminalObserver(
     observeCompletion: async (handle, { signal, run }) => {
       const startedAt = Date.now()
       const runStartedAt = run?.startedAt ?? run?.dispatchedAt ?? startedAt
-      const judged =
-        evidence && run?.terminalPaneKey ? captureRunAgentTurn(evidence, run, runStartedAt) : null
-      try {
-        return await observeTerminalRun(runtime, handle, signal, judged, startedAt, runStartedAt)
-      } finally {
-        judged?.stop()
+      if (!evidence || !run?.terminalPaneKey) {
+        return await observeTerminalRun(runtime, handle, signal, null, startedAt, runStartedAt)
+      }
+      let terminal = handle
+      let watched = run
+      let agentStartedAt = runStartedAt
+      for (;;) {
+        const judged = captureRunAgentTurn(evidence, watched, agentStartedAt)
+        try {
+          const watch = observeTerminalRun(
+            runtime,
+            terminal,
+            signal,
+            judged,
+            startedAt,
+            agentStartedAt
+          )
+          // An account switch replaces the terminal, which can also end the watch with an error.
+          await watch.catch(() => null)
+          const continuedFrom = await failedTurnContinuedFrom(judged, signal)
+          if (continuedFrom === null) {
+            return await watch
+          }
+          terminal = runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
+          watched = { ...run, dispatchedAt: continuedFrom + 1 }
+          agentStartedAt = Date.now()
+        } finally {
+          judged.stop()
+        }
       }
     }
   }

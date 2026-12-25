@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { windowsProcessTreeAddonPath } from '../../../config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs'
+import {
+  windowsProcessTreeAddonDefect,
+  windowsProcessTreeAddonPath
+} from '../../../config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs'
 
 type AddonRow = {
   pid: number
@@ -50,9 +52,9 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
     new Map((await scanRows()).map((row) => [row.pid, row.commandLine ?? '']))
 
   it('was built from the patched source, not the published prebuild', () => {
-    // Import inspection distinguishes patched binaries; successful require and matching output cannot.
-    const binary = readFileSync(windowsProcessTreeAddonPath())
-    expect(binary.includes('ReadProcessMemory')).toBe(false)
+    // The gate reads the binary: successful require and matching output cannot tell the two apart.
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    expect(windowsProcessTreeAddonDefect(windowsProcessTreeAddonPath(), arch)).toBeNull()
   })
 
   it('recovers command lines byte-for-byte, quoting and trailing spaces included', async () => {

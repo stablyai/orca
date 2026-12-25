@@ -1,7 +1,11 @@
 import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import {
+  isWslMappedDriveHeld,
+  wslMappedDriveDistroForPath
+} from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { confirmWslMappedDriveLetterFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
 import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
@@ -49,7 +53,7 @@ function isUnaskedWslStart(opts: WslStartHoldFacts): boolean {
 
 /**
  * The distro an unasked start of a WSL shell naming none lands in: `wsl.exe`'s default. Fails
- * closed when WSL can't say which that is, since the start would boot whichever it is (E9).
+ * closed when WSL can't say which that is, since the start would boot whichever it is.
  */
 export async function unnamedWslShellHoldDistro(
   hold: WslStartHoldFacts | undefined
@@ -66,7 +70,7 @@ export async function unnamedWslShellHoldDistro(
 
 /**
  * Launch restore, a reload, a remount or main's background start (orchestration, automations,
- * recovery) the user did not ask for would start a stopped distro's `wsl.exe` (E9). It starts
+ * recovery) the user did not ask for would start a stopped distro's `wsl.exe`. It starts
  * only when a settled read proves the distro running; a stopped or unanswered read holds it
  * until the user's Start.
  */
@@ -103,7 +107,10 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
           }),
       retryUnverifiable: true
     })
-  let heldDistro = wslDistro
+  if (mappedPath && isWslMappedDriveHeld(mappedPath)) {
+    await confirmWslMappedDriveLetterFromGate(mappedPath)
+  }
+  let heldDistro = (mappedPath && wslMappedDriveDistroForPath(mappedPath)) ?? wslDistro
   let state = await readState(heldDistro)
   if (state !== 'running' && mappedPath) {
     // Held on a saved drive answer: recheck where the drive maps (never opening it), and gate that.
@@ -117,12 +124,15 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
       state = await readState(heldDistro)
     }
   }
+  if (state === 'running' && mappedPath && isWslMappedDriveHeld(mappedPath)) {
+    state = 'unverifiable'
+  }
   if (state !== 'running') {
     throw new Error(wslDistroHoldMessage(heldDistro, state))
   }
 }
 
-/** E9 at a spawn's start, before any provider or cwd probe; the provider's hold reuses this read. */
+/** Holds an unasked start of a stopped distro at the spawn's start, before any provider or cwd probe; the provider's hold reuses this read. */
 export async function holdSpawnStartOfStoppedWslDistro(
   hold:
     | Omit<Parameters<typeof holdPassiveRestoreOfStoppedWslDistro>[0], 'wslHoldReadAnchor'>

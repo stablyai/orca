@@ -34,6 +34,7 @@ export function WslDriveProjectGitRow({
   repoIds,
   repoPath,
   resolution,
+  runsWindowsGit,
   acceptsNewWork,
   updateProject
 }: {
@@ -42,6 +43,8 @@ export function WslDriveProjectGitRow({
   repoIds: readonly string[]
   repoPath: string
   resolution: ProjectExecutionRuntimeResolution
+  /** The saved preference runs Orca's Git on Windows, even while `resolution` needs its distro back. */
+  runsWindowsGit: boolean
   /** False in serve-only, after a live block or with the setting off: no new conversion. */
   acceptsNewWork: boolean
   updateProject: (
@@ -63,7 +66,12 @@ export function WslDriveProjectGitRow({
     void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
   }
   if (!isWslDriveProject(resolution, repoPath)) {
-    return null
+    // Its distro is missing, but links on the Windows drive are still repairable without it.
+    return resolution.status === 'repair-required' &&
+      runsWindowsGit &&
+      isWindowsDrivePath(repoPath) ? (
+      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+    ) : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
@@ -77,7 +85,7 @@ export function WslDriveProjectGitRow({
           )}
           control={null}
         />
-        <WslDriveConvertedWorktreeLinks projectId={projectId} />
+        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
       </div>
     )
   }
@@ -224,6 +232,10 @@ export function isWslDriveProject(
   return (
     resolution.status === 'resolved' &&
     resolution.runtime.kind === 'wsl' &&
-    /^[A-Za-z]:[\\/]/.test(repoPath)
+    isWindowsDrivePath(repoPath)
   )
+}
+
+function isWindowsDrivePath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path)
 }

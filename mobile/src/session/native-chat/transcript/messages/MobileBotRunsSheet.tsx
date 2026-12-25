@@ -145,7 +145,7 @@ export function MobileBotRunsSheet({
   const [openedId, setOpenedId] = useState<string | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
-  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
   const runs: Run[] = group.updates.toReversed().map((row) => {
     const result = mobileBotAutomationResult(row)
     return { row, result, at: result?.at ?? row.timestamp ?? 0 }

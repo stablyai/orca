@@ -12,6 +12,7 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   hooksJsonErrorStatus,
+  readHooksJson,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -42,6 +43,13 @@ function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }
 
+// Copilot tracks disabled hooks by command content, so rewriting commands would re-enable them.
+function hasDisabledCopilotHooks(): boolean {
+  const settings = readHooksJson(join(getCopilotHome(), 'settings.json'))
+  const disabled = settings?.disabledHooks
+  return !settings || (disabled !== undefined && (!Array.isArray(disabled) || disabled.length > 0))
+}
+
 const PARSE_ERROR_DETAIL = 'Could not parse Copilot hooks/orca.json'
 
 export class CopilotHookService {
@@ -61,13 +69,16 @@ export class CopilotHookService {
     const missing: string[] = []
     let presentCount = 0
     let staleManagedPresent = false
-    const commandByConfigKey = new Map<string, string>()
+    const commandByConfigKey = new Map<string, readonly string[]>()
     for (const { configKey, eventName } of COPILOT_HOOKS) {
-      const command = getManagedCommand(scriptPath, eventName)
-      commandByConfigKey.set(configKey, command)
+      const commands = [
+        getManagedCommand(scriptPath, eventName),
+        getManagedCommand(scriptPath, eventName, true)
+      ]
+      commandByConfigKey.set(configKey, commands)
       const definitions = Array.isArray(config.hooks?.[configKey]) ? config.hooks![configKey]! : []
       const hasCurrentCommand = definitions.some((definition) =>
-        definitionHasCurrentCommand(definition, command)
+        commands.some((command) => definitionHasCurrentCommand(definition, command))
       )
       if (hasCurrentCommand) {
         presentCount += 1
@@ -79,11 +90,13 @@ export class CopilotHookService {
       if (!Array.isArray(definitions)) {
         continue
       }
-      const currentCommand = commandByConfigKey.get(configKey) ?? null
+      const currentCommands = commandByConfigKey.get(configKey)
+      const isStaleManaged = (command: string | undefined) =>
+        isManagedCommand(command) && !currentCommands?.includes(command ?? '')
       staleManagedPresent =
         staleManagedPresent ||
         definitions.some((definition) =>
-          definitionHasStaleManagedCommand(definition, currentCommand, isManagedCommand)
+          definitionHasStaleManagedCommand(definition, null, isStaleManaged)
         )
     }
 
@@ -132,12 +145,19 @@ export class CopilotHookService {
       }
     }
 
+    let preserveSlash: boolean | undefined
     for (const { configKey, eventName } of COPILOT_HOOKS) {
       const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
+      const command = getManagedCommand(scriptPath, eventName)
+      const slashCommand = getManagedCommand(scriptPath, eventName, true)
+      const keepSlash =
+        slashCommand !== command &&
+        current.some((definition) => definitionHasCurrentCommand(definition, slashCommand)) &&
+        (preserveSlash ??= hasDisabledCopilotHooks())
       const cleaned = removeManagedCommands(current, isManagedCommand)
       nextHooks[configKey] = [
         ...cleaned,
-        getManagedHookDefinition(getManagedCommand(scriptPath, eventName))
+        getManagedHookDefinition(keepSlash ? slashCommand : command)
       ]
     }
 
