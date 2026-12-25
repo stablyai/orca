@@ -67,14 +67,18 @@ async function round(tag, name, how) {
 }
 // what is saved on this computer while no Orca runs: the server files, a.txt of one project in the saved session, and the server's entry without tokens or keys
 const put = (o, p, v) => { if (!p.length) return v; o ??= {}; o[p[0]] = put(o[p[0]], p.slice(1), v); return o }
+/** the rows of the saved session whose file path contains the part given, from a copy of the database */
+export function sessionRows(tag, t, part) {
+  for (const f of q.stateFiles(tag).filter((f) => /profile-state\.db$/.test(f))) try {
+    const d = join(q.tmp, `copy-${Date.now()}`); mkdirSync(d); for (const x of ['', '-wal']) if (existsSync(f + x)) copyFileSync(f + x, join(d, 's.db' + x)); const db = new DatabaseSync(join(d, 's.db')), found = []
+    for (const doc of db.prepare('select * from profile_state_documents').all()) { let v; const m = db.prepare('select * from profile_state_document_parts_meta where domain=?').get(doc.domain); if (m && m.legacy_revision === doc.revision) for (const x of db.prepare('select part_key,payload from profile_state_document_parts where domain=? order by ordinal').all(doc.domain)) v = put(v, JSON.parse(x.part_key), JSON.parse(x.payload)); else try { v = JSON.parse(doc.payload) } catch { continue }
+      const walk = (x, at) => { if (!x || typeof x !== 'object') return; if (typeof x.filePath === 'string' && x.filePath.replaceAll('\\', '/').includes(part)) found.push({ at: at.join(' > '), file: x.filePath, missing: x.workspaceMissing ?? null, text: x.dirtyDraftContent ?? null, runtimeEnvironmentId: x.runtimeEnvironmentId ?? null }); for (const [k, y] of Object.entries(x)) walk(y, [...at, k]) }; walk(v, [doc.domain]) }
+    db.close(); log(`SESSION ${t}: ${found.length} rows for ${part}`); for (const x of found) log(`SESSION ROW ${t}: ${JSON.stringify(x).slice(0, 700)}`) } catch (e) { log(`SESSION ${t}: ${e.message}`) }
+}
 function saved(tag, t, name) {
   const all = q.stateFiles(tag), json = (f) => JSON.parse(readFileSync(f, 'utf8')), base = (f) => f.split(/[\\/]/).pop()
   for (const f of all.filter((f) => /remote-server-(desktop-overlay|last-seen)\.json$/.test(f))) try { log(`DUMP ${t}, ${base(f)}: ${JSON.stringify(json(f)).slice(0, 14000)}`) } catch (e) { log(`DUMP ${t}, ${base(f)}: ${e.message}`) }
-  for (const f of all.filter((f) => /profile-state\.db$/.test(f))) try {
-    const d = join(q.tmp, `copy-${Date.now()}`); mkdirSync(d); for (const x of ['', '-wal']) if (existsSync(f + x)) copyFileSync(f + x, join(d, 's.db' + x)); const db = new DatabaseSync(join(d, 's.db')), found = []
-    for (const doc of db.prepare('select * from profile_state_documents').all()) { let v; const m = db.prepare('select * from profile_state_document_parts_meta where domain=?').get(doc.domain); if (m && m.legacy_revision === doc.revision) for (const x of db.prepare('select part_key,payload from profile_state_document_parts where domain=? order by ordinal').all(doc.domain)) v = put(v, JSON.parse(x.part_key), JSON.parse(x.payload)); else try { v = JSON.parse(doc.payload) } catch { continue }
-      const walk = (x, at) => { if (!x || typeof x !== 'object') return; if (typeof x.filePath === 'string' && x.filePath.replaceAll('\\', '/').endsWith(`${name}/a.txt`)) found.push({ at: at.join(' > '), text: x.dirtyDraftContent ?? null, runtimeEnvironmentId: x.runtimeEnvironmentId ?? null }); for (const [k, y] of Object.entries(x)) walk(y, [...at, k]) }; walk(v, [doc.domain]) }
-    db.close(); log(`SESSION ${t}: ${found.length} rows for ${name}/a.txt`); for (const x of found) log(`SESSION ROW ${t}: ${JSON.stringify(x).slice(0, 700)}`) } catch (e) { log(`SESSION ${t}: ${e.message}`) }
+  sessionRows(tag, t, `${name}/a.txt`)
   for (const f of all.filter((f) => /orca-environment-sidecar\.json$/.test(f))) try { for (const [id, x] of Object.entries(json(f).entries ?? {})) log(`SIDECAR ${t}, ${id}: orcadDeployment ${!!x?.orcadDeployment}, binding ${JSON.stringify({ createdAt: x?.binding?.createdAt, pairingRevision: x?.binding?.pairingRevision, preferredEndpointId: x?.binding?.preferredEndpointId })}`) } catch (e) { log(`SIDECAR ${t}: ${e.message}`) }
   for (const f of all.filter((f) => /orca-environments\.json$/.test(f))) try { const j = json(f); for (const x of Object.values(j.environments ?? j)) if (x?.id) log(`ENVIRONMENT ${t}, ${x.id}: ${JSON.stringify({ createdAt: x.createdAt, pairingRevision: x.pairingRevision, preferredEndpointId: x.preferredEndpointId })}`) } catch (e) { log(`ENVIRONMENT ${t}: ${e.message}`) }
 }
