@@ -6,7 +6,7 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import type { AutomationRunNotStartedRow } from '../../../agent-journal-orca-card-items'
 import type { OrchestrationSessionWorker } from '../../../orchestration-session-workers'
 import { agentMessageSessionWorker } from '../../../agent-session/view/messages/agent-message-dispatch'
-import { rowDrawsNothing } from '../../../bots/bot-item-note-runs'
+import { rowDrawsNothing } from '../../../bots/items/bot-item-note-runs'
 import { nativeChatTurnBarRows } from '../turns/native-chat-turn-grouping'
 
 export type NativeChatEventPlanInput = {

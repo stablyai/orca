@@ -19,6 +19,7 @@ import {
   type AgentSessionWireRefusal,
   type AgentSessionWireRefusalCode
 } from './agent-session-wire-refusals'
+import { isRecord } from '../../validation/record'
 
 /** send retains a Retry card; composer-send returns text to the phone composer; read-history opens without writing. */
 export type AgentSessionWriteKind =
@@ -207,10 +208,6 @@ export function agentSessionRpcErrorFailure(code: string | undefined): AgentSess
   return code === 'invalid_argument' || code === 'unauthorized'
     ? { kind: 'refused', code: 'agent_session_operation_invalid' }
     : { kind: 'unconfirmed' }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Read refusal data from thrown RPC response.error or stream error payloads; older hosts/non-refusals yield undefined. */
