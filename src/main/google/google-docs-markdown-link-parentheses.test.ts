@@ -36,8 +36,8 @@ it('links an address written in angle brackets and keeps malformed ones literal'
   })
 })
 
-it('keeps title delimiters and escapes out of the linked text and URL', () => {
-  const result = markdownToDocText(
+it('keeps title delimiters and escapes out of the linked text and URL', async () => {
+  const result = await markdownToDocText(
     "[Map](https://example.test/a 'Ada\\'s trip') [API](<https://example.test/b> (Guide))"
   )
   expect(result).toMatchObject({
