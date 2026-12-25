@@ -35097,6 +35097,9 @@
       "groupRoom": "群组聊天室的聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
+    },
+    "move": {
+      "confirmProposal": "将此聊天移到这里"
     }
   },
   "activityBar": {

@@ -35268,6 +35268,7 @@
     "move": {
       "menu": "Move to Project…",
       "title": "Move Chat to Project",
+      "confirmProposal": "Move this chat here",
       "description": "Pick the project this chat belongs to.",
       "search": "Search projects...",
       "empty": "No matching projects.",

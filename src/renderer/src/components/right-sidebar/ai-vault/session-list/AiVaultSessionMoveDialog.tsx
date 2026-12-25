@@ -1,6 +1,7 @@
 import { useMemo, type JSX } from 'react'
 import { Folder, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
   CommandDialog,
   CommandEmpty,
@@ -35,6 +36,7 @@ export function AiVaultSessionMoveDialog({
   currentWorkspaceId,
   open,
   onOpenChange,
+  proposedWorkspaceId,
   closeOpen = false
 }: {
   session: Pick<
@@ -48,7 +50,8 @@ export function AiVaultSessionMoveDialog({
   onOpenChange: (open: boolean) => void
   /** The chat is open in a tab: the host stops it, if idle, and it reopens in the new project. */
   closeOpen?: boolean
-}): JSX.Element {
+  proposedWorkspaceId?: string
+}): JSX.Element | null {
   const t = useTranslate()
   const worktrees = useAllWorktrees()
   const repoMap = useRepoMap()
@@ -171,6 +174,25 @@ export function AiVaultSessionMoveDialog({
         reopen(option.workspaceId)
       }
     })
+  }
+  if (proposedWorkspaceId !== undefined) {
+    const target = options.find((option) => option.workspaceId === proposedWorkspaceId)
+    if (!closeOpen || !target || target.workspaceId === currentWorkspaceId) {
+      return null
+    }
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border p-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">{target.label}</p>
+          <p className="break-all text-xs text-chat-foreground-faint" dir="ltr">
+            {target.path}
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={() => move(target)}>
+          {t('chats.move.confirmProposal', 'Move this chat here')}
+        </Button>
+      </div>
+    )
   }
   return (
     <CommandDialog

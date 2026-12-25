@@ -10,6 +10,7 @@ import { formatToolInputPreview } from '../tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { MAX_CONTEXT_CHARS } from '../../agent-session/requests/agent-session-context-budget'
 import { agentJournalToolCallLifecycle } from '../../agent-session/journal/agent-journal-tool-call-lifecycle'
+import { readChatMoveProposal } from '../native-chat-move-proposal'
 import { withoutNativeChatVisualDirectiveLines } from '../visuals/native-chat-visual-directive'
 import { workerTranscriptBlockFallbacks } from './worker-transcript-text'
 import { isInlineDataUrl } from '../attachments/native-chat-inline-data-url'
@@ -82,7 +83,11 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
       let text = fallbacks.get(blockIndex) ?? ''
       if (block.type === 'text' && !isWordlessProviderFrameBlock(block)) {
         text =
-          message.role === 'user' ? block.text : withoutNativeChatVisualDirectiveLines(block.text)
+          message.role === 'user'
+            ? block.text
+            : withoutNativeChatVisualDirectiveLines(
+                readChatMoveProposal(block.text)?.body ?? block.text
+              )
       } else if (block.type === 'image-ref') {
         text = `[image] ${excerpt(block.path ?? (block.url && !isInlineDataUrl(block.url) ? block.url : null) ?? block.alt ?? 'image omitted', MAX_MESSAGE_CHARS / 2)}`
       }

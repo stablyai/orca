@@ -35177,6 +35177,9 @@
       "groupRoom": "無法刪除群組聊天室的聊天",
       "workerOwed": "仍有編排工作在等待此聊天",
       "home": "無法刪除受管理代理程式的 Home Chat"
+    },
+    "move": {
+      "confirmProposal": "將此聊天移到這裡"
     }
   },
   "perfNotices": {

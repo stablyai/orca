@@ -1,4 +1,5 @@
-import { useContext } from 'react'
+import { lazy, Suspense, useContext } from 'react'
+import { readChatMoveProposal } from '../../../../../../shared/native-chat/native-chat-move-proposal'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -23,6 +24,8 @@ import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
+
+const NativeChatMoveProposal = lazy(() => import('../actions/NativeChatMoveProposal'))
 
 function messageIsStreaming(
   message: NativeChatMessage,
@@ -75,7 +78,8 @@ export function NativeChatAssistantMessageRow({
     inAutomationTurn: props.inAutomationTurn === true,
     inActingTurn: props.inActingTurn === true
   })
-  const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
+  const proposal = message.role === 'assistant' ? readChatMoveProposal(quiet.words) : null
+  const shownWords = withLegacyNativeChatIdeasAsList(proposal?.body ?? quiet.words)
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -121,6 +125,16 @@ export function NativeChatAssistantMessageRow({
           streaming={streaming}
         />
       ) : null}
+      {proposal &&
+      showControls &&
+      latestResponse &&
+      !inBotChat &&
+      !props.inAutomationTurn &&
+      !props.inActingTurn ? (
+        <Suspense fallback={null}>
+          <NativeChatMoveProposal key={message.id} proposal={proposal} />
+        </Suspense>
+      ) : null}
       {quiet.nothingToReport ? (
         <p className="text-xs text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
@@ -134,7 +148,7 @@ export function NativeChatAssistantMessageRow({
       ) : null}
       {showControls ? (
         <NativeChatAgentControls
-          markdown={words}
+          markdown={proposal?.body ?? words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
