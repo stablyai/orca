@@ -188,19 +188,20 @@ export async function addMcpServersFromCli(
 /** What is saved for a server, by name only, and whether it ends with it. */
 function savedWith(server: BotToolServer, folder: string): { keyNames: string[]; line: string } {
   const id = 'url' in server ? server.credential : undefined
-  const saved = id ? botToolCredentialsReader(folder) : null
-  if (id && saved?.unreadable(id)) {
+  const saved = botToolCredentialsReader(folder)
+  const credential = id ? saved.credential(id) : null
+  const oauth = id ? saved.oauth(id) : null
+  // Sealed elsewhere, damaged, in the store's older layout, or gone.
+  if (id && !credential && !oauth) {
     const line =
-      'Its saved key or sign-in doesn’t open on this computer, so it stays on disk, and a sign-in isn’t revoked.'
+      'Its saved key or sign-in is missing or doesn’t open on this computer. What is left of it stays on disk, and a sign-in isn’t revoked.'
     return { keyNames: [], line }
   }
-  const headers = id ? saved?.credential(id)?.headers : undefined
-  const keyNames = headers ? Object.keys(headers).sort() : mcpServerKeyNames(server)
-  const oauth = id ? (saved?.oauth(id) ?? null) : null
+  const keyNames = credential ? Object.keys(credential.headers).sort() : mcpServerKeyNames(server)
   const signIn = botToolSignInStatusOf(oauth)
   const inside = shownMcpServerTarget(server).hidden.length
     ? `what may be a key in its ${'url' in server ? 'address' : 'command'}`
-    : 'no keys'
+    : 'no keys that Orca recognizes'
   const ending = listed([
     keyNames.length > 0 ? `its keys (${listed(keyNames)})` : inside,
     signIn && signIn.state !== 'signed-out' ? 'its sign-in' : 'no sign-in'

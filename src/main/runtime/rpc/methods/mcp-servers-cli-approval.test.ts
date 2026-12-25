@@ -523,7 +523,7 @@ it('says whether keys and a sign-in go with a removed server', async () => {
     [`${url}?key=HUSH`, 'what may be a key in its address, no sign-in'],
     ['docs-mcp --api-key HUSH', 'what may be a key in its command, no sign-in'],
     ['DOCS_KEY=HUSH docs-mcp', 'its keys (DOCS_KEY), no sign-in'],
-    ['docs-mcp', 'no keys, no sign-in']
+    ['docs-mcp /token -HUSH', 'no keys that Orca recognizes, no sign-in']
   ] as const) {
     const id = await addedByPerson({ source })
     expect((await call('remove', { id })).text).toContain(`: ${said}.`)
@@ -536,8 +536,19 @@ it('says whether keys and a sign-in go with a removed server', async () => {
   const { result } = JSON.parse((await call('list', {}, DESKTOP)).text)
   const { id } = result.servers.find(({ name }: { name: string }) => name === 'signed')
   const { text } = await call('remove', { id })
-  expect(text).toContain(': no keys, its sign-in. Orca also tries to end')
+  expect(text).toContain(': no keys that Orca recognizes, its sign-in. Orca also tries to end')
   expect(text).not.toContain('HUSH')
+
+  // An entry in the store's older layout, or a damaged one, stays there.
+  const store = botToolCredentialsPath(place.folder)
+  const sealed = readFileSync(store, 'utf8')
+  const entry = { credentials: { [credential]: { url, headers: { 'X-Key': 'HUSH' } } } }
+  for (const file of [entry, { version: 2, ...entry }]) {
+    writeFileSync(store, JSON.stringify(file))
+    const { text: said } = await call('remove', { id })
+    expect([said.includes('Goes with it'), said.includes('stays on disk')]).toEqual([false, true])
+  }
+  writeFileSync(store, sealed)
 
   setSecretStore({
     ...getSecretStore(),
@@ -549,7 +560,7 @@ it('says whether keys and a sign-in go with a removed server', async () => {
   expect(closed.text).not.toContain('Goes with it')
   expect(closed.text).toContain('stays on disk')
   expect(await outcome('remove', { id, approve: closed.approve })).toBe('ok')
-  expect(readFileSync(botToolCredentialsPath(place.folder), 'utf8')).toContain(credential)
+  expect(readFileSync(store, 'utf8')).toContain(credential)
 })
 
 it('leaves a plugin’s server to the plugin', async () => {
