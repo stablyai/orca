@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
-import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
+import { CODEM_ACP_DIALECT } from '../acp/acp-dialects/codem-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverCodemInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -13,7 +13,7 @@ import { CODEM_MODEL_LISTING_ARGS, parseCodemModelListing } from './codem-model-
 // Chats and the TUI share CodeM's session store at `$CODEM_HOME/sessions/<cwd hash>/<id>.jsonl`;
 // all three of its resume flags parse, and the CLI's own hint is `codem --session <id>`.
 const CODEM_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
+  rowAgents: ['codem'],
   resumeAgents: ['codem'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) =>
@@ -32,8 +32,10 @@ export const CODEM_LAUNCH_SPEC: AcpLaunchSpec = {
   // No bypass flag: full access answers the agent's permission requests, as Goose and Cline do.
   args: ({ model }) => ['acp', ...(model ? ['--model', model] : [])],
   launchesWithModel: true,
+  // Its ACP has no model setter, so a reopened chat keeps its picked model only from the launch line.
+  launchesWithModelOnResume: true,
   env: {},
-  dialect: GENERIC_ACP_DIALECT,
+  dialect: CODEM_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('codem')?.loginCommand ?? [],
   // The shim and codem.js both read CODEM_HOME; its default is where the installer puts the runtime.
   account: directoryAccountBinding('CODEM_HOME', (homePath) => join(homePath, '.codem')),

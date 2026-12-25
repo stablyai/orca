@@ -22,6 +22,8 @@ describe('CODEM_LAUNCH_SPEC', () => {
       CODEM_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [], model: 'codem/auto' })
     ).toEqual(['acp', '--model', 'codem/auto'])
     expect(CODEM_LAUNCH_SPEC.launchesWithModel).toBe(true)
+    // A reopened chat keeps its picked model only from the launch line: no session setter exists.
+    expect(CODEM_LAUNCH_SPEC.launchesWithModelOnResume).toBe(true)
   })
 
   // No bypass flag: Full access answers the agent's permission requests instead.
