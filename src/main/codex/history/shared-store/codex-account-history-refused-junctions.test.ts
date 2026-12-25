@@ -15,15 +15,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { holdThreadLock } from './codex-thread-lock-test-holder'
 
 // Stands in for a Windows session that refuses junctions (error 448), such as one started over SSH.
-const junctions = vi.hoisted(() => ({ refused: false }))
+const junctions = vi.hoisted((): { refused: RegExp | null } => ({ refused: null }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>()
   const refuseLinks =
     <Rest extends unknown[], Result>(follow: (path: string, ...rest: Rest) => Promise<Result>) =>
     async (path: string, ...rest: Rest): Promise<Result> => {
-      if (junctions.refused && (await real.lstat(path)).isSymbolicLink()) {
+      if (junctions.refused?.test(path) && (await real.lstat(path)).isSymbolicLink()) {
         throw Object.assign(new Error(`UNKNOWN: unknown error, stat '${path}'`), {
           code: 'UNKNOWN'
         })
@@ -68,7 +69,7 @@ const links = (home: string): string[] =>
     .sort()
 
 afterEach(() => {
-  junctions.refused = false
+  junctions.refused = null
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -82,14 +83,44 @@ describe('Codex account history where junctions are refused', () => {
       join(f.account, 'thread-writer-locks'),
       'junction'
     )
-    junctions.refused = true
+    symlinkSync(join(f.store, '..'), join(f.account, 'my-link'), 'junction')
+    junctions.refused = /./
+
+    expect(await f.share()).toBe('private')
+
+    expect(links(f.account)).toEqual(['my-link'])
+    expect(lstatSync(join(f.account, 'thread-writer-locks')).isDirectory()).toBe(true)
+    expect(readFileSync(join(f.account, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
+    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('index')
+  })
+
+  it('keeps the lock folder link while a session that can follow it writes a conversation of this home', async () => {
+    const f = fixture()
+    const locks = join(f.store, 'thread-writer-locks')
+    symlinkSync(locks, join(f.account, 'thread-writer-locks'), 'junction')
+    junctions.refused = /./
+    const release = await holdThreadLock(join(locks, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock'))
+    try {
+      expect(await f.share()).toBe('busy')
+      expect(await f.unshare()).toBe(false)
+      expect(links(f.account)).toEqual(['thread-writer-locks'])
+    } finally {
+      await release()
+    }
+
+    expect(await f.share()).toBe('private')
+    expect(links(f.account)).toEqual([])
+  })
+
+  it('never leaves shared history under a private lock folder', async () => {
+    const f = fixture()
+    expect(await f.share()).toBe('shared')
+    junctions.refused = /junction-probe|thread-writer-locks/
 
     expect(await f.share()).toBe('private')
 
     expect(links(f.account)).toEqual([])
-    expect(lstatSync(join(f.account, 'thread-writer-locks')).isDirectory()).toBe(true)
-    expect(readFileSync(join(f.account, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
-    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('index')
+    expect(readFileSync(join(f.store, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
   })
 
   it.each(['share', 'unshare'] as const)(
@@ -98,7 +129,7 @@ describe('Codex account history where junctions are refused', () => {
       const f = fixture()
       expect(await f.share()).toBe('shared')
       expect(links(f.account)).toEqual(LINKED)
-      junctions.refused = true
+      junctions.refused = /./
 
       expect(await f[pass]()).toBe(pass === 'share' ? 'private' : true)
 
@@ -108,7 +139,7 @@ describe('Codex account history where junctions are refused', () => {
       expect(existsSync(join(f.account, 'state_5.sqlite'))).toBe(false)
       expect(readFileSync(join(f.store, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
 
-      junctions.refused = false
+      junctions.refused = null
       expect(await f.share()).toBe('shared')
       expect(links(f.account)).toEqual(LINKED)
     }

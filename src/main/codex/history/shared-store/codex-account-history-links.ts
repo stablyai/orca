@@ -1,6 +1,5 @@
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   DirectoryLinkError,
   MERGE_PENDING_SUFFIX,
@@ -38,7 +37,7 @@ import {
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
 import { migrateStaleMemoriesLinks } from './codex-account-memories-migration'
-import { namesStoreFolder } from './codex-account-memories-tree'
+import { isUnreadableStoreLink, replaceLockLinks } from './codex-account-unreadable-links'
 import {
   forgetSettledConflicts,
   recordSettledConflicts
@@ -139,8 +138,9 @@ export async function shareCodexAccountHistory(
     if (refusal) {
       // Codex can't go through the links either and fails to start on them.
       args.onWarning(refusal)
-      await unshareCodexAccountHistory({ ...args, onlyUnreadable: true })
-      return 'private'
+      return (await unshareCodexAccountHistory({ ...args, onlyUnreadable: true }))
+        ? 'private'
+        : 'busy'
     }
   }
   let failed = false
@@ -231,26 +231,12 @@ export async function shareCodexAccountHistory(
   return result
 }
 
-/** A Windows link into the store that this process, and so a Codex it starts, can't go through. */
-async function isUnreadableStoreLink(
-  link: string,
-  storeHome: string,
-  name: string
-): Promise<boolean> {
-  try {
-    await stat(link)
-    return false
-  } catch (error) {
-    return !isDefinitiveAbsence(error) && (await namesStoreFolder(link, storeHome, name))
-  }
-}
-
 /**
  * Sharing turned off: later conversations stay private. History links become fresh empty folders,
  * stale memories links from older builds copy back into real folders, and the home's pre-share
  * databases (they list files that now live in the store) move aside so Codex starts a private
  * index. History already shared stays in the store. False when a link or migration stayed.
- * `onlyUnreadable` keeps the links this process can follow.
+ * `onlyUnreadable` keeps the links this process can follow, unless it can't follow the lock folder's.
  */
 export async function unshareCodexAccountHistory(args: {
   accountHome: string
@@ -271,45 +257,64 @@ export async function unshareCodexAccountHistory(args: {
   }
   let unlinked = false
   let unshareComplete = true
-  for (const entry of await readEntries(args.accountHome)) {
-    if (!isSharedDirectoryName(entry.name)) {
+  const names = (await readEntries(args.accountHome))
+    .map((entry) => entry.name)
+    .filter(isSharedDirectoryName)
+  const unreadable = new Set<string>()
+  for (const name of platform === 'win32' ? names : []) {
+    if (await isUnreadableStoreLink(join(args.accountHome, name), args.storeHome, name)) {
+      unreadable.add(name)
+    }
+  }
+  const keepReadable = args.onlyUnreadable && !unreadable.has(WRITER_LOCKS)
+  for (const name of names) {
+    if (name.endsWith('-locks') || (keepReadable && !unreadable.has(name))) {
       continue
     }
-    const link = join(args.accountHome, entry.name)
-    const isLockFolder = entry.name.endsWith('-locks')
-    const unreadable =
-      platform === 'win32' &&
-      entry.isSymbolicLink() &&
-      (await isUnreadableStoreLink(link, args.storeHome, entry.name))
-    if (
-      !unreadable &&
-      (args.onlyUnreadable ||
-        // Lock folders stay shared: swapping them could split a live writer's namespace.
-        isLockFolder ||
-        !(await isLinkedDirectory(link, join(args.storeHome, entry.name))))
-    ) {
+    const link = join(args.accountHome, name)
+    const linked =
+      unreadable.has(name) ||
+      (await isLinkedDirectory(link, join(args.storeHome, name)).catch((error: unknown) => {
+        if (args.onlyUnreadable) {
+          // The user's own link elsewhere, refused too.
+          return false
+        }
+        throw error
+      }))
+    if (!linked) {
       continue
     }
     try {
-      if (!unlinked && !isLockFolder) {
+      if (!unlinked) {
         await writeFile(join(args.accountHome, UNSHARE_PENDING), '')
       }
       await removeDirectoryLink(link)
       await mkdir(link)
-      // Without a history link the home's databases list only its own history, so they stay.
-      unlinked ||= !isLockFolder
+      unlinked = true
     } catch (error) {
       unshareComplete = false
       args.onWarning(error)
     }
   }
+  // Lock folders stay shared: swapping them could split a live writer's namespace. Links Codex
+  // can't use go last, so shared history never sits under private locks.
+  const lockLinks = names.filter((name) => name.endsWith('-locks') && unreadable.has(name))
+  const locksUsable =
+    lockLinks.length === 0 ||
+    (unshareComplete &&
+      (await replaceLockLinks(args.accountHome, args.storeHome, lockLinks).catch(
+        (error: unknown) => {
+          args.onWarning(error)
+          return false
+        }
+      )))
   const pending = join(args.accountHome, UNSHARE_PENDING)
   const historyStayed = !unlinked && !(await lstatIfPresent(pending))
   if (!(historyStayed && args.onlyUnreadable)) {
     await writeSharedSqliteHome(args.accountHome, null)
   }
   if (historyStayed) {
-    return memoriesMigrated && unshareComplete
+    return memoriesMigrated && unshareComplete && locksUsable
   }
   const holding = join(args.accountHome, PRE_SHARE_DATABASES_DIR, String(Date.now()))
   if (!(await setAsideCodexDatabases(args.accountHome, holding, args.onWarning))) {
@@ -324,7 +329,7 @@ export async function unshareCodexAccountHistory(args: {
     outcome: 'unshared',
     databasesMovedToStore: false
   }).catch(args.onWarning)
-  return memoriesMigrated && unshareComplete
+  return memoriesMigrated && unshareComplete && locksUsable
 }
 
 /** Rollout file names whose rows the store's index still owes. */
