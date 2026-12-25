@@ -69,7 +69,7 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
-describe('SGR intensity round-trip (BUG B, addon patch)', () => {
+describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
     const b = cellAt(restored, 0, 1)
@@ -88,7 +88,7 @@ it('keeps discarded alternate-screen rows out of the viewport after a resize', a
   terminal.dispose()
 })
 
-describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor hardening)', () => {
+describe('cursor restore after wrap-pending replay (absolute-cursor hardening)', () => {
   const REPRO = '0123456789\x1b[3;5H'
 
   it('HeadlessEmulator snapshot restores the exact cursor (minimized repro)', async () => {

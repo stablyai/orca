@@ -8,7 +8,7 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { deleteBotHandler } from '../runtime/rpc/methods/bots-delete-cleanup'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { BotController } from './bot-controller'
-import { applyBotPackage } from './bot-package-apply'
+import { applyBotPackage } from './sharing/bot-package-apply'
 import type { BotHomeFilesystem } from './bot-home'
 import { makeTestBot } from './bot.test-fixture'
 

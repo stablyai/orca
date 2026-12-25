@@ -312,7 +312,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
-      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
+      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this.agentTabTitles)
       : () => {}
     return () => {
       detachCrew()

@@ -5,7 +5,7 @@ import {
   type BotProviderSwitchSyncOptions
 } from './bot-provider-switch-sync'
 import { BoundedMap } from '../../shared/collections/bounded-map'
-import type { KnownPairedBotRoster } from './paired-bot-rosters'
+import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotContextClearedHook } from './bot-home-clear'

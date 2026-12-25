@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Assert absent link semantics (underline/pointer/dead anchor, ruling 37.2); real Chromium/WebKit rendering lives in mobile-web-app-html-preview-render.test.mjs.
+// Assert absent link semantics (underline/pointer/dead anchor); real Chromium/WebKit rendering lives in mobile-web-app-html-preview-render.test.mjs.
 // happy-dom has no UA styles/cursor; browser rig cannot identify removed attributes, so both suites are needed.
 import { describe, expect, it } from 'vitest'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
