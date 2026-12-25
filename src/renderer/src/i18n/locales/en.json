@@ -29838,7 +29838,11 @@
       "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
-      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "pausedStep": {
+        "exportIncomplete": "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
+        "manifestTooLarge": "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings."
+      }
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",
@@ -29898,7 +29902,8 @@
       "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.",
       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
-      "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are."
+      "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
+      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work."
     },
     "typingLock": {
       "title": "Finishing the project move…",

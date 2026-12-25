@@ -5,11 +5,13 @@ import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
+import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
-  /** The user's move waits for its host or its next try; `detail`: why the last try failed. */
+  /** A move waits for its host or its next try; `detail`: why the last try failed. */
   | { kind: 'waiting'; text: string; detail?: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
@@ -135,11 +137,14 @@ export function wslMoveOrchestratorLine(
     case 'attempts-exhausted':
       return {
         kind: 'paused',
-        text: t(
-          'wslMove.orchestrator.paused',
-          'Moving projects to the {{distro}} host is paused: {{reason}}.',
-          { distro: record.distro, reason: pausedReason(state.reason, t) }
-        )
+        text: [
+          t(
+            'wslMove.orchestrator.paused',
+            'Moving projects to the {{distro}} host is paused: {{reason}}.',
+            { distro: record.distro, reason: wslMovePausedReason(state.reason, t) }
+          ),
+          ...wslMovePausedNextStep(state.reason, record.distro, t)
+        ].join(' ')
       }
     case 'path-conflict':
       return {
@@ -180,7 +185,7 @@ function waitingLine(
   t: Translate
 ): WslMoveOrchestratorLine | null {
   const { state, distro } = record
-  if (!record.userAsked) {
+  if (!record.userAsked && !isWslMoveFailingRepeatedly(record)) {
     return null
   }
   const connected = host.connection === 'connected'
@@ -191,20 +196,23 @@ function waitingLine(
     const detail =
       connectFailed && host.failure !== undefined
         ? host.failure
-        : state.error && wslFailureWithoutCommand(state.error)
+        : connected
+          ? wslMoveFailureReason(state, distro, t)
+          : state.error && wslFailureWithoutCommand(state.error)
     return {
       kind: 'waiting',
-      text: connectFailed
-        ? t(
-            'wslMove.orchestrator.waitingConnectFailed',
-            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
-            { distro }
-          )
-        : t(
-            'wslMove.orchestrator.waitingTryFailed',
-            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
-            { distro }
-          ),
+      text:
+        connectFailed && record.userAsked
+          ? t(
+              'wslMove.orchestrator.waitingConnectFailed',
+              "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+              { distro }
+            )
+          : t(
+              'wslMove.orchestrator.waitingTryFailed',
+              "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+              { distro }
+            ),
       ...(detail ? { detail } : {})
     }
   }
@@ -229,36 +237,6 @@ function waitingLine(
 function shortPath(path: string): string {
   const chars = Array.from(path)
   return chars.length > 120 ? `…${chars.slice(-119).join('')}` : path
-}
-
-/** Short and calm: these wait for the user, and nothing was lost. */
-function pausedReason(
-  reason:
-    | 'export-incomplete'
-    | 'manifest-too-large'
-    | 'host-update-required'
-    | 'attempts-exhausted',
-  t: Translate = translate
-): string {
-  switch (reason) {
-    case 'export-incomplete':
-      return t(
-        'wslMove.orchestrator.pausedReason.exportIncomplete',
-        "some saved state can't be carried over yet"
-      )
-    case 'manifest-too-large':
-      return t(
-        'wslMove.orchestrator.pausedReason.manifestTooLarge',
-        'there is more saved state than one move can carry'
-      )
-    case 'host-update-required':
-      return t('wslMove.orchestrator.pausedReason.hostUpdate', 'the host needs an update first')
-    case 'attempts-exhausted':
-      return t(
-        'wslMove.orchestrator.pausedReason.attemptsExhausted',
-        "it didn't complete after several tries"
-      )
-  }
 }
 
 /** The toast for a live change to parked; only the states the status line explains get one. */
