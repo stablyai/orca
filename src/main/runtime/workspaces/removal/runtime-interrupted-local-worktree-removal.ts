@@ -78,7 +78,7 @@ export function interruptedLocalWorktreeRemovalJob(
         finishRemoval: async (result, _rememberBranch, fallbackHead) => {
           host.preservedBranchCleanup.remember(
             record.worktreeId,
-            undefined,
+            LOCAL_EXECUTION_HOST_ID,
             result,
             fallbackHead,
             removedMeta?.pushTarget

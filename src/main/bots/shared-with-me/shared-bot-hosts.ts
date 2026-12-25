@@ -49,7 +49,7 @@ export class SharedBotHosts {
   readonly store: SharedBotHostStore
   private readonly links = new Map<string, SharedBotHostLink>()
   // Null until the cloud first answers: every kept share is listed meanwhile, none dropped.
-  private shares: Map<string, MineShare> | null = null
+  protected shares: Map<string, MineShare> | null = null
   readonly held: SharedBotHeldSends
   private readonly reads = new SerialRerun((applied) => this.readMine(applied), SHARES_LIST_WAIT_MS)
   private readonly pace: SharedBotReadPace
@@ -80,14 +80,14 @@ export class SharedBotHosts {
       request: (entry, method, params) => this.linkFor(entry).request(method, params),
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
-      requests: () => sharedBotRequests(this.store, this.shares),
+      requests: () => this.state().requests ?? [],
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.store.list(), this.readState, woken)
+      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
     })
   }
 
@@ -125,6 +125,7 @@ export class SharedBotHosts {
     this.links.clear()
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
+    void this.store.flushed()
   }
 
   /** Every change to the kept shares so far is on disk. */
@@ -152,8 +153,8 @@ export class SharedBotHosts {
   }
 
   /** The kept shares, but for those the cloud's last answer no longer lists. */
-  listed(): SharedBotHostEntry[] {
-    return this.store.list().filter((entry) => this.shares?.has(entry.shareId) ?? true)
+  listed(among = this.store.list()): SharedBotHostEntry[] {
+    return among.filter((entry) => this.shares?.has(entry.shareId) ?? true)
   }
 
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read
@@ -194,7 +195,7 @@ export class SharedBotHosts {
     }
     applied()
     if (shares) {
-      await Promise.all(this.store.list().map((entry) => this.advance(entry)))
+      await Promise.all(this.listed().map((entry) => this.advance(entry)))
     }
     this.offerWaits.settled(wait)
     this.publish()

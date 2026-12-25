@@ -1,9 +1,11 @@
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { readBots } from '@/lib/bot-catalog'
 import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AppState } from '@/store/types'
@@ -13,9 +15,15 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
+import { walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { HostSectionRow } from '../../../../shared/sidebar-list/hosts/host-section-rows'
+import {
+  BOTS_GROUP_KEY,
+  getLineageGroupKey,
+  getWorktreeLineageGroupKey
+} from '../../../../shared/sidebar-list/sections/group-keys'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { rankWorktreesForSort } from '../../../../shared/sidebar-list/sorting/smart-sort'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
@@ -28,7 +36,11 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import type { Worktree } from '../../../../shared/worktree/types'
 import { botSmartSortSources } from './bot-smart-sort-sources'
 import { findBotForWindowClaim, findBotHomeForHost } from './use-current-window-bot'
-import { selectBotStoreInstallationId, selectStampedBotWorktrees } from './use-bot-worker-statuses'
+import {
+  selectBotStoreInstallationId,
+  selectStampedBotWorktrees,
+  workerStampsFor
+} from './use-bot-worker-statuses'
 
 const BOT_WINDOW_FOLDER_GROUP: ProjectGroup = {
   id: 'bots',
@@ -63,8 +75,15 @@ export function lineHoldsActive(
   childrenByParent: ReadonlyMap<string, Worktree[]>,
   active: { worktreeId: string | null; hostId: ExecutionHostId | null }
 ): boolean {
+  if (!childrenByParent.size) {
+    return false
+  }
+  const children = childrenByParent.get(getWorktreeHostIdentity(line))
+  if (!children?.length) {
+    return false
+  }
   const seen = new Set<string>()
-  const queue = [...(childrenByParent.get(getWorktreeHostIdentity(line)) ?? [])]
+  const queue = [...children]
   for (let index = 0; index < queue.length; index += 1) {
     const child = queue[index]!
     const identity = getWorktreeHostIdentity(child)
@@ -80,10 +99,12 @@ export function lineHoldsActive(
   return false
 }
 
-function resolveClaimedBotHome(state: AppState, claim: BotWindowClaim): FolderWorkspace | null {
-  const bots = readBots()
+function resolveClaimedBotHome(
+  bots: ReturnType<typeof readBots>,
+  homes: readonly FolderWorkspace[],
+  claim: BotWindowClaim
+): FolderWorkspace | null {
   const bot = findBotForWindowClaim(bots, claim)
-  const homes = withKeptBotHomes(selectFolderWorkspaces(state), readBotHostIds(), bots)
   const matched = findBotHomeForHost(homes, bot)
   if (matched) {
     return matched
@@ -102,7 +123,8 @@ function resolveClaimedBotHome(state: AppState, claim: BotWindowClaim): FolderWo
 
 /**
  * Unmounted sidebar rows for a bot window when its sidebar is collapsed, matching the open sidebar's
- * shortcut order across every claimed bot: each bot's home first, then its shown workers in Smart order.
+ * shortcut order across every claimed bot: each bot's home first, then its shown workers in Smart order
+ * with their expanded child lines; a folded section, a folded bot or a down host lists only its home.
  */
 export function computeBotWindowUnmountedRows(
   state: AppState,
@@ -115,6 +137,8 @@ export function computeBotWindowUnmountedRows(
   }
   const repoMap = getIndexedRepoMap(state.repos)
   const childrenByParent = selectSidebarChildrenByParentIdentity(state, runtimeStatuses)
+  const bots = readBots()
+  const homes = withKeptBotHomes(selectFolderWorkspaces(state), readBotHostIds(), bots)
   const stampedRows = selectStampedBotWorktrees(state)
   const now = Date.now()
   const activeWorktreeId =
@@ -127,23 +151,41 @@ export function computeBotWindowUnmountedRows(
   }
   const seenRowKeys = new Set<string>()
   const rows: HostSectionRow[] = []
+  const sectionFolded = state.collapsedGroups.has(BOTS_GROUP_KEY)
 
   for (const claim of claimList) {
-    const home = resolveClaimedBotHome(state, claim)
+    const home = resolveClaimedBotHome(bots, homes, claim)
     if (!home) {
+      continue
+    }
+    const homeKey = folderWorkspaceKey(home.id)
+    const folderRowKey = `folder:${claim.hostId}:${homeKey}`
+    if (!seenRowKeys.has(folderRowKey)) {
+      seenRowKeys.add(folderRowKey)
+      rows.push({
+        type: 'folder-workspace',
+        key: `folder:${homeKey}`,
+        folderWorkspace: home,
+        projectGroup: BOT_WINDOW_FOLDER_GROUP,
+        depth: 0,
+        groupDepth: 0
+      })
+    }
+    if (
+      sectionFolded ||
+      state.collapsedGroups.has(getLineageGroupKey(homeKey)) ||
+      isBotHostDown(claim.hostId)
+    ) {
       continue
     }
     const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
       home,
       childrenByParent,
-      {
-        rows: stampedRows,
-        owner: {
-          botId: claim.botId,
-          hostId: claim.hostId,
-          installationId: selectBotStoreInstallationId(state, runtimeStatuses, claim.hostId)
-        }
-      }
+      workerStampsFor(stampedRows, {
+        botId: claim.botId,
+        hostId: claim.hostId,
+        installationId: selectBotStoreInstallationId(state, runtimeStatuses, claim.hostId)
+      })
     )
     const ordered = rankWorktreesForSort({
       worktrees: [...childWorktrees],
@@ -172,37 +214,35 @@ export function computeBotWindowUnmountedRows(
         )
       : ordered
 
-    const homeKey = folderWorkspaceKey(home.id)
-    const folderRowKey = `folder:${claim.hostId}:${homeKey}`
-    if (!seenRowKeys.has(folderRowKey)) {
-      seenRowKeys.add(folderRowKey)
-      rows.push({
-        type: 'folder-workspace',
-        key: `folder:${homeKey}`,
-        folderWorkspace: home,
-        projectGroup: BOT_WINDOW_FOLDER_GROUP,
-        depth: 0,
-        groupDepth: 0
-      })
-    }
-    for (const worktree of shownWorkers) {
-      const rowKey = getWorktreeHostIdentity(worktree)
-      if (seenRowKeys.has(rowKey)) {
-        continue
+    walkVisibleBotLines(
+      shownWorkers,
+      (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+      getWorktreeHostIdentity,
+      {
+        isCollapsed: (line) => state.collapsedGroups.has(getWorktreeLineageGroupKey(line)),
+        needsYou: (line) => selectWorktreeActivityStatus(state, line.id) === 'permission',
+        onVisit: (worktree, depth, children, lineageCollapsed) => {
+          const rowKey = getWorktreeHostIdentity(worktree)
+          if (seenRowKeys.has(rowKey)) {
+            return
+          }
+          seenRowKeys.add(rowKey)
+          rows.push({
+            type: 'item',
+            rowKey,
+            sectionKey: `bot:${claim.botId}`,
+            worktree,
+            repo: repoMap.get(worktree.repoId),
+            depth,
+            groupDepth: 0,
+            isLastLineageChild: false,
+            lineageChildCount: children.length,
+            lineageGroupKey: getWorktreeLineageGroupKey(worktree),
+            lineageCollapsed
+          })
+        }
       }
-      seenRowKeys.add(rowKey)
-      rows.push({
-        type: 'item',
-        rowKey,
-        sectionKey: `bot:${claim.botId}`,
-        worktree,
-        repo: repoMap.get(worktree.repoId),
-        depth: 0,
-        groupDepth: 0,
-        isLastLineageChild: false,
-        lineageChildCount: 0
-      })
-    }
+    )
   }
   return rows
 }

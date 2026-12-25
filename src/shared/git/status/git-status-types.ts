@@ -79,9 +79,11 @@ export type GitSubmoduleStatus = {
   restoreRecurses?: boolean
 }
 
+export type GitExecutableBitChange = { executableBitChange?: 'added' | 'removed' }
+
 // Legacy consumers may use modified styling, but unresolved conflicts must not offer file-dependent diff/drag/edit actions: both_deleted may have no file.
 // This applies outside Source Control too (explorer/tab badges). Renderer alone stamps conflictStatusSource: git for live u rows, session for resolved locally.
-export type GitUncommittedEntry = {
+export type GitUncommittedEntry = GitExecutableBitChange & {
   path: string
   status: GitFileStatus
   area: GitStagingArea

@@ -22,7 +22,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
@@ -34,7 +34,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(
   bot: Bot,
   home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly asks?: number }
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
@@ -44,11 +44,11 @@ export function useBotRowDetails(
   const description = useBotSoulDescription(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
-  const { line, limit, now, status } = useBotRowLine(bot, home, undefined, {
-    skipHostReads,
+  const activity = useBotRowLine(bot, home, undefined, {
+    ...options,
     skipIdleTicks: true
   })
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  return { workspaceId, hostLabel, down, offline, description, ...activity }
 }
 
 export function BotHoverDetails({

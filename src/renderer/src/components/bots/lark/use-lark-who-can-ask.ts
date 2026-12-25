@@ -5,7 +5,7 @@ import { useBotLark } from '@/lib/bot-lark-state'
 import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import { larkPeopleFound } from '../../../../../shared/bots/bot-people-found'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { larkCardFace } from './bot-lark-card-face'
 
 /** A bot's Feishu/Lark app › People with access, shared by its connector card and Who can ask. */

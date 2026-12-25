@@ -163,7 +163,7 @@ export function renderSmartWorkspaceNameField(
   const sourcesOpen = !disabled && open && mode !== 'text' && selectedSource === null
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div ref={controller.fieldRef} className="min-w-0 space-y-1.5">
       {controller.textOnly ? null : (
         <SmartWorkspaceSourceTabs
           model={controller}

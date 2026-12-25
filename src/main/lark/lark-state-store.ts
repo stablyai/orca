@@ -147,14 +147,11 @@ export class LarkStateStore {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  upsertThread(input: {
-    appId: string
-    threadId: string
-    rootMessageId: string
-    chatId: string
-    botId: string
-    now?: number
-  }): void {
+  upsertThread(
+    input: Omit<LarkThreadRecord, 'createdAt' | 'updatedAt' | 'lastHandledCreateTime'> & {
+      now?: number
+    }
+  ): void {
     const { now = Date.now(), ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)

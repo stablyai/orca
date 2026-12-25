@@ -23,8 +23,8 @@ export function isPaneLocalHookRow(row: AgentStatusIpcPayload, worktreeId: strin
 
 /**
  * The resume record a pane's own hook rows imply when no record was saved: a host whose daemon
- * restarted under it (only layout-owner builds record hook status), or an agent typed into a
- * shell. The execution host's hook store owns agent status, so it names the conversation.
+ * restarted under it, or an agent typed into a shell. The execution host's hook store owns agent
+ * status, so it names the conversation.
  */
 export function hookRowPaneResumeRecord(args: {
   rows: readonly AgentStatusIpcPayload[]
