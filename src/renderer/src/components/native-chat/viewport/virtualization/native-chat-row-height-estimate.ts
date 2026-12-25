@@ -3,7 +3,7 @@ import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/
 
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
-import { nativeChatSavedAutomationDrawsWebhookCard } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'

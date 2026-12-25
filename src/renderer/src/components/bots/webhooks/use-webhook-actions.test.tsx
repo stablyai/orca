@@ -2,7 +2,7 @@
 
 import { act, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { useWebhookActions, type WebhookActions } from './use-webhook-actions'
 import { setWebhookHostTransportForTests } from './webhook-host-client'
@@ -33,20 +33,24 @@ const newRoot = (): ReturnType<typeof createRoot> => {
   return root
 }
 
+type Seen = { actions?: WebhookActions }
+
+function Probe({ hookId, seen }: { hookId: string; seen: Seen }): null {
+  seen.actions = useWebhookActions({ kind: 'local' }, webhookSummaryFixture({ hookId }), 'billing')
+  return null
+}
+
 /** One view of a hook's actions, such as a setup card or a Webhooks row. */
 function view(hookId: string) {
-  const seen: { actions?: WebhookActions } = {}
-  const summary = webhookSummaryFixture({ hookId })
-  function Probe(): null {
-    seen.actions = useWebhookActions({ kind: 'local' }, summary, 'billing')
-    return null
-  }
+  const seen: Seen = {}
+  const elementFor = (id: string) => (
+    <ConfirmationDialogProvider>
+      <Probe hookId={id} seen={seen} />
+    </ConfirmationDialogProvider>
+  )
   return {
-    element: (
-      <ConfirmationDialogProvider>
-        <Probe />
-      </ConfirmationDialogProvider>
-    ),
+    element: elementFor(hookId),
+    elementFor,
     actions: (): WebhookActions => seen.actions!
   }
 }
@@ -87,9 +91,41 @@ it('frees Send when the sample is answered between the first render and its effe
         <AnswerBeforeEffects />
       </>
     )
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1)
+      expect(late.actions().busy).toBe(false)
+      expect(late.actions().sampling).toBe(false)
+    })
   } finally {
     env.IS_REACT_ACT_ENVIRONMENT = previous
   }
-  expect(Boolean(late.actions().busy || late.actions().sampling)).toBe(false)
+})
+
+it('turns Send off on a view that was already open when another one sends', async () => {
+  const first = view('wh_ActionsTest00003')
+  const second = view('wh_ActionsTest00003')
+  act(() => newRoot().render(first.element))
+  act(() => newRoot().render(second.element))
+
+  act(() => first.actions().sendSample())
+  expect(second.actions().sampling).toBe(true)
+  expect(second.actions().busy).toBe(false)
+
+  await act(async () => answers[0]!())
+  expect(first.actions().sampling).toBe(false)
+  expect(second.actions().sampling).toBe(false)
+})
+
+it('keeps following the new hook when the old hook’s sample is answered', async () => {
+  send('wh_ActionsTest0000A')
+  send('wh_ActionsTest0000B')
+  const moved = view('wh_ActionsTest0000A')
+  const root = newRoot()
+  act(() => root.render(moved.element))
+  act(() => root.render(moved.elementFor('wh_ActionsTest0000B')))
+
+  await act(async () => answers[0]!())
+  expect(moved.actions().sampling).toBe(true)
+  await act(async () => answers[1]!())
+  expect(moved.actions().sampling).toBe(false)
 })

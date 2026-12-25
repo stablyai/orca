@@ -1,5 +1,5 @@
 // The owner's one-click hook actions, shared by the card and the Webhooks row.
-import { useCallback, useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,8 +9,23 @@ import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 
-// Sample calls still unanswered: a replaced setup card must not let a second run start.
-const sendingSamples = new Map<string, Promise<void>>()
+// Hooks whose sample call is unanswered, kept once for every view: a view holds no copy of its own.
+const sendingSamples = new Set<string>()
+const sampleListeners = new Set<() => void>()
+
+function subscribeToSamples(listener: () => void): () => void {
+  sampleListeners.add(listener)
+  return () => sampleListeners.delete(listener)
+}
+
+function setSampleSending(hookId: string, sending: boolean): void {
+  if (sending) {
+    sendingSamples.add(hookId)
+  } else {
+    sendingSamples.delete(hookId)
+  }
+  sampleListeners.forEach((listener) => listener())
+}
 
 export type WebhookActions = {
   busy: boolean
@@ -30,18 +45,7 @@ export function useWebhookActions(
   const confirm = useConfirmationDialog()
   const { hookId } = summary
   const [busy, setBusy] = useState(false)
-  const [sampling, setSampling] = useState(() => sendingSamples.has(hookId))
-
-  // Follows this hook's sample until it is answered; it may have been since the last render.
-  const waitForSample = useCallback((): boolean => {
-    const sending = sendingSamples.get(hookId)
-    setSampling(sending !== undefined)
-    void sending?.then(() => setSampling(false))
-    return sending !== undefined
-  }, [hookId])
-  useEffect(() => {
-    waitForSample()
-  }, [waitForSample])
+  const sampling = useSyncExternalStore(subscribeToSamples, () => sendingSamples.has(hookId))
 
   /** Never rejects: the call's outcome is said in a toast. */
   const report = async (call: () => Promise<unknown>, done: string): Promise<void> => {
@@ -63,21 +67,21 @@ export function useWebhookActions(
     busy,
     sampling,
     sendSample: () => {
-      if (waitForSample()) {
+      // Read from the store, not `sampling`: a second click can land before the next render.
+      if (sendingSamples.has(hookId)) {
         return
       }
+      setSampleSending(hookId, true)
       // Released when the host answers or the call fails. A remote call times out; a local one
       // waits for this app's own main process.
-      const sending = report(
+      void report(
         () =>
           callWebhookHost(target, 'webhooks.sample', {
             hookId,
             operationId: newWebhookOperationId()
           }),
         t('bots.webhooks.sample.sent', 'Sample call sent')
-      ).finally(() => sendingSamples.delete(hookId))
-      sendingSamples.set(hookId, sending)
-      waitForSample()
+      ).finally(() => setSampleSending(hookId, false))
     },
     setPaused: (paused) =>
       void run(

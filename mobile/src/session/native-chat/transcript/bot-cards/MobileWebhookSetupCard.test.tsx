@@ -216,11 +216,11 @@ async function replaceWhileSending(hookId: string) {
   act(() => sendRow().props.onPress())
   await flush()
   expect(next.requests.map((request) => request.method)).toEqual(['webhooks.card'])
-  return first.requests[1]!
+  return { sent: first.requests[1]!, next }
 }
 
 it('keeps Send off on the card that replaces one still sending, then says it went out', async () => {
-  const sent = await replaceWhileSending('wh_PhoneCardTest005')
+  const { sent } = await replaceWhileSending('wh_PhoneCardTest005')
   sent.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
   await flush()
   expect(sendRow().props.disabled).toBe(false)
@@ -228,7 +228,7 @@ it('keeps Send off on the card that replaces one still sending, then says it wen
 })
 
 it('turns Send back on for the replacement card when the call it waits for fails', async () => {
-  const sent = await replaceWhileSending('wh_PhoneCardTest006')
+  const { sent } = await replaceWhileSending('wh_PhoneCardTest006')
   sent.reject(new Error('Request timed out: webhooks.sample'))
   await flush()
   expect(sendRow().props.disabled).toBe(false)
@@ -287,7 +287,7 @@ it('keeps the answer that lands between the replacement card’s first render an
   let next: ReturnType<typeof createFakeRpcClient>
   try {
     next = mount(hookId, createElement(AnswerBeforeEffects), true)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => expect(next.requests[0]?.method).toBe('webhooks.card'))
   } finally {
     env.IS_REACT_ACT_ENVIRONMENT = previous
   }
@@ -302,4 +302,40 @@ it('keeps the answer that lands between the replacement card’s first render an
   )[0]
   act(() => words!.props.onPress())
   expect(sendRow().props.disabled).toBe(false)
+})
+
+it('copies the link and the key while the replacement card waits for a sample', async () => {
+  const hookId = 'wh_PhoneCardTest009'
+  const { sent } = await replaceWhileSending(hookId)
+  act(() => tree?.unmount())
+  // Its sheet stays closed, where a card that is copying shows it on Copy link.
+  const next = mount(hookId)
+  next.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  expect(pill('Copy link')?.props.pending).toBeFalsy()
+  expect(pill('Copy link')?.props.disabled).toBeFalsy()
+
+  act(() => pill('Copy link')!.props.onPress())
+  await flush()
+  expect(next.requests[1]?.method).toBe('webhooks.reveal')
+  // The sample is answered while the link is still on its way.
+  sent.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
+  await flush()
+  next.requests[1]?.resolve(revealed)
+  await flush()
+  expect(written).toEqual([URL])
+  expect(text()).toContain('Sample call sent')
+
+  act(() =>
+    tree!.root
+      .findAll(
+        (node) =>
+          String(node.props?.accessibilityLabel).startsWith('Failed payment follow-up') &&
+          typeof node.props?.onPress === 'function'
+      )[0]!
+      .props.onPress()
+  )
+  expect(tree!.root.findAll((node) => node.props?.title === 'Header key')[0]!.props.disabled).toBe(
+    false
+  )
 })
