@@ -321,10 +321,10 @@ it('reads further back than its first window for the request', async () => {
   const { groups } = room()
   const { snapshot } = wokenChat(['original', null, null], 'Done')
   journal.mockReset()
-  journal.mockImplementation(async ({ itemIds }: { itemIds?: string[] }) => ({
+  journal.mockImplementation(async ({ turnIds }: { turnIds?: string[] }) => ({
     snapshot: {
       ...snapshot,
-      items: snapshot.items.slice(itemIds ? 0 : 2, itemIds ? 3 : undefined)
+      items: snapshot.items.slice(turnIds ? 2 : 0)
     }
   }))
   await noteBotGroupMemberReply(groups.runtime, SCOUT, '3')
@@ -334,25 +334,28 @@ it('reads further back than its first window for the request', async () => {
 it.each(['mail', 'answer'] as const)(
   'wakes a member once when the woken turn’s own %s already did, across a restart',
   async (kind) => {
-    const { groups, restart } = room()
-    const read = wokenChat(['original'], 'I asked @Bob to review')
+    const { groups, post, restart } = room()
+    post('B')
+    const read = wokenChat(['original', 'B'], 'I asked @Bob to review', 'turn-0')
     journal.mockReset()
     journal.mockResolvedValue(read)
     const scope = await groups.peerScope(SCOUT, 'bot-1', {
-      rootItemId: agentJournalSubmissionKey('original'),
-      turnItemId: 'turn-1'
+      rootItemId: agentJournalSubmissionKey('B'),
+      turnItemId: 'turn-2'
     })
     if (kind === 'mail') {
       groups.noteMailed(scope, 'bot-1')
     } else {
       groups.saveAnswer({ ...scope!, askerBotId: 'bot-1' }, 'Yes')
     }
+    const line = `woken:${SCOUT}:turn-2`
     const restored = restart()
-    await wake(restored, read, '1')
+    await wake(restored, read, '2')
     expect(shown(restored)).toEqual([
       ['original'],
-      [LINE],
-      [`reply:${LINE}`, 'I asked @Bob to review']
+      [line],
+      ['B'],
+      [`reply:${line}`, 'I asked @Bob to review']
     ])
   }
 )

@@ -221,15 +221,6 @@ export class BotGroupStore {
     return this.backend.mail.getBotGroupPeerMailOperation(messageId)
   }
 
-  /** Records that a turn no send opened mailed `botId`; its own line comes only with its reply. */
-  noteWokenMail(wokenOperationId: string, groupId: string, botId: string): void {
-    this.backend.mail.noteBotGroupWokenMail(wokenOperationId, groupId, botId)
-  }
-
-  wokenMail(wokenOperationId: string): string[] {
-    return this.backend.mail.listBotGroupWokenMail(wokenOperationId)
-  }
-
   /** Every turn, in any group, whose native admission is still owed. */
   pending(): PendingGroupTurn[] {
     return this.backend.messages.listPendingBotGroupTurns()

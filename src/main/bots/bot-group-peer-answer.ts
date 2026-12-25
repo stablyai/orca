@@ -1,3 +1,4 @@
+import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { liveGroupOperation } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
@@ -20,9 +21,10 @@ export async function groupAnswerTurn(
  *  so a refused reply never shows. */
 export function saveGroupPeerAnswer(
   groups: BotGroupRuntime,
-  { operationId, wokenOperationId, askerBotId }: GroupAnswerTurn,
+  { askerBotId, ...sent }: GroupAnswerTurn,
   text: string
 ): void {
+  const { operationId } = sent
   const message = groups.store.operationMessage(operationId)
   if (!message) {
     return
@@ -35,8 +37,8 @@ export function saveGroupPeerAnswer(
         : turn
     )
   })
-  if (wokenOperationId && askerBotId) {
-    groups.store.noteWokenMail(wokenOperationId, message.groupId, askerBotId)
+  if (sent.wokenOperationId && askerBotId) {
+    noteGroupTurnMailed(groups, sent, askerBotId)
   }
   groups.changed(message.groupId)
 }

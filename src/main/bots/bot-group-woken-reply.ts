@@ -19,12 +19,14 @@ import {
   type GroupJournal
 } from '../../shared/bots/bot-group-turn-takeovers'
 import { structuredAgentTurnAnchors } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { requireStructuredHost } from './bot-chat-session'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { rootOf } from './bot-group-mail-root'
-import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { handOffGroupMentions, wokenGroupTurnMailed } from './bot-group-mention-handoffs'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { turnGroupOperation } from './bot-group-turn-operation'
 
 type EndedTurn = Pick<BotGroupTurn, 'outcome' | 'durationMs'> & {
   itemId: string
@@ -94,6 +96,7 @@ function continuedWithin(
 async function continuedOperation(
   groups: BotGroupRuntime,
   { sessionId, groupId, threadId }: BotGroupReplyIntent,
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
   journal: GroupJournal,
   turnItemId: string
 ): Promise<string | null> {
@@ -113,8 +116,6 @@ async function continuedOperation(
       return null
     }
     itemId = found.before
-    const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
-    const reads = await host.journalReads(sessionId)
     // Holds the turn and the one before it, however long the chat is.
     const window = { itemIds: [itemId], throughAnchoredTurns: true, turnShape: true }
     snapshot = (await reads.operationWindow(window)).snapshot
@@ -138,7 +139,11 @@ export async function postWokenGroupReply(
   if (!finished || isQuietBotResult(finished.text)) {
     return
   }
-  const servedId = await continuedOperation(groups, intent, snapshot, ended.itemId)
+  const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
+  const reads = await host.journalReads(sessionId)
+  const servedId = await continuedOperation(groups, intent, reads, snapshot, ended.itemId)
+  // Its mail is kept where the send recorded it, which can be on a later post than it serves.
+  const sent = servedId ? await turnGroupOperation(groups, sessionId, reads, ended.itemId) : null
   const request = servedId ? groups.store.operationMessage(servedId) : null
   const served = request?.turns.find(
     (turn) => turn.operationId === servedId && turn.sessionId === sessionId
@@ -158,7 +163,7 @@ export async function postWokenGroupReply(
   }
   const id = botGroupWokenOperation(sessionId, ended.itemId)
   if (!groups.store.message(id)) {
-    const mailed = groups.store.wokenMail(id)
+    const mailed = sent ? wokenGroupTurnMailed(groups, sent) : undefined
     const { botId, botName, avatar, avatarColor, avatarOutfit, agent } = served
     const turn: BotGroupTurn = {
       operationId: id,
@@ -174,7 +179,7 @@ export async function postWokenGroupReply(
       reply: finished.text,
       outcome: ended.outcome,
       durationMs: ended.durationMs,
-      ...(mailed.length ? { mailed } : {})
+      ...(mailed ? { mailed } : {})
     }
     groups.store.transaction(() => {
       const line = groups.store.append({

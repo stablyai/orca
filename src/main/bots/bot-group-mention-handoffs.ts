@@ -140,18 +140,31 @@ export function noteGroupTurnMailed(
     return
   }
   const { operationId, wokenOperationId } = sent
-  if (wokenOperationId) {
-    groups.store.noteWokenMail(wokenOperationId, message.groupId, botId)
-    return
-  }
+  const adding = (botIds: string[] = []) => (botIds.includes(botId) ? botIds : [...botIds, botId])
   groups.store.update({
     ...message,
-    turns: message.turns.map((turn) =>
-      turn.operationId === operationId && !turn.mailed?.includes(botId)
-        ? { ...turn, mailed: [...(turn.mailed ?? []), botId] }
-        : turn
-    )
+    turns: message.turns.map((turn) => {
+      if (turn.operationId !== operationId) {
+        return turn
+      }
+      if (!wokenOperationId) {
+        return { ...turn, mailed: adding(turn.mailed) }
+      }
+      const { wokenMailed } = turn
+      const botIds = adding(wokenMailed?.[wokenOperationId])
+      return { ...turn, wokenMailed: { ...wokenMailed, [wokenOperationId]: botIds } }
+    })
   })
+}
+
+/** Whom a turn that no send opened mailed. */
+export function wokenGroupTurnMailed(
+  groups: BotGroupRuntime,
+  { operationId, wokenOperationId }: GroupTurnOperation
+): string[] | undefined {
+  const turns = groups.store.operationMessage(operationId)?.turns
+  const turn = turns?.find((candidate) => candidate.operationId === operationId)
+  return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined
 }
 
 function markHandedOff(
