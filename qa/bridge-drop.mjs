@@ -66,6 +66,7 @@ const cases = {
       let ok = await go('click on the workspace already on screen', await card(made.id), 20000)
       if (!ok && i % 2 === 0) ok = await go('Start in the terminal', await q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`)), 40000)
       if (!ok) { const other = await js(`return [...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId!==A.id&&/My Workspace/.test(e.innerText)&&e.getClientRects().length)?.dataset.worktreeId`, { id: made.id }); log('another workspace first ' + await card(other)); await sleep(4000); if (up()) log('it runs before the click back'); ok = await go('another workspace, then a click on it', await card(made.id), 40000) }
+      if (!ok) ok = await go('Start in the terminal', await q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`)), 40000)
       if (!ok) { all.push(row); q.hold('qarun'); continue }
       await sleep(8000); const a = await answers(60000); await q.shot(`start-${i}-terminal`); all.push([...row, a]); log(`RESULT start ${i}: terminal answers ${a} | before the click ${short(s)}`)
     }
