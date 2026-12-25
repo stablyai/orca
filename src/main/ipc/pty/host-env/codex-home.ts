@@ -1,9 +1,6 @@
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import {
-  isCodexHomeAuthReadyForLaunch,
-  waitForManagedCodexAuthReady
-} from '../../../codex-accounts/credentials/managed-codex-auth-readiness'
+import { waitForManagedCodexAuthReady } from '../../../codex-accounts/credentials/managed-codex-auth-readiness'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
@@ -141,44 +138,24 @@ async function continueCodexHomeAfterManagedAuthWait(
         return selectedCodexHomePath
       }
       selectedCodexHomePath = currentCodexHomePath
-      if (attempt === 1) {
-        break
+    } else {
+      if (args.requiredCodexHomePath) {
+        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
-      const nextReadiness = waitForManagedCodexAuthReady({
-        codexHomePath: selectedCodexHomePath,
-        settings: args.getSettings(),
-        target: args.target
-      })
-      if (!nextReadiness) {
-        return selectedCodexHomePath
-      }
-      readiness = nextReadiness
-      continue
-    }
-    if (args.requiredCodexHomePath) {
-      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-    }
-    selectedCodexHomePath = await args.resolveAfterUnavailable(selectedCodexHomePath!)
-    if (attempt === 1) {
-      break
+      selectedCodexHomePath = await args.resolveAfterUnavailable(selectedCodexHomePath!)
     }
     const nextReadiness = waitForManagedCodexAuthReady({
       codexHomePath: selectedCodexHomePath,
       settings: args.getSettings(),
-      target: args.target
+      target: args.target,
+      finalCheck: attempt === 1
     })
     if (!nextReadiness) {
       return selectedCodexHomePath
     }
     readiness = nextReadiness
   }
-  if (
-    isCodexHomeAuthReadyForLaunch({
-      codexHomePath: selectedCodexHomePath,
-      settings: args.getSettings(),
-      target: args.target
-    })
-  ) {
+  if (await readiness) {
     return selectedCodexHomePath
   }
   throw new Error(MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE)

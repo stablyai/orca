@@ -88,6 +88,7 @@ async function runCodexLoginProcess(
     return copyCodexLoginLink({
       command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
       home: managedHomePath,
+      credentialStore: dependencies.credentialStore,
       wsl: wslInfo,
       timeoutMs: loginTimeoutMs,
       cancellation,
@@ -111,6 +112,9 @@ async function runCodexLoginProcess(
           interactiveLogin: null
         }
       : createHostLoginSpawn(managedHomePath, deviceAuth !== null, hostCodexCommand ?? 'codex')
+    if (dependencies.credentialStore) {
+      spawnConfig.args.unshift('-c', `cli_auth_credentials_store="${dependencies.credentialStore}"`)
+    }
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
@@ -271,6 +275,7 @@ async function runCodexLoginProcess(
         initialSnapshot: initialAuthSnapshot,
         hasBaseline: !wslInfo,
         postAuthKillStarted,
+        usesKeyring: dependencies.credentialStore === 'keyring',
         code: relayExitCode ?? closeEventCode,
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output

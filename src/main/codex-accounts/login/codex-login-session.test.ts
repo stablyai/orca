@@ -111,6 +111,34 @@ function runWindowsCodexLogin(
   return { promise, cancel: () => cancelFn?.() ?? false }
 }
 
+it.each([
+  ['keyring', false],
+  ['file', true]
+] as const)('requires auth.json after a %s login: %s', async (credentialStore, required) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  resolveCodexCommandAsync.mockResolvedValue('codex')
+  const home = createTempHome()
+  const login = runCodexLoginSession(home, {
+    credentialStore,
+    wslCommand: 'wsl.exe',
+    spawn: ({ args }) => {
+      expect(args).toEqual(['-c', `cli_auth_credentials_store="${credentialStore}"`, 'login'])
+      const child = createFakeChild()
+      queueMicrotask(() => child.emit('close', 0))
+      return child
+    },
+    killProcessTree: vi.fn(),
+    setCancel: vi.fn(),
+    onAuthUrl: vi.fn()
+  })
+  await (required
+    ? expect(login).rejects.toThrow(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+    : expect(login).resolves.toBeUndefined())
+  Object.defineProperty(process, 'platform', originalPlatform)
+  roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
+})
+
 describe('runCodexLoginSession Windows interactive login', () => {
   afterEach(() => {
     Object.defineProperty(process, 'platform', originalPlatform)
@@ -202,7 +230,7 @@ describe('runCodexLoginSession Windows interactive login', () => {
     const assertHome = managedHomePaths.assert.bind(managedHomePaths)
     const identity = new CodexAccountIdentity(assertHome)
     const configMirror = new CodexConfigMirror(store, assertHome)
-    vi.spyOn(configMirror, 'readForManagedHome').mockResolvedValue(null)
+    vi.spyOn(configMirror, 'seedForLogin').mockResolvedValue(null)
     vi.spyOn(configMirror, 'safeSyncIntoManagedHome').mockResolvedValue(undefined)
     vi.spyOn(configMirror, 'safeSyncToManagedHomes').mockResolvedValue(undefined)
     const selection = new CodexAccountSelection({

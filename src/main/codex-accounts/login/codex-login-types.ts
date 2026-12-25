@@ -26,6 +26,7 @@ export type CodexLoginSpawnRequest = {
 }
 
 export type CodexLoginSessionDependencies = {
+  credentialStore?: 'keyring' | 'file'
   copyLink?: boolean
   wslCommand: string
   spawn: (request: CodexLoginSpawnRequest) => CodexLoginChild

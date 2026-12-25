@@ -13,6 +13,7 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
+import { checkKeyringRemoval, checkSelectable } from '../credentials/codex-home-auth'
 import {
   hasStoredCodexSubscription,
   matchesNamedCodexIdentity
@@ -44,12 +45,11 @@ type CodexAccountSelectionDependencies = {
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
   resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity>
-  /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,
     expectedAccountId: string,
     validate?: (auth: string) => boolean
-  ) => ResolvedCodexIdentity
+  ) => Promise<ResolvedCodexIdentity>
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
@@ -59,7 +59,7 @@ export class CodexAccountSelection {
 
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
-    this.adoptManagedHomeIdentities()
+    await this.adoptManagedHomeIdentities()
     return this.snapshot()
   }
 
@@ -89,6 +89,7 @@ export class CodexAccountSelection {
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
+    await checkKeyringRemoval(account)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
@@ -177,7 +178,7 @@ export class CodexAccountSelection {
         throw new Error('That Codex account belongs to a different runtime.')
       }
       if (beforeCommit) {
-        const identity = this.dependencies.readIdentityFromHostHome(
+        const identity = await this.dependencies.readIdentityFromHostHome(
           account.managedHomePath,
           account.id,
           hasStoredCodexSubscription
@@ -188,6 +189,8 @@ export class CodexAccountSelection {
         if (!matches) {
           throw new Error('The selected Codex account no longer has a subscription sign-in.')
         }
+      } else if (accountTarget.runtime === 'host') {
+        await checkSelectable(account)
       }
       effectiveTarget = accountTarget
     }
@@ -233,18 +236,22 @@ export class CodexAccountSelection {
   }
 
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
-  private adoptManagedHomeIdentities(): void {
-    const settings = this.dependencies.store.getSettings()
+  private async adoptManagedHomeIdentities(): Promise<void> {
+    const { store } = this.dependencies
+    const before = store.getSettings().codexManagedAccounts
     let learnedUserId = false
     let labelChanged = false
-    const accounts = settings.codexManagedAccounts.map((account) => {
+    const adopt = async (account: CodexManagedAccount) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
         return account
       }
       let identity: ResolvedCodexIdentity
       try {
-        identity = this.dependencies.readIdentityFromHostHome(account.managedHomePath, account.id)
+        identity = await this.dependencies.readIdentityFromHostHome(
+          account.managedHomePath,
+          account.id
+        )
       } catch {
         return account
       }
@@ -272,12 +279,11 @@ export class CodexAccountSelection {
         ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
-    })
-    if (labelChanged || learnedUserId) {
-      this.dependencies.store.updateSettings(
-        { codexManagedAccounts: accounts },
-        { notifyListeners: labelChanged }
-      )
+    }
+    const accounts = await Promise.all(before.map(adopt))
+    const current = isDeepStrictEqual(before, store.getSettings().codexManagedAccounts)
+    if (current && (labelChanged || learnedUserId)) {
+      store.updateSettings({ codexManagedAccounts: accounts }, { notifyListeners: labelChanged })
     }
   }
 

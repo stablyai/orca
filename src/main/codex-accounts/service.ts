@@ -21,6 +21,7 @@ import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
+import type { LoginStore } from './credentials/codex-home-auth'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -123,7 +124,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (managedHomePath) => this.runCodexLogin(managedHomePath),
+      login: (home, store) => this.runCodexLogin(home, undefined, store),
       onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
@@ -141,9 +142,9 @@ export class CodexAccountService {
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() =>
-      this.registration.add(target, (home) => this.runCodexLogin(home, undefined, target?.copyLink))
-    )
+    const login = (home: string, store?: LoginStore) =>
+      this.runCodexLogin(home, undefined, store, target?.copyLink)
+    return this.serializeMutation(() => this.registration.add(target, login))
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -152,7 +153,7 @@ export class CodexAccountService {
     accountId?: string
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
+    const login = (home: string, store?: LoginStore) => this.runCodexLogin(home, channel, store)
     return this.serializeMutation(() =>
       accountId
         ? this.registration.reauthenticate(accountId, undefined, login)
@@ -290,6 +291,7 @@ export class CodexAccountService {
   private async runCodexLogin(
     managedHomePath: string,
     deviceChannel?: HostAccountSignInChannel,
+    credentialStore?: LoginStore,
     copyLink = false
   ): Promise<void> {
     // A device flow cancelled while queued must never spawn a login.
@@ -304,6 +306,7 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
+        credentialStore,
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

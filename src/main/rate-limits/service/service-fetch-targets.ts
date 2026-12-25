@@ -165,7 +165,8 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
     outcome: CodexRateLimitResetOutcome,
-    codexGeneration: number
+    codexGeneration: number,
+    readingAccount?: UsageReadingAccount
   ): Promise<RateLimitState> {
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
@@ -187,6 +188,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
         fresh = await fetchCodexRateLimits({
+          readingAccount,
           codexHomePath,
           networkProxySettings: this.networkProxySettingsResolver?.(),
           signal: controller.signal

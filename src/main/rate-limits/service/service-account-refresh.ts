@@ -13,6 +13,7 @@ import {
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
   CursorAccountStatus,
+  UsageReadingAccount,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
@@ -245,12 +246,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   async consumeCodexRateLimitResetCredit(options: {
+    readingAccount?: UsageReadingAccount
     idempotencyKey: string
     target: RateLimitRuntimeTarget
     codexHomePath: string | null
   }): Promise<CodexRateLimitResetResult> {
     const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
-    const codexHomePath = options.codexHomePath
+    const { codexHomePath, readingAccount } = options
     const codexGeneration = this.codexFetchGeneration
     const scopedStateBeforeReset = await this.getState()
     const missingWslCodexHome = codexHomePath
@@ -265,8 +267,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     try {
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
-        codexHomePath,
-        idempotencyKey: options.idempotencyKey,
+        ...options,
         networkProxySettings: this.networkProxySettingsResolver?.()
       })
       const state = await this.fetchCodexResetResultState(
@@ -274,7 +275,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
         codexHomePath,
         scopedStateBeforeReset,
         outcome,
-        codexGeneration
+        codexGeneration,
+        readingAccount
       )
       return { outcome, state }
     } catch (error) {

@@ -1,3 +1,4 @@
+import { resolveCodexLogin } from '../../credentials/codex-home-auth'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -119,9 +120,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       throw new ManagedCodexHomeTemporarilyUnavailableError()
     }
     const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
-    if (assertHome) {
-      await assertHome(perAccountHome)
-    }
+    await assertHome?.(perAccountHome)
     if (perAccountHome === null) {
       this.clearSelfContainedManagedSelection(account)
       return null
@@ -148,6 +147,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       runtimeHomePath: perAccountHome,
       systemHomePath: codexHomes.getSystemCodexHomePath()
     })
+    await resolveCodexLogin(perAccountHome, account.id, 'launch')
     return perAccountHome
   }
 

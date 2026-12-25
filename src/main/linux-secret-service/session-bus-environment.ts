@@ -19,7 +19,7 @@ function unescapeAddressValue(value: string): string {
 export async function isSocketBefore(
   path: string,
   deadline: number
-): Promise<'ok' | 'missing' | 'expired'> {
+): Promise<'ok' | 'missing' | 'expired' | 'failed'> {
   const remainingMs = deadline - Date.now()
   if (remainingMs <= 0) {
     return 'expired'
@@ -27,8 +27,9 @@ export async function isSocketBefore(
   let timer: NodeJS.Timeout | undefined
   try {
     const check = stat(path).then(
-      (info) => (info.isSocket() ? ('ok' as const) : ('missing' as const)),
-      () => 'missing' as const
+      (info) => (info.isSocket() ? ('ok' as const) : ('failed' as const)),
+      (e: NodeJS.ErrnoException) =>
+        e.code === 'ENOENT' ? ('missing' as const) : ('failed' as const)
     )
     const timeout = new Promise<'expired'>((resolve) => {
       timer = setTimeout(() => resolve('expired'), remainingMs)
