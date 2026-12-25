@@ -4,8 +4,8 @@ import { botSidebarTreeBranches } from './bot-sidebar-tree-branches'
 import { useBotSidebarAppearance } from './bot-sidebar-appearance'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotTreeAvatarReveal } from './use-bot-tree-avatar-reveal'
-import type { useBotSidebarList } from './use-bot-sidebar-list'
-import type { useBotsActiveHome } from './bots-keyboard-cycle-publication'
+import type { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
+import type { useBotsActiveHome } from './sidebar/ordering/bots-keyboard-cycle-publication'
 
 type SidebarList = ReturnType<typeof useBotSidebarList>
 type TreeGeometry = ReturnType<typeof botSidebarTreeBranches>

@@ -2,7 +2,7 @@
 // thing made; a card only when automations wait paused for you.
 import { View } from 'react-native'
 import { Zap } from 'lucide-react-native'
-import type { BotImportDone } from '../../../../../../src/shared/bots/bot-import-cards'
+import type { BotImportDone } from '../../../../../../src/shared/bots/create/bot-import-cards'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

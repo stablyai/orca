@@ -3,15 +3,11 @@ import { useConfiguredDefaultEmulatorUdid } from './use-configured-default-emula
 import { supportsEmulatorOpeningPreferences } from '@/lib/simulator/launch/emulator-opening-preferences-capability'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
-import {
-  assertEmulatorDeviceShownHere,
-  attachEmulatorOnRuntime
-} from '@/lib/simulator/runtime/emulator-runtime-attach'
+import { assertEmulatorDeviceShownHere } from '@/lib/simulator/runtime/emulator-runtime-attach'
 import { useAppStore } from '@/store/index'
 import {
   deviceLabel,
   simulatorPreviewStreamUrl,
-  type EmulatorPaneAttachResult,
   type EmulatorPaneSession,
   type UseEmulatorPaneSessionArgs
 } from '@/lib/simulator/runtime/emulator-pane-types'
@@ -24,7 +20,7 @@ import { shutdownManagedSimulatorIfNoPane } from '@/lib/simulator/tabs/simulator
 import { buildPrelaunchedEmulatorSessionState } from './emulator-prelaunched-session'
 import { useEmulatorPaneManualLaunchEvents } from './use-emulator-pane-manual-launch-events'
 import { buildEmulatorPaneSessionView } from './emulator-pane-session-view'
-import { attachWithAvdFallback } from './emulator-attach-target'
+import { attachPaneDevice, survivesRefusal } from './emulator-attach-target'
 import { useEmulatorPaneLifecycle } from './use-emulator-pane-lifecycle'
 import { useEmulatorPaneShutdown } from './use-emulator-pane-shutdown'
 import { emulatorStartErrorText, noEmulatorDevicesError } from './emulator-pane-error-copy'
@@ -33,6 +29,12 @@ import {
   formatSimulatorTabLabel
 } from '@/lib/simulator/tabs/simulator-tab-label'
 import { useTranslate } from '@/i18n/use-translate'
+
+function labelTab(tabId: string | undefined, label: string): void {
+  if (tabId) {
+    useAppStore.getState().setTabLabel(tabId, label)
+  }
+}
 
 export function useEmulatorPaneSession({
   worktreeId,
@@ -57,6 +59,8 @@ export function useEmulatorPaneSession({
   const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
   const mountedRef = useRef(true)
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
+  /** Undoes a device switch while the host still runs the old device. */
+  const undoSwitchRef = useRef<(() => void) | null>(null)
   const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
     useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
   const suppressAutoAttachRef = useRef(requestedChoice !== null)
@@ -75,6 +79,7 @@ export function useEmulatorPaneSession({
       if (!mountedRef.current) {
         return
       }
+      undoSwitchRef.current = null
       const target = info?.deviceUdid || info?.device
       const rows = attached ? markDeviceBooted(list, target, requested) : list
       if (attached && target && target !== liveTargetRef.current) {
@@ -97,9 +102,7 @@ export function useEmulatorPaneSession({
       if (info?.deviceUdid || info?.device) {
         setSelectedUdid(info.deviceUdid || info.device || null)
       }
-      if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, displayName)
-      }
+      labelTab(tabId, displayName)
     },
     [devices, markDeviceBooted, resetVisualOrientation, tabId]
   )
@@ -120,6 +123,7 @@ export function useEmulatorPaneSession({
       setSelectedUdid((selected) => (avdName && selected === target ? avdName : selected))
       setSession(null)
       liveTargetRef.current = null
+      undoSwitchRef.current = null
       suppressAutoAttachRef.current = true
       setStreamKey(null)
       resetVisualOrientation()
@@ -149,9 +153,7 @@ export function useEmulatorPaneSession({
       setSelectionRequired(null)
       setLoading(true)
       setError(null)
-      if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, 'Starting…')
-      }
+      labelTab(tabId, 'Starting…')
       let requestedTarget: string | undefined
       try {
         const list = devices.length === 0 ? await refreshDevices() : devices
@@ -175,22 +177,27 @@ export function useEmulatorPaneSession({
           setSelectedUdid(target)
         }
         if (target !== liveTargetRef.current) {
+          const live = session?.info
+          const survives = survivesRefusal(runtimeTarget, target, live, liveTargetRef.current)
           setSession(null)
           setStreamKey(null)
           liveTargetRef.current = null
-          resetVisualOrientation()
+          const restoreOrientation = resetVisualOrientation()
+          const undoSwitch = (): void => {
+            applySession(live, true, list)
+            restoreOrientation()
+          }
+          undoSwitchRef.current = survives ? undoSwitch : null
         }
-        const res = await attachWithAvdFallback(list, target, setSelectedUdid, (device) =>
-          attachEmulatorOnRuntime<EmulatorPaneAttachResult>(
-            worktreeId,
-            {
-              ...(device ? { device } : {}),
-              ...(supportsPreferences ? { userInitiated: true } : {}),
-              focus: false
-            },
-            runtimeTarget
-          )
-        )
+        const res = await attachPaneDevice({
+          worktreeId,
+          runtimeTarget,
+          devices: list,
+          target,
+          supportsPreferences,
+          onRetarget: setSelectedUdid,
+          onFailed: () => (undoSwitchRef.current = null)
+        })
         if (request !== attachRequestRef.current) {
           return false
         }
@@ -200,12 +207,11 @@ export function useEmulatorPaneSession({
           return false
         }
         if (res.selectionRequired) {
+          setSelectedUdid(null)
+          labelTab(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
+          undoSwitchRef.current?.()
           suppressAutoAttachRef.current = true
           setSelectionRequired(res.selectionRequired)
-          setSelectedUdid(null)
-          if (tabId) {
-            useAppStore.getState().setTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
-          }
           return false
         }
         const attached = !!res?.attached
@@ -227,10 +233,8 @@ export function useEmulatorPaneSession({
         setError(emulatorStartErrorText(e))
         // A refused device leaves the live one on screen, so selection and Shut down stay on it.
         setSelectedUdid((selected) => liveTargetRef.current ?? selected)
-        if (tabId) {
-          const label = liveTargetRef.current ? session?.info?.displayName : undefined
-          useAppStore.getState().setTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
-        }
+        const label = liveTargetRef.current ? session?.info?.displayName : undefined
+        labelTab(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
         return false
       } finally {
         if (mountedRef.current && request === attachRequestRef.current) {

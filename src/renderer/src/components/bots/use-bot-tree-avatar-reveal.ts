@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState, type RefCallback } from 'react'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import type { BotRef } from '@/lib/bot-hosts'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
-import { readBotFolderEntryFolded, unfoldBotFolder } from './bot-folder-storage'
+import { readBotFolderEntryFolded, unfoldBotFolder } from './folders/bot-folder-storage'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { showBotSidebarRow } from './reveal-bot-sidebar-row'
-import type { useBotSidebarList } from './use-bot-sidebar-list'
+import { showBotSidebarRow } from './sidebar/reveal-bot-sidebar-row'
+import type { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 
 type RevealList = Pick<ReturnType<typeof useBotSidebarList>, 'arranged' | 'grouped' | 'pinned'>
 

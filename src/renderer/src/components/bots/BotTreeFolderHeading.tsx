@@ -2,11 +2,11 @@ import { useId, type CSSProperties, type KeyboardEventHandler, type ReactNode } 
 import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { FolderGlyph } from './BotFolderMenu'
+import { FolderGlyph } from './folders/BotFolderMenu'
 import { botFolderSizeLabel } from './bot-folder-size-label'
 import { BotTreeFolderFaces } from './BotTreeFolderFaces'
-import type { FolderRow } from './bot-sidebar-folders'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { FolderRow } from './folders/bot-sidebar-folders'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import type { BotSidebarTree } from './use-bot-sidebar-tree'
 
 export function BotTreeFolderHeading({

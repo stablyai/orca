@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import type { BotSidebarSelectionEntry } from './sidebar/ordering/use-bot-sidebar-selection'
 
 export function botFolderSizeLabel(members: readonly BotSidebarSelectionEntry[], t: Translate) {
   const count = members.length
