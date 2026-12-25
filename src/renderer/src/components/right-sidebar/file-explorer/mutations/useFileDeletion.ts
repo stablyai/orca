@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -34,6 +35,7 @@ import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
 } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import { holdFileExplorerFocus } from './hold-file-explorer-focus'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import {
   assertRestoredFileUnchanged,
@@ -50,6 +52,7 @@ type UseFileDeletionParams = {
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
+  treeRef: RefObject<HTMLElement | null>
 }
 
 type RunDeleteOptions = {
@@ -70,7 +73,8 @@ export function useFileDeletion({
   closeFile,
   refreshDir,
   setSelectedPaths,
-  isWindows
+  isWindows,
+  treeRef
 }: UseFileDeletionParams): UseFileDeletionResult {
   const confirm = useConfirmationDialog()
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
@@ -200,21 +204,7 @@ export function useFileDeletion({
             }
 
             if (activeWorktreeId) {
-              useAppStore.setState((state) => {
-                const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()
-                const nextExpanded = new Set(
-                  Array.from(currentExpanded).filter(
-                    (dirPath) => !isPathEqualOrDescendant(dirPath, node.path)
-                  )
-                )
-
-                if (nextExpanded.size === currentExpanded.size) {
-                  return state
-                }
-
-                const expandedDirs = { ...state.expandedDirs, [activeWorktreeId]: nextExpanded }
-                return { expandedDirs }
-              })
+              appStoreActions.collapseDirSubtree(activeWorktreeId, node.path)
             }
 
             // Refresh only the parent to preserve scroll position and avoid redundant full-tree reloads.
@@ -241,14 +231,16 @@ export function useFileDeletion({
     (node: TreeNode) => {
       const historyMark = getFileExplorerHistoryMark()
       const editors = openFiles ?? useAppStore.getState().openFiles
+      const settleFocus = holdFileExplorerFocus(treeRef)
       setSelectedPaths(new Set([node.path]))
       void runDelete(node, { historyMark, editors }).then((deleted) => {
         if (deleted) {
           setSelectedPaths(new Set())
         }
+        settleFocus(deleted)
       })
     },
-    [openFiles, runDelete, setSelectedPaths]
+    [openFiles, runDelete, setSelectedPaths, treeRef]
   )
 
   const requestDeleteAll = useCallback(
@@ -265,6 +257,7 @@ export function useFileDeletion({
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
       const historyMark = getFileExplorerHistoryMark()
+      const settleFocus = holdFileExplorerFocus(treeRef)
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
@@ -306,6 +299,7 @@ export function useFileDeletion({
           deleteNode: (node) => runDelete(node, { historyMark, editors, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
+          settleFocus(false)
           return
         }
         setSelectedPaths(
@@ -318,9 +312,10 @@ export function useFileDeletion({
               .map((node) => node.path)
           )
         )
+        settleFocus(true)
       })()
     },
-    [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
+    [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths, treeRef]
   )
 
   return useMemo(

@@ -18,6 +18,7 @@ import {
   redoFileExplorer,
   undoFileExplorer
 } from '../mutations/fileExplorerUndoRedo'
+import { holdFileExplorerFocus } from '../mutations/hold-file-explorer-focus'
 import {
   applyFileExplorerNavigation,
   createFileExplorerRowFocusController,
@@ -189,8 +190,10 @@ export function useFileExplorerKeys(opts: {
         fileExplorerHasRedo()
       if (wantUndo || wantRedo) {
         e.preventDefault()
+        const settleFocus = holdFileExplorerFocus(opts.containerRef)
         const run = wantRedo ? redoFileExplorer() : undoFileExplorer()
-        void run.catch((err: unknown) => {
+        void run.then(settleFocus, (err: unknown) => {
+          settleFocus(false)
           toast.error(
             readIpcErrorDetail(err) ??
               translate(

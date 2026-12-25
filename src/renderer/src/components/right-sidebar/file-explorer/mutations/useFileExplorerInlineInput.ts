@@ -11,6 +11,7 @@ import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import { holdFileExplorerFocus } from './hold-file-explorer-focus'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -190,6 +191,10 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
+          // A click elsewhere also submits, and then focus belongs there.
+          const settleFocus = scrollRef.current?.contains(document.activeElement)
+            ? holdFileExplorerFocus(scrollRef)
+            : null
           await renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
@@ -198,6 +203,7 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
+          settleFocus?.(true)
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
           const historyMark = getFileExplorerHistoryMark()
@@ -274,7 +280,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

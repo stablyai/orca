@@ -160,7 +160,8 @@ export function useFileExplorerTreePaneState({
     closeFile,
     refreshDir,
     setSelectedPaths,
-    isWindows
+    isWindows,
+    treeRef: scrollRef
   })
 
   const dragDrop = useFileExplorerDragDrop({
