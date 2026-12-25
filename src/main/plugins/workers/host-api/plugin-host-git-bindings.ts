@@ -11,6 +11,7 @@ import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-ro
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 import { pluginGitHostDeps } from './plugin-git-host-deps'
 import { PLUGIN_GIT_WRITE_HOST_HANDLERS } from './plugin-host-git-write-bindings'
+import { PLUGIN_GIT_GENERATION_HOST_HANDLERS } from './plugin-host-git-generation-bindings'
 
 const api = PLUGIN_HOST_API
 
@@ -47,6 +48,8 @@ type RuntimeStatusAnswer = {
     oldPath?: string
     added?: number
     removed?: number
+    /** Set by Git for an unresolved merge conflict; absent on hosts before this field. */
+    conflictKind?: string
   }[]
   head?: string
   branch?: string
@@ -118,7 +121,9 @@ export function projectGitStatusAnswer(answer: RuntimeStatusAnswer) {
       area: entry.area,
       oldPath: entry.oldPath ?? null,
       added: entry.added ?? null,
-      removed: entry.removed ?? null
+      removed: entry.removed ?? null,
+      // Why not `conflictStatus`: a row Git has not merged has no staging side a write may target.
+      conflicted: entry.conflictKind !== undefined
     })),
     head: answer.head ?? null,
     branch: answer.branch ? answer.branch.replace(/^refs\/heads\//, '') : null,
@@ -164,8 +169,6 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       repo: '',
       method: 'worktree.scanGitRepos',
       params: {},
-      // A folder workspace has no repository of its own, but its contents can hold repositories.
-      allowFolderWorkspace: true,
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
     return { repos: answer.repos, revision: answer.revision }
@@ -232,6 +235,16 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       params: { commitId: params.sha },
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
+    // `invalid-commit` and `error` both carry an empty entry list; reporting them as a successful
+    // empty listing would hide a failed read behind a valid answer.
+    if (answer.summary.status !== 'ready') {
+      throw new PluginHostCallError(
+        'action_failed',
+        answer.summary.status === 'invalid-commit'
+          ? 'sha is not a commit of this repository'
+          : 'Orca could not read this commit'
+      )
+    }
     return {
       entries: answer.entries.map((entry) => ({
         path: entry.path,
@@ -311,7 +324,9 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     }
   }),
   // The writes sit in their own module: the same route, plus the refusal wording a person sees.
-  ...PLUGIN_GIT_WRITE_HOST_HANDLERS
+  ...PLUGIN_GIT_WRITE_HOST_HANDLERS,
+  // Generation keeps its own module: one read whose refusal protects the named repository.
+  ...PLUGIN_GIT_GENERATION_HOST_HANDLERS
 } satisfies Record<string, ReturnType<typeof bind>>
 
 /**

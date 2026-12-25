@@ -11,6 +11,12 @@ export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
 /** A git write of a paired server: a fetch or pull may transfer a repository's worth of objects. */
 export const PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS = 120_000
 
+const PLUGIN_GIT_BULK_WRITE_METHODS: ReadonlySet<string> = new Set([
+  'git.bulkStage',
+  'git.bulkUnstage',
+  'git.bulkDiscard'
+])
+
 export type PluginGitHostRelayDeps = {
   userDataPath: string
   /**
@@ -55,18 +61,27 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
     resolvePairedWorktreeId: (environmentId, instanceId) =>
       deps.resolvePairedWorktreeId(environmentId, instanceId),
     async callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision, plugin) {
-      const write = PLUGIN_GIT_ROOT_WRITE_METHODS.has(method)
+      const write =
+        PLUGIN_GIT_ROOT_WRITE_METHODS.has(method) ||
+        PLUGIN_GIT_BULK_WRITE_METHODS.has(method) ||
+        method === 'git.commit'
+      const generation = method === 'git.generateCommitMessage'
       const response = await deps.callRuntimeEnvironment(
         deps.userDataPath,
         environmentId,
         method,
         params,
-        write ? PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+        write
+          ? PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS
+          : generation
+            ? (await import('../../text-generation/execution/source-control-generation-limits'))
+                .SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+            : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
         pairingRevision,
         undefined,
         {
           ...(signal ? { signal } : {}),
-          ...(write ? {} : { responseTimeoutMs: 60_000 })
+          ...(write || generation ? {} : { responseTimeoutMs: 60_000 })
         },
         plugin
       )
