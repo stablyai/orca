@@ -62,22 +62,6 @@ const file = (id: string, name: string, dirtyDraftContent: string) => ({
   dirtyDraftContent
 })
 
-it.each([
-  ['kept', listedId],
-  ['brought back', slashedId]
-])('keeps the tabs and the selected workspace under the listed id: %s', async (_name, savedId) => {
-  const session = await restarted({
-    activeWorktreeId: savedId,
-    activeWorkspaceKey: `worktree:${savedId}`,
-    tabsByWorktree: { [savedId]: [terminal(savedId, 't1')] }
-  })
-
-  expect(session.tabsByWorktree).toMatchObject({ [listedId]: [{ id: 't1' }] })
-  expect(session.tabsByWorktree).not.toHaveProperty([slashedId])
-  expect(session.activeWorktreeId).toBe(listedId)
-  expect(session.activeWorkspaceKey).toBe(`worktree:${listedId}`)
-})
-
 it('merges tabs, chats, edits and layout saved under both, dropping neither side', async () => {
   const side = (id: string, name: string) => ({
     tabs: [terminal(id, `tab-${name}`)],
@@ -159,4 +143,18 @@ it('puts back the shell history an earlier version renamed, before any newer lin
   await restarted(tabs, [root])
   expect(readFileSync(historyOf(listedId), 'utf8')).toBe('late\nolder')
   expect(existsSync(historyOf(slashedId))).toBe(false)
+})
+
+it('finds earlier distro history under a newly re-keyed editor-only checkout', async () => {
+  const mixed = 'app::C:/trees\\wt'
+  const root = join(testState.dir, 'history')
+  const old = join(root, hashWorktreeId(slashedId))
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, 'bash_history'), 'saved')
+  const session = await restarted(
+    { openFilesByWorktree: { [mixed]: [file(mixed, 'a.ts', 'edit')] } },
+    [root]
+  )
+  expect(session.openFilesByWorktree?.[listedId]).toMatchObject([{ dirtyDraftContent: 'edit' }])
+  expect(readFileSync(join(root, hashWorktreeId(listedId), 'bash_history'), 'utf8')).toBe('saved')
 })

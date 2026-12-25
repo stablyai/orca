@@ -35,7 +35,7 @@ export type LinearIssueUpdate = {
   estimate?: number | null
   priority?: number
   dueDate?: string | null
-  // Replaces every label. Sent beside the two lists below, it only serves hosts that predate them.
+  /** Replaces every label; hosts that know the two fields below use them instead. */
   labelIds?: string[]
   addedLabelIds?: string[]
   removedLabelIds?: string[]

@@ -1,4 +1,4 @@
-import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { prepareTerminalNoticeExit } from '../delivery/pty-notice-exit'
 import { ptyWriteUnavailableHandlers } from '../delivery/pty-dispatcher'
 import {

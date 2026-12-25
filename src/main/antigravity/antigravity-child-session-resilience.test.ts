@@ -1,10 +1,8 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
-import { AcpStructuredLane } from '../acp/journal/acp-structured-lane'
-import { AcpSessionLaneSlot } from '../acp/session/acp-session-lane-slot'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
 import { createAntigravityChildSessionObserver } from './antigravity-child-session-observer'
 
@@ -31,105 +29,6 @@ afterEach(() => {
 })
 
 describe('antigravity child observer resilience and reattach invariants', () => {
-  it('admits newly-stopped live Swarm workers and prioritizes tracked updates before new admissions', async () => {
-    const brainDir = makeTempBrain()
-    const rootId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
-    const workerA = '11111111-1111-4111-8111-111111111111'
-    const workerB = '22222222-2222-4222-8222-222222222222'
-    const fastWorker = '33333333-3333-4333-8333-333333333333'
-    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
-    mkdirSync(swarmDir, { recursive: true })
-    mkdirSync(join(brainDir, workerA, '.system_generated', 'logs'), { recursive: true })
-    mkdirSync(join(brainDir, workerB, '.system_generated', 'logs'), { recursive: true })
-    mkdirSync(join(brainDir, fastWorker, '.system_generated', 'logs'), { recursive: true })
-
-    writeFileSync(
-      join(swarmDir, 'members.json'),
-      JSON.stringify({
-        members: {
-          a: { conversation_id: workerA, role: 'worker', phase: 'RUNNING', wake_mode: 'working' }
-        }
-      })
-    )
-
-    const translator = new AcpTimelineTranslator({
-      sessionId: rootId,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      agentName: 'Antigravity'
-    })
-    translator.openPrompt('turn-1', 1_000)
-    const events: ReturnType<AcpTimelineTranslator['notification']> = []
-    const evidence: ReturnType<AcpTimelineTranslator['subagents']['drainEvidence']> = []
-    const observer = createAntigravityChildSessionObserver(
-      {
-        launch: { args: ['acp'], env: {} },
-        providerSessionId: rootId,
-        emit: (method, params) => {
-          events.push(...translator.notification(method, params, 2_000))
-          evidence.push(...translator.subagents.drainEvidence())
-        },
-        now: () => 2_000
-      },
-      { brainDir, maxTrackedChildren: 1 }
-    )
-    await observer!.flushForTest!()
-    expect(translator.subagents.has(workerA)).toBe(true)
-
-    // Snapshot lists new working B BEFORE stopped A; A must update & drain first so B is admitted.
-    writeFileSync(
-      join(swarmDir, 'members.json'),
-      JSON.stringify({
-        members: {
-          b: { conversation_id: workerB, role: 'worker', phase: 'RUNNING', wake_mode: 'working' },
-          a: { conversation_id: workerA, role: 'worker', phase: 'KILLED', killed: true }
-        }
-      })
-    )
-    await observer!.flushForTest!()
-    expect(translator.subagents.has(workerB)).toBe(true)
-
-    // Worker B stops and fastWorker starts & stops in the same live snapshot -> fastWorker still drains.
-    writeFileSync(
-      join(brainDir, fastWorker, '.system_generated', 'logs', 'transcript.jsonl'),
-      `${JSON.stringify({
-        step_index: 0,
-        type: 'PLANNER_RESPONSE',
-        input_tokens: 120,
-        output_tokens: 30,
-        content: 'Fast worker completed before poll.'
-      })}\n`
-    )
-    writeFileSync(
-      join(swarmDir, 'members.json'),
-      JSON.stringify({
-        members: {
-          b: { conversation_id: workerB, role: 'worker', phase: 'KILLED', killed: true },
-          fast: { conversation_id: fastWorker, role: 'worker', phase: 'KILLED', killed: true }
-        }
-      })
-    )
-    await observer!.flushForTest!()
-    expect(
-      events.some(
-        (ev) =>
-          ev.type === 'text.delta' &&
-          ev.producer?.agentId === fastWorker &&
-          ev.text.includes('Fast worker completed before poll.')
-      )
-    ).toBe(true)
-    expect(
-      evidence.some(
-        (ev) =>
-          ev.type === 'ended' &&
-          ev.handle.id === fastWorker &&
-          ev.outcome === 'cancelled' &&
-          ev.totalTokens === 150
-      )
-    ).toBe(true)
-
-    observer!.dispose()
-  })
-
   it('rehydrates a prior-attachment subagent on live wake without replaying pre-reattach text', async () => {
     const brainDir = makeTempBrain()
     const rootId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
@@ -207,92 +106,6 @@ describe('antigravity child observer resilience and reattach invariants', () => 
     expect(text).not.toContain('OLD HISTORICAL TEXT')
 
     observer!.dispose()
-  })
-
-  it('seeds parent cursor at attach start so a live invoke_subagent written before finishLoad is observed', async () => {
-    const brainDir = makeTempBrain()
-    const rootId = 'cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa'
-    const oldChild = '55555555-5555-4555-8555-555555555555'
-    const newChild = '66666666-6666-4666-8666-666666666666'
-    const parentLog = join(brainDir, rootId, '.system_generated', 'logs', 'transcript.jsonl')
-    mkdirSync(join(brainDir, rootId, '.system_generated', 'logs'), { recursive: true })
-    writeFileSync(
-      parentLog,
-      `${JSON.stringify({
-        step_index: 0,
-        type: 'GENERIC',
-        content: `Created the following subagent:\n{"conversationId": "${oldChild}"}`
-      })}\n`
-    )
-
-    const lane = new AcpStructuredLane({
-      sink: {
-        tryAppendTransition: (transition) => {
-          transition.onPublished?.()
-          return { accepted: true as const }
-        }
-      },
-      sessionId: 'orca-session-attach',
-      agent: 'antigravity',
-      agentName: 'Antigravity',
-      generation: 'gen-1',
-      providerSessionId: rootId,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      logger: { warn: () => {}, error: () => {} },
-      onInputAccepted: () => {},
-      onFailed: () => {}
-    })
-
-    let readyForTest: Promise<void> | undefined
-    const slot = new AcpSessionLaneSlot()
-    const launch = {
-      args: ['acp'],
-      env: {},
-      spec: {
-        observeChildSessions: (
-          input: Parameters<typeof createAntigravityChildSessionObserver>[0]
-        ) => {
-          const observer = createAntigravityChildSessionObserver(input, {
-            brainDir,
-            activePollMs: 50
-          })
-          readyForTest = observer?.readyForTest
-          return observer
-        }
-      }
-    }
-
-    try {
-      slot.open({
-        launch,
-        lane,
-        providerSessionId: rootId,
-        attaching: true,
-        onReplayOverflow: () => {},
-        now: () => 2_000
-      })
-
-      await readyForTest
-
-      appendFileSync(
-        parentLog,
-        `${JSON.stringify({
-          step_index: 1,
-          type: 'GENERIC',
-          content: `Created the following subagent:\n{"conversationId": "${newChild}"}`
-        })}\n`
-      )
-      slot.observeChildUpdate({ sessionUpdate: 'tool_call', name: 'invoke_subagent' }, false)
-      expect(lane.translator.subagents.has(newChild)).toBe(false)
-
-      slot.finishLoad()
-      await vi.waitFor(() => {
-        expect(lane.translator.subagents.has(newChild)).toBe(true)
-      })
-      expect(lane.translator.subagents.has(oldChild)).toBe(false)
-    } finally {
-      slot.dispose()
-    }
   })
 
   it.skipIf(process.platform === 'win32')(

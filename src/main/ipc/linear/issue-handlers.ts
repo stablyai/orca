@@ -145,9 +145,8 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       ) {
         return { ok: false, error: 'Estimate must be a non-negative integer' }
       }
-      const labelLists = [u.labelIds, u.addedLabelIds, u.removedLabelIds]
       if (
-        labelLists.some(
+        [u.labelIds, u.addedLabelIds, u.removedLabelIds].some(
           (ids) =>
             ids !== undefined &&
             (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string'))

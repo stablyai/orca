@@ -166,15 +166,6 @@ async function getCreatedIssueRecord(
   return mapRawIssueWriteRecord(record)
 }
 
-function linearLabelChange({
-  labelIds,
-  addedLabelIds,
-  removedLabelIds
-}: LinearIssueUpdate): Pick<LinearIssueUpdate, 'labelIds' | 'addedLabelIds' | 'removedLabelIds'> {
-  // Linear refuses the whole set beside a change, and the set would undo a teammate's label.
-  return addedLabelIds || removedLabelIds ? { addedLabelIds, removedLabelIds } : { labelIds }
-}
-
 export async function updateIssue(
   id: string,
   updates: LinearIssueUpdate,
@@ -209,7 +200,13 @@ export async function updateIssue(
     if (updates.dueDate !== undefined) {
       payload.dueDate = updates.dueDate
     }
-    Object.assign(payload, linearLabelChange(updates))
+    // labelIds replaces the full set and Linear refuses it beside added/removed ids, which keep concurrent edits.
+    if (updates.addedLabelIds?.length || updates.removedLabelIds?.length) {
+      payload.addedLabelIds = updates.addedLabelIds
+      payload.removedLabelIds = updates.removedLabelIds
+    } else if (updates.labelIds !== undefined) {
+      payload.labelIds = updates.labelIds
+    }
     if (updates.projectId !== undefined) {
       payload.projectId = updates.projectId
     }
@@ -271,7 +268,9 @@ export async function updateIssueForAgent(
       if (updates.dueDate !== undefined) {
         payload.dueDate = updates.dueDate
       }
-      Object.assign(payload, linearLabelChange(updates))
+      if (updates.labelIds !== undefined) {
+        payload.labelIds = updates.labelIds
+      }
       if (updates.projectId !== undefined) {
         payload.projectId = updates.projectId
       }
