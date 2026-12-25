@@ -6,7 +6,6 @@ import {
   type DispatcherWriterLane
 } from './dispatcher-writer-admission'
 import { DispatcherWriterDrainArm } from './dispatcher-writer-drain-arm'
-import { DispatcherWriterLaneScheduler } from './dispatcher-writer-lane-scheduler'
 import {
   DispatcherWriterSink,
   type RelayClientSinkOptions,
@@ -17,7 +16,6 @@ import {
 export class DispatcherClientWriter {
   private readonly admission: DispatcherWriterAdmission
   private readonly sink: DispatcherWriterSink
-  private readonly laneScheduler = new DispatcherWriterLaneScheduler()
   private readonly inFlight = new Set<DispatcherWriterEntry>()
   private readonly settleOnDrain = new Set<DispatcherWriterEntry>()
   private readonly capacityListeners = new Set<() => void>()
@@ -70,7 +68,7 @@ export class DispatcherClientWriter {
       settled: false,
       overflowIsNonFatal
     }
-    const admission = this.admission.admit(entry, this.sink.frameCapacity(lane, this.saturated))
+    const admission = this.admission.admit(entry, this.sink.producerFrameCapacity)
     if (!admission.accepted) {
       if (admission.error) {
         entry.onSettled({ ok: false, error: admission.error })
@@ -144,11 +142,20 @@ export class DispatcherClientWriter {
       }
       return bypass
     }
-    return this.laneScheduler.select(
-      this.admission,
-      (entry) => this.canWrite(entry, this.sink.highWaterMark),
-      (entry) => this.canWrite(entry, this.sink.producerFrameCapacity)
+    return (
+      this.admission.shift('liveness') ??
+      this.takeWritable('control', this.sink.highWaterMark) ??
+      this.takeWritable('legacy-response', this.sink.highWaterMark) ??
+      this.takeWritable('ordinary', this.sink.producerFrameCapacity)
     )
+  }
+
+  private takeWritable(
+    lane: DispatcherWriterLane,
+    capacity: number
+  ): DispatcherWriterEntry | undefined {
+    const next = this.admission.peek(lane)
+    return next && this.canWrite(next, capacity) ? this.admission.shift(lane) : undefined
   }
 
   // Why: a zero-length writable always takes one frame, else a single oversized frame could never drain.
@@ -161,7 +168,6 @@ export class DispatcherClientWriter {
   }
 
   private writeEntry(entry: DispatcherWriterEntry): void {
-    this.laneScheduler.recordWrite(entry.lane)
     this.inFlight.add(entry)
     let callbackResult: SinkWriteSettlement | undefined
     let writeReturned = false

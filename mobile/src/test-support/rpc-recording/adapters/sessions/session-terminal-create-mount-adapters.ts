@@ -58,6 +58,7 @@ export function sessionTerminalCreateMountAdapters(
               hostCapabilities,
               connState: 'connected'
             },
+            workspace: { worktreeHostId: null },
             tabState: {
               setSessionTabs: (update) => {
                 sessionTabs = typeof update === 'function' ? update(sessionTabs) : update

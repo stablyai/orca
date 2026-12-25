@@ -5,7 +5,7 @@ import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   botGroupRoomSeatOfTarget,
   isBotGroupMemberSession
-} from '../../../../../shared/bots/bot-group'
+} from '../../../../../shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
