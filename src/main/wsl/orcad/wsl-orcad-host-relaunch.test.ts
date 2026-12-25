@@ -58,11 +58,14 @@ let environment = 0
 
 const DISTRO_ID = '11111111-2222-3333-4444-555555555555'
 
+type RelaunchReads = { connectDistroId?: string | null; restartedDistroId?: string | null }
+
 function relaunch(
   census: OrcadTerminalCensus,
   recounted: OrcadTerminalCensus = census,
   launch: WslOrcadLaunchFacts = { mode: 'other', distroGuid: null },
-  distroId: string | null = DISTRO_ID
+  distroId: string | null = DISTRO_ID,
+  { connectDistroId = null, restartedDistroId = DISTRO_ID }: RelaunchReads = {}
 ) {
   const incumbent: WslOrcadIncumbent = {
     census,
@@ -83,12 +86,12 @@ function relaunch(
     moveRunning: false,
     readIncumbent: async () => incumbent,
     launch,
-    connectDistroId: null,
+    connectDistroId,
     rereadDistroId: async () => distroId,
     reprobe: async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relaunch only passes readiness through.
       readiness: {} as ServeReadiness,
-      launch: { mode: 'wsl-host' as const, distroGuid: DISTRO_ID }
+      launch: { mode: 'wsl-host' as const, distroGuid: restartedDistroId }
     })
   })
 }
@@ -154,6 +157,21 @@ describe('relaunchUnlessMoveReady', () => {
         deferredUpdate: { code: 'orcad_distro_id_unproven', forceable: false }
       })
       expect(stopIncumbent).not.toHaveBeenCalled()
+    })
+
+    it('restarts one that has the id of an earlier registration', async () => {
+      const oldId = { ...noId, distroGuid: '99999999-2222-3333-4444-555555555555' }
+      const result = await relaunch(IDLE, IDLE, oldId, DISTRO_ID, { connectDistroId: DISTRO_ID })
+      expect(result).toMatchObject({ ready: true, deferredUpdate: null })
+      expect(stopIncumbent).toHaveBeenCalledTimes(1)
+    })
+
+    it('offers the restart again when the restarted server still has no id', async () => {
+      const result = await relaunch(IDLE, IDLE, noId, DISTRO_ID, { restartedDistroId: null })
+      expect(result).toMatchObject({
+        ready: true,
+        deferredUpdate: { code: 'orcad_distro_id_unproven' }
+      })
     })
 
     it('leaves it alone while Windows does not say the id', async () => {

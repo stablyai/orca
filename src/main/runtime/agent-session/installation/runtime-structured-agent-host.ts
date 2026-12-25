@@ -22,7 +22,6 @@ import {
   type StructuredAgentLaunchEnvSettings
 } from '../environment/structured-agent-launch-env'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from '../../terminal/lifecycle/pty-controller-inventory-refresh'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -42,7 +41,6 @@ import {
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
@@ -264,16 +262,12 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
-      isWorkspaceAsleep: this.isWorktreeTerminalSleepHeld.bind(this),
+      isWorkspaceAsleep: (...args) => this.terminalLeases.isSleepHeld(...args),
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters: rt.adapters,
       ...rt.accountSources
     }
   }
-
-  protected abstract listResolvedWorktreeSnapshot(
-    ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
-  ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
 
   protected abstract refreshPtyWorktreeRecordsFromController(
     ...args: Parameters<
@@ -282,22 +276,6 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
   ): ReturnType<
     OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory['refreshPtyWorktreeRecordsFromController']
   >
-
-  protected abstract isWorktreeTerminalSleepHeld(
-    workspaceId: string,
-    host?: ExecutionHostId,
-    awake?: boolean
-  ): boolean
-
-  abstract notifyFolderWorkspaceChanged(): void
-
-  abstract notifyBranchRenamed(repoId: string): void
-
-  abstract notifyWorktreeFolderRenamed(
-    repoId: string,
-    oldWorktreeId: string,
-    newWorktreeId: string
-  ): void
 
   declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
   abstract refreshStructuredConversationTabTitle(

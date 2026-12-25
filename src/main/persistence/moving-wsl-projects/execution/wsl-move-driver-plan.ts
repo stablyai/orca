@@ -171,7 +171,10 @@ export async function connectWslMoveHost(
     }
     // Nothing is recorded yet, so a host that will not connect is the user's to fix, not a failure.
     console.warn('[wsl-move] The host did not connect:', error)
-    return refusal('wsl_move_host_unavailable', { detail: 'connect_failed' })
+    return refusal('wsl_move_host_unavailable', {
+      detail: 'connect_failed',
+      ...(error instanceof Error ? { message: error.message } : {})
+    })
   }
   if (!host) {
     if (resetIfUnregistered && (await resetForUnregisteredDistro(deps, request))) {

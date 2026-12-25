@@ -47,7 +47,7 @@ function picker(launchDirectory?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a model read uses only these members.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const runtime = new OrcaRuntimeService(partialRuntimeStore())
-  runtime.resolveStructuredAgentCatalogWorkspacePath = async () => WORKSPACE
+  runtime.modelCatalogWorkspaceFolder.resolve = async () => WORKSPACE
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a model read uses only these members.
   runtime.structuredAgentModelCatalog = async () => modelCatalog as unknown as ModelCatalog
   const dispatcher = new RpcDispatcher({
