@@ -1,169 +1,79 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
-import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
   DaemonEndpointOwnershipError,
   holdDaemonAdoptionLease
 } from '../../launch/daemon-endpoint-adoption'
-import {
-  buildDaemonScriptArgs,
-  DAEMON_V8_FLAGS,
-  type DaemonChildSpawnOptions
-} from '../../launch/daemon-launched-child-spawn'
+import { buildMacDaemonLaunchJob, type MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { setLastMacDaemonForkReason, type MacDaemonForkReason } from './macos-daemon-fork-reason'
+import {
+  fallBackToFork,
+  setLastMacDaemonForkReason,
+  type MacDaemonForkReason,
+  type MacStableLaunchFallbackReason
+} from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
-import {
-  getMacDaemonBundleRoot,
-  MAC_DAEMON_COPY_PREFIX,
-  materializeMacDaemonBundle,
-  type MacDaemonBundle
-} from './macos-daemon-bundle'
-import {
-  retireOtherMacDaemonCopies,
-  retireUnusedMacDaemonCopy
-} from './macos-daemon-bundle-retirement'
-import {
-  pickStagedMacDaemonLabelSuffix,
-  releaseMacDaemonJob,
-  readMacDaemonStartupJobState,
-  stopMacDaemonJob
-} from './macos-daemon-job-state'
-import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
+import * as macBundle from './macos-daemon-bundle'
+import * as bundleRetire from './macos-daemon-bundle-retirement'
+import * as jobState from './macos-daemon-job-state'
+import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
+import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
+import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
+import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
+import { recoverBlockingMacDaemonJob } from './macos-daemon-slot-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
-
-type MacDaemonLaunchOptions = Omit<
-  DaemonChildSpawnOptions,
-  'forkEntryPath' | 'relocatedExecPath'
-> & {
-  runtimeDir: string
-  macLaunchdLabelSuffix?: string
-  stagedMacHandover?: boolean
-  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
-}
-
-export type MacStableLaunchFallbackReason =
-  | 'prepare-failed'
-  | 'deadline'
-  | 'bootstrap-refused'
-  | 'exited-before-ready'
-  | 'endpoint-taken'
+import { markDaemonReady, startDaemonHealthProbe } from '../../observability/daemon-runtime-health'
+import { killUnreadyMacDaemonJob, removeUnreadyMacDaemonPidFile } from './macos-unready-daemon-job'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
-const STARTUP_TIMEOUT_MS = 15_000
+export const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
-
-function buildMacDaemonLaunchJob(
-  options: MacDaemonLaunchOptions,
-  bundle: MacDaemonBundle,
-  label: string
-): Record<string, unknown> {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ORCA_USER_DATA_PATH: options.userDataPath,
-    ORCA_PROVIDER_HOST: '1'
-  }
-  // Plain Node does not use Electron’s Node-mode switch or inherited IPC descriptors.
-  delete env.ELECTRON_RUN_AS_NODE
-  delete env.NODE_CHANNEL_FD
-  delete env.NODE_CHANNEL_SERIALIZATION_MODE
-  delete env.NODE_UNIQUE_ID
-  return {
-    Label: label,
-    ProgramArguments: [
-      bundle.execPath,
-      ...DAEMON_V8_FLAGS,
-      bundle.entryPath,
-      ...buildDaemonScriptArgs(options, bundle.execPath)
-    ],
-    EnvironmentVariables: env,
-    WorkingDirectory: options.userDataPath,
-    RunAtLoad: true,
-    KeepAlive: false,
-    AbandonProcessGroup: true,
-    // Associate plist-launched jobs with Orca for Local Network access.
-    AssociatedBundleIdentifiers: [LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId],
-    ProcessType: 'Interactive',
-    // launchd disables cloud-file downloads for jobs unless asked; shells need them like Terminal.app.
-    MaterializeDatalessFiles: true,
-    StandardOutPath: '/dev/null',
-    StandardErrorPath: '/dev/null'
-  }
-}
+const CONNECT_RETRY_INTERVAL_MS = 25
+/** Held back from a Bun attempt so the Node helper can still copy, bootstrap and answer. */
+const NODE_RETRY_BUDGET_MS = BOOTSTRAP_TIMEOUT_MS + STARTUP_TIMEOUT_MS + 5_000
+const KILLED_JOB_EXIT_WAIT_MS = 2_000
 
 export type MacStableBundleLaunchResult =
   | { kind: 'launched'; handle: DaemonProcessHandle }
   | { kind: 'fallback'; reason: MacDaemonForkReason }
 
-/** Permit fork fallback only before the handoff deadline. */
-function fallBackToFork(
-  reason: MacStableLaunchFallbackReason,
-  error: unknown,
-  deadlineMs: number
-): MacStableBundleLaunchResult {
-  if (Date.now() > deadlineMs) {
-    const base = error instanceof Error ? error.message : String(error)
-    throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
-  }
-  setLastMacDaemonForkReason(reason)
-  console.warn(
-    `[daemon] macOS terminal host fallback reason=${reason}; forking from the app`,
-    error
-  )
-  return { kind: 'fallback', reason }
+/** Leaves Node time for bootstrap and readiness, and the fork fallback its turn before the deadline. */
+export function nodePrepareByMs(deadlineMs: number): number {
+  return deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
 }
 
-/** Recover a verified retired service whose occupied label blocks every new launch. */
-async function recoverBlockingMacDaemonJob(
+/** One launch on one runtime; the fallback result carries its per-call reason. */
+export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
-  labelSuffix?: string
-): Promise<boolean> {
-  try {
-    return await recoverRetiredMacDaemonJob(
-      options.userDataPath,
-      options.runtimeDir,
-      PROTOCOL_VERSION,
-      labelSuffix
-    )
-  } catch (error) {
-    console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
-    return false
-  }
-}
-
-/** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
-export async function launchMacDaemonFromStableBundle(
-  options: MacDaemonLaunchOptions,
-  deadlineMs: number
+  deadlineMs: number,
+  signal: AbortSignal | undefined,
+  /** A checked copy of the Bun daemon; without one this launches Node. */
+  bunBundle?: macBundle.MacDaemonBundle,
+  nodeReadyToStartByMs = nodePrepareByMs(deadlineMs)
 ): Promise<MacStableBundleLaunchResult> {
+  signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
-  // GUI login-session watching excludes serve mode.
-  if (
-    process.platform !== 'darwin' ||
-    !options.macosLoginSessionWatch ||
-    !getAppEnvironment().isPackaged()
-  ) {
-    setLastMacDaemonForkReason('not-eligible')
-    return { kind: 'fallback', reason: 'not-eligible' }
-  }
-  // Older Macs need the fork path because the helper’s Node cannot load there.
-  const systemVersion = process.getSystemVersion?.()
-  if (!systemVersion || compareDottedVersions(systemVersion, NODE_RUNTIME_DARWIN_MINIMUM_OS) < 0) {
-    setLastMacDaemonForkReason('os-too-old')
-    return { kind: 'fallback', reason: 'os-too-old' }
+  const isBun = bunBundle !== undefined
+  const bunReadyByMs = deadlineMs - NODE_RETRY_BUDGET_MS
+  const fallBack = (
+    reason: MacStableLaunchFallbackReason,
+    error: unknown
+  ): MacStableBundleLaunchResult => {
+    if (!isBun) {
+      return fallBackToFork(reason, error, deadlineMs)
+    }
+    console.warn(`[daemon] macOS Bun terminal host failed reason=${reason}; using Node`, error)
+    return { kind: 'fallback', reason }
   }
   let labelSuffix = options.macLaunchdLabelSuffix
   if (options.stagedMacHandover) {
-    const picked = await pickStagedMacDaemonLabelSuffix(
+    const picked = await jobState.pickStagedMacDaemonLabelSuffix(
       options.userDataPath,
       PROTOCOL_VERSION,
       options.macLaunchdLabelSuffix
@@ -186,33 +96,55 @@ export async function launchMacDaemonFromStableBundle(
       }
     }
   }
-  const label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
+  signal?.throwIfAborted()
+  let label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
-  const service = `${domain}/${label}`
+  let service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
-  const remainingMs = deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS - Date.now()
-  const prepareSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
-  const root = getMacDaemonBundleRoot(options.userDataPath)
-  let bundle: MacDaemonBundle
+  const prepareByMs = isBun ? bunReadyByMs : nodeReadyToStartByMs
+  const remainingMs = prepareByMs - Date.now()
+  const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
+  const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
+  const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
+  const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
+  let bundle: macBundle.MacDaemonBundle
   try {
-    bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
+    bundle =
+      bunBundle ??
+      (await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
   } catch (error) {
-    return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    signal?.throwIfAborted()
+    return fallBack(prepareFailure(), error)
   }
+  signal?.throwIfAborted()
   if (!options.stagedMacHandover) {
-    void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
+    void bundleRetire.retireOtherMacDaemonCopies(
+      root,
+      bundle.directory,
+      macBundle.MAC_DAEMON_COPY_PREFIX
+    )
   }
   // Permit fallback only after proving this job cannot start.
   const abandon = async (
     reason: MacStableLaunchFallbackReason,
     error: unknown
   ): Promise<MacStableBundleLaunchResult> => {
-    if (!(await releaseMacDaemonJob(service))) {
-      const base = error instanceof Error ? error.message : String(error)
+    if (isBun && reason === 'deadline') {
+      await killUnreadyMacDaemonJob(options, labelSuffix)
+    }
+    // The readiness wait already gave a never-run job its time to spawn.
+    const neverRunWaitMs = reason === 'deadline' ? 0 : undefined
+    const releaseWaitMs = isBun ? Date.now() + KILLED_JOB_EXIT_WAIT_MS : undefined
+    if (!(await jobState.releaseMacDaemonJob(service, releaseWaitMs, undefined, neverRunWaitMs))) {
+      const base = errorMessage(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
-    void retireUnusedMacDaemonCopy(bundle.directory)
-    return fallBackToFork(reason, error, deadlineMs)
+    if (isBun) {
+      await removeUnreadyMacDaemonPidFile(options.pidPath, options.launchNonce)
+    }
+    macBundle.releaseMacDaemonCopy(bundle.directory)
+    void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
+    return fallBack(reason, error)
   }
 
   // Old-job retirement must leave enough time for bootstrap and readiness.
@@ -221,18 +153,36 @@ export async function launchMacDaemonFromStableBundle(
     deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
   )
   const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
+  const canceled = () => signal?.aborted || options.recovery?.isCanceled() === true
   if (
-    !(await releaseMacDaemonJob(service, releaseByMs)) &&
+    !(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled)) &&
     (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
   ) {
-    throw new Error(
+    // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.
+    const standby = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, 'primary-ho')
+    const blocked =
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
-    )
+    if (
+      labelSuffix ||
+      options.stagedMacHandover ||
+      canceled() ||
+      !(await discoverRetiredMacPrimary(options.runtimeDir))
+    ) {
+      throw new Error(blocked)
+    }
+    if (!(await jobState.releaseMacDaemonJob(`${domain}/${standby}`, Date.now(), canceled))) {
+      throw new RetiredMacPrimaryBlockedError(blocked)
+    }
+    labelSuffix = 'primary-ho'
+    label = standby
+    service = `${domain}/${label}`
   }
+  signal?.throwIfAborted()
   // Remove the plist after bootstrap because its inherited environment may contain credentials.
   const jobPath = join(bundle.directory, `launch-${options.launchNonce}.plist`)
   const removeJobFile = (): Promise<void> => rm(jobPath, { force: true }).catch(() => {})
   try {
+    prepareSignal.throwIfAborted()
     await writeFile(jobPath, JSON.stringify(buildMacDaemonLaunchJob(options, bundle, label)), {
       mode: 0o600,
       flag: 'wx'
@@ -249,10 +199,21 @@ export async function launchMacDaemonFromStableBundle(
     }
   } catch (error) {
     await removeJobFile()
-    return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    signal?.throwIfAborted()
+    return fallBack(prepareFailure(), error)
+  }
+  try {
+    signal?.throwIfAborted()
+    options.beforeSpawn?.()
+  } catch (error) {
+    await removeJobFile()
+    throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
+  const healthProbe = startDaemonHealthProbe(
+    { forkEntryPath: options.entryFileName ?? '' },
+    isBun ? 'jit_daemon' : null
+  )
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -266,9 +227,23 @@ export async function launchMacDaemonFromStableBundle(
     return await abandon('bootstrap-refused', new Error('launchd refused the terminal service'))
   }
 
-  const client = new DaemonClient({ socketPath: options.socketPath, tokenPath: options.tokenPath })
+  const noteCompetingOwner = (owner: ReturnType<DaemonClient['getDaemonIdentity']>): void => {
+    if (owner && owner.launchNonce !== options.launchNonce) {
+      options.onLiveOwnerObserved?.(owner)
+    }
+  }
+  const client = new DaemonClient({
+    socketPath: options.socketPath,
+    tokenPath: options.tokenPath,
+    assertControlIdentity: noteCompetingOwner
+  })
   // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
-  const readyByMs = Math.min(Date.now() + STARTUP_TIMEOUT_MS, deadlineMs - 1_000)
+  const readyByMs = Math.min(
+    Date.now() + STARTUP_TIMEOUT_MS,
+    isBun ? bunReadyByMs : deadlineMs - 1_000
+  )
+  let kickstarted = false
+  let nextJobCheckMs = 0
   for (;;) {
     try {
       if (Date.now() >= readyByMs) {
@@ -278,29 +253,61 @@ export async function launchMacDaemonFromStableBundle(
       break
     } catch (error) {
       client.disconnect()
-      // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
-      const state = await readMacDaemonStartupJobState(service)
-      if (state === 'stopped' || state === 'missing') {
-        return await abandon('exited-before-ready', error)
+      if (Date.now() >= Math.min(nextJobCheckMs, readyByMs)) {
+        // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
+        const state = await jobState.readMacDaemonStartupJobState(service)
+        nextJobCheckMs = Date.now() + JOB_CHECK_INTERVAL_MS
+        if (state === 'stopped' || state === 'missing') {
+          return await abandon('exited-before-ready', error)
+        }
+        if (Date.now() >= readyByMs) {
+          return await abandon('deadline', error)
+        }
+        // launchd can register a RunAtLoad job without ever spawning it.
+        if (state === 'starting' && !kickstarted) {
+          kickstarted = true
+          await jobState.kickstartMacDaemonJob(service, readyByMs)
+        }
       }
-      if (Date.now() >= readyByMs) {
-        return await abandon('deadline', error)
-      }
-      await delay(Math.max(1, Math.min(JOB_CHECK_INTERVAL_MS, readyByMs - Date.now())))
+      await delay(Math.max(1, Math.min(CONNECT_RETRY_INTERVAL_MS, readyByMs - Date.now())))
     }
   }
-  if (client.getDaemonIdentity()?.launchNonce !== options.launchNonce) {
+  const owner = client.getDaemonIdentity()
+  if (!owner || owner.launchNonce !== options.launchNonce) {
+    noteCompetingOwner(owner)
     client.disconnect()
     // Let the fork launcher adopt the competing endpoint normally.
-    await stopMacDaemonJob(service)
+    if (!(await jobState.releaseMacDaemonJob(service, readyByMs))) {
+      throw new DaemonEndpointOwnershipError(
+        'Could not verify the competing macOS terminal service'
+      )
+    }
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
-  healthProbe.markReady(client.getDaemonIdentity()?.pid)
+  markDaemonReady(healthProbe, owner)
+  const shutdown = async (): Promise<void> => {
+    const job = await readMacDaemonRecoveryJob(
+      options.userDataPath,
+      options.runtimeDir,
+      PROTOCOL_VERSION,
+      labelSuffix
+    )
+    if (!job || job.pid !== owner.pid || job.launchNonce !== owner.launchNonce) {
+      return
+    }
+    const identity = await getPsProcessIdentityAsync(job.pid)
+    if (
+      identity?.startedAtMs &&
+      Math.abs(identity.startedAtMs - owner.startedAtMs) <= START_TIME_TOLERANCE_MS
+    ) {
+      await jobState.stopMacDaemonJob(service)
+    }
+  }
   return {
     kind: 'launched',
     handle: await holdDaemonAdoptionLease(
-      { shutdown: () => stopMacDaemonJob(service) },
+      { launchNonce: options.launchNonce, shutdown },
       {
         socketPath: options.socketPath,
         tokenPath: options.tokenPath,

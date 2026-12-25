@@ -95,7 +95,8 @@ const SupportSchema = z
       support.reason === 'updates-disabled-by-policy' ||
       support.reason === 'disabled-by-host-policy'
         ? support.reason
-        : 'updater-unavailable'
+        : 'updater-unavailable',
+    ...(support.manualOnly === true ? { manualOnly: true as const } : {})
   }))
 
 const SnapshotSchema = z

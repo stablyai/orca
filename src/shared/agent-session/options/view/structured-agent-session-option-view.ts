@@ -189,7 +189,12 @@ function modelOptionView(
     record: cloneStructuredAgentSessionOptionRecord(state.record)
   }
   if (unconfirmedSeed) {
-    view = commitStructuredAgentSessionOptionValues(view, seed, 'seeded')
+    let initial = seed
+    if (state.record.agent === 'codex' && seed.model && held.model && held.model !== seed.model) {
+      const { effort: _effort, ...rest } = seed
+      initial = rest
+    }
+    view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }
   return commitStructuredAgentSessionOptionValues(view, held)
 }

@@ -1,4 +1,10 @@
+import {
+  applyAccountMove,
+  reconcileAccountMove,
+  type AccountMoveCommand
+} from './agent-session-account-move'
 import type {
+  AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -30,11 +36,14 @@ import {
 } from '../ownership/agent-session-provider-handle-transition'
 import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-session-surface-release-transition'
 import {
+  recordAgentSessionBotContextKeys,
   recordAgentSessionInstructionsKey,
+  withCompactedAgentSessionContext,
   withOpenedAgentSessionInstructionsKey,
-  type AgentSessionInstructionsReceipt
+  type AgentSessionInstructionsReceipt,
+  type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
-import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
+import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory-pin'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
@@ -94,9 +103,11 @@ export type AgentSessionRecordCommand =
       kind: 'provider-handle'
       args: WithoutRecord<typeof recordAgentSessionProviderHandle>
       /** The launch's instructions, recorded when the open confirms the agent was given them. */
-      launched?: { key: string; rebuilt: boolean } | null
+      launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
+  | { kind: 'context-compacted'; fence?: number }
+  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys; instructionsKey?: string }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
       kind: 'release-surface'
@@ -117,6 +128,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
@@ -183,8 +195,12 @@ export function applyAgentSessionRecordCommand(
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break
+    case 'account-move':
+      next = applyAccountMove(record, command)
+      break
     case 'prove':
       next = applyAgentSessionOwnerProof(record, command.args, command.leaseTtlMs)
+      next = reconcileAccountMove(record, next, command.args.launchAccount.kind)
       break
     case 'evict':
       next = evictAgentSessionOwner({ ...command.args, record })
@@ -201,6 +217,12 @@ export function applyAgentSessionRecordCommand(
       break
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
+      break
+    case 'context-compacted':
+      next = withCompactedAgentSessionContext(record, command.fence)
+      break
+    case 'bot-context-keys':
+      next = recordAgentSessionBotContextKeys(record, command.keys, command.instructionsKey)
       break
     case 'resume-point':
       next = reviseAgentSessionProviderResumePoint({ ...command.args, record })

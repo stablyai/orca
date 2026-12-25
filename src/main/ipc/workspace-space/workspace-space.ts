@@ -1,5 +1,5 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
@@ -19,6 +19,10 @@ import {
 
 const PROGRESS_EMIT_INTERVAL_MS = 100
 
+type WorkspaceSpaceIpcRegistrar = IpcHandleRegistrar & {
+  removeHandler?: (channel: string) => void
+}
+
 type InFlightWorkspaceSpaceScan = {
   scanId: string
   controller: AbortController
@@ -28,14 +32,12 @@ type InFlightWorkspaceSpaceScan = {
 
 export function registerWorkspaceSpaceHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+  ipc: WorkspaceSpaceIpcRegistrar
+): () => void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   let inFlightScan: InFlightWorkspaceSpaceScan | null = null
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('workspaceSpace:cancel')
-    ipcMain.removeHandler('workspaceSpace:analyze')
-    ipcMain.removeHandler('workspaceSpace:getCachedAnalysis')
+  for (const channel of WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS) {
+    ipc.removeHandler?.(channel)
   }
   ipc.handle('workspaceSpace:analyze', async (event): Promise<WorkspaceSpaceAnalyzeResult> => {
     if (!inFlightScan) {
@@ -126,7 +128,9 @@ export function registerWorkspaceSpaceHandlers(
           if (!handedOffSnapshotScan) {
             endSnapshotScan()
           }
-          inFlightScan = null
+          if (inFlightScan === scan) {
+            inFlightScan = null
+          }
         })
     }
     return inFlightScan.promise
@@ -148,4 +152,14 @@ export function registerWorkspaceSpaceHandlers(
     }
     return true
   })
+
+  return () => {
+    if (inFlightScan && !inFlightScan.controller.signal.aborted) {
+      inFlightScan.controller.abort()
+    }
+    inFlightScan = null
+    for (const channel of WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS) {
+      ipc.removeHandler?.(channel)
+    }
+  }
 }

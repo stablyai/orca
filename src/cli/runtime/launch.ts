@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
@@ -80,13 +81,20 @@ export function launchOrcaApp(): void {
   const userDataPath = resolveLaunchUserDataPath()
   const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
+    // The app starts in another cwd, so pin a relative path here; bare names stay PATH lookups.
+    const executable =
+      basename(overrideExecutable) === overrideExecutable
+        ? overrideExecutable
+        : resolve(overrideExecutable)
     const pinned = pinLaunchUserDataPath(
-      [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
+      [...getExecutableAppArgs(executable), BACKGROUND_OPEN_ARG],
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(overrideExecutable, pinned.args, {
-      ...getExecutableSpawnOptions(overrideExecutable),
+    spawnDetached(executable, pinned.args, {
+      ...getExecutableSpawnOptions(executable),
+      // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+      cwd: resolveAppChildCwd(userDataPath),
       env: pinned.env
     })
     return
@@ -109,7 +117,10 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(process.execPath, pinned.args, {
+      cwd: resolveAppChildCwd(userDataPath),
+      env: pinned.env
+    })
     return
   }
 
@@ -162,15 +173,20 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true && attempt++ === 0
       })
       const appImageUpdate = supervisedAppImageUpdate(executable, userDataPath, args.force === true)
-      const orcadUpdate = appImageUpdate
-        ? null
-        : await loadSupervisedOrcadUpdate({
-            appRoot,
+      const orcadUpdate = await loadSupervisedOrcadUpdate({
+        executable,
+        appRoot,
+        userDataPath,
+        args,
+        serve: (slot, onChild, appImageRelaunchTarget) =>
+          serveOnce(
+            executable,
+            { ...nextAttemptArgs(), appImageRelaunchTarget },
             userDataPath,
-            args,
-            serve: (slot, onChild) =>
-              serveOnce(executable, nextAttemptArgs(), userDataPath, { onChild }, slot ?? undefined)
-          })
+            { onChild },
+            slot ?? undefined
+          )
+      })
       return superviseServeService({
         userDataPath,
         executable,

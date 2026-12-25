@@ -8,7 +8,11 @@ import {
   type MarkdownToneName
 } from './mobile-markdown-styles'
 import { chatStylesSheet, type MarkdownRamp } from './mobile-markdown-chat-ramp'
-import { renderBlocks, type MarkdownBlockContext } from './blocks/mobile-markdown-blocks'
+import {
+  renderBlocks,
+  type MarkdownBlockContext,
+  type MarkdownImageRender
+} from './blocks/mobile-markdown-blocks'
 import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
 import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImageGate'
@@ -16,6 +20,7 @@ import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/m
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
+import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
   MobileMarkdownLinksContext,
@@ -43,8 +48,13 @@ type Props = {
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
+  /** Leaves bare file paths and code spans plain; only links the author wrote call `onOpenFile`. */
+  authoredFileLinksOnly?: boolean
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownImageRender
+  /** A file's own images: HTML images of any source, linked images and rows of them draw as the
+   *  document lays them out. Off for chat, where they stay links. */
+  documentImages?: boolean
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
@@ -52,6 +62,8 @@ type Props = {
   growing?: boolean
   /** The text may end mid-path: chat file links show only answers already known. */
   streaming?: boolean
+  /** A streaming reply: on the page, words fade in as they arrive. */
+  fadeWords?: boolean
   /** Chat's math delimiters, `\(…\)` and `\[…\]` as well as `$`, as desktop chat reads them.
    *  GitHub text (PRs, Tasks, files) leaves them off, so `\[Bug\]` stays a bracket. */
   chatMath?: boolean
@@ -64,7 +76,7 @@ type Props = {
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
   return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage uri={href} alt={alt} width={width} />
+    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
   ) : null
 }
 
@@ -93,11 +105,14 @@ function MobileMarkdownContent({
   lineSpacing = 1,
   fontFamily,
   onOpenFile,
+  authoredFileLinksOnly = false,
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
+  documentImages = false,
   growing = false,
   streaming = false,
+  fadeWords = false,
   chatMath = false,
   tone: toneName = 'default',
   slackMentions = false
@@ -128,8 +143,10 @@ function MobileMarkdownContent({
       githubRepo: links?.githubRepo,
       slackMentions,
       slackPeople
-    }
+    },
+    documentImages
   )
+  const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
   if (!text) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>
@@ -142,10 +159,11 @@ function MobileMarkdownContent({
   const ctx: MarkdownBlockContext = {
     growing,
     chatMath,
+    fade,
     onOpenFile,
     onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
-    filePathsLinkedInTree: fileLinkExists !== undefined,
+    filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
     tone,
     styles,
     colors,
@@ -169,6 +187,7 @@ function MobileMarkdownContent({
     cards,
     renderVisual,
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
+    documentImages,
     mermaidOccurrences: new Map()
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.

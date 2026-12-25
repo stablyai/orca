@@ -1,4 +1,5 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -25,7 +26,6 @@ import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from '../../terminal/launch/agent-launch-typed-line-shell'
-import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
@@ -77,6 +77,7 @@ export async function resolveWorktreeStartupDraftAgent(
   try {
     // Sparse launch environments may lack host detection dependencies.
     // Disabled agents cannot be picked here, so background detection never probes them (#34635).
+    const { detectAgentsOnHost } = await import('../../../preflight/workspace-agent-detection')
     detected = await detectAgentsOnHost(
       sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' },
       {
@@ -127,7 +128,7 @@ export async function buildWorktreeStartupForDraft(
       : {})
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
@@ -155,7 +156,8 @@ export async function buildWorktreeStartupForDraft(
   const startupPlan = buildAgentStartupPlan({
     ...launchArgs,
     prompt: '',
-    allowEmptyPromptLaunch: true
+    allowEmptyPromptLaunch: true,
+    pastesPromptAfterStart: true
   })
   if (!startupPlan) {
     return null
@@ -214,7 +216,7 @@ export async function buildWorktreeStartupForAgent(
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })

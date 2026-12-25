@@ -1,8 +1,9 @@
-/** Production ports for R38: the moved distros to check at startup, and the Move to a new host. */
+/** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey
 } from '../../../shared/wsl-move/wsl-move-cutover'
+import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslMovedProjectKey,
@@ -17,6 +18,7 @@ import {
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
 import type { Store } from '../../persistence/loading-store/store'
+import { forgetOtherDistrosHostRepoCatalog } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
@@ -30,11 +32,13 @@ import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  holdWslMoveWindowWrites,
-  reloadWslMoveWindowWithWritesHeld
+  isWslMoveWindowWriteHeld,
+  lockWslMoveWindows,
+  reloadWslMoveWindowsNow,
+  unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -48,7 +52,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 
@@ -88,17 +94,15 @@ export function movedWslDistros(userDataPath: string): string[] {
 
 type NewHostStore = Pick<
   Store,
+  | 'getWorkspaceSession'
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'listAutomations'
   | 'updateAutomations'
   | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
->
-
-type AutomationsHere = Pick<
-  WslMoveHostAutomationPorts,
-  'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
+  | 'getHostRepoCatalogSnapshots'
+  | 'setHostRepoCatalogSnapshot'
 >
 
 /**
@@ -117,8 +121,8 @@ export async function turnOnWslMoveRetakeAutomations(
   })
 }
 
-/** The automation writes undo used. */
-export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
+/** This profile's automation writes, as a re-take turns its dropped moves' copies back on. */
+export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomationPorts {
   return {
     listHere: () => store.listAutomations(),
     setHere: (updates) => {
@@ -179,8 +183,11 @@ export function releaseWslMovesForNewHostNow(
       }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
-    adoptDistroGuid: (environmentId, distroGuid) =>
-      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    adoptDistroGuid: async (environmentId, distroGuid) => {
+      await setWslHostDistroId(userDataPath, environmentId, distroGuid)
+      // An earlier Connect may already have saved the new distro's own lists; those stay.
+      forgetOtherDistrosHostRepoCatalog(store, environmentId, distroGuid)
+    },
     localRowKeys: () =>
       new Set([
         ...store
@@ -192,10 +199,31 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    reloadWindow: () =>
-      new Promise<void>((resolve) => {
-        holdWslMoveWindowWrites()
-        reloadWslMoveWindowWithWritesHeld(resolve)
-      })
+    lockWindow: async () => {
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      if (!saved || isWslMoveWindowWriteHeld()) {
+        throw new Error('window_not_saved')
+      }
+      // A later window save can remove an earlier draft. Each surviving slot covers one claim.
+      const stored = store.getWorkspaceSession().openFilesByWorktree
+      const drafts = new Map<string, Set<string>>()
+      for (const { worktreeId, fileKey, inSession } of unsavedFiles) {
+        let keys = drafts.get(worktreeId)
+        if (!keys) {
+          keys = new Set()
+          for (const row of stored?.[worktreeId] ?? []) {
+            if (row.dirtyDraftContent !== undefined) {
+              keys.add(editorFileKey(row))
+            }
+          }
+          drafts.set(worktreeId, keys)
+        }
+        if (!inSession || !keys.delete(fileKey)) {
+          throw new Error('window_not_saved')
+        }
+      }
+    },
+    unlockWindow: unlockWslMoveWindows,
+    reloadWindow: reloadWslMoveWindowsNow
   })
 }

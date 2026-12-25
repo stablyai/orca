@@ -22,9 +22,9 @@ import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
 } from '../../../../../shared/connector-bot-github-contract'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** The default is one of the bots turned on for GitHub. */
@@ -129,6 +129,7 @@ function GitHubLoginRow({
           service="GitHub"
           label={finishLabel}
           choices={connectorBrowserChoices('cloud', { hostId })}
+          keepViewForForeignHome
           size="sm"
           className="w-auto shrink-0"
           onOpened={followInstall}

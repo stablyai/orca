@@ -1,4 +1,9 @@
-import type { SshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type {
+  SshManagedServerStatus,
+  SshTarget
+} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+import { allowsDirectSshRelay } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 
 const statuses = new Map<string, SshManagedServerStatus>()
 let servedListener: ((targetId: string) => void) | null = null
@@ -33,4 +38,20 @@ export function getSshHostServerStatus(targetId: string): SshManagedServerStatus
 
 export function clearSshHostServerStatus(targetId: string): void {
   statuses.delete(targetId)
+}
+
+/** True when a target should be persisted in activeConnectionIdsAtShutdown for direct SSH reconnect (#71865). */
+export function isDirectSshReconnectTarget(
+  targetId: string,
+  target: Pick<SshTarget, 'orcadFence' | 'orcadProvisioning'> | undefined
+): boolean {
+  if (isOwnedSshTargetId(targetId)) {
+    return false
+  }
+  const managedStatus = statuses.get(targetId)
+  return !(
+    (target && !allowsDirectSshRelay(target)) ||
+    managedStatus?.kind === 'managed' ||
+    managedStatus?.kind === 'setting-up'
+  )
 }

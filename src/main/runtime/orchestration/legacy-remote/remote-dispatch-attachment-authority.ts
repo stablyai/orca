@@ -1,6 +1,7 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
+import { isObservedRemoteAttachmentProcessCurrent } from '../db/worker-dispatch/worker-observed-process'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export function prepareRemoteAttachmentAuthority(
@@ -24,6 +25,17 @@ export function prepareRemoteAttachmentAuthority(
       throw new OrchestrationError(
         'dispatch_inactive',
         `Remote Dispatch ${params.dispatchId} is not starting.`
+      )
+    }
+    const custody = this.getWorkerTerminalResourceByOwner(params.dispatchId)
+    if (
+      params.terminalOwnership === 'created' &&
+      custody?.process_incarnation &&
+      custody.process_incarnation !== params.processIncarnation
+    ) {
+      throw new OrchestrationError(
+        'worker_identity_changed',
+        `Terminal ${params.terminalHandle} no longer runs the process Remote Dispatch ${params.dispatchId} started.`
       )
     }
     const active = this.findActiveRemoteAttachmentForPane(params.paneKey)
@@ -132,6 +144,46 @@ export function markRemoteAttachmentReady(
   return this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
 }
 
+export function recordCreatedRemoteAttachmentTerminalCustody(
+  this: OrchestrationDb,
+  params: {
+    dispatchId: string
+    handle: string
+    paneKey: string
+    processIncarnation: string
+    worktreeId: string
+    hostScope?: string | null
+  }
+): void {
+  this.db.exec('BEGIN IMMEDIATE')
+  try {
+    const attachment = this.getRemoteDispatchAttachment(params.dispatchId)
+    if (!attachment || attachment.state !== 'starting') {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        `Remote Dispatch ${params.dispatchId} is not starting.`
+      )
+    }
+    if (!this.getWorkerTerminalResourceByOwner(params.dispatchId)) {
+      this.createWorkerTerminalResourceStatement({
+        dispatchId: params.dispatchId,
+        worktreeId: params.worktreeId,
+        terminalHandle: params.handle,
+        paneKey: params.paneKey,
+        processIncarnation: params.processIncarnation,
+        endpointId: attachment.runtime_epoch,
+        endpointIncarnation: params.processIncarnation,
+        hostScope: params.hostScope,
+        ownership: 'owned'
+      })
+    }
+    this.db.exec('COMMIT')
+  } catch (error) {
+    this.db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 export function failRemoteAttachment(
   this: OrchestrationDb,
   dispatchId: string,
@@ -177,16 +229,20 @@ export function isRemoteAttachmentProcessCurrent(
 
 export type RemoteDispatchAttachmentAuthorityMethods = {
   prepareRemoteAttachmentAuthority: typeof prepareRemoteAttachmentAuthority
+  recordCreatedRemoteAttachmentTerminalCustody: typeof recordCreatedRemoteAttachmentTerminalCustody
   markRemoteAttachmentReady: typeof markRemoteAttachmentReady
   failRemoteAttachment: typeof failRemoteAttachment
   isRemoteAttachmentProcessCurrent: typeof isRemoteAttachmentProcessCurrent
+  isObservedRemoteAttachmentProcessCurrent: typeof isObservedRemoteAttachmentProcessCurrent
 }
 
 export function attachRemoteDispatchAttachmentAuthority(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     prepareRemoteAttachmentAuthority,
+    recordCreatedRemoteAttachmentTerminalCustody,
     markRemoteAttachmentReady,
     failRemoteAttachment,
-    isRemoteAttachmentProcessCurrent
+    isRemoteAttachmentProcessCurrent,
+    isObservedRemoteAttachmentProcessCurrent
   })
 }

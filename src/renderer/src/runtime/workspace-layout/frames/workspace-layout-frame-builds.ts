@@ -57,6 +57,7 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  isSplitAcrossWindows?: (workspaceKey: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -70,6 +71,8 @@ function sliceInput(
   { view, facts }: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameSliceInput {
+  // A newly opened desktop page has pending facts until its first frame draws it.
+  const currentFacts = withPendingTabFacts(facts, keys)
   return {
     // A removed workspace builds empty, so its records leave the store.
     layouts: Object.fromEntries(
@@ -81,15 +84,16 @@ function sliceInput(
                 withoutOtherDesktopsOwnTabs(
                   cache[key],
                   readBrowserClientHostId(),
-                  holds.hidesHosted
+                  holds.hidesHosted,
+                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
+                  key
                 )
               ]
             ]
           : []
       )
     ),
-    // A tab this window asked main to open draws with the window's facts for it.
-    facts: withPendingTabFacts(facts, keys),
+    facts: currentFacts,
     view
   }
 }
@@ -108,7 +112,8 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.isSplitAcrossWindows
   )
 }
 

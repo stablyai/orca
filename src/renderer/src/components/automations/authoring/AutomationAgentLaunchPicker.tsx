@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentProps } from 'react'
+import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
@@ -151,7 +152,7 @@ export function AutomationAgentLaunchPicker({
           visibleAgents.find((agent) => agent.id === draft.agentId)?.label ?? draft.agentId
         }
         setupDisabled={!modern}
-        launchDefaults={modern}
+        launchDefaults={modern ? AgentLaunchDefaultsFields : undefined}
         draftForEntry={draftForEntry}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}

@@ -28,24 +28,10 @@ const validationWatchdogMs = 7 * 60_000
 const gpuCrashPattern =
   /GPU process (?:exited unexpectedly|isn't usable)|gpu_data_manager|exit[_ -]?code=8704/i
 
-class MissingReproductionError extends Error {}
-
-function hasBaseReproductionEvidence({ error, gpuCrashLines, phase, terminalExerciseStarted }) {
-  if (error instanceof MissingReproductionError) {
-    return false
-  }
-  return (
-    terminalExerciseStarted ||
-    gpuCrashLines.length > 0 ||
-    // GPU stall may precede PTY creation; reaching boundary proves terminal pane exists.
-    phase === 'setup.wait-pty'
-  )
-}
-
 function parseArgs() {
   const modeArg = process.argv.find((arg) => arg.startsWith('--mode='))
   const mode = modeArg?.slice('--mode='.length) ?? 'verify-fix'
-  if (mode !== 'verify-fix' && mode !== 'expect-repro') {
+  if (mode !== 'verify-fix' && mode !== 'baseline' && mode !== 'verify-workaround') {
     throw new Error(`Unsupported --mode=${mode}`)
   }
   return { mode }
@@ -142,6 +128,19 @@ async function closeElectronApp(app) {
   }
 }
 
+async function assertGpuCompositing(app) {
+  const compositing = await runWithTimeout(
+    'GPU feature status',
+    () => app.evaluate(({ app: electronApp }) => electronApp.getGPUFeatureStatus().gpu_compositing),
+    rendererSetupTimeoutMs
+  )
+  if (compositing !== 'enabled') {
+    throw new Error(
+      `GPU compositing is ${String(compositing)}. Use a GL-capable Wayland compositor for this check.`
+    )
+  }
+}
+
 async function runValidation(mode) {
   assertWaylandHost()
   ensureElectronRuntime()
@@ -155,7 +154,8 @@ async function runValidation(mode) {
   const runId = `${Date.now()}`
   let app
   let page
-  let terminalExerciseStarted = false
+  const baseline = mode === 'baseline'
+  const expectBypass = baseline || mode === 'verify-workaround'
   let commandLineSwitches = null
   const stderrLines = []
   const validationState = {
@@ -173,24 +173,16 @@ async function runValidation(mode) {
     onTimeout: async () => {
       const gpuCrashLines = stderrLines.filter((line) => gpuCrashPattern.test(line))
       const rendererDiagnostics = await collectRendererDiagnostics(page)
-      const reproduced =
-        mode === 'expect-repro' && (terminalExerciseStarted || gpuCrashLines.length > 0)
       const payload = {
         mode,
         watchdogTimedOut: true,
-        reproduced,
         phase: validationState.phase,
         elapsedMs: Date.now() - validationState.startedAt,
         switches: commandLineSwitches,
         rendererDiagnostics,
         gpuCrashLines
       }
-      const output = JSON.stringify(payload, null, 2)
-      if (reproduced) {
-        console.log(output)
-        return 0
-      }
-      console.error(output)
+      console.error(JSON.stringify(payload, null, 2))
       return 1
     }
   })
@@ -212,7 +204,13 @@ async function runValidation(mode) {
       'Electron launch',
       () =>
         electron.launch({
-          args: ['--ozone-platform=wayland', outMain],
+          // Playwright otherwise injects --no-sandbox and bypasses the GPU zygote.
+          chromiumSandbox: true,
+          args: [
+            '--ozone-platform=wayland',
+            ...(baseline ? ['--disable-gpu-sandbox'] : []),
+            outMain
+          ],
           env: {
             ...env,
             NODE_ENV: 'development',
@@ -250,6 +248,7 @@ async function runValidation(mode) {
       'Electron command-line switches',
       () =>
         app.evaluate(({ app: electronApp }) => ({
+          noSandbox: electronApp.commandLine.hasSwitch('no-sandbox'),
           disableGpuSandbox: electronApp.commandLine.hasSwitch('disable-gpu-sandbox'),
           disableGpu: electronApp.commandLine.hasSwitch('disable-gpu'),
           ozonePlatform: electronApp.commandLine.getSwitchValue('ozone-platform'),
@@ -262,21 +261,18 @@ async function runValidation(mode) {
       `disableGpuSandbox=${commandLineSwitches.disableGpuSandbox} disableGpu=${commandLineSwitches.disableGpu}`
     )
 
-    if (mode === 'expect-repro' && commandLineSwitches.disableGpuSandbox) {
-      throw new MissingReproductionError(
-        'Base run already has --disable-gpu-sandbox; cannot validate the unfixed Wayland path.'
+    if (commandLineSwitches.noSandbox || commandLineSwitches.disableGpuSandbox !== expectBypass) {
+      throw new Error(`Unexpected sandbox switches for ${mode}.`)
+    }
+    if (commandLineSwitches.disableGpu) {
+      throw new Error('Wayland validation requires hardware acceleration.')
+    }
+    if (
+      /\b(EarlyEstablishGpuChannel|EstablishGpuChannelAsync)\b/.test(
+        commandLineSwitches.enableFeatures
       )
-    }
-    if (mode === 'expect-repro' && commandLineSwitches.disableGpu) {
-      throw new MissingReproductionError(
-        'Base run has --disable-gpu; hardware acceleration is disabled and would mask the GPU sandbox path.'
-      )
-    }
-    if (mode === 'verify-fix' && !commandLineSwitches.disableGpuSandbox) {
-      throw new Error('Expected --disable-gpu-sandbox on Linux Wayland, but it was absent.')
-    }
-    if (mode === 'verify-fix' && commandLineSwitches.disableGpu) {
-      throw new Error('Expected hardware acceleration to remain enabled, but --disable-gpu is set.')
+    ) {
+      throw new Error('Expected lazy GPU channel startup on Linux Wayland.')
     }
 
     logPhase('window.first')
@@ -288,18 +284,24 @@ async function runValidation(mode) {
       rendererSetupTimeoutMs
     )
     logPhase('window.loaded')
+    await assertGpuCompositing(app)
     const ptyId = await setupTerminal(page, repoPath, logPhase)
-    terminalExerciseStarted = true
     logPhase('exercise.start')
     const scroll = await assertScrollbackBufferWorks(page, ptyId, runId, logPhase)
     const typedMarkers = await assertKeyboardInputWorks(page, ptyId, repoPath, runId, logPhase)
+    const glRenderer = await runWithTimeout(
+      'GL renderer',
+      () =>
+        page.evaluate(() => {
+          const gl = document.createElement('canvas').getContext('webgl2')
+          const info = gl?.getExtension('WEBGL_debug_renderer_info')
+          return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null
+        }),
+      rendererSetupTimeoutMs
+    )
+    await assertGpuCompositing(app)
     const gpuCrashLines = stderrLines.filter((line) => gpuCrashPattern.test(line))
 
-    if (mode === 'expect-repro') {
-      throw new MissingReproductionError(
-        'Terminal input and scroll stayed responsive without the fix on this host.'
-      )
-    }
     if (gpuCrashLines.length > 0) {
       throw new Error(`GPU crash evidence appeared in stderr:\n${gpuCrashLines.join('\n')}`)
     }
@@ -312,6 +314,7 @@ async function runValidation(mode) {
           waylandDisplay: process.env.WAYLAND_DISPLAY ?? null,
           xdgSessionType: process.env.XDG_SESSION_TYPE ?? null,
           switches: commandLineSwitches,
+          glRenderer,
           scroll,
           typedMarkers,
           gpuCrashLines
@@ -323,32 +326,6 @@ async function runValidation(mode) {
   } catch (error) {
     const gpuCrashLines = stderrLines.filter((line) => gpuCrashPattern.test(line))
     const rendererDiagnostics = await collectRendererDiagnostics(page)
-    if (
-      mode === 'expect-repro' &&
-      hasBaseReproductionEvidence({
-        error,
-        gpuCrashLines,
-        phase: validationState.phase,
-        terminalExerciseStarted
-      })
-    ) {
-      console.log(
-        JSON.stringify(
-          {
-            mode,
-            reproduced: true,
-            reason: error instanceof Error ? error.message : String(error),
-            phase: validationState.phase,
-            switches: commandLineSwitches,
-            rendererDiagnostics,
-            gpuCrashLines
-          },
-          null,
-          2
-        )
-      )
-      return
-    }
     console.error(
       JSON.stringify(
         {

@@ -129,6 +129,9 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
   expect(ownershipReads).toHaveBeenCalledTimes(1)
   expect(stopReads).toHaveBeenCalledTimes(1)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
+
+  // Let SQLite's idle shrink run before checking for lingering worker timers.
+  await vi.advanceTimersByTimeAsync(MINUTE)
   expect(vi.getTimerCount()).toBe(0)
 
   publish('tool-1', { ...tool, state: 'completed' })

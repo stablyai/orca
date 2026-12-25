@@ -27,11 +27,11 @@ import {
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
-import { withoutRemovedWslMovedProjects } from '../wsl/wsl-move-new-host-wiring'
+import { withLocalWslMovedChatIds } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
-  listHostRepoCatalogSnapshots
+  listHostRepoCatalogSeeds
 } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
@@ -40,7 +40,7 @@ import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-te
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject'>,
+  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'>,
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
@@ -63,12 +63,19 @@ export function registerRepoCatalogHandlers(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces()
     }))
-    return withoutRemovedWslMovedProjects(moved, userDataPath)
+    // No moved projects leaves nothing to filter; skip loading the WSL move wiring.
+    if (moved.length === 0) {
+      return moved
+    }
+    const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
+    return withLocalWslMovedChatIds(await withoutRemovedWslMovedProjects(moved, userDataPath), () =>
+      runtime.workspaceChatRecords.listSaved()
+    )
   })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
-    listHostRepoCatalogSnapshots(
+    listHostRepoCatalogSeeds(
       store,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)

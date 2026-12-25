@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { removeTaskFolderSetupRunners } from '../../../workspace-hooks/folder-setup-runner-files'
 
 export type TaskFolderRootIdentity = {
   rootPath: string
@@ -303,7 +304,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 }
 
-/** Remove the manifest and empty directories only. Users can store their own files in .orca. */
+/** Remove the manifest, Orca's setup runners and empty directories only. Users can store their own files in .orca. */
 export async function finalizeTaskFolderRootRemoval(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -315,6 +316,7 @@ export async function finalizeTaskFolderRootRemoval(
   const orcaDir = path.join(taskFolderRoot, '.orca')
   const orcaDirStat = await fs.lstat(orcaDir).catch(() => null)
   if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
+    await removeTaskFolderSetupRunners(orcaDir)
     await fs.rmdir(orcaDir).catch(() => undefined)
   }
   const manifestStat = await fs.lstat(manifestPath).catch(() => null)

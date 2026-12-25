@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
@@ -188,8 +189,20 @@ export async function applyCommit(
       ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
       execution
     )
-    if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {
+    const parentIds = parents.trim().split(/\s+/).filter(Boolean)
+    if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
+    }
+    if (operation === 'revert' && parentIds.length === 0) {
+      const { stdout: rawCommit } = await gitExecFileAsync(['cat-file', '-p', commitId], execution)
+      const header = rawCommit.split(/\r?\n\r?\n/, 1)[0] ?? ''
+      if (/^parent /m.test(header)) {
+        return {
+          outcome: 'refused',
+          message:
+            "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+        }
+      }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
@@ -262,6 +275,14 @@ export async function recoverSequencer(
     )
     if (inProgress !== operation) {
       throw new Error(`There is no ${operation} in progress. Refresh Source Control and try again.`)
+    }
+    if (
+      action === 'continue' &&
+      (await isSequencerStepUnapplied(worktreePath, operation, options))
+    ) {
+      throw new Error(
+        `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
+      )
     }
     if (action === 'abort') {
       await assertOperationRunIdentity(

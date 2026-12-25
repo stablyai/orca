@@ -1,7 +1,7 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -46,7 +46,7 @@ export function openLinkedFileInEditor(
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
-  // Why on shown: a layout-owner build draws a new view only with main's frame.
+  // Why on shown: a new view is drawn only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
     if (!shown) {
       return
@@ -58,11 +58,10 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.line === null) {
+    if (position.line === null || !isCurrentRequest()) {
       return
     }
-    if (language === 'markdown') {
-      // Why: rich Markdown has no line-based reveal consumer; line links must mount Monaco.
+    if (lineRevealNeedsSourceView(file.filePath, language)) {
       useAppStore.getState().setMarkdownViewMode(shown.fileId, 'source')
     }
     // Reveal only in this view; other document views keep their cursors, and later clicks supersede this request.

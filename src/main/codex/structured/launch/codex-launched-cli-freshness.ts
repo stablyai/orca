@@ -1,4 +1,3 @@
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { onAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
@@ -15,6 +14,7 @@ import {
   type CodexFreshnessProbeTarget,
   type CodexFreshnessScopeInput
 } from './codex-cli-freshness-probes'
+import { CodexObservedVersionIndex } from './codex-observed-cli-versions'
 import type { readCodexCliVersion } from './codex-cli-installation-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type {
@@ -46,9 +46,7 @@ export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
 }
 
 export class CodexCliFreshnessTracker {
-  private readonly observed = new BoundedMap<string, { version: string; sequence: number }>({
-    maxEntries: 64
-  })
+  private readonly observed = new CodexObservedVersionIndex()
   private readonly retiredRelays = new BoundedMap<string, string>({ maxEntries: 64 })
   private readonly probes: CodexCliFreshnessProbeCache
   private readonly now: () => number
@@ -64,13 +62,12 @@ export class CodexCliFreshnessTracker {
     updateEpoch: this.epoch
   })
   observeCatalogVersion(input: CodexFreshnessScopeInput, initializeResult: unknown): void {
-    const version = parseCodexInitializeVersion(initializeResult)
-    const key = version ? codexFreshnessScopeKey(input) : null
-    if (!version || !key || this.observed.get(key)?.version === version) {
-      return
+    const effect = this.observed.observe(input, initializeResult, () => ++this.seq)
+    if (effect.kind === 'clear-all') {
+      this.probes.clear()
+    } else if (effect.kind === 'invalidate-cwd') {
+      this.probes.invalidateCwd(effect.scopeKey, effect.cwd)
     }
-    this.observed.set(key, { version, sequence: ++this.seq })
-    this.probes.clear()
   }
   noteCliUpdateFinished(): void {
     this.epoch += 1
@@ -169,22 +166,16 @@ export class CodexCliFreshnessTracker {
       }
       return l.retry.count >= MAX_UPDATE_RECHECK_FAILURES
     }
-    const obs = this.observed.get(l.scopeKey)
-    if (obs && l.runningVersion !== null && obs.version !== l.runningVersion) {
-      const preAttachGap =
-        l.reattached &&
-        !l.diskKnownAtAttach &&
-        compareAppVersions(obs.version, l.runningVersion) > 0
-      if (preAttachGap || obs.sequence > l.observedSequenceAtLaunch) {
-        // Confirm in the chat's own cwd/env so per-directory shims (mise/asdf) never spuriously restart.
-        const currentVer = await this.probes.readVersion(l, this.epoch)
-        if (currentVer !== null && currentVer !== l.runningVersion) {
-          return confirm()
-        }
-        if (currentVer !== null || consumeFailure(this.epoch)) {
-          l.diskKnownAtAttach = true
-          l.observedSequenceAtLaunch = obs.sequence
-        }
+    const obs = this.observed.actionableFor(l)
+    if (obs) {
+      // Confirm in the chat's own cwd/env so per-directory shims (mise/asdf) never spuriously restart.
+      const currentVer = await this.probes.readVersion(l, this.epoch)
+      if (currentVer !== null && currentVer !== l.runningVersion) {
+        return confirm()
+      }
+      if (currentVer !== null || consumeFailure(this.epoch)) {
+        l.diskKnownAtAttach = true
+        l.observedSequenceAtLaunch = Math.max(l.observedSequenceAtLaunch, obs.sequence)
       }
     }
     const updatePending = this.epoch !== l.updateEpoch

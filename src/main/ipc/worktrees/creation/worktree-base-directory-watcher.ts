@@ -21,6 +21,7 @@ import {
   clearWorktreeBaseDirectoryWatchTargetWarnings
 } from './worktree-base-directory-watch-targets'
 import {
+  type WorktreePollerWindowVisibility,
   createWorktreePollerWindowVisibility,
   startWorktreeBaseDirectoryPoller
 } from './worktree-base-directory-poller'
@@ -51,11 +52,12 @@ import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspa
 const activeWatches = new Map<string, ActiveWatch>()
 setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
 let syncGeneration = 0
-let scheduledSync: ReturnType<typeof setTimeout> | null = null
+let scheduledSync: ReturnType<typeof setTimeout> | undefined
 let latestSyncContext: {
   mainWindow: BroadcastableWindow | null
   store: Store
   rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
+  visibility?: WorktreePollerWindowVisibility
 } | null = null
 export function setWorktreeGitStatusRefWatch(
   args: GitStatusRefBindingRequest,
@@ -100,28 +102,25 @@ async function subscribeTarget(
   const gitStatusRefPaths = new Set<string>()
   applyActiveGitStatusRefBinding({ ...target, gitStatusRefPaths })
   // Use shallow polling/narrow streams instead of recursive workspace and Git-object FSEvents subscriptions.
+  const current = () => activeWatches.get(target.key) ?? activeWatch
+  const handle = (error: Error | null, events: Parameters<typeof handleLocalWatchEvents>[2]) => {
+    const watch = current()
+    if (watch && !watch.disposed) {
+      handleLocalWatchEvents(watch, error, events, () => activeWatches.values())
+    }
+  }
   const subscription = await startWorktreeBaseDirectoryPoller(
     target,
-    () => (activeWatches.get(target.key) ?? activeWatch)?.repos ?? target.repos,
-    (events) => {
-      const currentWatch = activeWatches.get(target.key) ?? activeWatch
-      if (currentWatch && !currentWatch.disposed) {
-        handleLocalWatchEvents(currentWatch, null, events, () => activeWatches.values())
-      }
-    },
+    () => current()?.repos ?? target.repos,
+    (events) => handle(null, events),
     {
-      visibility: createWorktreePollerWindowVisibility(
-        () => (activeWatches.get(target.key) ?? activeWatch)?.mainWindow ?? null
-      ),
+      visibility:
+        latestSyncContext?.visibility ??
+        createWorktreePollerWindowVisibility(() => current()?.mainWindow ?? null),
       getGitStatusRefPaths: () => [...gitStatusRefPaths],
-      onWatchError: (error) => {
-        const currentWatch = activeWatches.get(target.key) ?? activeWatch
-        if (currentWatch && !currentWatch.disposed) {
-          handleLocalWatchEvents(currentWatch, error, [], () => activeWatches.values())
-        }
-      },
+      onWatchError: (error) => handle(error, []),
       onOverflow: () => {
-        const currentWatch = activeWatches.get(target.key) ?? activeWatch
+        const currentWatch = current()
         if (currentWatch) {
           handleWatchOverflow(currentWatch, () => activeWatches.values())
         }
@@ -264,10 +263,11 @@ export async function syncWorktreeBaseDirectoryWatchers(
 export function setWorktreeBaseDirectoryWatcherSyncContext(
   store: Store,
   mainWindow: BroadcastableWindow | null,
-  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
+  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void,
+  visibility?: WorktreePollerWindowVisibility
 ): void {
-  latestSyncContext = { store, mainWindow, rewatchMountedPaths }
-  // Real windows release retained sync context when the last full window closes (F6).
+  latestSyncContext = { store, mainWindow, rewatchMountedPaths, visibility }
+  // Real windows release retained sync context when the last full window closes.
   if (mainWindow && 'once' in mainWindow && typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
       if (
@@ -284,11 +284,9 @@ export function scheduleWorktreeBaseDirectoryWatcherSync(
   store: Store,
   mainWindow: BroadcastableWindow | null
 ): void {
-  if (scheduledSync) {
-    clearTimeout(scheduledSync)
-  }
+  clearTimeout(scheduledSync)
   scheduledSync = setTimeout(() => {
-    scheduledSync = null
+    scheduledSync = undefined
     if (!hasLiveFullWindowOrFallback(mainWindow)) {
       return
     }
@@ -307,10 +305,8 @@ export async function disposeWorktreeBaseDirectoryWatchers(): Promise<void> {
   syncGeneration++
   latestSyncContext = null
   clearActiveGitStatusRefBinding()
-  if (scheduledSync) {
-    clearTimeout(scheduledSync)
-    scheduledSync = null
-  }
+  clearTimeout(scheduledSync)
+  scheduledSync = undefined
   await Promise.all([...activeWatches.keys()].map((key) => removeWatch(key)))
   clearWorktreeBaseDirectoryWatchTargetWarnings()
 }

@@ -8,6 +8,7 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  isSpendWithoutLimit,
   WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -149,8 +150,8 @@ export function AccountUsageSummary({
   const display = useUsageDisplay()
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
-    if (limits && usedSections(limits, t).length > 0) {
-      return <AccountUsageNotChecked />
+    if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (limits && isClaudeAccountNotChecked(limits)) {
       return (
