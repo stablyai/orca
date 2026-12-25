@@ -1,5 +1,4 @@
 import type { GetProjectViewTableArgs } from '../../../shared/github/projects/project-request-types'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import type {
   GitHubProjectField,
   GitHubProjectView
@@ -11,6 +10,7 @@ import {
   ownerScopeKey,
   rememberProjectViewCacheEntry
 } from './project-view-cache'
+import { extractGraphqlErrors, isMissingSchemaMemberError } from './project-error-classification'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 
@@ -63,17 +63,6 @@ export function parseIssueFieldOptions(
   return byFieldId
 }
 
-// Retry on the next load; other failures (e.g. GHES without the link) stay cached for the TTL.
-function isRetryable(error: GitHubProjectViewError): boolean {
-  return (
-    error.type === 'network_error' ||
-    error.type === 'rate_limited' ||
-    error.type === 'auth_required' ||
-    error.type === 'scope_missing' ||
-    error.reason === 'request_failed'
-  )
-}
-
 // Separate from the view-config query so a failure on GitHub's issue-field surface can't break the view.
 async function fetchIssueFieldOptions(
   fieldIds: string[],
@@ -97,7 +86,11 @@ async function fetchIssueFieldOptions(
   if (res.ok) {
     return parseIssueFieldOptions(res.data.nodes ?? [])
   }
-  return isRetryable(res.error) ? null : new Map()
+  // Only a server without the link is a confirmed empty answer; anything else retries on the next load.
+  const linkMissing = extractGraphqlErrors(res.raw.stderr, res.raw.stdout).some(
+    isMissingSchemaMemberError
+  )
+  return linkMissing ? new Map() : null
 }
 
 /** One shared request per field set and TTL. */
