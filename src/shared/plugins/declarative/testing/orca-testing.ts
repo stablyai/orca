@@ -14,6 +14,7 @@ import {
   type MountWorkerOptions,
   type WorkerModule
 } from './testing-worker'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export { hostError } from './testing-host'
 // Node's runner and strict asserts, so a test needs no @types/node to type-check. Under vitest, use
@@ -40,7 +41,7 @@ function nearestManifest(): Record<string, unknown> | null {
       const manifest = parseJsonWithoutByteOrderMark(
         readFileSync(join(dir, 'orca-plugin.json'), 'utf8')
       )
-      return isRecord(manifest) ? manifest : null
+      return isPlainRecord(manifest) ? manifest : null
     } catch {
       if (dirname(dir) === dir) {
         return null
@@ -49,15 +50,11 @@ function nearestManifest(): Record<string, unknown> | null {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** `field` of each entry of a manifest list, e.g. `capabilities[].kind`. */
 function fieldsOf(list: unknown, field: string): string[] {
   return Array.isArray(list)
     ? list.flatMap((entry: unknown) =>
-        isRecord(entry) && typeof entry[field] === 'string' ? [entry[field]] : []
+        isPlainRecord(entry) && typeof entry[field] === 'string' ? [entry[field]] : []
       )
     : []
 }
@@ -66,7 +63,7 @@ function fieldsOf(list: unknown, field: string): string[] {
 function hookEntriesOf(list: unknown): { event: string; onError?: 'pass' | 'deny' }[] {
   return Array.isArray(list)
     ? list.flatMap((entry: unknown) =>
-        isRecord(entry) && typeof entry.event === 'string'
+        isPlainRecord(entry) && typeof entry.event === 'string'
           ? [
               {
                 event: entry.event,
@@ -79,7 +76,7 @@ function hookEntriesOf(list: unknown): { event: string; onError?: 'pass' | 'deny
 }
 
 function contributes(manifest: Record<string, unknown> | null): Record<string, unknown> {
-  return manifest && isRecord(manifest.contributes) ? manifest.contributes : {}
+  return manifest && isPlainRecord(manifest.contributes) ? manifest.contributes : {}
 }
 
 /** A stand-in Orca host; capabilities default to the plugin manifest's. */

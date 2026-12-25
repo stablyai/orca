@@ -1725,6 +1725,7 @@
       "workerCount_other": "{{count}} workers",
       "workerCount_many": "{{count}} workers",
       "workflow": "Fluxo de trabalho",
+      "doneCount": "Concluídos: {{count}}",
       "endedTitle": "Concluído",
       "workflowsSection": "Fluxos de trabalho",
       "workflowFailed": "Falhou",
