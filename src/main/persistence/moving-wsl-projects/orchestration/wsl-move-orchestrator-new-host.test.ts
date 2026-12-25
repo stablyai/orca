@@ -143,6 +143,18 @@ describe('Move to a replaced distro’s host, through the real plan and registry
     expect(ports.preview).not.toHaveBeenCalled()
   })
 
+  it('gives nothing back while unsaved text would be lost, and names its files', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const { ports, orchestrator } = start({ host: nothingHeld, unkeptFiles: ['edited-diff.ts'] })
+    await moveToHost(orchestrator)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'distro-replaced',
+      unsavedText: ['edited-diff.ts']
+    })
+    expect(chain()).toEqual(['m0'])
+    expect(ports.preview).not.toHaveBeenCalled()
+  })
+
   it('keeps a long connect error whole where the offer truncates it', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     // The 2,000-unit cap lands inside this emoji, so a bare slice would leave half of it.

@@ -3,14 +3,12 @@
  * running-distro gate, then the preview and, when it is clear, the move. Every wait re-reads the
  * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import type {
   WslMovePreview,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
-  WslMoveNewHostFailure,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -29,6 +27,7 @@ import {
   applyWslMoveHostRemovalSettled,
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
+import { newHostRefusal } from './wsl-move-new-host-refusal'
 import type {
   WslMoveFinishedMove,
   WslMoveHostReadiness,
@@ -348,23 +347,4 @@ function userPresent(
 ): WslMoveOrchestratorStepEnd {
   const presence = ports.presence()
   return presence === 'away' ? undefined : { away: presence }
-}
-
-const FAILURES: Record<string, WslMoveNewHostFailure> = {
-  folders_unreadable: 'folders-unreadable',
-  registry_unreadable: 'registry-unreadable',
-  move_running: 'move-running'
-}
-
-/** What the offer says after the user's Move could not use the new host; never nothing. */
-function newHostRefusal(
-  release: Exclude<WslMoveNewHostRelease, { kind: 'held' | 'released' }>
-): { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } {
-  if (release.kind === 'unreachable') {
-    return { unreachable: true }
-  }
-  // Truncated: a connect error can carry a long remote detail, cut between code points.
-  const detail = release.kind === 'connect-failed' ? release.message : release.detail
-  const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
-  return failed ? { failed } : { error: sliceAtCodeUnitLimit(detail, 2_000) }
 }

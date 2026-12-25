@@ -5,12 +5,12 @@
  */
 import type {
   WslMoveNewDistroProject,
-  WslMoveNewHostFailure,
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveNewHostRefusal } from './wsl-move-new-host-refusal'
 import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import { withWslMoveUserAskDropped, withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
 import {
@@ -171,7 +171,7 @@ export function applyWslMoveMenuMove(
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
 export function applyWslMoveNewHostRefused(
   record: WslMoveOrchestratorRecord,
-  why: { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } | null,
+  why: WslMoveNewHostRefusal | null,
   now: number
 ): WslMoveOrchestratorRecord {
   return keepingAnswer(record, { kind: 'distro-replaced', ...why }, now)

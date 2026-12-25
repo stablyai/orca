@@ -197,8 +197,9 @@ export function releaseWslMovesForNewHostNow(
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
     lockWindow: async () => {
-      // Goes on without an answer: the user asked for this, and a silent window has no newer text.
-      await lockWslMoveWindows('give-back')
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      const lost = unsavedFiles.filter((file) => !file.inSession).map(({ path }) => path)
+      return saved && lost.length === 0 ? null : { unkeptFiles: [...new Set(lost)] }
     },
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow

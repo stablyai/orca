@@ -64,6 +64,16 @@ describe('WSL move orchestrator sidecar', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
+  it('saves a stop for unsaved text as the plain offer, which every build can read', () => {
+    const store = createWslMoveOrchestratorStore(userDataPath)
+    const stopped: WslMoveOrchestratorRecord = {
+      ...declined('Ubuntu'),
+      state: { kind: 'distro-replaced', unsavedText: ['a.ts'] }
+    }
+    store.save(new Map([['ubuntu', stopped]]))
+    expect(distrosOnDisk(path).ubuntu.state).toEqual({ kind: 'distro-replaced' })
+  })
+
   it('moves nothing on its own while the sidecar is unreadable, then merges it once read', async () => {
     createWslMoveOrchestratorStore(userDataPath).save(records('Ubuntu-A', 'Ubuntu-B'))
     // A directory in the file's place fails the read the way a held file does (not ENOENT).

@@ -62,6 +62,8 @@ export type NewHostRigOptions = {
   automations?: { id: string; enabled: boolean }[]
   /** Linux paths the new distro has; every one when unset. */
   folders?: readonly string[]
+  /** Unsaved text no save keeps, by file; [] for a window that did not save. */
+  unkeptFiles?: string[]
 }
 
 /** Registers a fresh profile per test; `start` builds a done Ubuntu answered "Don't ask again". */
@@ -160,7 +162,8 @@ export function useNewHostRig() {
             setWslHostDistroId(userDataPath, environmentId, guid),
           localRowKeys: () =>
             new Set(state.repos.map(({ id }) => wslMoveRowKey({ kind: 'repo', id }))),
-          lockWindow: async () => {},
+          lockWindow: async () =>
+            options.unkeptFiles ? { unkeptFiles: options.unkeptFiles } : null,
           unlockWindow: () => {},
           reloadWindow: async () => {}
         }),

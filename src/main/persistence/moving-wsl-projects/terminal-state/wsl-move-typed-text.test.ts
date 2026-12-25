@@ -263,6 +263,7 @@ it('keeps the text and visit of a project given back from its old host', async (
     localRowKeys: () => new Set(['repo:repo-1']),
     lockWindow: async () => {
       await lockWslMoveWindows('give-back')
+      return null
     },
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow

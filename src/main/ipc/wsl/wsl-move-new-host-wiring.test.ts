@@ -34,6 +34,10 @@ import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-mov
 import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store-operations'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import type {
+  WslMoveUnsavedFile,
+  WslMoveWindowSave
+} from '../../../shared/wsl-move/wsl-move-typing-lock'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
 import { wslMoveOrchestratorStorePath } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
@@ -42,10 +46,13 @@ import {
   withoutRemovedWslMovedProjects
 } from './wsl-move-new-host-wiring'
 
-const wiring = vi.hoisted((): { service: unknown; foldersAsked: unknown[][] } => ({
-  service: null,
-  foldersAsked: []
-}))
+const wiring = vi.hoisted(
+  (): { service: unknown; foldersAsked: unknown[][]; windowSave: WslMoveWindowSave } => ({
+    service: null,
+    foldersAsked: [],
+    windowSave: { saved: true, unsavedFiles: [] }
+  })
+)
 // The new distro has every folder it is asked about; the exec itself is covered on its own.
 vi.mock('./wsl-move-new-host-folders', () => ({
   readWslFoldersPresent: async (environmentId: string, distro: string, paths: string[]) => {
@@ -96,7 +103,7 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
   ]
 }))
 vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
-  lockWslMoveWindows: async () => ({ saved: true, unsavedFiles: [] }),
+  lockWslMoveWindows: async () => wiring.windowSave,
   unlockWslMoveWindows: () => {},
   reloadWslMoveWindowsNow: async () => {}
 }))
@@ -137,6 +144,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   afterEach(async () => {
     wiring.service = null
     wiring.foldersAsked = []
+    wiring.windowSave = { saved: true, unsavedFiles: [] }
     catalogs = {}
     resetWslMoveDesktopRewriteStoresForTests()
     await removeTempDirs([userDataPath])
@@ -205,6 +213,29 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       outcome: 'ready',
       plan: { repoIds: ['repo-1'] }
     })
+  })
+
+  const unsaved = (path: string, inSession: boolean): WslMoveUnsavedFile => ({
+    worktreeId: 'repo-9::/w',
+    fileKey: path,
+    path,
+    inSession
+  })
+  it.each([
+    [
+      'an edited diff',
+      { saved: true, unsavedFiles: [unsaved('kept.md', true), unsaved('diff.ts', false)] },
+      ['diff.ts']
+    ],
+    ['a silent window', { saved: false, unsavedFiles: [] }, []]
+  ])('gives nothing back while the reload would lose the text of %s', async (_, save, files) => {
+    wiring.windowSave = save
+    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
+    await expect(moveToHost('fresh', holding).result).resolves.toEqual({
+      kind: 'unsaved-text',
+      files
+    })
+    expect(chain()).toEqual(['m0'])
   })
 
   /** The host answers the window, through the saved environment as the window's call resolves it. */

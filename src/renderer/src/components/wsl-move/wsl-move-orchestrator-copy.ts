@@ -70,6 +70,9 @@ export function wslMoveOrchestratorLine(
       )
     }
   }
+  if (state.kind === 'distro-replaced' && state.unsavedText) {
+    return { kind: 'distro-replaced', text: unsavedTextStop(state.unsavedText, t) }
+  }
   if (state.kind === 'distro-replaced' && state.failed) {
     return { kind: 'distro-replaced', text: newHostFailureText(state.failed, record.distro, t) }
   }
@@ -263,6 +266,19 @@ function pausedReason(
 export function wslMoveOrchestratorParkedToast(record: WslMoveOrchestratorRecord): string | null {
   const line = wslMoveOrchestratorLine(record)
   return line && line.kind !== 'deferred' ? line.text : null
+}
+
+/** The same words as a move that stops for unsaved text. */
+function unsavedTextStop(files: readonly string[], t: Translate): string {
+  return files.length === 0
+    ? t(
+        'wslMove.refusal.windowNotSaved',
+        'Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.'
+      )
+    : `${t(
+        'wslMove.refusal.unsavedTextNotKept',
+        'Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:'
+      )} ${files.join(', ')}`
 }
 
 /** Why the user's Move to a replaced distro's host stopped before changing anything. */

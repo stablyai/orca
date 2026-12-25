@@ -50,6 +50,8 @@ export type WslMoveNewHostRelease =
   /** The running distro's host would not connect; `message` says why. */
   | { kind: 'connect-failed'; message: string }
   | { kind: 'failed'; detail: string }
+  /** The reload would lose these files' unsaved text; none named: a window did not save in time. */
+  | { kind: 'unsaved-text'; files: string[] }
 
 export type WslMoveNewHostReleasePorts = {
   /** Connects the distro's host without booting it; throws when a running one won't connect. */
@@ -61,8 +63,8 @@ export type WslMoveNewHostReleasePorts = {
   adoptDistroGuid: (environmentId: string, distroGuid: string) => Promise<void>
   /** `wslMoveRowKey`s of the project rows this profile still has. */
   localRowKeys: () => ReadonlySet<string>
-  /** The windows save and take no more input, while the moves still guard the projects' saved state. */
-  lockWindow: () => Promise<void>
+  /** The windows save (null: all of it) and take no more input, while the moves still guard the projects' saved state. */
+  lockWindow: () => Promise<{ unkeptFiles: string[] } | null>
   /** Nothing was given back after all. */
   unlockWindow: () => void
   /** Holds window saves and reloads it, so a stale window never writes the dropped moves back. */
@@ -206,7 +208,11 @@ export async function releaseWslMovesForNewHost(
     if (
       committed().some((move) => retakable(move).length > 0 || wslMoveScopeRefs(move).length === 0)
     ) {
-      await ports.lockWindow()
+      const lost = await ports.lockWindow()
+      if (lost) {
+        ports.unlockWindow()
+        return { kind: 'unsaved-text', files: lost.unkeptFiles }
+      }
     }
     for (const move of committed().toReversed()) {
       const refs = retakable(move)

@@ -102,6 +102,11 @@ export type WslMoveOrchestratorState =
       error?: string
       /** The user's Move stopped before changing anything; the line says why. */
       failed?: WslMoveNewHostFailure
+      /**
+       * The user's Move stopped before a reload that would have lost these files' unsaved text;
+       * empty when a window did not save in time. Until the next launch only, never saved.
+       */
+      unsavedText?: string[]
     }
 
 export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'

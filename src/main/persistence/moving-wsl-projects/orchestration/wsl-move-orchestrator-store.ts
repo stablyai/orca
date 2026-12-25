@@ -179,6 +179,17 @@ type SidecarRead =
   | { kind: 'unsupported'; version: number }
   | { kind: 'readable'; distros: Record<string, unknown>; holdDistrosOnceListed?: true }
 
+function savedEntry([key, record]: [string, WslMoveOrchestratorRecord]): [
+  string,
+  WslMoveOrchestratorRecord
+] {
+  if (record.state.kind !== 'distro-replaced' || !record.state.unsavedText) {
+    return [key, record]
+  }
+  const { unsavedText: _thisLaunch, ...state } = record.state
+  return [key, { ...record, state }]
+}
+
 /** The sidecar's load and save; a newer build's record is written back as read. */
 export function createWslMoveOrchestratorStore(
   userDataPath: string,
@@ -274,7 +285,7 @@ export function createWslMoveOrchestratorStore(
   const save: WslMoveOrchestratorStore['save'] = (records, holdDistrosOnceListed) => {
     // Once this build wrote its own record for a distro, a prune of it must not bring back the old.
     kept = Object.fromEntries(Object.entries(kept).filter(([key]) => !records.has(key)))
-    write({ ...kept, ...Object.fromEntries(records) }, holdDistrosOnceListed)
+    write({ ...kept, ...Object.fromEntries([...records].map(savedEntry)) }, holdDistrosOnceListed)
   }
   return { load, save }
 }
