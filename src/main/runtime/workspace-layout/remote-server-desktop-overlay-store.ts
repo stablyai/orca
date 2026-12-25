@@ -29,6 +29,7 @@ import {
   releaseStagedDrafts,
   setMovedDraftsApart,
   stageMovedDrafts,
+  type CommittedMoveDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
@@ -214,10 +215,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   /** After `ready()`, for a move that already committed. On disk when this returns; throws otherwise. */
-  addCommittedMoveDrafts(
-    environmentId: string,
-    moved: Pick<MovedDrafts, 'migrationId' | 'drafts'>
-  ): void {
+  addCommittedMoveDrafts(environmentId: string, moved: CommittedMoveDrafts): void {
     const entry: PersistedServerOverlay = this.entries.get(environmentId) ?? {
       draftsInitialized: false,
       byWindow: {}

@@ -81,7 +81,9 @@ async function retainOnce(
       drafts: orcadMigrationDraftsOnServer(
         store.collectOrcadMigrationSourceDrafts(cutover.manifest),
         cutover.destinationEnvironmentId
-      )
+      ),
+      // Only a first move's edits stay on screen in the open windows.
+      hiddenFromWindows: cutover.supersedesMigrationId !== undefined
     })
     // A downgraded desktop would otherwise run the retained copy alongside the server.
     store.disableAutomations(moved)

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
@@ -117,7 +118,9 @@ async function launch(): Promise<void> {
 }
 
 /** Commits a move of the project, whose file holds unsaved text, to the server. */
-function commitMove(): string {
+function commitMove(
+  laterMove?: Pick<OrcadMigrationSourceCutover, 'supersedesMigrationId'>
+): string {
   const manifest = createOrcadMigrationManifest(store, TARGET, { destinationEnvironmentId: ENV })
   writeOrcadMigrationSourceCutover(directory, {
     version: 1,
@@ -131,9 +134,18 @@ function commitMove(): string {
     sshTargetGeneration: TARGET.generation,
     manifestSha256: manifest.manifestSha256,
     provenPtyIds: [],
+    ...laterMove,
     manifest
   })
   return manifest.migrationId
+}
+
+/** Starts again with no window settled on the server yet. */
+async function launchUnsettled(): Promise<void> {
+  partitions.dispose()
+  rmSync(join(directory, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME))
+  rmSync(join(directory, REMOTE_SERVER_LAST_SEEN_FILE_NAME))
+  await launch()
 }
 
 const readRows = (): PersistedOpenFile[] =>
@@ -268,10 +280,7 @@ it.each([
 )
 
 it('does not bring back an edit discarded before any window settled on the server', async () => {
-  partitions.dispose()
-  rmSync(join(directory, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME))
-  rmSync(join(directory, REMOTE_SERVER_LAST_SEEN_FILE_NAME))
-  await launch()
+  await launchUnsettled()
   await retainOrcadMigrationSource(directory, commitMove(), store)
   expect(store.getWorkspaceSession(HOST).openFilesByWorktree?.[WORKTREE]).toMatchObject([
     { dirtyDraftContent: 'typed over SSH' }
@@ -288,4 +297,26 @@ it('does not bring back an edit discarded before any window settled on the serve
     'main'
   )
   expect(readTexts()).toEqual([])
+})
+
+it('keeps and announces the edit of a later move made before any window settled on the server', async () => {
+  await launchUnsettled()
+  await retainOrcadMigrationSource(
+    directory,
+    commitMove({ supersedesMigrationId: 'first-move' }),
+    store
+  )
+  expect(saysEditsShowAfterRestart()).toBe(true)
+
+  partitions.setHandoverSettled(
+    ENV,
+    true,
+    { [WORKTREE]: movedWorkspace },
+    store.getWorkspaceSession(HOST),
+    'main'
+  )
+  // The open window has the file without unsaved text.
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readTexts()).toEqual(['typed over SSH'])
+  expect(saysEditsShowAfterRestart()).toBe(true)
 })

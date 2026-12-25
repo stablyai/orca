@@ -31,6 +31,12 @@ const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
 /** A move's edits as they are now, by server workspace; null while its windows may not read them. */
 export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null | 'put-back'
 
+/** Edits of a move that already committed. */
+export type CommittedMoveDrafts = Pick<MovedDrafts, 'migrationId' | 'drafts'> & {
+  /** The open windows do not show the edits, so only a restart does. */
+  hiddenFromWindows: boolean
+}
+
 export type MovedDrafts = {
   migrationId: string
   /** By the workspace's id on the server; a file listed without unsaved text was saved since. */
@@ -152,18 +158,19 @@ export function setMovedDraftsApart(
 /** Hands over the edits of a move that already committed, once. Returns how to take that back. */
 export function addCommittedMoveDrafts(
   entry: PersistedServerOverlay,
-  { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>
+  { migrationId, drafts, hiddenFromWindows }: CommittedMoveDrafts
 ): { takeBack: () => void; holdsEdits: boolean } | null {
   const handled = entry.movesWithEditsHandled
   if (handled?.includes(migrationId)) {
     return null
   }
-  const key = `${MOVED_KEY_PREFIX}${migrationId}`
+  const key = `${entry.draftsInitialized ? MOVED_KEY_PREFIX : SAVED_KEY_PREFIX}${migrationId}`
   entry.movesWithEditsHandled = [...(handled ?? []), migrationId]
-  // Before a window settled on the server, its saved session still hands the edits over.
-  const added = entry.draftsInitialized
-    ? withNewerDrafts(emptyOverlayBucket(), drafts)
-    : emptyOverlayBucket()
+  // Before a window settled on the server, its saved session hands over the edits windows show already.
+  const added =
+    entry.draftsInitialized || hiddenFromWindows
+      ? withNewerDrafts(emptyOverlayBucket(), drafts)
+      : emptyOverlayBucket()
   const holdsEdits = !isOverlayBucketEmpty(added)
   if (holdsEdits) {
     entry.byWindow[key] = added
