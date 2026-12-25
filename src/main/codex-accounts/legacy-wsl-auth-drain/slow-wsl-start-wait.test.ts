@@ -7,7 +7,7 @@ import type { WslSpec } from '../../wsl/execution/wsl-runner'
 
 let wsl: (spec: WslSpec) => Promise<string>
 vi.mock('../../wsl/execution/wsl-runner', () => ({
-  runWslProcess: async (spec: WslSpec) => ({ stdout: await wsl(spec) })
+  runWslProcess: async (spec: WslSpec) => ({ code: 0, timedOut: false, stdout: await wsl(spec) })
 }))
 
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
@@ -19,6 +19,7 @@ const { fenceExitClosedPane } =
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 let home: string
 const wait = (error: unknown = new LegacyWslInspectNotStartedError('timeout')) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
   waitForSlowWslStart({ store: {} as never, paneKey, distro: 'd', guestHomeLinuxPath: home, error })
 
 beforeEach(() => {
@@ -41,6 +42,8 @@ it.skipIf(process.platform === 'win32')(
     writeFileSync(leftover, '{}')
     expect(await drainNeeded()).toBe(true)
     rmSync(leftover)
+    writeFileSync(join(root, 'direct-home-auth-drain-v1.json.orca-drain-session-watermark'), '')
+    expect(await drainNeeded()).toBe(false)
     mkdirSync(join(root, 'active/wsl/home'), { recursive: true })
     writeFileSync(join(root, 'active/wsl/home/auth.json'), '{}')
     expect(await drainNeeded()).toBe(true)

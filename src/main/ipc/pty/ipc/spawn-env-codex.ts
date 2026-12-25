@@ -31,9 +31,10 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
     emptySessionIdSkipsHostEnv: false,
     wslPassiveRestore: args.wslPassiveRestore === true,
-    // Callers that replace or only attach to a terminal stop waiting.
+    // Callers that replace or only attach to a terminal stop waiting; a restore nobody asked for
+    // must not start a distro stopped since.
     slowWslStartPaneKey:
-      args.replacesPtyId || attachOnlyViewOf(args)
+      args.replacesPtyId || attachOnlyViewOf(args) || args.wslPassiveRestore === true
         ? undefined
         : (ctx.reservationPaneKey ?? undefined),
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,

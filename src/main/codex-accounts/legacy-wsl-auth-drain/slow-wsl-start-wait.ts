@@ -23,22 +23,29 @@ const WAIT_MS = 40_000
 const NOTHING_TO_MOVE = 'ORCA_NO_OLD_CODEX_LOGIN'
 const DRAIN_NEEDED = 'ORCA_OLD_CODEX_LOGIN'
 
-// Reads only. Anything it can't see into counts as a login to move.
+// Reads only, the paths the drain reads. Anything it can't see into counts as a login to move.
 const FIND_OLD_LOGIN_SCRIPT = `
-needed() { echo ${DRAIN_NEEDED}; exit 0; }
-dir=$1
+answer() { echo "$1"; exit 0; }
+# has <dir> <name>...: whether that path below <dir> exists; a parent it can't search answers "drain".
+has() {
+  at=$1
+  shift
+  for name in "$@"; do
+    [ -d "$at" ] && [ -x "$at" ] || answer ${DRAIN_NEEDED}
+    at=$at/$name
+    [ -e "$at" ] || [ -L "$at" ] || return 1
+  done
+}
+guest_home=$1
 shift
-for name in "$@"; do
-  [ -d "$dir" ] && [ -x "$dir" ] || needed
-  if [ ! -e "$dir/$name" ] && [ ! -L "$dir/$name" ]; then
-    echo ${NOTHING_TO_MOVE}
-    exit 0
-  fi
-  dir=$dir/$name
+has "$guest_home" "$@" || answer ${NOTHING_TO_MOVE}
+root=$at
+! has "$root" home auth.json || answer ${DRAIN_NEEDED}
+! has "$root" active wsl home auth.json || answer ${DRAIN_NEEDED}
+for leftover in source live-source destination destination-path session-links session-commit session-stage; do
+  ! has "$root" "direct-home-auth-drain-v1.json.orca-drain-$leftover" || answer ${DRAIN_NEEDED}
 done
-found=$(find -L "$dir" -maxdepth 4 \\( -name auth.json -o -name '*.orca-drain-*' \\) 2>/dev/null) || needed
-[ -z "$found" ] || needed
-echo ${NOTHING_TO_MOVE}
+answer ${NOTHING_TO_MOVE}
 `
 
 /**
@@ -83,7 +90,7 @@ export async function waitForSlowWslStart(args: {
       if (timeoutMs <= 0) {
         throw args.error
       }
-      const { stdout } = await runWslProcess({
+      const result = await runWslProcess({
         distro: args.distro,
         loginPath: 'none',
         script: FIND_OLD_LOGIN_SCRIPT,
@@ -93,8 +100,9 @@ export async function waitForSlowWslStart(args: {
         signal: left.signal
       })
       left.signal.throwIfAborted()
-      if (stdout.includes(NOTHING_TO_MOVE) || stdout.includes(DRAIN_NEEDED)) {
-        return { drainNeeded: !stdout.includes(NOTHING_TO_MOVE) }
+      const said = result.code === 0 && !result.timedOut ? result.stdout.trim() : ''
+      if (said === NOTHING_TO_MOVE || said === DRAIN_NEEDED) {
+        return { drainNeeded: said === DRAIN_NEEDED }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(1_000, undefined, { signal: left.signal }).catch(() => {})
