@@ -1,5 +1,4 @@
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
-import type * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
 import type * as SessionState from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
@@ -132,14 +131,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
     return bumped
   }
-
-  protected structuredAgentSessionTabRestorePromise: Promise<void> | null = null
-
-  protected structuredAgentSessionInventoryUnverifiable = false
-
-  protected structuredAgentSessionStartupRestorePromise: Promise<void> | null = null
-
-  protected structuredAgentSessionStartupOpen?: savedChatOpen.AgentSessionRecordStoreStartupOpen
 
   protected readonly clientHostedPageReconciliation = new ClientHostedPageReconciliationWindow(
     Date.now()

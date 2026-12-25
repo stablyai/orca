@@ -57,6 +57,7 @@ import type { TuiIdleHookTurns } from '../terminal/wait/tui-idle-hook-turns'
 import type { LeafPtyAbsence } from '../terminal/input/leaf-pty-absence'
 import type { AgentPromptRequestCorrelation } from '../terminal/input/agent-prompt-request-correlation'
 import type { AgentSenderFrames } from '../session-tabs/publication/agent-sender-frames'
+import type { StructuredSessionStartup } from '../session-tabs/chat/structured-session-startup'
 import type { SessionTabsPublication } from '../session-tabs/publication/session-tabs-publication'
 
 export abstract class RuntimeConstructionServices {
@@ -186,6 +187,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract readonly nativeChatLaunchDraftOwner: NativeChatLaunchDraftOwner
   protected abstract readonly sessionTabsPublication: SessionTabsPublication
   protected abstract readonly agentSenderFrames: AgentSenderFrames
+  protected abstract readonly structuredSessionStartup: StructuredSessionStartup
   abstract refreshAgentSenderAssociations(): Promise<void>
   protected abstract emitClientEvent: RuntimeClientEventBus['emit']
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null

@@ -250,7 +250,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
 
   protected withSessionTabsHolds(result: RuntimeMobileSessionTabsResult, navigationId?: string) {
     const held = this.clientHostedPageReconciliation.holdFor(result, navigationId, Date.now())
-    return holdAgentSessionInventory(held, this.structuredAgentSessionInventoryUnverifiable)
+    return holdAgentSessionInventory(held, this.structuredSessionStartup.inventoryUnverifiable)
   }
 
   protected readonly sessionPtyRecordsRefresh = new SessionPtyRecordsRefresh({

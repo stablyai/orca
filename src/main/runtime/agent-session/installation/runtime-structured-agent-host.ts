@@ -76,8 +76,9 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     maintenanceAfter: Promise<void>,
     open?: AgentSessionRecordStoreStartupOpen
   ): void {
-    this.structuredAgentSessionStartupOpen =
+    this.structuredSessionStartup.useOpen(
       open ?? startLocalAgentSessionRecordStoreOpen(this.recordStoreLocation(), maintenanceAfter)
+    )
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
