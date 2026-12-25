@@ -1,3 +1,4 @@
+import { joinStartupCommandLines } from '#shared/shell/launch/startup-command-submission'
 import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { assertMobileTerminalShellSupported } from './mobile-terminal-shell-refusal'
 import { anchorTabOfCreate, mainPlacedAfter } from './mobile-terminal-create-anchor'
@@ -205,7 +206,14 @@ export class MobileTerminalCreateRuns {
         activate: opts.activate !== false,
         paired: pairedCreate,
         selectIfNoActiveTab: true,
-        ...(startupCommand.command ? { startupCommand: startupCommand.command } : {}),
+        // The rescue types this into a live shell, where a line break would submit early.
+        ...(startupCommand.command
+          ? {
+              startupCommand: startupCommand.launchAgent
+                ? startupCommand.command
+                : joinStartupCommandLines(startupCommand.command)
+            }
+          : {}),
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {})
       })
       try {

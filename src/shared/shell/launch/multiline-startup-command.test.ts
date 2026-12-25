@@ -13,13 +13,18 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(directory, { recursive: true, force: true }))
 
-function deliver(command: string, shellPath: string) {
+function deliver(
+  command: string,
+  shellPath: string,
+  options: { bracketedPasteSafe: boolean; directory?: string } = { bracketedPasteSafe: true }
+) {
   return stageStartupCommand({
     command: multilineStartupCommandForHost(command, 'linux'),
     shellPath,
     startupCommandDelivery: 'shell-ready',
     platform: 'linux',
-    directory
+    directory,
+    ...options
   })
 }
 
@@ -42,11 +47,26 @@ it('records the command in shell history as the same text it runs', () => {
 
 // A typed line break would let the first command read the later lines as its input.
 it('never types a line break into a shell that cannot take the lines as one unit', () => {
-  expect(deliver('npm install\nnpm test', '/bin/tcsh').command).toBe('npm install; npm test')
+  expect(deliver('npm install\nnpm test', '/bin/tcsh', { bracketedPasteSafe: false }).command).toBe(
+    'npm install; npm test'
+  )
   expect(multilineStartupCommandForHost('npm install\r\nnpm test', 'win32')).toBe(
     'npm install; npm test'
   )
   expect(multilineStartupCommandForHost('npm install\nnpm test', undefined)).toBe(
     'npm install; npm test'
   )
+})
+
+it('joins lines after a failed script write only when the shell takes no paste', () => {
+  const missing = join(directory, 'missing')
+  const command = 'if true; then\necho OK\nfi'
+
+  expect(
+    deliver(command, '/bin/bash', { bracketedPasteSafe: true, directory: missing })
+  ).toMatchObject({ command, delivery: 'typed-after-stage-failed' })
+  expect(
+    deliver('npm install\nnpm test', '/bin/sh', { bracketedPasteSafe: false, directory: missing })
+      .command
+  ).toBe('npm install; npm test')
 })

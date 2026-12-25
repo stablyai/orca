@@ -217,7 +217,8 @@ export async function spawnAndPublishSession(
       command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
       orcaBuiltLine: opts.launchAgent !== undefined,
-      startupCommandDelivery: opts.startupCommandDelivery
+      startupCommandDelivery: opts.startupCommandDelivery,
+      bracketedPasteSafe
     })
     const notice = startupStagingFailureNotice(staging.current)
     if (notice) {

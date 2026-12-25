@@ -103,13 +103,18 @@ export function stageStartupCommand(args: {
   shellPath: string | undefined
   orcaBuiltLine?: boolean
   startupCommandDelivery?: StartupCommandDelivery
+  /** Whether the host types an unstaged command as one bracketed paste. */
+  bracketedPasteSafe: boolean
   platform?: NodeJS.Platform
   directory?: string
 }): StartupCommandStaging {
   const platform = args.platform ?? process.platform
-  // Without a script (ksh, tcsh, nu or a failed write) the lines cannot arrive as one unit.
+  // Without a script or a paste (ksh, tcsh, nu) the lines cannot arrive as one unit.
   const joinsLines =
-    platform !== 'win32' && !args.orcaBuiltLine && args.startupCommandDelivery === 'shell-ready'
+    platform !== 'win32' &&
+    !args.bracketedPasteSafe &&
+    !args.orcaBuiltLine &&
+    args.startupCommandDelivery === 'shell-ready'
   const typedCommand = joinsLines ? joinStartupCommandLines(args.command) : args.command
   if (!shouldStageStartupCommand({ ...args, platform })) {
     return { command: typedCommand, delivery: 'typed' }
