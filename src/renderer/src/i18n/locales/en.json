@@ -5029,9 +5029,9 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS just showed a file prompt",
+        "fileAccessTitle": "macOS asked for file access",
         "titleMany": "macOS showed {{count}} file prompts",
-        "subtitle": "Full Disk Access stops these prompts.",
+        "subtitle": "Full Disk Access can reduce these prompts.",
         "enable": "Turn on Full Disk Access",
         "close": "Close",
         "dismiss": "Don't show again"

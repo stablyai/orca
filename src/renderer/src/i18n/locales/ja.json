@@ -3846,9 +3846,9 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS がファイルの確認ダイアログを表示しました",
+        "fileAccessTitle": "macOS がファイルアクセスを確認しました",
         "titleMany": "macOS がファイルの確認ダイアログを {{count}} 回表示しました",
-        "subtitle": "フルディスクアクセスを有効にすると、こうした確認ダイアログが表示されなくなります。",
+        "subtitle": "フルディスクアクセスでこれらの確認を減らせます。",
         "enable": "フルディスクアクセスをオンにする",
         "close": "閉じる",
         "dismiss": "今後表示しない"

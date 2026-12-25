@@ -4964,9 +4964,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Bir daha gösterme",
-        "titleOne": "macOS az önce dosya erişimi için izin istedi",
+        "fileAccessTitle": "macOS dosya erişimi istedi",
         "titleMany": "macOS dosya erişimi için {{count}} kez izin istedi",
-        "subtitle": "Tam Disk Erişimi verirseniz bu izin istekleri gösterilmez.",
+        "subtitle": "Tam Disk Erişimi bu izin isteklerini azaltabilir.",
         "enable": "Tam Disk Erişimini aç",
         "close": "Kapat"
       },
