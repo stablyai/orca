@@ -46,7 +46,7 @@ import {
 import type { WorktreeLineageResolution } from '../../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
-  referencesPushTargetRemote,
+  sameGitHubRemoteUrl,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from '../../git/remotes/worktree-push-target-cleanup'
@@ -517,10 +517,15 @@ function isPushTargetRemoteCreatedByKnownWorktree(
     if (repoId && getRepoIdFromWorktreeId(worktreeId) !== repoId) {
       return false
     }
-    if (!meta.pushTarget?.remoteCreated) {
-      return false
-    }
-    return referencesPushTargetRemote(meta.pushTarget, target)
+    const created = meta.pushTarget
+    // A URL match alone could claim a remote the user added for the same fork.
+    return Boolean(
+      created?.remoteCreated &&
+      created.remoteName === target.remoteName &&
+      created.remoteUrl &&
+      target.remoteUrl &&
+      sameGitHubRemoteUrl(created.remoteUrl, target.remoteUrl)
+    )
   })
 }
 
