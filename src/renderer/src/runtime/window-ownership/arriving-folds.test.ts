@@ -4,6 +4,7 @@ import { BOT_FOLDER_KEY } from '@/components/bots/bot-folder-preference'
 import { readBotFolders, saveFolders, toggleBotFolder } from '@/components/bots/bot-folder-storage'
 import { moveToFolder } from '@/components/bots/bot-sidebar-folders'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
+import { revealBotSidebarRow } from '@/components/bots/reveal-bot-sidebar-row'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
@@ -250,6 +251,151 @@ function returnCrew() {
   }
   return { layout, arrival }
 }
+
+function queueFolderWrites() {
+  const requests: ((failure?: 'lock' | 'write') => void)[] = []
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_key: string, run: () => boolean) =>
+        new Promise<boolean>((resolve, reject) => {
+          requests.push((failure) => {
+            if (failure === 'lock') {
+              reject(new Error('Lock unavailable'))
+              return
+            }
+            const storage = localStorage
+            if (failure === 'write') {
+              vi.stubGlobal('localStorage', {
+                getItem: (key: string) => storage.getItem(key),
+                setItem: () => {
+                  throw new Error('Write unavailable')
+                }
+              })
+            }
+            try {
+              resolve(run())
+            } catch (error) {
+              reject(error)
+            } finally {
+              if (failure === 'write') {
+                vi.stubGlobal('localStorage', storage)
+              }
+            }
+          })
+        })
+    }
+  })
+  return requests
+}
+
+const foldedBotFolders = () =>
+  readBotFolders()
+    .filter(({ folded }) => folded)
+    .map(({ id }) => id)
+
+it.each(['stays', 'leaves'])(
+  'keeps the first inherited fold only while its workspace %s through a second arrival',
+  async (first) => {
+    const { layout, arrival } = returnCrew()
+    const second = 'local|folder:reviewer-home'
+    publishBots([bot('crew'), bot('resident'), bot('reviewer')])
+    layout.folders.find(({ id }) => id === 'api')!.keys.push('local/reviewer')
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    show('main', owned([HOME, second]), [])
+
+    const writes = queueFolderWrites()
+    applyOwnershipSnapshot({ ...owned([second]), foldsByWindow: arrival.foldsByWindow })
+    applyOwnershipSnapshot({ ...arrival, ...from('win-2', []) })
+    if (first === 'leaves') {
+      applyOwnershipSnapshot(owned([HOME]))
+    }
+    writes.shift()!()
+
+    expect(foldedBotFolders()).toEqual(first === 'stays' ? ['team', 'backend', 'api'] : [])
+  }
+)
+
+it.each([true, false])(
+  'protects a search path on arrival retry only if revealed: %s',
+  async (current) => {
+    const { layout, arrival } = returnCrew()
+    publishBots([
+      bot('crew'),
+      bot('resident'),
+      { ...bot('backup'), folderWorkspaceId: 'crew-home' }
+    ])
+    layout.folders.push({ id: 'backup', name: 'Backup', folded: false, keys: ['local/backup'] })
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    const incoming = {
+      ...arrival,
+      ...from('win-2', [
+        'bot-folder:team',
+        'bot-folder:backend',
+        'bot-folder:api',
+        'bot-folder:backup'
+      ])
+    }
+    const writes = queueFolderWrites()
+    applyOwnershipSnapshot(incoming)
+    writes.shift()!('lock')
+
+    const list = document.createElement('div')
+    const row = document.createElement('div')
+    row.dataset.botSidebarEntry = 'local/crew'
+    list.append(row)
+    revealBotSidebarRow({
+      sidebarKey: 'local/crew',
+      isCurrent: () => current,
+      defer: false,
+      focusName: false,
+      getList: () => list
+    })
+
+    applyOwnershipSnapshot(incoming)
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    writes.shift()!()
+    expect(foldedBotFolders()).toEqual(current ? ['backup'] : ['team', 'backend', 'api', 'backup'])
+  }
+)
+
+it.each(['lock', 'write', 'success'] as const)(
+  'retries an inherited fold with an interleaved explicit toggle: %s',
+  async (outcome) => {
+    const { arrival } = returnCrew()
+    const team = () => readBotFolders().find(({ id }) => id === 'team')!
+    const writes = queueFolderWrites()
+    applyOwnershipSnapshot(arrival)
+    writes.shift()!('lock')
+
+    toggleBotFolder(team())
+    writes.shift()!(outcome === 'success' ? undefined : outcome)
+    if (outcome === 'success') {
+      expect(team().folded).toBe(true)
+      toggleBotFolder(team())
+      writes.shift()!()
+    }
+    applyOwnershipSnapshot(arrival)
+
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    writes.shift()!()
+    expect(foldedBotFolders()).toEqual(
+      outcome === 'success' ? ['backend', 'api'] : ['team', 'backend', 'api']
+    )
+  }
+)
+
+it('preserves an eligible arrival while a manual fold write is still queued', async () => {
+  const { arrival } = returnCrew()
+  const writes = queueFolderWrites()
+  applyOwnershipSnapshot(arrival)
+  toggleBotFolder(readBotFolders().find(({ id }) => id === 'team')!)
+
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual(['team', 'backend', 'api'])
+  writes.shift()!('write')
+
+  expect(foldedBotFolders()).toEqual(['team', 'backend', 'api'])
+})
 
 it.each(['child reparented', 'arrival left again'])(
   'revalidates a queued folder arrival when %s',

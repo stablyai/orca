@@ -1,11 +1,11 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import {
   matchesDragPointerEnd,
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { saveFolders } from './bot-folder-storage'
+import { readBotFolders, saveFolders } from './bot-folder-storage'
 import { botFolderKey, isBotFolderKey } from '#shared/bots/bot-folder-tree'
 import { isBotPin, moveBotPin, resolvePinDrop, stillDrops, type PinRelease } from './bot-pins'
 import {
@@ -37,15 +37,19 @@ export function useBotFolderDrag(
   sessionRef: RefObject<DragPointerSession | null>,
   folders: readonly BotFolder[] | undefined
 ) {
+  const last = useRef<{ session: DragPointerSession; point: PointerEvent } | null>(null)
   useLayoutEffect(() => {
     const list = listRef.current
     const session = sessionRef.current
-    if (!list || !id || !session || !folders) {
+    if (!id || !session) {
+      last.current = null
+      return
+    }
+    if (!list || !folders) {
       return
     }
     const { byKey } = indexBotFolders(folders)
     let marked: HTMLElement | undefined
-    let pointer: PointerEvent | null = null
     let frame: number | undefined
     function scheduleDraw() {
       if (frame === undefined) {
@@ -54,10 +58,11 @@ export function useBotFolderDrag(
     }
     function draw() {
       frame = undefined
-      if (!list || !id || !pointer) {
+      const pointer = last.current
+      if (!list || !id || pointer?.session !== session || sessionRef.current !== session) {
         return
       }
-      const target = botFolderDragTargetAt(list, pointer, id, byKey)
+      const target = botFolderDragTargetAt(list, pointer.point, id, byKey)
       const position = target?.after === undefined ? 'inside' : target.after ? 'after' : 'before'
       if (marked && marked === target?.element && marked.dataset.botFolderDrop === position) {
         return
@@ -69,30 +74,37 @@ export function useBotFolderDrag(
       }
     }
     function move(event: PointerEvent) {
-      if (session && matchesDragPointerMove(session, event)) {
-        pointer = event
+      if (session && sessionRef.current === session && matchesDragPointerMove(session, event)) {
+        last.current = { session, point: event }
         scheduleDraw()
       }
     }
-    function release(event: PointerEvent) {
-      if (session && matchesDragPointerEnd(session, event)) {
-        if (frame !== undefined) {
-          cancelAnimationFrame(frame)
-        }
-        pointer = event
-        draw()
-      }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', release, true)
-    list.addEventListener('scroll', scheduleDraw)
-    return () => {
+    function clearIndicator() {
       if (frame !== undefined) {
         cancelAnimationFrame(frame)
+        frame = undefined
       }
       marked?.removeAttribute('data-bot-folder-drop')
+      marked = undefined
+    }
+    function end(event: PointerEvent) {
+      if (session && matchesDragPointerEnd(session, event)) {
+        last.current = null
+        clearIndicator()
+      }
+    }
+    if (last.current?.session === session) {
+      scheduleDraw()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+    list.addEventListener('scroll', scheduleDraw)
+    return () => {
+      clearIndicator()
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
       list.removeEventListener('scroll', scheduleDraw)
     }
   }, [id, listRef, folders, sessionRef])
@@ -136,12 +148,7 @@ export function dropInBotFolders(
   if (!list || !canReorder) {
     return
   }
-  const target = botFolderDragTargetAt(
-    list,
-    event,
-    id,
-    indexBotFolders(drag?.layout.folders ?? []).byKey
-  )
+  const target = botFolderDragTargetAt(list, event, id, indexBotFolders(readBotFolders()).byKey)
   if (!target) {
     return
   }

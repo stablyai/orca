@@ -18,6 +18,20 @@ export function folderLayoutHere(
   const here = new Set(
     entries.flatMap(({ id }) => botFolderPath(byKey, id).map((folder) => folder.id))
   )
+  const ordered = listBotFolders(layout)
+  const empty = new Set<string>()
+  for (const { folder } of ordered.toReversed()) {
+    if (folder.keys.every((key) => empty.has(key))) {
+      empty.add(botFolderKey(folder.id))
+    }
+  }
+  for (const { folder } of ordered) {
+    const key = botFolderKey(folder.id)
+    const parent = byKey.get(key)
+    if (parent && here.has(parent.id) && empty.has(key)) {
+      here.add(folder.id)
+    }
+  }
   const folders = layout.folders
     .filter((folder) => here.has(folder.id))
     .map((folder) => ({ ...folder, folded: collapsedGroups.has(botFolderFoldKey(folder.id)) }))

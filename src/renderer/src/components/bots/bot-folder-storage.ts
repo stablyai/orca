@@ -130,18 +130,20 @@ async function withFolderLock(commit: () => boolean): Promise<boolean> {
   }
 }
 
-function writeLayout(layout: FolderLayout): void {
+function writeLayout(layout: FolderLayout, onWrite?: () => void): void {
   if (layout.folders.length || layout.loose.length) {
     localStorage.setItem(key, serializeFolderLayout(layout))
   } else {
     localStorage.removeItem(key)
   }
+  onWrite?.()
   notifyBotFolders()
 }
 
 export function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
-  recoverOnCreate = false
+  recoverOnCreate = false,
+  onWrite?: () => void
 ): Promise<boolean> {
   return withFolderLock(() => {
     const raw = localStorage.getItem(key)
@@ -159,7 +161,7 @@ export function saveFolders(
     if (next === before) {
       return false
     }
-    writeLayout(next)
+    writeLayout(next, onWrite)
     return true
   })
 }
@@ -169,21 +171,31 @@ export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 const foldRevisions = new Map<string, number>()
 export const readBotFolderFoldRevision = (id: string): number => foldRevisions.get(id) ?? 0
 
+function advanceBotFolderFoldRevision(id: string): void {
+  foldRevisions.set(id, readBotFolderFoldRevision(id) + 1)
+}
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
-  foldRevisions.set(id, readBotFolderFoldRevision(id) + 1)
-  const edit = (layout: FolderLayout): FolderLayout => ({
-    ...layout,
-    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
-  })
+  const edit = (layout: FolderLayout): FolderLayout =>
+    layout.folders.some((folder) => folder.id === id)
+      ? {
+          ...layout,
+          folders: layout.folders.map((folder) =>
+            folder.id === id ? { ...folder, folded: !folded } : folder
+          )
+        }
+      : layout
   // Saving waits for a lock; a move started right after this click must already find the fold.
   const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
   mirror(edit(read().layout))
-  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
+  void saveFolders(edit, false, () => advanceBotFolderFoldRevision(id)).then(
+    (saved) => saved || mirror(read().layout)
+  )
 }
 
 function displayedFolderPath(folders: readonly BotFolder[], entryId: string): BotFolder[] {
@@ -193,6 +205,14 @@ function displayedFolderPath(folders: readonly BotFolder[], entryId: string): Bo
   const path = botFolderPath(indexBotFolders(folders).byKey, entryId)
   const pin = path.findIndex(({ id }) => isBotPin(botFolderKey(id)))
   return pin === -1 ? path : path.slice(0, pin + 1)
+}
+
+export function recordBotFolderReveal(entryId: string): void {
+  if (!isSecondaryAppWindow()) {
+    for (const { id } of displayedFolderPath(readBotFolders(), entryId)) {
+      advanceBotFolderFoldRevision(id)
+    }
+  }
 }
 
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {

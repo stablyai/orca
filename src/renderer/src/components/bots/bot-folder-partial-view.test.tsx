@@ -6,6 +6,7 @@ import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BotFolderDialog } from './BotFolderDialog'
 import type { FolderAction } from './BotFolderMenu'
+import { applyBotFolderAction } from './bot-folder-action'
 import {
   folderLayoutHere,
   snapshotPartialOrder,
@@ -192,6 +193,50 @@ it('folds for this window only, and starts unfolded', () => {
   expect(unfoldBotFolder('h1', () => true)).toBe(true)
   expect(shown().map(({ folded }) => folded)).toEqual([false, false])
   expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(before)
+})
+
+it('keeps newly saved empty subfolders within the secondary window’s visible branch', async () => {
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [
+        folder('team', 'h1 folder:remote'),
+        folder('remote', 'x3 folder:remote-child'),
+        { ...folder('remote-child', ''), keys: [] },
+        { ...folder('other', ''), keys: [] }
+      ],
+      loose: ['h2', 'xLoose1']
+    })
+  )
+  for (const [id, parentId] of [
+    ['empty', 'team'],
+    ['child', 'empty']
+  ] as const) {
+    await expect(
+      saveFolders((layout) =>
+        applyBotFolderAction(layout, {
+          action: { kind: 'new', keys: [], parentId },
+          id,
+          name: id,
+          appearance: { icon: 'Box' },
+          chosen: [],
+          order: EVERY,
+          unfoldsHere: true
+        })
+      )
+    ).resolves.toBe(true)
+  }
+
+  const here = [item('h1'), item('h2')]
+  const visible = folderLayoutHere(stored(), here, new Set())
+  expect(arrangeFolders(here, visible, true).rows.map(({ id }) => id)).toEqual([
+    'folder:team',
+    'h1',
+    'folder:empty',
+    'folder:child',
+    'h2'
+  ])
+  expect(indexBotFolders(visible.folders).byKey.get('folder:child')?.id).toBe('empty')
 })
 
 it('keeps nested ancestors and unlisted sibling slots when a secondary window seeds Manual', async () => {

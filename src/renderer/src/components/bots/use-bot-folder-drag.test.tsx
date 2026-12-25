@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
 import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { arrangeFolders, readFolderLayout, type FolderLayout } from './bot-sidebar-folders'
-import { dropInBotFolders, type FolderDrag } from './use-bot-folder-drag'
+import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
 
 type ToastOptions = {
   action?: { label: string; onClick: (event?: { preventDefault?: () => void }) => void }
@@ -44,12 +45,108 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
   if (originalApi) {
     Object.defineProperty(window, 'api', originalApi)
   } else {
     Reflect.deleteProperty(window, 'api')
   }
+})
+
+it('tracks the same pointer after the folder index changes and discards it when the drag ends', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'home', name: 'Home', keys: ['local/b'] },
+        { id: 'ops', name: 'Ops', keys: [] },
+        { id: 'team', name: 'Team', keys: ['local/a'] }
+      ],
+      loose: []
+    })
+  )
+  const list = document.createElement('div')
+  document.body.append(list)
+  const row = (data: Record<string, string>) => {
+    const node = document.createElement('div')
+    Object.assign(node.dataset, data)
+    node.getBoundingClientRect = () => new DOMRect(0, 80, 180, 40)
+    list.append(node)
+    return node
+  }
+  const home = row({ botRow: 'folder:home', botFolder: 'home' })
+  const ops = row({ botRow: 'folder:ops', botFolder: 'ops' })
+  const bot = row({ botRow: 'local/b', botSidebarEntry: 'local/b' })
+  row({ botRow: 'folder:team', botFolder: 'team' })
+  let underneath = bot
+  vi.spyOn(document, 'elementFromPoint').mockImplementation(() => underneath)
+  const frames = new Map<number, FrameRequestCallback>()
+  let frame = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++frame, callback)
+    return frame
+  })
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => frames.delete(handle))
+  const draw = () => {
+    for (const [handle, callback] of frames) {
+      frames.delete(handle)
+      callback(0)
+    }
+  }
+  const listRef = { current: list }
+  const sessionRef = {
+    current: {
+      pointerId: 1,
+      pointerType: 'mouse',
+      aliasedPointerId: null,
+      ignoredPenPointerIds: new Set<number>()
+    }
+  }
+  const view = renderHook(
+    ({ folders }) => useBotFolderDrag(listRef, 'folder:team', sessionRef, folders),
+    { initialProps: layout }
+  )
+  const pointer = { pointerId: 1, pointerType: 'mouse', clientX: 20, clientY: 100 }
+
+  const move = () =>
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, buttons: 1 }))
+  act(() => {
+    move()
+    draw()
+  })
+  expect(home.dataset.botFolderDrop).toBe('before')
+
+  view.rerender({
+    ...layout,
+    folders: layout.folders.map((folder) =>
+      folder.id === 'team' ? folder : { ...folder, keys: folder.id === 'ops' ? ['local/b'] : [] }
+    )
+  })
+  act(draw)
+  expect(home.dataset.botFolderDrop).toBeUndefined()
+  expect(ops.dataset.botFolderDrop).toBe('before')
+
+  underneath = home
+  act(() => {
+    list.dispatchEvent(new Event('scroll'))
+    draw()
+  })
+  expect(home.dataset.botFolderDrop).toBe('inside')
+  expect(ops.dataset.botFolderDrop).toBeUndefined()
+
+  for (const end of ['pointercancel', 'pointerup']) {
+    act(() => {
+      move()
+      draw()
+    })
+    act(() => {
+      window.dispatchEvent(new PointerEvent(end, pointer))
+      list.dispatchEvent(new Event('scroll'))
+      draw()
+    })
+    expect(list.querySelector('[data-bot-folder-drop]')).toBeNull()
+  }
+  view.unmount()
 })
 
 it('restores both sortBy and the pre-drop folder order on Undo after dragging a folder below loose bots', async () => {

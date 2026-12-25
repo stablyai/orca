@@ -75,7 +75,7 @@ function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
   return held
 }
 
-type ArrivingBotFold = { foldedBefore: boolean; folded: boolean; revision: number }
+type ArrivingBotFold = { foldedBefore: boolean; folded?: boolean; revision: number }
 type ArrivingBotFolds = ReadonlyMap<string, ArrivingBotFold>
 const pendingBotFolds = new Map<string, ArrivingBotFolds>()
 let savingBotFolds = false
@@ -99,13 +99,20 @@ function rememberBotFoldArrivals(
   for (const { id, folded: foldedBefore } of folders) {
     const key = botFolderFoldKey(id)
     const workspaces = held.get(key)
-    if (!workspaces?.every((workspace) => arrivals.has(workspace))) {
+    if (!workspaces) {
       continue
     }
+    const takesFold = workspaces.every((workspace) => arrivals.has(workspace))
     const revision = readBotFolderFoldRevision(id)
     for (const workspace of workspaces) {
-      const arrival = arrivals.get(workspace)!
-      arrival.folders.set(id, { foldedBefore, folded: arrival.collapsed.has(key), revision })
+      const arrival = arrivals.get(workspace)
+      if (arrival) {
+        arrival.folders.set(id, {
+          foldedBefore,
+          folded: takesFold ? arrival.collapsed.has(key) : undefined,
+          revision
+        })
+      }
     }
   }
   for (const [workspace, arrival] of arrivals) {
@@ -140,7 +147,11 @@ function savePendingBotFolds(): void {
       ) {
         return folder
       }
-      const folded = choices.some((choice) => choice?.folded)
+      const inherited = choices.flatMap((choice) => choice?.folded ?? [])
+      if (!inherited.length) {
+        return folder
+      }
+      const folded = inherited.includes(true)
       if (folded === folder.folded) {
         return folder
       }

@@ -1,4 +1,4 @@
-import { unfoldBotFolder } from './bot-folder-storage'
+import { recordBotFolderReveal, unfoldBotFolder } from './bot-folder-storage'
 import { hydrateBotPins, isBotPin } from './bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
@@ -108,6 +108,7 @@ export function revealBotSidebarRow({
       }
       return
     }
+    recordBotFolderReveal(sidebarKey)
     const card = found.row.querySelector<HTMLElement>('[data-worktree-card-surface]')
     scrollListToRow(found.list, card ?? found.row)
     if (focusName) {
