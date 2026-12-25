@@ -7,10 +7,12 @@ import {
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
+  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
+  handleStreamedBrowserClipboardAck,
   setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
   shouldEnableStreamedBrowserClipboardOnFrameQuery
@@ -50,7 +52,7 @@ export function unwatchBrowserSystemDialogs(browserSession: Session): void {
 export function listenForBrowserSystemDialogs(): void {
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
     const guestId = event.sender.id
-    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(guestId))
+    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.control.isAgentLedGuest(guestId))
     event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(guestId))
     let senderFrame: Electron.WebFrameMain | null = null
     try {
@@ -60,6 +62,9 @@ export function listenForBrowserSystemDialogs(): void {
       event.reply(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
     }
   })
+  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) =>
+    handleStreamedBrowserClipboardAck(event, ackId)
+  )
   ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
     handleStreamedBrowserClipboardIpc(event, payload)
   )
@@ -71,9 +76,9 @@ export function listenForBrowserSystemDialogs(): void {
   )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
-    browserManager.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
+    browserManager.control.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
   })
-  browserManager.setAgentLeadListener((guestWebContentsId, led) => {
+  browserManager.control.setAgentLeadListener((guestWebContentsId, led) => {
     // SSH route popups follow their opener's lead.
     const routePopups = listBrowserRouteGuestPopups().filter(
       (popupId) => resolveBrowserRouteGuestPopupOpener(popupId) === guestWebContentsId

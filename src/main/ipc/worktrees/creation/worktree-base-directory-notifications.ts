@@ -1,6 +1,8 @@
-import type { BrowserWindow } from 'electron'
 import { basename } from 'node:path'
-import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseCollectedChanges } from './worktree-base-directory-change-collector'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 import {
@@ -18,7 +20,10 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
-import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
+import {
+  notifyWorktreeGitStatusMetadataChanged,
+  notifyWorktreesChanged
+} from '../worktree-change-notifications'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,
@@ -27,14 +32,14 @@ import {
   notifyWatchedWorktreeHeadsPatched
 } from '../listing/watched-worktree-catalog-notification'
 import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation-echo'
+import { holdsWatchedWorktreeStructure } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq
-} from '../listing/worktree-change-invalidators'
+} from '../../../workspaces/catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   notifyTimer: ReturnType<typeof setTimeout> | null
   pendingStructureRepoIds: Set<string>
   pendingGitStatusRepoIds: Set<string>

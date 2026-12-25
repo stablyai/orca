@@ -17,6 +17,15 @@ export function ownItemCount(items: readonly AgentJournalRenderItem[]): number {
 // Live commits trim only past the limits by this margin, so most appends keep every row's position for incremental projection.
 export const LIVE_TRIM_SLACK_OWN_ITEMS = 128
 
+/** Whether trimming to `(ownLimit, cap)` would drop at least one row. */
+export function hasExcessRetainedItems(
+  items: readonly AgentJournalRenderItem[],
+  ownLimit: number,
+  cap: number
+): boolean {
+  return retainedStart(items, ownLimit, cap) > 0
+}
+
 /** Trim only through an own row; paged-in child rows at the head survive until an own row pushes them out. */
 export function trimRetainedItems(
   items: AgentJournalRenderItem[],

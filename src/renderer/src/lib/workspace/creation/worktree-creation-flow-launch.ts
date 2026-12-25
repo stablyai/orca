@@ -9,6 +9,7 @@ import {
   launchStructuredWorktreeSession,
   type WorktreeCreationStructuredSessionResult
 } from '@/lib/workspace/creation/worktree-creation-structured-session'
+import type { WorktreeCreationCrossWindowHandoff } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
@@ -32,12 +33,7 @@ export async function launchCreatedWorktreeInWindow(args: {
   readonly result: CreatedWorktreeResult
   readonly creationHostId?: ExecutionHostId
   readonly shouldActivateOnCompletion: boolean
-  readonly crossWindowHandoff?: {
-    readonly hasPendingChatInput?: boolean
-    readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
-    readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
-    readonly stagedAttachmentPaths?: readonly string[]
-  }
+  readonly crossWindowHandoff?: WorktreeCreationCrossWindowHandoff
 }): Promise<CreatedWorktreeLaunchOutcome> {
   const {
     creationId,
@@ -59,6 +55,7 @@ export async function launchCreatedWorktreeInWindow(args: {
 
   let activation: ActivateAndRevealResult | false = false
   let primaryTabId: string | null = null
+  let setupTabId: string | undefined
   if (shouldActivateOnCompletion && !structuredLaunch) {
     try {
       const prepared = prepareCreatedWorktreeActivation({
@@ -120,7 +117,10 @@ export async function launchCreatedWorktreeInWindow(args: {
       structuredLaunch,
       backendSpawned,
       onCreationHost,
-      activateCreatedTabs: Boolean(crossWindowHandoff)
+      activateCreatedTabs: Boolean(crossWindowHandoff),
+      onSetupTabCreated: (tabId) => {
+        setupTabId = tabId
+      }
     })
   }
 
@@ -136,6 +136,7 @@ export async function launchCreatedWorktreeInWindow(args: {
         shouldActivateOnCompletion,
         activation,
         primaryTabId,
+        ...(setupTabId ? { setupTabId } : {}),
         ...(crossWindowHandoff ? { crossWindowHandoff } : {})
       })
     } catch (error) {
@@ -200,6 +201,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     setupDecision: 'inherit',
     agent: payload.agent,
     ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
+    ...(payload.requestedSurface ? { requestedSurface: payload.requestedSurface } : {}),
     ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
     ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
     pendingFirstAgentMessageRename: false,
@@ -255,7 +257,10 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
       hasPendingChatInput: payload.hasPendingChatInput,
       heldChatAttachments: payload.heldChatAttachments,
       heldChatSkills: payload.heldChatSkills,
-      stagedAttachmentPaths: payload.stagedAttachmentPaths
+      stagedAttachmentPaths: payload.stagedAttachmentPaths,
+      composerDraft: payload.composerDraft,
+      queuedChatMessages: payload.queuedChatMessages,
+      inputStagedAttachmentPaths: payload.inputStagedAttachmentPaths
     }
   })
 }

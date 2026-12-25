@@ -32,7 +32,7 @@ export type ResumeToastView = Readonly<{
   }>
   /** What the offer's Resume sends: every chat a retry could still help. */
   resumable: readonly string[]
-  /** What Try again sends: failures a retry could fix, never a chat left for the person. */
+  /** What Try again sends: failures a retry could fix, and anything a server's own launch left. */
   retryable: readonly string[]
 }>
 
@@ -59,7 +59,8 @@ function resumableByDefault(failure: ResumeFailure | undefined): boolean {
 export function resumeToastView(
   run: ResumeRun | null,
   candidates: readonly ResumeCandidate[],
-  failureBySession: ReadonlyMap<string, ResumeFailure>
+  failureBySession: ReadonlyMap<string, ResumeFailure>,
+  remote = false
 ): ResumeToastView {
   const listed = [...candidates, ...[...failureBySession.values()].filter(notIn(candidates))]
   const failureFor = (sessionId: string) => failureBySession.get(sessionId)
@@ -67,7 +68,7 @@ export function resumeToastView(
   const phase = run === null ? 'offer' : run.inFlight ? 'resuming' : 'finished'
   // One pass over the run, so a large settled run stays linear.
   const refused = refusedWithoutRecord(run)
-  const rows = (view?.rows ?? listed).map((candidate): ResumeToastRow => {
+  let rows = (view?.rows ?? listed).map((candidate): ResumeToastRow => {
     const failure = failureFor(candidate.sessionId)
     if (!failure && refused.has(candidate.sessionId)) {
       return { candidate, state: 'needs-you', openOnly: true }
@@ -102,6 +103,11 @@ export function resumeToastView(
       rows.push({ candidate, state: 'resumed' })
     }
   }
+  // A server's own launch resume reports only the agents it did not bring back.
+  const leftOnServer = remote && run?.startedBy === 'launch' && phase === 'finished'
+  if (leftOnServer) {
+    rows = rows.filter((row) => row.state !== 'resumed')
+  }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state])
   const count = (state: ResumeToastRowState) => rows.filter((row) => row.state === state).length
   const needsYou = count('needs-you')
@@ -120,8 +126,9 @@ export function resumeToastView(
           row.candidate.activity?.state === 'blocked' &&
           row.candidate.activity.prompts[0]?.kind === 'approval'
       ).length,
-      failed: rows.filter((row) => row.state === 'needs-you' && (row.failure || row.openOnly))
-        .length,
+      failed: rows.filter(
+        (row) => row.state === 'needs-you' && (leftOnServer || row.failure || row.openOnly)
+      ).length,
       total: rows.length
     },
     resumable: rows
@@ -136,7 +143,7 @@ export function resumeToastView(
       .filter(
         (row) =>
           row.state === 'needs-you' &&
-          row.failure !== undefined &&
+          (leftOnServer || row.failure !== undefined) &&
           !row.openOnly &&
           resumableByDefault(row.failure)
       )

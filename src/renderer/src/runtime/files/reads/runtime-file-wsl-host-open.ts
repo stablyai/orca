@@ -29,14 +29,14 @@ function wslHostFileOwner(
   return access ? { owner, distro: access.wslDistro } : null
 }
 
-/** The WSL host owning the file when this Windows desktop runs its distro (D5); else null. */
+/** The WSL host owning the file when this Windows desktop runs its distro; else null. */
 export function wslHostDefaultAppOwner(
   source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
 ): ExecutionHostId | null {
   return wslHostFileOwner(source)?.owner ?? null
 }
 
-/** The host's distro is stopped: the open refuses and offers Start, never booting it (E9). */
+/** The host's distro is stopped: the open refuses and offers Start, never booting it. */
 export class WslHostFileOpenStoppedError extends Error {
   constructor(
     readonly environmentId: string,
@@ -81,7 +81,7 @@ export function wslHostFileOpenToastAction(
 
 /**
  * A link or file on a WSL host whose distro was last seen stopped: returns true, so the caller
- * never asks the host about it (the ask could boot it, E9). With `say`, a toast says so with Start;
+ * never asks the host about it (the ask could boot it). With `say`, a toast says so with Start;
  * without, the refusal is silent, as for a click that never claimed a file exists.
  */
 export function refuseStoppedWslHostFile(
@@ -130,7 +130,7 @@ async function statThroughHost(source: RuntimeFileReadArgs): Promise<void> {
   })
 }
 
-/** Opens a WSL host's file via its share once the host answers a stat, so a stopped host never boots (E9); null if not one. */
+/** Opens a WSL host's file via its share once the host answers a stat, so a stopped host never boots; null if not one. */
 export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promise<boolean | null> {
   const host = wslHostFileOwner(source)
   if (!host || source.target.kind !== 'environment') {

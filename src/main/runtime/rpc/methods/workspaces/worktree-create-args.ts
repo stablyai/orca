@@ -48,6 +48,7 @@ export function buildManagedWorktreeCreateArgs(
     // Absent means the user typed the name, which must never be retired.
     ...(params.nameWasGenerated === true ? { nameWasGenerated: true } : {}),
     baseBranch: params.baseBranch,
+    ...(params.selectedGitMemberIds ? { selectedGitMemberIds: params.selectedGitMemberIds } : {}),
     ...(params.memberBaseBranches ? { memberBaseBranches: params.memberBaseBranches } : {}),
     compareBaseRef: params.compareBaseRef,
     branchNameOverride: params.branchNameOverride,
@@ -108,7 +109,7 @@ export function buildManagedWorktreeCreateArgs(
       : {}),
     // Only user-visible creates offer offline fallback; automation retains the network error.
     ...(hostAutomationCreate ? {} : { allowLocalBaseFallback: true }),
-    // An automation's create is background work: its terminals never start a stopped WSL distro (E9).
+    // An automation's create is background work: its terminals never start a stopped WSL distro.
     ...(hostAutomationCreate ? {} : { wslUserAct: true as const }),
     startup: params.startupCommand
       ? {

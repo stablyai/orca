@@ -5,9 +5,10 @@ import type {
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
@@ -55,16 +56,22 @@ function resolveWorkspace(workspaceId: string): { id: string; root: string } | n
   return worktree ? { id: worktree.id, root: worktree.path } : null
 }
 
-export function openWorkspaceFile(
+export async function pluginEditorOpened(worktreeId: string, fileId: string): Promise<boolean> {
+  await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
+  const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
+  return tabs?.some((tab) => tab.entityId === fileId) ?? false
+}
+
+export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
-): PluginViewReply {
+): Promise<PluginViewReply> {
   const { requestId, worktreeId, relativePath } = request
   const workspace = resolveWorkspace(worktreeId)
   if (!workspace) {
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  useAppStore.getState().openFile(
+  const fileId = await useAppStore.getState().openFile(
     {
       filePath,
       relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
@@ -74,7 +81,9 @@ export function openWorkspaceFile(
     },
     { preview: false }
   )
-  return { requestId, ok: true }
+  return fileId && (await pluginEditorOpened(workspace.id, fileId))
+    ? { requestId, ok: true }
+    : fail(requestId, 'editor_unavailable', 'The editor did not open.')
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */

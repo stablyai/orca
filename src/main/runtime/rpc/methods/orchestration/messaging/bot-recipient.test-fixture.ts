@@ -11,12 +11,12 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import type { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   BOT_ITEMS_OPS,
   callBotItemsOp,
   type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
+} from '../../../../../bots/items/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -79,7 +79,9 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+      runtime
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
     return sessionId
   },
@@ -233,14 +235,14 @@ export function serveLiveChats(): void {
 
 /** WORKER dispatched on a Run that Ranger's thread coordinates. */
 export function dispatchWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
   })
-  const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
-  return db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
     creator: { kind: 'system' },

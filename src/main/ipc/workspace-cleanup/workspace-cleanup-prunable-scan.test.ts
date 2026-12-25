@@ -2,16 +2,18 @@
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   getDefaultWorkspaceCleanupRules,
   type ResolvedWorkspaceCleanupPolicy
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { canQueueWorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
@@ -62,6 +64,7 @@ const noop = () => {}
 const resolved = Promise.resolve()
 const createScanStore = (repo: Repo) =>
   partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getWorktreeMeta: () => undefined,
@@ -103,6 +106,150 @@ afterEach(async () => {
       .map((dir) => chmod(dir, 0o755).catch(noop))
   )
   await removeTree(scratchDir)
+})
+
+it('keeps a clean locked checkout out of manual and automatic cleanup until unlocked', async () => {
+  const repo = makeRepo(join(scratchDir, 'repo'))
+  await initRepo(repo.path)
+  const path = join(scratchDir, 'topic')
+  await addWt(repo.path, path, 'topic')
+  const store = createScanStore(repo)
+  const topic = (await listWorktreesStrict(repo.path)).find(
+    (wt) => wt.branch === 'refs/heads/topic'
+  )!
+  const policy: ResolvedWorkspaceCleanupPolicy = {
+    source: 'global',
+    inactiveActionSupported: true,
+    rules: {
+      ...getDefaultWorkspaceCleanupRules(),
+      inactive: { enabled: true, afterDays: 30, action: 'delete' }
+    }
+  }
+  const scan = async (command: 'lock' | 'unlock') => {
+    await git(['worktree', command, path], repo.path)
+    const { candidates, scannedAt } = await scanWorkspaceCleanup(store, {
+      worktreeIds: [`${repo.id}::${topic.path}`]
+    })
+    const [candidate] = candidates
+    expect(candidate.git.clean).toBe(true)
+    return [
+      canQueueWorkspaceCleanupCandidate(candidate),
+      evaluateWorkspaceCleanup(candidate, policy, scannedAt)
+    ]
+  }
+  expect(await scan('lock')).toEqual([
+    false,
+    { action: 'keep', cause: 'locked-by-git', reason: 'inactive' }
+  ])
+  expect(await scan('unlock')).toEqual([true, { action: 'delete', reason: 'inactive' }])
+})
+
+async function createMultiRepoWorkspaces(names: readonly string[]) {
+  const [web, api] = ['web', 'api'].map((id) => ({
+    ...makeRepo(join(scratchDir, id)),
+    id,
+    displayName: id
+  }))
+  await initRepo(web.path)
+  await initRepo(api.path)
+  const meta: Record<string, WorktreeMeta> = {}
+  for (const name of names) {
+    for (const repo of [web, api]) {
+      await addWt(repo.path, join(scratchDir, name, repo.id), name)
+    }
+    meta[`web::${join(scratchDir, name, 'web')}`] = {
+      taskFolderRoot: join(scratchDir, name),
+      taskFolderMembers: [web, api].map((repo) => ({
+        memberId: repo.id,
+        displayName: repo.id,
+        kind: 'git',
+        repoId: repo.id,
+        sourcePath: repo.path,
+        checkoutPath: join(scratchDir, name, repo.id),
+        relativePath: repo.id,
+        branch: name
+      })),
+      projectId: 'project',
+      displayName: name,
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0
+    }
+  }
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => [web, api],
+    getRepo: (id) => [web, api].find((repo) => repo.id === id),
+    getRepoForHost: (id) => [web, api].find((repo) => repo.id === id),
+    getWorktreeMeta: (id) => meta[id],
+    getWorktreeMetaForHost: (id) => meta[id],
+    getAllWorktreeMeta: () => meta,
+    getSettings: () => ({}),
+    getGitHubCache: () => ({ pr: {}, issue: {} })
+  })
+  return { web, api, store }
+}
+
+it('judges a multi-repo workspace by every repo and lists its companion only once the workspace is gone', async () => {
+  const { web, api, store } = await createMultiRepoWorkspaces(['alpha', 'beta'])
+  await addWt(api.path, join(scratchDir, 'api-own'), 'own')
+  const alphaApi = join(scratchDir, 'alpha', 'api')
+  await writeFile(join(alphaApi, '.gitignore'), '.env\n')
+  await git(['add', '.gitignore'], alphaApi)
+  await git(['commit', '-qm', 'local work'], alphaApi)
+  await writeFile(join(alphaApi, '.env'), 'TOKEN=example\n')
+
+  const scan = async () => {
+    const listed = await scanWorkspaceCleanup(store, { includeAllWorkspaces: true })
+    const worktreeIds = listed.candidates
+      .filter((candidate) => !candidate.blockers.includes('main-worktree'))
+      .map((candidate) => candidate.worktreeId)
+    const { candidates } = await scanWorkspaceCleanup(store, { worktreeIds })
+    return candidates
+      .map(({ path, reasons, blockers, git: { atRiskLocalFiles } }) => [
+        relative(scratchDir, path).replaceAll('\\', '/'),
+        reasons.filter((reason) => reason !== 'inactive'),
+        blockers.toSorted(),
+        atRiskLocalFiles?.samplePaths
+      ])
+      .sort()
+  }
+  const own = ['api-own', ['unchanged'], [], []]
+  const alpha = ['alpha/web', [], ['ignored-files', 'unpushed-commits'], ['api/.env']]
+  expect(await scan()).toEqual([alpha, own, ['beta/web', ['unchanged'], [], []]])
+
+  const betaApi = join(scratchDir, 'beta', 'api')
+  await git(['worktree', 'lock', betaApi], api.path)
+  expect(await scan()).toEqual([alpha, own, ['beta/web', ['unchanged'], ['locked-by-git'], []]])
+  await git(['worktree', 'unlock', betaApi], api.path)
+
+  await git(['worktree', 'remove', join(scratchDir, 'beta', 'web')], web.path)
+  expect(await scan()).toEqual([alpha, own, ['beta/api', ['unchanged'], [], []]])
+})
+
+it('keeps a companion checkout hidden while its workspace repo cannot be read', async () => {
+  const { web, store } = await createMultiRepoWorkspaces(['alpha'])
+  const scan = async () => {
+    const listed = await scanWorkspaceCleanup(store, { includeAllWorkspaces: true })
+    return listed.candidates
+      .filter((candidate) => !candidate.blockers.includes('main-worktree'))
+      .map(({ path }) => relative(scratchDir, path).replaceAll('\\', '/'))
+  }
+  const config = join(web.path, '.git', 'config')
+  const savedConfig = await readFile(config, 'utf8')
+  await writeFile(config, '[broken\n')
+  expect(await scan()).toEqual([])
+
+  // Git calls this one "not a git repository", which a listing reports as an empty repo.
+  await writeFile(config, savedConfig)
+  await unlink(join(web.path, '.git', 'HEAD'))
+  expect(await scan()).toEqual([])
 })
 
 describe('workspace cleanup scan and guarded unregistration for missing prunable worktrees', () => {
@@ -214,7 +361,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
       { action: 'keep', cause: 'pinned' },
       { action: 'keep', cause: 'active-workspace', reason: 'merged' },
       { action: 'keep', cause: 'unpushed-commits', reason: 'inactive' },
-      { action: 'keep', cause: 'git-unknown', reason: 'inactive' },
+      { action: 'keep', cause: 'locked-by-git', reason: 'inactive' },
       { action: 'keep', cause: 'git-unknown', reason: 'inactive' }
     ])
     expect(
