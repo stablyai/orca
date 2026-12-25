@@ -8,19 +8,13 @@ import { AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY } from '../../../../src/shared/ai-
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { mobileSubagentForkAvailable } from '../mobile-structured-chat-worktree-fork'
 import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-chat-fork-contract'
-import type { MobileSessionController } from '../use-mobile-session-controller'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { MobileChatForkSheetSource } from './MobileChatForkSheet'
 
 /** The session fields the Fork sheet reads. */
 export type ChatForkSheetController = Pick<
-  MobileSessionController,
-  | 'client'
-  | 'nativeChatController'
-  | 'worktreeId'
-  | 'activeSessionTab'
-  | 'hostId'
-  | 'showToast'
-  | 'hostCapabilities'
+  MobileSessionGroups,
+  'route' | 'connection' | 'selection' | 'feedback' | 'nativeChat'
 >
 
 /** What the open chat can fork as; null when its agent can't fork. */
@@ -29,20 +23,21 @@ export function chatForkSheetSource(
   fork: MobileNativeChatFork,
   executionHost: ExecutionHostId | undefined
 ): MobileChatForkSheetSource | null {
-  const agent = controller.nativeChatController.nativeChatAgent
+  const chat = controller.nativeChat.nativeChatController
+  const agent = chat.nativeChatAgent
   if (!agent || !isTuiAgent(agent)) {
     return null
   }
-  const capabilities = controller.hostCapabilities
-  const terminal = controller.activeSessionTab?.type === 'terminal'
+  const capabilities = controller.connection.hostCapabilities
+  const terminal = controller.selection.activeSessionTab?.type === 'terminal'
   return {
-    hostId: controller.hostId,
-    worktreeId: controller.worktreeId,
-    client: controller.client,
+    hostId: controller.route.hostId,
+    worktreeId: controller.route.worktreeId,
+    client: controller.connection.client,
     capabilities,
     agent,
     surface: terminal ? 'terminal' : 'chat',
-    usageLimited: controller.nativeChatController.nativeChatUsageLimit !== null,
+    usageLimited: chat.nativeChatUsageLimit !== null,
     // A workspace routed to another server exports from there; this phone can't reach it directly.
     canExport:
       !executionHost &&
@@ -51,7 +46,9 @@ export function chatForkSheetSource(
     canCopy: fork.copyOffered(),
     canNewWorktree: fork.worktreeForkOffered(),
     canSubagent: !terminal && mobileSubagentForkAvailable(capabilities),
-    ...(controller.activeSessionTab?.title ? { label: controller.activeSessionTab.title } : {})
+    ...(controller.selection.activeSessionTab?.title
+      ? { label: controller.selection.activeSessionTab.title }
+      : {})
   }
 }
 
@@ -62,10 +59,10 @@ export function chatForkRecapOf(
 ): (scope: ChatForkRecapScope, throughItemId: string) => string | null {
   return (scope, throughItemId) =>
     buildChatForkRecap({
-      messages: controller.nativeChatController.nativeChatSession.messages,
+      messages: controller.nativeChat.nativeChatController.nativeChatSession.messages,
       throughItemId,
       scope,
       sourceAgent: agent,
-      sourceTitle: controller.activeSessionTab?.title || undefined
+      sourceTitle: controller.selection.activeSessionTab?.title || undefined
     })
 }

@@ -18,9 +18,9 @@ import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/wor
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
-import type { ServerOwnedWorkerRow } from '../../../../bots/bot-work-server-owned-worker-rows'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/items/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports

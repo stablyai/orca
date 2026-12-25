@@ -27,7 +27,7 @@
 9 src/main/persistence/loading-store/terminal-bindings/pty-binding-session-update.ts
 5 src/main/persistence/loading-store/terminal-bindings/pty-binding-write.ts
 8 src/main/persistence/loading-store/workspace-sessions/session-host-partitions.ts
-8 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
+6 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/teammate-tab-list-stamp.ts
 4 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-terminal-binding-replay.ts
@@ -37,7 +37,6 @@
 1 src/main/persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention.ts
 2 src/main/persistence/migrating-orcad-catalog/source/clients/orcad-source-client-subtraction.ts
 1 src/main/persistence/migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state.ts
-1 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
 1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-eligibility.ts
 3 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-layout.ts
 4 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-subtraction.ts

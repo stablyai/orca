@@ -1288,6 +1288,7 @@
     "runtime.automaticWork.status",
     "runtime.clientEvents.claimLegacyJournalRetirement",
     "runtimeEnvironment.reconnectWslHost",
+    "runtimeEnvironment.unsavedFiles",
     "runtimeEnvironment.wakeRecipeVm",
     "session.tabs.reopenClosed",
     "settings.get",

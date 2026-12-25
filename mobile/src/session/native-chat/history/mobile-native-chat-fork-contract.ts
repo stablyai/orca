@@ -4,6 +4,11 @@ import type { StructuredAgentSessionForkSource } from '../../../../../src/shared
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import type { ChatForkPreset } from '../../chat-fork/chat-fork-selection'
+import {
+  AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY
+} from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import type { StructuredAgentSessionHostCapabilityState } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-host-capability'
 
 /** The fork a response offers: none, an empty held slot, drawn disabled, or pressable. */
 export type MobileNativeChatForkOffer = 'hidden' | 'reserved' | 'disabled' | 'available'
@@ -58,6 +63,28 @@ export function mobileNativeChatRowHoldsForkSlot(message: NativeChatMessage): bo
 }
 
 /** The chat's forks plus its Fork sheet, which every fork action opens. */
+/** Whether the host forks chats, and whether it forks a chat inherited from an original. */
+export function mobileForkHostStates(
+  hostCapabilities: readonly string[] | undefined,
+  hostStatusPending: boolean
+): {
+  host: StructuredAgentSessionHostCapabilityState
+  inheritedOriginal: StructuredAgentSessionHostCapabilityState
+} {
+  const state = (capability: string): StructuredAgentSessionHostCapabilityState =>
+    !hostCapabilities
+      ? 'unknown'
+      : hostCapabilities.includes(capability)
+        ? 'supported'
+        : 'unsupported'
+  return {
+    host: state(AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY),
+    inheritedOriginal: hostStatusPending
+      ? 'unknown'
+      : state(AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY)
+  }
+}
+
 export type MobileNativeChatForkContextValue = MobileNativeChatFork & {
   openSheet: (message: NativeChatMessage, preset?: ChatForkPreset) => void
 }

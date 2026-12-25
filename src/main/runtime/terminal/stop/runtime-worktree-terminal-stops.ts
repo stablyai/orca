@@ -22,7 +22,10 @@ import { SharedWorktreeSleeps } from './shared-worktree-sleeps'
 import { AgentResumeRecords } from './agent-resume-records'
 import { WorktreeSleepResumeCapturer } from './worktree-sleep-resume-capture'
 import { WorktreeTerminalClose } from './worktree-terminal-close'
-import { WorktreeTerminalSleep } from './worktree-terminal-sleep'
+import {
+  WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS,
+  WorktreeTerminalSleep
+} from './worktree-terminal-sleep'
 import {
   commitRuntimeSessionEdit,
   WorktreeTerminalStops,
@@ -120,13 +123,7 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
       getPtyController: () => this.ptyController,
       getTerminalHandlesForPtyId: (ptyId) => this.getTerminalHandlesForPtyId(ptyId),
       noteWorkspaceSleepStops: (ptyIds) => this.sleptAgents.noteWorkspaceSleepStops(ptyIds),
-      markPaneSleeping: (ptyId) => {
-        const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-        if (paneKey) {
-          // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
-          this.paneStarts.noteSleeping(paneKey)
-        }
-      },
+      markPaneSleeping: (ptyId) => this.markPtyPaneSleeping(ptyId),
       emitClientEvent: (event) => this.emitClientEvent(event)
     },
     this.terminalLeases,
@@ -216,6 +213,50 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
     return this.sharedWorktreeSleeps.sleep(...args)
   }
 
+  /** Puts one resumable agent's terminal to sleep beside other live ones; false until its stop is verified. */
+  async sleepTerminalBesideOthers(
+    worktreeSelector: string,
+    ptyId: string,
+    stillEligible: () => boolean
+  ): Promise<boolean> {
+    if (!this.sleepResumeRecords.mayResume(ptyId)) {
+      return false
+    }
+    const { id } = await this.resolveWorkspaceSelector(worktreeSelector)
+    const release = await this.terminalLeases.acquire(
+      id,
+      'exclusive',
+      Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
+    )
+    try {
+      this.assertAgentSleepAdmitted(ptyId)
+      // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
+      const resumeCapture = await this.sleepResumeRecords.capture(id, new Set([ptyId]))
+      if (!resumeCapture.get(ptyId)?.records.length) {
+        return false
+      }
+      const stop = await this.exactTerminalStop.stop(worktreeSelector, [ptyId], {
+        keepHistory: true,
+        targetOnly: true,
+        confirmStop: () => {
+          if (!stillEligible()) {
+            return false
+          }
+          this.sleptAgents.noteWorkspaceSleepStops([ptyId])
+          return true
+        }
+      })
+      if (stop.remainingLivePtyIds?.includes(ptyId)) {
+        return false
+      }
+      this.markPtyPaneSleeping(ptyId)
+      await this.sleepResumeRecords.persist(id, resumeCapture, [ptyId])
+      return stop.postStopVerified
+    } finally {
+      release()
+    }
+  }
+
   stopTerminalsForProject(...args: Parameters<ProjectTerminalStop['stop']>) {
     return this.projectTerminalStop.stop(...args)
   }
@@ -272,6 +313,14 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
 
   quitResumeRecordsFor(...args: Parameters<QuitResumeCapture['recordsFor']>) {
     return this.quitResumeCapture.recordsFor(...args)
+  }
+
+  private markPtyPaneSleeping(ptyId: string): void {
+    const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    if (paneKey) {
+      // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
+      this.paneStarts.noteSleeping(paneKey)
+    }
   }
 
   /** Main's bound terminals too, registered or not. */

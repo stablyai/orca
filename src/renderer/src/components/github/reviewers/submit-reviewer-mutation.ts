@@ -43,6 +43,7 @@ export type ReviewerMutationContext = {
   setReviewerError: (message: string | null) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
   onMutated: () => void
+  announce: (message: string) => void
 }
 
 function isSubmitting({ surface, submitting, submittingRef }: ReviewerMutationContext): boolean {
@@ -147,9 +148,9 @@ async function submitReviewerMutation(
     }
     const copy = surface.copy(translate)
     if (requesting) {
-      toast.success(logins.length === 1 ? copy.reviewerRequested : copy.reviewersRequested)
+      context.announce(logins.length === 1 ? copy.reviewerRequested : copy.reviewersRequested)
     } else {
-      toast.success(logins.length === 1 ? copy.reviewerRemoved : copy.reviewersRemoved)
+      context.announce(logins.length === 1 ? copy.reviewerRemoved : copy.reviewersRemoved)
     }
   } catch (err) {
     if (surface.logFailures) {

@@ -30,7 +30,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
-      if (params.run && !db.getRun(params.run)) {
+      if (params.run && !db.runs.getRun(params.run)) {
         const hint = params.run.startsWith('run:')
           ? ' --run takes the bare Run id; --terminal takes the run:<id> mailbox.'
           : ''
@@ -85,7 +85,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       const creatorAuthority = creatorHandle
         ? runtime.getOrchestrationDispatchAuthority(creatorHandle)
         : null
-      const task = db.createTask({
+      const task = db.tasks.createTask({
         spec: params.spec,
         taskTitle: params.taskTitle,
         displayName: params.displayName,
@@ -120,7 +120,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
       // Add nullable assignee_handle/dispatch_id without changing legacy non-dispatched rows.
-      const joined = db.listTasksWithDispatch({
+      const joined = db.tasks.listTasksWithDispatch({
         status: params.status as TaskStatus,
         ready: params.ready,
         runId: run.id
@@ -156,11 +156,11 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
       if (grant.kind === 'note') {
-        const updated = db.recordWorkerProgress({
+        const updated = db.workerProgress.recordWorkerProgress({
           dispatchId: grant.dispatch.id,
           note: params.note!
         })
-        const task = db.getTask(updated.task_id)
+        const task = db.tasks.getTask(updated.task_id)
         if (!task) {
           throw new Error(`Task not found: ${updated.task_id}`)
         }
@@ -176,7 +176,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         recordMutationReceipt?.(receipt)
         return receipt
       }
-      const task = db.updateTaskStatus(params.id!, params.status!, params.result)
+      const task = db.taskStatus.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

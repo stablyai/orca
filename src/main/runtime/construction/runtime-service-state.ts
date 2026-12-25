@@ -42,7 +42,7 @@ import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-ski
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { readIssuedTerminalHandlesFromIdentity } from '../terminal/identity/terminal-issued-handle-reader'
-import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { coordinatorMailboxDeps } from '../orchestration/workers/turn-stops/worker-coordinator-mailbox-deps'
 import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspaceCatalog {
@@ -302,8 +302,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
     notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
-    isChatMailbox: (mailbox) =>
-      typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    ...coordinatorMailboxDeps(
+      () => this._orchestrationDb,
+      (mailbox) => this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    ),
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }

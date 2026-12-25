@@ -5,12 +5,12 @@ import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
 } from '../../../../shared/bots/items/bot-item-activity-marks'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type {
   BotItemsRevision,
   BotItemWriteRevisions
-} from '../../../bots/bot-item-write-revisions'
+} from '../../../bots/items/bot-item-write-revisions'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
