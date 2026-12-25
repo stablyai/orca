@@ -3,7 +3,6 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { hasWindowSuffix } from '../../../agent-session/options/model-catalog/model-id-label'
 import {
   listedModelDescribing,
   withResolvedModelIds
@@ -57,13 +56,7 @@ function matchReportedModel(
     return matched
   }
   const selected = catalog.models.find((model) => model.id === options.selectedId)
-  if (selected?.resolvedModel === matched) {
-    return selected.id
-  }
-  const sameWindow = catalog.models.filter(
-    (model) => hasWindowSuffix(model.id) === hasWindowSuffix(matched)
-  )
-  return (listedModelDescribing(sameWindow, undefined, matched) ?? row).id
+  return selected?.resolvedModel === matched ? selected.id : row.id
 }
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
