@@ -29,6 +29,7 @@ let writing: Promise<void> = Promise.resolve()
 const unsavedDrops = new Map<string | null, 'left' | 'unknown'>()
 /** A pending drain comes back often; without a new proof there is nothing more to drop. */
 const savedDrops = new Set<string>()
+const dropCounts = new Map<string, number>()
 
 const filePath = (): string => join(getOrcaUserDataPath(), 'wsl-codex-auth-free-distros.json')
 
@@ -107,12 +108,22 @@ async function removeFile(): Promise<boolean> {
   )
 }
 
-export function saveLegacyWslAuthLook(
+const nameKey = (distro: string): string => distro.trim().toLowerCase()
+
+export async function saveLegacyWslAuthLook(
+  distro: string,
   distroId: string,
-  finding: LegacyWslAuthFinding
+  look: () => Promise<LegacyWslAuthFinding>
 ): Promise<void> {
+  const key = nameKey(distro)
+  const dropsBefore = dropCounts.get(key)
+  const finding = await look()
+  // A drain met a sign-in meanwhile, which the look may have missed.
+  if (finding === 'free' && dropCounts.get(key) !== dropsBefore) {
+    return
+  }
   savedDrops.clear()
-  return save({ distroId, finding })
+  await save({ distroId, finding })
 }
 
 /** The drain met a sign-in, or couldn't tell. An unknown id takes every proof with it. */
@@ -120,7 +131,8 @@ export async function dropLegacyWslAuthProof(
   distro: string,
   finding: 'left' | 'unknown'
 ): Promise<void> {
-  const key = `${finding} ${distro.trim().toLowerCase()}`
+  dropCounts.set(nameKey(distro), (dropCounts.get(nameKey(distro)) ?? 0) + 1)
+  const key = `${finding} ${nameKey(distro)}`
   if (savedDrops.has(key)) {
     return
   }

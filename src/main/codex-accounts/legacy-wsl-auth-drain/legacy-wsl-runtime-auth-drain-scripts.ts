@@ -6,6 +6,7 @@ import {
 import {
   DISCARD_DESTINATION_RECOVERY_COMMAND,
   RECOVER_DESTINATION_AUTH_COMMAND,
+  REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT,
   RESOLVE_LEGACY_HOME_SCRIPT,
   RETIRED_SESSION_BRIDGE_COMMAND,
   RETIRED_RECENT_SESSION_BRIDGE_COMMAND,
@@ -28,6 +29,7 @@ session_stage_root="$3.orca-drain-session-stage"
 ${ROLLBACK_SESSION_LINKS_FUNCTION}
 ${RESOLVE_LEGACY_HOME_SCRIPT}
 source_auth="$legacy_home/auth.json"
+${REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT}
 if [ -e "$3" ] || [ -L "$3" ]; then
   [ -f "$3" ] && [ ! -L "$3" ] || exit 46
   commit_session_links || exit 46

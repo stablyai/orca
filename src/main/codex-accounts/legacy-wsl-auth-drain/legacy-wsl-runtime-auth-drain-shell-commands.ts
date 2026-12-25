@@ -71,6 +71,26 @@ commit_session_links() {
 }
 `
 
+/**
+ * Removes what a killed apply left under its process id: SIGKILL and `wsl --terminate` skip its trap.
+ * Another process may have that id by now, so only one that names the marker counts as an apply.
+ */
+export const REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT = `
+drain_marker_name="\${3##*/}"
+apply_is_running() {
+  [ "$1" != "$$" ] || return 1
+  kill -0 "$1" 2>/dev/null || [ -e "/proc/$1" ] || return 1
+  [ -r "/proc/$1/cmdline" ] || return 0
+  tr '\\0' '\\n' < "/proc/$1/cmdline" | grep -qF -- "$drain_marker_name"
+}
+for leftover in "$legacy_home"/auth.json.orca-drain-source-* "$3".orca-drain-*; do
+  leftover_pid="\${leftover##*[!0-9]}"
+  [ -n "$leftover_pid" ] || continue
+  [ -f "$leftover" ] || [ -L "$leftover" ] || continue
+  apply_is_running "$leftover_pid" || rm -f -- "$leftover" || :
+done
+`
+
 export const RESOLVE_LEGACY_HOME_SCRIPT = `
 legacy_home="$1"
 legacy_home_resolved=0
