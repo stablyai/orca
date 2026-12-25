@@ -1,189 +1,121 @@
-import { OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity } from '../persisted-surfaces/has-exact-persisted-terminal-surface-identity'
-import type {
-  OrchestrationEnvironmentCallOptions,
-  OrchestrationWorkerServer
-} from '../../orchestration/environment-transport'
-import type { RuntimeOrchestrationEnvelope } from '../../../../shared/runtime-rpc-envelope'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { crewWorkspaceNames } from '../../orchestration/crew/crew-workspace-names'
+import { isDeepStrictEqual } from 'node:util'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
-  parseExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../shared/execution-host'
-import type { RuntimeTerminalSummary } from '../../../../shared/runtime-types'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  executionHostOfPartition,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  floatingWorkspaceToWorktree,
+  isFloatingWorkspaceId
+} from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { RuntimeRestartRecovery } from '../../orchestration/terminal-authority/runtime-restart-recovery'
+import {
+  TerminalSurfaceIdentity,
+  type ExactPersistedTerminalSurface,
+  type ExactTerminalSurface
+} from '../persisted-surfaces/terminal-surface-identity'
+import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import {
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
+import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
-export abstract class OrcaRuntimeWithGetRuntimeId extends OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity {
+export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery {
+  private readonly terminalSurfaceIdentity = new TerminalSurfaceIdentity({
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    getOwnWorkspaceSession: (worktreeId) => this.getOwnWorkspaceSessionForWorktree(worktreeId),
+    isGraphReady: () => this.graphStatus === 'ready',
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOf: (pty) => this.paneOfPty(pty),
+    getHandle: (ptyId) => this.handleByPtyId.get(ptyId),
+    getTab: (tabId) => this.tabs.get(tabId),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId)
+  })
+
+  protected readonly sessionSurfaceMembership = new MobileSessionSurfaceMembership({
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    hasTopologyRevision: (repoId) => this.terminalTopologyRevisionByRepoId.has(repoId),
+    hasPersistedSurface: (worktreeId, tabId, leafId) =>
+      this.terminalSurfaceIdentity.isPersisted(worktreeId, tabId, leafId),
+    getMainOwnedWorkspaces: () => startedMainTerminalSurfaces(this)?.ownedWorkspaces(),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOf: (pty) => this.paneOfPty(pty)
+  })
+
+  protected hasExactPersistedTerminalSurfaceIdentity(
+    expected: ExactPersistedTerminalSurface
+  ): boolean {
+    return this.terminalSurfaceIdentity.matchesPersisted(expected)
+  }
+
+  protected hasExactTerminalSurfaceIdentity(expected: ExactTerminalSurface): boolean {
+    return this.terminalSurfaceIdentity.matchesLive(expected)
+  }
+
   getRuntimeId(): string {
     return this.runtimeId
-  }
-
-  resolveOrchestrationWorkerServer(selector: string): OrchestrationWorkerServer {
-    return this.orchestrationFederation.resolveWorkerServer(selector)
-  }
-
-  callOrchestrationWorkerServer(
-    selector: string,
-    method: string,
-    params: unknown,
-    timeoutMs?: number,
-    envelope?: RuntimeOrchestrationEnvelope,
-    internal?: OrchestrationEnvironmentCallOptions
-  ): Promise<unknown> {
-    return this.orchestrationFederation.callWorkerServer(
-      selector,
-      method,
-      params,
-      timeoutMs,
-      envelope,
-      internal
-    )
-  }
-
-  syncOrchestrationFederation(runId?: string): Promise<void> {
-    return this.orchestrationFederation.sync(runId)
-  }
-
-  syncOrchestrationFederatedDispatch(dispatchId: string): Promise<void> {
-    return this.orchestrationFederation.syncDispatch(dispatchId)
-  }
-
-  syncOrchestrationFederatedDispatchAfterCurrent(dispatchId: string): Promise<void> {
-    return this.orchestrationFederation.syncDispatchAfterCurrent(dispatchId)
-  }
-
-  ensureOrchestrationFederationRelay(runId?: string): void {
-    this.orchestrationFederation.ensureRelay(runId)
-  }
-
-  stopOrchestrationFederationRelay(): void {
-    this.orchestrationFederation.stopRelay()
   }
 
   getStartedAt(): number {
     return this.startedAt
   }
 
-  protected tryGetWorkspaceSessionHostIdForWorktree(worktreeId: string): ExecutionHostId | null {
+  protected tryGetWorkspaceSessionHostIdForWorktree(
+    worktreeId: string
+  ): WorkspaceSessionPartitionId | null {
     return this.workspaceSessions.tryGetHostId(worktreeId)
   }
 
-  protected listKnownExecutionHostIds(
-    additionalHostIds: Iterable<ExecutionHostId> = [],
-    includeConfiguredHosts = true
-  ): Set<ExecutionHostId> {
-    const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const hostId of this.store?.getWorkspaceSessionHostIds?.() ?? []) {
-      hostIds.add(hostId)
-    }
-    for (const hostId of additionalHostIds) {
-      if (!/%|\s/.test(hostId)) {
-        hostIds.add(hostId)
-      }
-    }
-    if (includeConfiguredHosts) {
-      for (const repo of this.store?.getRepos?.() ?? []) {
-        hostIds.add(getRepoExecutionHostId(repo))
-      }
-      for (const folder of this.store?.getFolderWorkspaces?.() ?? []) {
-        if (folder.executionHostId) {
-          hostIds.add(folder.executionHostId)
-        } else if (folder.connectionId) {
-          hostIds.add(toSshExecutionHostId(folder.connectionId))
-        }
-      }
-    }
-    return hostIds
+  protected getTwinRepoRouteListingToken(): unknown {
+    return twinRepoRouteListingToken(this.store, this.resolvedWorktrees.peek()?.worktrees)
   }
 
-  protected buildTerminalListHostScope(
-    targetWorktreeId: string | null,
-    terminals: readonly RuntimeTerminalSummary[],
-    worktrees: Iterable<ResolvedWorktree>,
-    queriedHostIds: ReadonlySet<ExecutionHostId>
-  ): { hostIds: ExecutionHostId[]; omittedHostIds: ExecutionHostId[] } {
-    const known = this.listKnownExecutionHostIds(
-      queriedHostIds,
-      targetWorktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-    )
-    let targetHost: ExecutionHostId | null = null
-    for (const worktree of worktrees) {
-      if (worktree.id === targetWorktreeId && worktree.hostId) {
-        targetHost = worktree.hostId
-      }
-    }
-    for (const worktree of worktrees) {
-      if (
-        worktree.hostId &&
-        (parseExecutionHostId(targetHost ?? '')?.kind !== 'runtime' ||
-          worktree.id === targetWorktreeId)
-      ) {
-        known.add(worktree.hostId)
-      }
-    }
-    for (const terminal of terminals) {
-      if (terminal.executionHostId) {
-        known.add(terminal.executionHostId)
-      }
-    }
-    const scoped = targetWorktreeId
-      ? (targetHost ?? this.tryGetWorkspaceSessionHostIdForWorktree(targetWorktreeId))
-      : null
-    if (scoped) {
-      known.add(scoped)
-      if (parseExecutionHostId(scoped)?.kind === 'runtime') {
-        for (const folder of this.store?.getFolderWorkspaces?.() ?? []) {
-          if (
-            folder.executionHostId &&
-            parseExecutionHostId(folder.executionHostId)?.kind === 'runtime' &&
-            folder.connectionId
-          ) {
-            known.delete(toSshExecutionHostId(folder.connectionId))
-          }
-        }
-      }
-    }
-    if (targetWorktreeId?.startsWith('folder:')) {
-      const folderId = targetWorktreeId.slice('folder:'.length)
-      const folder = this.store
-        ?.getFolderWorkspaces?.()
-        .find((candidate) => candidate.id === folderId)
-      if (
-        folder?.executionHostId &&
-        parseExecutionHostId(folder.executionHostId)?.kind === 'runtime' &&
-        folder.connectionId
-      ) {
-        known.delete(toSshExecutionHostId(folder.connectionId))
-      }
-    }
-    const candidates = targetWorktreeId ? (scoped ? [scoped] : []) : [...known]
-    const covered = new Set(
-      candidates.filter(
-        (id) => queriedHostIds.has(id) && parseExecutionHostId(id)?.kind !== 'runtime'
-      )
-    )
-    return {
-      hostIds: [...covered].sort(),
-      omittedHostIds: [...known].filter((id) => !covered.has(id)).sort()
-    }
+  /** The machine a workspace's terminals run on, which a session partition is not always. */
+  protected tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null {
+    const partition = this.workspaceSessions.tryGetHostId(worktreeId)
+    return partition && executionHostOfPartition(partition)
   }
 
-  protected getWorkspaceSessionHostIdForWorktree(worktreeId: string): ExecutionHostId {
+  protected getWorkspaceSessionHostIdForWorktree(worktreeId: string): WorkspaceSessionPartitionId {
     return this.workspaceSessions.getHostId(worktreeId)
   }
 
   // Why by tab: one worktree's tabs can be split across local and runtime partitions (#18202).
-  protected getWorkspaceSessionHostIdsForTab(worktreeId: string, tabId: string): ExecutionHostId[] {
+  protected getWorkspaceSessionHostIdsForTab(
+    worktreeId: string,
+    tabId: string
+  ): WorkspaceSessionPartitionId[] {
     return this.workspaceSessions.getHostIdsForTab(worktreeId, tabId)
   }
 
-  protected getWorkspaceSessionHostIdForTab(worktreeId: string, tabId: string): ExecutionHostId {
+  protected getWorkspaceSessionHostIdForTab(
+    worktreeId: string,
+    tabId: string
+  ): WorkspaceSessionPartitionId {
     return (
       this.workspaceSessions.getHostIdsForTab(worktreeId, tabId)[0] ??
       this.workspaceSessions.getHostId(worktreeId)
+    )
+  }
+
+  /** Automatic restores re-lock a Windows leftover. A renamed checkout no longer owns this path. */
+  protected isRemovingTabWorkspace(worktreeId: string, tabId: string): boolean {
+    return (
+      (pendingWorktreeRemovals.ownsCheckout(worktreeId) ||
+        failedWorktreeRemovals.ownsCheckout(worktreeId)) &&
+      executionHostOfPartition(this.getWorkspaceSessionHostIdForTab(worktreeId, tabId)) ===
+        LOCAL_EXECUTION_HOST_ID
     )
   }
 
@@ -196,7 +128,59 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends OrcaRuntimeWithHasExac
   }
 
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void {
+    // Only a mounted crew reads names, and a write changes only this worktree's partition.
+    const watched = this.crewChanges.hasListeners()
+    // A crew kept with nobody reading refreshes names on its next read instead of comparing every write.
+    const compared = watched && this.crewChanges.hasActiveListeners()
+    const scope = { worktreeId }
+    const before = compared
+      ? crewWorkspaceNames(this.workspaceSessions.get(worktreeId), scope)
+      : null
     this.workspaceSessions.setForWorktree(worktreeId, session)
+    if (
+      watched &&
+      (!compared ||
+        !isDeepStrictEqual(
+          before,
+          crewWorkspaceNames(this.workspaceSessions.get(worktreeId), scope)
+        ))
+    ) {
+      this.crewChanges.notify(new Set(['names']))
+    }
+  }
+
+  /** This host's own saved sleeping-agent records, folder workspaces included: terminal agent
+   *  ids name conversations on this host only, so no other partition or workspace is visited. */
+  readLocalSleepingAgentSessions(): Readonly<Record<string, SleepingAgentSessionRecord>> {
+    return (
+      this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey ??
+      {}
+    )
+  }
+
+  /** One place's labels as `agent list` shows them, from that host's records by key: its row in
+   *  the published catalog, else its own repo and metadata. Never another host's same-id
+   *  workspace, and never a scan of every workspace or repo. */
+  getWorkspaceLabel(
+    worktreeId: string,
+    hostId: ExecutionHostId
+  ): { workspace: string; repo?: string } | null {
+    if (isFloatingWorkspaceId(worktreeId)) {
+      return { workspace: floatingWorkspaceToWorktree('').displayName }
+    }
+    const folder = parseWorkspaceKey(worktreeId)
+    if (folder?.type === 'folder') {
+      const name = this.store?.getFolderWorkspace?.(folder.folderWorkspaceId)?.name
+      return name ? { workspace: name } : null
+    }
+    const worktree =
+      this.resolvedWorktrees.lookup(hostId, worktreeId) ??
+      this.worktreeCatalog.forHost(worktreeId, hostId)
+    if (!worktree?.displayName) {
+      return null
+    }
+    const repo = this.store?.getRepoForHost?.(worktree.repoId, hostId)
+    return { workspace: worktree.displayName, repo: repo?.displayName ?? worktree.repoId }
   }
 
   protected getKnownWorkspaceSessionWorktreeIds(): Set<string> {

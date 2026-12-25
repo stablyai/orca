@@ -1,5 +1,5 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../shared/runtime-types'
-import { startOfLastLines } from '../terminal-wait-tail-window'
+import type { RuntimeTerminalWaitBlockedReason } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { startOfLastLines } from '../terminal/wait/terminal-wait-tail-window'
 import { compileTextTest, type TextMatcher } from './agent-state-rule-matchers'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
 import type {
@@ -10,7 +10,12 @@ import type {
 } from './agent-state-rules-schema'
 import { findAntigravityComposerIndex } from './antigravity-text-composer'
 
-export type BlockedTextSignal = { reason: RuntimeTerminalWaitBlockedReason; index: number }
+export type BlockedTextSignal = {
+  reason: RuntimeTerminalWaitBlockedReason
+  index: number
+  /** The dialog is only ever drawn on the alternate screen, so leaving that screen ends it. */
+  alternateScreenOnly?: true
+}
 
 type TextAnchorHit = { answer: Anchor['answer']; index: number }
 

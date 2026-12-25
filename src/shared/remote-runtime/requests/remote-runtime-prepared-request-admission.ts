@@ -1,12 +1,12 @@
-import { RemoteRuntimeClientError } from '../../remote-runtime-client-error'
+import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   REMOTE_RUNTIME_MAX_PENDING_REQUESTS,
   REMOTE_RUNTIME_MAX_PENDING_RPC_BYTES,
   REMOTE_RUNTIME_MAX_PROCESS_PENDING_REQUESTS,
   REMOTE_RUNTIME_MAX_PROCESS_PENDING_RPC_BYTES,
   retainedRemoteRuntimeJsonStringBytes
-} from '../../remote-runtime-memory-limits'
-import type { RuntimeRpcResponse } from '../../runtime-rpc-envelope'
+} from '../remote-runtime-memory-limits'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 
 export type RemoteRuntimePreparedRequest = {
   retainedBytes: number
@@ -76,17 +76,6 @@ export function releaseRemoteRuntimePreparedRequest(pending: PendingPreparedRequ
   prepared.releaseProcessAdmission()
   prepared.retainedBytes = 0
   pending.preparedRequest = null
-}
-
-export function getRemoteRuntimeRequestAdmissionEvidence(): {
-  pendingRequestCount: number
-  retainedBytes: number
-} {
-  let retainedBytes = 0
-  for (const admission of processRequestAdmissions) {
-    retainedBytes += admission.retainedBytes
-  }
-  return { pendingRequestCount: processRequestAdmissions.size, retainedBytes }
 }
 
 export function toRemoteRuntimeRequestError(error: unknown): Error {

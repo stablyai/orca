@@ -2,14 +2,17 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   buildManagedCommandHook,
-  createManagedCommandMatcher,
-  getSharedManagedScriptPath,
-  removeManagedCommands,
-  wrapPosixHookCommand,
   type HookDefinition,
   type HooksConfig
-} from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
+} from '../agent-hooks/installation/configuration/hook-config-schema'
+import {
+  createManagedCommandMatcher,
+  removeManagedCommands
+} from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 
 const DEVIN_SCRIPT_BASE = 'devin-hook'
 
@@ -27,10 +30,17 @@ export const DEVIN_EVENTS = [
 
 export function getDevinConfigPath(): string {
   if (process.platform === 'win32') {
-    const appData = process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming')
+    const appData = process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming')
     return join(appData, 'devin', 'config.json')
   }
-  return join(homedir(), '.config', 'devin', 'config.json')
+  return join(
+    resolveXdgAppConfigDirectory(
+      { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+      homedir(),
+      'devin'
+    ),
+    'config.json'
+  )
 }
 
 export function getDevinManagedScriptFileName(): string {

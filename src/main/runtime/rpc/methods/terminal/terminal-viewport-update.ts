@@ -14,7 +14,7 @@ export async function updateViewportForClient(
 ): Promise<{ updated: boolean; applied: boolean }> {
   const type = client.type ?? defaultType
   if (type === 'mobile') {
-    return runtime.updateMobileViewport(ptyId, client.id, viewport)
+    return runtime.updateMobileViewport(ptyId, client.id, viewport, claim)
   }
   // Attachment observes geometry; later claims make it authoritative.
   const updated =
@@ -35,4 +35,16 @@ export async function updateViewportForClient(
           claim
         )
   return { updated, applied: updated }
+}
+
+export function chainPassiveDesktopResize(
+  claimTail: Promise<boolean>,
+  supportsDesktopViewportClaims: boolean,
+  applyViewport: () => Promise<{ applied: boolean }>
+): Promise<boolean> {
+  return claimTail.then(async (priorClaimed) => {
+    const result = await applyViewport().catch(() => null)
+    // Passive geometry updates cannot revoke an established input claim.
+    return supportsDesktopViewportClaims ? priorClaimed : result?.applied === true
+  })
 }

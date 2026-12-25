@@ -1,31 +1,34 @@
-import { desktopChatCreationHistory } from '../runtime/desktop-chat-creation-history'
-import type { EphemeralVmRuntimeRecord } from '../../shared/ephemeral-vm-runtimes'
-import { removeManagedOrcadEnvironment } from '../../shared/runtime-environment-managed-orcad-store'
-import { listEnvironments, removeEnvironment } from '../../shared/runtime-environment-store'
-import { getOrcadSshDeployment } from '../../shared/runtime-environments'
+import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { removeManagedOrcadEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { removeEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listVmRuntimeEnvironments } from './vm-runtime-environments'
 
 /** Remove destroyed VM servers so managed tunnels stop reconnecting. */
 export async function releaseEphemeralVmRuntimeEnvironments(
   userDataPath: string,
-  runtime: Pick<EphemeralVmRuntimeRecord, 'runtimeEnvironmentId' | 'sshTargetId'>
+  runtime: Pick<EphemeralVmRuntimeRecord, 'runtimeEnvironmentId' | 'sshTargetId'>,
+  // Same retirement as a Settings removal, so the host's session partition and transport go too.
+  retireRemovedEnvironment: (environmentId: string) => void,
+  expectedPairingRevision?: number
 ): Promise<void> {
-  // Relay-era conversions may have recorded only the SSH target, not the server ID.
-  const environments = listEnvironments(userDataPath).filter(
-    (entry) =>
-      entry.id === runtime.runtimeEnvironmentId ||
-      (runtime.sshTargetId !== undefined &&
-        getOrcadSshDeployment(entry)?.sshTargetId === runtime.sshTargetId)
-  )
-  for (const environment of environments) {
-    if (!environment.orcadDeployment) {
-      removeEnvironment(userDataPath, environment.id)
-      void desktopChatCreationHistory(userDataPath).removeEnvironment(environment.id)
+  for (const environment of await listVmRuntimeEnvironments(userDataPath, runtime)) {
+    const revision = environment.pairingRevision ?? environment.createdAt
+    const pinned =
+      environment.id === runtime.runtimeEnvironmentId ? expectedPairingRevision : undefined
+    if (pinned !== undefined && revision !== pinned) {
       continue
     }
-    const { closeOrcadManagedTunnel } =
+    if (!environment.orcadDeployment) {
+      await removeEnvironment(userDataPath, environment.id, revision)
+      retireRemovedEnvironment(environment.id)
+      continue
+    }
+    const { captureOrcadManagedTunnelClose } =
       await import('../managed-server/lifecycle/orcad-managed-tunnel')
-    await closeOrcadManagedTunnel(environment.id).catch(() => undefined)
-    removeManagedOrcadEnvironment(userDataPath, environment.id)
-    void desktopChatCreationHistory(userDataPath).removeEnvironment(environment.id)
+    const close = captureOrcadManagedTunnelClose(environment.id, revision)
+    await removeManagedOrcadEnvironment(userDataPath, environment.id, revision)
+    if (await close()) {
+      retireRemovedEnvironment(environment.id)
+    }
   }
 }

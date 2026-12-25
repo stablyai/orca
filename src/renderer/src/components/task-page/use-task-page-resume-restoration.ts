@@ -1,54 +1,64 @@
-import type { TaskPageJiraListStateModel } from '../use-task-page-jira-list-state'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
-import { resolveVisibleTaskProvider } from '../../../../shared/task-providers'
-import { normalizeGitHubTaskPreset } from '../../../../shared/task-github-search'
-import { getTaskPresetQuery } from '../../../../shared/task-preset-query'
-import { loadLinearIssueView } from '../linear-issue-view-storage'
-export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) {
+import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
+import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
+import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
+import { loadLinearIssueView } from './linear/filters/linear-issue-view-storage'
+import { translate } from '@/i18n/i18n'
+export function useTaskPageResumeRestoration(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'repoScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'linearIssueList'
+    | 'linearFilterState'
+    | 'linearProjectList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearRequests'
+    | 'linearCustomViews'
+    | 'jiraSearch'
+  >
+) {
+  const { settings, persistedUIReady, taskResumeState, pageData } = groups.taskPage
+  const { linearConnected } = groups.providerStatus
+  const { resolvedInitialSelection, setRepoSelection } = groups.repoScope
+  const { visibleTaskProviders } = groups.listOptions
+  const { taskSource, setTaskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeAppliedRef, taskResumeApplied, setTaskResumeApplied } = groups.resumeState
+  const { setGithubMode } = groups.githubModeState
+  const { setTaskSearchInput, setAppliedTaskSearch, setActiveTaskPreset } = groups.githubSearch
+  const { setLinearSearchInput, setAppliedLinearSearch } = groups.linearIssueList
+  const { setLinearIssueFiltersByWorkspaceId } = groups.linearFilterState
+  const { setLinearProjectsError } = groups.linearProjectList
   const {
-    settings,
-    persistedUIReady,
-    taskResumeState,
-    setTaskResumeState,
-    pageData,
-    fetchLinearProject,
-    listLinearCustomViews,
-    fetchLinearCustomView,
-    linearConnected,
-    resolvedInitialSelection,
-    setRepoSelection,
-    visibleTaskProviders,
-    taskSource,
-    setTaskSource,
-    linearTaskSourceContext,
-    taskResumeAppliedRef,
-    taskResumeApplied,
-    setTaskResumeApplied,
-    setGithubMode,
-    setTaskSearchInput,
-    setAppliedTaskSearch,
-    setActiveTaskPreset,
     setLinearMode,
-    setLinearSearchInput,
-    setAppliedLinearSearch,
-    setLinearIssueFiltersByWorkspaceId,
     setLinearViewMode,
     setLinearGroupBy,
     setLinearOrderBy,
     setLinearDisplayProperties,
-    setLinearTeamPropertyTouched,
-    setLinearProjectsError,
-    setSelectedLinearProject,
-    setSelectedLinearProjectDetail,
+    setLinearTeamPropertyTouched
+  } = groups.linearView
+  const { setSelectedLinearProject, setSelectedLinearProjectDetail } = groups.linearProject
+  const { linearContextResumeAttemptedRef } = groups.linearRequests
+  const {
     setLinearCustomViewsLoading,
     setLinearCustomViewsError,
     setSelectedLinearCustomView,
-    setLinearProjectParentView,
-    linearContextResumeAttemptedRef,
-    setJiraSearchInput,
-    setAppliedJiraSearch,
-    setActiveJiraPreset
-  } = model
+    setLinearProjectParentView
+  } = groups.linearCustomViews
+  const { setJiraSearchInput, setAppliedJiraSearch, setActiveJiraPreset } = groups.jiraSearch
+  const { setTaskResumeState, fetchLinearProject, listLinearCustomViews, fetchLinearCustomView } =
+    appStoreActions
   useEffect(() => {
     if (taskResumeAppliedRef.current || !persistedUIReady || !settings) {
       return
@@ -69,7 +79,7 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
       setAppliedTaskSearch(query)
       setActiveTaskPreset(null)
     } else {
-      const presetId = normalizeGitHubTaskPreset(preset ?? settings.defaultTaskViewPreset)
+      const presetId = resolveGitHubLandingPreset(preset, settings.defaultTaskViewPreset)
       const query = getTaskPresetQuery(presetId)
       setTaskSearchInput(query)
       setAppliedTaskSearch(query)
@@ -149,7 +159,12 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
             setSelectedLinearProject(null)
             setSelectedLinearProjectDetail(null)
             setLinearProjectParentView(null)
-            setLinearProjectsError('Saved Linear project was not found.')
+            setLinearProjectsError(
+              translate(
+                'auto.components.TaskPage.resumeRestoration.linearProjectNotFound',
+                'Saved Linear project was not found.'
+              )
+            )
             setTaskResumeState({
               linearContext: undefined
             })
@@ -164,7 +179,12 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
             setSelectedLinearProject(null)
             setSelectedLinearProjectDetail(null)
             setLinearProjectParentView(null)
-            setLinearProjectsError('Failed to restore saved Linear project.')
+            setLinearProjectsError(
+              translate(
+                'auto.components.TaskPage.resumeRestoration.linearProjectRestoreFailed',
+                'Failed to restore saved Linear project.'
+              )
+            )
             setTaskResumeState({
               linearContext: undefined
             })
@@ -189,7 +209,12 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
           setLinearCustomViewsLoading(false)
           if (!restoredView) {
             setSelectedLinearCustomView(null)
-            setLinearCustomViewsError('Saved Linear view was not found.')
+            setLinearCustomViewsError(
+              translate(
+                'auto.components.TaskPage.resumeRestoration.linearViewNotFound',
+                'Saved Linear view was not found.'
+              )
+            )
             setTaskResumeState({
               linearContext: undefined
             })
@@ -201,7 +226,12 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
           if (!cancelled) {
             setSelectedLinearCustomView(null)
             setLinearCustomViewsLoading(false)
-            setLinearCustomViewsError('Failed to restore saved Linear view.')
+            setLinearCustomViewsError(
+              translate(
+                'auto.components.TaskPage.resumeRestoration.linearViewRestoreFailed',
+                'Failed to restore saved Linear view.'
+              )
+            )
             setTaskResumeState({
               linearContext: undefined
             })
@@ -234,6 +264,4 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
   ])
 
   // Fetch all teams; the current issue window may contain only a subset.
-  return model
 }
-export type TaskPageResumeRestorationModel = ReturnType<typeof useTaskPageResumeRestoration>
