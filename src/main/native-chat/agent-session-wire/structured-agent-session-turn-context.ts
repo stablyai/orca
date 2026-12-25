@@ -9,7 +9,7 @@ import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/l
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
-import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journal-turn-opener-rows'
 
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */

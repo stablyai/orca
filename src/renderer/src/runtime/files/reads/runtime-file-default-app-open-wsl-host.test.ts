@@ -88,7 +88,7 @@ describe('default-app open of a WSL host file (#63251)', () => {
     expect(openFilePath).toHaveBeenCalledWith('/tmp/report.pdf', 'runtime:wsl-ubuntu')
   })
 
-  it('asks the host first and refuses, untouched, when a stopped host cannot answer (E9)', async () => {
+  it('asks the host first and refuses, untouched, when a stopped host cannot answer', async () => {
     statRemoteRuntimeFile.mockRejectedValue(new Error('Runtime environment is not connected'))
     await expect(openRuntimeFileWithDefaultApp(hostFile('wsl-ubuntu'))).rejects.toThrow(
       "Orca couldn't check whether Ubuntu is running"
@@ -122,7 +122,7 @@ describe('default-app open of a WSL host file (#63251)', () => {
     expect(openFilePath).not.toHaveBeenCalledWith(expect.anything(), 'runtime:wsl-ubuntu')
   })
 
-  it('says a stopped distro is stopped, without asking its host, and offers no boot of its own (E9)', async () => {
+  it('says a stopped distro is stopped, without asking its host, and offers no boot of its own', async () => {
     useAppStore.setState({
       wslHostStatuses: {
         'wsl-ubuntu': {

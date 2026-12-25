@@ -79,6 +79,24 @@ function orderWslMoveCutoverChain<T extends Readonly<WslMoveCutover>>(
   )
 }
 
+/** Return only detached metadata. Registration can yield, so settlement reads the head again. */
+export function readWslMoveChainSummary(
+  userDataPath: string,
+  journalKey: string
+): {
+  headPhase: WslMoveCutover['phase'] | undefined
+  finished: { migrationId: string; distroGuid?: string } | null
+} {
+  const chain = orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey)
+  const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
+  const move = chain.findLast((entry) => WSL_MOVE_CUTOVER_PHASES.indexOf(entry.phase) >= committed)
+  const distroGuid = move?.manifest.source.distroGuid
+  return {
+    headPhase: chain.at(-1)?.phase,
+    finished: move ? { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) } : null
+  }
+}
+
 /** Oldest-first delta chain; forks and gaps fail closed. */
 export function listWslMoveCutoverChain(
   userDataPath: string,
