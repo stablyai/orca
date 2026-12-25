@@ -63,8 +63,6 @@ export function useNewTabAgentMenuRows(
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
-export type { AgentMenuObservationOptions }
-
 export function useAgentMenuObservation(
   target: string | AgentMenuRowsTarget | null,
   open: boolean,
