@@ -163,6 +163,7 @@ export function withdrawClosedUnsavedFiles(
     const files = holder.files?.filter((file) => !isBack(file)) ?? []
     if (files.length === 0) {
       holder.files = null
+      shownNotices.delete(toastId)
       toast.dismiss(toastId)
     } else {
       holder.files = files

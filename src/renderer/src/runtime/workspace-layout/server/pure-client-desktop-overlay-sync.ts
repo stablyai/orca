@@ -67,6 +67,7 @@ export function createPureClientDesktopOverlaySync(
   const sentDrafts = new Map<string, TrackedDraft>()
   const endedDrafts = new Set<string>()
   const startedDrafts = new Set<string>()
+  const workspacesGone = new Set<string>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentSelection = new Map<string, PureClientTabSelection>()
@@ -78,8 +79,13 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
   const noteDraftChanges = (state: AppState): void => {
+    if (state.groupsByWorktree !== lastSeenGroups) {
+      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
+        workspacesGone.add(key)
+      )
+    }
     if (
       lastSeenOpenFiles &&
       lastSeenDrafts &&
@@ -99,7 +105,6 @@ export function createPureClientDesktopOverlaySync(
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
-    const workspacesGone = goneWorkspaces(state, sentDrafts, sentPages)
     let draftPatch: ReturnType<typeof diffDraftOverlayEntries> = {}
     if (
       !initializedSent ||
@@ -152,10 +157,11 @@ export function createPureClientDesktopOverlaySync(
       ...draftPatch,
       ...browserPatch,
       ...selectionPatch,
-      ...(workspacesGone.length > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
-        ? { workspacesGone }
+      ...(workspacesGone.size > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
+        ? { workspacesGone: [...workspacesGone] }
         : {})
     }
+    workspacesGone.clear()
     initializedSent = true
     if (Object.keys(patch).length === 0) {
       return

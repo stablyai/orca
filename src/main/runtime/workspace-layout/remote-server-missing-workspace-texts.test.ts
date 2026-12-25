@@ -133,9 +133,13 @@ it('keeps a text whose workspace returned without the tab before the window let 
   expect(keptTexts()[AWAY]).toBe(`typed in ${AWAY}`)
 })
 
-it('does not bring back a text saved or discarded while its workspace was missing', () => {
+it('does not bring back a text saved or discarded just before its workspace went missing', () => {
   hostLists('epoch-1', HERE)
-  send({ draftsRemove: [keyOf(AWAY)], draftsEnded: [keyOf(AWAY)] })
+  send({
+    draftsRemove: [keyOf(AWAY)],
+    draftsEnded: [keyOf(AWAY)],
+    workspacesGone: [AWAY]
+  })
   hostLists('epoch-1', HERE, AWAY)
   expect(keptTexts()).toEqual({ [HERE]: `typed in ${HERE}` })
 })

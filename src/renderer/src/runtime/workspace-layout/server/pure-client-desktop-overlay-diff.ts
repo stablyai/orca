@@ -10,6 +10,8 @@ import {
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -53,9 +55,10 @@ function sameTabMeta(
   )
 }
 
-/** Workspaces with sent content that left this window whole; closing its last tab leaves the workspace. */
+/** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
 export function goneWorkspaces(
   state: Pick<AppState, 'groupsByWorktree'>,
+  environmentId: string,
   sentDrafts: ReadonlyMap<string, TrackedDraft>,
   sentPages: ReadonlyMap<string, TrackedPages>
 ): string[] {
@@ -63,7 +66,11 @@ export function goneWorkspaces(
     ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
     ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
   ])
-  return [...sent].filter((key) => state.groupsByWorktree?.[key] === undefined)
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  return [...sent].filter(
+    (key) =>
+      state.groupsByWorktree?.[key] === undefined && isWorkspaceOwnedByThisWindow(key, hostId)
+  )
 }
 
 /** What main still has to forget of `recovered`, whose texts other tabs hold now. */

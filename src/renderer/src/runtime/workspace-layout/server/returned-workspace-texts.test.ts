@@ -2,6 +2,8 @@ import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { showClosedUnsavedFilesToast } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
 import { useAppStore } from '@/store/index'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
@@ -22,6 +24,7 @@ const closed = { fileId: 'a', filePath: typed.filePath, content: 'typed', draft:
 
 afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -50,7 +53,12 @@ function openWindow(kept: PersistedOpenFile[]) {
   }
   draws([group], true)
   controller.settle(true, false)
-  return { draws, get, lastPatch: () => patches.at(-1) }
+  /** The worktree list, not a frame, takes the workspace; the window then waits before it reports. */
+  const purges = (): void => {
+    useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
+    controller.onStoreChange(useAppStore.getState(), true)
+  }
+  return { draws, purges, get, lastPatch: () => patches.at(-1) }
 }
 
 it('offers a text again, once, when its workspace returns without the tab', async () => {
@@ -73,6 +81,30 @@ it('offers a text again, once, when its workspace returns without the tab', asyn
   draws([group], false)
   await Promise.resolve()
   expect(get).toHaveBeenCalledOnce()
+})
+
+it('offers the text of a workspace that is back before the window reported it missing', async () => {
+  const kept: PersistedOpenFile = { ...typed, fromProjectMove: true }
+  const { draws, purges } = openWindow([kept])
+  purges()
+  draws([group], false)
+  await vi.waitFor(() =>
+    expect(useAppStore.getState().strandedEditorDrafts).toEqual({ [WS]: [kept] })
+  )
+})
+
+it('does not call a workspace missing that another window took', () => {
+  const { draws, lastPatch } = openWindow([])
+  setWindowOwnershipSnapshot(
+    {
+      claims: [],
+      ownerByWorkspace: { [workspaceIdentityOf('runtime:env-returned', WS)]: 'win-2' }
+    },
+    { hydrated: true }
+  )
+  draws(undefined, false)
+  expect(lastPatch()?.draftsRemove).toHaveLength(1)
+  expect(lastPatch()?.workspacesGone).toBeUndefined()
 })
 
 it('lets main forget the text of a tab closed in a workspace that stays', () => {
