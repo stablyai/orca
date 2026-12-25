@@ -2,6 +2,9 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { useAppStore } from '@/store'
 import { registerTerminalSideEffectFactConsumer } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneTerminalEvents, PaneSessionBase } from '../pane-session-field-groups'
+import type { CommandCodePaneStatus } from '../agent-identity/command-code-pane-status'
+import type { PaneMode2031State } from '../emulation/pane-mode-2031-state'
 
 export type PaneSideEffectFacts = {
   unregisterSideEffectFactConsumer: ((unregisterOptions?: { deferFlush?: boolean }) => void) | null
@@ -9,7 +12,22 @@ export type PaneSideEffectFacts = {
   dropSideEffectFactConsumer: () => void
 }
 
-export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
+type PaneSideEffectFactsSession = PaneSessionBase &
+  PaneTerminalEvents &
+  PaneSideEffectFacts &
+  CommandCodePaneStatus &
+  PaneMode2031State &
+  Pick<
+    ConnectPanePtySession,
+    | 'mainSideEffectAuthority'
+    | 'getAuthoritativePaneAgent'
+    | 'handleCommandFinished'
+    | 'agentCompletionCoordinator'
+    | 'hiddenDeliveryGateActive'
+    | 'remoteOutputFactConsumerPtyId'
+  >
+
+export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): void {
   // Main-authority facts replace byte parsers as the single policy consumer; title snapshots restore metadata without attention replay.
   session.unregisterSideEffectFactConsumer = null
   session.registerSideEffectFactConsumerForPty = (
