@@ -22,7 +22,7 @@ import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes
@@ -155,7 +155,7 @@ export function createUiAgentActions(
         })
         return true
       }
-      // Switch on: main's frame draws the opened tab after this returns.
+      // Main's frame draws the opened tab after this returns.
       if (hasPendingEntityTab(worktreeId, changesId)) {
         afterPendingEntityTabs(worktreeId, changesId, requestSendMenu)
         return true

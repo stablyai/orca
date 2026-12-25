@@ -20,22 +20,6 @@ function listKeys(keys: readonly string[]): string {
   return keys.length > MAX_LISTED_KEYS ? `${listed}, …` : listed
 }
 
-function formatSettingsFilePath(fullPath: string): string {
-  const macHome = /^\/Users\/[^/]+(\/.*)?$/.exec(fullPath)
-  if (macHome) {
-    return `~${macHome[1] ?? ''}`
-  }
-  const linuxHome = /^\/home\/[^/]+(\/.*)?$/.exec(fullPath)
-  if (linuxHome) {
-    return `~${linuxHome[1] ?? ''}`
-  }
-  const windowsHome = /^[A-Za-z]:\\Users\\[^\\]+(\\.*)?$/.exec(fullPath)
-  if (windowsHome) {
-    return `~${windowsHome[1] ?? ''}`
-  }
-  return fullPath
-}
-
 export function SettingsFileSettingView({
   status,
   onEdit
@@ -59,7 +43,7 @@ export function SettingsFileSettingView({
       : undefined
   const error = unreadable ? (mistakeText ?? status.readError) : status.writeError
   const hasError = unreadable || Boolean(error)
-  const displayPath = formatSettingsFilePath(status.path)
+  const displayPath = status.displayPath ?? status.path
 
   return (
     <SearchableSetting {...entry} id={entry.targetSectionId}>

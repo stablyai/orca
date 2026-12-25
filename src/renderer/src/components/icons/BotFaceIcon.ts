@@ -1,5 +1,5 @@
 import { createLucideIcon, type IconNode } from 'lucide-react'
-import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../shared/bots/bot-face-glyph'
+import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../shared/bots/avatars/bot-face-glyph'
 
 const FACE: IconNode = [
   ['path', { d: BOT_FACE_PATH, key: 'face' }],

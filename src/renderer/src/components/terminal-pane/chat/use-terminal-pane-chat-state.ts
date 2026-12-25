@@ -9,7 +9,7 @@ import {
   nativeChatLaunchAgentForLeaf,
   resolveNativeChatLeafRoute,
   type NativeChatLeafRoute
-} from '../../native-chat/pane/routing/native-chat-leaf-routing'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
 import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 
