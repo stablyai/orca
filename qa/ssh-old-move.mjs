@@ -111,6 +111,11 @@ async function twice(tag) {
     await start(tag, 'new'); await connect(); await sleep(15000); const n = (await texts()).filter(([k]) => /^new1text\//.test(k)); await q.shot(`twice-${k}`); await files(tag, `try ${k}`); log(`RESULT try ${k}: unsaved texts of the moved project ${n.length} | ${short(n)}`); await end(); (saved(tag, `try ${k}, new Orca ended`, 'new1text'), owners(tag, `try ${k}, new Orca ended`)); if (n.length > 1) return
   }
 }
+// #82436: after the second move only the new Orca runs. The older one is needed before it: nothing else adds a project that can be moved
+async function calm(tag) {
+  await round(tag, 'new1text', 'text')
+  for (let k = 1; k <= 4; k++) { await start(tag, 'new'); await connect(); await sleep(15000); const n = (await texts()).filter(([i]) => /^new1text\//.test(i)); if (k === 2) log('open ' + short(await open('new1text', true))); await files(tag, `calm ${k}`); log(`RESULT calm ${k}, restarted without the older Orca: unsaved texts of the moved project ${n.length} | ${short(n)}`); await end(); saved(tag, `calm ${k}, Orca ended`, 'new1text') }
+}
 // #82770: what Stop… (and Forget…) say with one unsaved file, and with none. Nothing is confirmed
 async function stopCase(tag) {
   await start(tag, 'new'); await connect()
@@ -141,6 +146,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'calm') await calm(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
