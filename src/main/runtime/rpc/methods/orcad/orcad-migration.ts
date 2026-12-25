@@ -2,13 +2,22 @@ import type { z } from 'zod'
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
-  OrcadMigrationCommitCatalogParams
+  OrcadMigrationCommitCatalogParams,
+  OrcadMigrationStayedTabsParams
 } from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import { OrcadMigrationBlobChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import {
+  assertOrcadMigrationDormantWorkspaceSessionReferences,
+  parseOrcadMigrationDormantWorkspaceSession
+} from '../../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
-import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
+import {
+  assertOrcadMigrationSourceServedHere,
+  servesWslMovedPaneHistory
+} from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'
 
 export const ORCAD_MIGRATION_METHODS = [
@@ -82,6 +91,28 @@ export const ORCAD_MIGRATION_METHODS = [
       return context.runtime.orcadMigration.abortCatalogByReference(params, {
         signal: context.signal
       })
+    }
+  }),
+  defineMethod({
+    name: 'orcad.migration.importStayedTabs',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: OrcadMigrationStayedTabsParams,
+    handler: async ({ migrationId, worktreeId, session: sent }, context) => {
+      requireMigrationRuntimeClient(context)
+      if (!servesWslMovedPaneHistory()) {
+        throw new Error(ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST)
+      }
+      const session = parseOrcadMigrationDormantWorkspaceSession(sent)
+      assertOrcadMigrationDormantWorkspaceSessionReferences({
+        session,
+        owns: (ownerKey) => ownerKey === worktreeId,
+        repositoryIds: new Set()
+      })
+      return context.runtime.orcadMigration.importStayedTabs(
+        { migrationId, worktreeId, session },
+        { signal: context.signal }
+      )
     }
   }),
   defineMethod({

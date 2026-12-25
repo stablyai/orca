@@ -18,6 +18,15 @@ export const OrcadMigrationCommitCatalogParams = lazyZodSchema(() =>
   })
 )
 
+export const OrcadMigrationStayedTabsParams = lazyZodSchema(() =>
+  z.object({
+    migrationId: z.string().min(1).max(256),
+    worktreeId: z.string().min(1).max(8_192),
+    // Parsed and scope-checked by the handler, as a manifest's session is.
+    session: z.unknown()
+  })
+)
+
 // The manifest's identity alone, for a request the whole manifest would overflow.
 export const OrcadMigrationCatalogReferenceParams = lazyZodSchema(() =>
   z.object({

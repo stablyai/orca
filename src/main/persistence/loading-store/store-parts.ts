@@ -32,6 +32,7 @@ import { RetiredWorktreeNamePersistence } from './project-catalog/retired-worktr
 import { SshLeaseRecoveryOperations } from './ssh-state/ssh-lease-recovery-operations'
 import { OrcadSourceExportPersistence } from '../migrating-orcad-catalog/source/catalog/orcad-source-export'
 import { OrcadCatalogImportPersistence } from '../migrating-orcad-catalog/orcad-catalog-import'
+import { OrcadStayedTabImportPersistence } from '../migrating-orcad-catalog/stayed-tabs/orcad-stayed-tab-import'
 import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit/orcad-commit-durability'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
@@ -144,6 +145,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
       scheduling,
       orcadCommits
     ),
-    orcadBlobInstalls: new OrcadMigrationBlobInstallPersistence(runtime, orcadCommits)
+    orcadBlobInstalls: new OrcadMigrationBlobInstallPersistence(runtime, orcadCommits),
+    orcadStayedTabs: new OrcadStayedTabImportPersistence(runtime, metadata, scheduling)
   }
 }
