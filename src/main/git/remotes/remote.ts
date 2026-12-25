@@ -5,7 +5,6 @@ import {
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
 import type { GitPullResult } from '../../../shared/git/status/git-status-types'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import {
   type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
@@ -23,7 +22,9 @@ import {
   postponeRepoRefMaintenance,
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
+import { isPullRebaseConfigured } from './pull-rebase-config'
 import { validateGitPushTarget } from './push-target-validation'
+import { refreshUnmappedBranch, unmappedBranchPushConfigArgs } from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -82,45 +83,25 @@ export async function gitPush(
         ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
         : '--force-with-lease'
       : null
+    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
+    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
     const args = [
+      ...(await unmappedBranchPushConfigArgs(runGit, worktreePath, remoteName, refspec)),
       'push',
       ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
       '--end-of-options',
-      ...(resolution.kind === 'target'
-        ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
+      remoteName,
+      refspec
     ]
     await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
-    statusReadLeaseOwner.invalidate()
     invalidateGitUpstreamStatusReads()
-  }
-}
-
-async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean> {
-  try {
-    const keys = '^(pull|branch\\..*)\\.rebase$'
-    const { stdout } = await runGit(['config', '--null', '--get-regexp', keys])
-    const branch = stdout.includes('branch.') ? await getGitCurrentBranchName(runGit) : null
-    let global: boolean | undefined
-    let override: boolean | undefined
-    for (const record of stdout.split('\0')) {
-      const [key, value] = record.split('\n')
-      // A bare key is true. Git also accepts non-boolean rebase modes such as merges.
-      const enabled = value === undefined || !/^(?:false|no|off|0+|)$/i.test(value)
-      if (key === 'pull.rebase') {
-        global = enabled
-      }
-      if (branch && key === `branch.${branch}.rebase`) {
-        override = enabled
-      }
-    }
-    return override ?? global ?? false
-  } catch (error) {
-    return !(error && typeof error === 'object' && 'code' in error && error.code === 1)
+    // Git status never names an upstream the clone does not fetch, so a cached "unpublished" would outlive the push.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    statusReadLeaseOwner.invalidate()
   }
 }
 
@@ -131,6 +112,8 @@ async function runGitFetch(
   { prune }: { prune: boolean }
 ): Promise<void> {
   const fetchArgs = prune ? ['fetch', '--prune'] : ['fetch']
+  const runGit: GitCommandRunner = (args) =>
+    gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   invalidateGitUpstreamStatusReads()
   try {
     if (pushTarget) {
@@ -150,9 +133,13 @@ async function runGitFetch(
         target.remoteName,
         () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
       )
+      if (prune) {
+        await refreshUnmappedBranch(runGit, worktreePath, target)
+      }
       return
     }
-    await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
+    await runGit(fetchArgs)
+    await refreshUnmappedBranch(runGit, worktreePath)
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -181,6 +168,9 @@ async function gitPullWithArgs(
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
+    if (!afterFetch) {
+      await refreshUnmappedBranch(runGit, worktreePath, target)
+    }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
     if (

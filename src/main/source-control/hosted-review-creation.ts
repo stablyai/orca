@@ -255,7 +255,7 @@ export async function getHostedReviewCreationEligibility(
     return { ...baseResult, canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }
   }
   // Block local-only submitted bases because providers use them verbatim.
-  if (args.enforceBaseOnRemote && candidateBase && !candidateBaseOnRemote) {
+  if (args.enforceBaseOnRemote && baseProbe?.onRemote === false) {
     return {
       ...baseResult,
       canCreate: false,
