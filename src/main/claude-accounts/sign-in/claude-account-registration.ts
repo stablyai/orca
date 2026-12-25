@@ -264,25 +264,28 @@ export class ClaudeAccountRegistration {
     accountId: string,
     expectedEmail: string | undefined
   ): Promise<ClaudeRateLimitAccountsState> {
+    let stagedLeft = false
+    let state: ClaudeRateLimitAccountsState
     try {
-      const state = await this.deps.selection.remove(accountId, expectedEmail)
-      const stagedLeft = await this.cleanupStagedReauth(accountId).then(
-        () => false,
-        (error: unknown) => {
-          console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
-          return true
-        }
-      )
-      // No later sign-in sweeps a removed account's folder, so the warning promises no cleanup.
-      return stagedLeft
-        ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }
-        : state
+      state = await this.deps.selection.remove(accountId, expectedEmail)
     } finally {
+      // The roster row is the commit point: a step that throws after it still leaves no staged login.
       if (!this.deps.selection.findAccount(accountId)) {
+        stagedLeft = await this.cleanupStagedReauth(accountId).then(
+          () => false,
+          (error: unknown) => {
+            console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
+            return true
+          }
+        )
         this.forgetStagedReauth(accountId)
         this.removedAccountIds.add(accountId)
       }
     }
+    // No later sign-in sweeps a removed account's folder, so the warning promises no cleanup.
+    return stagedLeft
+      ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }
+      : state
   }
 
   forgetStagedReauth(accountId: string): void {
