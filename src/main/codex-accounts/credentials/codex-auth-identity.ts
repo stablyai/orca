@@ -268,7 +268,7 @@ function readNumberClaim(value: Record<string, unknown> | null, key: string): nu
   if (typeof claim === 'number' && Number.isFinite(claim)) {
     return claim
   }
-  if (typeof claim === 'string') {
+  if (typeof claim === 'string' && claim.trim()) {
     const parsed = Number(claim)
     return Number.isFinite(parsed) ? parsed : null
   }

@@ -32,7 +32,8 @@ export function leavesOlderCodexLogin(
     }
     const homeAccount = readCodexAuthIdentity(read.contents)?.providerAccountId
     if (account && homeAccount && account !== homeAccount) {
-      return false
+      // Someone signed in to another account there since, which the drain would overwrite.
+      return linuxPath === updatedHome
     }
     const freshness = compareCodexAuthFreshness(oldHomeLogin, read.contents)
     return freshness === 1

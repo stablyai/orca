@@ -24,6 +24,7 @@ it('finds an older or incomparable copy of the old login in any home the drain d
     ])
   expect(leaves(login('a', 100))).toBe(true)
   expect(leaves(login('a', 100), '/other')).toBe(true)
+  expect(leaves(login('a', 300), '/other')).toBe(true)
   expect(leaves(login('a'), '/system')).toBe(true)
   expect(leaves(login('a', 100), '/system')).toBe(false)
   expect(leaves(login('a', 200), '/system')).toBe(false)
@@ -34,4 +35,19 @@ it('finds an older or incomparable copy of the old login in any home the drain d
   expect(leaves('{ damaged')).toBe(true)
   expect(leaves(JSON.stringify({ tokens: { account_id: 'a', access_token: 'half' } }))).toBe(true)
   expect(leavesOlderCodexLogin(apiKey, undefined, [home('/system', login('a', 100))])).toBe(false)
+})
+
+it('reads the age past an empty expiry', () => {
+  const claims = Buffer.from(JSON.stringify({ exp: 200 })).toString('base64url')
+  const old = JSON.stringify({
+    tokens: {
+      account_id: 'a',
+      access_token: 'x',
+      refresh_token: 'x',
+      id_token: `x.${claims}.x`,
+      expires_at: ''
+    }
+  })
+  expect(leavesOlderCodexLogin(old, undefined, [home('/system', login('a', 100))])).toBe(true)
+  expect(leavesOlderCodexLogin(old, undefined, [home('/system', login('a', 300))])).toBe(false)
 })
