@@ -142,12 +142,8 @@ import {
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
 import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
-import {
-  sshHostServerConversionSchema,
-  sshHostServerDecidedSchema,
-  sshHostServerDeployFailedSchema,
-  sshHostServerLegacyRelayBridgeSchema
-} from './schemas/telemetry-ssh-host-server-event-schemas'
+import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
+import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
 import {
   wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
@@ -276,11 +272,12 @@ export const eventSchemas = {
   editor_external_change_conflict_action: editorExternalChangeConflictActionSchema,
 
   ssh_remote_runtime_resolved: sshRemoteRuntimeResolvedSchema,
-  ssh_host_server_decided: sshHostServerDecidedSchema,
-  ssh_host_server_conversion: sshHostServerConversionSchema,
-  ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
+  ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
+  ssh_host_server_conversion: sshHostServer.sshHostServerConversionSchema,
+  ssh_host_server_deploy_failed: sshHostServer.sshHostServerDeployFailedSchema,
+  ...remoteOutcomesEventSchemas,
   agent_share_failed: agentShareFailedSchema,
-  ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
+  ssh_host_server_legacy_relay_bridge: sshHostServer.sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
