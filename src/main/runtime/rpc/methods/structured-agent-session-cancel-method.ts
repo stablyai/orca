@@ -1,4 +1,4 @@
-import { SHARE_BY_ENVELOPE_SESSION } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_ENVELOPE_SESSION } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { defineMethod } from '../core'
 import { assertBotGroupSessionAccess } from '../../../bots/bot-group-session-access'

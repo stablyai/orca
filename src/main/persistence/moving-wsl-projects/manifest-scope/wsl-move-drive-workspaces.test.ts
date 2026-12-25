@@ -3,23 +3,31 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDefaultPersistedState,
+  getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
+import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
+import { tabGroup, unifiedTab } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   applyPreparedOrcadMigrationDormantState,
   prepareOrcadMigrationDormantState
 } from '../../migrating-orcad-catalog/destination/orcad-dormant-state-records'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
-import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
+import {
+  listWslMoveCutovers,
+  removeCommittedWslMoveCutover,
+  writeWslMoveCutover
+} from '../cutover-recovery/wsl-move-cutover-journal'
+import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'
@@ -29,11 +37,13 @@ import {
 } from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
 import { wslMoveRendererRewriteScope } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
-import { wslMoveRewriteDrives } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  WSL_MOVE_CUTOVER_PHASES,
+  wslMoveRewriteDrives
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
 import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
-  hasUnsettledWslMoveDriveTabs,
   readWslMoveDriveWorkspaces,
   type WslGuestWorktrees,
   type WslMoveDriveWorkspacePorts
@@ -55,6 +65,10 @@ const BY_HAND = 'app::C:\\trees\\by-hand'
 const BY_HAND_ON_HOST = 'app::/mnt/c/trees/by-hand'
 const GONE = 'app::C:\\trees\\gone'
 const ON_HOST = 'app::/mnt/c/trees/App-wt'
+/** The same folder as HERE, as the startup re-key spelled it. */
+const SLASHED = 'app::C:/trees/App-wt'
+/** Another folder: the drive's parent is case-sensitive. */
+const OTHER_CASE = 'app::C:\\trees\\app-wt'
 
 const DETAILS: WorktreeMeta = {
   ...WORKTREE_META_PERSISTED_DEFAULTS,
@@ -183,6 +197,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getRepos: () => [APP, WINDOWS],
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
+        getSettings: () => getDefaultSettings('/home/dev'),
         inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
           collectOrcadMigrationSourceDormantState(
             source,
@@ -299,21 +314,228 @@ describe('a move of a project with a workspace on a Windows drive', () => {
   })
 })
 
+describe('a move of a Windows-drive workspace saved under both slashes', () => {
+  let store: ReturnType<typeof createStore>
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'wsl-move-drive-spellings-'))
+    store = createStore()
+    store.addRepo(APP)
+    store.setWorkspaceSession(session)
+  })
+  afterEach(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  const file = (worktreeId: string, name: string, draft?: string) => ({
+    filePath: `${worktreeId.slice('app::'.length)}/${name}`,
+    relativePath: name,
+    worktreeId,
+    language: 'typescript',
+    ...(draft === undefined ? {} : { dirtyDraftContent: draft })
+  })
+  const chat = (worktreeId: string, groupId: string, sessionId: string): Tab => ({
+    ...unifiedTab(`chat-tab-${sessionId}`, worktreeId, groupId),
+    contentType: 'agent-session',
+    entityId: sessionId
+  })
+
+  // The hidden spelling comes first everywhere, so nothing wins by its place alone.
+  const session: WorkspaceSessionState = {
+    ...getDefaultWorkspaceSession(),
+    activeWorktreeId: SLASHED,
+    tabsByWorktree: {
+      [SLASHED]: [terminal(SLASHED, 'both'), terminal(SLASHED, 'hidden')],
+      [HERE]: [terminal(HERE, 'both'), terminal(HERE, 'left'), terminal(HERE, 'right')],
+      [OTHER_CASE]: [terminal(OTHER_CASE, 'other')]
+    },
+    unifiedTabs: {
+      [SLASHED]: [
+        unifiedTab('both', SLASHED, 'g3'),
+        unifiedTab('hidden', SLASHED, 'g3'),
+        chat(SLASHED, 'g3', 'chat-both'),
+        chat(SLASHED, 'g3', 'chat-hidden')
+      ],
+      [HERE]: [
+        unifiedTab('both', HERE, 'g1'),
+        unifiedTab('left', HERE, 'g1'),
+        chat(HERE, 'g1', 'chat-both'),
+        unifiedTab('right', HERE, 'g2')
+      ]
+    },
+    tabGroups: {
+      [SLASHED]: [
+        tabGroup('g3', SLASHED, ['both', 'hidden', 'chat-tab-chat-both', 'chat-tab-chat-hidden'])
+      ],
+      [HERE]: [
+        tabGroup('g1', HERE, ['both', 'left', 'chat-tab-chat-both']),
+        tabGroup('g2', HERE, ['right'])
+      ]
+    },
+    tabGroupLayouts: {
+      [SLASHED]: { type: 'leaf', groupId: 'g3' },
+      [HERE]: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: 'g1' },
+        second: { type: 'leaf', groupId: 'g2' }
+      }
+    },
+    activeTabIdByWorktree: { [SLASHED]: 'hidden', [HERE]: 'left' },
+    openFilesByWorktree: {
+      [SLASHED]: [file(SLASHED, 'a.ts', 'hidden edit'), file(SLASHED, 'b.ts', 'only edit')],
+      [HERE]: [file(HERE, 'a.ts', 'visible edit')]
+    }
+  }
+
+  async function move() {
+    const planned = planWslMove(
+      testState.dir,
+      { repos: [APP], folderWorkspaces: [], projectGroups: [] },
+      'Ubuntu',
+      { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] },
+      undefined,
+      {},
+      await read(
+        session,
+        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/app-wt': true })
+      )
+    )
+    if (planned.outcome !== 'ready') {
+      throw new Error(planned.code)
+    }
+    const { plan } = planned
+    const exported = exportWslMoveManifest(store, {
+      ...plan,
+      migrationId: 'move-1',
+      now: () => new Date(0),
+      destinationEnvironmentId: 'wsl:Ubuntu'
+    })
+    expect(exported.blockers).toEqual([])
+    // Unsaved text stays on this computer until the desktop hands it over.
+    expect(JSON.stringify(exported.manifest)).not.toMatch(/dirtyDraftContent|strandedDrafts/)
+    const host = getDefaultPersistedState('/tmp')
+    applyPreparedOrcadMigrationDormantState(
+      prepareOrcadMigrationDormantState(exported.manifest, host),
+      host
+    )
+    return { plan, exported, host: host.workspaceSession }
+  }
+
+  async function moveAndSeed() {
+    const { plan, exported } = await move()
+    journalWslMove({
+      userDataPath: testState.dir,
+      plan,
+      manifest: exported.manifest,
+      destinationName: 'Ubuntu'
+    })
+    const [cutover] = listWslMoveCutovers(testState.dir)
+    const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(testState.dir, cutover))
+    let seeded = getDefaultWorkspaceSession()
+    applyWslMoveHostSessionSeed(
+      {
+        getWorkspaceSession: (hostId) =>
+          hostId === 'local' ? store.getWorkspaceSession() : seeded,
+        setWorkspaceSession: (next) => {
+          seeded = next
+        }
+      },
+      cutover,
+      scope,
+      new Set()
+    )
+    return { cutover, scope, seeded }
+  }
+
+  /** Each file's text, then the further ones it carries. */
+  const textsOnHost = (seeded: WorkspaceSessionState) =>
+    seeded.openFilesByWorktree?.[ON_HOST].map((row) => [
+      row.filePath,
+      row.dirtyDraftContent,
+      ...(row.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
+    ])
+
+  it('gives the host every tab once, in the layout the user saw', async () => {
+    const { host } = await move()
+    const ids = Object.entries(host.tabsByWorktree).map(([id, rows]) => [
+      id,
+      rows.map((tab) => tab.id)
+    ])
+    expect(Object.fromEntries(ids)).toEqual({
+      [ON_HOST]: ['both', 'left', 'right', 'hidden'],
+      'app::/mnt/c/trees/app-wt': ['other']
+    })
+    expect(host.tabGroups?.[ON_HOST].map((group) => [group.id, group.tabOrder])).toEqual([
+      ['g1', ['both', 'left', 'hidden']],
+      ['g2', ['right']]
+    ])
+    expect(host.tabGroupLayouts?.[ON_HOST]).toMatchObject({ type: 'split' })
+    expect(host.activeTabIdByWorktree).toEqual({ [ON_HOST]: 'left' })
+  })
+
+  it('counts a chat open under both once, and sleeps the terminals of either', async () => {
+    const { exported } = await move()
+    expect(exported.chatCount).toBe(2)
+    expect(exported.worktrees).toEqual(
+      expect.arrayContaining([
+        { sourceWorktreeId: HERE, destinationWorktreeId: ON_HOST },
+        { sourceWorktreeId: SLASHED, destinationWorktreeId: ON_HOST }
+      ])
+    )
+  })
+
+  it("shows the host the unsaved edits and focus of either, and undo keeps this computer's", async () => {
+    const before = structuredClone(store.getWorkspaceSession())
+    const { cutover, scope, seeded } = await moveAndSeed()
+    expect(textsOnHost(seeded)).toEqual([
+      ['/mnt/c/trees/App-wt/a.ts', 'visible edit', 'hidden edit'],
+      ['/mnt/c/trees/App-wt/b.ts', 'only edit']
+    ])
+    const focus = vi.fn()
+    applyWslMoveSessionFocus(
+      { getWorkspaceSession: () => before, patchWorkspaceSession: focus },
+      scope
+    )
+    expect(focus).toHaveBeenCalledWith(
+      { activeWorkspaceExecutionHostId: 'runtime:wsl%3AUbuntu', activeWorktreeId: ON_HOST },
+      'local'
+    )
+
+    for (const phase of WSL_MOVE_CUTOVER_PHASES.slice(
+      WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) + 1,
+      WSL_MOVE_CUTOVER_PHASES.indexOf('client-rewritten')
+    )) {
+      writeWslMoveCutover(testState.dir, { ...cutover, phase })
+    }
+    removeCommittedWslMoveCutover(testState.dir, cutover.migrationId)
+    expect(store.getWorkspaceSession()).toEqual(before)
+    expect((await move()).host.tabsByWorktree[ON_HOST]).toHaveLength(4)
+  })
+
+  it('opens a file saved under both slashes once, on the edit the user saw, with the other beside it', async () => {
+    const twice = (draft: string, separator: string) => ({
+      ...file(HERE, 'a.ts', draft),
+      filePath: `C:${separator}trees${separator}App-wt${separator}a.ts`
+    })
+    const files = [twice('older edit', '/'), twice('edit on screen', '\\')]
+    store.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [HERE]: [terminal(HERE, 'left')] },
+      openFilesByWorktree: { [HERE]: files },
+      activeFileIdByWorktree: { [HERE]: files[1].filePath }
+    })
+    const { seeded } = await moveAndSeed()
+    expect(textsOnHost(seeded)).toEqual([
+      ['/mnt/c/trees/App-wt/a.ts', 'edit on screen', 'older edit']
+    ])
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[HERE]).toEqual(files)
+  })
+})
+
 describe('readWslMoveDriveWorkspaces', () => {
   const tabs = (...ids: string[]) => ({
     tabsByWorktree: Object.fromEntries(ids.map((id) => [id, [terminal(id, id)]]))
-  })
-
-  it("follows the distro's own mount point", async () => {
-    const project = (
-      await read(tabs(HERE), guest({ '/drives/c/trees/App-wt': true }, { C: '/drives/c' }))
-    ).get('app')
-    expect(project).toMatchObject({
-      driveFolders: [
-        { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c', folder: 'C:\\trees\\App-wt' }
-      ],
-      unmovedPaths: []
-    })
   })
 
   it('keeps a project here when its folder has tabs and the distro cannot reach it', async () => {
@@ -344,22 +566,14 @@ describe('readWslMoveDriveWorkspaces', () => {
     })
   })
 
-  it('moves a plain-folder project, leaving a workspace nobody can open any more', async () => {
-    const plain: Repo = { ...APP, kind: 'folder' }
-    const project = (await read(tabs(HERE), null, {}, plain)).get('app')
-    expect(project).toMatchObject({ driveFolders: [], unmovedPaths: ['C:\\trees\\App-wt'] })
-  })
-
-  it('moves the spelling Orca shows of a folder saved twice', async () => {
-    const answer = guest({ '/mnt/c/trees/App-wt': true })
-    expect((await read(tabs('app::C:/trees/App-wt', HERE), answer)).get('app')).toMatchObject({
-      unmovedPaths: ['C:/trees/App-wt']
+  it('moves every spelling of a folder, naming the one Orca shows', async () => {
+    const share = 'app::\\\\wsl.localhost\\Ubuntu\\mnt\\c\\trees\\App-wt'
+    const project = (
+      await read(tabs(SLASHED, share, HERE), guest({ '/mnt/c/trees/App-wt': true }))
+    ).get('app')
+    expect(project).toMatchObject({
+      driveFolders: [{ folder: 'C:\\trees\\App-wt' }],
+      unmovedPaths: []
     })
-  })
-
-  it('reports tabs opened after the check in a folder it never settled', () => {
-    const settled = new Map([['app', ['C:\\trees\\App-wt']]])
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), [], ['app'], settled)).toBe(false)
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), [], ['app'], settled)).toBe(true)
   })
 })

@@ -34,6 +34,7 @@ const CLAUDE_PERMISSION_OPTIONS = [
 ]
 // Zero-operand switches from Claude's CLI help; optional-value options remain uncertain.
 const CLAUDE_SWITCHES = [
+  '--allow-account-switch',
   '--allow-dangerously-skip-permissions',
   '--ax-screen-reader',
   '--bg',
@@ -62,6 +63,7 @@ const CLAUDE_SWITCHES = [
   '--restricted',
   '--safe-mode',
   '--strict-mcp-config',
+  '--tmux',
   '--verbose',
   '-v',
   '--version'
@@ -118,7 +120,8 @@ export const CLAUDE_VARIADIC = [
   '--add-dir',
   '--mcp-config',
   '--betas',
-  '--plugin-dir'
+  '--plugin-dir',
+  '--file'
 ]
 export const PERMISSION_LAUNCH_GRAMMARS: readonly AgentStartupShell[] = [
   'posix',

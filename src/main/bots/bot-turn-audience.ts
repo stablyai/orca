@@ -2,7 +2,7 @@
 // the owner's a turn hears, and who it is told is asking.
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { BotAgent } from '../../shared/bot-types'
-import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { actsForOwner, type BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {

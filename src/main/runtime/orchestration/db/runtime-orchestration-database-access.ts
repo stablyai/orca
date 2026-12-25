@@ -11,12 +11,15 @@ import {
   checkpointOffMainThread,
   type OrchestrationCheckpointThread
 } from './maintenance/orchestration-checkpoint-thread'
+import { isReleasedChatReadable } from './maintenance/released-chat-readable'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
-import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
-import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
+import { HelperMailHandBack } from '../mailbox/notifications/helper-mail-hand-back'
+import type {
+  OrchestrationEnvironmentCallOptions,
+  OrchestrationWorkerServer
+} from '../federation/environment-transport'
+import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import {
@@ -49,10 +52,14 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.orchestrationMailboxNotifications.notifyWorkerReport(...mail)
   })
 
-  abstract ensureOrchestrationFederationRelay(
-    runId?: string,
-    options?: { keepAwake?: boolean }
-  ): void
+  private readonly mailHandBack = new HelperMailHandBack({
+    getDb: () => this._orchestrationDb,
+    publishSleepingMail: (scope) => this.publishSleepingMail(scope),
+    owesAnySleepingMail: () => this.owesAnySleepingMail(),
+    coordinatorBindRedrive: this.coordinatorBindRedrive,
+    scheduleRepoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox),
+    notifyMessageArrived: (mailbox, type) => this.notifyMessageArrived(mailbox, type)
+  })
 
   protected abstract scheduleRestoredMessageRepoints(): void
   protected abstract publishSleepingMail(scope?: { mailboxes?: Iterable<string> }): void
@@ -125,7 +132,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         throw error
       }
       this.orchestrationDbServicesStarted = true
-      this.bindMailHandBack(db)
+      this.mailHandBack.bind(db)
       this.crewDatabaseWatch.bind(db)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
@@ -191,7 +198,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
       const handles = new Set([
         ...db.getUndeliveredUnreadMailboxHandles(),
-        ...db.getStructuredMailSendMailboxes()
+        ...db.structuredMailSends.getStructuredMailSendMailboxes()
       ])
       this.restoredMailRedrive.start(
         [...handles].filter(
@@ -283,7 +290,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
     this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
-    this.bindMailHandBack(db)
+    this.mailHandBack.bind(db)
     this.crewDatabaseWatch.bind(db)
     this.ensureOrchestrationFederationRelay()
     this.scheduleRestoredMessageRepoints()
@@ -299,54 +306,46 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     )
   }
 
-  private bindMailHandBack(db: OrchestrationDb): void {
-    db.mailReadListener = (mailboxes) =>
-      queueMicrotask(() => {
-        if (this._orchestrationDb === db) {
-          this.publishSleepingMail({ mailboxes })
-        }
-      })
-    // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
-    db.mailReadWanted = () => this.owesAnySleepingMail()
-    db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
-    db.runCoordinatorBoundListener = (runId) => {
-      if (this._orchestrationDb !== db) {
-        return
-      }
-      this.coordinatorBindRedrive.schedule(db, runId)
-    }
+  async resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer> {
+    return await this.orchestrationFederation.resolveWorkerServer(selector)
   }
 
-  /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */
-  private offerHandedBackMail(db: OrchestrationDb, handBack: MailHandBack): void {
-    // A replaced database's consumers belong to another runtime.
-    if (this._orchestrationDb !== db) {
-      return
-    }
-    try {
-      if (db.db.isTransaction) {
-        this.mailPointerRepointScheduler.schedule(handBack.mailbox)
-        return
-      }
-      // Re-read committed rows so rolled-back settlements wake nobody.
-      for (const type of committedHandBackTypes(db, handBack)) {
-        this.notifyMessageArrived(handBack.mailbox, type)
-      }
-    } catch (error) {
-      console.warn('[orchestration] failed to offer handed-back helper mail', error)
-      this.mailPointerRepointScheduler.schedule(handBack.mailbox)
-    }
+  /** Every server paired to this host; none in a runtime that can't dial servers. */
+  listOrchestrationWorkerServers(): Promise<readonly { environmentId: string; name: string }[]> {
+    return this.orchestrationFederation.listWorkerServers()
   }
-}
 
-/** Whether a released chat worker's reference read would find its chat on this host. */
-function isReleasedChatReadable(db: OrchestrationDb, dispatchId: string): boolean {
-  const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
-  const row =
-    handle && isStructuredWorkerHandle(handle) ? db.getWorkerTerminalResourceByHandle(handle) : null
-  // From the row, not the identity registry: released workers must stay unregistered.
-  const identity = row ? structuredWorkerIdentityFromRow(row) : null
-  return identity !== null && structuredWorkerSession(identity).kind === 'here'
+  callOrchestrationWorkerServer(
+    selector: string,
+    method: string,
+    params: unknown,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<unknown> {
+    return this.orchestrationFederation.callWorkerServer(
+      selector,
+      method,
+      params,
+      timeoutMs,
+      envelope,
+      internal
+    )
+  }
+
+  async syncOrchestrationFederatedDispatch(dispatchId: string): Promise<void> {
+    await this.orchestrationFederation.syncDispatch(dispatchId)
+  }
+
+  syncOrchestrationFederatedDispatchAfterCurrent(dispatchId: string): Promise<void> {
+    return this.orchestrationFederation.syncDispatchAfterCurrent(dispatchId)
+  }
+
+  ensureOrchestrationFederationRelay(runId?: string, options?: { keepAwake?: boolean }): void {
+    this.orchestrationFederation.ensureRelay(runId, options)
+  }
+
+  stopOrchestrationFederationRelay(): void {
+    this.orchestrationFederation.stopRelay()
+  }
 }
