@@ -138,7 +138,7 @@ const HALF_IMAGE = `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`
 const isCode = (span: string): boolean => span.startsWith('code ')
 
 /** A link's address still arriving; `\](` ends display math instead. */
-const HALF_ADDRESS = /[^\\]\]\(([^\s()]*)$/
+const HALF_ADDRESS = /(?:^|[^\\])(?:\\\\)*\]\(([^\s()]*)$/
 
 /** Whether closing `text` left its finished math, links and images alone. Code or an address closed at
  *  the end takes in what looked like them while it was open. */
