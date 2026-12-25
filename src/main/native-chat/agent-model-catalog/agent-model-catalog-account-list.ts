@@ -19,7 +19,8 @@ export function seedAccountList(
     return
   }
   const entry = deps.store.observation(scope.fingerprint)
-  if (!entry || entry.discovered?.complete !== true) {
+  // A listing kept through an unavailable probe is cached display data, not a fresh discovery.
+  if (!entry || entry.discovered?.complete !== true || entry.unavailable) {
     return
   }
   const listing = entry.discovered
