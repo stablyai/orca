@@ -31,7 +31,6 @@
 1 src/main/runtime/session-lifecycle/projection/claude-running-pane-account-move.ts # census: every live Claude terminal on this machine, teammates' included, for a move of this machine's account
 1 src/main/runtime/session-lifecycle/projection/expired-ssh-pane-leases.ts # lookup by leaf: the tab holding a leaf
 1 src/main/runtime/session-lifecycle/projection/mcp-stale-terminal-restart.ts # census: every live local pane's provider session, so a restart never duplicates one
-1 src/main/runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts # lookup by pane: whether a pane still holds an agent session
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout
 1 src/main/runtime/session-tabs/layout/headless-pane-move-to-new-tab.ts # lookup by pane: the live PTY in the pane being moved
 1 src/main/runtime/session-tabs/person/teammate-workspace-frame.ts # teardown: every teammate workspace a live PTY is filed under, to end those whose share is gone
