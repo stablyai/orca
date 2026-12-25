@@ -78,6 +78,10 @@ export function readNumber(
   return { ok: true, value: parsed.value ?? fallback }
 }
 
+function isMotionEasing(value: unknown): value is MotionEasing {
+  return typeof value === 'string' && MOTION_EASINGS.some((easing) => easing === value)
+}
+
 export function readEasing(
   raw: unknown,
   strictness: MotionParseStrictness,
@@ -86,8 +90,8 @@ export function readEasing(
   if (raw === undefined) {
     return { ok: true, value: 'out-cubic' }
   }
-  if (typeof raw === 'string' && (MOTION_EASINGS as readonly string[]).includes(raw)) {
-    return { ok: true, value: raw as MotionEasing }
+  if (isMotionEasing(raw)) {
+    return { ok: true, value: raw }
   }
   return strictness === 'strict'
     ? fail(`${path} must be one of ${MOTION_EASINGS.join(', ')}`)

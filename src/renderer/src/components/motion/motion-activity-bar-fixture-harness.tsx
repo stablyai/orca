@@ -55,14 +55,17 @@ export const MAGNETIC_REGISTRATION: PluginMotionPresetRegistration = {
   }
 }
 
-export const UNKNOWN_KIND_REGISTRATION = {
+const unknownKindRegistration: PluginMotionPresetRegistration = {
   ...MAGNETIC_REGISTRATION,
   id: 'plugin:local.magnetic-motion/unknown-kind',
-  events: {
-    ...MAGNETIC_REGISTRATION.events,
-    switch: { ...MAGNETIC_REGISTRATION.events.switch, kind: 'not-a-host-kind' }
-  }
-} as unknown as PluginMotionPresetRegistration
+  events: { ...MAGNETIC_REGISTRATION.events }
+}
+Reflect.set(unknownKindRegistration.events, 'switch', {
+  ...MAGNETIC_REGISTRATION.events.switch,
+  kind: 'not-a-host-kind'
+})
+
+export const UNKNOWN_KIND_REGISTRATION: PluginMotionPresetRegistration = unknownKindRegistration
 
 export const SELECT_MAGNETIC_BOTH: Partial<Record<MotionTargetId, MotionPresetSelection>> = {
   'rightSidebar.activityBar': MAGNETIC_PRESET_ID,
@@ -258,7 +261,7 @@ async function waitForFixtureAnimations(): Promise<void> {
 }
 
 function recordMotionEvidence(evidence: Record<string, unknown>): void {
-  ;(window as unknown as { __motionEvidence?: unknown }).__motionEvidence = evidence
+  Reflect.set(window, '__motionEvidence', evidence)
 }
 
 export async function clickWithMotionEvidence(

@@ -17,7 +17,6 @@ import {
   MOTION_SCALE_LIMITS,
   MOTION_SPREAD_PX_LIMITS,
   type MotionEffect,
-  type MotionEffectKind,
   type MotionEffectParseResult,
   type MotionEventKind,
   type MotionHoverEffect,
@@ -61,10 +60,14 @@ export function parseMotionEffect(
     return fail(`${eventKind} effect must be an object`)
   }
   const allowedKinds = EFFECT_KINDS_BY_EVENT[eventKind]
-  if (typeof raw.kind !== 'string' || !(allowedKinds as readonly string[]).includes(raw.kind)) {
+  const rawKind = raw.kind
+  const kind =
+    typeof rawKind === 'string'
+      ? allowedKinds.find((allowedKind) => allowedKind === rawKind)
+      : undefined
+  if (kind === undefined) {
     return fail(`${eventKind}.kind must be one of ${allowedKinds.join(', ')}`)
   }
-  const kind = raw.kind as MotionEffectKind
   const unknownKey = findUnknownKey(raw, allowedEffectKeys(kind), strictness, `${eventKind} effect`)
   if (unknownKey) {
     return fail(unknownKey)

@@ -104,7 +104,7 @@ describe('plugin motion preset artifact', () => {
     expect(() =>
       parsePluginMotionArtifact(
         mutated((value) => {
-          ;(value.presets[0]!.events.switch as { kind: string }).kind = 'unknown-kind'
+          Reflect.set(value.presets[0]!.events.switch, 'kind', 'unknown-kind')
         }),
         'strict'
       )
@@ -112,7 +112,7 @@ describe('plugin motion preset artifact', () => {
     expect(() =>
       parsePluginMotionArtifact(
         mutated((value) => {
-          ;(value.presets[0]!.events.switch as Record<string, unknown>).future = true
+          Reflect.set(value.presets[0]!.events.switch, 'future', true)
         }),
         'strict'
       )
@@ -120,9 +120,8 @@ describe('plugin motion preset artifact', () => {
     expect(() =>
       parsePluginMotionArtifact(
         mutated((value) => {
-          ;(
-            value.presets[0]!.events.switch as { indicator: Record<string, unknown> }
-          ).indicator.fill = 'token:--missing'
+          const indicator = value.presets[0]!.events.switch.indicator
+          Reflect.set(indicator, 'fill', 'token:--missing')
         }),
         'strict'
       )

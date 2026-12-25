@@ -25,6 +25,10 @@ function targetLabel(targetId: MotionTargetId, t: Translate): string {
   )
 }
 
+function isMotionPresetSelectionValue(value: string): value is MotionPresetSelection {
+  return value === MOTION_PRESET_SELECTION_NONE || value.startsWith('plugin:')
+}
+
 /** One picker per motion target; `none` keeps the official Orca look with no added motion. */
 export function PluginMotionPresetSetting({
   settings,
@@ -54,8 +58,11 @@ export function PluginMotionPresetSetting({
     'Motion presets come from enabled plugins. If a plugin is disabled, removed, or its preset fails validation, Orca falls back to its default look.'
   )
   const select = (targetId: MotionTargetId, value: string): void => {
+    if (!isMotionPresetSelectionValue(value)) {
+      return
+    }
     const next: MotionPresetByTarget = { ...current }
-    next[targetId] = value as MotionPresetSelection
+    next[targetId] = value
     updateSettings({ motionPresetByTarget: next })
   }
   const targets = MOTION_TARGET_IDS.filter((targetId) => {

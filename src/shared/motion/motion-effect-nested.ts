@@ -27,6 +27,10 @@ const INDICATOR_KEYS = ['fill', 'radius', 'glow', 'fade'] as const
 const GLOW_KEYS = ['color', 'spreadPx', 'opacity'] as const
 const ICON_KEYS = ['scale', 'opacity'] as const
 
+function isMotionIndicatorRadius(value: unknown): value is MotionIndicatorRadius {
+  return typeof value === 'string' && MOTION_INDICATOR_RADII.some((radius) => radius === value)
+}
+
 function readIndicatorGlow(
   raw: unknown,
   strictness: MotionParseStrictness,
@@ -99,11 +103,8 @@ export function readIndicator(
   }
   let radius: MotionIndicatorRadius | undefined
   if (raw.radius !== undefined) {
-    if (
-      typeof raw.radius === 'string' &&
-      (MOTION_INDICATOR_RADII as readonly string[]).includes(raw.radius)
-    ) {
-      radius = raw.radius as MotionIndicatorRadius
+    if (isMotionIndicatorRadius(raw.radius)) {
+      radius = raw.radius
     } else if (strictness === 'strict') {
       return fail(`${path}.radius must be one of ${MOTION_INDICATOR_RADII.join(', ')}`)
     }

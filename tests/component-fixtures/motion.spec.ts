@@ -55,23 +55,23 @@ type Evidence = {
   fleetMonitorTitle?: string
 }
 
-type WindowWithFixture = Window & {
-  __motionEvidence?: Evidence
-  __orcaComponentFixtureHost?: {
-    render: (id: string, theme: 'dark' | 'light') => Promise<void>
-    list: () => Promise<{ id: string; file: string }[]>
+declare global {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Global augmentation must merge with the DOM Window interface.
+  interface Window {
+    __motionEvidence?: Evidence
+    __orcaComponentFixtureHost?: {
+      render: (id: string, theme: 'dark' | 'light') => Promise<void>
+      list: () => Promise<{ id: string; file: string }[]>
+    }
   }
 }
 
 async function renderFixture(page: Page, parameterizedId: string): Promise<Evidence> {
   await page.goto('/fixtures.html?worker=1')
-  await page.waitForFunction(() =>
-    Boolean((window as WindowWithFixture).__orcaComponentFixtureHost)
-  )
+  await page.waitForFunction(() => Boolean(window.__orcaComponentFixtureHost))
   await page.evaluate(async (id) => {
-    const host = window as WindowWithFixture
-    delete host.__motionEvidence
-    await host.__orcaComponentFixtureHost?.render(id, 'dark')
+    delete window.__motionEvidence
+    await window.__orcaComponentFixtureHost?.render(id, 'dark')
   }, parameterizedId)
   await page.waitForFunction(() =>
     ['ready', 'error'].includes(document.documentElement.dataset.fixtureState ?? '')
@@ -80,7 +80,7 @@ async function renderFixture(page: Page, parameterizedId: string): Promise<Evide
   if (error) {
     throw new Error(error)
   }
-  return page.evaluate(() => (window as WindowWithFixture).__motionEvidence ?? {})
+  return page.evaluate(() => window.__motionEvidence ?? {})
 }
 
 function expectSameRects(
@@ -370,8 +370,9 @@ test.describe('component fixtures: motion', () => {
             if (!(effect instanceof KeyframeEffect) || effect.target !== element) {
               return []
             }
-            return (effect.getKeyframes() as { transform?: string }[])
-              .map((frame) => frame.transform ?? '')
+            return effect
+              .getKeyframes()
+              .map((frame) => (typeof frame.transform === 'string' ? frame.transform : ''))
               .filter((transform) => transform.includes('scale'))
           })
           return {

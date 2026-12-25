@@ -81,14 +81,14 @@ The registered id is `plugin:<pluginKey>/<preset id>`, where `<pluginKey>` is
 
 ### Events and effect kinds
 
-| Event | Allowed `kind` | Parameters |
-| --- | --- | --- |
-| `switch` | `slide-magnetic` | `stretch` (`min`, `max`, `midOffset`, `midScale`), `indicator` (`fill`, `radius`, `glow`, `fade`), `icon` (`scale`, `opacity`) |
-| `switch` | `fade` | `fromOpacity`, `toOpacity` |
-| `switch` | `scale` | `fromScale`, `toScale`, `opacity` |
-| `switch` | `glow` | `color`, `opacity`, `spreadPx` |
-| `press` | `press-scale` | `scale` |
-| `hover` | `glow` / `hover-glow` | `color`, `opacity`, `spreadPx` |
+| Event    | Allowed `kind`        | Parameters                                                                                                                     |
+| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `switch` | `slide-magnetic`      | `stretch` (`min`, `max`, `midOffset`, `midScale`), `indicator` (`fill`, `radius`, `glow`, `fade`), `icon` (`scale`, `opacity`) |
+| `switch` | `fade`                | `fromOpacity`, `toOpacity`                                                                                                     |
+| `switch` | `scale`               | `fromScale`, `toScale`, `opacity`                                                                                              |
+| `switch` | `glow`                | `color`, `opacity`, `spreadPx`                                                                                                 |
+| `press`  | `press-scale`         | `scale`                                                                                                                        |
+| `hover`  | `glow` / `hover-glow` | `color`, `opacity`, `spreadPx`                                                                                                 |
 
 Every event has `durationMs` (0–1000, default 320 / 90 / 120) and `easing` (`linear`,
 `standard`, `out-cubic`, `in-out`; default `out-cubic`).

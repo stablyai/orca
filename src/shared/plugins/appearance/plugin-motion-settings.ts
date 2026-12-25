@@ -9,13 +9,19 @@ import {
 const PLUGIN_CONTENT_ID =
   /^plugin:[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}$/
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPluginMotionContentId(value: unknown): value is `plugin:${string}` {
+  return typeof value === 'string' && PLUGIN_CONTENT_ID.test(value)
+}
+
 function motionPresetSelection(value: unknown): MotionPresetSelection | undefined {
   if (value === null || value === MOTION_PRESET_SELECTION_NONE) {
     return MOTION_PRESET_SELECTION_NONE
   }
-  return typeof value === 'string' && PLUGIN_CONTENT_ID.test(value)
-    ? (value as MotionPresetSelection)
-    : undefined
+  return isPluginMotionContentId(value) ? value : undefined
 }
 
 export type PluginMotionPresetSettingsInput = { motionPresetByTarget?: unknown }
@@ -29,13 +35,12 @@ export function normalizePluginMotionPresetSettings(
   }
   const next: MotionPresetByTarget = {}
   const raw = input.motionPresetByTarget
-  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-    const record = raw as Record<string, unknown>
+  if (isRecord(raw)) {
     for (const targetId of MOTION_TARGET_IDS) {
-      if (!Object.hasOwn(record, targetId)) {
+      if (!Object.hasOwn(raw, targetId)) {
         continue
       }
-      const selection = motionPresetSelection(record[targetId])
+      const selection = motionPresetSelection(raw[targetId])
       if (selection !== undefined) {
         next[targetId] = selection
       }

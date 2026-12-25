@@ -38,7 +38,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMotionTargetId(value: unknown): value is MotionTargetId {
-  return typeof value === 'string' && (MOTION_TARGET_IDS as readonly string[]).includes(value)
+  return typeof value === 'string' && MOTION_TARGET_IDS.some((targetId) => targetId === value)
 }
 
 function uniqueStrings(values: readonly string[]): boolean {
