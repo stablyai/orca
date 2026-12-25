@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import { useRef } from 'react'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'

@@ -13,7 +13,7 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
-import { botNameLine } from '../../shared/bots/bot-rules-update-text'
+import { botNameLine } from '../../shared/bots/turns/bot-rules-update-text'
 import { renderBotBlockWithChatApps } from './connectors/bot-preamble-chat-apps'
 
 export { botNameLine }
