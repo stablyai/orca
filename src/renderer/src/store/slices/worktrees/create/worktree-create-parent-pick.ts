@@ -14,7 +14,7 @@ import {
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { isHome } from '../../../../../../shared/bots/bot-homes'
+import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
 import {
   getWorktreeHostIdentity,
   isWorktreeHostIdentity
@@ -33,7 +33,7 @@ import type { AppState } from '../../../types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { CreatedWorktreeResult } from './worktree-create-payload'
+import type { ActiveWorkspaceSelection, CreatedWorktreeResult } from './worktree-create-payload'
 
 export type CreateAttemptOutcome = {
   result: CreatedWorktreeResult
@@ -82,7 +82,8 @@ export function lostRequestedParent(
 export function resolveWorktreeCreateParent(
   state: AppState,
   requestedParentWorktreeId: string | undefined,
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  activeWorkspace: ActiveWorkspaceSelection = state
 ): WorktreeCreateParentPick {
   const isOnCreationHost = (candidate: Worktree): boolean => {
     const repo = resolveReviewRepository(state.repos, candidate)
@@ -127,13 +128,13 @@ export function resolveWorktreeCreateParent(
       staleBeforeCreate: false
     }
   }
-  const activeScope = parseWorkspaceKey(state.activeWorkspaceKey ?? '')
+  const activeScope = parseWorkspaceKey(activeWorkspace.activeWorkspaceKey ?? '')
   const activeFolder =
     activeScope?.type === 'folder'
       ? findFolderWorkspaceRecord(
           selectFolderWorkspaces(state) ?? [],
           activeScope.folderWorkspaceId,
-          state.activeWorkspaceExecutionHostId ?? undefined
+          activeWorkspace.activeWorkspaceExecutionHostId ?? undefined
         )
       : undefined
   // A bot's or group's home parents only its own workers' workspaces, never one made while it is open.
@@ -142,7 +143,7 @@ export function resolveWorktreeCreateParent(
     isActiveHome(
       activeFolder,
       activeScope.folderWorkspaceId,
-      state.activeWorkspaceExecutionHostId ?? undefined
+      activeWorkspace.activeWorkspaceExecutionHostId ?? undefined
     )
   ) {
     return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }

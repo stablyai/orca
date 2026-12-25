@@ -15,11 +15,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import {
-  conversionBlockerLabel,
-  managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
-import { deltaMoveRowLabel } from './ssh-host-delta-move-copy'
+import { conversionBlockerLabel } from '../../runtime-environments/managed-servers/managed-server-copy'
+import { deltaMoveRefusalLabel, deltaMoveRowLabel } from './ssh-host-delta-move-copy'
 
 type SshHostDeltaMoveDialogProps = {
   api: ManagedOrcadPreloadApi
@@ -72,9 +69,7 @@ export function SshHostDeltaMoveDialog({
         onClose()
         return
       }
-      setError(
-        result.blockers?.map(conversionBlockerLabel).join(' ') || managedServerOutcomeLabel(result)
-      )
+      setError(deltaMoveRefusalLabel(result, t))
     } catch (cause) {
       if (mountedRef.current) {
         setError(messageOf(cause))

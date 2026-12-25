@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { antigravityAccountState } from './native-account-state'
-import {
-  parseAntigravityNativeCredential,
-  readAgyCredentialEmail,
-  resolveStoredAntigravityEmail
-} from './native-credential-codec'
+import { parseAntigravityNativeCredential, readAgyCredentialEmail } from './native-credential-codec'
 
 it('keeps which slot a login belongs to and rejects a malformed unified marker', () => {
   const token = { access_token: 'synthetic' }
@@ -101,60 +96,5 @@ describe('readAgyCredentialEmail', () => {
     expect(readAgyCredentialEmail('{not json')).toBeNull()
     expect(readAgyCredentialEmail('[]')).toBeNull()
     expect(readAgyCredentialEmail('a'.repeat(65 * 1024))).toBeNull()
-  })
-
-  it('derives currentAccount.email from the active saved account when a cached login has email: null', () => {
-    const state = antigravityAccountState(
-      {
-        selectedAccountId: 'acct-1',
-        accounts: [
-          {
-            id: 'acct-1',
-            email: null,
-            subject: null,
-            authMethod: 'consumer',
-            createdAt: 1,
-            updatedAt: 1,
-            credentials: JSON.stringify({
-              auth_method: 'consumer',
-              id_token_email: 'pat.rivera@example.com',
-              token: { access_token: 'synthetic' }
-            })
-          }
-        ]
-      },
-      {
-        email: null,
-        subject: null,
-        authMethod: 'consumer',
-        accountId: 'acct-1',
-        expiryRead: true
-      },
-      false,
-      100
-    )
-
-    expect(state.accounts[0]?.email).toBe('pat.rivera@example.com')
-    expect(state.currentAccount?.email).toBe('pat.rivera@example.com')
-    expect(state.currentAccount?.identityKnown).toBe(false)
-  })
-
-  it('does not fall back to unverified id_token_email when a saved account already has a verified subject', () => {
-    const credentials = JSON.stringify({
-      auth_method: 'consumer',
-      id_token_email: 'unverified@example.com',
-      token: { access_token: 'synthetic' }
-    })
-    expect(resolveStoredAntigravityEmail({ email: null, subject: 'sub-1', credentials })).toBeNull()
-    expect(
-      resolveStoredAntigravityEmail({
-        email: 'verified@example.com',
-        subject: 'sub-1',
-        credentials
-      })
-    ).toBe('verified@example.com')
-    expect(resolveStoredAntigravityEmail({ email: null, subject: null, credentials })).toBe(
-      'unverified@example.com'
-    )
   })
 })

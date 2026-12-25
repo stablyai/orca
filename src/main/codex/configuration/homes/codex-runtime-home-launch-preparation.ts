@@ -7,7 +7,7 @@ import {
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
+import type { CodexHomeLaunchContext } from '../../../pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -169,7 +169,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) !== null)
+          !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) === 'waiting')
         )
         if (status.state === 'error') {
           console.warn(

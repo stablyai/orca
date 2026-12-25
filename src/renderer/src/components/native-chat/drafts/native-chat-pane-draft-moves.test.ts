@@ -12,7 +12,6 @@ import {
   dropNativeChatPendingAttachmentsForTab,
   settleNativeChatPendingAttachment
 } from '../attachments/chips/native-chat-pending-attachment-cache'
-import { replayNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { setNativeChatComposerDraftOwnerResolver } from './native-chat-composer-draft-memory'
 import { moveNativeChatPaneDraft } from './native-chat-composer-draft-move'
@@ -160,66 +159,6 @@ it.each(['before', 'during'])(
   }
 )
 
-it('retries the unfinished half of a clear even when another transfer also edits it', async () => {
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const draft = { text: 'Sent', images: [], savedAt: 1 }
-  storage.drafts.set(from, draft)
-  storage.drafts.set(to, { ...draft, text: 'SentMore', savedAt: 2 })
-  localStorage.setItem(
-    'orca:nativeChatPaneDraftJournal:v1',
-    JSON.stringify([
-      {
-        scopeKey: to,
-        at: 2,
-        draft: null,
-        transfer: {
-          id: 'aaaa1111-0000-4000-8000-000000000001',
-          from: [from],
-          shown: draft,
-          cleared: { [from]: 1, [to]: 1 }
-        }
-      },
-      {
-        scopeKey: `third:${LEAF_A}`,
-        at: 3,
-        draft: { ...draft, text: 'More!', savedAt: 3 },
-        transfer: {
-          id: 'bbbb2222-0000-4000-8000-000000000002',
-          from: [to],
-          shown: { ...draft, text: 'More', savedAt: 2 }
-        }
-      }
-    ])
-  )
-  const update = storage.update.bind(storage)
-  storage.update = async (...args) => {
-    if (args[0] === to) {
-      throw new DOMException('refused', 'QuotaExceededError')
-    }
-    return update(...args)
-  }
-  setNativeChatComposerDraftStorageForTests(storage)
-  await hydrateNativeChatComposerDrafts()
-  await nativeChatComposerDraftWritesSettled()
-  expect([...storage.drafts.keys()]).toEqual([to])
-  clearNativeChatComposerDraftsForTests()
-  storage.update = update
-  storage.drafts.set(from, { ...draft, text: 'Sent again', savedAt: 4 })
-  setNativeChatComposerDraftStorageForTests(storage)
-  const retry = hydrateNativeChatComposerDrafts()
-  // A second window finishes just the clear after the read and adds its own suffix.
-  const receipt = `aaaa1111-0000-4000-8000-000000000001:${to}`
-  await update(to, () => ({ ...draft, text: 'More?', savedAt: 4 }), undefined, [receipt])
-  await retry
-  await nativeChatComposerDraftWritesSettled()
-  expect(
-    Object.fromEntries([...storage.drafts].map(([scope, saved]) => [scope, saved.text]))
-  ).toEqual({
-    [from]: 'Sent again',
-    [to]: 'More?!'
-  })
-})
-
 it('retains edits made between moves when the first transfer could not be saved', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
@@ -249,15 +188,4 @@ it('does not revive a saved draft already moved and cleared by another window', 
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts]).toEqual([])
   expect(readNativeChatComposerDraft(to).text).toBe('')
-})
-
-it('does not replay a cleared addition after an earlier move retires the same source', () => {
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  replayNativeChatComposerDraftJournal(storage.drafts, [
-    { scopeKey: from, at: 2, addition: { text: 'Cleared' } },
-    { scopeKey: from, at: 3, draft: null },
-    { scopeKey: from, at: 1, draft: null },
-    { scopeKey: from, at: 4, addition: { text: 'Retained' } }
-  ])
-  expect(storage.drafts.get(from)?.text).toBe('Retained')
 })

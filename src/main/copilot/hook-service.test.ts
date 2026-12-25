@@ -4,15 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
-import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
-import {
-  getManagedCommand,
-  getManagedHookDefinition,
-  getPosixManagedCommand
-} from './copilot-managed-hook-definitions'
+import { getManagedCommand, getManagedHookDefinition } from './copilot-managed-hook-definitions'
 import { getManagedScriptPath } from './copilot-managed-script'
 import { CopilotHookService } from './hook-service'
 
@@ -84,43 +80,48 @@ it('moves managed hooks to native keys once, keeps user hooks, and removes only 
   expect(readHooksJson(configPath)?.hooks).toEqual({ Stop: [USER_HOOK] })
 })
 
-it('moves managed hooks to native keys on SSH and WSL hosts', async () => {
-  const configPath = join(home, '.copilot', 'hooks', 'orca.json')
-  const scriptPath = `${home.replaceAll('\\', '/')}/.orca/agent-hooks/copilot-hook.sh`
-  writeLegacyConfig(configPath, (event) => ({
-    type: 'command',
-    bash: getPosixManagedCommand(scriptPath, event),
-    timeoutSec: 5
-  }))
+it('emits Windows backslash commands on plain SystemRoot and keeps slash output on unsafe SystemRoot', () => {
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  vi.stubEnv('SystemRoot', 'C:\\Windows')
+  vi.stubEnv('WINDIR', '')
+  try {
+    const isManaged = createManagedCommandMatcher('copilot-hook.cmd')
+    const plainPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd'
+    const plainPreTool = getManagedCommand(plainPath, 'PreToolUse')
+    expect(plainPreTool).toBe(
+      'C:\\Windows\\System32\\cmd.exe /d /c C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd PreToolUse'
+    )
+    expect(getManagedCommand(plainPath, 'subagentStart')).toBe(
+      'C:\\Windows\\System32\\cmd.exe /d /c C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd subagentStart'
+    )
+    expect(isManaged(plainPreTool)).toBe(true)
 
-  const status = await new CopilotHookService().installRemote(localDiskSftp(), home)
-  expect(status.state).toBe('installed')
-  expectNativeHooks(configPath)
-})
+    const fallbackPaths = [
+      'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\copilot-hook.cmd',
+      'C:\\Users\\A&B\\.orca\\agent-hooks\\copilot-hook.cmd'
+    ]
+    for (const scriptPath of fallbackPaths) {
+      const encodedPayload = wrapWindowsHookCommand(scriptPath, {
+        ORCA_COPILOT_HOOK_EVENT: 'PreToolUse'
+      }).split(' -EncodedCommand ')[1]
+      const command = getManagedCommand(scriptPath, 'PreToolUse')
+      expect(command).toBe(
+        `C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -EncodedCommand ${encodedPayload}`
+      )
+      expect(isManaged(command)).toBe(true)
+    }
 
-it('still owns every Windows command an earlier version installed', () => {
-  const isManaged = createManagedCommandMatcher('copilot-hook.cmd')
-  const command = (event: string) =>
-    `C:\\Windows\\System32\\cmd.exe /d /c C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd ${event}`
-
-  expect(LEGACY_EVENTS.filter((event) => !isManaged(command(event)))).toEqual([])
-})
-
-it('keeps a custom PowerShell handler that passes its event to a user script', () => {
-  const configPath = join(home, '.copilot', 'hooks', 'orca.json')
-  const script =
-    "if (Test-Path -LiteralPath 'D:\\tools\\agent-hooks\\copilot-hook.cmd' -PathType Leaf) { & 'D:\\tools\\agent-hooks\\copilot-hook.cmd' 'Stop'; exit $LASTEXITCODE }"
-  const encoded = `powershell.exe -NoProfile -EncodedCommand ${Buffer.from(script, 'utf16le').toString('base64')}`
-  const custom: HookDefinition[] = [script, encoded].map((powershell) => ({
-    type: 'command',
-    powershell
-  }))
-  writeHooksJson(configPath, { version: 1, hooks: { agentStop: custom } })
-
-  const service = new CopilotHookService()
-  expect(service.install().state).toBe('installed')
-  expect(readHooksJson(configPath)?.hooks?.agentStop).toEqual([...custom, expect.anything()])
-
-  expect(service.remove().state).toBe('not_installed')
-  expect(readHooksJson(configPath)?.hooks).toEqual({ agentStop: custom })
+    for (const unsafeRoot of ['C:\\Win&Dir', 'C:\\Win Dir']) {
+      vi.stubEnv('SystemRoot', unsafeRoot)
+      const slashRoot = unsafeRoot.replaceAll('\\', '/')
+      expect(getManagedCommand(plainPath, 'PreToolUse')).toBe(
+        `${slashRoot}/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd PreToolUse`
+      )
+      expect(getManagedCommand(fallbackPaths[0], 'PreToolUse')).toBe(
+        wrapWindowsHookCommand(fallbackPaths[0], { ORCA_COPILOT_HOOK_EVENT: 'PreToolUse' })
+      )
+    }
+  } finally {
+    platformSpy.mockRestore()
+  }
 })

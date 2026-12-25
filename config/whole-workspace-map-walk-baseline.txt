@@ -53,7 +53,6 @@
 1 src/renderer/src/lib/agent-session/open/open-agent-message-sender.ts
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts
 1 src/renderer/src/lib/agent-session/resume/legacy-worker-terminal-recovery-event.ts
-1 src/renderer/src/lib/agent-status/aggregation/worktree-agent-status.ts
 1 src/renderer/src/lib/agent-status/ownership/agent-status-pane-ownership.ts
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts
@@ -121,7 +120,7 @@
 1 src/renderer/src/store/terminals/ownership/active-tab-owner-worktree.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-location.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-owner-index.ts
-2 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
+1 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
 1 src/renderer/src/store/terminals/retirement/legacy-relay-bridged-tab-close.ts
 2 src/renderer/src/store/terminals/retirement/terminal-notice-removal.ts
 1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts # walks one tab's own leaf map, read by tab id, not every workspace

@@ -4,16 +4,13 @@ import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-
 import type { AgentChildRowContext } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
 import type { AgentChildWorkView } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import {
-  backgroundTaskGroupLabel as groupLabel,
   buildBackgroundTaskGroups as buildGroups,
   buildBackgroundTaskGroupsFromViews,
   type BackgroundTaskGroup
 } from '../../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
 import { sayBackgroundTaskTranslated as say } from './background-task-words-text'
 
-type TaskKind = AgentSessionBackgroundTask['kind']
-
-export function buildBackgroundTaskGroups(
+function buildBackgroundTaskGroups(
   tasks: readonly AgentSessionBackgroundTask[],
   settledTasks: readonly AgentSessionBackgroundTask[]
 ): BackgroundTaskGroup[] {
@@ -30,8 +27,4 @@ export function structuredSessionBackgroundTaskGroups(
   return childViews !== undefined
     ? buildBackgroundTaskGroupsFromViews(childViews, childRowContext)
     : buildBackgroundTaskGroups(tasks, settledTasks)
-}
-
-export function backgroundTaskGroupLabel(kind: TaskKind): string {
-  return groupLabel(kind, say)
 }

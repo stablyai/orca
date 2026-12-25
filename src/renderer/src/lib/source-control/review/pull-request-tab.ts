@@ -14,8 +14,6 @@ import type { AppState } from '@/store/types'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
 import {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
   pullRequestTabId,
   pullRequestTabWorktreeId
 } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -26,13 +24,6 @@ import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-c
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
-
-export {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
-  pullRequestTabId,
-  pullRequestTabWorktreeId
-}
 
 export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
@@ -127,8 +118,6 @@ export type ChecksPanelHostOptions = {
 }
 
 export type ChecksPanelHostTarget = {
-  rightSidebarOpen: boolean
-  rightSidebarTab: AppState['rightSidebarTab']
   isPanelVisible: boolean
   activeWorktree: ReturnType<typeof useActiveWorktree>
   activeWorktreeId: string | null
@@ -148,8 +137,6 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
     isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
   return {
-    rightSidebarOpen,
-    rightSidebarTab,
     isPanelVisible: isSidebarOpen && !hasVisiblePrTab,
     activeWorktree,
     activeWorktreeId
@@ -173,8 +160,6 @@ export function usePinnedChecksPanelHostTarget(
     }
   )
   return {
-    rightSidebarOpen: false,
-    rightSidebarTab: 'checks',
     isPanelVisible: host.hostVisible,
     activeWorktree,
     activeWorktreeId: activeWorktree?.id ?? host.worktreeId
