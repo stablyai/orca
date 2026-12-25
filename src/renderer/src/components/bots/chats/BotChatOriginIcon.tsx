@@ -6,11 +6,14 @@ import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinn
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotChatOrigin, BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
+import type {
+  BotChatOrigin,
+  BotChatTreeChat
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
 import { CONNECTOR_SOURCE_ICONS } from '../../native-chat/NativeChatConnectorAskerTag'
-import { usageLimitStopTip } from '../BotUsageLimitMark'
-import type { BotUsageLimitStop } from '../use-bot-usage-limit-stops'
+import { usageLimitStopTip } from '../core/BotUsageLimitMark'
+import type { BotUsageLimitStop } from '../core/use-bot-usage-limit-stops'
 
 const ORIGIN_ICONS: Record<BotChatOrigin, ComponentType<{ className?: string }>> = {
   home: House,

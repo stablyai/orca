@@ -2,7 +2,7 @@
 // account is another than the one its cut hit. Each account's (and group's) last known reset is
 // kept, so moving to an account still out of quota on the same group waits instead of releasing.
 
-import { agyRecordQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** A move to another saved account in the same home; `limitedUntil` when that account is still out. */

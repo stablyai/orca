@@ -88,8 +88,15 @@ export function useMobileFileExplorerDecorations(args: {
     { enabled }
   )
   const entries = status?.kind === 'ready' ? status.status.entries : undefined
-  const statusByPath = useMemo(() => buildStatusMap(entries ?? []), [entries])
-  const folderStatusByPath = useMemo(() => buildFolderStatusMap(entries ?? []), [entries])
+  const ignoreCase = status?.kind === 'ready' && status.status.ignoreCase === true
+  const statusByPath = useMemo(
+    () => buildStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
+  const folderStatusByPath = useMemo(
+    () => buildFolderStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
   const repository = enabled && status?.kind === 'ready' && !status.status.readError
