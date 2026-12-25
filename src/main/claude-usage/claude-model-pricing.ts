@@ -198,16 +198,21 @@ function parseModelKey(normalized: string): string | null {
     : `claude-${family}-${major}-${minor}`
 }
 
+const FAST_LABEL = ' (fast)'
+
+/** The model as users see it; the Fast label only steers pricing. */
+export function withoutFastLabel(model: string): string {
+  return model.endsWith(FAST_LABEL) ? model.slice(0, -FAST_LABEL.length) : model
+}
+
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model) {
     return null
   }
-  const lower = model.toLowerCase().trim()
+  const lower = withoutFastLabel(model).toLowerCase().trim()
   const key = MODEL_ALIASES[lower] ?? parseModelKey(lower.replace(/\./g, '-'))
   return key !== null && Object.hasOwn(MODEL_PRICING, key) ? key : null
 }
-
-const FAST_LABEL = ' (fast)'
 
 /** Fast turns get their own model label because they cost more than standard ones. */
 export function labelClaudeModelForSpeed(
@@ -218,12 +223,15 @@ export function labelClaudeModelForSpeed(
   return key && MODEL_PRICING[key].fast ? `${model}${FAST_LABEL}` : model
 }
 
-/** A session has a single model; one that used both speeds counts as standard. */
+/** A session keeps its last model, and counts as Fast only if every turn was Fast. */
 export function resolveClaudeSessionModel(
   previous: string | null,
   next: string | null
 ): string | null {
-  return next === `${previous}${FAST_LABEL}` ? previous : (next ?? previous)
+  if (previous === null || next === null) {
+    return next ?? previous
+  }
+  return previous.endsWith(FAST_LABEL) ? next : withoutFastLabel(next)
 }
 
 const longContextThresholdByModel = new Map<string, number | null>()

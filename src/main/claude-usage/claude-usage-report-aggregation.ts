@@ -8,13 +8,8 @@ import type {
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
-import {
-  addBillableTokens,
-  NO_TOKENS,
-  totalClaudeTokens,
-  type ClaudeBillableTokens
-} from './claude-billable-tokens'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
+import { totalClaudeTokens } from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
@@ -65,7 +60,7 @@ export function buildSummary(
     cacheWriteTokens += row.cacheWriteTokens
     turns += row.turnCount
     zeroCacheReadTurns += row.zeroCacheReadTurnCount
-    const modelKey = row.model ?? 'Unknown model'
+    const modelKey = withoutFastLabel(row.model ?? 'Unknown model')
     const rowTokens = totalClaudeTokens(row)
     byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + rowTokens)
     byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + rowTokens)
@@ -124,14 +119,13 @@ export function buildBreakdown(
   kind: ClaudeUsageBreakdownKind
 ): ClaudeUsageBreakdownRow[] {
   const rows = new Map<string, ClaudeUsageBreakdownRow>()
-  // Keep pricing-only token splits separate from renderer rows.
-  const billableByKey = new Map<string, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
 
   for (const daily of filteredDaily) {
-    const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
-    const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
+    const key = kind === 'model' ? withoutFastLabel(daily.model ?? 'unknown') : daily.projectKey
+    const label =
+      kind === 'model' ? withoutFastLabel(daily.model ?? 'Unknown model') : daily.projectLabel
     const existing = rows.get(key) ?? {
       key,
       label,
@@ -148,13 +142,17 @@ export function buildBreakdown(
     existing.outputTokens += daily.outputTokens
     existing.cacheReadTokens += daily.cacheReadTokens
     existing.cacheWriteTokens += daily.cacheWriteTokens
-    billableByKey.set(key, addBillableTokens(billableByKey.get(key) ?? NO_TOKENS, daily))
+    // Fast and standard turns share a row, so price them before they are summed.
+    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
+    if (cost !== null) {
+      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
+    }
     rows.set(key, existing)
   }
 
   for (const session of filteredSessions) {
     if (kind === 'model') {
-      const key = session.model ?? 'unknown'
+      const key = withoutFastLabel(session.model ?? 'unknown')
       const row = rows.get(key)
       if (row) {
         row.sessions++
@@ -174,12 +172,6 @@ export function buildBreakdown(
       if (row) {
         row.sessions++
       }
-    }
-  }
-
-  for (const row of rows.values()) {
-    if (kind === 'model') {
-      row.estimatedCostUsd = estimateCostUsd(row.key, billableByKey.get(row.key) ?? NO_TOKENS)
     }
   }
 

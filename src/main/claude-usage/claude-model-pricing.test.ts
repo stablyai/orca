@@ -67,4 +67,9 @@ it('prices a turn in Fast at the Fast rate of its model', async () => {
     (100 * 30 + 1_000 * 150 + 50_000 * 3 + 2_000 * 37.5 + 3_000 * 60) / 1_000_000,
     10
   )
+  // The opaque alias of Opus 4.6.
+  expect(await costOfTurn('model_placeholder_m26', 'fast')).toBeCloseTo(
+    (100 * 30 + 1_000 * 150 + 50_000 * 3 + 2_000 * 37.5 + 3_000 * 60) / 1_000_000,
+    10
+  )
 })
