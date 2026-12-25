@@ -36,7 +36,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import { ChatContextReportModal } from './root-surfaces/ChatContextReportModal'
+import { ChatModalHost } from './root-surfaces/ChatModalHost'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
@@ -59,7 +59,6 @@ import {
   FeatureTipsModal,
   FeatureWallModal,
   FloatingTerminalPanel,
-  NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
@@ -179,12 +178,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <AiVaultSessionHistoryDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'chat-account-usage' ? (
-          <ModalBoundary boundaryId="modal.chat-account-usage" resetKey>
-            <NativeChatAccountUsageDialog />
-          </ModalBoundary>
-        ) : null}
-        <ChatContextReportModal open={activeModal === 'chat-context-report'} />
+        <ChatModalHost />
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
         {/* Opened by toast, SSH host row and terminal pane. */}
