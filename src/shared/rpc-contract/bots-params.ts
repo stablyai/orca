@@ -145,6 +145,18 @@ export const BotChatsClose = lazyZodSchema(() =>
   })
 )
 
+/** Nest one of a bot's chats under another chat of the same bot, or pass null to move it to top level. */
+export const BotChatSetParent = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    parentChatId: z.string().min(1).nullable()
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -159,11 +171,13 @@ export const BotRoster = lazyZodSchema(() =>
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
  *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  the host was away open the same one; the owner's starts ignore it.
+ *  `parentChatId`: nests the newly started chat directly under that parent chat of the same bot. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: z.enum(BOT_AGENTS).optional(),
-    newChatId: z.string().min(1).max(128).optional()
+    newChatId: z.string().min(1).max(128).optional(),
+    parentChatId: z.string().min(1).optional()
   })
 )
 

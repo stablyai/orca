@@ -5,6 +5,8 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
   'orchestration send': {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
     chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
+    parent:
+      '--parent <chatId|self> With --chat new, nest the new chat under this parent chat of the same bot (`self` uses your current chat)',
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
     for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
     file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',

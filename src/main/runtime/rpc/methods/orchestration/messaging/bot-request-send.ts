@@ -288,24 +288,23 @@ async function admitBotRequestMail(
     }
     return { sent: true, receipt: sent.receipt }
   }
-  /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
-  const inNewChat = () => {
-    // Held before the chat is made, so a competing send makes none.
-    const reservation = db.botRequests.reserveBotRequest({ ...request, messageId })
-    if (reservation.kind !== 'reserved') {
-      return Promise.resolve(blockedReceipt(reservation).receipt)
-    }
-    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
-      admit: (address) => admit(address, true),
-      release: () => db.botRequests.releaseBotRequest(messageId)
-    })
-  }
   if (groupScope) {
     return admit(sessionAddress(groupScope.target.sessionId)).receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {
-    return inNewChat()
+    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
+      parent: { raw: params.parent, callerSessionId: acting.sessionId },
+      // Held before the chat is made, so a competing send makes none.
+      reserve: () => {
+        const res = db.botRequests.reserveBotRequest({ ...request, messageId })
+        return res.kind === 'reserved'
+          ? { kind: 'reserved' }
+          : { kind: 'blocked', receipt: blockedReceipt(res).receipt }
+      },
+      admit: (address) => admit(address, true),
+      release: () => db.botRequests.releaseBotRequest(messageId)
+    })
   }
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {

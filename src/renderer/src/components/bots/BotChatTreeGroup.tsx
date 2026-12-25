@@ -192,6 +192,7 @@ export function BotChatTreeGroup({
   bot,
   workspaceId,
   chat,
+  allChats,
   unfolded,
   limit = CHATS_TAB_FIRST_WORKERS,
   onFold,
@@ -202,6 +203,7 @@ export function BotChatTreeGroup({
   bot: Bot
   workspaceId?: string
   chat: BotChatTreeChat
+  allChats?: readonly BotChatTreeChat[]
   hidePerson?: boolean
   /** The panel's own fold, apart from the sidebar's; null for a search's chat hit, which lists no workers. */
   unfolded: boolean | null
@@ -255,6 +257,7 @@ export function BotChatTreeGroup({
       <BotChatContextMenu
         bot={bot}
         chat={chat}
+        allChats={allChats}
         onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
       >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent has-focus-visible:bg-accent has-[[data-chat-menu]_[data-state=open]]:bg-accent">
@@ -309,6 +312,7 @@ export function BotChatTreeGroup({
                     <BotChatMoreButton
                       bot={bot}
                       chat={chat}
+                      allChats={allChats}
                       onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
                     />
                   ) : null

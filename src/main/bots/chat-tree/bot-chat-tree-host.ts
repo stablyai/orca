@@ -158,7 +158,8 @@ export async function readBotChatTreeParts(
       inputs.links.flatMap((link) =>
         link.bot?.kind === 'bot' && link.seenAt === null ? [rootOf(link.sessionId)] : []
       )
-    )
+    ),
+    parentByChatId: host.db().botChatParents?.listBotChatParentsForBot(bot.id)
   })
   const homeOfChat = host.homeOfChat
   const everyPlaced = placeBotChatDispatches(

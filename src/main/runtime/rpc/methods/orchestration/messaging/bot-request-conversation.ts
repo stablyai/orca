@@ -11,6 +11,7 @@ import {
   requireStructuredHost,
   startBotSession
 } from '../../../../../bots/bot-chat-session'
+import { resolveBotChatParentForNewChat } from '../../../../../bots/bot-chat-parent'
 import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
 import {
   botRequestChatTitle,
@@ -59,10 +60,25 @@ export async function admitInNewChat(
   subject: string,
   teammate: { accountId: string } | undefined,
   reservation: {
+    reserve: () => { kind: 'reserved' } | { kind: 'blocked'; receipt: unknown }
     admit: (address: string) => { sent: boolean; receipt: unknown }
     release: () => void
+    parent?: { raw: string | undefined; callerSessionId: string | null | undefined }
   }
 ): Promise<unknown> {
+  const parentChatId =
+    reservation.parent?.raw !== undefined
+      ? await resolveBotChatParentForNewChat(
+          runtime,
+          bot,
+          reservation.parent.raw,
+          reservation.parent.callerSessionId
+        )
+      : undefined
+  const reserved = reservation.reserve()
+  if (reserved.kind !== 'reserved') {
+    return reserved.receipt
+  }
   let sessionId: string
   try {
     sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
@@ -86,6 +102,10 @@ export async function admitInNewChat(
     reservation.release()
     await close()
     return admitted.receipt
+  }
+  if (parentChatId) {
+    runtime.getOrchestrationDb().botChatParents.setBotChatParent(bot.id, sessionId, parentChatId)
+    runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
   }
   await showConversationTab(runtime, bot, sessionId)
   return admitted.receipt

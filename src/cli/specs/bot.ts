@@ -99,6 +99,24 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
   {
+    path: ['bot', 'chats', 'set-parent'],
+    summary:
+      "Nest one of a bot's chats under another chat of the same bot, or move it back to top level",
+    usage:
+      'orca bot chats set-parent <chat-id> --parent <parent-chat-id|self|none> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'parent'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      'Pass --parent <chat-id> to nest the chat under that parent chat, --parent self to nest it under the current chat, or --parent none to move it back to the top level.',
+      'Parent and child chats must belong to the same bot; self-parenting, cycles, and nesting a live Home Chat are refused.'
+    ],
+    examples: [
+      'orca bot chats set-parent chat:orca_session_id:child --parent chat:orca_session_id:parent --bot ranger',
+      'orca bot chats set-parent chat:orca_session_id:child --parent none --bot ranger'
+    ]
+  },
+  {
     path: ['bot', 'new-chat'],
     hidden: true,
     summary:

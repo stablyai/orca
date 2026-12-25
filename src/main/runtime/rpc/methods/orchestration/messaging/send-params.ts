@@ -44,6 +44,8 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
       chat: OptionalString,
+      /** With `to: bot:<name>` and `chat: 'new'`, nests the new chat under this parent chat id (`self` for the caller chat). */
+      parent: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
@@ -123,6 +125,13 @@ export const SendParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           message: WORKER_DONE_BLANK_BODY_ERROR,
           path: ['body']
+        })
+      }
+      if (params.parent !== undefined && params.chat !== 'new') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--parent requires --chat new.',
+          path: ['parent']
         })
       }
     })

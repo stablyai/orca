@@ -1839,7 +1839,9 @@
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
-      "showMoreWorkers_other": "Show {{count}} more workers"
+      "showMoreWorkers_other": "Show {{count}} more workers",
+      "subchatCount_one": "{{count}} subchat",
+      "subchatCount_other": "{{count}} subchats"
     },
     "connectors": {
       "needYou_one": "{{count}} needs you",

@@ -38,6 +38,7 @@ import { installOrchestrationCacheRevisions } from './cache-revisions/orchestrat
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { BotGroupDb } from './bot-groups/bot-group-store-db'
+import { BotChatParentsStore } from './bot-requests/bot-chat-parents-store'
 import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
 import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
 import { BotRequestStore } from './bot-requests/bot-request-store'
@@ -99,6 +100,7 @@ class OrchestrationDbCore {
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   readonly botGroups: BotGroupDb
+  readonly botChatParents: BotChatParentsStore
   readonly botRequests: BotRequestStore
   readonly botRequestOutcomes: BotRequestOutcomeStore
   readonly botConversationActsFor: BotConversationActsForStore
@@ -138,6 +140,7 @@ class OrchestrationDbCore {
     const { db } = this
     const orchestration = this as unknown as OrchestrationDb
     this.botGroups = new BotGroupDb(db)
+    this.botChatParents = new BotChatParentsStore(db)
     this.botRequests = new BotRequestStore(db, orchestration)
     this.botRequestOutcomes = new BotRequestOutcomeStore(db, orchestration)
     this.botConversationActsFor = new BotConversationActsForStore(db)

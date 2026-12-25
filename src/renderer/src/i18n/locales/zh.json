@@ -32477,7 +32477,13 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "moveUnderChat": "移到会话下",
+      "moveToTopLevel": "移到顶层",
+      "newSubchat": "新建子会话",
+      "dropToTopLevel": "拖放到此处移到顶层",
+      "subchatCount_one": "{{count}} 个子会话",
+      "subchatCount_other": "{{count}} 个子会话"
     },
     "items": {
       "view": {
