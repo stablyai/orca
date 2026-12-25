@@ -68,6 +68,25 @@ export async function readBranchRefSnapshot(
   return { snapshot: refs ? { refs } : null, oversized }
 }
 
+// The page is already complete, so a stuck lookup must not hold it for Git's default timeout.
+const EXACT_BRANCH_LOOKUP_TIMEOUT_MS = 5_000
+
+export async function readExactBranchRefs(
+  args: string[],
+  path: string,
+  git: LocalGitExecOptions
+): Promise<BranchRef[]> {
+  const refs: BranchRef[] = []
+  const collect = (line: string): void => {
+    const ref = parseBranchRef(line)
+    if (ref) {
+      refs.push(ref)
+    }
+  }
+  await readRefLines(args, path, git, collect, EXACT_BRANCH_LOOKUP_TIMEOUT_MS)
+  return refs
+}
+
 export async function readBranchRemoteNames(
   path: string,
   git: LocalGitExecOptions
@@ -99,11 +118,13 @@ async function readRefLines(
   args: string[],
   path: string,
   git: LocalGitExecOptions,
-  onLine: (line: string) => boolean | void
+  onLine: (line: string) => boolean | void,
+  timeoutMs?: number
 ): Promise<void> {
   let carry = ''
   await gitStreamStdout(args, {
     ...gitExecOptions(path, git),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     // The parser retains a bounded line/page when a population cannot be retained.
     maxBuffer: Number.MAX_SAFE_INTEGER,
     maxStderrBuffer: 64 * 1024,
