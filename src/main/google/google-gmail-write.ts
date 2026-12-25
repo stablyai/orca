@@ -18,13 +18,12 @@ import {
   type GmailDraftArgs
 } from './google-gmail-draft-compose'
 import { header, MessageSchema } from './google-gmail-message'
-import { GMAIL, GMAIL_CALLS_AT_ONCE, inBatches } from './google-gmail-read'
+import { GMAIL, GMAIL_CALLS_AT_ONCE } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { buildMimeMessage } from './gmail-mime-message'
-
-export type { GmailDraftArgs }
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
@@ -36,7 +35,7 @@ const LabelSchema = lazyZodSchema(() =>
 const LabelsSchema = lazyZodSchema(() => z.object({ labels: z.array(LabelSchema).default([]) }))
 
 /** `gmail:draft:<id>` as draft prints it, or a bare draft id. */
-export function parseDraftRef(ref: string): string {
+function parseDraftRef(ref: string): string {
   const trimmed = ref.trim()
   const id = /^gmail:draft:([A-Za-z0-9_-]+)$/.exec(trimmed)?.[1] ?? trimmed
   if (!/^[A-Za-z0-9_-]+$/.test(id)) {
@@ -268,7 +267,7 @@ export async function modifyGmail(
     )
   }
   // Threads have no batch call; a few at a time stays under Gmail's per-user rate limit.
-  await inBatches(
+  await mapWithConcurrencyUntilFailure(
     targets.filter((target) => target.kind === 'thread'),
     GMAIL_CALLS_AT_ONCE,
     (target) =>

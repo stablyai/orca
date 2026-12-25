@@ -1,4 +1,5 @@
 import { Stats, type Dirent } from 'node:fs'
+import { wslTranscriptFsProcessFailureError } from '../wsl-transcript-fs-error'
 import type {
   WslTranscriptFsDirent,
   WslTranscriptFsProcessError,
@@ -36,6 +37,17 @@ export function decodeWslTranscriptFsProcessValue(
   }
   if (operation === 'readdir') {
     return (value as WslTranscriptFsDirent[]).map(decodeDirent)
+  }
+  if (operation === 'read') {
+    if (Buffer.isBuffer(value)) {
+      return value
+    }
+    if (value instanceof Uint8Array) {
+      return Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+    }
+    throw wslTranscriptFsProcessFailureError(
+      'WSL filesystem process read response was not a Buffer'
+    )
   }
   return value
 }

@@ -5,12 +5,13 @@ import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-trans
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
-import { findRenamableUnifiedTab } from './renamable-unified-tab'
+import type { TerminalSlice } from '../../terminal-state'
+import { findColorableUnifiedTab, findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function patchTerminalTabAppearance(
-  set: TerminalStoreSet,
+  set: AppStoreSet,
   tabId: string,
   patch: Partial<Pick<TerminalTab, 'customTitle' | 'color'>>
 ): boolean {
@@ -38,8 +39,8 @@ function patchTerminalTabAppearance(
 }
 
 export function createTerminalTabAppearanceActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'setTabCustomTitle' | 'setTabColor'> {
   return {
     setTabCustomTitle: (tabId, title, opts) => {
@@ -81,15 +82,16 @@ export function createTerminalTabAppearanceActions(
     },
     setTabColor: (tabId, color, opts) => {
       patchTerminalTabAppearance(set, tabId, { color })
-      const item = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
+      const item = findColorableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item) {
         get().setUnifiedTabColor(item.id, color, opts)
-        // Why: tab color is host-authoritative for remote-server tabs; mirror it so it persists instead of reverting on the next snapshot.
+        // Why: host-authoritative for remote-server tabs, so mirror it; room tabs aren't host rows (tab_not_found).
         const state = get()
         const owningWorktreeId = Object.keys(state.unifiedTabsByWorktree).find((wId) =>
           (state.unifiedTabsByWorktree[wId] ?? []).some((entry) => entry.id === item.id)
         )
         if (
+          item.contentType !== 'room' &&
           owningWorktreeId &&
           resolveTerminalWorktreeRoute(state, owningWorktreeId)?.runtimeEnvironmentId
         ) {

@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { AgentProviderKey } from '../../identity/agent-provider-key'
 import type {
   AgentIdentityClient,
   AgentIdentityLookup
 } from '../../identity/agent-identity-worker-client'
-import { AgentHookServerAgentIdentities } from '../server-agent-identities'
+import { StatusRowIdentities } from '../rows/status-row-identities'
 
 /** An identity store held in memory: one stable id per key and store path, answered
  *  asynchronously, with no worker thread or file. */
@@ -64,7 +64,7 @@ export class MemoryAgentIdentityClient implements AgentIdentityClient {
 // Hook-server suites run from source, where the identity worker has no built entry; the worker's
 // own suites cover it. Every hook-server owner these suites start gets an in-memory store.
 Reflect.set(
-  AgentHookServerAgentIdentities.prototype,
+  StatusRowIdentities.prototype,
   'createAgentIdentityClient',
   () => new MemoryAgentIdentityClient()
 )

@@ -10,33 +10,32 @@ import {
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import {
-  AgentLaunchStructuredSessionRefusedError,
-  type AgentLaunchSurfaceFactory
-} from '../../../../agent-launch/agent-launch-surface-factories'
-import { openReleasedHolder } from './agent-launch-resume-holder'
+import type { AgentLaunchSurfaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
+import { answerRefusedCreate } from './agent-launch-refused-create'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
+import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
-import { isAgentSessionCreateAdmissionRefusal } from '../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import type { AgentSessionWireRefusal } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentLaunchMovesHostWindow,
   agentLaunchTabViewerRule,
@@ -102,7 +101,12 @@ export function agentLaunchSurfaceFactory(
         runtime: context.runtime,
         ensureHost: async () => {
           await context.runtime.ensureStructuredAgentSessionHost()
-          return requireInstalledHost()
+          const host = requireInstalledHost()
+          // An older client's create starts the agent itself, with no step between admission and launch.
+          if (!atRest && isPersonRpcCaller(context)) {
+            expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
+          }
+          return host
         },
         caller: operationCallerKey
           ? { callerKey: operationCallerKey }
@@ -126,32 +130,23 @@ export function agentLaunchSurfaceFactory(
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
         ...(resumeFrom ? { resumeFrom } : {}),
+        ...(firstMessage && isPersonRpcCaller(context)
+          ? {
+              beforeFirstMessage: () =>
+                expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
+            }
+          : {}),
         ...(signal ? { signal } : {}),
         activate
       })
       if (!created.ok) {
-        const holder = resumeFrom
-          ? await openReleasedHolder(context, created.refusal, {
-              beforeCommit: createRefusedBeforeCommit(created),
-              worktreeId,
-              agent,
-              providerSessionId: resumeFrom.providerSessionId,
-              activate
-            })
-          : null
-        if (holder) {
-          return holder
-        }
-        // A caller-named session conflict must surface to that caller, never downgrade to terminal.
-        if (requested && created.refusal.code === 'agent_session_conflict') {
-          throw new AgentLaunchSessionAlreadyExistsError()
-        }
-        throw new AgentLaunchStructuredSessionRefusedError(
-          created.refusal.code,
-          created.refusal.message,
-          createRefusedBeforeCommit(created),
-          created.refusal.details
-        )
+        return answerRefusedCreate(context, created, {
+          callerNamedSession: requested !== undefined,
+          resumeFrom,
+          worktreeId,
+          agent,
+          activate
+        })
       }
       return {
         sessionId: created.value.sessionId,
@@ -177,6 +172,7 @@ export function agentLaunchSurfaceFactory(
     }) => {
       assertActive?.()
       const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
       const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
@@ -188,7 +184,10 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const holder = await context.runtime.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
@@ -210,6 +209,7 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        ...(sessionOptions ? { sessionOptions } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),
@@ -292,19 +292,6 @@ export function agentLaunchSurfaceFactory(
 function launchWarning(...parts: (string | undefined)[]): { warning?: string } {
   const warning = parts.filter(Boolean).join(' ')
   return warning ? { warning } : {}
-}
-
-/** The create proved it changed nothing: refused before commit, or an attach admission refusal
- *  that carries the attempt proof (the renderer trusts the same proof). */
-function createRefusedBeforeCommit(created: {
-  beforeCommit?: true
-  refusal: AgentSessionWireRefusal
-}): boolean {
-  return (
-    created.beforeCommit === true ||
-    (created.refusal.createAttemptRefusedBeforeCommit === true &&
-      isAgentSessionCreateAdmissionRefusal(created.refusal))
-  )
 }
 
 function requireInstalledHost(): StructuredAgentSessionHost {

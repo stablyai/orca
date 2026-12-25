@@ -83,7 +83,16 @@ export async function addLockedWorktreePreparation(
         options.signal?.throwIfAborted()
         try {
           await gitExecFileAsync(
-            ['worktree', 'add', '--detach', '--no-checkout', ...lockArgs, worktreePath, baseRef],
+            [
+              'worktree',
+              'add',
+              '--detach',
+              '--no-checkout',
+              ...lockArgs,
+              '--',
+              worktreePath,
+              baseRef
+            ],
             {
               ...gitExecOptions(repoPath, options),
               observeChildTermination: (terminated, writes) => {
@@ -119,7 +128,11 @@ export async function addLockedWorktreePreparation(
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
-            await writePreparationCheckoutIdentity(lockPath, identity, operation)
+            await writePreparationCheckoutIdentity(lockPath, identity, operation, {
+              worktreePath,
+              lockReason,
+              options
+            })
             return lockPath
           } catch (error) {
             if (!issued) {

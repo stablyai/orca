@@ -1,7 +1,5 @@
-import type {
-  NativeChatMessage,
-  NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
+import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import {
   boundaryFingerprint,
   createCompressedFailureGuard,
@@ -35,7 +33,7 @@ import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
 
 export async function installTranscriptWatcher(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
@@ -242,7 +240,7 @@ export async function installTranscriptWatcher(
             initialDrain &&
             emitTranscriptUnavailableSnapshot(
               onInitialSnapshot,
-              error instanceof WslTranscriptFsError ? error.message : 'Transcript unavailable'
+              error instanceof WslTranscriptFsError ? error.message : undefined
             )
           if (!isWslPath && !skipRetry) {
             scheduleRotationRetry()

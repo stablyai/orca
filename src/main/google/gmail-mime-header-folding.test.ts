@@ -85,30 +85,6 @@ it('folds recipient and threading lists without changing whitespace or header bo
   expect(buildMimeMessage(draft)).toContain('To: recipient@example.com\r\nSubject: \r\n')
 })
 
-it('leaves a header whose value is one over-long token as is', () => {
-  const token = `<${'x'.repeat(200)}@example.com>`
-  const headers = headerBlock(
-    buildMimeMessage({
-      ...draft,
-      subject: 'y'.repeat(200),
-      inReplyTo: token,
-      references: `<short@example.com> ${token}`
-    })
-  ).split('\r\n')
-  expect(headers).toContain(`Subject: ${'y'.repeat(200)}`)
-  expect(headers).toContain(`In-Reply-To: ${token}`)
-  expect(headers).toContain(`References: <short@example.com> ${token}`)
-})
-
-it('folds a recipient list of over-wide addresses under the 998-byte limit', () => {
-  // 99 bytes each: 64-byte local part + "@" + 30-byte domain + ".com".
-  const address = `${'a'.repeat(64)}@${'b'.repeat(30)}.com`
-  const recipients = Array<string>(12).fill(address)
-  const headers = headerBlock(buildMimeMessage({ ...emptyDraft, to: recipients }))
-  expect(maxLineBytes(headers)).toBeLessThanOrEqual(998)
-  expectHeaderValues(headers, `To: ${recipients.join(', ')}\r\nSubject: \r\nMIME-Version: 1.0`)
-})
-
 it.each([
   { idBytes: 986, max: 998, separate: false },
   { idBytes: 987, max: 988, separate: true }

@@ -14,7 +14,9 @@ import {
 import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-sparse-checkout-cache-invalidation'
-import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
+import { recheckWatchedRepoGitRemote } from '../listing/watched-worktree-catalog-notification'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {
   subscription: WorktreeBaseSubscription
@@ -43,7 +45,7 @@ export function isLiveNativeGitCommonWatchRepo(repoId: string): boolean {
     watch !== undefined &&
     !watch.disposed &&
     watch.subscription.isNativeLive?.() === true &&
-    !watch.mainWindow.isDestroyed()
+    hasLiveFullWindowOrFallback(watch.mainWindow)
   )
 }
 
@@ -53,7 +55,7 @@ export function handleLocalWatchEvents(
   events: { type: 'create' | 'update' | 'delete'; path: string }[],
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     return
   }
   if (error) {
@@ -63,9 +65,10 @@ export function handleLocalWatchEvents(
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
       runWorktreeChangeInvalidators(repoId)
+      recheckWatchedRepoGitRemote(repoId)
     }
     const refresh = (): void => {
-      if (!watch.disposed && !watch.mainWindow.isDestroyed()) {
+      if (!watch.disposed && hasLiveFullWindowOrFallback(watch.mainWindow)) {
         scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
       }
     }
@@ -79,6 +82,11 @@ export function handleLocalWatchEvents(
   if (hasGitCommonSparseConfigEvent(watch, events)) {
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
+    }
+  }
+  if (hasSharedGitConfigEvent(watch, events)) {
+    for (const repoId of watch.repos.keys()) {
+      recheckWatchedRepoGitRemote(repoId)
     }
   }
   invalidateGitStatusRefResolutionForPaths(
@@ -97,15 +105,29 @@ export function handleWatchOverflow(
   watch: ActiveWatch,
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     return
   }
   invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
   for (const repoId of watch.repos.keys()) {
     invalidateSparseCheckoutCacheForRepoId(repoId)
     runWorktreeChangeInvalidators(repoId)
+    recheckWatchedRepoGitRemote(repoId)
   }
   scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
+}
+
+function hasSharedGitConfigEvent(
+  watch: Pick<ActiveWatch, 'kind' | 'path'>,
+  events: readonly { path: string }[]
+): boolean {
+  return (
+    watch.kind === 'git-common' &&
+    events.some(({ path }) => {
+      const parts = pathRelativeToWorktreeWatchRoot(watch.path, path)
+      return parts?.length === 1 && parts[0] === 'config'
+    })
+  )
 }
 
 /**
