@@ -75,5 +75,17 @@ describe('slackMarkupShownText', () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'
     )
+    expect(slackMarkupShownText('\\`[@CEO](&lt;orca-mention:&gt;)`')?.markdown).toBe(
+      '&#92;`[@CEO](<orca-mention\u200d:>)`'
+    )
+  })
+
+  it('draws code as Slack does, whatever Markdown would pair or drop', () => {
+    const shown = slackMarkupShownText(
+      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\nDone'
+    )
+    expect(shown?.markdown).toBe(
+      'It&#96;s off.\n`a && @Ann`\n\n```\ngit tag v2\ngit push\n```\n\nDone'
+    )
   })
 })
