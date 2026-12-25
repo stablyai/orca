@@ -540,6 +540,107 @@ describe('continueNativeChatInConnector (Feishu / Lark DM)', () => {
     expect(findLinkForSession(store, NATIVE_SESSION_ID)?.link.externalId).toBe(
       `${FEISHU_APP_ID}:omt_group_999`
     )
+
+    // Failed stateStore.flush({ throwOnError: true }) recalls the anchor and writes 0 links,
+    // and reports recall failure explicitly when DELETE also fails.
+    const store2 = makeMemoryLinkStore(bot.folderWorkspaceId)
+    const failingFlushHost = {
+      ...fakeLarkHost,
+      getRestClient: () => ({
+        sendMessage: async () => ({ messageId: 'om_flush_fail_1', chatId: 'oc_dm_1' }),
+        replyMessage: async () => ({ messageId: 'om_open_1', threadId: 'omt_flush_1' }),
+        deleteMessage: async () => {
+          throw new Error('delete_denied')
+        }
+      }),
+      stateStore: Object.assign(new LarkStateStore(':memory:'), {
+        flush: async () => {
+          throw new Error('disk_full')
+        }
+      })
+    }
+    await expect(
+      continueNativeChatInConnector(
+        { store: store2, getSeam: () => seam, larkHost: failingFlushHost },
+        { bot, sessionId: SECOND_SESSION_ID, agent: 'claude', channel: 'lark' }
+      )
+    ).rejects.toMatchObject({
+      code: 'topic_reply_failed',
+      details: {
+        rootMessageId: 'om_flush_fail_1',
+        anchorRecalled: false,
+        recallError: 'delete_denied'
+      }
+    })
+    expect(findLinksForSession(store2, SECOND_SESSION_ID)).toHaveLength(0)
+  })
+
+  it('captures an in-flight turn completion that fires during openAnchorThread and enqueues it once before afterLinked', async () => {
+    const bot: Bot = makeTestBot({
+      id: 'bot_mid_turn',
+      name: 'Atlas',
+      folderWorkspaceId: 'folder_mid_turn',
+      larkApps: [{ appId: FEISHU_APP_ID, region: 'feishu', botName: 'Atlas' }]
+    })
+    const store = makeMemoryLinkStore(bot.folderWorkspaceId)
+    const seam = { signal: new AbortController().signal, attachExistingLink: vi.fn() }
+    const events: string[] = []
+    let emitCompletion:
+      | ((c: { sessionId: string; turnId: string; completedAt: number }) => void)
+      | null = null
+    const fakeLarkHost = {
+      ownerPlace: async () => ({
+        externalId: `${FEISHU_APP_ID}:open_id:${OWNER_OPEN_ID}`,
+        lastUsedAt: 100
+      }),
+      getRestClient: () => ({
+        sendMessage: async () => ({ messageId: 'om_mid_1', chatId: 'oc_dm_1' }),
+        replyMessage: async () => {
+          // Turn finishes while Step 2 is awaiting network I/O (duplicate event tests dedup).
+          emitCompletion?.({
+            sessionId: NATIVE_SESSION_ID,
+            turnId: 'turn_mid_1',
+            completedAt: 55_000
+          })
+          emitCompletion?.({
+            sessionId: NATIVE_SESSION_ID,
+            turnId: 'turn_mid_1',
+            completedAt: 55_000
+          })
+          return { messageId: 'om_mid_open_1', threadId: 'omt_mid_1' }
+        },
+        deleteMessage: vi.fn(async () => {})
+      }),
+      wsManager: { getConnectionState: () => 'connected' as const },
+      stateStore: new LarkStateStore(':memory:'),
+      bridge: { startWatching: vi.fn() },
+      repliesFilled: vi.fn(() => {
+        events.push('repliesFilled')
+      })
+    }
+
+    const enqueued: string[] = []
+    const res = await continueNativeChatInConnector(
+      {
+        store,
+        getSeam: () => seam,
+        larkHost: fakeLarkHost,
+        watchTurnCompletion: (_ids, onCompleted) => {
+          emitCompletion = onCompleted
+          return () => {
+            emitCompletion = null
+          }
+        },
+        enqueueCapturedTurnReply: async (link, completion) => {
+          events.push(`enqueue:${link.externalId}:${completion.turnId}`)
+          enqueued.push(completion.turnId)
+        }
+      },
+      { bot, sessionId: NATIVE_SESSION_ID, agent: 'claude', channel: 'lark' }
+    )
+    expect(res.status).toBe('continued')
+    expect(enqueued).toEqual(['turn_mid_1'])
+    expect(events).toEqual([`enqueue:${FEISHU_APP_ID}:omt_mid_1:turn_mid_1`, 'repliesFilled'])
   })
 
   it('routes by explicit appId across Feishu + Lark apps on the same Bot and rejects cross-bot / unpaired / unknown appIds', async () => {

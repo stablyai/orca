@@ -63,10 +63,15 @@ export function conversationMirrorView(
         : { key: 'bots.lark.mirrorToConversation', text: 'Also posts to Feishu / Lark' }
       : { key: 'components.native-chat.slackMirror.off', text: 'Only in Orca' },
     detail: view.on
-      ? {
-          key: 'bots.lark.mirrorOwnDmAudience',
-          text: 'Your messages and the bot’s replies sync to your Feishu / Lark DM topic. Tool calls and workers stay in Orca.'
-        }
+      ? dm
+        ? {
+            key: 'bots.lark.mirrorOwnDmAudience',
+            text: 'Your messages, the bot’s replies, and worker reports sync to your Feishu / Lark DM topic. Tool calls stay in Orca.'
+          }
+        : {
+            key: 'bots.lark.mirrorOwnTopicAudience',
+            text: 'Your messages, the bot’s replies, and worker reports sync to this Feishu / Lark topic. Tool calls stay in Orca.'
+          }
       : {
           key: 'bots.lark.mirrorInputOnly',
           text: 'Messages you type here stay in Orca and are not mirrored to Feishu / Lark.'

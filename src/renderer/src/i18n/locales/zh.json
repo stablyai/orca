@@ -35450,7 +35450,8 @@
       "mirrorSwitch": "将此聊天发送到飞书 / Lark",
       "mirrorTooltipOn": "你的消息和 {{bot}} 的回复也会发送到此飞书 / Lark 话题",
       "mirrorInputOnly": "你在此输入的消息仅保留在 Orca，不会同步到飞书 / Lark。",
-      "mirrorOwnDmAudience": "你的消息和机器人的回复会同步到你的飞书 / Lark 私聊话题。工具调用和工作者仅保留在 Orca。",
+      "mirrorOwnDmAudience": "你的消息、机器人回复及工作者汇报会同步到你的飞书 / Lark 私聊话题，工具调用仅保留在 Orca。",
+      "mirrorOwnTopicAudience": "你的消息、机器人回复及工作者汇报会同步到此飞书 / Lark 话题，工具调用仅保留在 Orca。",
       "posting": "正在发送到飞书 / Lark…",
       "postFailed": "未发送到飞书 / Lark"
     },

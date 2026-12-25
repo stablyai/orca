@@ -16,6 +16,7 @@ import {
   ContinueInConnectorError,
   getContinueInConnectorAdapter,
   listContinueInConnectorAdapters,
+  type CapturedTurnCompletion,
   type ContinueInConnectorAdapter,
   type ContinueInConnectorChannel,
   type ContinueInConnectorInput,
@@ -151,12 +152,19 @@ export async function continueNativeChatInConnector(
     )
   }
   inFlightSessions.add(sessionId)
+  const capturedCompletions: CapturedTurnCompletion[] = []
+  let stopWatchingCompletions: (() => void) | undefined
   try {
     const adapter = await resolveTargetAdapter(bot, runtime, channel, appId)
     const summary = await buildNativeChatSummary({
       botName: bot.name,
       record: input.record,
       readJournal: runtime.readJournal ? () => runtime.readJournal!(sessionId) : undefined
+    })
+
+    // Watch turn completions before network I/O so an in-flight turn finishing mid-handoff is never missed.
+    stopWatchingCompletions = runtime.watchTurnCompletion?.(lineageIds, (completion) => {
+      capturedCompletions.push(completion)
     })
 
     const anchor = await adapter.openAnchorThread({
@@ -201,7 +209,19 @@ export async function continueNativeChatInConnector(
 
     writeLink(runtime.store, workspace, link)
     adoptSessionWorkersForConnector(runtime.getOrchestrationDb?.(), lineageIds)
+    // Detach temporary watcher before seam attaches live events so no completion is delivered twice.
+    stopWatchingCompletions?.()
+    stopWatchingCompletions = undefined
     seam.attachExistingLink(workspace, link, { adoptInFlightTurn: true })
+    if (capturedCompletions.length > 0 && runtime.enqueueCapturedTurnReply) {
+      const seenTurns = new Set<string>()
+      for (const completion of capturedCompletions) {
+        if (!seenTurns.has(completion.turnId)) {
+          seenTurns.add(completion.turnId)
+          await runtime.enqueueCapturedTurnReply(link, completion).catch(() => undefined)
+        }
+      }
+    }
     await adapter.afterLinked?.({ bot, anchor, link, runtime })
     runtime.notifyConversationLinked?.()
 
@@ -220,6 +240,7 @@ export async function continueNativeChatInConnector(
       alreadyLinked: false
     }
   } finally {
+    stopWatchingCompletions?.()
     inFlightSessions.delete(sessionId)
   }
 }

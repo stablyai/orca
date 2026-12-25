@@ -15,6 +15,6 @@ export const BOT_CHATS_CONTINUE_COMMAND_SPEC: CommandSpec = {
   examples: [
     'orca bot chats continue',
     'orca bot chats continue --channel lark --app-id cli_0123456789abcdef',
-    'orca bot chats continue --chat chat:orca_session_id:2f9e... --bot ranger --channel lark'
+    'orca bot chats continue --chat chat:11111111-1111-4111-8111-111111111111 --bot ranger --channel lark'
   ]
 }

@@ -33,6 +33,12 @@ export type ContinueInConnectorAnchor = {
   title?: string
 }
 
+export type CapturedTurnCompletion = {
+  sessionId: string
+  turnId: string
+  completedAt: number
+}
+
 export type ContinueInConnectorRuntime = {
   store: ExternalConversationLinkStore
   getSeam: () => Pick<ExternalConversationSeam, 'attachExistingLink' | 'signal'> | null
@@ -40,6 +46,16 @@ export type ContinueInConnectorRuntime = {
   larkHostLifecycle?: { startIfConfigured(): Promise<unknown> } | null
   getOrchestrationDb?: () => Pick<OrchestrationDb, 'db'> | null
   readJournal?: (sessionId: string) => Promise<NativeChatSummaryJournalReader | null>
+  /** Captures turn completions that finish while `openAnchorThread` is awaiting network I/O. */
+  watchTurnCompletion?: (
+    sessionIds: readonly string[],
+    onCompleted: (completion: CapturedTurnCompletion) => void
+  ) => () => void
+  /** Enqueues a captured mid-handoff turn reply into the connector reply outbox (deduped by turnId). */
+  enqueueCapturedTurnReply?: (
+    link: ExternalConversationLink,
+    completion: CapturedTurnCompletion
+  ) => Promise<void>
   notifyConversationLinked?: () => void
   now?: () => number
 }

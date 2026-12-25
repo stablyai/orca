@@ -35534,7 +35534,8 @@
       "mirrorSwitch": "Post this chat to Feishu / Lark",
       "mirrorTooltipOn": "Your messages and {{bot}}'s replies also post to this Feishu / Lark topic",
       "mirrorInputOnly": "Messages you type here stay in Orca and are not mirrored to Feishu / Lark.",
-      "mirrorOwnDmAudience": "Your messages and the bot’s replies sync to your Feishu / Lark DM topic. Tool calls and workers stay in Orca.",
+      "mirrorOwnDmAudience": "Your messages, the bot’s replies, and worker reports sync to your Feishu / Lark DM topic. Tool calls stay in Orca.",
+      "mirrorOwnTopicAudience": "Your messages, the bot’s replies, and worker reports sync to this Feishu / Lark topic. Tool calls stay in Orca.",
       "posting": "Posting to Feishu / Lark…",
       "postFailed": "Not posted to Feishu / Lark"
     },
