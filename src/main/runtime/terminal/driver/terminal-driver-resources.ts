@@ -89,12 +89,10 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     options?: { skipSavedClose?: boolean }
   ): boolean
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
-  ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
-    return null
-  }
-  ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
-    return null
-  }
+  abstract ownerWindowKeyForWorkspaceKey(workspaceKey: string): string | null
+  abstract readonly ownerWindowKeyForBrowserTarget: (
+    target: BrowserOwnerWindowTarget
+  ) => string | null
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
   abstract resolveTerminalHandleByProcessIncarnation(
