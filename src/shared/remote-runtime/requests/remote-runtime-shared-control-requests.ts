@@ -65,7 +65,7 @@ export function requestSharedControl<TResult>(args: {
             envelope,
             idlePassive: args.idlePassive,
             binaryChannel: args.binaryChannel,
-            // Why: prepareRequest must measure sizes above the inbound cap; the host still closes 1009.
+            // Why: prepareRequest measures oversized candidates, then picks params that fit.
             maxBytes: args.prepareRequest
               ? undefined
               : REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
