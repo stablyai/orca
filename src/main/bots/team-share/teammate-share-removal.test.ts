@@ -145,7 +145,7 @@ it('keeps at startup a teammate’s workspace shared again while the hosts are s
     kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
   })
 
-  await r.runtime.endUnsharedTeammateWorkspaces({ inventory: true })
+  await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
   expect(killed).toEqual([])
   expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
@@ -170,7 +170,7 @@ it('drops a removed teammate’s workspace held only in fields beside its tabs (
   )
   await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
 
-  await r.runtime.endUnsharedTeammateWorkspaces()
+  await r.runtime.teammateWorkspaceEnding.endUnshared()
 
   expect(JSON.stringify(saved())).not.toContain(K)
 })

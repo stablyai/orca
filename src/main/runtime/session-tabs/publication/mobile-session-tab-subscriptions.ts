@@ -184,7 +184,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
   ): void {
     // A device read its own workspace as the Home; its pages are observed where the host keeps them.
     const kept = frames.map((frame) => {
-      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      const list = this.sessionTabListOwners.listNameOf(clientNavigationId, frame.worktree)
       return list === 'host'
         ? frame
         : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
@@ -216,7 +216,8 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
         (worktree === undefined ||
           (subscription.acceptsWorktree?.(worktree) !== false &&
             (subscription.list ??
-              this.sessionTabListOf(subscription.clientNavigationId, worktree)) === list))
+              this.sessionTabListOwners.listNameOf(subscription.clientNavigationId, worktree)) ===
+              list))
       ) {
         selected.push(subscription)
       }

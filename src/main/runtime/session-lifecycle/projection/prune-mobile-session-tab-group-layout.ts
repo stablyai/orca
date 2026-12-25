@@ -1,21 +1,16 @@
+import { titledSessionTabs } from './titled-session-tabs'
+import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/publication/session-tabs-change-publication'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
 } from '../../session-tabs/publication/returned-session-tab-groups'
 import { selectFreshAgentRowForMobileTab } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { OrcaRuntimeWithTeammateWorkspaceFrame } from '../../session-tabs/person/teammate-workspace-frame'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
-  RuntimeMobileSessionSnapshotTab,
-  RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { mergeMobileSessionTabGroups } from './mobile-session-tab-merge'
-import { buildHeadlessMobileSessionTabGroups } from '../../terminal/surface/mobile-session-layout-projection'
 import { inlineRuntimeBrowserTabFavicons } from './browser-tab-favicon-data-urls'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -45,7 +40,7 @@ import {
 } from './host-mobile-terminal-theme'
 import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithTeammateWorkspaceFrame {
+export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
   private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
     notifyHostMobileTerminalThemeSnapshots(
       this.mobileSessionTabListeners.size > 0,
@@ -74,30 +69,23 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     return first ?? second
   }
 
-  protected mergeMobileSessionTabGroups(
-    worktreeId: string,
-    groups: readonly RuntimeMobileSessionTabGroup[],
-    tabs: readonly RuntimeMobileSessionSnapshotTab[],
-    activeTab: RuntimeMobileSessionTerminalTab | null
-  ): RuntimeMobileSessionTabGroup[] {
-    return mergeMobileSessionTabGroups(worktreeId, groups, tabs, activeTab)
-  }
-
-  protected buildHeadlessMobileSessionTabGroups(
-    ...args: Parameters<typeof buildHeadlessMobileSessionTabGroups>
-  ): ReturnType<typeof buildHeadlessMobileSessionTabGroups> {
-    return buildHeadlessMobileSessionTabGroups(...args)
-  }
-
   /** Transforms an internal mobile session tab snapshot into a sanitized client payload, resolving launch-agent ownership and normalizing titles. */
   protected toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot,
     projectionHost?: RuntimeMobileSessionProjectionHost
   ): RuntimeMobileSessionTabsResult {
-    return this.titledSessionTabsResult(
-      inlineRuntimeBrowserTabFavicons(this, this.settleOwedMobileSessionSnapshotVersion(snapshot)),
-      this.savedWorkspaceTabs(snapshot.worktree),
-      projectionHost
+    return this.titledTabs(this.settleOwedMobileSessionSnapshotVersion(snapshot), projectionHost)
+  }
+
+  private titledTabs(
+    rows: RuntimeMobileSessionTabsSnapshot,
+    projectionHost?: RuntimeMobileSessionProjectionHost
+  ): RuntimeMobileSessionTabsResult {
+    return titledSessionTabs(
+      this.store,
+      inlineRuntimeBrowserTabFavicons(this, rows),
+      this.savedWorkspaceTabs(rows.worktree),
+      () => projectionHost ?? this.getMobileSessionProjectionHost()
     )
   }
 
@@ -107,12 +95,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       readLivePtyWorktrees: () => this.createPtyLookup().liveWorktrees(),
       savedWorkspaceTabsForWorktree: (w: string) =>
         this.getWorkspaceSessionForWorktree(w)?.unifiedTabs?.[w],
-      projectFresh: (s: RuntimeMobileSessionTabsSnapshot, h?: RuntimeMobileSessionProjectionHost) =>
-        this.titledSessionTabsResult(
-          inlineRuntimeBrowserTabFavicons(this, s),
-          this.savedWorkspaceTabs(s.worktree),
-          h
-        ),
+      projectFresh: this.titledTabs.bind(this),
       canVerifyOracle:
         (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
         this.toMobileSessionTabsResult ===

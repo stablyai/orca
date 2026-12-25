@@ -2,7 +2,7 @@ import { isTerminalTabPinnedInSession } from './paired-host-terminal-close'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
-import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { HOST_STATE_PERSON, type TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -55,7 +55,8 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
 
   protected readonly explicitTabClose = new ExplicitTabClose(
     {
-      closeMobileSessionTab: (...close) => this.closeMobileSessionTab(...close),
+      closeHostTab: (selector, tabId, options) =>
+        this.closeMobileSessionTab(selector, tabId, { person: HOST_STATE_PERSON, ...options }),
       getNotifier: () => this.notifier,
       windowShowsTab: (tabId) => this.tabs.has(tabId),
       tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),

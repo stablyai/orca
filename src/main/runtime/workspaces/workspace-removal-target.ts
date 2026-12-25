@@ -75,7 +75,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   private readonly interruptedRemovals = new InterruptedWorktreeRemovals({
     getStore: () => this.store,
-    endUnsharedTeammateWorkspaces: (opts) => this.endUnsharedTeammateWorkspaces(opts),
+    endUnsharedTeammateWorkspaces: (opts) => this.teammateWorkspaceEnding.endUnshared(opts),
     stopPtys: (worktreeId, options) =>
       this.stopPtysForDestructiveWorktreeRemoval(worktreeId, options),
     getJobPorts: () => ({
@@ -103,8 +103,6 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
-
-  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
 
   archiveManagedWorktree(
     worktreeSelector: string,

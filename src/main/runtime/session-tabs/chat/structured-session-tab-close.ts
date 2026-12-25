@@ -134,7 +134,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   private readonly unattributedTabClose = new UnattributedSessionTabClose({
     homeTabListOf: (person, worktreeId) => this.homeTabListOf(person, worktreeId),
     ownProjectedFrame: (worktreeId, clientNavigationId) =>
-      this.ownSessionTabListFrame(worktreeId, clientNavigationId, false, true),
+      this.clientTabLists.ownFrame(worktreeId, clientNavigationId, false, true),
     emitToClient: (frame, clientNavigationId) =>
       this.emitMobileSessionTabsSnapshotToClient(frame, clientNavigationId),
     republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId)

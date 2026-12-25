@@ -29,12 +29,9 @@ export abstract class OrcaRuntimeWithBotTeamShare extends OrcaRuntimeWithReposit
     }
   }
 
-  /** Ends each teammate's own workspace whose share of the agent is gone (`teammate-workspace-frame`). */
-  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
-
   /** A deleted agent leaves no teammate workspace or device that reached it. */
   protected async forgetSharedBot(botId: string): Promise<void> {
-    await this.endUnsharedTeammateWorkspaces()
+    await this.teammateWorkspaceEnding.endUnshared()
     await revokeDeletedBotShareDevices(this.botShareDevices, botId)
   }
 

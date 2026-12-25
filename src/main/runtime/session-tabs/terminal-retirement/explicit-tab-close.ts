@@ -1,4 +1,3 @@
-import { HOST_STATE_PERSON } from '../../../bots/team-share/teammate-rules'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type {
   ExplicitClosePtyStops,
@@ -14,10 +13,10 @@ import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime
 import { describeMobileSessionTabCloseRefusal } from '../../session-lifecycle/close/mobile-session-tab-close-refusal-message'
 
 export type ExplicitTabCloseHost = {
-  closeMobileSessionTab(
+  closeHostTab(
     worktreeSelector: string,
     tabId: string,
-    options: MobileSessionTabCloseOptions
+    options: Omit<MobileSessionTabCloseOptions, 'person'>
   ): Promise<MobileSessionTabCloseOutcome>
   getNotifier(): RuntimeNotifier | null
   windowShowsTab(tabId: string): boolean
@@ -37,14 +36,9 @@ export class ExplicitTabClose {
 
   /** The host closing its own terminal's tab (its PTY exited or was stopped): the host's write. */
   closeHostTab(
-    worktreeSelector: string,
-    tabId: string,
-    options: Omit<MobileSessionTabCloseOptions, 'person'>
+    ...close: Parameters<ExplicitTabCloseHost['closeHostTab']>
   ): Promise<MobileSessionTabCloseOutcome> {
-    return this.host.closeMobileSessionTab(worktreeSelector, tabId, {
-      person: HOST_STATE_PERSON,
-      ...options
-    })
+    return this.host.closeHostTab(...close)
   }
 
   /** Each tab close leaves PTY teardown to main: a close that fails midway still owes the attempted tabs' stops. */

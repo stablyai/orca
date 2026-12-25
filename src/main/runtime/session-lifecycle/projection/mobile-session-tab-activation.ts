@@ -10,7 +10,11 @@ import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from 
 import { AgentSessionResumeClaims } from './agent-session-resume-claims'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
-import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import {
+  toWireTabList,
+  toWireWorkspaceId,
+  windowOwns
+} from '../../session-tabs/person/person-workspace-target'
 import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
@@ -93,13 +97,13 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
 
   readonly clientTabNavigation = new ClientTabNavigation({
     getSelections: () => this.clientSessionTabSelections,
-    tabListOf: (...client) => this.sessionTabListOf(...client),
+    tabListOf: (...client) => this.sessionTabListOwners.listNameOf(...client),
     getListeners: () => this.mobileSessionTabListeners,
     getListenersOf: (worktreeId) => this.selectMobileSessionTabsListeners(worktreeId),
     createDelivery: (list) => this.createMobileSessionTabsDelivery(list),
     emitToClient: (...frame) => this.emitMobileSessionTabsSnapshotToClient(...frame),
     withHolds: (...frame) => this.withSessionTabsHolds(...frame),
-    readListOfClient: (...client) => this.sessionTabListOfClient(...client),
+    readListOfClient: (...client) => this.clientTabLists.readFor(...client),
     resolveChatRowsKey: (worktreeId) =>
       resolveLocalStructuredSessionSnapshotKey(
         this.mobileSessionTabsByWorktree,
@@ -108,7 +112,23 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
       )
   })
 
+  /** A teammate's activate in their agent's Home picks the tab in their own workspace, answered as
+   *  their Home (`toWireTabList`). */
   async activateMobileSessionTab(
+    worktreeSelector: string,
+    tabId: string,
+    leafId: string | undefined,
+    opts: MobileSessionTabActivationOptions
+  ): Promise<RuntimeMobileSessionTabActivationResult> {
+    const worktreeId =
+      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
+      (await this.resolveWorkspaceSelector(worktreeSelector)).id
+    const list = this.personTabListOf(opts.person, worktreeId)
+    const selector = list === worktreeId ? worktreeSelector : `id:${list}`
+    return toWireTabList(await this.activateListedTab(selector, tabId, leafId, opts)).frame
+  }
+
+  private async activateListedTab(
     worktreeSelector: string,
     tabId: string,
     leafId: string | undefined,

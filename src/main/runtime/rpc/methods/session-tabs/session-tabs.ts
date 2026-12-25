@@ -215,7 +215,7 @@ export const SESSION_TAB_METHODS = [
           return
         }
         const viewed = watching
-          ? await runtime.listViewedSessionTabs(params.worktree, watching)
+          ? await runtime.clientTabLists.readViewed(params.worktree, watching)
           : null
         const initial =
           viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))
