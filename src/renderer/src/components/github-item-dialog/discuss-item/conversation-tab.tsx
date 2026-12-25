@@ -40,7 +40,7 @@ import type { PRCheckDetail } from '../../../../../shared/github/checks/check-ty
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import {
   addIssueCommentForRepo,

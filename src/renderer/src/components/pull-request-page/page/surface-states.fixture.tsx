@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import PullRequestPage from './surface'
-import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
+import { workItemDetailsCache } from '../../github-item-dialog/load-item-details/work-item-details-cache'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
@@ -9,7 +9,7 @@ import type {
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { ItemDialogTab } from '@/lib/work-items/github/github-work-item-identity'
+import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
 
 // Synthetic data only: invented repo, authors, branches and link.
 const baseItem: GitHubWorkItem = {

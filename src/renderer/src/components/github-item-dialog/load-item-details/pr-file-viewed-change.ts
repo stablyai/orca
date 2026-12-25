@@ -2,7 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { toast } from 'sonner'
 import { setPRFileViewedForRepo } from '@/components/github/github-work-item-comment-mutations'
-import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -13,7 +13,7 @@ import {
   patchCachedPRFileViewedState,
   touchWorkItemDetailsCache,
   workItemDetailsCache
-} from '@/lib/work-items/github/work-item-details-cache'
+} from './work-item-details-cache'
 
 function beginWorkItemViewed(key: string, path: string, viewed: boolean) {
   const entry = workItemDetailsCache.get(key)

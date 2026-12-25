@@ -1,6 +1,6 @@
 import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
-import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import {
   resolveGitHubItemUrlRepository,
   type GitHubWorkItemTarget

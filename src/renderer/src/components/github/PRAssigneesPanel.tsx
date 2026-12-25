@@ -13,7 +13,7 @@ import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-sourc
 import {
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
-} from '@/lib/work-items/github/github-work-item-identity'
+} from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../shared/github/work-items/work-item-target'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { ReviewerAvatar } from '@/components/github/work-item-state-presentation'

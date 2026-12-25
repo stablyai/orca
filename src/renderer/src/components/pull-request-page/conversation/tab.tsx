@@ -21,7 +21,7 @@ import {
 import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { resolveCommentReplyTarget } from '@/components/github/comment-reply-target-state'
 import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
-import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'

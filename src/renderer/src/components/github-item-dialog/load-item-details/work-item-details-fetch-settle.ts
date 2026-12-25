@@ -29,7 +29,7 @@ import {
   touchWorkItemDetailsCache,
   workItemDetailsCache,
   withWorkItemDetailsItem
-} from '@/lib/work-items/github/work-item-details-cache'
+} from './work-item-details-cache'
 
 export async function loadCanonicalGitHubTaskDetails(
   cache: GitHubTaskRecordCache,

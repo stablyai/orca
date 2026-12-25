@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isTwinRepo, runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
-import type { GitHubWorkItemProjectOrigin } from '@/lib/work-items/github/github-work-item-identity'
+import type { GitHubWorkItemProjectOrigin } from './github-work-item-identity'
 
 // Route Project edits to the row’s repository; callers throw on failed IPC results for optimistic rollback.
 export function getGitHubMutationTarget(

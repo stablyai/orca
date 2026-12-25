@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
-import type { GitHubWorkItemProjectOrigin } from '@/lib/work-items/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useReviewerInput } from '@/components/github/use-reviewer-input'
 import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'

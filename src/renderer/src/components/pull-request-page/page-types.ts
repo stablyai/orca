@@ -4,7 +4,7 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import type {
   GitHubWorkItemProjectOrigin,
   ItemDialogTab
-} from '@/lib/work-items/github/github-work-item-identity'
+} from '@/components/github/github-work-item-identity'
 
 export type PullRequestPageProjectOrigin = GitHubWorkItemProjectOrigin
 

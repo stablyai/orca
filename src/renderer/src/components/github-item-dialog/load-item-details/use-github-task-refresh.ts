@@ -1,4 +1,4 @@
-import { useGitHubItemTargetIdentity } from '@/lib/work-items/github/github-work-item-target-context'
+import { useGitHubItemTargetIdentity } from './github-work-item-target-context'
 import { toast } from 'sonner'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
@@ -25,7 +25,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
-import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
+import { workItemDetailsCache } from './work-item-details-cache'
 import {
   startWorkItemDetailsFetch,
   loadCanonicalGitHubTaskDetails
