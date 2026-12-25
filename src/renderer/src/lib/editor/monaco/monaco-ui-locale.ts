@@ -1,6 +1,8 @@
-import { i18n } from '@/i18n/i18n'
-import { useLanguageReadiness } from '@/i18n/language-readiness'
+import { initializeLanguageDetection } from '@/i18n/language-readiness'
+import { useAppStore } from '@/store/index'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { resolveRendererUiLocale } from '../../../../../shared/i18n/ui-locale'
+import { UI_LANGUAGE_SYSTEM } from '../../../../../shared/i18n/ui-language'
 
 // Monaco ships its own UI strings (editor menus, find widget, peek views) as one pack per language. A pack sets
 // globalThis._VSCODE_NLS_MESSAGES, and Monaco registers its actions with those strings while its modules run, so the
@@ -19,29 +21,16 @@ export const MONACO_UI_LOCALE_PACKS: Record<string, () => Promise<unknown>> = {
   de: () => import('monaco-editor/esm/nls.messages.de.js')
 }
 
-// The language settles asynchronously at boot (a native lookup with its own timeout), so a surface opened right
-// after launch waits for it; past this long the editor opens in English rather than not at all.
-const LANGUAGE_WAIT_MS = 3000
 // A local pack arrives in milliseconds; this leaves room for a web client fetching the largest pack from its server.
 const PACK_WAIT_MS = 5000
 
-function waitForUiLanguage(): Promise<void> {
-  if (useLanguageReadiness.getState().ready) {
-    return Promise.resolve()
+async function resolveSettledUiLocale(): Promise<string> {
+  const language = useAppStore.getState().settings?.uiLanguage ?? UI_LANGUAGE_SYSTEM
+  if (language === UI_LANGUAGE_SYSTEM) {
+    // Boot starts this lookup with settings, before any editor can mount; an explicit language needs none.
+    await initializeLanguageDetection()
   }
-  return new Promise((resolve) => {
-    const finish = (): void => {
-      clearTimeout(timer)
-      unsubscribe()
-      resolve()
-    }
-    const timer = setTimeout(finish, LANGUAGE_WAIT_MS)
-    const unsubscribe = useLanguageReadiness.subscribe((state) => {
-      if (state.ready) {
-        finish()
-      }
-    })
-  })
+  return resolveRendererUiLocale(language)
 }
 
 /** Waits for a pack at most `timeoutMs`; a failed or late pack leaves Monaco on its English strings. */
@@ -75,8 +64,7 @@ let installation: Promise<void> | undefined
 /** Installs Monaco's pack for the UI language once per page load; a language switch applies to Monaco after a restart. */
 export function installMonacoUiLocale(): Promise<void> {
   installation ??= (async () => {
-    await waitForUiLanguage()
-    const loadPack = MONACO_UI_LOCALE_PACKS[i18n.language]
+    const loadPack = MONACO_UI_LOCALE_PACKS[await resolveSettledUiLocale()]
     if (loadPack) {
       await loadMonacoUiLocalePack(loadPack)
     }
