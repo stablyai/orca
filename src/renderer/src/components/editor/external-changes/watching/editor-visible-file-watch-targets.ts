@@ -11,7 +11,7 @@ import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-conte
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
-import { findRuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { findServerDiskFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { HostFileHolder } from './editor-host-file-watch'
@@ -94,7 +94,7 @@ function hostFileTarget(
   if (file.relativePath !== file.filePath || chatScratchFileAddress(file.filePath)) {
     return null
   }
-  const route = findRuntimeWorkspaceFileRoute(state, runtimeEnvironmentId, file.filePath)
+  const route = findServerDiskFileRoute(state, runtimeEnvironmentId, file.filePath)
   if (!route || route.worktreeId === file.worktreeId) {
     return null
   }
