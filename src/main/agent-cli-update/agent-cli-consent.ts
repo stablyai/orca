@@ -60,7 +60,7 @@ async function reconcile(store: Store) {
   if (prior === undefined || writes.has(store)) {
     return
   }
-  const verified = store.verifyPersistedRevision()
+  const verified = store.parts.storage.verifyPersistedRevision()
   writes.set(store, verified)
   try {
     await verified
