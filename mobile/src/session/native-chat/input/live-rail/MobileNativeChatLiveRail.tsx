@@ -6,7 +6,10 @@ import {
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
-import { workflowRunView } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
+import {
+  workflowRunReason,
+  workflowRunView
+} from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
 import type { AgentChildWorkView } from '../../../../../../src/shared/agent-status/child-work/agent-status-child-work-view'
 import {
   compareWorkerDockEntries,
@@ -271,7 +274,10 @@ function workflowRuns(
             id: view.id,
             title: view.description ?? view.name ?? t('chat.liveRail.workflow', 'Workflow'),
             run,
-            error: run.state === 'failed' ? (view.lastMessage ?? null) : null,
+            error:
+              run.state === 'failed' && view.lastMessage
+                ? workflowRunReason(view.lastMessage)
+                : null,
             startedAt: view.firstObservedAt,
             waiting: task?.row.displayState === 'waiting',
             ended: view.membership === 'settled',
