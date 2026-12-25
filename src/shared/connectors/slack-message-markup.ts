@@ -18,13 +18,23 @@ const LABELLED_TOKEN = '<[^<>|]+\\|[^<>]*>'
 function codeOf(character: string): string {
   return `(?:${LABELLED_TOKEN}|(?!${LABELLED_TOKEN})${character})+?`
 }
+const LIST_OR_HEADING_MARKER = '(?:[-*]+|\\+|#{1,6}|\\d{1,9}[.)])(?=\\s|$)'
+// Markdown lets inline code wrap within a paragraph, so never over a blank line or into another block.
+const WRAPPING_CHARACTER = `(?:[^\`\\n]|\\n(?![ \\t]*(?:\\n|$|\`\`\`|${LIST_OR_HEADING_MARKER})))`
+function wrappedCode(fence: string): string {
+  return `(?<![\`\\\\])${fence}(?!\`)${codeOf(WRAPPING_CHARACTER)}${fence}(?!\`)`
+}
+// Else the closing backtick belongs to code on its own line, and the opening one is a stray.
+const PAIRED_REST_OF_LINE = '(?=[^`\\n]*(?:`[^`\\n]*`[^`\\n]*)*(?:\\n|$))'
 const TOKEN_OR_CODE = new RegExp(
   [
     '<([^<>]+)>',
     `(?<!\`)(\`{4,})(?!\`)${codeOf('[^]')}\\2(?!\`)`,
     `\`\`\`${codeOf('[^]')}\`\`\``,
     `\`\`${codeOf('[^`\\n]')}\`\``,
-    `\`${codeOf('[^`\\n]')}\``
+    wrappedCode('``'),
+    `\`${codeOf('[^`\\n]')}\``,
+    `${wrappedCode('`')}${PAIRED_REST_OF_LINE}`
   ].join('|'),
   'g'
 )
@@ -158,7 +168,9 @@ function linkMarkdown(url: string, text: string): string {
 
 const MULTILINE_BLOCK = /^```(?!`)[^]*\n/
 const FENCED_ON_OWN_LINES = /^```[\w+#.-]*\n(?:[^]*\n)?[ \t]*```$/
-const LIST_OR_HEADING_MARKER = /^(?:[-*]+|\+|#{1,6}|\d{1,9}[.)])(?=\s|$)/
+const LEADING_LIST_OR_HEADING_MARKER = new RegExp(`^${LIST_OR_HEADING_MARKER}`)
+// Every line of a block takes its indent, so a longer one than a list needs is left as typed.
+const BLOCK_INDENT = /^[ \t]{0,12}$/
 
 /** Slack glues a block's fences to its first and last lines, where markdown reads the first line as
  *  a language and misses the closing fence. Gives them their own lines, at the `indent` of the line
@@ -172,7 +184,7 @@ function blockMarkdown(code: string, indent: string): string {
     .replace(/^\n/, '')
     .replace(/\n[ \t]*$/, '')
     .split('\n')
-    .map((line) => (line.startsWith(indent) ? line : indent + line))
+    .map((line) => (!line || line.startsWith(indent) ? line : indent + line))
   return `\`\`\`\n${body.join('\n')}\n${indent}\`\`\``
 }
 
@@ -185,7 +197,7 @@ function textAfterBlock(text: string, indent: string): string {
   const words = text
     .replace(/^[ \t]+/, '')
     .replace(
-      LIST_OR_HEADING_MARKER,
+      LEADING_LIST_OR_HEADING_MARKER,
       (marker) => `${marker.slice(0, -1)}&#${marker.charCodeAt(marker.length - 1)};`
     )
   return `\n${indent}${words}`
@@ -313,7 +325,7 @@ function segmentsMarkdown(segments: readonly SlackMarkupSegment[]): string {
         add(`\n${blockIndent}`)
       }
     }
-    const isBlock = segment.kind === 'code' && MULTILINE_BLOCK.test(text) && !line.trim()
+    const isBlock = segment.kind === 'code' && MULTILINE_BLOCK.test(text) && BLOCK_INDENT.test(line)
     blockIndent = isBlock ? line : null
     add(segmentMarkdown({ ...segment, text: isBlock ? blockMarkdown(text, line) : text }))
   }
