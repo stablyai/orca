@@ -6,6 +6,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { reconcileLifecycleMessage } from './lifecycle-reconciliation'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
 
 describe('lifecycle reconciliation', () => {
   let db: OrchestrationDb
@@ -291,5 +292,131 @@ describe('lifecycle reconciliation', () => {
       subject: 'Done on the worker host',
       payload
     })
+  })
+
+  it('rejects a superseded agent_prompt_stalled worker_done after a retry fails without promoting dependents', () => {
+    db = new OrchestrationDb(':memory:')
+    const parent = db.createTask({ runId: 'run_legacy_local', spec: 'parent' })
+    const child = db.createTask({
+      runId: 'run_legacy_local',
+      spec: 'child',
+      deps: [parent.id]
+    })
+    const first = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: parent.id,
+      startOptions: {}
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: first.dispatch.id,
+      handle: 'term_worker_1',
+      paneKey: `tab_w1:${LEAF_A}`,
+      processIncarnation: 'worker:1',
+      worktreeId: 'repo::worker-1',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'created'
+    })
+    db.failWorkerStart(first.dispatch.id, 'prompt_submission', AGENT_PROMPT_STALLED_ERROR)
+    expect(db.getTask(parent.id)?.status).toBe('failed')
+
+    const retry = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: parent.id,
+      retryOf: first.dispatch.id,
+      startOptions: {}
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: retry.dispatch.id,
+      handle: 'term_worker_2',
+      paneKey: `tab_w2:${LEAF_B}`,
+      processIncarnation: 'worker:2',
+      worktreeId: 'repo::worker-2',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'created'
+    })
+    db.markWorkerDispatchReady(retry.dispatch.id)
+    expect(
+      db.settleWorkerReport({
+        taskId: parent.id,
+        dispatchId: retry.dispatch.id,
+        outcome: 'failed',
+        result: 'authoritative retry failure'
+      })
+    ).toMatchObject({ action: 'settled', outcome: 'failed', duplicate: false })
+
+    const staleReport = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker_1',
+      to: 'term_coordinator',
+      subject: 'Late done from D1',
+      type: 'worker_done',
+      payload: JSON.stringify({
+        taskId: parent.id,
+        dispatchId: first.dispatch.id,
+        outcome: 'succeeded'
+      }),
+      senderPaneKey: `tab_w1:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, staleReport)).toMatchObject({
+      action: 'rejected',
+      code: 'stale_dispatch'
+    })
+    expect(db.getDispatchContextById(first.dispatch.id)?.status).toBe('failed')
+    expect(db.getWorkerDispatch(first.dispatch.id)?.state).toBe('failed')
+    expect(db.getTask(parent.id)).toMatchObject({
+      status: 'failed',
+      result: 'authoritative retry failure'
+    })
+    expect(db.getTask(child.id)?.status).toBe('pending')
+  })
+
+  it('still accepts an agent_prompt_stalled worker_done when it remains the latest attempt', () => {
+    db = new OrchestrationDb(':memory:')
+    const parent = db.createTask({ runId: 'run_legacy_local', spec: 'parent' })
+    const child = db.createTask({
+      runId: 'run_legacy_local',
+      spec: 'child',
+      deps: [parent.id]
+    })
+    const first = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: parent.id,
+      startOptions: {}
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: first.dispatch.id,
+      handle: 'term_worker_1',
+      paneKey: `tab_w1:${LEAF_A}`,
+      processIncarnation: 'worker:1',
+      worktreeId: 'repo::worker-1',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'created'
+    })
+    db.failWorkerStart(first.dispatch.id, 'prompt_submission', AGENT_PROMPT_STALLED_ERROR)
+
+    const report = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker_1',
+      to: 'term_coordinator',
+      subject: 'Late done from current D1',
+      type: 'worker_done',
+      payload: JSON.stringify({
+        taskId: parent.id,
+        dispatchId: first.dispatch.id,
+        outcome: 'succeeded'
+      }),
+      senderPaneKey: `tab_w1:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, report).action).toBe('completed')
+    expect(db.getTask(parent.id)?.status).toBe('completed')
+    expect(db.getTask(child.id)?.status).toBe('ready')
   })
 })
