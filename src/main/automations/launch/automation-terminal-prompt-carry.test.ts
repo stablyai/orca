@@ -1,9 +1,12 @@
+// A run's prompt the launch line cannot carry (MiniMax Code's multiline prompt in Windows cmd) is pasted
+// after start; the run must record that paste's real result, not claim the line carried it.
 import { copyFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { describe, expect, it, vi } from 'vitest'
 import { npmProgNodeShim } from '../../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
+import { getPowerShellAgentWrappers } from '../../../shared/shell/launch/agents/powershell-agent-wrappers'
 import { getPowerShellOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -175,6 +178,7 @@ async function runOmpCmd(mode: Mode, prompt: string, ompCmd: string) {
         [
           '$env:PATH = "$PWD;$env:PATH"',
           getPowerShellOmpShellWrapper(),
+          getPowerShellAgentWrappers(),
           launchCommands[0],
           'exit $LASTEXITCODE'
         ].join('\n')
@@ -182,9 +186,10 @@ async function runOmpCmd(mode: Mode, prompt: string, ompCmd: string) {
       cwd: root,
       env: { ...process.env, ORCA_OMP_FRESH_CONFIG: config, ORCA_OMP_STATUS_EXTENSION: extension }
     })
-    expect(result.code, result.stderr).toBe(0)
-    const argv: unknown = JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))
-    return { argv, stdout: result.stdout, flags: ['--extension', extension, '--config', config] }
+    const argv: unknown = JSON.parse(
+      await readFile(join(root, 'argv.json'), 'utf8').catch(() => 'null')
+    )
+    return { result, argv, flags: ['--extension', extension, '--config', config] }
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -197,18 +202,21 @@ describe.skipIf(process.platform !== 'win32').each<Mode>(['existing', 'new_per_r
     it('delivers one intact prompt to npm OMP', async () => {
       const prompt = 'First "paragraph" & $HOME\r\n\r\nSecond paragraph %PATH% \\'
 
-      const { argv, flags } = await runOmpCmd(mode, prompt, NPM_OMP_CMD)
+      const { result, argv, flags } = await runOmpCmd(mode, prompt, NPM_OMP_CMD)
 
+      expect(result.code, result.stderr).toBe(0)
       expect(argv).toEqual([...flags, '--', prompt])
     })
 
-    it('still starts OMP, with a warning, through a batch file it cannot read', async () => {
+    it('refuses a batch file it cannot read instead of running half the prompt', async () => {
       const ompCmd = `@"%~dp0bun.exe" "%~dp0${OMP_CLI}" %*\r\n`
 
-      const { argv, stdout, flags } = await runOmpCmd(mode, 'First\n\nSecond', ompCmd)
+      const { result, argv } = await runOmpCmd(mode, 'First\n\nSecond', ompCmd)
 
-      expect(argv).toEqual([...flags, '--', expect.stringMatching(/^First/)])
-      expect(stdout).toContain('Orca: This OMP batch file')
+      expect(result.code, result.stderr).toBe(127)
+      expect(argv).toBeNull()
+      // Windows PowerShell wraps redirected errors at the console width.
+      expect(result.stderr.replace(/\s+/g, '')).toContain('cutsmulti-lineprompts')
     })
   }
 )

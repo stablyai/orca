@@ -1,6 +1,5 @@
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
-import { withOmpPromptLaunch } from './omp-powershell-multiline'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
@@ -139,13 +138,12 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
       config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
         ? ''
         : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
-    const promptArg = `${promptSeparator} ${quotedPrompt}`
     return {
       agent,
       launchCommand:
         agent === 'omp'
-          ? withOmpPromptLaunch(baseCommand.command, shell, promptArg, args)
-          : `${launchCommand}${promptArg}`,
+          ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
+          : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -233,10 +231,15 @@ export function agentPromptRidesLaunchCommand(agent: TuiAgent): boolean {
   return TUI_AGENT_CONFIG[agent].promptInjectionMode !== 'stdin-after-start'
 }
 
-export type AgentDraftLaunchPlan = Omit<
-  AgentStartupPlan,
-  'followupPrompt' | 'launchToken' | 'draftPrompt'
->
+export type AgentDraftLaunchPlan = {
+  agent: TuiAgent
+  launchCommand: string
+  expectedProcess: string
+  launchConfig: SleepingAgentLaunchConfig
+  env?: Record<string, string>
+  startupCommandDelivery?: StartupCommandDelivery
+  sessionOptions?: Record<string, SessionOptionValue>
+}
 
 export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
