@@ -145,6 +145,40 @@ describe('BotFolderRow badges', () => {
     expect(badge('running-sessions')!.getAttribute('aria-pressed'), 'S-STATE-2: folder false').toBe('false')
   })
 
+  it('S-EXIT-2: a pressed filter badge renders at count 0 with `0`, aria-pressed=true and the count=0 label; unpressed 0 stays hidden', () => {
+    // Zero counts everywhere: unpressed → neither dot nor spinner renders.
+    renderRow({ globalPressed: false, folderPressed: false })
+    expect(badge('running-bots')).toBeNull()
+    expect(badge('running-sessions')).toBeNull()
+    cleanup()
+    // Pressed with a zero count → rendered as `0` with aria-pressed=true and a ring.
+    const { onToggleGlobal } = renderRow({ globalPressed: true, folderPressed: false })
+    const dot = badge('running-bots')!
+    expect(dot.textContent).toBe('0')
+    expect(dot.getAttribute('aria-pressed')).toBe('true')
+    expect(dot.getAttribute('aria-label')).toBe('0 bots running')
+    expect(dot.getAttribute('title')).toBe('0 bots running')
+    expect(dot.className).toContain('ring-2 ring-ring/60')
+    expect(badge('running-sessions'), 'spinner not pressed at 0 → hidden').toBeNull()
+    fireEvent.click(dot)
+    expect(onToggleGlobal).toHaveBeenCalledTimes(1)
+    cleanup()
+    const second = renderRow({ globalPressed: false, folderPressed: true })
+    const spinner = badge('running-sessions')!
+    expect(spinner.textContent).toBe('0')
+    expect(spinner.getAttribute('aria-pressed')).toBe('true')
+    expect(spinner.getAttribute('aria-label')).toBe('0 running sessions')
+    expect(spinner.className).toContain('ring-2 ring-ring/60')
+    expect(badge('running-bots'), 'dot not pressed at 0 → hidden').toBeNull()
+    fireEvent.click(spinner)
+    expect(second.onToggleFolder).toHaveBeenCalledTimes(1)
+    cleanup()
+    // Needs-you and the bell are not filter sources: pressed flags never summon them at 0.
+    renderRow({ globalPressed: true, folderPressed: true })
+    expect(badge('needs')).toBeNull()
+    expect(badge('done-unread')).toBeNull()
+  })
+
   it('click calls each handler once, without bubbling to the folder row', () => {
     needsYou.count = 1
     attention.running = { sessions: 1, runningBots: 1, doneUnread: 1 }

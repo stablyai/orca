@@ -153,9 +153,9 @@ describe('CR4-4: collapseAll drops a failed restore pending so it cannot re-open
 
     // Clear G with the save failing: the restore target (A open, B/C folded) stays pending.
     failNextLock = true
-    await h.run(() => h.barProps().props.onClearGlobal())
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
     await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'failed restore left folds as they were')
-    expect(h.barProps().props).toMatchObject({ global: false, folders: [{ id: 'f-a', name: 'f-a' }] })
+    expect(h.propsFor('f-a'), 'G off, F(a) stays').toMatchObject({ globalPressed: false, folderPressed: true })
 
     // 全部收起 rewrites the snapshots to COL and drops pending; collapse lands folded.
     await h.run(() => h.current().filter.collapseAllFolders())

@@ -10,94 +10,48 @@ import {
 afterEach(cleanup)
 
 function renderBar(props: Partial<React.ComponentProps<typeof FolderFilterBar>> = {}) {
-  const onClearGlobal = vi.fn()
-  const onClearFolder = vi.fn()
   const onClearAll = vi.fn()
-  render(
-    <FolderFilterBar
-      global={false}
-      folders={[]}
-      empty={false}
-      onClearGlobal={onClearGlobal}
-      onClearFolder={onClearFolder}
-      onClearAll={onClearAll}
-      {...props}
-    />
-  )
-  return { onClearGlobal, onClearFolder, onClearAll }
+  render(<FolderFilterBar empty onClearAll={onClearAll} {...props} />)
+  return { onClearAll }
 }
 
-const scope = (id: string) => document.querySelector<HTMLElement>(`[data-bot-filter-scope="${id}"]`)
 const emptyNote = () => document.querySelector('[data-bot-filter-empty]')
-const clearAll = () => document.querySelector<HTMLButtonElement>('[data-bot-clear-filters]')!
+const exitFilter = () => document.querySelector<HTMLButtonElement>('[data-bot-exit-filter]')
 
-describe('FolderFilterBar', () => {
-  it('shows a global line with its own clear button only when global is on', () => {
-    const { onClearGlobal, onClearAll } = renderBar({ global: true })
-    expect(scope('global')?.textContent).toBe('Only "Running" (all folders)')
-    const rowButton = screen.getByRole('button', { name: 'Clear filters · global filter' })
-    fireEvent.click(rowButton)
-    expect(onClearGlobal).toHaveBeenCalledTimes(1)
-    fireEvent.click(clearAll())
-    expect(onClearAll).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows one line per folder with its name and a scoped clear button', () => {
-    const { onClearFolder, onClearAll } = renderBar({
-      folders: [
-        { id: 'f-a', name: 'Ops' },
-        { id: 'f-b', name: 'Design' }
-      ]
-    })
-    expect(scope('f-a')?.textContent).toBe('Only "Running" · Ops')
-    expect(scope('f-b')?.textContent).toBe('Only "Running" · Design')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters · folder filter: Ops' }))
-    expect(onClearFolder).toHaveBeenCalledTimes(1)
-    expect(onClearFolder).toHaveBeenCalledWith('f-a')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters · folder filter: Design' }))
-    expect(onClearFolder).toHaveBeenLastCalledWith('f-b')
-    fireEvent.click(clearAll())
-    expect(onClearAll).toHaveBeenCalledTimes(1)
-  })
-
-  it('WCAG 2.5.3 Label in Name: each clear button aria-label contains its visible text', () => {
-    renderBar({ global: true, folders: [{ id: 'f-a', name: 'Ops' }] })
-    const buttons = screen.getAllByRole('button', { name: /Clear filters/ })
-    const visible = 'Clear filters'
-    const rowButtons = buttons.filter((b) => b.getAttribute('aria-label') !== null)
-    expect(rowButtons.length, 'global + folder buttons carry aria-label').toBe(2)
-    for (const button of rowButtons) {
-      const label = button.getAttribute('aria-label')!
-      expect(button.textContent, 'visible text').toBe(visible)
-      expect(label.startsWith(visible), `${label} starts with ${visible}`).toBe(true)
-    }
-    expect(screen.getByRole('button', { name: 'Clear filters · global filter' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Clear filters · folder filter: Ops' })).toBeTruthy()
-  })
-
-  it('always has the total Clear filters button, even with no source listed', () => {
-    // empty with a filter on and nothing matched: the bar is reachable (never global:false, folders:[]).
-    const { onClearAll } = renderBar({
-      global: false,
-      folders: [{ id: 'f-a', name: 'Ops' }],
-      empty: true
-    })
-    expect(clearAll().textContent).toBe('Clear filters')
-    fireEvent.click(clearAll())
-    expect(onClearAll).toHaveBeenCalledTimes(1)
-    // empty: the no-match note is on the bar together with the clear button.
+describe('FolderFilterBar (12-26 S-EXIT-5/6/7/8: empty-state row only, Exit filter link, no clear bar)', () => {
+  it('shows the no-match note and the Exit filter link on one row; clicking it calls onClearAll once', () => {
+    const { onClearAll } = renderBar({ empty: true })
     expect(emptyNote()?.textContent).toBe('No bots match these filters.')
-    cleanup()
+    const button = exitFilter()!
+    expect(button.textContent).toBe('Exit filter')
+    expect(button.getAttribute('aria-label')).toBe('Exit filter')
+    fireEvent.click(button)
+    expect(onClearAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('S-EXIT-8: Exit filter is a plain link button — no aria-pressed, not a toggle', () => {
+    renderBar({ empty: true })
+    const button = exitFilter()!
+    expect(button.tagName).toBe('BUTTON')
+    expect(button.getAttribute('type')).toBe('button')
+    expect(button.hasAttribute('aria-pressed')).toBe(false)
+  })
+
+  it('S-EXIT-6: no 只看… line, no clear-global / clear-folder / Clear filters button ever renders', () => {
+    renderBar({ empty: true })
+    const text = document.body.textContent ?? ''
+    expect(text).not.toContain('Only "Running"')
+    expect(text).not.toContain('Clear filters')
+    expect(document.querySelector('[data-bot-filter-scope]')).toBeNull()
+    expect(document.querySelector('[data-bot-clear-filters]')).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Exit filter' })).toBe(exitFilter())
+  })
+
+  it('empty=false (loose rows visible, no pressed badge on screen): the Exit filter link renders without the note', () => {
     renderBar({ empty: false })
     expect(emptyNote()).toBeNull()
-  })
-
-  it('when empty with filters on, the note and the filter lines and total button are all present', () => {
-    renderBar({ global: true, folders: [{ id: 'f-a', name: 'Ops' }], empty: true })
-    expect(emptyNote()?.textContent).toBe('No bots match these filters.')
-    expect(scope('global')).toBeTruthy()
-    expect(scope('f-a')).toBeTruthy()
-    expect(clearAll()).toBeTruthy()
+    expect(exitFilter()!.textContent).toBe('Exit filter')
   })
 })
 

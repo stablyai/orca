@@ -269,7 +269,7 @@ describe('createRowsReader', () => {
     expect(Object.is(out[1], rows[2])).toBe(true)
   })
 
-  it('F(a): narrows only a, folded rows included; a without a hit disappears whether folded or open; other folders and ungrouped entries are untouched', () => {
+  it('F(a): narrows only a, folded rows included; a without a hit stays as an empty-member row whether folded or open; other folders and ungrouped entries are untouched', () => {
     const view = viewWithSessions({
       'h-a1': ['working'],
       'h-a2': ['done'],
@@ -294,7 +294,7 @@ describe('createRowsReader', () => {
     ]
     const read = createRowsReader(view, rows as never, filter(false, ['f-a']))
     const out = read()
-    // S-RING-3: every F(a) row narrows to its working or nothing, folded included; f-b and f-e stay;
+    // S-RING-3: every F(a) row narrows to its working bots, folded included; f-b and f-e stay;
     // ungrouped entry stays.
     expect(names(out as never)).toEqual(['[folder:f-a:a1]', '[folder:f-a:a1]', '[folder:f-b:b1,b2]', '[folder:f-e:e1]', 'l'])
     // the folded row is a narrowed copy, not the source row, and keeps its full members in `all`
@@ -304,15 +304,17 @@ describe('createRowsReader', () => {
     expect(allOf(out[1]).map((m) => m.id)).toEqual(['a1', 'a2'])
   })
 
-  it('F(a): a folder that is F(a) itself and has no working bot is dropped whole', () => {
+  it('S-RING-3 rewrite / S-EXIT-4: F(a) folder with no working bot stays as an empty-member row with `all` kept', () => {
     const view = viewWithSessions({ 'h-a1': ['done'], 'h-b1': ['working'] })
     const a1 = bot('a1', 'h-a1')
     const b1 = bot('b1', 'h-b1')
     const rows = [folder('f-a', [a1]), folder('f-b', [b1])]
     const read = createRowsReader(view, rows as never, filter(false, ['f-a']))
     const out = read()
-    expect(names(out as never)).toEqual(['[folder:f-b:b1]'])
-    expect(Object.is(out[0], rows[1])).toBe(true)
+    expect(names(out as never)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
+    expect(Object.is(out[0], rows[0]), 'kept row is a narrowed copy, not the source row').toBe(false)
+    expect(allOf(out[0]).map((m) => m.id), '`all` keeps every member (size does not shrink)').toEqual(['a1'])
+    expect(Object.is(out[1], rows[1])).toBe(true)
   })
 
   it('G + F(a): a follows F and every other folder follows G', () => {
@@ -390,15 +392,18 @@ describe('createRowsReader', () => {
     expect(Object.is(out[0], rows[0])).toBe(true)
   })
 
-  it('F(a): a folded a with no hit is dropped whole', () => {
-    // S-RING-3: under F(a) a folder with no hit in a is not in the list at all, folded or open.
+  it('S-RING-3 rewrite / S-EXIT-4: a folded a with no hit stays as an empty-member narrowed copy', () => {
+    // S-RING-3 (12-26): under F(a) a folder with no hit in a stays listed, folded or open, so its
+    // pressed 0 spinner badge is still there to click.
     const view = viewWithSessions({ 'h-a1': ['done'], 'h-b1': ['working'] })
     const a1 = bot('a1', 'h-a1')
     const b1 = bot('b1', 'h-b1')
     const rows: FolderRow<Entry>[] = [folder('f-a', [a1], { folded: true }), folder('f-b', [b1], { folded: true })]
     const out = createRowsReader(view, rows as never, filter(false, ['f-a']))()
-    expect(names(out as never)).toEqual(['[folder:f-b:b1]'])
-    expect(Object.is(out[0], rows[1])).toBe(true)
+    expect(names(out as never)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
+    expect(Object.is(out[0], rows[0])).toBe(false)
+    expect(allOf(out[0]).map((m) => m.id)).toEqual(['a1'])
+    expect(Object.is(out[1], rows[1])).toBe(true)
   })
 
   it('cache regression (B2): the same source row and the same reader re-narrow when the working bot changes', () => {

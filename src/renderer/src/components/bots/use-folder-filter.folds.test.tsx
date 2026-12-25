@@ -151,7 +151,8 @@ describe('useFolderFilter fold snapshots (S-FOLD-1/2/6/9, the O15 sequence)', ()
     // Leave G only: S0_G restored (b, c folded again), F(a) replayed (a open) — S-FOLD-6.
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
     await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after leaving G → F(a)')
-    expect(h.current().filter.filterBar, 'still filtering F(a)').not.toBeNull()
+    expect(h.propsFor('f-a').folderPressed, 'still filtering F(a): a pressed').toBe(true)
+    expect(h.current().filter.filterBar, 'S-EXIT-6: F(a) with hits has no bar').toBeNull()
 
     // Leave F(a): back to N → S0_N.
     await h.run(() => h.propsFor('f-a').onToggleFolder())
@@ -181,7 +182,8 @@ describe('S-FOLD-7: leaving F(b) inside G restores S0_F(b) and replays the still
     // Leave F(b): S0_F(b) (all open at entry) + replay G hits (a, b, c) → c open again.
     await h.run(() => h.propsFor('f-b').onToggleFolder())
     await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after leaving F(b) → G')
-    expect(h.barProps().props).toMatchObject({ global: true, folders: [] })
+    expect(h.propsFor('f-a').globalPressed, 'G still pressed on every folder').toBe(true)
+    expect(h.current().filter.filterBar, 'S-EXIT-6: G has no bar').toBeNull()
 
     // Leave G → N restores S0_N (b, c folded as they were before any filter).
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
@@ -264,37 +266,47 @@ describe('S-FOLD-5 / S-COL-10 / S-COL-11 / R17 / R18: 全部收起 rewrites ever
   })
 })
 
-describe('S-CLR-4 / S-CLR-5 / S-CLR-6: the clear bar leaves one source at a time with its own snapshot', () => {
-  it('onClearGlobal in G+F(a) → F(a): S0_G + replay F(a) (b, c fold back)', async () => {
+describe('S-EXIT-3 (was S-CLR-4/5/6): the pressed badge leaves one source at a time with its own snapshot; the empty-state Exit filter clears all', () => {
+  it('toggling the pressed global badge in G+F(a) → F(a): S0_G + replay F(a) (b, c fold back)', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-a').onToggleFolder())
     await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after F(a)')
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
     await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after G+F(a)')
 
-    await h.run(() => h.barProps().props.onClearGlobal())
-    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after onClearGlobal → F(a)')
-    expect(h.barProps().props).toMatchObject({ global: false })
-    expect(h.barProps().props.folders.map((f) => f.id)).toEqual(['f-a'])
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after toggling G off → F(a)')
+    expect(h.propsFor('f-a')).toMatchObject({ globalPressed: false, folderPressed: true })
   })
 
-  it('onClearFolder(a) in G+F(a) → G: S0_F(a) + replay G hits (a, b, c open)', async () => {
+  it('toggling the pressed spinner badge of a in G+F(a) → G: S0_F(a) + replay G hits (a, b, c open)', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-a').onToggleFolder())
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
     await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after G+F(a)')
 
-    await h.run(() => h.barProps().props.onClearFolder('f-a'))
-    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after onClearFolder → G')
-    expect(h.barProps().props).toMatchObject({ global: true, folders: [] })
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after toggling F(a) off → G')
+    expect(h.propsFor('f-a')).toMatchObject({ globalPressed: true, folderPressed: false })
   })
 
-  it('onClearAll in G+F(a) → N: restores S0_N', async () => {
+  it('S-EXIT-5: the empty-state Exit filter (clearAll) in G with zero hits anywhere → N: restores S0_N', async () => {
+    // G alone with every bot idle → no row at all (no pressed folder badge on screen) → the
+    // empty-state row shows; its Exit filter calls clearAll.
     const h = mountFilter()
-    await h.run(() => h.propsFor('f-a').onToggleFolder())
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': false }, 'after G')
+    await act(async () => {
+      useAppStore.setState({
+        agentStatusByPaneKey: acceptedAgentStatuses(
+          statusEntries().map(([k, e]) => [k, { ...e, state: 'done' as AgentStatusState }])
+        ) as never
+      })
+    })
+    expect(h.current().filter.visibleRows, 'G zero hits: no rows').toEqual([])
+    expect(h.barProps().props, 'S-EXIT-5: empty-state row').toMatchObject({ empty: true })
     await h.run(() => h.barProps().props.onClearAll())
-    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after onClearAll → N')
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true, 'f-d': false }, 'after Exit filter → N (S0_N)')
     expect(h.current().filter.filterBar).toBeNull()
   })
 })
@@ -393,7 +405,8 @@ describe('R18 "不重放 lasts until the next source is entered" + S-FOLD-7 repl
     // Leave F(b) → G active again: replay G hits = a, b, c (d stays folded — no working bot).
     await h.run(() => h.propsFor('f-b').onToggleFolder())
     await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false, 'f-d': true }, 'after leaving F(b) → G: replay G hits')
-    expect(h.barProps().props).toMatchObject({ global: true, folders: [] })
+    expect(h.propsFor('f-a').globalPressed, 'G still pressed on every folder').toBe(true)
+    expect(h.current().filter.filterBar, 'S-EXIT-6: G has no bar').toBeNull()
   })
 
   it('R18 反例（紧邻）：不进入新来源时退 F(a) 后仍不重放（保持全折叠，G hits 不弹回）', async () => {

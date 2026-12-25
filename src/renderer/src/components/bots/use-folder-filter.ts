@@ -189,24 +189,6 @@ export function useFolderFilter(
     [commit, drop, snapshotNow, unfold]
   )
 
-  const clearGlobal = useCallback((): void => {
-    const state = current.current
-    if (state.global) {
-      drop({ global: false, folders: state.folders })
-    }
-  }, [drop])
-
-  const clearFolder = useCallback(
-    (folderId: string): void => {
-      const state = current.current
-      const folders = new Set(state.folders)
-      if (folders.delete(folderId)) {
-        drop({ global: state.global, folders })
-      }
-    },
-    [drop]
-  )
-
   const clearAll = useCallback((): void => {
     const state = current.current
     if (isFiltering(state)) {
@@ -317,20 +299,17 @@ export function useFolderFilter(
     [filter.global, filter.folders, toggleGlobal, toggleFolder, jumpDone]
   )
 
-  const folderNames = Array.from(filter.folders, (id) => {
-    const row = rows.find((candidate) => candidate.kind === 'folder' && candidate.folder.id === id)
-    return { id, name: row && row.kind === 'folder' ? row.folder.name : id }
-  })
-  const filterBar: ReactNode = filtering
-    ? createElement(FolderFilterBar, {
-        global: filter.global,
-        folders: folderNames,
-        empty: visibleRows.length === 0,
-        onClearGlobal: clearGlobal,
-        onClearFolder: clearFolder,
-        onClearAll: clearAll
-      })
-    : null
+  // 12-26: no standing bar while a filter has hits (S-EXIT-6); a pressed badge is the exit
+  // (S-EXIT-1 / S-EXIT-3). The empty-state row (S-EXIT-5) is the fallback whenever no visible
+  // folder row carries a pressed filter badge — the whole list matched nothing, or (G with only
+  // loose working bots left) no badge is on screen at all (S-EXIT-1 invariant).
+  const exitBadgeOnScreen = visibleRows.some(
+    (row) => row.kind === 'folder' && (filter.global || filter.folders.has(row.folder.id))
+  )
+  const filterBar: ReactNode =
+    filtering && !exitBadgeOnScreen
+      ? createElement(FolderFilterBar, { empty: visibleRows.length === 0, onClearAll: clearAll })
+      : null
   return {
     visibleRows,
     visibleBots,

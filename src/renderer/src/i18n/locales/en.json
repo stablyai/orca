@@ -35580,6 +35580,7 @@
       "doneUnread_other": "{{count}} unread finished",
       "filterScopeRunningAll": "Only \"Running\" (all folders)",
       "filterScopeFolder": "Only \"Running\" · {{name}}",
+      "exitFilter": "Exit filter",
       "collapseAll": "Collapse all folders",
       "expandAll": "Expand all folders",
       "options": "Options for {{name}}",

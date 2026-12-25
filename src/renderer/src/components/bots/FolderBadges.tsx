@@ -83,7 +83,9 @@ export function FolderBadges({
       onClick: () => onReview(waiting())
     })
   }
-  if (runningBots > 0) {
+  // S-EXIT-2: a filter badge renders when its count is > 0 OR it is pressed (a pressed badge with
+  // a zero count still shows `0`, so it stays clickable to leave the filter; S-BADGE-DOT1/RING1).
+  if (runningBots > 0 || globalPressed) {
     badges.push({
       key: 'running-bots',
       count: runningBots,
@@ -104,7 +106,7 @@ export function FolderBadges({
       onClick: onToggleGlobal
     })
   }
-  if (runningSessions > 0) {
+  if (runningSessions > 0 || folderPressed) {
     badges.push({
       key: 'running-sessions',
       count: runningSessions,

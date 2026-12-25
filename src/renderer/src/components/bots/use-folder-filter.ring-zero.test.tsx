@@ -131,8 +131,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-describe('folderProps pressed flags + barProps.empty (341 证伪 D)', () => {
-  it('N: nothing pressed, no bar; G: globalPressed true on every folder, folderPressed false', async () => {
+describe('folderProps pressed flags + filterBar (12-26: no clear bar, empty-state row only)', () => {
+  it('N: nothing pressed, no filterBar; G: globalPressed true on every folder, folderPressed false, no filterBar (pressed badges are the exit)', async () => {
     const h = mountFilter()
     expect(h.propsFor('f-a'), 'N: no source pressed').toMatchObject({
       globalPressed: false,
@@ -147,9 +147,10 @@ describe('folderProps pressed flags + barProps.empty (341 证伪 D)', () => {
         folderPressed: false
       })
     }
+    expect(h.barProps(), 'S-EXIT-6: G with hits has no bar').toBeNull()
   })
 
-  it('F(a): folderPressed only on a, globalPressed false everywhere', async () => {
+  it('F(a): folderPressed only on a, globalPressed false everywhere, no filterBar (S-RING-5 no extra row)', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-a').onToggleFolder())
     expect(h.propsFor('f-a'), 'F(a): a pressed, not global').toMatchObject({
@@ -160,93 +161,91 @@ describe('folderProps pressed flags + barProps.empty (341 证伪 D)', () => {
       folderPressed: false,
       globalPressed: false
     })
-    expect(h.barProps()!.props, 'bar shows F(a)').toMatchObject({ global: false, empty: false })
-    expect(h.barProps()!.props.folders.map((f) => f.id)).toEqual(['f-a'])
+    expect(h.barProps(), 'S-EXIT-6: F(a) with hits has no bar').toBeNull()
   })
 
-  it('empty is false while a hit shows (G, F(a), F(a)+F(b)): a zero-hit F source never empties the list on its own', async () => {
+  it('S-EXIT-7: 退出筛选 only appears when no pressed folder badge is on screen; G, F(a), F(a)+F(b) with hits have none', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-a').onToggleGlobal())
-    expect(h.barProps()!.props.empty, 'G with hits').toBe(false)
-    await h.run(() => h.barProps()!.props.onClearAll())
+    expect(h.barProps(), 'G with hits').toBeNull()
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
     await h.run(() => h.propsFor('f-a').onToggleFolder())
-    expect(h.barProps()!.props.empty, 'F(a) has a working hit').toBe(false)
+    expect(h.barProps(), 'F(a) has a hit').toBeNull()
     await h.run(() => h.propsFor('f-b').onToggleFolder())
-    expect(h.barProps()!.props.empty, 'F(a)+F(b) both have a hit').toBe(false)
-    await h.run(() => h.propsFor('f-z').onToggleFolder())
-    expect(h.shown(), 'F(z) hides z; a and b stay narrowed by their own F sources').toEqual({
+    expect(h.barProps(), 'F(a)+F(b) both have hits').toBeNull()
+    expect(h.shown()).toEqual({
       'f-a': ['a1'],
       'f-b': ['b1'],
-      'f-c': ['c1']
+      'f-c': ['c1'],
+      'f-z': ['z1']
     })
-    expect(h.barProps()!.props.empty, 'F(z) alone does not empty').toBe(false)
   })
 })
 
-describe('S-RING-5: two F sources narrow independently', () => {
-  it('F(a)+F(b): both a and b narrow to their working bot, c/z untouched', async () => {
+describe('S-EXIT-4 / S-RING-3: an F(a) folder with zero hits stays as an empty-member row (its pressed 0 spinner is the exit)', () => {
+  it('F(z): z stays in place with members [] and all [z1]; a/b/c untouched; no clear bar', async () => {
     const h = mountFilter()
-    await h.run(() => h.propsFor('f-a').onToggleFolder())
-    expect(h.shown(), 'F(a) alone: a narrowed to a1').toEqual({
-      'f-a': ['a1'],
+    await h.run(() => h.propsFor('f-z').onToggleFolder())
+    expect(h.shown(), 'F(z): z kept empty, a/b/c keep their normal contents').toEqual({
+      'f-a': ['a1', 'a2'],
       'f-b': ['b1', 'b2'],
       'f-c': ['c1'],
-      'f-z': ['z1']
+      'f-z': []
     })
-
-    await h.run(() => h.propsFor('f-b').onToggleFolder())
-    expect(h.shown(), 'F(a)+F(b): both narrowed').toEqual({
-      'f-a': ['a1'],
-      'f-b': ['b1'],
-      'f-c': ['c1'],
-      'f-z': ['z1']
-    })
-    expect(h.propsFor('f-a')).toMatchObject({ folderPressed: true, globalPressed: false })
-    expect(h.propsFor('f-b')).toMatchObject({ folderPressed: true, globalPressed: false })
-    expect(h.barProps()!.props.folders.map((f) => f.id).sort(), 'bar lists both sources').toEqual(['f-a', 'f-b'])
-
-    // leaving b only: a stays narrowed, b goes back to its full members.
-    await h.run(() => h.propsFor('f-b').onToggleFolder())
-    expect(h.shown(), 'F(a) after leaving F(b)').toEqual({
-      'f-a': ['a1'],
-      'f-b': ['b1', 'b2'],
-      'f-c': ['c1'],
-      'f-z': ['z1']
-    })
+    const zRow = h.current().filter.visibleRows.find(
+      (r) => r.kind === 'folder' && r.folder.id === 'f-z'
+    )
+    expect(zRow?.kind, 'z row is still listed').toBe('folder')
+    expect(
+      zRow?.kind === 'folder' && (zRow as { all?: Entry[] }).all?.map((m) => m.id),
+      'all keeps every member'
+    ).toEqual(['z1'])
+    expect(h.propsFor('f-z').folderPressed, 'z still pressed → its 0 spinner renders (S-EXIT-2)').toBe(true)
+    expect(h.barProps(), 'S-EXIT-6 / S-EXIT-7: no bar, z row holds the exit').toBeNull()
   })
 
-  it('counter-case: F(z)+F(c) (both without hits) hide both folders, while a/b stay as they are', async () => {
+  it('F(z)+F(c): both zero-hit folders stay as empty rows (counter-case to the old hide-both)', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-z').onToggleFolder())
     await h.run(() => h.propsFor('f-c').onToggleFolder())
-    expect(h.shown(), 'both no-hit sources hidden').toEqual({
+    expect(h.shown(), 'both zero-hit folders kept empty; a/b untouched').toEqual({
       'f-a': ['a1', 'a2'],
-      'f-b': ['b1', 'b2']
+      'f-b': ['b1', 'b2'],
+      'f-c': [],
+      'f-z': []
     })
     expect(h.propsFor('f-z').folderPressed, 'z still pressed').toBe(true)
     expect(h.propsFor('f-c').folderPressed, 'c still pressed').toBe(true)
+    expect(h.barProps(), 'no bar: two pressed 0 spinners are on screen').toBeNull()
+  })
+
+  it('G + F(z): z follows F (kept empty), a/b narrowed by G, c dropped by G', async () => {
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-z').onToggleGlobal())
+    await h.run(() => h.propsFor('f-z').onToggleFolder())
+    expect(h.shown(), 'G+F(z)').toEqual({
+      'f-a': ['a1'],
+      'f-b': ['b1'],
+      'f-z': []
+    })
+    expect(h.barProps(), 'no bar: z pressed spinner and a/b pressed dots are on screen').toBeNull()
   })
 })
 
-describe('S-ZERO: a filter with zero hits never exits by itself', () => {
-  it('S-ZERO-1: F(z) with no hit stays pressed and keeps the bar (z hidden, others untouched); only an explicit clear returns to N', async () => {
+describe('S-EXIT-1 / S-EXIT-3 / S-EXIT-5: zero-hit states stay on the filter until the user exits, never on their own', () => {
+  it('S-ZERO-1 / S-ZERO-2: F(z) zero-hit stays pressed and is exited only by toggling z again', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-z').onToggleFolder())
-    expect(h.shown(), 'F(z): z hidden, a/b/c keep their normal contents').toEqual({
-      'f-a': ['a1', 'a2'],
-      'f-b': ['b1', 'b2'],
-      'f-c': ['c1']
-    })
-    expect(h.barProps(), 'bar stays').not.toBeNull()
-    expect(h.barProps()!.props).toMatchObject({ global: false, empty: false })
-    expect(h.propsFor('f-z').folderPressed, 'z still pressed').toBe(true)
-    // N state still reachable only by an explicit exit.
-    await h.run(() => h.barProps()!.props.onClearFolder('f-z'))
-    expect(h.barProps(), 'explicit clear returns to N').toBeNull()
+    expect(h.propsFor('f-z').folderPressed, 'z still pressed after its hit count is 0').toBe(true)
+    expect(h.shown()['f-z'], 'z row kept').toEqual([])
+    // S-EXIT-3: the pressed 0 spinner's click is the same toggle → back to N.
+    await h.run(() => h.propsFor('f-z').onToggleFolder())
+    expect(h.propsFor('f-z').folderPressed, 'toggled off').toBe(false)
     expect(h.shown()['f-z']).toEqual(['z1'])
+    expect(h.barProps(), 'back to N: no bar').toBeNull()
   })
 
-  it('S-ZERO-2: G with no working bot anywhere keeps G on and shows empty', async () => {
+  it('S-EXIT-5: G with no working bot anywhere and no loose row shows the empty-state row; Exit filter clears all to N', async () => {
     useAppStore.setState({
       agentStatusByPaneKey: acceptedAgentStatuses(
         statusEntries().map(([k, e]) => [k, { ...e, state: 'done' as AgentStatusState }])
@@ -265,29 +264,56 @@ describe('S-ZERO: a filter with zero hits never exits by itself', () => {
     })
     const bar = fresh.result.current!.filter.filterBar as React.ReactElement<
       React.ComponentProps<typeof FolderFilterBar>
-    >
-    expect(bar, 'G no-hit keeps bar').not.toBeNull()
-    expect(bar.props).toMatchObject({ global: true, empty: true })
+    > | null
+    expect(bar, 'G no-hit: empty-state row').not.toBeNull()
+    expect(bar!.props, 'S-EMPTY-1: note + Exit filter').toMatchObject({ empty: true })
     expect(fresh.result.current!.filter.visibleRows, 'G no-hit: no rows').toEqual([])
     expect(fresh.result.current!.filter.folderProps(rowA()), 'G no-hit: G still pressed').toMatchObject({
       globalPressed: true,
       folderPressed: false
     })
+    // S-EXIT-5: Exit filter = clearAll → back to N, all rows back.
+    await act(async () => {
+      bar!.props.onClearAll()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fresh.result.current!.filter.filterBar, 'cleared to N: no bar').toBeNull()
+    expect(fresh.result.current!.filter.visibleRows.length, 'N shows every folder again').toBe(4)
   })
 
-  it('S-ZERO-3: G+F(z) stays G+F(z) (z hidden, G hits kept); leaving F(z) leaves G intact; leaving G leaves F(z)', async () => {
-    const h = mountFilter()
-    await h.run(() => h.propsFor('f-z').onToggleGlobal())
-    await h.run(() => h.propsFor('f-z').onToggleFolder())
-    // G + F(z): z follows F (hidden), a/b/c follow G (a/b narrow, c has no hit → hidden).
-    expect(h.shown(), 'G+F(z)').toEqual({
-      'f-a': ['a1'],
-      'f-b': ['b1']
+  it('S-EXIT-1 fallback: G where only loose working bots remain (no folder row carries a pressed badge) still offers Exit filter', async () => {
+    // No folders at all: only one loose working bot. G keeps it, and there is no folder badge on screen.
+    localStorage.setItem(KEY, JSON.stringify({ folders: [], loose: [] }))
+    const looseEntry = BOTS['a1']!
+    const fresh = renderHook(() => useFolderFilter([looseEntry]))
+    const looseToggle = () => {
+      fresh.result.current!.folderProps({
+        kind: 'folder',
+        id: 'folder:none',
+        folder: { id: 'none', name: 'none', icon: 'Layers', folded: false, keys: [] },
+        members: []
+      } as FolderRow<Entry>).onToggleGlobal()
+    }
+    await act(async () => {
+      looseToggle()
     })
-    expect(h.barProps()!.props).toMatchObject({ global: true, empty: false })
-    await h.run(() => h.propsFor('f-z').onToggleFolder())
-    expect(h.current().filter.filterBar, 'F(z) left, G stays').not.toBeNull()
-    expect(h.barProps()!.props).toMatchObject({ global: true, empty: false })
-    expect(h.shown()).toEqual({ 'f-a': ['a1'], 'f-b': ['b1'] })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fresh.result.current!.visibleRows.map((r) => r.id), 'loose working bot stays under G').toEqual(['a1'])
+    const bar = fresh.result.current!.filterBar as React.ReactElement<
+      React.ComponentProps<typeof FolderFilterBar>
+    > | null
+    expect(bar, 'no pressed badge on screen → Exit filter fallback').not.toBeNull()
+    expect(bar!.props.empty, 'a row is visible, so no "no match" note').toBe(false)
+    await act(async () => {
+      bar!.props.onClearAll()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fresh.result.current!.filterBar, 'cleared to N').toBeNull()
   })
 })

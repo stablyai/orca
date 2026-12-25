@@ -236,10 +236,11 @@ export function foldSnapshot(rows: readonly FolderListRow[]): Map<string, boolea
 }
 
 /** The rows the list draws under `state`. A filtered folder keeps only its working bots (folded
- *  or open, so a folded row with no hit is dropped whole; S-DOT-2 / S-RING-3); a folder without a
- *  hit is dropped whole when it follows G or F. A narrowed row keeps its full members in `all`, so
- *  size and badge counts do not shrink. While nothing is filtered the same `rows` array comes
- *  back, so the store snapshot keeps its identity. */
+ *  or open; S-DOT-2). A folder without a hit is dropped whole when it follows G (unless kept by
+ *  S-DOT-7 for a needs-you badge), and stays as an empty-member row when it follows F(a)
+ *  (S-RING-3 / S-EXIT-4: its pressed 0 spinner badge is the exit). A narrowed row keeps its full
+ *  members in `all`, so size and badge counts do not shrink. While nothing is filtered the same
+ *  `rows` array comes back, so the store snapshot keeps its identity. */
 export type FolderKeyIndex =
   | { readonly byKey: ReadonlyMap<string, { readonly id: string }> }
   | null
@@ -290,13 +291,12 @@ export function createRowsReader(
         out.push(row)
         continue
       }
-      // F(a): the folder itself follows F only — S-DOT-7 ⑧ (S-RING-3: no hit, whole row hidden).
+      // F(a): the folder itself follows F only — S-DOT-7 ⑧. With no hit the folder row stays in
+      // the list with an empty member area (S-RING-3 rewrite / S-EXIT-4), so its pressed 0
+      // spinner badge is still there to click; `all` keeps every member for size and badges.
       if (byFolder) {
         const fIds = workingBotIds(view, row.members)
         const fMembers = row.members.filter((member) => fIds.has(member.id))
-        if (!fMembers.length) {
-          continue
-        }
         out.push(fMembers.length === row.members.length ? row : narrow(row, fMembers))
         continue
       }

@@ -173,29 +173,32 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     expect(names(read())).toEqual(['[folder:f-a:]'])
   })
 
-  it('⑧ F(a) does not apply the rule: a with no working bot stays hidden, whether folded or open', () => {
+  it('⑧ F(a) does not apply the needs-you keep rule: a with no working bot stays as an empty-member F row (S-EXIT-4), folded or open', () => {
     const view = viewWithSessions({ 'h-a': ['done'], 'h-b': ['working'] })
     const a = bot('a', 'h-a')
     const b = bot('b', 'h-b')
     const { probe } = mutableProbe(['a'])
     const rows: FolderListRow[] = [folder('f-a', [a], { folded: true }), folder('f-b', [b])]
-    // F(a) alone
+    // F(a) alone: a kept empty by the F rule (not by the probe); f-b as usual.
     expect(names(createRowsReader(view, rows, filter(false, ['f-a']), undefined, probe)())).toEqual([
+      '[folder:f-a:]',
       '[folder:f-b:b]'
     ])
-    // G + F(a): a follows F (hidden); f-b follows G and has a working bot, so it stays.
+    // G + F(a): a follows F (kept empty); f-b follows G and has a working bot, so it stays.
     expect(names(createRowsReader(view, rows, filter(true, ['f-a']), undefined, probe)())).toEqual([
+      '[folder:f-a:]',
       '[folder:f-b:b]'
     ])
   })
 
-  it('G + F(a): a folder on G rules is kept, the F(a) folder is not', () => {
+  it('G + F(a): the G-rule folder is kept by needs-you, the F(a) folder is kept empty by F (never by the probe)', () => {
     const view = viewWithSessions({ 'h-a': ['done'], 'h-b': ['done'] })
     const a = bot('a', 'h-a')
     const b = bot('b', 'h-b')
     const rows: FolderListRow[] = [folder('f-a', [a]), folder('f-b', [b])]
     const { probe } = mutableProbe(['a', 'b'])
     expect(names(createRowsReader(view, rows, filter(true, ['f-a']), undefined, probe)())).toEqual([
+      '[folder:f-a:]',
       '[folder:f-b:]'
     ])
   })

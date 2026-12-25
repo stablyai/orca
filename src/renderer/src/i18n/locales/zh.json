@@ -35480,6 +35480,7 @@
       "doneUnread_other": "{{count}} 个已完成未读",
       "filterScopeRunningAll": "只看「运行中」（全部文件夹）",
       "filterScopeFolder": "只看「运行中」· {{name}}",
+      "exitFilter": "退出筛选",
       "collapseAll": "全部收起",
       "expandAll": "全部展开",
       "options": "{{name}} 的选项",

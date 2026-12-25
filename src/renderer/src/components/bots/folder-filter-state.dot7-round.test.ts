@@ -166,13 +166,14 @@ describe('S-DOT-7 ① / ② / ④ + S-RING-3: G+F(a) coexist keeps non-F needs-y
     folder('f-c', [w, c])
   ]
 
-  it('F(a) wins for a: a is dropped whole (S-RING-3) even though it needs you; n is kept by S-DOT-7; b narrows to working', () => {
+  it('F(a) wins for a: a stays as an empty-member F row (S-RING-3 12-26 rewrite / S-EXIT-4) even though it needs you; n is kept by S-DOT-7; b narrows to working', () => {
     const { probe } = probeWith(['a', 'n', 'b'])
     const out = createRowsReader(view, rows as never, G(['f-a']), undefined, probe)()
-    // S-DOT-7 ⑧: a follows F only → dropped; n (G rule) kept as badge-only; b (G rule) narrowed to bw.
-    expect(shape(out)).toEqual(['folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b', 'folder:f-c=[w]/w,c'])
+    // S-DOT-7 ⑧: a follows F only → kept as an empty-member row with `all` kept; n (G rule) kept
+    // as badge-only; b (G rule) narrowed to bw.
+    expect(shape(out)).toEqual(['folder:f-a=[]/a', 'folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b', 'folder:f-c=[w]/w,c'])
     // S-DOT-7 ④: n keeps the folded state the rows draw (folded), got no hit, never unfolded.
-    const kept = out[0]!
+    const kept = out[1]!
     expect(kept.kind === 'folder' && kept.folder.folded).toBe(true)
     expect([...hitFolderIds(view, rows)].sort()).toEqual(['f-b', 'f-c'])
   })
@@ -186,20 +187,22 @@ describe('S-DOT-7 ① / ② / ④ + S-RING-3: G+F(a) coexist keeps non-F needs-y
     ]
     const { probe } = probeWith(['n', 'a'])
     const out = createRowsReader(view, rows2 as never, G(['f-a']), undefined, probe)()
-    expect(shape(out)).toEqual(['folder:f-c=[w]/w,c', 'folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b'])
+    expect(shape(out)).toEqual(['folder:f-c=[w]/w,c', 'folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b', 'folder:f-a=[]/a'])
   })
 
-  it('F(a) alone (no G): S-DOT-7 does not apply at all — a is hidden by F(a), the others show as usual', () => {
+  it('F(a) alone (no G): S-DOT-7 does not apply — a stays as an empty-member F row (S-EXIT-4), the others show as usual', () => {
     const { probe } = probeWith(['a', 'n', 'b'])
     const out = createRowsReader(view, rows as never, F(['f-a']), undefined, probe)()
-    // n is NOT kept (G is off); the unrelated folders are the source row objects, untouched.
-    expect(shape(out)).toEqual(['folder:f-n=[n]', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
-    expect(Object.is(out[0], rows[1])).toBe(true)
-    expect(Object.is(out[1], rows[2])).toBe(true)
-    expect(Object.is(out[2], rows[3])).toBe(true)
-    // F(n) is F for an idle folder: n is dropped whole (S-RING-3); F never keeps anything.
+    // a is an empty-member F row whatever the probe says; n is NOT kept by needs-you (G is off);
+    // the unrelated folders are the source row objects, untouched.
+    expect(shape(out)).toEqual(['folder:f-a=[]/a', 'folder:f-n=[n]', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
+    expect(Object.is(out[0], rows[0])).toBe(false)
+    expect(Object.is(out[1], rows[1])).toBe(true)
+    expect(Object.is(out[2], rows[2])).toBe(true)
+    expect(Object.is(out[3], rows[3])).toBe(true)
+    // F(n) is F for an idle folder: the F row stays empty (S-RING-3 / S-EXIT-4), not dropped.
     const onlyN = createRowsReader(view, rows as never, F(['f-n']), undefined, probe)()
-    expect(shape(onlyN)).toEqual(['folder:f-a=[a]', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
+    expect(shape(onlyN)).toEqual(['folder:f-a=[a]', 'folder:f-n=[]/n', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
   })
 
   it('F(b) with a working bot narrows b to bw even though another member needs you; needs-you does not widen F', () => {
