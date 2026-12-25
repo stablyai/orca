@@ -52,7 +52,7 @@ export function isAgentSessionSetupFailureKind(kind: string | undefined): boolea
 function isUnclassifiedTurnErrorRow(row: FailureRowFields): boolean {
   return (
     row.tone === 'error' &&
-    row.failure === undefined &&
+    readWholeAgentSessionFailureFact(row.failure) === undefined &&
     row.providerFrame?.provider === 'claude' &&
     row.providerFrame.kind.startsWith('message:result')
   )
