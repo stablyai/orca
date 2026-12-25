@@ -6,13 +6,18 @@ import type { MobileSessionController } from '../../../session/use-mobile-sessio
 import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
 import type { KeyRowTouch } from './use-terminal-key-row-touch'
 
+export type MobileSessionRowCustomKeysController = Pick<
+  MobileSessionController,
+  'customKeys' | 'canSend' | 'handleAccessoryKey' | 'setDeleteKeyTarget'
+>
+
 /** The user's own keys at the end of the tablet's scrolling row; a long press offers to delete one. */
 export function MobileSessionRowCustomKeys({
   controller,
   touch,
   keyStyle
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionRowCustomKeysController
   touch: KeyRowTouch
   keyStyle: (state: { pressed: boolean }) => StyleProp<ViewStyle>[]
 }) {

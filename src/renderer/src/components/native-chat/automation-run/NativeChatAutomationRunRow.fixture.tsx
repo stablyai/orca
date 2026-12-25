@@ -3,7 +3,7 @@ import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../../../../shared/automations/automation-run-message'
-import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
 import type { Bot } from '../../../../../shared/bot-types'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'

@@ -26,6 +26,7 @@ export type OrchestrationFleetAttentionFacts = {
   pendingGuidance?: boolean
   pendingApproval?: boolean
   interrupted?: boolean
+  neverAttached?: boolean
   liveness: {
     verdict: 'live' | 'unverifiable' | 'exited'
     reason?: string
@@ -64,29 +65,33 @@ export function projectOrchestrationFleetAttention(
   if (facts.interrupted) {
     categories.push('interruption')
   }
-  // Unsupervised settled and handed-on dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
+  // Unsupervised settled, handed-on and never-attached dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
   if (
     facts.liveness.verdict === 'unverifiable' &&
     facts.liveness.reason !== 'unsupervised_settled' &&
-    facts.liveness.reason !== 'handed_on'
+    facts.liveness.reason !== 'handed_on' &&
+    facts.liveness.reason !== 'never_attached'
   ) {
     categories.push(facts.liveness.reason === 'stale_status' ? 'stale' : 'unverifiable')
   }
   // Proven exit must not also report absence and tell callers to keep waiting.
   if (
     facts.liveness.verdict !== 'exited' &&
-    (facts.outcome === 'outcome_unknown' || facts.outcome === 'finished_unverified')
+    (facts.outcome === 'outcome_unknown' || facts.outcome === 'finished_unverified') &&
+    !categories.includes('unverifiable')
   ) {
-    if (!categories.includes('unverifiable')) {
-      categories.push('unverifiable')
-    }
+    categories.push('unverifiable')
   }
   if (facts.isRoot && facts.outcome === 'succeeded') {
     categories.push('root_completion')
   }
   return {
     categories,
-    requiresAction: categories.some((category) => ACTION_CATEGORIES.has(category))
+    // Read from the durable fact, since a release changes the liveness reason; the failure stays listed.
+    requiresAction: categories.some(
+      (category) =>
+        ACTION_CATEGORIES.has(category) && !(facts.neverAttached && category === 'failure')
+    )
   }
 }
 

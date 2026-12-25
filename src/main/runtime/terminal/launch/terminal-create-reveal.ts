@@ -62,7 +62,7 @@ export function revealCreatedTerminal(args: {
       )
     }
   }
-  // Why: background skips focus, not the tab on window-owned builds; main-owned builds already hold the tab in layout (#40721).
+  // Why: main's layout already holds the tab, so a background create needs no window reveal (#40721).
   const background = presentation === 'background'
   if (!background && reveal) {
     return (async () => {
