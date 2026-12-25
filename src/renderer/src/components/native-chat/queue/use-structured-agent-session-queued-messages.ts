@@ -40,9 +40,11 @@ type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages
 type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
-  OptionalQueueControls | 'pause'
+  OptionalQueueControls | 'held' | 'pause'
 > &
-  Partial<Pick<QueueController, OptionalQueueControls>> & { pause: { reason: string } | null }
+  Partial<Pick<QueueController, OptionalQueueControls | 'held'>> & {
+    pause: { reason: string } | null
+  }
 
 export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear' | 'sendAll'
 
@@ -203,7 +205,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
   const steerOrder = reordered.held
-  const mailLeads = steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
   const head = enabled
     ? headSendableQueuedMessageCard(steerOrder, isWorking, steerInterrupts)
     : null
@@ -303,8 +304,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   }, [admit, capturePresentation, mail.cards, clearCapable, run])
 
   return {
-    cards: reordered.cards,
-    reorder: reordered.reorder,
+    ...reordered,
     queueCapable: enabled,
     clearCapable,
     pause: mail.pause,
@@ -326,6 +326,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     stopping: args.stopping,
     agentMail: mail.agentMail,
     agentMailEditable: mail.agentMailEditable,
-    mailLeads
+    mailLeads: steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
   }
 }

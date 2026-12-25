@@ -9,8 +9,11 @@ import {
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
-import { usageLimitHoldsCard, useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
-import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
+import {
+  usageLimitHoldsCard,
+  useQueueLimitLabel,
+  useUsageLimitHoldsQueue
+} from './use-usage-limit-holds-queue'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
@@ -30,6 +33,7 @@ export function NativeChatQueuedMessageList({
   statedFailures,
   steerHeld = false,
   hideSwitchBadge = false,
+  retrySwitches,
   focusComposer,
   editAttachTo
 }: {
@@ -42,6 +46,8 @@ export function NativeChatQueuedMessageList({
   steerHeld?: boolean
   /** Hide the "Switches to <agent>" badge before any turn has started. */
   hideSwitchBadge?: boolean
+  /** Whether the agent picked for the next turn is another one; undefined with no pick. */
+  retrySwitches?: boolean
   /** Where focus goes once Steer, Delete or a closing edit takes the focused card away. */
   focusComposer?: () => void
   /** The chat files added in a card's editor attach to, as its chat box attaches them. */
@@ -56,19 +62,7 @@ export function NativeChatQueuedMessageList({
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
-  const { usageLimitCut, usageLimitAutoContinue } = useNativeChatOrcaStopView()
-  // The limit card below says why the queue waits. The host already drops the limit's own pause, so a
-  // published pause is a person's Stop or another failure and keeps its Paused label.
-  const limit =
-    !usageLimitCut || pause !== null
-      ? null
-      : !limitHeld
-        ? 'ready'
-        : usageLimitAutoContinue?.kind === 'scheduled'
-          ? 'autoResumes'
-          : 'waits'
-  // Mail first in line runs on the chat's own agent.
-  const resumesWith = controller.mailLeads ? undefined : cards.find((card) => card.resumeEligible)
+  const limit = useQueueLimitLabel(limitHeld, controller)
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -237,7 +231,7 @@ export function NativeChatQueuedMessageList({
             attentionCaption={attentionCaption}
             pause={limit ? null : pause}
             limit={limit}
-            limitHeld={usageLimitHoldsCard(limitHeld, resumesWith)}
+            limitHeld={limitHeld}
             queuePending={controller.queuePending}
             clearCapable={controller.clearCapable}
             expanded={listShown}
@@ -294,7 +288,7 @@ export function NativeChatQueuedMessageList({
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
-                      steerHeld={steerHeld || usageLimitHoldsCard(limitHeld, card)}
+                      steerHeld={steerHeld || usageLimitHoldsCard(limitHeld, card, retrySwitches)}
                       hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}

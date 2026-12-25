@@ -87,7 +87,7 @@ export function mutateQueued<TValue>(
 }
 
 /** A usage limit blocks only what would go to the limited provider, so a pick for another passes. */
-export function queuedCardLeavesProvider(
+function queuedCardLeavesProvider(
   { deps }: Pick<StructuredAgentSessionMutationContext, 'deps'>,
   record: AgentSessionRecord | null,
   card: QueuedMessageRow

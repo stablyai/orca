@@ -341,7 +341,7 @@ it('refuses queued sends with no reset of their own until the published continue
   expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
 })
 
-it.each(['send', 'sendAll', 'resume'] as const)(
+it.each(['send', 'sendAll'] as const)(
   'refuses %s for the limited provider and lets a card for another provider go',
   async (action) => {
     const chat = await relaunchedChat()
@@ -360,16 +360,37 @@ it.each(['send', 'sendAll', 'resume'] as const)(
   }
 )
 
-it('sends every shown card after the reset while an automation run waits unseen', async () => {
+it('refuses Resume until the reset, even with only a card for another provider waiting', async () => {
   const chat = await relaunchedChat()
   const actions = queueActions(chat)
   chat.setEnabled(false)
+  await actions.queue('for another provider', { agent: 'claude' })
+  expect(await actions.stop()).toMatchObject({ ok: true })
+  expect(await actions.resume()).toBe(LIMITED)
+
+  await chat.pass(60_000, null)
+  expect(await actions.resume()).toBe('done')
+  await eventually(() => expect(chat.current.store.getRecord(SESSION)?.provider).toBe('claude'))
+})
+
+it('sends every shown card after the reset while an automation run waits unseen', async () => {
+  const chat = await relaunchedChat()
+  const { dispatch } = chat.current
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
   await actions.queue('first')
-  await actions.queue('nightly run', { run: true })
+  const run = await actions.queue('nightly run', { run: true })
   await actions.queue('second')
   await chat.pass(60_000, null)
   expect(await chat.current.queuePause()).toBeNull()
+  const before = dispatch.mock.calls.length
   expect(await actions.sendAll()).toBe('done')
+  await eventually(() => expect(dispatch.mock.calls).toHaveLength(before + 1))
+  const sent = JSON.stringify(dispatch.mock.calls[before]![0].body.blocks)
+  expect(sent).toContain('first')
+  expect(sent).toContain('second')
+  expect(sent).not.toContain('nightly run')
+  expect(await chat.journal.queuedMessages.get(run)).toMatchObject({ state: 'waiting' })
 })
 
 it('still shows a Stop pressed after the limit, behind mail the limit alone holds', async () => {

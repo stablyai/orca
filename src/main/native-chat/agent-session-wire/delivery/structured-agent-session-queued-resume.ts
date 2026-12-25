@@ -12,7 +12,7 @@ import {
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { usageLimitRefusal } from './structured-agent-session-queued-gate'
-import { mutateQueued, queuedCardLeavesProvider } from './structured-agent-session-queued-mutations'
+import { mutateQueued } from './structured-agent-session-queued-mutations'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 
 /** Lift queue pauses, preserving per-card holds for explicit Send; no-op when unpaused. */
@@ -30,20 +30,14 @@ export function resumeStructuredAgentQueue(
       binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
-    run: async (ctx) => {
-      const record = context.deps.store.getRecord(ctx.sessionId)
-      const limited = await usageLimitRefusal(context, ctx, record)
-      if (limited) {
-        const next = (await ctx.journal.queuedMessages.list()).find(
-          (card) => card.state === 'waiting' && card.holdReason === null
-        )
-        if (!next || !queuedCardLeavesProvider(context, record, next)) {
-          return limited
+    // Resume lifts the whole queue's hold; Send is the way for another agent's message.
+    run: async (ctx) =>
+      (await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))) ?? {
+        ok: true,
+        value: {
+          resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
         }
-      }
-      const resumed = await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-      return { ok: true, value: { resumed } }
-    },
+      },
     // Replay must not lift a newer pause.
     replay: () => ({ resumed: false })
   }
