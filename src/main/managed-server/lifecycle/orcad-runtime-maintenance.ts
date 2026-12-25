@@ -5,15 +5,14 @@ import {
 } from './orcad-managed-update-disconnect'
 import {
   currentOrcadUpdateTransportRepair,
-  finishOrcadUpdateTransportRepair,
-  confirmOrcadRepairActiveBuild,
-  recordOrcadUpdateTransportRepair,
-  repairOrcadUpdateTransport,
-  resumeOrcadUpdateTransportRepair
+  completeOrcadUpdateTransportRepair,
+  describeSkippedOrcadRepair,
+  prepareOrcadRepairMarker,
+  resumeOrcadUpdateTransportRepair,
+  type OrcadUpdateTransportInvalidation
 } from './orcad-update-transport-repair'
 import { OrcadStopDispatchRefusedError } from './orcad-managed-remote-stop'
 import { errorMessage } from '#shared/errors/error-message'
-import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getOrcadSshDeployment,
@@ -73,7 +72,7 @@ export async function updateManagedOrcadEnvironment(
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
     offer?: OrcadManagedUpdateOffer
-    invalidateTransport?: (id: string) => Promise<void> | void
+    invalidateTransport?: OrcadUpdateTransportInvalidation
   }
 ): Promise<OrcadManagedDeployResult> {
   const { pastLiveTerminals, offer } = args
@@ -155,7 +154,7 @@ export async function runManagedOrcadUpdate(
   context: OrcadRemoteContext,
   args: {
     checkConnection?: () => void
-    invalidateTransport?: (id: string) => Promise<void> | void
+    invalidateTransport?: OrcadUpdateTransportInvalidation
     offerId?: string
     assessChatRestart?: boolean
     force?: OrcadUpdateForce
@@ -182,17 +181,15 @@ export async function runManagedOrcadUpdate(
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-    const recordRepair = (version: string): void => {
-      if (args.invalidateTransport) {
-        recordOrcadUpdateTransportRepair(userDataPath, environment.id, {
-          sshTargetId: deployment.sshTargetId,
-          sshTargetGeneration: deployment.sshTargetGeneration,
-          offerId: args.offerId,
+    const recordRepair = args.invalidateTransport
+      ? prepareOrcadRepairMarker(
+          userDataPath,
+          environment.id,
+          deployment,
           disconnectRevision,
-          version
-        })
-      }
-    }
+          args.offerId
+        )
+      : undefined
     const { result, localOrcadDir: deployedDir } = await deployOrcadForHost({
       ...slot,
       localOrcadDir,
@@ -245,7 +242,7 @@ export async function runManagedOrcadUpdate(
           ...slot,
           beforeLaunchDispatch: () => {
             args.checkConnection?.()
-            recordRepair(result.fullVersion)
+            recordRepair?.(result.fullVersion)
           }
         },
         managed
@@ -275,26 +272,25 @@ export async function runManagedOrcadUpdate(
       )
     let forwardingRepairPending: string | undefined
     if (args.invalidateTransport && repairDeployment && repair) {
-      forwardingRepairPending = await repairOrcadUpdateTransport(
+      const repairResult = await completeOrcadUpdateTransportRepair(
         userDataPath,
         environment.id,
         repairDeployment,
         repair,
-        args.invalidateTransport,
-        args.checkConnection,
-        signal
-      )
-      updated = await resolveEnvironment(userDataPath, environment.id)
-      await confirmOrcadRepairActiveBuild(
         slot,
-        result.fullVersion,
-        args.checkConnection,
-        forwardingRepairPending
+        args.invalidateTransport,
+        args.checkConnection
       )
-      if (forwardingRepairPending === undefined) {
-        finishOrcadUpdateTransportRepair(userDataPath, environment.id, repair)
-      }
-    } else if (!args.invalidateTransport && (started || !alreadyActive)) {
+      updated = repairResult.environment
+      forwardingRepairPending = repairResult.forwardingRepairPending
+    } else if (args.invalidateTransport) {
+      forwardingRepairPending = describeSkippedOrcadRepair(
+        environment.id,
+        deployment.sshTargetId,
+        disconnectRevision,
+        result.fullVersion
+      )
+    } else if (started || !alreadyActive) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {

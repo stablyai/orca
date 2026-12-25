@@ -13,12 +13,35 @@ import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnec
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 
 type SshBinding = Pick<OrcadSshDeploymentLink, 'sshTargetId' | 'sshTargetGeneration'>
-type Repair = SshBinding & { version: string; disconnectRevision: string; offerId?: string }
+type Repair = SshBinding & {
+  version: string
+  disconnectRevision: string
+  offerId?: string
+  clientsRetired?: boolean
+}
+export type OrcadUpdateTransportInvalidation = (
+  id: string,
+  progress?: { clientsRetired?: boolean; markClientsRetired: () => void }
+) => Promise<void> | void
 const repairs = new Map<string, Repair>()
 const key = (path: string, id: string) => JSON.stringify([path, id])
 
-export function recordOrcadUpdateTransportRepair(path: string, id: string, repair: Repair): void {
-  repairs.set(key(path, id), repair)
+export function prepareOrcadRepairMarker(
+  path: string,
+  id: string,
+  { sshTargetId, sshTargetGeneration }: SshBinding,
+  disconnectRevision: string,
+  offerId?: string
+): (version: string) => void {
+  return (version) => {
+    repairs.set(key(path, id), {
+      sshTargetId,
+      sshTargetGeneration,
+      disconnectRevision,
+      offerId,
+      version
+    })
+  }
 }
 
 export function currentOrcadUpdateTransportRepair(
@@ -43,12 +66,12 @@ export function finishOrcadUpdateTransportRepair(path: string, id: string, repai
   }
 }
 
-export async function repairOrcadUpdateTransport(
+async function repairOrcadUpdateTransport(
   path: string,
   id: string,
   deployment: SshBinding,
   repair: Repair,
-  invalidateTransport: (id: string) => Promise<void> | void,
+  invalidateTransport: OrcadUpdateTransportInvalidation,
   checkConnection?: () => void,
   signal?: AbortSignal
 ): Promise<string | undefined> {
@@ -70,7 +93,12 @@ export async function repairOrcadUpdateTransport(
   } finally {
     if (!signal?.aborted && stillPending()) {
       try {
-        await invalidateTransport(id)
+        await invalidateTransport(id, {
+          clientsRetired: repair.clientsRetired,
+          markClientsRetired: () => {
+            repair.clientsRetired = true
+          }
+        })
       } catch (error) {
         forwardingFailure ??= errorMessage(error)
       }
@@ -90,7 +118,7 @@ export async function resumeOrcadUpdateTransportRepair(
     deployment
   }: { environment: KnownRuntimeEnvironment; deployment: OrcadSshDeploymentLink },
   repair: Repair,
-  invalidateTransport: (id: string) => Promise<void> | void,
+  invalidateTransport: OrcadUpdateTransportInvalidation,
   checkConnection?: () => void,
   signal?: AbortSignal
 ): Promise<OrcadManagedDeployResult> {
@@ -112,16 +140,42 @@ export async function resumeOrcadUpdateTransportRepair(
     }
     throw new Error('The server changed. Check for updates again.')
   }
-  const forwardingRepairPending = await repairOrcadUpdateTransport(
+  const completed = await completeOrcadUpdateTransportRepair(
     path,
     environment.id,
     deployment,
     repair,
+    slot,
+    invalidateTransport,
+    checkConnection
+  )
+  return {
+    outcome: 'already-current',
+    environment: redactRuntimeEnvironment(completed.environment),
+    activeVersion: repair.version,
+    forwardingRepairPending: completed.forwardingRepairPending
+  }
+}
+
+export async function completeOrcadUpdateTransportRepair(
+  path: string,
+  id: string,
+  deployment: SshBinding,
+  repair: Repair,
+  slot: Parameters<typeof readOrcadActivationRecord>[0],
+  invalidateTransport: OrcadUpdateTransportInvalidation,
+  checkConnection?: () => void
+): Promise<{ environment: KnownRuntimeEnvironment; forwardingRepairPending?: string }> {
+  const forwardingRepairPending = await repairOrcadUpdateTransport(
+    path,
+    id,
+    deployment,
+    repair,
     invalidateTransport,
     checkConnection,
-    signal
+    slot.signal
   )
-  const updated = await resolveEnvironment(path, environment.id)
+  const environment = await resolveEnvironment(path, id)
   await confirmOrcadRepairActiveBuild(
     slot,
     repair.version,
@@ -129,17 +183,23 @@ export async function resumeOrcadUpdateTransportRepair(
     forwardingRepairPending
   )
   if (forwardingRepairPending === undefined) {
-    finishOrcadUpdateTransportRepair(path, environment.id, repair)
+    finishOrcadUpdateTransportRepair(path, id, repair)
   }
-  return {
-    outcome: 'already-current',
-    environment: redactRuntimeEnvironment(updated),
-    activeVersion: repair.version,
-    forwardingRepairPending
-  }
+  return { environment, forwardingRepairPending }
 }
 
-export async function confirmOrcadRepairActiveBuild(
+export function describeSkippedOrcadRepair(
+  id: string,
+  targetId: string,
+  disconnectRevision: string,
+  version: string
+): string | undefined {
+  return disconnectRevision === managedOrcadDisconnectRevision(id, targetId)
+    ? undefined
+    : `The server was running Orca ${version}. Desktop forwarding was skipped after Disconnect. Connect to the server to restore it.`
+}
+
+async function confirmOrcadRepairActiveBuild(
   slot: Parameters<typeof readOrcadActivationRecord>[0],
   version: string,
   checkConnection?: () => void,

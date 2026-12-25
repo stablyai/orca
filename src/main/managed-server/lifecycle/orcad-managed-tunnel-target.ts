@@ -142,7 +142,10 @@ export async function verifyExistingOrcadForward(
     return false
   }
   const identity = await checks.verify(forward.localPort)
-  if (!(await prepareCurrentTunnelCheck(stillCurrent))() || identity.verdict === 'unreachable') {
+  if (!(await prepareCurrentTunnelCheck(stillCurrent))()) {
+    return false
+  }
+  if (identity.verdict === 'unreachable' || identity.verdict === 'foreign') {
     return false
   }
   if (identity.verdict !== 'verified') {

@@ -93,23 +93,27 @@ export async function rebuildOrcadManagedTunnel(
 ): Promise<'built' | 'repaired'> {
   const { id } = await resolveEnvironment(userDataPath, selector)
   const checkRepair = repair?.check
-  return buildOnBindableLocalPort(userDataPath, id, () =>
-    buildWithPairingRepair(
-      pairingRecovery(userDataPath, checkRepair, Boolean(repair)),
-      id,
-      (environment) => {
-        const resolveCurrent = async () => {
-          const current = await resolveEnvironmentOrNull(userDataPath, id)
+  return buildOnBindableLocalPort(
+    userDataPath,
+    id,
+    () =>
+      buildWithPairingRepair(
+        pairingRecovery(userDataPath, checkRepair, Boolean(repair)),
+        id,
+        (environment) => {
+          const resolveCurrent = async () => {
+            const current = await resolveEnvironmentOrNull(userDataPath, id)
+            checkRepair?.()
+            return current
+          }
           checkRepair?.()
-          return current
-        }
-        checkRepair?.()
-        return repair
-          ? managedTunnels.ensure(environment, resolveCurrent, { repairOnly: true })
-          : managedTunnels.rebuild(environment, resolveCurrent)
-      },
-      checkRepair
-    )
+          return repair
+            ? managedTunnels.ensure(environment, resolveCurrent, { repairOnly: true })
+            : managedTunnels.rebuild(environment, resolveCurrent)
+        },
+        checkRepair
+      ),
+    checkRepair
   )
 }
 

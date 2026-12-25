@@ -119,14 +119,20 @@ function listHeldEnvironmentIds(): Set<string> {
 }
 
 /** Returns once the environment's client-hosted browser pages have been released. */
-export async function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
+export async function invalidateRuntimeEnvironmentTransport(
+  environmentId: string,
+  progress?: { clientsRetired?: boolean; markClientsRetired: () => void }
+): Promise<void> {
   // Same-ID re-pairing must retire every transport authenticated as the former peer.
-  advanceRuntimeEnvironmentCapabilityIncarnation(environmentId)
-  advanceRuntimeEnvironmentTransportGeneration(environmentId)
-  closeRemoteRuntimeRequestConnection(environmentId)
-  closeSubscriptionsForEnvironment(environmentId)
-  retireMobileDesktopRelayEnvironment(environmentId)
-  resetDesktopBrowserBridgeEnvironment(environmentId)
+  if (!progress?.clientsRetired) {
+    advanceRuntimeEnvironmentCapabilityIncarnation(environmentId)
+    advanceRuntimeEnvironmentTransportGeneration(environmentId)
+    closeRemoteRuntimeRequestConnection(environmentId)
+    closeSubscriptionsForEnvironment(environmentId)
+    retireMobileDesktopRelayEnvironment(environmentId)
+    resetDesktopBrowserBridgeEnvironment(environmentId)
+    progress?.markClientsRetired()
+  }
   await reactivateRuntimeEnvironmentStatus(environmentId)
   if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
     return

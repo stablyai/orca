@@ -108,5 +108,12 @@ it('refuses a non-serving forwarding repair without waking the host or retaining
   await expect(verifyExistingOrcadForward(active, { ...checks, verify }, () => true)).resolves.toBe(
     true
   )
+  await expect(
+    verifyExistingOrcadForward(
+      active,
+      { ...checks, verify: async () => ({ verdict: 'foreign', detail: 'Wrong port' }) },
+      () => true
+    )
+  ).resolves.toBe(false)
   expect(opened).toEqual(new Set(['3100']))
 })

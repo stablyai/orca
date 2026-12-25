@@ -9,7 +9,8 @@ import {
 import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
 import {
   currentOrcadUpdateTransportRepair,
-  finishOrcadUpdateTransportRepair
+  finishOrcadUpdateTransportRepair,
+  type OrcadUpdateTransportInvalidation
 } from './orcad-update-transport-repair'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import { advanceRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
@@ -144,7 +145,7 @@ function runUpdate(
   host: string,
   overrides: TargetOverrides = {},
   signal?: AbortSignal,
-  invalidateTransport?: (id: string) => void,
+  invalidateTransport?: OrcadUpdateTransportInvalidation,
   offerId?: string
 ) {
   const managed = { environment: { id: 'env-1', pairingRevision: 1 }, deployment: sshDeployment }
@@ -219,8 +220,15 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
       repair.check()
       throw new Error('Could not rebuild forwarding.')
     })
-    const invalidateTransport = vi.fn(() => {
+    const retire = vi.fn(() => {
       advanceRuntimeEnvironmentTransportGeneration('env-1')
+    })
+    const invalidateTransport = vi.fn<OrcadUpdateTransportInvalidation>((_id, progress) => {
+      if (!progress?.clientsRetired) {
+        retire()
+        progress?.markClientsRetired()
+        throw new Error('Could not reactivate status.')
+      }
     })
     const offer = {
       ...sshDeployment,
@@ -278,6 +286,7 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
       })
       expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledTimes(3)
       expect(mocks.deployOrcad).toHaveBeenCalledTimes(2)
+      expect(retire).toHaveBeenCalledOnce()
     } finally {
       mocks.resolveLinkedOrcadContext.mockReset()
       mocks.readOrcadActivationTransaction.mockReset()
