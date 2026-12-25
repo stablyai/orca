@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
@@ -17,10 +17,8 @@ import {
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import {
-  getMarkdownDocumentRelativePaths,
-  requestSharedMarkdownDocumentList
-} from './markdown-document-list-request'
+import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
+import { useMarkdownDocumentListTracking } from './use-markdown-document-list-tracking'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
@@ -83,20 +81,12 @@ export function useMarkdownDocuments(
   const [snapshot, setSnapshot] = useState<{ key: string; documents: MarkdownDocument[] } | null>(
     null
   )
-  const requestRef = useRef(0)
-  // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
-  const settledListingRef = useRef<{
-    requestId: number
-    documents: readonly MarkdownDocument[]
-  } | null>(null)
-
-  const isListed = useCallback((relativePath: string): boolean => {
-    const listing = settledListingRef.current
-    return (
-      listing?.requestId === requestRef.current &&
-      getMarkdownDocumentRelativePaths(listing.documents).has(relativePath)
-    )
-  }, [])
+  const markdownDocuments = useMemo(
+    () => (snapshot?.key === scopeKey ? snapshot.documents : []),
+    [scopeKey, snapshot]
+  )
+  const tracking = useMarkdownDocumentListTracking(markdownDocuments)
+  const { requestRef, settledListingRef, relistOverdueRef, isListed } = tracking
 
   const refreshMarkdownDocuments = useCallback(
     async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
@@ -131,6 +121,7 @@ export function useMarkdownDocuments(
 
       const requestId = requestRef.current + 1
       requestRef.current = requestId
+      relistOverdueRef.current = false
       try {
         const documents = await requestSharedMarkdownDocumentList(
           {
@@ -159,7 +150,10 @@ export function useMarkdownDocuments(
         }
         if (background) {
           // A new array drops the used mark, so retries stop once nothing on screen draws on it.
-          setSnapshot((prev) => prev && { ...prev, documents: [...prev.documents] })
+          setSnapshot((prev) => ({
+            key: scopeKey,
+            documents: prev?.key === scopeKey ? [...prev.documents] : []
+          }))
           return
         }
         // The index is optional when opening or saving a Markdown file.
@@ -184,7 +178,10 @@ export function useMarkdownDocuments(
       connectionId,
       worktreeId,
       worktreePath,
-      scopeKey
+      scopeKey,
+      requestRef,
+      settledListingRef,
+      relistOverdueRef
     ]
   )
 
@@ -269,25 +266,17 @@ export function useMarkdownDocuments(
     isMarkdown,
     viewMode,
     worktreePath,
-    refreshMarkdownDocuments
+    refreshMarkdownDocuments,
+    requestRef,
+    settledListingRef
   ])
-
-  const markdownDocuments = useMemo(
-    () => (snapshot?.key === scopeKey ? snapshot.documents : []),
-    [scopeKey, snapshot]
-  )
-  const shownListRef = useRef<readonly MarkdownDocument[]>(markdownDocuments)
-  useLayoutEffect(() => {
-    shownListRef.current = markdownDocuments
-  }, [markdownDocuments])
 
   useMarkdownDocumentWatchRefresh({
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
     refresh: refreshMarkdownDocuments,
-    isListed,
-    shownListRef
+    tracking
   })
 
   const previewProps = useMemo(

@@ -19,7 +19,7 @@ type ModelCompletionDocuments = {
 
 // Monaco does not update an open list, so wait for the relist replacing a stale one, but not for a hung one.
 const RELIST_WAIT_MS = 1_000
-const relistWaiters = new WeakMap<editor.ITextModel, () => void>()
+const relistWaits = new WeakMap<MarkdownDocument[], { done: Promise<void>; end: () => void }>()
 let documentsByModel = new WeakMap<editor.ITextModel, ModelCompletionDocuments>()
 
 export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
@@ -44,10 +44,7 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
 
       let documents = documentsByModel.get(model)?.documents ?? []
       if (markMarkdownDocumentListUsed(documents)) {
-        await new Promise<void>((resolve) => {
-          relistWaiters.set(model, resolve)
-          setTimeout(resolve, RELIST_WAIT_MS)
-        })
+        await waitForRelist(documents)
         documents = documentsByModel.get(model)?.documents ?? []
       }
       const hasClosingBrackets = line.startsWith(']]', position.column - 1)
@@ -78,17 +75,32 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
   })
 }
 
+/** Every request for one list shares one wait, so a slow relist delays suggestions only once. */
+function waitForRelist(documents: MarkdownDocument[]): Promise<void> {
+  let wait = relistWaits.get(documents)
+  if (!wait) {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    wait = { done: promise, end: resolve }
+    relistWaits.set(documents, wait)
+    setTimeout(resolve, RELIST_WAIT_MS)
+  }
+  return wait.done
+}
+
 export function setMarkdownDocCompletionDocuments(
   model: editor.ITextModel,
   documents: MarkdownDocument[],
   owner: symbol
 ): void {
   const entry = documentsByModel.get(model) ?? { owners: new Map(), documents }
+  const replaced = entry.documents
   entry.owners.delete(owner)
   entry.owners.set(owner, documents)
   entry.documents = documents
   documentsByModel.set(model, entry)
-  relistWaiters.get(model)?.()
+  if (replaced !== documents) {
+    relistWaits.get(replaced)?.end()
+  }
 }
 
 export function clearMarkdownDocCompletionDocuments(model: editor.ITextModel, owner: symbol): void {

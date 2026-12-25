@@ -203,4 +203,10 @@ it('starts no second walk for a poll that arrives during a slow unused one', asy
   await settle()
   expect(listings).toBe(1)
   expect(result.current.markdownDocuments).toHaveLength(2)
+
+  // That walk began before the polls, so its list is already overdue.
+  listFiles = async () => [...listed]
+  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
+  await settle()
+  expect(listings).toBe(2)
 })
