@@ -35,15 +35,13 @@ export function approvalCardFrameClasses({
         ? null
         : inSheet
           ? 'mx-auto max-w-(--chat-content-max-width) px-[5px] pt-2'
-          : // Quiet: the composer's lane, so the card's border meets the message box's at every width.
-            quiet
-            ? 'px-3 pt-2 pb-1 sm:px-4'
-            : 'mx-auto max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4',
+          : // The composer's lane, so the card's border meets the message box's at every width.
+            'px-3 pt-2 pb-1 sm:px-4',
       fill
     ),
     column: cn(
       'flex w-full',
-      quiet && !joined && !inSheet && 'mx-auto max-w-(--chat-content-max-width)',
+      !joined && !inSheet && 'mx-auto max-w-(--chat-content-max-width)',
       fill
     ),
     card: cn(

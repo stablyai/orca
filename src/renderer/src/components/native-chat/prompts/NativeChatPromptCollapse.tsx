@@ -8,13 +8,18 @@ import type { InteractivePromptCard } from '../../../../../shared/native-chat/in
 import { cn } from '@/lib/class-names'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 
-/** A prompt card's centered column: its slot's own inset, or the rows' text column inside a subagent sheet. */
-export function usePromptCardColumn(slotInset: string): string {
+/** A prompt card's lane gutter and centered column: the composer's lane, or the rows' text column inside a subagent sheet. */
+export function usePromptCardColumn(slotInset: string): { gutter: string; column: string } {
   const inSheet = useContext(NativeChatInSubagentSheet)
-  return cn(
-    'mx-auto w-full max-w-(--chat-content-max-width) pt-2',
-    inSheet ? 'px-[5px]' : slotInset
-  )
+  return inSheet
+    ? {
+        gutter: 'mx-auto w-full max-w-(--chat-content-max-width) px-[5px] pt-2',
+        column: 'w-full'
+      }
+    : {
+        gutter: cn('w-full pt-2', slotInset),
+        column: 'mx-auto w-full max-w-(--chat-content-max-width)'
+      }
 }
 
 /** A prompt card's one collapse affordance; folding or unfolding writes nothing to the agent. */
@@ -78,14 +83,18 @@ export function NativeChatPromptStrip({
       toggleRef.current?.focus()
     }
   }, [takeFocus])
+  const frame = usePromptCardColumn('px-3 sm:px-4')
   const title =
     card.kind === 'approval' ? card.approval.title : (card.prompt.questions[0]?.question ?? '')
   return (
     <div className="shrink-0 bg-chat-pane">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+      <div className={frame.gutter}>
         <div
           data-native-chat-prompt-strip="true"
-          className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1.5 pl-3.5 shadow-xs"
+          className={cn(
+            frame.column,
+            'flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1.5 pl-3.5 shadow-xs'
+          )}
         >
           <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{title}</p>
           <NativeChatPromptCollapseToggle
