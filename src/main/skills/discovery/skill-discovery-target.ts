@@ -19,6 +19,7 @@ import { getRepoExecutionHostId } from '../../../shared/execution-host/execution
 import { isSkillRootUnavailableError, SkillScanCoalescer } from './skill-scan-coalescer'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
+  unavailableSkillSource,
   stoppedWslRootsReadScopeKey,
   type StoppedWslRootsReadScope
 } from './skill-discovery-stopped-wsl-roots'
@@ -41,6 +42,7 @@ export function clearSkillDiscoveryCaches(): void {
 export type ResolvedSkillDiscoveryTarget =
   | {
       kind: 'native-host'
+      refresh?: boolean
       cwd: string | undefined
       /** The cwd is a bot's home: its linked-project skills folder is scanned too. */
       linkedSkillsFolder?: string
@@ -82,6 +84,7 @@ export async function resolveSkillDiscoveryTarget(
   if (!wslDistro) {
     return {
       kind: 'native-host',
+      ...(target?.refresh ? { refresh: true } : {}),
       cwd: target?.cwd?.trim() || undefined,
       ...(target?.names ? { names: target.names } : {}),
       ...(target?.sourceKinds ? { sourceKinds: target.sourceKinds } : {})
@@ -219,9 +222,28 @@ export async function discoverSkillsOnTarget(
         return { kind: 'native', result }
       }
     )
-    return outcome.value.kind === 'wsl'
-      ? projectWslSkillDiscovery(outcome.value.observation, target.sourceKinds, target.names)
-      : outcome.value.result
+    const result =
+      outcome.value.kind === 'wsl'
+        ? projectWslSkillDiscovery(outcome.value.observation, target.sourceKinds, target.names)
+        : outcome.value.result
+    const roots = options.providerRootOverrides
+    if (
+      roots &&
+      'polytoken' in roots &&
+      !roots.polytoken &&
+      skillScanSourceKinds(target.sourceKinds)?.includes('home') !== false
+    ) {
+      const missing = unavailableSkillSource({
+        id: 'home-polytoken',
+        label: 'Polytoken home',
+        path: '',
+        sourceKind: 'home',
+        providers: ['agent-skills'],
+        owner: 'polytoken'
+      })
+      return { ...result, sources: [...result.sources, missing] }
+    }
+    return result
   } catch (error) {
     if (!isSkillRootUnavailableError(error)) {
       throw error

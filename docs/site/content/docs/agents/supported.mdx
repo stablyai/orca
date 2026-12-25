@@ -74,23 +74,23 @@ If an agent's CLI is installed outside `PATH`, expand its row in **Settings → 
 
 Install and configure Polytoken on the machine that runs your workspace. Choose **Polytoken** in the agent picker. Orca runs `polytoken new` and passes the first prompt with `--prompt`. It doesn't accept license terms or change Polytoken's permission settings.
 
-With managed hooks enabled, Orca looks for `hooks.json` in `POLYTOKEN_CONFIG_PATH`, then `$XDG_CONFIG_HOME/polytoken`, then `~/.config/polytoken`. Use absolute paths. Orca reads the execution host's login profile before setup and checks it again on subsequent managed launches. Polytoken’s environment in Orca Settings overrides the corresponding profile variables. Literal assignments before the executable, including after a `cd … &&` prefix, take precedence over the same variables in Settings. Use absolute paths rather than shell expansions. If a wrapper sets these variables, match them in Settings and retry setup. In Polytoken 0.10.5, `--config-dir` selects runtime configuration but does not move the global hook file.
+With managed hooks enabled, Orca looks for `hooks.json` in `POLYTOKEN_CONFIG_PATH`, then `$XDG_CONFIG_HOME/polytoken`, then `~/.config/polytoken`. Use absolute paths. Orca reads the execution host's login profile before setup and checks it again on subsequent managed launches. Polytoken’s environment in Orca Settings overrides the corresponding profile variables. Literal assignments on the executable take precedence over Settings. For example, `cd /tmp && POLYTOKEN_CONFIG_PATH=/custom polytoken` uses `/custom`. Assignments on `cd` itself don't carry over. Use absolute paths rather than shell expansions. If a wrapper sets these variables, match them in Settings and retry setup. In Polytoken 0.10.5, `--config-dir` selects runtime configuration but does not move the global hook file.
 
-Orca creates a missing `hooks.json` but never replaces an existing hook file or symlink. For WSL, use a configuration path under the guest home. If you already have hooks:
+Orca creates a missing `hooks.json` but never replaces an existing hook file or symlink. For WSL, use a configuration path under the guest home. If you've selected specific agents for managed hooks, include Polytoken. Enabling the WSL relay alone doesn't override that selection. If you already have hooks:
 
-1. If setup reports a name conflict, rename your custom hook so its name no longer matches the reported Orca name, then retry.
+1. If you copied another profile's hooks, replace its Orca entries with the new profile's entries. If a custom hook uses a name from the template, rename the custom hook to keep it.
 2. If setup reports a conflicting template, move the indicated `~/.orca/agent-hooks/polytoken-<profile-id>-hooks.json` aside and retry to generate the current template. Don't merge the old template.
 3. When setup asks for a manual merge, copy the entries from that template into the live `hooks.json` array. Replace older Orca entries, keep your own rules, and retry setup.
 
 Each configuration directory has its own script and merge template. Switching profiles keeps open tabs working. If setup for the new profile fails, its sessions can't use another profile's script. Complete setup before starting a session there.
 
-Run `orca agent hooks status` to find the profile paths before disabling hooks. On desktop and SSH, removal disables all managed Polytoken profiles on that host by removing their scripts. To stop Polytoken invoking even the inactive wrappers, remove the `orca-managed-polytoken-*` entries that call `polytoken-<profile-id>-hook.sh` (or the older `polytoken-hook.sh`) from each profile's `hooks.json`.
+Before disabling hooks, save the paths from `orca agent hooks status`. On desktop and SSH, removal deletes the managed scripts that identify those profiles, so a later status check can't list all the old paths. If removal fails, correct the reported file access problem and retry. Some scripts may still be active. To stop Polytoken invoking even the inactive wrappers, remove the `orca-managed-polytoken-*` entries that call `polytoken-<profile-id>-hook.sh` (or the older `polytoken-hook.sh`) from each profile's `hooks.json`.
 
 Start a new session after enabling hooks. Orca uses the session ID from the hooks to run `polytoken continue <id>`. A session closed before the first turn may have no history to restore.
 
 For source-control tasks, Orca pipes the prompt to `polytoken exec` with a restricted facet. Choose **Config default** to follow your Polytoken configuration, or select a model and reasoning option reported by `polytoken models --format json`.
 
-Orca installs skills in the shared `.agents/skills` folder in your home or workspace. It also discovers Polytoken's own skills in the selected configuration directory's `skills` folder and the project's `.polytoken/skills`. If the login profile can't be read, Orca skips that home folder rather than assuming the default.
+Orca installs skills in the shared `.agents/skills` folder in your home or workspace. It also discovers Polytoken's own skills in the selected configuration directory's `skills` folder and the project's `.polytoken/skills`. If a profile lookup fails or takes too long, Orca marks that home folder unavailable rather than assuming the default. Other skill folders still appear. Refresh Skills to retry with the full login timeout, or set an absolute `POLYTOKEN_CONFIG_PATH` in Polytoken's environment in Settings.
 
 ## ZCode: pick a CLI that ships the TUI
 
