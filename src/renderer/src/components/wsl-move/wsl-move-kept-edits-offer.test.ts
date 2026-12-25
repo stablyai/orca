@@ -4,14 +4,9 @@ import { keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
 
 const ENV = 'wsl:Ubuntu'
 const mocks = vi.hoisted(() => {
-  const refused = new Set<string>()
-  return {
-    state: {} as Record<string, unknown>,
-    read: vi.fn(),
-    refused,
-    opened: [] as string[],
-    connected: true
-  }
+  const state: Record<string, unknown> = {}
+  const opened: string[] = []
+  return { state, read: vi.fn(), refused: new Set<string>(), opened, connected: true }
 })
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
