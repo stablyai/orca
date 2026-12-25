@@ -88,7 +88,7 @@ function splitMergedCells(table: JSONContent): JSONContent {
 
 function readSpan(cell: HTMLElement, name: 'colspan' | 'rowspan', max: number): number {
   const span = Math.trunc(Number(cell.getAttribute(name)))
-  return span >= 1 ? Math.min(span, max) : 1
+  return span >= 1 ? Math.min(span, Math.max(1, max)) : 1
 }
 
 function widestRow(cell: HTMLElement): number {
