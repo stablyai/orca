@@ -14,7 +14,7 @@ import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/
 import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
-import { OrcaRuntimeWithTerminalCreateDeduplication } from '../launch/terminal-create-deduplication'
+import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import {
   makeMockRuntime,
   makePty,
@@ -104,8 +104,8 @@ function makeClaudeHarness(options?: {
           onSettled: followup.resolve
         }
         Reflect.apply(
-          OrcaRuntimeWithTerminalCreateDeduplication.prototype['deliverTerminalStartupFollowup'],
-          { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) },
+          AgentTerminalLaunches.prototype.deliverFollowup,
+          { host: { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) } },
           [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
         )
       }
