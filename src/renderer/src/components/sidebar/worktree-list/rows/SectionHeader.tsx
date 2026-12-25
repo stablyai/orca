@@ -158,7 +158,7 @@ export function renderWorktreeSectionHeaderRow(
               drag.isDragging && 'opacity-50',
               // A pinned header covers the lit group region, so it carries the region's fill.
               projectGroupId !== undefined &&
-                ctx.headerDrag.repoDrag.state.dropTargetGroupId === projectGroupId &&
+                ctx.headerDrag.repoDrag.state.dropTargetHeaderRowIndex === vItem.index &&
                 'rounded-md bg-worktree-sidebar-accent',
               headerWorkspaceStatus &&
                 ctx.dragOverStatus === headerWorkspaceStatus &&

@@ -135,12 +135,12 @@ export function resolveProjectGroupDrop(args: {
   }
   // Why: the top level is where a root item reorders and where a grouped one is ungrouped to.
   const rootDrop = (): ProjectGroupDrop =>
-    args.sourceGroupId === null
-      ? { kind: 'reorder' }
-      : // Ungrouping keeps the project in its own host section, so another section is no target.
-        args.hostIdByRowIndex[hit.index] === args.sourceHostId
-        ? { kind: 'to-root' }
-        : { kind: 'none' }
+    args.sourceGroupId === null ? { kind: 'reorder' } : { kind: 'to-root' }
+  // A project stays in its own host section, so another section's groups and top level are no target;
+  // a root project keeps the reorder it had there before groups took drops.
+  if (args.hostIdByRowIndex[hit.index] !== args.sourceHostId) {
+    return args.sourceGroupId === null ? { kind: 'reorder' } : { kind: 'none' }
+  }
   const groupId = args.ancestorsByRowIndex[hit.index]?.at(-1)
   // Below the last row is the end of the top level, even when the list ends inside a group.
   if (!groupId || (hit.index === args.rows.length - 1 && args.localY >= hit.top + hit.height)) {
@@ -165,18 +165,27 @@ export function resolveProjectGroupDrop(args: {
 
 export type SidebarDropRegion = { top: number; bottom: number }
 
-/** Scroll-content span of the group around a row, from its visible header to its last row. */
-export function measureProjectGroupDropRegion(
-  container: HTMLElement,
+/** Render row of the header of the group occurrence around a row; a group drawn per host has one each. */
+export function getProjectGroupHeaderRowIndex(
   ancestorsByRowIndex: readonly (readonly string[])[],
   rowIndex: number,
   groupId: string
-): SidebarDropRegion | null {
+): number {
   let headerIndex = rowIndex
   while (headerIndex > 0 && ancestorsByRowIndex[headerIndex - 1]?.includes(groupId)) {
     headerIndex -= 1
   }
-  let endIndex = rowIndex + 1
+  return headerIndex
+}
+
+/** Scroll-content span of a group occurrence, from its visible header to its last row. */
+export function measureProjectGroupDropRegion(
+  container: HTMLElement,
+  ancestorsByRowIndex: readonly (readonly string[])[],
+  headerIndex: number,
+  groupId: string
+): SidebarDropRegion | null {
+  let endIndex = headerIndex + 1
   while (ancestorsByRowIndex[endIndex]?.includes(groupId)) {
     endIndex += 1
   }

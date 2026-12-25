@@ -138,12 +138,25 @@ const rootProjectOrderCommitChains = new WeakMap<() => RootProjectOrderState, Pr
 export function enqueueRootProjectOrderForSidebarDrop(
   args: Omit<Parameters<typeof saveRootProjectOrderForSidebarDrop>[0], 'state'> & {
     getState: () => RootProjectOrderState
+    /** Runs in this save's queue slot when it fails, so a later root save waits for it. */
+    onFailed?: () => Promise<void>
   }
 ): Promise<boolean> {
   const previous = rootProjectOrderCommitChains.get(args.getState) ?? Promise.resolve()
-  const saved = previous.then(() =>
-    saveRootProjectOrderForSidebarDrop({ ...args, state: args.getState() })
-  )
+  const saved = previous
+    .then(() => saveRootProjectOrderForSidebarDrop({ ...args, state: args.getState() }))
+    .then(
+      async (ok) => {
+        if (!ok) {
+          await args.onFailed?.().catch(() => {})
+        }
+        return ok
+      },
+      async (error: unknown) => {
+        await args.onFailed?.().catch(() => {})
+        throw error
+      }
+    )
   rootProjectOrderCommitChains.set(
     args.getState,
     saved.then(

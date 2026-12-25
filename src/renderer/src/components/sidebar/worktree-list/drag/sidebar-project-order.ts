@@ -25,6 +25,21 @@ type Preview = (drop: Drop, save: () => Promise<boolean>) => void
 
 export const ProjectOrderPreview = createContext<Preview>((_drop, save) => void save())
 
+/** Runs a previewed save and resolves with whether it saved, for callers that follow up on the result. */
+export function previewAndSave(
+  preview: Preview,
+  drop: Drop,
+  save: () => Promise<boolean>
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    preview(drop, () => {
+      const saved = save()
+      saved.then(resolve, () => resolve(false))
+      return saved
+    })
+  })
+}
+
 function previewOrder(catalog: Catalog, move: Drop): Catalog {
   const { repos, projectGroups } = catalog
   if (move.kind === 'repo') {

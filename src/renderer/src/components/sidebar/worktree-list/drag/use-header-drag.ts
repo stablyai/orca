@@ -1,5 +1,5 @@
 import { enqueueRootProjectOrderForSidebarDrop } from './root-project-order-commit'
-import { ProjectOrderPreview } from './sidebar-project-order'
+import { previewAndSave, ProjectOrderPreview } from './sidebar-project-order'
 import { useCallback, useContext, useEffect, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
@@ -169,10 +169,15 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [sidebarProjectGroupHeaderIdsByBucket]
   )
   const commitProjectGroupOrder = useCallback(
-    (project: Repo, projectGroupId: string | null, order?: number) => {
+    (
+      project: Repo,
+      projectGroupId: string | null,
+      order?: number,
+      options?: { errorFeedback: 'toast' | 'silent' }
+    ) => {
       onScrollIntent()
-      preview({ kind: 'repo', project, projectGroupId, order }, () =>
-        appStoreActions.moveProjectToGroup(project, projectGroupId, order)
+      return previewAndSave(preview, { kind: 'repo', project, projectGroupId, order }, () =>
+        appStoreActions.moveProjectToGroup(project, projectGroupId, order, options)
       )
     },
     [onScrollIntent, preview]
@@ -200,13 +205,19 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [groupById, projectGroupOwnerHostIdByGroupId, onScrollIntent, preview]
   )
   const commitRootProjectOrder = useCallback(
-    (visibleKeys: readonly string[], draggedKey: string, dropIndex: number) => {
+    (
+      visibleKeys: readonly string[],
+      draggedKey: string,
+      dropIndex: number,
+      onFailed?: () => Promise<void>
+    ) => {
       const drop = { visibleKeys, draggedKey, dropIndex }
-      preview({ kind: 'root', drop }, () =>
+      return previewAndSave(preview, { kind: 'root', drop }, () =>
         enqueueRootProjectOrderForSidebarDrop({
           getState: useAppStore.getState,
           ...drop,
-          onCommit: onScrollIntent
+          onCommit: onScrollIntent,
+          onFailed
         })
       )
     },
@@ -215,8 +226,8 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
     renderRows,
     sidebarRepoHeaderIdsByBucket,
-    onCommitRootProjectOrder: commitRootProjectOrder,
-    onScrollIntent
+    moveProject: commitProjectGroupOrder,
+    onCommitRootProjectOrder: commitRootProjectOrder
   })
   const repoDrag = useRepoHeaderDrag({
     canReorder: canReorderRepoHeaders,

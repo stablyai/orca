@@ -11,6 +11,7 @@ import {
 import type { ProjectHeaderDragSession, RepoDragState } from './project-header-drag-contract'
 import {
   findSidebarRowAtContentY,
+  getProjectGroupHeaderRowIndex,
   measureProjectGroupDropRegion,
   measureTopLevelDropFeedback,
   type SidebarDropRegion,
@@ -25,10 +26,16 @@ export type ProjectHeaderGroupMove = {
   ancestorsByRowIndex: readonly (readonly string[])[]
   hostIdByRowIndex: readonly (string | undefined)[]
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
+  /** Reads the live catalog, so a commit re-checks a group deleted between hover and drop. */
   canDropInto: (repo: Repo, groupId: string) => boolean
-  onCommitUngroup: (
-    projects: readonly Repo[],
-    rootOrder: { visibleKeys: string[]; dropIndex: number } | null
+  /** Moves every twin together; an ungroup with a root order also places the project there. */
+  onCommitMove: (
+    twins: readonly Repo[],
+    target: {
+      groupId: string | null
+      order?: number
+      rootOrder?: { visibleKeys: string[]; dropIndex: number } | null
+    }
   ) => void
 }
 
@@ -42,6 +49,8 @@ export type ProjectHeaderDropResult = {
   dropIndicatorY: number | null
   /** The group a drop joins, lit as one region so its extent shows even with its header off screen. */
   dropRegion?: SidebarDropRegion | null
+  /** Render row of the joined group's header, so only that occurrence lights up. */
+  dropTargetHeaderRowIndex?: number | null
 }
 
 /** Every host's registration a project header stands for; a group move takes them together. */
@@ -62,7 +71,7 @@ export function getRepoDragStateForDrop(
     draggingRepoId: repoId,
     dropIndex: result.drop?.kind === 'reorder' ? result.drop.dropIndex : null,
     dropIndicatorY: result.dropIndicatorY,
-    dropTargetGroupId: result.drop?.kind === 'into-group' ? result.drop.groupId : null,
+    dropTargetHeaderRowIndex: result.dropTargetHeaderRowIndex ?? null,
     dropRegionTop: result.dropRegion?.top ?? null,
     dropRegionBottom: result.dropRegion?.bottom ?? null
   }
@@ -73,7 +82,7 @@ export function isSameRepoDragState(left: RepoDragState, right: RepoDragState): 
     left.draggingRepoId === right.draggingRepoId &&
     left.dropIndex === right.dropIndex &&
     left.dropIndicatorY === right.dropIndicatorY &&
-    left.dropTargetGroupId === right.dropTargetGroupId &&
+    left.dropTargetHeaderRowIndex === right.dropTargetHeaderRowIndex &&
     left.dropRegionTop === right.dropRegionTop &&
     left.dropRegionBottom === right.dropRegionBottom
   )
@@ -155,17 +164,22 @@ export function computeProjectHeaderDrop(args: {
       args.canReorder && !target.onHeader
         ? preview(measureProjectHeaderDragRects(container, bucketKey), ids)
         : null
+    const headerRowIndex = hit
+      ? getProjectGroupHeaderRowIndex(groupMove.ancestorsByRowIndex, hit.index, target.groupId)
+      : null
     return {
       drop: { kind: 'into-group', groupId: target.groupId, dropIndex: placed?.dropIndex ?? null },
       dropIndicatorY: placed?.dropIndicatorY ?? null,
-      dropRegion: hit
-        ? measureProjectGroupDropRegion(
-            container,
-            groupMove.ancestorsByRowIndex,
-            hit.index,
-            target.groupId
-          )
-        : null
+      dropRegion:
+        headerRowIndex === null
+          ? null
+          : measureProjectGroupDropRegion(
+              container,
+              groupMove.ancestorsByRowIndex,
+              headerRowIndex,
+              target.groupId
+            ),
+      dropTargetHeaderRowIndex: headerRowIndex
     }
   }
   const rootKeys = args.canReorder
@@ -207,7 +221,6 @@ export function commitProjectHeaderGroupMove(args: {
   orderedRepoIds: readonly string[]
   repoById: ReadonlyMap<string, Repo>
   liveRepos: readonly Repo[]
-  onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order?: number) => void
 }): void {
   const { session, drop } = args
   const draggedRepo = args.liveRepos.find((repo) => isSameRepoRow(repo, session.repo))
@@ -221,16 +234,21 @@ export function commitProjectHeaderGroupMove(args: {
   // Why: like a reorder, a merged multi-host header moves every twin so it cannot split.
   const twins = getProjectHeaderTwins(args.liveRepos, draggedRepo)
   if (drop.kind === 'to-root') {
-    args.groupMove.onCommitUngroup(
-      twins,
-      drop.rootKeys && drop.dropIndex !== null
-        ? getRootOrderDropForUngroupedEntry({
-            rootKeys: drop.rootKeys,
-            draggedKey: `repo:${draggedRepo.id}`,
-            sidebarDropIndex: drop.dropIndex
-          })
-        : null
-    )
+    args.groupMove.onCommitMove(twins, {
+      groupId: null,
+      rootOrder:
+        drop.rootKeys && drop.dropIndex !== null
+          ? getRootOrderDropForUngroupedEntry({
+              rootKeys: drop.rootKeys,
+              draggedKey: `repo:${draggedRepo.id}`,
+              sidebarDropIndex: drop.dropIndex
+            })
+          : null
+    })
+    return
+  }
+  // Why: check every twin before any write; a host saves an unknown group id as "no group".
+  if (!args.groupMove.canDropInto(draggedRepo, drop.groupId)) {
     return
   }
   const siblings = (args.groupMove.sidebarRepoHeaderIdsByBucket.get(`group:${drop.groupId}`) ?? [])
@@ -256,7 +274,5 @@ export function commitProjectHeaderGroupMove(args: {
       : appendRanks.length > 0
         ? Math.max(...appendRanks) + 1
         : undefined
-  for (const twin of twins) {
-    args.onCommitProjectGroupOrder(twin, drop.groupId, order)
-  }
+  args.groupMove.onCommitMove(twins, { groupId: drop.groupId, order })
 }
