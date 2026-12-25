@@ -16,9 +16,11 @@ import type {
 import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type { RecoveredText } from '../../../shared/workspace-session/recovered-text'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { repairRestoredSessions } from './tab-terminal-pane-binding-repair'
 import { wasWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 
 /** Whether a workspace a scan of its host left out keeps its texts; a paired host's are its own. */
@@ -59,7 +61,7 @@ function hasTab(session: WorkspaceSessionState, key: string, file: PersistedOpen
 
 /**
  * Every unsaved text of a missing workspace; a paired server's copy is that server's to keep. A clean file
- * that had its tab stays until the next scan: the window may not have saved its first text yet.
+ * that had its tab stays until the next start: the window may not have saved its first text yet.
  */
 function missingWorkspaceTexts(
   files: readonly PersistedOpenFile[],
@@ -86,14 +88,11 @@ function missingWorkspaceTexts(
 export function withMissingWorkspaceTexts(
   before: WorkspaceSessionState,
   after: WorkspaceSessionState,
-  ownerKeys: Iterable<string>,
-  dropsTextlessFiles = false
+  ownerKeys: Iterable<string>
 ): WorkspaceSessionState {
   const kept = [...ownerKeys].flatMap((key) => {
     const texts = missingWorkspaceTexts(before.openFilesByWorktree?.[key] ?? [], (file) =>
-      before.unifiedTabs?.[key]
-        ? hasTab(before, key, file)
-        : file.workspaceMissing === true && !dropsTextlessFiles
+      before.unifiedTabs?.[key] ? hasTab(before, key, file) : file.workspaceMissing === true
     )
     return texts.length > 0 ? [[key, texts] as const] : []
   })
@@ -113,11 +112,30 @@ export function holdsOnlyMissingWorkspaceTexts(
   const files = session.openFilesByWorktree?.[ownerKey] ?? []
   return (
     files.length > 0 &&
-    files.every((file) => file.workspaceMissing === true && holdsUnsavedText(file)) &&
+    files.every((file) => file.workspaceMissing === true) &&
     !session.tabsByWorktree?.[ownerKey] &&
     !session.unifiedTabs?.[ownerKey] &&
     !session.browserTabsByWorktree?.[ownerKey]
   )
+}
+
+/** Files kept for a first text that no window saved in the last run. */
+export function dropTextlessMissingFilesAtLoad(state: PersistedState): PersistedState {
+  return repairRestoredSessions(state, (session) => {
+    const saved = Object.entries(session.openFilesByWorktree ?? {})
+    const kept = saved.map(([key, files]) => {
+      const left = files.filter(
+        (file) => !file.workspaceMissing || holdsUnsavedText(file) || hasTab(session, key, file)
+      )
+      return [key, left.length === files.length ? files : left] as const
+    })
+    return kept.some(([, files], index) => files !== saved[index]![1])
+      ? {
+          ...session,
+          openFilesByWorktree: Object.fromEntries(kept.filter(([, files]) => files.length > 0))
+        }
+      : session
+  })
 }
 
 /** `file` without the recovered texts; its own stays while its tab shows it. */

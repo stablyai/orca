@@ -25,7 +25,10 @@ import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
-import { withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
+import {
+  dropTextlessMissingFilesAtLoad,
+  withoutRecoveredTexts
+} from './missing-workspace-unsaved-texts'
 
 const AWAY = 'repo::/srv/away'
 const row = {
@@ -191,7 +194,7 @@ it('keeps the texts when the window forgets a workspace that a scan left out', (
 })
 
 it.each([['typed'], [undefined]])(
-  'takes a first text (%s) that the window saves after the scan, and drops the file without one',
+  'takes a first text (%s) that the window saves after two scans, and drops the file without one at the next start',
   (dirtyDraftContent) => {
     const hostId = 'ssh:box'
     openStore(hostId, { ...row, dirtyDraftContent: undefined })
@@ -222,11 +225,22 @@ it.each([['typed'], [undefined]])(
     )
     scanLeavesOut()
     windowForgets()
+    scanLeavesOut()
+    const waiting = store.getWorkspaceSession(hostId)
+    scanLeavesOut()
+    expect(store.getWorkspaceSession(hostId)).toBe(waiting)
     if (dirtyDraftContent) {
       windowSaves(hostId, { ...row, dirtyDraftContent, workspaceMissing: true })
     }
     scanLeavesOut()
-    expect(savedTexts(hostId)).toEqual(dirtyDraftContent && [dirtyDraftContent])
+    expect(savedTexts(hostId)).toEqual([dirtyDraftContent])
+    const nextStart = dropTextlessMissingFilesAtLoad({
+      ...getDefaultPersistedState(profileDir),
+      workspaceSessionsByHostId: { [hostId]: store.getWorkspaceSession(hostId) }
+    }).workspaceSessionsByHostId?.[hostId]?.openFilesByWorktree
+    expect(nextStart?.[AWAY]?.map((file) => file.dirtyDraftContent)).toEqual(
+      dirtyDraftContent && [dirtyDraftContent]
+    )
   }
 )
 

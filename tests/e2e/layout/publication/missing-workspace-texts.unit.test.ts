@@ -246,3 +246,18 @@ it('opens the text again when the window never saw the workspace missing', async
   expect(created).toEqual([AWAY])
   expect(shownTexts()).toEqual(['typed later'])
 })
+
+it.each(['before', 'after'])(
+  'saves a first text when two scans leave the workspace out %s the window hears of it',
+  async (order) => {
+    await typeAfterSave(undefined)
+    dropWorkspacesTheListingInvalidates(store, scanOf(HERE))
+    if (order === 'after') {
+      await framesArrive()
+    }
+    await mainScans(HERE)
+    await windowLists(HERE)
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
+    expect(savedTexts()).toEqual(['typed later'])
+  }
+)

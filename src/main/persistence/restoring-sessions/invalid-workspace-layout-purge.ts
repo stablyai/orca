@@ -185,7 +185,7 @@ export function dropWorkspacesTheListingInvalidates(
             !validIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(key)) &&
             !(keepsUnsavedTexts(key) && holdsOnlyMissingWorkspaceTexts(session, key))
         ),
-      { keepsUnsavedTexts, dropsTextlessFiles: true }
+      { keepsUnsavedTexts }
     )
     return
   }
