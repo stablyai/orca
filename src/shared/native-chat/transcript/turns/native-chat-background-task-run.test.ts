@@ -20,7 +20,7 @@ it('separates a handed-off call’s stdout from a provider’s outcome sentence'
       sayBackgroundTaskEnglish
     )
 
-  expect(run('call-1', `${stdout}exit code 3`)).toMatchObject({ exitCode: null })
+  expect(run('call-1', 'exit code 3')).toMatchObject({ exitCode: null })
   expect(run('call-1', stdout)).toMatchObject({
     sentence: null,
     commandOutput: stdout.trim(),
@@ -47,4 +47,24 @@ it('reports a failed task as failed, not blocked', () => {
     sayBackgroundTaskEnglish
   )
   expect(run).toMatchObject({ dotState: 'failed', status: 'failed · 33s' })
+})
+
+// Many "exit code" mentions in a long report made the anchored pattern backtrack quadratically.
+it('reads an exit code only from a short one-line report', () => {
+  const run = (summary: string) =>
+    nativeChatBackgroundTaskRun(
+      {
+        type: 'background-task',
+        taskId: 'task-1',
+        kind: 'command',
+        label: 'x',
+        state: 'blocked',
+        summary
+      },
+      sayBackgroundTaskEnglish
+    )
+  const mentions = 'exit code 1 '.repeat(200_000)
+  expect(run(`${mentions}failed with exit code 7`)).toMatchObject({ exitCode: null })
+  expect(run(`${mentions}\ndone`)).toMatchObject({ exitCode: null })
+  expect(run('Background command "x" failed with exit code 7')).toMatchObject({ exitCode: 7 })
 })
