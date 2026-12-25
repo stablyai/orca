@@ -374,7 +374,7 @@ const ORCA_CLI_MARKDOWN = [
   "| --- | --- |",
   "| Open, test, click through or screenshot a web page | `browser` |",
   "| An error says several workspaces match or asks for a selector; folder workspaces; a parent or workspace on another server; changing a parent; adding or setting up a project; cleanup | `worktrees` |",
-  "| Find an agent by tab name or work; rename one; message a finished worker; match replies; an unclear mail warning; an agent ID that stopped working; an old SSH terminal | `messages` |",
+  "| Find an agent by tab name or work; read its older entries; rename one; message a finished worker; match replies; a mail warning; a dead agent ID; an old SSH terminal | `messages` |",
   "| Find who works on a pull request or issue; link one to a workspace | `links` |",
   "| Search what agents said in past sessions | `search` |",
   "| Schedules, reminders, event automations, webhooks, places, waits, `watch-pr` | `automations` |",
@@ -1142,7 +1142,7 @@ const ORCA_CLI_LINKS_REFERENCE_MARKDOWN = [
 
 // oxfmt-ignore
 const ORCA_CLI_MESSAGES_REFERENCE_MARKDOWN = [
-  "# Messages: find the right agent, rename it, understand a mail warning, read your mail",
+  "# Messages: find the right agent, read its history, rename it, understand a mail warning, read your mail",
   "",
   "## Find the agent",
   "",
@@ -1158,6 +1158,10 @@ const ORCA_CLI_MESSAGES_REFERENCE_MARKDOWN = [
   "- **An ID that stopped working:** when `/clear` starts a new conversation, a terminal agent gets a new ID, in `agent list` once it has reported to Orca; its handle stays the same. A chat keeps its ID.",
   "",
   "With `truncated: true` a second match can be missing: complete `worktree ps` and `terminal list` with `--limit <totalCount>`, narrow `agent list` with `--worktree <selector>`. If no agent or more than one fits, ask the user which one.",
+  "",
+  "## Read an agent's older entries",
+  "",
+  "`ORCA agent read <id>` returns the newest page. While older entries can be read, its last line is the command for the next page, `Older:` or, at a chat's `/clear`, `Before this:`. Run it, and repeat until no such command is printed. If the line shows only `--cursor <c>`, repeat your last command with that cursor. With `--json`, pass `result.nextCursor` as `--cursor` until it is null. After `agent_cursor_stale`, start again without `--cursor`. If your shell cuts long output, use a smaller `--limit` or redirect `--json` to a file.",
   "",
   "## Rename",
   "",
