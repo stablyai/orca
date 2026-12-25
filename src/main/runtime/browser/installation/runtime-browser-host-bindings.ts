@@ -1,5 +1,6 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
+import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 
 /** The host's browser parts: the agent bridge, installed or loaded on first use, and the offscreen backend. */
 export class RuntimeBrowserHostBindings {
@@ -46,5 +47,21 @@ export class RuntimeBrowserHostBindings {
       this.bridgeLoading = pending
     }
     return this.bridgeLoading
+  }
+
+  hasLocalEngine(): boolean {
+    return Boolean(this.bridge || this.bridgeLoader || this.offscreenBackend)
+  }
+
+  hasLocalPopupId(browserPageId: string): boolean {
+    if (!this.bridge || browserPopupPageWebContentsId(browserPageId) === null) {
+      return false
+    }
+    if (typeof this.bridge.getRegisteredTabs === 'function') {
+      return this.bridge.getRegisteredTabs().has(browserPageId)
+    }
+    return typeof this.bridge.tabList === 'function'
+      ? this.bridge.tabList().tabs.some((tab) => tab.browserPageId === browserPageId)
+      : false
   }
 }

@@ -115,6 +115,17 @@ export class BrowserPopupWindows {
     return popup.contentWebContents
   }
 
+  reportRouteGuestPopupOpened(input: { openerWebContentsId: number; url: string }): void {
+    const ownerTabId = this.deps.guests.owningPageId(input.openerWebContentsId)
+    if (ownerTabId) {
+      this.deps.pageEvents.emit(ownerTabId, {
+        kind: 'popup',
+        action: 'window',
+        origin: safeOrigin(input.url)
+      })
+    }
+  }
+
   // A server page's popup is listed as a tab; the paired client whose click opened it moves to it.
   private publishServerPagePopup(contents: Electron.WebContents, owner: PopupOwnerContext): void {
     const worktreeId = this.deps.guests.worktreeIdByPageId.get(owner.browserTabId)

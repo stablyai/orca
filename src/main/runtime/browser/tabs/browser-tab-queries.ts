@@ -1,4 +1,5 @@
-import { clientPageTab } from './browser-tab-catalog'
+import { clientPageTab, clientPopupTab } from './browser-tab-catalog'
+import { clientHostedPopupSwitchError } from '../client-pages/browser-client-page-close'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import type {
   BrowserTabAnnotationsResult,
@@ -57,8 +58,15 @@ export class RuntimeBrowserTabQueries {
 
   /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
   async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
-    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
-    return { tabs: pages.map((page, index) => ({ ...clientPageTab(page), index })) }
+    const registry = this.host.getRuntimeBrowserPageRegistry()
+    const pages = registry.pagesOf(list)
+    const popups = registry.popups?.forPages(pages) ?? []
+    return {
+      tabs: [...pages.map(clientPageTab), ...popups.map(clientPopupTab)].map((tab, index) => ({
+        ...tab,
+        index
+      }))
+    }
   }
 
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
@@ -71,7 +79,9 @@ export class RuntimeBrowserTabQueries {
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
     const pages = this.host.getRuntimeBrowserPageRegistry()
-    const named = params.page ? pages.getPage(params.page) : undefined
+    const named = params.page
+      ? (pages.getPage(params.page) ?? pages.popups?.getOpener(params.page))
+      : undefined
     return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }
 
@@ -94,10 +104,14 @@ export class RuntimeBrowserTabQueries {
     if (this.host.serveBrowserTabs?.isStarting(page)) {
       await this.host.serveBrowserTabs.start(undefined, page)
     }
-    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
-    if (clientPage) {
-      await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)
-      return { tab: this.catalog.describeClientHostedBrowserTab(clientPage) }
+    const registry = this.host.getRuntimeBrowserPageRegistry()
+    const clientTarget = registry.getPage(page) ?? registry.popups?.get(page)
+    if (clientTarget) {
+      await this.catalog.assertClientPageWorkspace(clientTarget, params.worktree)
+      const explicitWorktreeId = params.worktree
+        ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+        : undefined
+      return { tab: this.catalog.describeClientHostedBrowserTab(clientTarget, explicitWorktreeId) }
     }
     const target = await this.targets.resolveBrowserCommandTarget({ ...params, page })
     return { tab: this.catalog.describeBrowserTab(target.browserPageId ?? page, target.worktreeId) }
@@ -163,7 +177,11 @@ export class RuntimeBrowserTabQueries {
         // The switch below reports browser_tab_not_found if the page could not load.
       }
     }
-    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(selected.browserPageId)
+    const pages = this.host.getRuntimeBrowserPageRegistry()
+    if (pages.popups?.get(selected.browserPageId)) {
+      throw clientHostedPopupSwitchError(selected.browserPageId)
+    }
+    const clientPage = pages.getPage(selected.browserPageId)
     if (clientPage) {
       this.host
         .getRuntimeBrowserPageRegistry()

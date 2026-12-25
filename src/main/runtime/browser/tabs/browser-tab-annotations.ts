@@ -51,7 +51,8 @@ export function readBrowserTabAnnotations(
   tab: BrowserTabInfo
 ): BrowserTabAnnotationsResult {
   // A paired desktop draws this page and keeps its notes; this host would wrongly report none.
-  if (host.getRuntimeBrowserPageRegistry().getPage(tab.browserPageId)) {
+  const pages = host.getRuntimeBrowserPageRegistry()
+  if (pages.getPage(tab.browserPageId) || pages.popups?.get(tab.browserPageId)) {
     throw new BrowserError(
       'browser_annotations_unavailable',
       `Tab ${tab.browserPageId} is drawn by a paired desktop, which keeps its unsent notes. Ask the user to send them from that tab.`

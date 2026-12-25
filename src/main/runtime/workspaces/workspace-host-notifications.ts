@@ -153,10 +153,12 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeClient
 
   setAgentBrowserBridge(bridge: AgentBrowserBridge | null): void {
     this.browserHostBindings.setAgentBridge(bridge)
+    this.syncLocalPopupConflictDetector()
   }
 
   setAgentBrowserBridgeLoader(loader: (() => Promise<AgentBrowserBridge>) | null): void {
     this.browserHostBindings.setAgentBridgeLoader(loader)
+    this.syncLocalPopupConflictDetector()
   }
 
   getAgentBrowserBridge(): AgentBrowserBridge | null {
@@ -169,10 +171,23 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeClient
 
   setOffscreenBrowserBackend(backend: BrowserBackend | null): void {
     this.browserHostBindings.offscreenBackend = backend
+    this.syncLocalPopupConflictDetector()
   }
 
   getOffscreenBrowserBackend(): BrowserBackend | null {
     return this.browserHostBindings.offscreenBackend
+  }
+
+  private syncLocalPopupConflictDetector(): void {
+    getRuntimeBrowserPageRegistry(this).setLocalPopupConflictDetector(
+      this.browserHostBindings.hasLocalEngine()
+        ? {
+            hasLocalEngine: () => this.browserHostBindings.hasLocalEngine(),
+            hasLocalPopupId: (browserPageId) =>
+              this.browserHostBindings.hasLocalPopupId(browserPageId)
+          }
+        : null
+    )
   }
 
   setEmulatorBridge(bridge: EmulatorBridge | null): void {

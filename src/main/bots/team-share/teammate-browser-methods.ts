@@ -36,6 +36,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.clientHost.fileChannel.read',
     'browser.clientHost.fileChannel.write',
     'browser.clientHost.pageMetadata',
+    'browser.clientHost.popupState',
     'browser.clientHost.requestResult',
     'browser.clientPage.initializationAction',
     'browser.clipboardRead',

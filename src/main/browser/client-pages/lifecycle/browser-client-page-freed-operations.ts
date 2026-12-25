@@ -170,6 +170,10 @@ export async function settleFreedPageCommand(input: {
   ): Promise<(() => void) | undefined>
 }): Promise<FreedCommandSettlement> {
   const { event, signal, freed } = input
+  const popupMissing = (id: string) =>
+    new BrowserClientPageCommandError('browser_tab_not_found', {
+      detail: `Browser page ${id} was not found`
+    })
   switch (event.command.type) {
     case 'closePage':
       assertFreedCloseAuthority(freed, event)
@@ -208,6 +212,8 @@ export async function settleFreedPageCommand(input: {
       input.freedPages.set(event.browserPageId, applyFreedProfileSwitch(freed, event, profile))
       return { kind: 'handled' }
     }
+    case 'closePopup':
+      throw popupMissing(event.command.popupPageId)
     case 'createPage':
     case 'restorePage':
       return { kind: 'continue' }
@@ -218,6 +224,9 @@ export async function settleFreedPageCommand(input: {
       return { kind: 'continue', fallbackReopen }
     }
     case 'automation': {
+      if (event.command.popupPageId) {
+        throw popupMissing(event.command.popupPageId)
+      }
       assertFreedCommandAuthority(freed, event)
       const isGoto = event.command.method === 'browser.goto'
       const skipReopen = canSkipFreedReopen(event)

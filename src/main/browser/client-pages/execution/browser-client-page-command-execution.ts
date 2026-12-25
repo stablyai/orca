@@ -21,6 +21,7 @@ import type {
   BrowserClientRetainedPage
 } from '../lifecycle/browser-client-page-retained-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from '../lifecycle/browser-client-page-inventory'
+import { browserPopupPageWebContentsId } from '../../guest-lifecycle/popups/browser-popup-page-id'
 
 export async function navigateBrowserClientPageCommand(
   pages: Map<string, BrowserClientRetainedPage>,
@@ -45,11 +46,43 @@ export async function navigateBrowserClientPageCommand(
   page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, normalized)
 }
 
+export async function closeBrowserClientPagePopupCommand(
+  pages: Map<string, BrowserClientRetainedPage>,
+  routeWebContents: BrowserClientPageLifecycleRegistry,
+  event: BrowserClientHostCommandEvent,
+  signal: AbortSignal
+): Promise<{ closed: true }> {
+  if (event.command.type !== 'closePopup') {
+    throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
+  }
+  const page = requireCommandPage(pages, event)
+  assertBrowserClientPageCommandNotAborted(signal)
+  assertCurrentBrowserClientPageRenderer(page.renderer)
+  const closed = await routeWebContents.closePopup?.(
+    page.lifecycleClaim,
+    event.command.popupPageId,
+    signal
+  )
+  assertBrowserClientPageCommandNotAborted(signal)
+  if (!closed) {
+    if (routeWebContents.hasPopup?.(page.lifecycleClaim, event.command.popupPageId)) {
+      throw new BrowserClientPageCommandError('browser_error', {
+        detail: `Failed to close browser popup ${event.command.popupPageId}`
+      })
+    }
+    throw new BrowserClientPageCommandError('browser_tab_not_found', {
+      detail: `Browser page ${event.command.popupPageId} was not found`
+    })
+  }
+  return { closed: true }
+}
+
 export async function executeBrowserClientPageAutomationCommand(
   pages: Map<string, BrowserClientRetainedPage>,
   execute: (
     input: {
       browserPageId: string
+      popupPageId?: string
       pageHostGeneration: number
       browserProfileId: string
       method: BrowserClientAutomationMethod
@@ -64,7 +97,8 @@ export async function executeBrowserClientPageAutomationCommand(
   files: Pick<
     BrowserClientPageCommandExecutorDependencies,
     'fileChannel' | 'uploadStaging' | 'claimRelayedDownload'
-  > = {}
+  > &
+    Partial<Pick<BrowserClientPageCommandExecutorDependencies, 'routeWebContents'>> = {}
 ): Promise<unknown> {
   if (event.command.type !== 'automation') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
@@ -72,6 +106,12 @@ export async function executeBrowserClientPageAutomationCommand(
   const page = requireCommandPage(pages, event)
   assertBrowserClientPageCommandNotAborted(signal)
   assertCurrentBrowserClientPageRenderer(page.renderer)
+  const popupPageId = event.command.popupPageId
+  if (popupPageId && !files.routeWebContents?.hasPopup?.(page.lifecycleClaim, popupPageId)) {
+    throw new BrowserClientPageCommandError('browser_tab_not_found', {
+      detail: `Browser page ${popupPageId} was not found`
+    })
+  }
   const method = event.command.method
   refuseDesktopFileAccess(method, event.command.params)
   // An older server still forwards these; refuse with the sentence a newer one gives up front.
@@ -87,6 +127,7 @@ export async function executeBrowserClientPageAutomationCommand(
     execute(
       {
         browserPageId: event.browserPageId,
+        ...(popupPageId ? { popupPageId } : {}),
         pageHostGeneration: event.pageHostGeneration,
         browserProfileId: page.inventory.browserProfileId,
         method: runMethod,
@@ -112,7 +153,10 @@ export async function executeBrowserClientPageAutomationCommand(
       throw new BrowserClientPageCommandError(BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR)
     }
     // Only the click runs here: the download relay hands the file to the host, which saves it.
-    const intent = files.claimRelayedDownload(page.registration.webContentsId)
+    const downloadGuestId =
+      (popupPageId ? browserPopupPageWebContentsId(popupPageId) : null) ??
+      page.registration.webContentsId
+    const intent = files.claimRelayedDownload(downloadGuestId)
     try {
       await run({ ...target, element: selector }, 'browser.click')
       const downloadStarted = await withTimeout(

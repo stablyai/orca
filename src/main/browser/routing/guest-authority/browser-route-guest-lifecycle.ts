@@ -17,9 +17,60 @@ import {
   type BrowserRouteGuestLifecycleClaim,
   type BrowserRoutePageGuestIdentity
 } from './browser-route-page-authority'
-import { isRouteGuestDestroyed, isValidRoutePageRegistration } from './browser-route-guest-guard'
-import { createBrowserRouteGuestPopupController } from './browser-route-guest-popups'
+import {
+  closeRouteGuest,
+  isRouteGuestDestroyed,
+  isValidBlankRouteGuest,
+  isValidRoutePageRegistration
+} from './browser-route-guest-guard'
+import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
+import {
+  createBrowserRouteGuestPopupController,
+  type BrowserRouteGuestPopupDependencies
+} from './browser-route-guest-popups'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
+
+export function admitAttachedBrowserRouteGuest(input: {
+  state: BrowserRouteGuestState
+  existing: BrowserRouteGuestState | undefined
+  guestCount: number
+  maxGuests: number
+  dependencies: BrowserRouteWebContentsRegistryDependencies
+  isPopupNavigationAllowed: (url: string) => boolean
+  onPopupState?: BrowserRouteGuestPopupDependencies['onPopupState']
+  release: (state: BrowserRouteGuestState) => void
+}): boolean {
+  const { state } = input
+  try {
+    installBrowserRouteGuestQuarantine(
+      state,
+      input.dependencies,
+      input.isPopupNavigationAllowed,
+      input.onPopupState
+    )
+  } catch {
+    state.popups?.dispose()
+    closeRouteGuest(state.guest)
+    return false
+  }
+  if (!enforceBrowserRouteWebRtcPolicy(state.guest, () => input.release(state))) {
+    state.popups?.dispose()
+    return false
+  }
+  let isValid = false
+  try {
+    isValid = isValidBlankRouteGuest(state.guest)
+  } catch {}
+  if (input.existing || input.guestCount >= input.maxGuests || !isValid) {
+    state.popups?.dispose()
+    closeRouteGuest(state.guest)
+    if (isRouteGuestDestroyed(state.guest)) {
+      input.release(state)
+    }
+    return false
+  }
+  return true
+}
 
 export function createBrowserRouteGuestState(
   guest: WebContents,
@@ -74,7 +125,8 @@ export function createBrowserRouteGuestState(
 export function installBrowserRouteGuestQuarantine(
   state: BrowserRouteGuestState,
   dependencies: BrowserRouteWebContentsRegistryDependencies,
-  isPopupNavigationAllowed: (url: string) => boolean
+  isPopupNavigationAllowed: (url: string) => boolean,
+  onPopupState?: BrowserRouteGuestPopupDependencies['onPopupState']
 ): void {
   const popups = createBrowserRouteGuestPopupController({
     opener: state.guest,
@@ -83,6 +135,8 @@ export function installBrowserRouteGuestQuarantine(
     dependencies: {
       getPartitionForSession: (routeSession) => dependencies.getPartitionForSession(routeSession),
       reportBlockedPopup: (blocked) => dependencies.reportBlockedPopup?.(blocked),
+      reportOpenedPopup: (opened) => dependencies.reportOpenedPopup?.(opened),
+      onPopupState,
       popupReleased: (opener) => dependencies.popupReleased?.(opener),
       openNewTabPopup: dependencies.openNewTabPopup,
       releaseAgentLead: dependencies.releaseAgentLead,

@@ -2,6 +2,7 @@ import { browserClientHostJsonByteLength } from './browser-client-host-json-byte
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION } from './browser-client-file-channel-protocol'
+import { BrowserClientHostedPopupInventoryList } from './browser-client-popup-protocol'
 
 export const BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY = 'page-initialization-commit-v1'
 export const BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY = 'page-initialization-lazy-v1'
@@ -42,6 +43,7 @@ const PageReconciliationProtocolVersion = lazyZodSchema(() =>
 const FileChannelProtocolVersion = lazyZodSchema(() =>
   z.literal(BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION)
 )
+const PopupStateProtocolVersion = lazyZodSchema(() => z.literal(1 as const))
 
 /** An unknown runtime ID means a newer authority exists; retain live guests while waiting for replacement instead of diagnosing host failure. */
 export const BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE = 'browser_client_host_authority_mismatch'
@@ -125,6 +127,7 @@ export const BrowserClientHostAttachParams = lazyZodSchema(() =>
       pageCommandProtocolVersion: PageCommandProtocolVersion.optional(),
       pageInventoryProtocolVersion: PageInventoryProtocolVersion.optional(),
       pageInventory: BrowserClientHostedPageInventoryList.optional(),
+      popupInventory: BrowserClientHostedPopupInventoryList.optional(),
       leaseReconnectProtocolVersion: LeaseReconnectProtocolVersion.optional(),
       pageReconciliationProtocolVersion: PageReconciliationProtocolVersion.optional(),
       fileChannelProtocolVersion: FileChannelProtocolVersion.optional()
@@ -187,7 +190,8 @@ export const BrowserClientHostReady = lazyZodSchema(() =>
     pageInventoryProtocolVersion: PageInventoryProtocolVersion.optional(),
     leaseReconnectProtocolVersion: LeaseReconnectProtocolVersion.optional(),
     pageReconciliationProtocolVersion: PageReconciliationProtocolVersion.optional(),
-    fileChannelProtocolVersion: FileChannelProtocolVersion.optional()
+    fileChannelProtocolVersion: FileChannelProtocolVersion.optional(),
+    popupStateProtocolVersion: PopupStateProtocolVersion.optional()
   })
 )
 
@@ -206,7 +210,8 @@ export const BrowserClientHostLeaseAuthority = lazyZodSchema(() =>
     pageInventoryProtocolVersion: PageInventoryProtocolVersion.optional(),
     leaseReconnectProtocolVersion: LeaseReconnectProtocolVersion.optional(),
     pageReconciliationProtocolVersion: PageReconciliationProtocolVersion.optional(),
-    fileChannelProtocolVersion: FileChannelProtocolVersion.optional()
+    fileChannelProtocolVersion: FileChannelProtocolVersion.optional(),
+    popupStateProtocolVersion: PopupStateProtocolVersion.optional()
   })
 )
 

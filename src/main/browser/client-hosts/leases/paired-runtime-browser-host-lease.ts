@@ -7,6 +7,8 @@ import {
   type BrowserClientAutomationResult as BrowserClientHostCommandResultType
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { assertBrowserClientHostAttachOptions } from '../lifecycle/browser-client-host-attach-request'
+import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import { validateBrowserClientHostLeaseCommand } from '../commands/browser-client-host-command-authority'
 import {
   BrowserHostReconnectDelay,
   resolveBrowserHostReconnectDelay
@@ -36,8 +38,9 @@ export class PairedRuntimeBrowserHostLease {
   private readonly commandResultSettler: BrowserHostCommandResultSettler
   private readonly reconnectGraceMs: number
   private readonly reconnectRetryDelayMs: number
-  // File-channel support can change on reconnect.
+  // File-channel and popup-state support can change on reconnect.
   private fileChannelActive = false
+  private popupStateActive = false
   private closed = false
 
   constructor(private readonly options: PairedRuntimeBrowserHostLeaseOptions) {
@@ -51,6 +54,7 @@ export class PairedRuntimeBrowserHostLease {
       maxConcurrent: options.maxConcurrentCommandResults,
       maxUnsettled: options.maxUnsettledCommandResults,
       submit: (command, result) => this.submitPageCommandResult(command, result),
+      onSettled: options.onCommandResultSettled,
       onError: (error, rejectReady) => this.handleCommandResultFailure(error, rejectReady)
     })
   }
@@ -75,6 +79,10 @@ export class PairedRuntimeBrowserHostLease {
 
   get fileChannelNegotiated(): boolean {
     return !this.closed && this.fileChannelActive
+  }
+
+  get popupStateNegotiated(): boolean {
+    return !this.closed && this.popupStateActive
   }
 
   /** Unversioned, unlike the file channel: an older runtime answers with a reportable error. */
@@ -130,7 +138,7 @@ export class PairedRuntimeBrowserHostLease {
       reconnect,
       timeoutMs,
       expectedAuthority: reconnect ? this.authority : null,
-      onReady: (authority) => this.acceptAuthority(authority),
+      onReady: (authority, attachedPopups) => this.acceptAuthority(authority, attachedPopups),
       onCommand: (command, rejectReady) => this.handlePageCommand(command, rejectReady),
       onFailure: (failed, error) => this.handleConnectionFailure(failed, error),
       onCleanupError: (error) => this.reportError(error)
@@ -139,14 +147,18 @@ export class PairedRuntimeBrowserHostLease {
     return connection.start()
   }
 
-  private acceptAuthority(authority: BrowserClientHostLeaseAuthority): void {
+  private acceptAuthority(
+    authority: BrowserClientHostLeaseAuthority,
+    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
+  ): void {
     this.fileChannelActive = authority.fileChannelProtocolVersion === 1
+    this.popupStateActive = authority.popupStateProtocolVersion === 1
     if (this.authority) {
       this.reconnectPromise = null
-      this.options.onReconnected?.(authority)
+      this.options.onReconnected?.(authority, attachedPopups)
       return
     }
-    this.options.onAuthority?.(authority)
+    this.options.onAuthority?.(authority, attachedPopups)
     this.authority = authority
   }
 
@@ -218,23 +230,13 @@ export class PairedRuntimeBrowserHostLease {
     command: BrowserClientHostCommandEvent,
     rejectReady: (error: Error) => void
   ): void {
-    const authority = this.authority
-    if (
-      !authority?.pageCommandProtocolVersion ||
-      !this.options.onPageCommand ||
-      command.pageCommandProtocolVersion !== authority.pageCommandProtocolVersion ||
-      command.pageReconciliationProtocolVersion !== authority.pageReconciliationProtocolVersion
-    ) {
-      this.failTerminal(new Error('Unnegotiated browser host page command'))
-      return
-    }
-    if (
-      command.authorityRuntimeId !== authority.authorityRuntimeId ||
-      command.authorityEpoch !== authority.authorityEpoch ||
-      command.browserHostClientId !== authority.browserHostClientId ||
-      command.browserHostGeneration !== authority.browserHostGeneration
-    ) {
-      this.failTerminal(new Error('Stale browser host page command'))
+    const commandError = validateBrowserClientHostLeaseCommand(
+      this.authority,
+      Boolean(this.options.onPageCommand),
+      command
+    )
+    if (commandError) {
+      this.failTerminal(commandError)
       return
     }
     const admissionResult = this.commandResultSettler.admit(command)
@@ -245,7 +247,7 @@ export class PairedRuntimeBrowserHostLease {
     const { admission, duplicate } = admissionResult
     let handled: Promise<BrowserClientHostCommandResultType>
     try {
-      handled = Promise.resolve(this.options.onPageCommand(command))
+      handled = Promise.resolve(this.options.onPageCommand!(command))
     } catch (error) {
       if (!duplicate) {
         this.commandResultSettler.release(admission)

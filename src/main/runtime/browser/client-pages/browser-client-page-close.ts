@@ -5,7 +5,10 @@ import {
   type RuntimeBrowserPlacement
 } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
-import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
+import type {
+  RuntimeBrowserClientPage,
+  RuntimeBrowserClientPopup
+} from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
 
@@ -69,13 +72,85 @@ export async function retireRuntimeBrowserClientPage(
   return { closed: true }
 }
 
+export function clientHostedPopupSwitchError(browserPageId: string): BrowserError {
+  return new BrowserError(
+    'browser_error',
+    `Client-hosted popup ${browserPageId} cannot be selected as the active tab; pass --page ${browserPageId} instead.`
+  )
+}
+
+export async function closeRuntimeBrowserClientPopup(
+  host: Pick<
+    BrowserClientPageCloseHost,
+    'getRuntimeBrowserPageRegistry' | 'getBrowserHostLeaseRegistry'
+  >,
+  popup: RuntimeBrowserClientPopup
+): Promise<{ closed: true }> {
+  const pages = host.getRuntimeBrowserPageRegistry()
+  const authority = host.getBrowserHostLeaseRegistry()
+  const currentPlacement = authority.getPlacement(popup.openerBrowserPageId)
+  const removeLocalPopup = (): void => {
+    if (pages.getPage(popup.openerBrowserPageId)) {
+      try {
+        pages.popups?.close(popup.remotePopupPageId, popup.openerBrowserPageId, popup.placement)
+      } catch {
+        // Opener placement may already have changed.
+      }
+    }
+  }
+  if (!currentPlacement || !sameRuntimeBrowserPlacement(currentPlacement, popup.placement)) {
+    throw new BrowserError(
+      'browser_error',
+      `Popup ${popup.browserPageId} cannot be closed because its host placement is unavailable.`
+    )
+  }
+  const issued = authority.issueClientPageCommand(
+    {
+      authorityRuntimeId: authority.authorityRuntimeId,
+      authorityEpoch: authority.authorityEpoch,
+      browserPageId: popup.openerBrowserPageId,
+      browserHostClientId: popup.placement.browserHostClientId,
+      browserHostGeneration: popup.placement.browserHostGeneration,
+      pageHostGeneration: popup.placement.pageHostGeneration
+    },
+    {
+      type: 'closePopup',
+      popupPageId: popup.remotePopupPageId
+    }
+  )
+  const result = await issued.result
+  if (result.status === 'failed') {
+    if (result.errorCode === 'browser_tab_not_found') {
+      removeLocalPopup()
+    }
+    throw new BrowserError(
+      result.errorCode === 'browser_tab_not_found' ? 'browser_tab_not_found' : 'browser_error',
+      result.errorMessage ?? `Failed to close popup ${popup.browserPageId}`
+    )
+  }
+  if (
+    result.value &&
+    typeof result.value === 'object' &&
+    'closed' in result.value &&
+    result.value.closed === false
+  ) {
+    throw new BrowserError('browser_error', `Failed to close popup ${popup.browserPageId}`)
+  }
+  removeLocalPopup()
+  return { closed: true }
+}
+
 type LogicalTabQueries = {
   browserTabList(params: { worktree?: string }): Promise<{ tabs: { browserPageId: string }[] }>
   browserTabCurrent(params: { worktree?: string }): Promise<{ tab: { browserPageId: string } }>
 }
 
-/** Resolve index/current against the complete logical list so client pages cannot be mistaken for engine tabs. */
-export async function resolveClientPageToClose(
+export type ClientTargetToClose =
+  | { kind: 'page'; page: RuntimeBrowserClientPage }
+  | { kind: 'popup'; popup: RuntimeBrowserClientPopup }
+
+/** Resolve index/current against the complete logical list so client pages and popups cannot be mistaken for engine tabs. */
+export async function resolveClientTargetToClose(
   host: Pick<
     BrowserClientPageCloseHost,
     | 'getRuntimeBrowserPageRegistry'
@@ -86,7 +161,7 @@ export async function resolveClientPageToClose(
   >,
   queries: LogicalTabQueries,
   params: PageCloseParams & { index?: number }
-): Promise<RuntimeBrowserClientPage | undefined> {
+): Promise<ClientTargetToClose | undefined> {
   const pages = host.getRuntimeBrowserPageRegistry()
   if (params.page) {
     const resolvedPage =
@@ -101,18 +176,23 @@ export async function resolveClientPageToClose(
         params.worktree
       )) ?? params.page
     const page = pages.getPage(resolvedPage)
+    const popup = page ? undefined : pages.popups?.get(resolvedPage)
+    const target = page ?? popup
     if (
-      page &&
+      target &&
       params.worktree &&
       (await host.resolveBrowserWorkspace(params.worktree)).id !==
-        toWireWorkspaceId(page.workspaceId)
+        toWireWorkspaceId(target.workspaceId)
     ) {
       throw new BrowserError(
         'browser_tab_not_found',
-        `Browser page ${page.browserPageId} was not found in this worktree`
+        `Browser page ${target.browserPageId} was not found in this worktree`
       )
     }
-    return page
+    if (page) {
+      return { kind: 'page', page }
+    }
+    return popup ? { kind: 'popup', popup } : undefined
   }
   const workspaceId = params.worktree
     ? (await host.resolveBrowserWorkspace(params.worktree)).id
@@ -124,18 +204,27 @@ export async function resolveClientPageToClose(
     params.index !== undefined
       ? (await queries.browserTabList({ worktree: params.worktree })).tabs[params.index]
       : (await queries.browserTabCurrent({ worktree: params.worktree })).tab
-  return tab ? pages.getPage(tab.browserPageId) : undefined
+  if (!tab) {
+    return undefined
+  }
+  const page = pages.getPage(tab.browserPageId)
+  if (page) {
+    return { kind: 'page', page }
+  }
+  const popup = pages.popups?.get(tab.browserPageId)
+  return popup ? { kind: 'popup', popup } : undefined
 }
 
 export async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {
+  const pages = host.getRuntimeBrowserPageRegistry()
   const resolvedPage = params.page
     ? ((await resolveBrowserPageReference(
         {
           getAgentBrowserBridge: () => host.getAgentBrowserBridge?.() ?? null,
-          getRuntimeBrowserPageRegistry: () => host.getRuntimeBrowserPageRegistry(),
+          getRuntimeBrowserPageRegistry: () => pages,
           readBrowserTabBar: host.readBrowserTabBar,
           resolveWorkspaceSelector: host.resolveWorkspaceSelector ?? host.resolveBrowserWorkspace
         },
@@ -143,23 +232,25 @@ export async function closeRegisteredBrowserClientPage(
         params.worktree
       )) ?? params.page)
     : undefined
-  const clientPage = resolvedPage
-    ? host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
-    : undefined
-  if (!clientPage) {
+  const clientPage = resolvedPage ? pages.getPage(resolvedPage) : undefined
+  const clientPopup = !clientPage && resolvedPage ? pages.popups?.get(resolvedPage) : undefined
+  const target = clientPage ?? clientPopup
+  if (!target) {
     return null
   }
   if (
     params.worktree &&
     (await host.resolveBrowserWorkspace(params.worktree)).id !==
-      toWireWorkspaceId(clientPage.workspaceId)
+      toWireWorkspaceId(target.workspaceId)
   ) {
     throw new BrowserError(
       'browser_tab_not_found',
-      `Browser page ${clientPage.browserPageId} was not found in this worktree`
+      `Browser page ${target.browserPageId} was not found in this worktree`
     )
   }
-  return retireRuntimeBrowserClientPage(host, clientPage)
+  return clientPopup
+    ? closeRuntimeBrowserClientPopup(host, clientPopup)
+    : retireRuntimeBrowserClientPage(host, clientPage!)
 }
 
 /** Runtime records can retire without an engine; refuse targets outside those records. */

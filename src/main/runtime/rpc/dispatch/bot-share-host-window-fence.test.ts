@@ -43,8 +43,23 @@ const clientPage = (browserPageId: string, pairedDeviceId: string) => ({
 beforeEach(() => {
   vi.stubEnv('ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
   const runtime = new OrcaRuntimeService()
-  getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('own-page', 'desk-b'))
-  getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('owners-page', 'desk-owner'))
+  const pages = getRuntimeBrowserPageRegistry(runtime)
+  const ownPage = pages.publishClientPage(clientPage('own-page', 'desk-b'))
+  const ownerPage = pages.publishClientPage(clientPage('owners-page', 'desk-owner'))
+  pages.popups.upsert('own-page', ownPage.placement, {
+    browserPageId: 'popup-101',
+    url: 'https://example.com/own-popup',
+    title: 'Own Popup',
+    loading: false,
+    revision: 1
+  })
+  pages.popups.upsert('owners-page', ownerPage.placement, {
+    browserPageId: 'popup-202',
+    url: 'https://example.com/owner-popup',
+    title: 'Owner Popup',
+    loading: false,
+    revision: 1
+  })
   // Orchestration methods keep their own access check; none of these cases needs one.
   const methods: RpcAnyMethodDeclaration[] = ALL_RPC_METHODS.filter(
     (method) => !method.name.startsWith('orchestration.')
@@ -207,5 +222,22 @@ it('reads each param on its own, and matches no page to a caller without a devic
   getRuntimeBrowserPageRegistry(runtime).publishClientPage(anonymous)
   expect(reachesHostWindow('browser.goto', { page: 'anonymous-page' }, callerOf(runtime))).toBe(
     true
+  )
+})
+
+it('blocks a teammate from reaching the owner’s client-hosted popup while permitting their own popup', async () => {
+  expect(
+    await asPairedDesktop('browser.goto', { url: 'https://example.com', page: 'popup-202' })
+  ).toMatchObject(HOST_WINDOW_REFUSED)
+  expect(await asPairedDesktop('browser.tabClose', { page: 'popup-202' })).toMatchObject(
+    HOST_WINDOW_REFUSED
+  )
+  expect(ran).toEqual([])
+  // Admitted past the host-window fence (identical to own-page).
+  expect(
+    await asPairedDesktop('browser.goto', { url: 'https://example.com', page: 'popup-101' })
+  ).not.toMatchObject(HOST_WINDOW_REFUSED)
+  expect(await asPairedDesktop('browser.tabClose', { page: 'popup-101' })).not.toMatchObject(
+    HOST_WINDOW_REFUSED
   )
 })

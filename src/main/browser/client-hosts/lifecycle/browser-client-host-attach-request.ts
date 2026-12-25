@@ -1,6 +1,54 @@
-import { BrowserClientHostAttachParams } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import {
+  BrowserClientHostAttachParams,
+  type BrowserClientHostEvent,
+  type BrowserClientHostLeaseAuthority
+} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { prepareBrowserClientPageInventoryForAttach } from '../../client-pages/lifecycle/browser-client-page-inventory'
+import { prepareBrowserClientPopupInventoryForAttach } from '../../client-pages/lifecycle/browser-client-popup-inventory'
 import type { PairedRuntimeBrowserHostLeaseOptions } from '../leases/paired-runtime-browser-host-lease-options'
+
+export {
+  classifyPopupStateCloseResponse,
+  PreReadyPopupCloseReplayer
+} from './browser-client-host-popup-reconciler'
+
+export function browserHostLeaseAuthorityFromReady(
+  options: PairedRuntimeBrowserHostLeaseOptions,
+  ready: Extract<ReturnType<typeof BrowserClientHostEvent.parse>, { type: 'ready' }>
+): BrowserClientHostLeaseAuthority {
+  return Object.freeze({
+    authorityRuntimeId: options.authorityRuntimeId,
+    authorityEpoch: ready.authorityEpoch,
+    browserHostClientId: options.browserHostClientId,
+    browserHostGeneration: ready.browserHostGeneration,
+    ...(ready.pageCommandProtocolVersion
+      ? { pageCommandProtocolVersion: ready.pageCommandProtocolVersion }
+      : {}),
+    ...(ready.pageInventoryProtocolVersion
+      ? { pageInventoryProtocolVersion: ready.pageInventoryProtocolVersion }
+      : {}),
+    ...(ready.leaseReconnectProtocolVersion
+      ? { leaseReconnectProtocolVersion: ready.leaseReconnectProtocolVersion }
+      : {}),
+    ...(ready.pageReconciliationProtocolVersion
+      ? { pageReconciliationProtocolVersion: ready.pageReconciliationProtocolVersion }
+      : {}),
+    ...(ready.fileChannelProtocolVersion
+      ? { fileChannelProtocolVersion: ready.fileChannelProtocolVersion }
+      : {}),
+    ...(ready.popupStateProtocolVersion
+      ? { popupStateProtocolVersion: ready.popupStateProtocolVersion }
+      : {})
+  })
+}
+
+export function matchesOptionalLeaseProtocol(
+  actual: 1 | undefined,
+  requested: 1 | undefined
+): boolean {
+  return actual === undefined || actual === requested
+}
 
 export function assertBrowserClientHostAttachOptions(
   options: PairedRuntimeBrowserHostLeaseOptions
@@ -50,6 +98,15 @@ export function createBrowserClientHostAttachRequest(
   const fileChannelProtocolVersion = pageCommandProtocolVersion
     ? options.fileChannelProtocolVersion
     : undefined
+  const popupStateProtocolVersion = options.hostCapabilities.includes(
+    BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY
+  )
+    ? (1 as const)
+    : undefined
+  const rawPopups = options.getPopupInventory?.()
+  const popupInventory = rawPopups
+    ? prepareBrowserClientPopupInventoryForAttach(rawPopups)
+    : undefined
   const params = BrowserClientHostAttachParams.parse({
     authorityRuntimeId: options.authorityRuntimeId,
     browserHostClientId: options.browserHostClientId,
@@ -61,6 +118,7 @@ export function createBrowserClientHostAttachRequest(
           pageInventory
         }
       : {}),
+    ...(popupInventory ? { popupInventory } : {}),
     ...(leaseReconnectProtocolVersion ? { leaseReconnectProtocolVersion } : {}),
     ...(pageReconciliationProtocolVersion ? { pageReconciliationProtocolVersion } : {}),
     ...(fileChannelProtocolVersion ? { fileChannelProtocolVersion } : {})
@@ -71,6 +129,7 @@ export function createBrowserClientHostAttachRequest(
     leaseReconnectProtocolVersion,
     pageReconciliationProtocolVersion,
     fileChannelProtocolVersion,
+    popupStateProtocolVersion,
     params
   }
 }

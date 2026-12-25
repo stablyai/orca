@@ -78,6 +78,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.clientHost.commandResult',
   'browser.clientHost.requestResult',
   'browser.clientHost.pageMetadata',
+  'browser.clientHost.popupState',
   'browser.clientHost.fileChannel.begin',
   'browser.clientHost.fileChannel.read',
   'browser.clientHost.fileChannel.write',

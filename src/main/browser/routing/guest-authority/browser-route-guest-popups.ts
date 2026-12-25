@@ -1,4 +1,4 @@
-import type { Session, WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
@@ -7,17 +7,21 @@ import {
   type NewBrowserTabPopupRequest
 } from '../../guest-lifecycle/popups/browser-popup-new-tab-intent'
 import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
-import { trackBrowserGuestInputGesture } from '../../guest-lifecycle/input/browser-guest-input-gesture'
-import type {
-  BrowserGuestInputGesture,
-  ObservedBrowserGuestGesture
+import {
+  trackBrowserGuestInputGesture,
+  type BrowserGuestInputGesture
 } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import {
   registerBrowserRouteGuestPopup,
   releaseBrowserRouteGuestPopup
 } from './browser-route-guest-popup-ownership'
-import { ROUTE_POPUP_WINDOW_OPTIONS } from './browser-route-guest-popup-window-options'
-import type { BrowserRouteGuestPopupWindow } from './browser-route-guest-popup-window-options'
+import {
+  ROUTE_POPUP_WINDOW_OPTIONS,
+  type BrowserRouteGuestPopupController,
+  type BrowserRouteGuestPopupDependencies,
+  type BrowserRouteGuestPopupRequest as PopupRequest,
+  type BrowserRouteGuestPopupWindow
+} from './browser-route-guest-popup-window-options'
 import {
   discardPopupChildWindow,
   openPopupWithOriginBar
@@ -29,47 +33,15 @@ import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from '../../guest-lifecycle/popups/browser-guest-noopener-popup'
+import { BrowserRouteGuestPopupTracker } from './browser-route-guest-popup-tracker'
+
+export type { BrowserRouteGuestPopupController, BrowserRouteGuestPopupDependencies }
+export type {
+  BrowserRouteGuestPopupSnapshot,
+  BrowserRouteGuestPopupStateEvent
+} from './browser-route-guest-popup-tracker'
 
 export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
-
-export type BrowserRouteGuestPopupDependencies = {
-  getPartitionForSession: (session: Session) => string | null
-  /** Route guests replace the manager's popup handler, so a denial is otherwise entirely silent. */
-  reportBlockedPopup?: (input: { openerWebContentsId: number; url: string }) => void
-  popupReleased?: (opener: WebContents) => void
-  /** The manager's new-tab policy; true when it answered the request. */
-  openNewTabPopup?: (
-    source: WebContents,
-    request: NewBrowserTabPopupRequest,
-    observed: ObservedBrowserGuestGesture | null,
-    childOpener?: Electron.WebFrameMain | null
-  ) => boolean
-  /** A person's own input in a popup takes its opener's page back from the agent. */
-  releaseAgentLead?: (openerWebContentsId: number) => void
-  isAgentCommandShownHere?: (webContentsId: number) => boolean
-  /** Injected input reaching this popup now is a paired viewer's, not an agent's. */
-  isPersonCommandRunning?: (webContentsId: number) => boolean
-  openPopupWindow?: (
-    options: PopupChildWindowOptions,
-    targetUrl: string,
-    prepareContent: (contents: WebContents) => boolean
-  ) => BrowserRouteGuestPopupWindow
-}
-
-export type BrowserRouteGuestPopupController = {
-  windowOpenHandler: (details?: PopupRequest) => Electron.WindowOpenHandlerResponse
-  closeAll: () => void
-  dispose: () => void
-}
-
-type PopupRequest = {
-  url?: string
-  referrer?: Electron.Referrer
-  postBody?: Electron.PostBody | null
-  disposition?: string
-  features?: string
-  frameName?: string
-}
 
 export function createBrowserRouteGuestPopupController(input: {
   opener: WebContents
@@ -88,6 +60,12 @@ export function createBrowserRouteGuestPopupController(input: {
   gestures.add(openerGesture)
   // Only disposal is permanent; navigation authority may return after reconnect.
   let disposed = false
+  const tracker = new BrowserRouteGuestPopupTracker(
+    input.opener,
+    () => disposed,
+    input.dependencies.onPopupState,
+    input.dependencies.closePopupTimeoutMs
+  )
 
   const navigationAllowed = (url: string): boolean =>
     input.isNavigationAllowed(isBlankBrowserPopupUrl(url) ? ORCA_BROWSER_BLANK_URL : url)
@@ -152,11 +130,14 @@ export function createBrowserRouteGuestPopupController(input: {
         return false
       }
       contents.once('destroyed', () => {
+        tracker.markClosed(popupWebContentsId)
         releasePopupOwnership(popupWebContentsId)
         gestures.delete(gesture)
         gesture.dispose()
       })
+      tracker.watch(contents, popupWebContentsId)
     } catch {
+      tracker.markClosed(popupWebContentsId)
       releasePopupOwnership(popupWebContentsId)
       gestures.delete(gesture)
       gesture.dispose()
@@ -176,18 +157,24 @@ export function createBrowserRouteGuestPopupController(input: {
     registerBrowserRouteGuestPopup({ popupWebContentsId, openerWebContentsId })
   }
 
-  const reportBlockedPopup = (rawUrl: unknown): void => {
+  const reportPopup = (kind: 'blocked' | 'opened', rawUrl: unknown): void => {
     try {
-      input.dependencies.reportBlockedPopup?.({
+      const payload = {
         openerWebContentsId: input.opener.id,
         url: typeof rawUrl === 'string' ? rawUrl : ''
-      })
-    } catch {
-      // Notification failure must not expose an exception to the page.
-    }
+      }
+      if (kind === 'blocked') {
+        input.dependencies.reportBlockedPopup?.(payload)
+      } else {
+        input.dependencies.reportOpenedPopup?.(payload)
+      }
+    } catch {}
   }
+  const reportBlockedPopup = (rawUrl: unknown): void => reportPopup('blocked', rawUrl)
+  const reportOpenedPopup = (rawUrl: unknown): void => reportPopup('opened', rawUrl)
 
   const releasePopupOwnership = (popupWebContentsId: number): void => {
+    tracker.markClosed(popupWebContentsId)
     const owned = popupWebContentsIds.delete(popupWebContentsId)
     releaseBrowserRouteGuestPopup(popupWebContentsId)
     if (owned) {
@@ -196,12 +183,25 @@ export function createBrowserRouteGuestPopupController(input: {
   }
 
   const openPopup = (options: PopupChildWindowOptions, targetUrl: string): WebContents => {
-    if (!options.webContents && !options.nativeWindow && !options.loadInitialUrl) {
+    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
+    if (!opened) {
       reportBlockedPopup(targetUrl)
     }
     const popup = openPopupWindow(options, targetUrl, preparePopupContents)
     popups.add(popup)
-    popup.onClosed(() => popups.delete(popup))
+    let popupWcId: number | null = null
+    try {
+      popupWcId = popup.contentWebContents.id
+    } catch {}
+    if (popupWcId !== null && tracker.attachWindow(popupWcId, popup) && opened) {
+      reportOpenedPopup(targetUrl)
+    }
+    popup.onClosed(() => {
+      popups.delete(popup)
+      if (popupWcId !== null) {
+        tracker.markClosed(popupWcId)
+      }
+    })
     if (disposed) {
       popup.close()
     }
@@ -299,6 +299,9 @@ export function createBrowserRouteGuestPopupController(input: {
 
   return {
     windowOpenHandler: buildWindowOpenHandler(input.opener, openerGesture),
+    listPopups: () => tracker.list(),
+    hasPopup: (popupPageId) => tracker.has(popupPageId),
+    closePopup: (popupPageId, signal) => tracker.close(popupPageId, signal),
     closeAll,
     dispose: () => {
       disposed = true

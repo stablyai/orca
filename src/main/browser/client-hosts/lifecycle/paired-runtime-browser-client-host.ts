@@ -8,6 +8,10 @@ import {
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import {
+  BROWSER_CLIENT_POPUP_STATE_METHOD,
+  type BrowserClientPopupStateSnapshot
+} from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
@@ -19,6 +23,7 @@ import type {
   DispatcherOptions
 } from '../commands/browser-client-host-command-state'
 import { PairedRuntimeBrowserHostLease } from '../leases/paired-runtime-browser-host-lease'
+import { PreReadyPopupCloseReplayer } from './browser-client-host-attach-request'
 import { stageBrowserHostCommandResult } from '../commands/browser-host-command-result-staging'
 
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
@@ -32,6 +37,7 @@ export type PairedRuntimeBrowserClientHostOptions = {
   handler: CommandHandler
   acquireInitialization?: DispatcherOptions['acquireInitialization']
   getPageInventory?: () => readonly BrowserClientHostedPageInventory[]
+  getPopupInventory?: () => readonly BrowserClientPopupStateSnapshot[]
   pageReconciliationProtocolVersion?: 1
   fileChannelProtocolVersion?: 1
   dispatcher?: DispatcherLimits
@@ -41,6 +47,10 @@ export type PairedRuntimeBrowserClientHostOptions = {
   maxConcurrentCommandResults?: number
   maxUnsettledCommandResults?: number
   onAuthority?: (authority: BrowserClientHostLeaseAuthority) => void
+  onCommandResultSettled?: (
+    command: BrowserClientHostCommandEvent,
+    result: BrowserClientHostCommandResult
+  ) => void
   onTransportLost?: (error: Error) => void
   onReconnected?: (authority: BrowserClientHostLeaseAuthority) => void
   onError?: (error: Error) => void
@@ -48,6 +58,7 @@ export type PairedRuntimeBrowserClientHostOptions = {
 
 export class PairedRuntimeBrowserClientHost {
   private readonly lease: PairedRuntimeBrowserHostLease
+  private readonly preReadyPopupCloses: PreReadyPopupCloseReplayer
   private dispatcher: BrowserClientHostCommandDispatcher | null = null
   private authority: BrowserClientHostLeaseAuthority | null = null
   private closePromise: Promise<boolean> | null = null
@@ -55,6 +66,10 @@ export class PairedRuntimeBrowserClientHost {
   private errorReported = false
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
+    this.preReadyPopupCloses = new PreReadyPopupCloseReplayer(
+      (method, params) => this.lease.sendHostRequest(method, params, options.timeoutMs ?? 15_000),
+      { getLivePopups: options.getPopupInventory }
+    )
     this.lease = new PairedRuntimeBrowserHostLease({
       environmentId: options.environmentId,
       connection: options.connection,
@@ -72,12 +87,37 @@ export class PairedRuntimeBrowserClientHost {
             ...(options.pageReconciliationProtocolVersion
               ? { pageReconciliationProtocolVersion: options.pageReconciliationProtocolVersion }
               : {}),
-            getPageInventory: options.getPageInventory
+            getPageInventory: options.getPageInventory,
+            ...(options.getPopupInventory ? { getPopupInventory: options.getPopupInventory } : {})
           }
         : {}),
-      onAuthority: (authority) => this.activateDispatcher(authority),
+      onAuthority: (authority, attachedPopups) => {
+        this.activateDispatcher(authority)
+        this.preReadyPopupCloses.replayOnReady(
+          authority,
+          attachedPopups,
+          options.getPopupInventory?.()
+        )
+      },
+      onCommandResultSettled: (command, result) => {
+        this.preReadyPopupCloses.handleCommandSettled(
+          this.authority,
+          command,
+          result,
+          options.getPopupInventory?.()
+        )
+        options.onCommandResultSettled?.(command, result)
+      },
       onTransportLost: options.onTransportLost,
-      onReconnected: options.onReconnected,
+      onReconnected: (authority, attachedPopups) => {
+        this.authority = authority
+        options.onReconnected?.(authority)
+        this.preReadyPopupCloses.replayOnReady(
+          authority,
+          attachedPopups,
+          options.getPopupInventory?.()
+        )
+      },
       onPageCommand: (command) => this.dispatch(command),
       timeoutMs: options.timeoutMs,
       reconnectRetryDelayMs: options.reconnectRetryDelayMs,
@@ -111,6 +151,10 @@ export class PairedRuntimeBrowserClientHost {
     return !this.closed && this.lease.fileChannelNegotiated
   }
 
+  get popupStateNegotiated(): boolean {
+    return !this.closed && this.lease.popupStateNegotiated
+  }
+
   // Only unsupported file channels permit desktop download fallback; outages must not move the destination.
   get fileChannelAvailability(): BrowserClientFileChannelAvailability {
     if (this.fileChannelNegotiated) {
@@ -140,6 +184,34 @@ export class PairedRuntimeBrowserClientHost {
       timeoutMs,
       idlePassive
     )
+  }
+
+  async sendPopupStateRequest(
+    params: unknown,
+    timeoutMs: number
+  ): Promise<RuntimeRpcResponse<unknown> | null> {
+    if (
+      params &&
+      typeof params === 'object' &&
+      'openerBrowserPageId' in params &&
+      'browserPageId' in params &&
+      'state' in params &&
+      typeof params.openerBrowserPageId === 'string' &&
+      typeof params.browserPageId === 'string' &&
+      (params.state === 'open' || params.state === 'closed')
+    ) {
+      this.preReadyPopupCloses.noteLivePopupState({
+        openerBrowserPageId: params.openerBrowserPageId,
+        browserPageId: params.browserPageId,
+        state: params.state,
+        revision:
+          'revision' in params && typeof params.revision === 'number' ? params.revision : undefined
+      })
+    }
+    if (!this.popupStateNegotiated) {
+      return null
+    }
+    return await this.lease.sendHostRequest(BROWSER_CLIENT_POPUP_STATE_METHOD, params, timeoutMs)
   }
 
   refreshPageInventory(): Promise<void> {
@@ -199,6 +271,7 @@ export class PairedRuntimeBrowserClientHost {
 
   private async closeHost(error: Error): Promise<boolean> {
     this.closed = true
+    this.preReadyPopupCloses.clear()
     let leaseError: Error | null = null
     try {
       await this.lease.close(error)

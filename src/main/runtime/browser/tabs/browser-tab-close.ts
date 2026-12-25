@@ -1,7 +1,8 @@
 import { closeBrowserMemoryPage } from '../../../browser/guest-lifecycle/browser-page-memory'
 import type { RuntimeBrowserTabQueries } from './browser-tab-queries'
 import {
-  resolveClientPageToClose,
+  closeRuntimeBrowserClientPopup,
+  resolveClientTargetToClose,
   retireRuntimeBrowserClientPage
 } from '../client-pages/browser-client-page-close'
 import { BrowserError } from '../../../browser/browser-error'
@@ -50,9 +51,11 @@ export class RuntimeBrowserTabClose {
         params.page)
       : params.page
     const targetParams = resolvedPage !== params.page ? { ...params, page: resolvedPage } : params
-    const clientPage = await resolveClientPageToClose(this.host, this.queries, targetParams)
-    if (clientPage) {
-      return retireRuntimeBrowserClientPage(this.host, clientPage)
+    const clientTarget = await resolveClientTargetToClose(this.host, this.queries, targetParams)
+    if (clientTarget) {
+      return clientTarget.kind === 'popup'
+        ? closeRuntimeBrowserClientPopup(this.host, clientTarget.popup)
+        : retireRuntimeBrowserClientPage(this.host, clientTarget.page)
     }
     const pageParam =
       typeof targetParams.page === 'string' && targetParams.page.length > 0

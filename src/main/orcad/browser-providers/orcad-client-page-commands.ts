@@ -10,7 +10,8 @@ import type {
 import { browserUnavailableError } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   closeBrowserPageWithoutEngine,
-  resolveClientPageToClose,
+  closeRuntimeBrowserClientPopup,
+  resolveClientTargetToClose,
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
 import { canPlacePairedPage } from '../../runtime/browser/client-pages/browser-client-page-opening'
@@ -20,7 +21,8 @@ import { createOrcadClientTab } from './orcad-client-page-create'
 import {
   orcadBrowserProfileId,
   orcadProfileLabel,
-  resolveTargetClientPage
+  resolveTargetClientPage,
+  resolveTargetClientPageOrPopup
 } from './orcad-client-page-profiles'
 import {
   BrowserClientPageQueries,
@@ -101,8 +103,8 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserScreencast') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserScreencast']>) => {
-      const page = await resolveTargetClientPage(host, args[0] ?? {})
-      if (page) {
+      const target = await resolveTargetClientPageOrPopup(host, args[0] ?? {})
+      if (target) {
         throw new BrowserError(
           'browser_error',
           'Client-hosted browser pages do not support server screencast.'
@@ -114,10 +116,13 @@ export function orcadClientPageCommand(
   if (name === 'browserTabClose') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabClose']>) => {
       const params = args[0] ?? {}
-      // Logical indices/current selection may refer to desktop-hosted pages.
-      const page = await resolveClientPageToClose(host, logicalTabs(), params)
-      if (page) {
-        return retireRuntimeBrowserClientPage(host, page)
+      // Logical indices/current selection may refer to desktop-hosted pages or popups.
+      const target = await resolveClientTargetToClose(host, logicalTabs(), params)
+      if (target?.kind === 'popup') {
+        return closeRuntimeBrowserClientPopup(host, target.popup)
+      }
+      if (target?.kind === 'page') {
+        return retireRuntimeBrowserClientPage(host, target.page)
       }
       return engineAvailable()
         ? forward(args)
@@ -148,11 +153,14 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserTabProfileShow') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabProfileShow']>) => {
-      const page = await resolveTargetClientPage(host, args[0])
-      if (!page) {
+      const target = await resolveTargetClientPageOrPopup(host, args[0])
+      if (!target) {
         return forward(args)
       }
-      const { tab } = await logicalTabs().browserTabShow({ ...args[0], page: page.browserPageId })
+      const { tab } = await logicalTabs().browserTabShow({
+        ...args[0],
+        page: target.browserPageId
+      })
       return {
         browserPageId: tab.browserPageId,
         worktreeId: tab.worktreeId ?? null,

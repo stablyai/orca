@@ -42,6 +42,7 @@ import {
 } from '../browser/client-hosting/browser-client-host-protocol'
 import { BrowserClientHostRequestResultParams } from '../browser/client-hosting/browser-client-host-request-protocol'
 import { BrowserClientPageMetadataParams } from '../browser/client-hosting/browser-client-page-metadata-protocol'
+import { BrowserClientPopupStateParams } from '../browser/client-hosting/browser-client-popup-protocol'
 import { BrowserPageInitializationActionParams } from '../browser/client-hosting/browser-page-initialization-action'
 import {
   DesktopBrowserBridgeDownloadAbortParams,
@@ -1732,6 +1733,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.clientHost.fileChannel.read': BrowserClientFileChannelReadParams,
   'browser.clientHost.fileChannel.write': BrowserClientFileChannelWriteParams,
   'browser.clientHost.pageMetadata': BrowserClientPageMetadataParams,
+  'browser.clientHost.popupState': BrowserClientPopupStateParams,
   'browser.clientHost.requestResult': BrowserClientHostRequestResultParams,
   'browser.clientPage.initializationAction': BrowserPageInitializationActionParams,
   'browser.clipboardRead': BrowserTarget,

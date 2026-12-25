@@ -133,7 +133,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
             const pageRegistry = getRuntimeBrowserPageRegistry(runtime)
             const clientPage =
               pageRegistry.getPage(page) ??
-              (resolvedPage !== undefined ? pageRegistry.getPage(resolvedPage) : undefined)
+              pageRegistry.popups?.get(page) ??
+              (resolvedPage !== undefined
+                ? (pageRegistry.getPage(resolvedPage) ?? pageRegistry.popups?.get(resolvedPage))
+                : undefined)
             return clientPage ? (clientPage.pairedDeviceId ?? null) : undefined
           },
           inOwnList
@@ -199,7 +202,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       .then(async (ownList) => {
         // Resolve copied tab aliases before the host-window fence so they cannot bypass client-page ownership checks.
         const resolvedPage =
-          rawPage && !getRuntimeBrowserPageRegistry(runtime).getPage(rawPage)
+          rawPage &&
+          !getRuntimeBrowserPageRegistry(runtime).getPage(rawPage) &&
+          !getRuntimeBrowserPageRegistry(runtime).popups?.get(rawPage)
             ? await runtime.browserRpcRouting?.resolvePageReference(rawPage, target.worktree)
             : rawPage
         // A list they share with the owner (a worker workspace's, his own): as his call runs.

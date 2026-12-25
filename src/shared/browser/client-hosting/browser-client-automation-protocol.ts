@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { BrowserExpectedUrlMismatch } from './browser-expected-url'
+import { BrowserClientPopupPageId } from './browser-client-popup-protocol'
 
 export const BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY = 'automation-v1' as const
 // Older hosts re-parse params and would drop expectUrl, so commands carrying it need this.
@@ -125,6 +126,8 @@ export const BrowserClientAutomationCommand = lazyZodSchema(() =>
     params: BrowserClientAutomationParams,
     /** The host's caller was an agent's CLI; older hosts omit it and every command counts as one. */
     agent: z.boolean().optional(),
+    /** Ephemeral popup owned by the command's opener page (`browserPageId`). */
+    popupPageId: BrowserClientPopupPageId.optional(),
     /** The host assembles results sent as chunks; older hosts omit it and refuse results over one frame. */
     stagedResults: z.literal(true).optional()
   })
