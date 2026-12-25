@@ -20,10 +20,32 @@
   StrCpy $isForceCurrentInstall "1"
 !macroend
 
+; With an empty or unexpanded InstallLocation, setup and the old uninstaller both miss the real install.
+; Restore it from UninstallString, but only to a folder that updates may delete recursively.
+!macro ORCA_REPAIR_INSTALL_LOCATION
+  ReadRegStr $orcaPreviousInstallDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${if} $orcaPreviousInstallDir == ""
+  ${orIf} $orcaPreviousInstallDir == "$$installDir"
+    ReadRegStr $orcaTargetDir HKCU "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    Push $orcaTargetDir
+    Call GetInQuotes
+    Call GetFileParent
+    Pop $orcaTargetDir
+    ${if} $orcaTargetDir != ""
+    ${andIf} ${FileExists} "$orcaTargetDir\${APP_EXECUTABLE_FILENAME}"
+      Call orcaInspectTargetDir
+      ${if} $orcaIsOrcaDir == "1"
+        WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation $orcaTargetDir
+      ${endIf}
+    ${endIf}
+  ${endIf}
+!macroend
+
 !macro ORCA_INIT_INSTALL_DIRECTORY
   ; A leftover per-machine registration must not turn a silent update into a UAC prompt.
   ${ifNot} ${UAC_IsInnerInstance}
     StrCpy $hasPerMachineInstallation "0"
+    !insertmacro ORCA_REPAIR_INSTALL_LOCATION
     !insertmacro setInstallModePerUser
   ${endIf}
   ReadRegStr $orcaPreviousInstallDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
