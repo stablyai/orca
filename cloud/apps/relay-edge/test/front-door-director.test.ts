@@ -51,7 +51,7 @@ function edge(vars: Record<string, string> = { FRONT_DOOR_DIRECTOR: 'resolve,ass
     // The load balancer overrides Host to the edge's, so the Worker sees its own URL.
     return worker.fetch(new Request(`${EDGE_URL}${url.pathname}`, { ...init, headers }), env)
   }
-  const store = () => hosts.namespace.get(HOST)['store']
+  const store = () => hosts.namespace.get(HOST)['database'].store
   // The legacy director's push: the host is on this edge at its epoch.
   const push = (assignmentEpoch = 7, userId = USER, cellId = 'edge') => store().applyAssignment({ userId, relayHostId: HOST, cellId, assignmentEpoch })
   // A request as a given hop sends it (headers in full), straight to the Worker.

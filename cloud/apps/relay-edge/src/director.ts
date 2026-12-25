@@ -20,7 +20,7 @@ import type { VerifyBody } from './admin'
 import { b64url } from './bytes'
 import { HOST_CAPABILITIES_HEADER, directorAlternateCellUrls, directorAuthOrigin, directorFrontDoorFor, directorLocationHint, directorRegionCatalog, parseHostCapabilities, type DirectorConfig } from './director-config'
 import type { DirectorAsk } from './director-assign'
-import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay-director'
+import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay/director-placement'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
 
 export type DirectorHost = {

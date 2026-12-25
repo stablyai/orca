@@ -1,7 +1,7 @@
 // Erasure index: one
 // Durable Object per user (idFromName(userId)) listing the relay hosts whose objects hold that
 // user's data, so account erasure can find hosts that have no relay_assignments row (placed by the
-// edge-native director). Host objects add and remove themselves (host-relay-director.ts, dark);
+// edge-native director). Host objects add and remove themselves (host-relay/user-index-queue.ts, dark);
 // the erasure job and the backfill reach it through signed admin ops (index.ts).
 // The index holds host ids and timestamps only, never credentials.
 import { DurableObject } from 'cloudflare:workers'
