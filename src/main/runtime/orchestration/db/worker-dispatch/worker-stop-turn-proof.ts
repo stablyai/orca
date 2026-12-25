@@ -1,5 +1,4 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import { transitionLifecycleWithDb } from '../lifecycle-transition'
 
 /** The agent's turn may outlive its process, so an exit does not prove this stop. */
 const TURN_UNPROVEN_STAGE = 'agent_turn_unproven'
@@ -19,7 +18,7 @@ export function setWorkerStopTurnProven(
   if (db.getWorkerDispatch(dispatchId)?.state !== 'stopping') {
     return
   }
-  transitionLifecycleWithDb(db.db, {
+  db.transitionLifecycle({
     entity: 'worker',
     id: dispatchId,
     from: 'stopping',
