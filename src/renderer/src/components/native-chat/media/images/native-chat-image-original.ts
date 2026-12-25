@@ -39,10 +39,10 @@ export function useNativeChatImageOriginal(
       return
     }
     const controller = new AbortController()
-    void Promise.all([
-      generateThumbnailWithSlot(pending, null, controller.signal),
-      preload ? preloadImage(pending, controller.signal) : undefined
-    ]).then(([{ blocked }]) => {
+    void generateThumbnailWithSlot(pending, null, controller.signal).then(async ({ blocked }) => {
+      if (preload && !blocked) {
+        await preloadImage(pending, controller.signal)
+      }
       if (!controller.signal.aborted) {
         setResult({ src: pending, blocked })
       }
