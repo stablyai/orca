@@ -5,6 +5,7 @@ import {
 } from './orcad-managed-update-disconnect'
 import {
   currentOrcadUpdateTransportRepair,
+  finishOrcadUpdateTransportRepair,
   recordOrcadUpdateTransportRepair,
   repairOrcadUpdateTransport,
   resumeOrcadUpdateTransportRepair
@@ -101,7 +102,7 @@ export async function updateManagedOrcadEnvironment(
       const matchesOriginalOffer = repair?.offerId === offer.offerId
       if (offer.repairVersion || pairingChanged || matchesOriginalOffer) {
         if (args.invalidateTransport && repair && (offer.repairVersion || matchesOriginalOffer)) {
-          return resumeOrcadUpdateTransportRepair(
+          const result = await resumeOrcadUpdateTransportRepair(
             userDataPath,
             managed,
             repair,
@@ -109,6 +110,8 @@ export async function updateManagedOrcadEnvironment(
             checkConnection,
             args.signal
           )
+          clearOrcadUpdateFailedThisLaunch({ kind: 'ssh', id: deployment.sshTargetId })
+          return result
         }
         throw new Error('The server changed. Check for updates again.')
       }
@@ -280,6 +283,9 @@ export async function runManagedOrcadUpdate(
         args.checkConnection
       )
       updated = await resolveEnvironment(userDataPath, environment.id)
+      if (forwardingRepairPending === undefined) {
+        finishOrcadUpdateTransportRepair(userDataPath, environment.id, repair)
+      }
     } else if (!args.invalidateTransport && (started || !alreadyActive)) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }

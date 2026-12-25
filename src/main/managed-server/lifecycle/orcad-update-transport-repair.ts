@@ -7,6 +7,7 @@ import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-en
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcadManagedDeployResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
+import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import { managedOrcadSlot, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
@@ -80,7 +81,6 @@ export async function repairOrcadUpdateTransport(
   if (forwardingFailure !== undefined) {
     return `Orca ${repair.version} is active on the server. Desktop forwarding still needs repair: ${forwardingFailure}`
   }
-  finishOrcadUpdateTransportRepair(path, id, repair)
   return undefined
 }
 
@@ -97,15 +97,22 @@ export async function resumeOrcadUpdateTransportRepair(
 ): Promise<OrcadManagedDeployResult> {
   const context = await resolveLinkedOrcadContext(environment, deployment, signal)
   const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-  const readExpectedActiveBuild = async () => {
-    const { active } = await readOrcadActivationRecord(slot)
+  const before = await readOrcadActivationRecord(slot)
+  checkConnection?.()
+  if (before.active !== repair.version) {
+    const transaction = await readOrcadActivationTransaction(slot)
     checkConnection?.()
-    if (active !== repair.version) {
-      throw new Error('The server changed. Check for updates again.')
+    if (
+      transaction?.operation === 'activate' &&
+      transaction.phase === 'candidate-ready' &&
+      transaction.candidateVersion === repair.version
+    ) {
+      throw new Error(
+        'The update is still activating. If it was interrupted, use Recover on the server and then check for updates again.'
+      )
     }
-    return active
+    throw new Error('The server changed. Check for updates again.')
   }
-  await readExpectedActiveBuild()
   const forwardingRepairPending = await repairOrcadUpdateTransport(
     path,
     environment.id,
@@ -115,11 +122,18 @@ export async function resumeOrcadUpdateTransportRepair(
     checkConnection
   )
   const updated = await resolveEnvironment(path, environment.id)
-  const activeVersion = await readExpectedActiveBuild()
+  const { active } = await readOrcadActivationRecord(slot)
+  checkConnection?.()
+  if (active !== repair.version) {
+    throw new Error('The server changed. Check for updates again.')
+  }
+  if (forwardingRepairPending === undefined) {
+    finishOrcadUpdateTransportRepair(path, environment.id, repair)
+  }
   return {
     outcome: 'already-current',
     environment: redactRuntimeEnvironment(updated),
-    activeVersion,
+    activeVersion: active,
     forwardingRepairPending
   }
 }

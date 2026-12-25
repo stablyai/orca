@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   withManagedOrcadLifecycle: vi.fn(),
   resolveLinkedOrcadContext: vi.fn(),
   readOrcadActivationRecord: vi.fn(),
+  readOrcadActivationTransaction: vi.fn(),
   execCommand: vi.fn(),
   spawnProcess: vi.fn(),
   listConfirmedRunningWslDistros: vi.fn(),
@@ -86,6 +87,10 @@ vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', async (or
 vi.mock('../activation/orcad-activation-record-store', async (original) => ({
   ...(await original<object>()),
   readOrcadActivationRecord: mocks.readOrcadActivationRecord
+}))
+vi.mock('../activation/orcad-activation-transaction-store', async (original) => ({
+  ...(await original<object>()),
+  readOrcadActivationTransaction: mocks.readOrcadActivationTransaction
 }))
 vi.mock('./orcad-managed-lifecycle', () => ({
   withManagedOrcadLifecycle: mocks.withManagedOrcadLifecycle,
@@ -240,28 +245,31 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
           deployment: sshDeployment
         })
       )
-      mocks.resolveLinkedOrcadContext
-        .mockResolvedValueOnce({})
-        .mockResolvedValueOnce({})
-        .mockResolvedValueOnce({})
+      mocks.resolveLinkedOrcadContext.mockResolvedValue({})
       mocks.readOrcadActivationRecord
+        .mockResolvedValueOnce({ active: 'v1' })
         .mockResolvedValueOnce({ active: 'v3' })
         .mockResolvedValueOnce({ active: 'v2' })
         .mockResolvedValueOnce({ active: 'v3' })
+        .mockResolvedValueOnce({ active: 'v3' })
         .mockResolvedValueOnce({ active: 'v2' })
         .mockResolvedValueOnce({ active: 'v2' })
+      mocks.readOrcadActivationTransaction.mockResolvedValue(null).mockResolvedValueOnce({
+        operation: 'activate',
+        phase: 'candidate-ready',
+        candidateVersion: 'v2'
+      })
       const retry = (repairVersion?: string) =>
         updateManagedOrcadEnvironment('/tmp/user-data', {
           selector: 'env-1',
           offer: { ...offer, repairVersion },
           invalidateTransport
         })
+      await expect(retry()).rejects.toThrow('use Recover on the server')
       await expect(retry('v2')).rejects.toThrow('The server changed.')
-      pairingRevision = 2
-      mocks.rebuildOrcadManagedTunnel.mockRejectedValueOnce(
-        new Error('Could not rebuild forwarding.')
-      )
       await expect(retry()).rejects.toThrow('The server changed.')
+      await expect(retry()).rejects.toThrow('The server changed.')
+      pairingRevision = 2
       await expect(retry()).resolves.toMatchObject({
         outcome: 'already-current',
         activeVersion: 'v2',
@@ -270,6 +278,8 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
       expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledTimes(3)
       expect(mocks.deployOrcad).toHaveBeenCalledTimes(2)
     } finally {
+      mocks.resolveLinkedOrcadContext.mockReset()
+      mocks.readOrcadActivationTransaction.mockReset()
       mocks.withManagedOrcadLifecycle.mockReset()
       const repair = currentOrcadUpdateTransportRepair(
         '/tmp/user-data',
