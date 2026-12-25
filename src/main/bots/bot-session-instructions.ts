@@ -6,15 +6,15 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
-import type { BotSessionPlace } from './bot-orca-cli-command'
-import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
-import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
-import type { BotTurnContext } from './bot-turn-context'
-import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+import type { BotSessionPlace } from './turns/bot-orca-cli-command'
+import { botSessionPreamble, type BotRulesOwner } from './turns/bot-preamble'
+import { type BotHomeFilesystem, localBotHomeFilesystem } from './workspaces/bot-home'
+import type { BotTurnContext } from './turns/bot-turn-context'
+import type { BotProjectRuntimeEnvStore } from './workspaces/bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
   buildBotBoundProjectInstructions
-} from './bot-project-session-context'
+} from './workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
 import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'

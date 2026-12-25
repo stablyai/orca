@@ -54,6 +54,7 @@ export type LayoutFrameSlices = Pick<
   | 'layoutByWorktree'
   | 'openFiles'
   | 'editorDrafts'
+  | 'strandedEditorDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
@@ -215,6 +216,7 @@ function buildLayoutFrameSlicesTitledBy(
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
+    strandedEditorDrafts: editor.state.strandedEditorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
