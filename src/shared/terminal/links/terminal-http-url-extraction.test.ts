@@ -25,7 +25,8 @@ const CASES: [line: string, url: string][] = [
   ['see https://example.com; next', 'https://example.com'],
   ['curl https://example.com/a; echo done', 'https://example.com/a'],
   ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
-  ['https://example.com/a;b', 'https://example.com/a;b']
+  ['https://example.com/a;b', 'https://example.com/a;b'],
+  ['https://example.com/search?q=中文 x', 'https://example.com/search?q=中文']
 ]
 
 const SEVERAL_URL_CASES: [line: string, urls: string[]][] = [
@@ -73,6 +74,18 @@ describe('terminal http url parentheses', () => {
         extractTerminalHttpLinks(`${url}${suffix} ${nextUrl}`).map((link) => link.url)
       ).toEqual([nextUrl])
     }
+  })
+
+  it('ends a url at glued CJK prose but keeps a CJK path', () => {
+    const line =
+      '打开http://localhost:5173/dashboard页面和https://zh.wikipedia.org/wiki/中文 https://a.com/路径/b https://a.com/x에서?.'
+    const links = extractTerminalHttpLinks(line)
+    expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual([
+      'http://localhost:5173/dashboard',
+      'https://zh.wikipedia.org/wiki/中文',
+      'https://a.com/路径/b',
+      'https://a.com/x'
+    ])
   })
 
   it.each(['const prefix = "https://" + host', 'https://. ', 'https://? x', 'https://[ '])(

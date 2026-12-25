@@ -11,22 +11,26 @@ import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal
 
 export function createWrappedTerminalHttpLinkProvider(
   terminal: Pick<Terminal, 'buffer'>,
-  handlers: TerminalUrlHandlers
+  handlers: Pick<ILink, 'activate' | 'leave'> & Pick<TerminalUrlHandlers, 'hover'>,
+  { joinHardWraps = true }: { joinHardWraps?: boolean } = {}
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
+      const links: ILink[] = []
       for (const logicalLine of buildTerminalHttpLogicalLines(
         terminal.buffer.active,
         bufferLineNumber
       )) {
-        if (!hasHardWrappedRows(logicalLine)) {
+        const hardWrapped = hasHardWrappedRows(logicalLine)
+        // Why: of the soft rows, xterm's web-links addon only misses links that CJK prose cuts.
+        if (hardWrapped ? !joinHardWraps || links.length > 0 : !/[^ -~]/.test(logicalLine.text)) {
           continue
         }
-        const links = extractTerminalHttpLinks(logicalLine.text).flatMap((parsed): ILink[] => {
+        for (const parsed of extractTerminalHttpLinks(logicalLine.text)) {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           if (
             !range ||
-            range.start.y === range.end.y ||
+            !(hardWrapped ? range.start.y !== range.end.y : parsed.cutFromProse) ||
             bufferLineNumber < range.start.y ||
             bufferLineNumber > range.end.y ||
             terminalLogicalLinkHasOscLink(
@@ -36,7 +40,7 @@ export function createWrappedTerminalHttpLinkProvider(
               parsed.endIndex
             )
           ) {
-            return []
+            continue
           }
           const rowRange = rangeForParsedLinkOnRow(
             logicalLine,
@@ -45,11 +49,11 @@ export function createWrappedTerminalHttpLinkProvider(
             bufferLineNumber
           )
           if (!rowRange) {
-            return []
+            continue
           }
           const link = {
             text: parsed.url,
-            range: rowRange,
+            range: hardWrapped ? rowRange : range,
             ...handlers,
             hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
             isBufferValid: () =>
@@ -68,14 +72,10 @@ export function createWrappedTerminalHttpLinkProvider(
                 parsed.endIndex
               )
           }
-          return [link]
-        })
-        if (links.length > 0) {
-          callback(links)
-          return
+          links.push(link)
         }
       }
-      callback(undefined)
+      callback(links.length > 0 ? links : undefined)
     }
   }
 }
