@@ -12,6 +12,8 @@ export type RunMailboxAudienceCache = {
   generationKey: string
   scannedThroughSequence: number
   typedScannedThrough: Map<MessageType, number>
+  /** Urgent and high mail is read ahead of the scan, up to here. */
+  priorityScannedThrough: number
   hasTypedAhead: boolean
   conversation: AudienceBucket
   orca: AudienceBucket
@@ -34,6 +36,7 @@ function createEmptyCache(mailboxHandle: string, generationKey: string): RunMail
     generationKey,
     scannedThroughSequence: -1,
     typedScannedThrough: new Map(),
+    priorityScannedThrough: -1,
     hasTypedAhead: false,
     conversation: createEmptyBucket(),
     orca: createEmptyBucket(),
@@ -142,6 +145,7 @@ export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle:
   untrackAllForCache(state, cache)
   cache.scannedThroughSequence = -1
   cache.typedScannedThrough.clear()
+  cache.priorityScannedThrough = -1
   cache.hasTypedAhead = false
   cache.conversation = createEmptyBucket()
   cache.orca = createEmptyBucket()
@@ -167,7 +171,7 @@ export function deleteAudienceCacheEntry(
     }
   }
   if (bucket.entries.size === 0) {
-    bucket.maxSequence = -1
+    bucket.last = null
     bucket.dirtyOrder = false
   }
   untrackOwnerIfUncached(db, cache, id)

@@ -15,13 +15,17 @@ import {
 import {
   deleteAudienceCacheEntry,
   getRunMailboxAudienceCache,
-  insertAudienceCacheEntries,
   settleRoutedAudienceIds,
   type RunMailboxAudienceCache
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
+import {
+  MAIL_PRIORITY_RANK,
+  MAIL_PRIORITY_RANK_SQL
+} from '../../../../orchestration/db/messages/message-priority-order'
 import type { StructuredMailProvenanceCache } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import {
   AUDIENCE_META_COLUMNS,
+  cacheAudienceRows,
   classifyAudienceBatch,
   resolveCheckMailAudience,
   type AudienceMetaRow,
@@ -59,30 +63,12 @@ export function resolveRunMailboxAudienceReader(args: {
   const getCache = (): RunMailboxAudienceCache =>
     getRunMailboxAudienceCache(args.db, mailboxHandle, generationKey)
 
-  const recordRows = (cache: RunMailboxAudienceCache, rows: readonly AudienceMetaRow[]): void => {
-    const unseen = rows.filter(
-      (row) => !cache.conversation.entries.has(row.id) && !cache.orca.entries.has(row.id)
+  const recordRows = (cache: RunMailboxAudienceCache, rows: readonly AudienceMetaRow[]): void =>
+    cacheAudienceRows(
+      { db: args.db, mailboxHandle, sessionId, senderSnapshot, provenanceCache },
+      cache,
+      rows
     )
-    if (unseen.length === 0) {
-      return
-    }
-    const classified = classifyAudienceBatch({
-      db: args.db,
-      mailboxHandle,
-      sessionId,
-      senderSnapshot,
-      provenanceCache,
-      messages: unseen
-    })
-    const convEntries: CachedAudienceEntry[] = []
-    const orcaEntries: CachedAudienceEntry[] = []
-    for (const row of unseen) {
-      const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
-      ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
-    }
-    insertAudienceCacheEntries(args.db, cache, cache.conversation, convEntries)
-    insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
-  }
 
   const scannedThroughForType = (cache: RunMailboxAudienceCache, type: MessageType): number =>
     Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
@@ -103,31 +89,48 @@ export function resolveRunMailboxAudienceReader(args: {
              AND id IN (${slice.map(() => '?').join(',')})`
         )
         .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
-      // Rows past the scan position wait for the scan; caching them early would jump older unscanned mail.
+      // Normal mail past the scan position waits for the scan; caching it early would jump older unscanned mail.
       recordRows(
         cache,
-        rows.filter((row) => row.sequence <= scannedThroughForType(cache, row.type))
+        rows.filter(
+          (row) =>
+            row.priority !== 'normal' || row.sequence <= scannedThroughForType(cache, row.type)
+        )
       )
       settleRoutedAudienceIds(args.db, cache, slice)
     }
   }
 
-  const scanNextPage = (cache: RunMailboxAudienceCache): AudienceMetaRow[] => {
+  const readUnreadAfter = (sequence: number, aboveNormal = false): AudienceMetaRow[] =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
-    const page = args.db.db
+    args.db.db
       .prepare(
-        `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
+        `SELECT ${AUDIENCE_META_COLUMNS} FROM messages ${aboveNormal ? 'INDEXED BY idx_messages_unread_priority' : ''}
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'
+           ${aboveNormal ? `AND ${MAIL_PRIORITY_RANK_SQL} < ${MAIL_PRIORITY_RANK.normal}` : ''}
            AND sequence > ?
          ORDER BY sequence ASC LIMIT ?`
       )
       .all(
         args.runId,
         mailboxHandle,
-        cache.scannedThroughSequence,
-        ORCHESTRATION_DELIVERY_BATCH_LIMIT
+        sequence,
+        aboveNormal ? -1 : ORCHESTRATION_DELIVERY_BATCH_LIMIT
       ) as AudienceMetaRow[]
+
+  /** All new urgent and high mail, so none waits behind a backlog the page scan has not reached. */
+  const scanPriorityMail = (cache: RunMailboxAudienceCache): void => {
+    const rows = readUnreadAfter(
+      Math.max(cache.scannedThroughSequence, cache.priorityScannedThrough),
+      true
+    )
+    recordRows(cache, rows)
+    cache.priorityScannedThrough = rows.at(-1)?.sequence ?? cache.priorityScannedThrough
+  }
+
+  const scanNextPage = (cache: RunMailboxAudienceCache): AudienceMetaRow[] => {
+    const page = readUnreadAfter(cache.scannedThroughSequence)
     if (page.length > 0) {
       recordRows(cache, page)
       cache.scannedThroughSequence = page.at(-1)!.sequence
@@ -241,7 +244,7 @@ export function resolveRunMailboxAudienceReader(args: {
     }
     let count = 0
     for (const entry of bucket.entries.values()) {
-      if (entry.sequence <= cache.scannedThroughSequence) {
+      if (entry.priority !== 'normal' || entry.sequence <= cache.scannedThroughSequence) {
         count++
         if (count >= maxNeeded) {
           return count
@@ -257,6 +260,7 @@ export function resolveRunMailboxAudienceReader(args: {
   ): AudienceDeliverySelection => {
     const cache = getCache()
     drainPendingRouted(cache)
+    scanPriorityMail(cache)
     if (wakeTypes?.length) {
       // Probe requested wake types via the type index, stopping as soon as one matching message is found.
       scanTypedCursors(cache, wakeTypes, 1, true)
@@ -270,7 +274,10 @@ export function resolveRunMailboxAudienceReader(args: {
       let covered = coveredCount(cache, limit + 1)
       while (morePages && covered <= limit) {
         const page = scanNextPage(cache)
-        covered += page.filter((row) => cache[audience].entries.has(row.id)).length
+        // Urgent and high mail was counted before its page.
+        covered += page.filter(
+          (row) => row.priority === 'normal' && cache[audience].entries.has(row.id)
+        ).length
         morePages = page.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT
       }
       if (!morePages) {
@@ -290,6 +297,7 @@ export function resolveRunMailboxAudienceReader(args: {
     }
     const cache = getCache()
     drainPendingRouted(cache)
+    scanPriorityMail(cache)
     scanTypedCursors(cache, typeFilter, limit, false)
     return loadMailboxMessagesByIds(args.db, collectFromBucket(cache, limit, typeFilter).messageIds)
   }

@@ -1,6 +1,10 @@
 // Mail sent to a coordinator's own address outside its Runs (bot item mail, run_unbound) has no Run
 // Delivery; a plain check returns it with the Run's mail, as the pointer it was woken by names no Run.
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
+import {
+  compareMailQueuePosition,
+  type MailQueuePosition
+} from '../../../../orchestration/db/messages/message-priority-order'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -39,7 +43,7 @@ export function ownDirectMail(
   )
 }
 
-/** Takes the caller's own direct mail and adds it to the Run check's answer, in sequence order. */
+/** Takes the caller's own direct mail and adds it to the Run check's answer, in queue order. */
 export async function withOwnDirectMail(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -77,13 +81,15 @@ export async function withOwnDirectMail(args: {
     revalidate: args.revalidate,
     record: args.record,
     respond: (taken) => {
-      const sequence = new Map(
+      const positions = new Map<string, MailQueuePosition>(
         [...taken, ...(run.messages ?? []).map((m) => db.getMessageById(m.id))]
           .filter((row): row is MessageRow => !!row)
-          .map((row) => [row.id, row.sequence])
+          .map((row) => [row.id, row])
       )
-      const messages = [...(run.messages ?? []), ...exposeMessages(taken)].sort(
-        (a, b) => (sequence.get(a.id) ?? 0) - (sequence.get(b.id) ?? 0)
+      const positionOf = (message: MailboxMessageReceipt) =>
+        positions.get(message.id) ?? { priority: 'normal', sequence: 0 }
+      const messages = [...(run.messages ?? []), ...exposeMessages(taken)].sort((a, b) =>
+        compareMailQueuePosition(positionOf(a), positionOf(b))
       )
       const { next, ...rest } = run
       // Follow-ups and the formatted view are rebuilt over the whole answer, in its order.

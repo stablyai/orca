@@ -149,7 +149,11 @@ describe('orchestration.check audience isolation on bound external conversations
     function addRunMessage(
       audience: 'connector' | 'orca',
       index: number,
-      opts?: { alreadyOffered?: boolean; reserveOpId?: string }
+      opts?: {
+        alreadyOffered?: boolean
+        reserveOpId?: string
+        priority?: MessageRow['priority']
+      }
     ): MessageRow {
       const task = db.createTask({ runId: run.id, spec: `work ${index}` })
       const dispatch = db.createDispatchContext({
@@ -169,6 +173,7 @@ describe('orchestration.check audience isolation on bound external conversations
         subject: `${audience} report ${index}`,
         body: `secret-${audience}-body-${index}`,
         type: 'escalation',
+        priority: opts?.priority,
         senderDispatchId: dispatch.id
       })
       if (opts?.alreadyOffered) {
@@ -269,6 +274,34 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(result.next).toBeUndefined()
     expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
     expect(orcaIds.every((id) => db.getMessageById(id)?.read === 0)).toBe(true)
+  })
+
+  it('takes urgent mail first from past the scanned page, then the rest in order', async () => {
+    const { ctx, run, addRunMessage, pointerOpenerFor } = setupBoundEnv()
+    const older: string[] = []
+    const add = (count: number) => {
+      for (let i = 0; i < count; i++) {
+        addRunMessage('orca', 1000 + older.length, { priority: 'urgent' })
+        older.push(addRunMessage('connector', older.length).id)
+      }
+    }
+    add(120)
+    const urgent = addRunMessage('connector', 2000, { priority: 'urgent' })
+    add(5)
+    const high = addRunMessage('connector', 2001, { priority: 'high' })
+    activeOpener = pointerOpenerFor(urgent, 'item-card-connector')
+    const check = { run: run.id, terminal: SESSION_HANDLE }
+
+    const first = await callCheck(check, ctx)
+    expect(first.messages.map((m) => m.id)).toEqual([urgent.id, high.id, ...older.slice(0, 48)])
+
+    const late = addRunMessage('connector', 2002, { priority: 'high' })
+    const typed = await callCheck({ ...check, peek: true, types: 'escalation' }, ctx)
+    expect(typed.messages.map((m) => m.id)).toEqual([late.id, ...older.slice(48)])
+    const second = await callCheck(check, ctx)
+    expect(second.messages.map((m) => m.id)).toEqual([late.id, ...older.slice(48, 97)])
+    const third = await callCheck(check, ctx)
+    expect(third.messages.map((m) => m.id)).toEqual(older.slice(97))
   })
 
   it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {

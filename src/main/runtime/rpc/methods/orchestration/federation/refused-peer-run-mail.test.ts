@@ -86,11 +86,11 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
     const mail = home.getUnreadMessages(`run:${homeRun.id}`)
     expect(mail.map(({ type, subject, priority }) => ({ type, subject, priority }))).toEqual([
       { type: 'status', subject: 'Rejected decision_gate: Pick one', priority: 'high' },
-      { type: 'decision_gate', subject: 'Real gate', priority: 'normal' },
-      { type: 'worker_done', subject: 'Rejected worker_done: Done', priority: 'high' }
+      { type: 'worker_done', subject: 'Rejected worker_done: Done', priority: 'high' },
+      { type: 'decision_gate', subject: 'Real gate', priority: 'normal' }
     ])
     expect(mail[0]?.body).toContain('Task task_wrong does not belong to Dispatch')
-    expect(JSON.parse(mail[2]?.payload ?? '{}')).toMatchObject({
+    expect(JSON.parse(mail[1]?.payload ?? '{}')).toMatchObject({
       _orcaLifecycleRejection: { code: 'unknown_task' }
     })
   } finally {
