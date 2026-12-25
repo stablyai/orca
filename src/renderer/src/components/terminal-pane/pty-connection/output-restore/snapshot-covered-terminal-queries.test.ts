@@ -41,6 +41,7 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these installers only access the supplied restore, transport and output fields.
   const session = {
     pane: { terminal },
+    deps: { isVisibleRef: { current: false } },
     terminalCapabilityRepliesDisposable: capabilityReplies,
     transport: { getPtyId: () => 'remote-pty' },
     transportStreamGeneration: 1,
