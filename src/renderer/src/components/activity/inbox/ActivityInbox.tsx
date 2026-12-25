@@ -1,6 +1,4 @@
-// Activity with the app rail on: one flat list of notifications, newest first. Read rows stay, at a lighter title
-// weight, until you clear them; Unreads hides read news but keeps to-dos and every bot item still in Needs you, and
-// lists unread above read. Never a monitor of what is running.
+// Unreads shows unread news and to-dos. A read item stays only while anchoring its reply popover.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -68,7 +66,6 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
-const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -190,22 +187,12 @@ export default function ActivityInbox({
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
-  const keepListed = useCallback(
-    (keys: readonly string[]) => {
-      if (unreadsOnly && keys.length > 0) {
-        setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
-      }
-    },
-    [unreadsOnly]
-  )
   // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
   // The groups are React state, moved on only once a render commits, so a render React discards changes none.
   const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
   const setUnreadsOnly = useCallback(
     (on: boolean) => {
-      setKeptWhileUnreadsOnly(NO_KEYS)
-      // Flipping the view regroups, as kept rows reset with it.
+      // Flipping the view regroups the rows.
       setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
       setReadFilter(on ? 'unread' : 'all')
     },
@@ -229,15 +216,16 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
+  const unreadAnchorKey = unreadsOnly ? popoverItemKey : null
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
-        keptWhileUnreadsOnly,
+        popoverItemKey: unreadAnchorKey,
         statusFilter,
         searchQuery
       }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, unreadAnchorKey, statusFilter, searchQuery]
   )
 
   const [selection] = useState(createActivityInboxSelection)
@@ -283,8 +271,7 @@ export default function ActivityInbox({
     threadActions,
     selection,
     unreadsOnly,
-    keptWhileUnreadsOnly,
-    keepListed,
+    popoverItemKey,
     openedKey,
     setOpened,
     setPopoverItem
@@ -407,6 +394,7 @@ export default function ActivityInbox({
       ) : null}
       <div
         ref={attachScrollElement}
+        data-activity-inbox-scroll={readFilter}
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >

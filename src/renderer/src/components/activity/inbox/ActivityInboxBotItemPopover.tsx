@@ -39,9 +39,9 @@ import {
 
 // Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+// Under Unreads, removing the anchor on pointerdown would move the pressed row before its click.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
-  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
+  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls], [data-activity-inbox-scroll="unread"] [data-activity-inbox-key]'
 
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 
@@ -137,6 +137,7 @@ export function ActivityInboxBotItemPopoverFrame({
 }): React.JSX.Element {
   const contentId = useId()
   const anchorRef = useRef<HTMLDivElement | null>(null)
+  const inboxRef = useRef<HTMLElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
@@ -147,6 +148,8 @@ export function ActivityInboxBotItemPopoverFrame({
   // Measured on open, before paint, so the popover never lands over the title bar.
   useLayoutEffect(() => {
     if (open) {
+      inboxRef.current =
+        anchorRef.current?.closest<HTMLElement>('[data-activity-inbox-scroll]') ?? null
       setHeaderHeight(readAppHeaderHeight(anchorRef.current))
     }
   }, [open])
@@ -244,11 +247,11 @@ export function ActivityInboxBotItemPopoverFrame({
             if (document.activeElement && document.activeElement !== document.body) {
               return
             }
-            anchorRef.current
-              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
-              ?.focus({
-                preventScroll: true
-              })
+            const row = anchorRef.current?.querySelector<HTMLButtonElement>(
+              '[data-activity-inbox-row-button]'
+            )
+            const target = row ?? inboxRef.current
+            target?.focus({ preventScroll: true })
           }
         }}
         onEscapeKeyDown={(event) => {
