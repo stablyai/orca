@@ -123,10 +123,22 @@ export type NativeChatEditPatchHunk = {
   lines: string[]
 }
 
+/** One file in a multi-file edit result, such as Claude Code's `bashEditDiff.files[]`. */
+export type NativeChatEditPatchFile = {
+  filePath: string
+  hunks: NativeChatEditPatchHunk[]
+  /** Set when later rows were dropped: the line counts of this file's edit. */
+  cut?: { added: number; removed: number }
+}
+
 /** Provider-resolved file hunks: Claude attaches them to results; Codex resolves ranges in its patch before sending. */
 export type NativeChatEditPatch = {
   filePath?: string
   hunks: NativeChatEditPatchHunk[]
+  /** Multi-file edits use `files`; single-file providers keep `filePath` + `hunks`. */
+  files?: NativeChatEditPatchFile[]
+  /** Files Claude counted beyond the ones listed in `files`. */
+  moreFiles?: number
   /** Set when later rows were dropped: the line counts of the whole edit. */
   cut?: { added: number; removed: number }
 }
