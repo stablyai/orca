@@ -1,6 +1,7 @@
 import type {
   PermissionOption,
   SessionNotification,
+  SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
@@ -10,6 +11,8 @@ export type AcpUpdateNormalization = {
   /** The id whose row a message chunk belongs to, when the agent gives one message several. It reads
    *  the agent's own ids, also behind a relay continuation's tag, and is applied once. */
   messageRowId?(messageId: string): string
+  /** Empty reasoning fields can accompany each answer delta without starting a new message. */
+  isPlaceholderThought?(update: SessionUpdate): boolean
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** Replaces an option's own label when it misstates what the agent remembers. */
