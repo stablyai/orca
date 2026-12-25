@@ -10,21 +10,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
   botItemLinkRows,
   botItemWorkerRow,
   type BotItemLinkRow
-} from '../../../../../shared/bots/bot-item-link-rows'
-import { botItemLinkChipOrder } from '../../../../../shared/bots/bot-item-link-order'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
+import { botItemLinkChipOrder } from '../../../../../shared/bots/items/bot-item-link-order'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import {
   botChatTreeWorkerOpen,
   botChatTreeWorkerRunning,
   WorkerStateIcon
-} from '../BotChatTreeWorkerRow'
+} from '../chat-tree/BotChatTreeWorkerRow'
 import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
 import type { BotItemFileContext } from './bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'

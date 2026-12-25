@@ -6,6 +6,7 @@ import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browse
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
 import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
+import { recordOpenPerformanceCount } from '../telemetry/open-performance-summary'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import { getOnboardingCohortAtEmit } from '../telemetry/onboarding-cohort-classifier'
 import { resolveConsent, type ConsentState } from '../telemetry/consent'
@@ -37,6 +38,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'chat_history_cleanup_run',
   'deleted_chats_discard',
   'main_window_launch_failed',
+  'open_performance_summary',
   'daemon_adopted',
   'daemon_async_io_health',
   'daemon_audit_eligibility',
@@ -65,6 +67,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
+  'account_sign_in_result',
   'windows_claude_hook_helper_checked',
   'agent_started',
   'agent_hook_setup_ended',
@@ -90,6 +93,13 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
 export function registerTelemetryHandlers(store: Store): void {
   storeRef = store
   bannerInitializedStore = null
+
+  ipcMain.handle('telemetry:countOpen', (event, payload: unknown): void => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return
+    }
+    recordOpenPerformanceCount(payload)
+  })
 
   ipcMain.handle(
     'telemetry:assignBrowserExtensionsBanner',

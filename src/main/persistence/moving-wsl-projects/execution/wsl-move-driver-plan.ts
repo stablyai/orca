@@ -5,6 +5,7 @@
  */
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL,
   type WslMoveDroppedProject,
@@ -195,6 +196,12 @@ export async function prepareWslMove(
     : null
   if (unsettled) {
     return unsettled
+  }
+  // Able, yet its row offers a restart: it would refuse the manifest, after every terminal was paused.
+  if (host.serverState === 'restart-offered') {
+    return refusal('wsl_move_host_update_required', {
+      detail: WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL
+    })
   }
   const selection =
     request.repoIds || request.folderWorkspaceIds
