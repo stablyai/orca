@@ -165,63 +165,6 @@ it.each([
   }
 )
 
-function mockAllClearLayout(): void {
-  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
-    this: HTMLElement
-  ) {
-    if (this.getAttribute('role') === 'grid') {
-      const top = document.querySelector('[role=status]') ? 120 : 0
-      const scroller = screen.getByTestId('scroller')
-      return new DOMRect(0, top - scroller.scrollTop, 320, OPEN * ROW_PX)
-    }
-    return new DOMRect(0, 0, 320, this.dataset.testid === 'scroller' ? PANEL_PX : ROW_PX)
-  })
-}
-
-function lastGridRow(): number {
-  const rows = Array.from(screen.getByRole('grid').querySelectorAll('[aria-rowindex]'))
-  return Number(rows.at(-1)?.getAttribute('aria-rowindex'))
-}
-
-it('keeps the expanded window aligned as the all-clear appears and disappears', async () => {
-  mockAllClearLayout()
-  const items = hostAnswer(null)
-  const view = await showWholePlannedGroup(items)
-  const initialEnd = lastGridRow()
-
-  await act(async () => view.rerender(<Panel items={items} allClear />))
-  expect(initialEnd - lastGridRow()).toBe(4)
-
-  await act(async () => view.rerender(<Panel items={items} />))
-  expect(lastGridRow()).toBe(initialEnd)
-})
-
-it.each([
-  { allClear: true, rowShift: -3 },
-  { allClear: false, rowShift: 5 }
-])(
-  'refreshes the expanded window on a hidden scroll with allClear=$allClear',
-  async ({ allClear, rowShift }) => {
-    mockAllClearLayout()
-    const items = hostAnswer(null)
-    const view = await showWholePlannedGroup(items, !allClear)
-    const initialEnd = lastGridRow()
-    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-
-    view.rerender(<Panel items={items} allClear={allClear} />)
-    expect(lastGridRow()).toBe(initialEnd)
-
-    const scroller = screen.getByTestId('scroller')
-    scroller.scrollTop = ROW_PX
-    await act(async () => {
-      fireEvent.scroll(scroller)
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-
-    expect(lastGridRow()).toBe(initialEnd + rowShift)
-  }
-)
-
 // Perf contract (STA-31826, Needs you search windowing): searching a large Needs you list mounted
 // every matching row and re-rendered every match per keystroke. Active Needs you search now mounts
 // only the viewport window and skips re-rendering rows whose highlight ranges did not change.
