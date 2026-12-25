@@ -10,14 +10,15 @@ import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
-// Orca's own `claude` and `codex` functions already escape their arguments.
-const ESCAPING_WRAPPERS = new Set(['claude', 'codex'])
-
-function mayRunEscapingWrapper(program: string, launchAgent: TuiAgent): boolean {
+function mayRunEscapingWrapper(
+  program: string,
+  launchAgent: TuiAgent,
+  escapingWrappers: readonly string[]
+): boolean {
   // A bare override such as `cx` can be the user's alias for the wrapped name.
-  return ESCAPING_WRAPPERS.has(launchAgent)
+  return escapingWrappers.includes(launchAgent)
     ? !/[\\/]|\.(?:exe|cmd|bat|ps1)$/i.test(program)
-    : ESCAPING_WRAPPERS.has(program.toLowerCase())
+    : escapingWrappers.includes(program.toLowerCase())
 }
 
 /** Whether the planner put a prompt last on the line, judged by the token it writes before one. */
@@ -62,10 +63,12 @@ function quotePromptLiteral(prompt: string, batchProgram: boolean): string | nul
 }
 
 /** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).
- * Quote the prompt, which Orca puts last on the line, the way the program will parse it. */
+ * Quote the prompt, which Orca puts last on the line, the way the program will parse it.
+ * `escapingWrappers` names Orca's functions in the shell that runs the line; they escape their own arguments. */
 export function escapeWindowsPowerShellPrompt(
   command: string,
-  launchAgent: TuiAgent | undefined
+  launchAgent: TuiAgent | undefined,
+  escapingWrappers: readonly string[]
 ): string {
   if (!isTuiAgent(launchAgent)) {
     return command
@@ -80,7 +83,7 @@ export function escapeWindowsPowerShellPrompt(
     parsed.tokens.length < 2 ||
     parsed.tokens.includes('--%') ||
     parsed.spans.some((span) => span.divergesFromShell) ||
-    mayRunEscapingWrapper(parsed.tokens[0], launchAgent) ||
+    mayRunEscapingWrapper(parsed.tokens[0], launchAgent, escapingWrappers) ||
     !endsWithPrompt(parsed.tokens, launchAgent)
   ) {
     return command

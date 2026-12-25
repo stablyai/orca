@@ -54,6 +54,7 @@ async function compileCommandLineToArgvProgram(root: string, executable: string)
 // Why native: the gate always runs Windows PowerShell 5.1, whose argv marshalling is what splits the prompt.
 it.skipIf(process.platform !== 'win32').each([
   ['claude', 'claude', '--', 'node'],
+  ['omp', 'omp', '--', 'node'],
   ['gemini', 'gemini', '--prompt-interactive', 'node'],
   ['antigravity', 'agy', '--prompt-interactive', 'CommandLineToArgvW']
 ] as const)(

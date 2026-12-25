@@ -3,7 +3,10 @@ import { encodePowerShellCommand } from '../../shell/launch/powershell-command-e
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import {
+  getPowerShellAgentWrappers,
+  POWERSHELL_AGENT_WRAPPER_NAMES
+} from '../../shell/launch/agents/powershell-agent-wrappers'
 import {
   nativeWindowsPathToPosixShellPath,
   resolveSetupRunnerCommand,
@@ -80,7 +83,8 @@ export function createSequencedSetupAgentCommands(args: {
         // The gate always runs Windows PowerShell 5.1, whatever shell the pane uses.
         [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: escapeWindowsPowerShellPrompt(
           args.startupCommand,
-          args.launchAgent
+          args.launchAgent,
+          POWERSHELL_AGENT_WRAPPER_NAMES
         ),
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()

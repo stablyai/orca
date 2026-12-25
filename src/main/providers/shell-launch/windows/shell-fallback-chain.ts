@@ -8,6 +8,7 @@ import {
   POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
   quotePowerShellLiteral
 } from '../../../../shared/shell/launch/powershell-native-argument'
+import { POWERSHELL_AGENT_WRAPPER_NAMES } from '../../../../shared/shell/launch/agents/powershell-agent-wrappers'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
 import { escapeWindowsPowerShellPrompt } from '../../../../shared/agent-launch/startup/windows-powershell-prompt-quotes'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
@@ -33,6 +34,8 @@ const POWERSHELL_PLAIN_WORD = new RegExp(
 )
 // Inside PowerShell double quotes only `"`, the backtick escape and `$` expansion are special.
 const POWERSHELL_PLAIN_DOUBLE_QUOTED = /^[^"`$\u201C\u201D\u201E]+$/
+// A pane also defines `omp` (getPowerShellOmpShellWrapper).
+const PANE_ESCAPING_WRAPPERS = [...POWERSHELL_AGENT_WRAPPER_NAMES, 'omp']
 const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
@@ -109,7 +112,9 @@ function startupCommandForShell(
     // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
     return convertPowerShellStartupCommandToCmd(command) ?? command
   }
-  return shell === 'powershell.exe' ? escapeWindowsPowerShellPrompt(command, launchAgent) : command
+  return shell === 'powershell.exe'
+    ? escapeWindowsPowerShellPrompt(command, launchAgent, PANE_ESCAPING_WRAPPERS)
+    : command
 }
 
 /** Requested PowerShell → inbox PowerShell → cmd.exe, with absolute ConPTY-safe paths and per-shell argv.
