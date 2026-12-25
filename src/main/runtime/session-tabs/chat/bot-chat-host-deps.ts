@@ -99,11 +99,12 @@ function wireBotSessions(
       const id = orchestration
         .getExistingOrchestrationDbForReceipts()
         ?.getBotConversationActsFor(root)?.automationId
-      return id
-        ? store()
-            .listAutomations?.()
-            .find((entry) => entry.id === id)?.bot
-        : undefined
+      if (!id) {
+        return undefined
+      }
+      const automations = store().listAutomations?.()
+      const automation = automations?.find((entry) => entry.id === id)
+      return automation ? automation.bot : automations && 'deleted'
     }
   })
 }

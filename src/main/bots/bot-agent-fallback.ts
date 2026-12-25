@@ -1,9 +1,13 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit or stops answering.
 import type { Bot, BotLastFallback } from '#shared/bot-types'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
-import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
+import {
+  effectiveBotFallbackEntries,
+  remainingBotFallbackEntries
+} from '#shared/bots/bot-fallback-agents'
 import { botFallbackHoldState, withFallbackHold } from '#shared/bots/fallback/bot-fallback-holds'
 import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
+import { fallbackOrderIndex } from '#shared/bots/fallback/fallback-agent-entries'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
@@ -25,8 +29,9 @@ export type BotAgentFallbackDeps = {
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   /** A chat started as a worker follows the worker list, never its bot's. */
   isWorker?: (sessionId: string) => boolean
-  /** The bot target of the automation whose run started the chat, if one did. */
-  automationTargetOf?: (sessionId: string) => AutomationBotTarget | undefined
+  /** The bot target of the automation whose run started the chat, if one did; 'deleted' when that
+   *  automation is gone, so its pin and opt-in are unknown. */
+  automationTargetOf?: (sessionId: string) => AutomationBotTarget | 'deleted' | undefined
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
   getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
   now?: () => number
@@ -92,18 +97,31 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   }
   /** The bot a chat's fallback order starts from: a run on an agent its automation pins starts from
    *  that agent, and moves only when the automation opts in, since a person picked that agent. */
-  const followed = (bot: Bot, sessionId: string): Bot | null => {
-    const target = deps.automationTargetOf?.(sessionId)
+  const followed = (bot: Bot, session: AgentSessionRecord): Bot | null => {
+    const target = deps.automationTargetOf?.(session.sessionId)
+    if (target === 'deleted') {
+      // Only a run on the bot's own agent is surely unpinned; any other may lack the opt-in.
+      return session.provider === bot.agent ? bot : null
+    }
     const setup = target?.botId === bot.id ? botAutomationSetup(target, bot) : null
     if (!setup?.own) {
       return bot
     }
-    return target?.useBotFallback === true ? botOnSetup(bot, setup) : null
+    if (target?.useBotFallback !== true) {
+      return null
+    }
+    // A pinned agent already in the bot's order moves on from where it sits there, never back.
+    const order = [
+      { agent: bot.agent, ...(bot.launch?.model ? { model: bot.launch.model } : {}) },
+      ...effectiveBotFallbackEntries(bot, deps.getSettings?.())
+    ]
+    const pinned = { agent: setup.agent, model: setup.launch?.model }
+    return fallbackOrderIndex(order, pinned) === -1 ? botOnSetup(bot, setup) : bot
   }
   const fallback: UsageLimitProviderFallback = {
     candidates: (session) => {
       const owner = deps.botOfRecord(session)
-      const bot = owner && followed(owner, session.sessionId)
+      const bot = owner && followed(owner, session)
       return !bot ||
         bot.paused ||
         deps.isWorker?.(session.sessionId) ||
