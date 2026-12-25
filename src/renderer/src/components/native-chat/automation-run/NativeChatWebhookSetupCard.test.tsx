@@ -77,9 +77,9 @@ const automation = {
 const OWNER = { target: { kind: 'local' }, sessionId: 's1', worktreeId: 'folder:fw-1' } as const
 const settle = (): Promise<void> =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-function renderSaved(hookId: string): void {
+function renderSaved(hookId: string, into = root): void {
   act(() =>
-    root.render(
+    into.render(
       <ConfirmationDialogProvider>
         <NativeChatVisualOwnerContext.Provider value={OWNER}>
           <NativeChatAutomationSavedRow
@@ -183,5 +183,44 @@ it('keeps Send off on a card that replaces one still sending, until the host ans
     await act(async () => sends.at(-1)![answer](new Error('timeout')))
     await settle()
     expect(buttonNamed('Send').disabled).toBe(false)
+  }
+})
+
+it('waits with the card that sends when another open card of the hook is pressed too', async () => {
+  const answers: (() => void)[] = []
+  setWebhookHostTransportForTests((_target, method) => {
+    if (method === 'webhooks.card') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers webhooks.card, whose result is a WebhookSummary.
+      return Promise.resolve(webhookSummaryFixture({ hookId: HOOK }) as never)
+    }
+    return new Promise((resolve) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers webhooks.sample, whose result is a call id.
+      answers.push(() => resolve({ callId: 'call-1' } as never))
+    })
+  })
+  const otherContainer = document.createElement('div')
+  document.body.appendChild(otherContainer)
+  const otherRoot = createRoot(otherContainer)
+  const buttonIn = (card: HTMLElement, name: string): HTMLButtonElement =>
+    [...card.querySelectorAll('button')].find((button) => button.textContent?.startsWith(name))!
+  try {
+    // Both are open before either sends, so neither has a call to wait for yet.
+    renderSaved(HOOK)
+    renderSaved(HOOK, otherRoot)
+    await settle()
+    for (const card of [container, otherContainer]) {
+      act(() => buttonIn(card, 'Key and signing secret').click())
+    }
+    act(() => buttonIn(container, 'Send').click())
+    act(() => buttonIn(otherContainer, 'Send').click())
+    expect(answers).toHaveLength(1)
+    expect(buttonIn(otherContainer, 'Send').disabled).toBe(true)
+
+    await act(async () => answers[0]!())
+    await settle()
+    expect(buttonIn(otherContainer, 'Send').disabled).toBe(false)
+  } finally {
+    act(() => otherRoot.unmount())
+    otherContainer.remove()
   }
 })

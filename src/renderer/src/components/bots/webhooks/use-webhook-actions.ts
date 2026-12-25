@@ -1,5 +1,5 @@
 // The owner's one-click hook actions, shared by the card and the Webhooks row.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,14 +29,19 @@ export function useWebhookActions(
   const { hookId } = summary
   const [busy, setBusy] = useState(() => sendingSamples.has(hookId))
 
-  // Mounted while its hook's sample is still being sent: stay busy until that answer.
-  useEffect(() => {
+  // Another view of this hook is sending a sample: stay busy until that answer.
+  const waitForSample = useCallback((): boolean => {
     const sending = sendingSamples.get(hookId)
-    if (sending) {
-      setBusy(true)
-      void sending.then(() => setBusy(false))
+    if (!sending) {
+      return false
     }
+    setBusy(true)
+    void sending.then(() => setBusy(false))
+    return true
   }, [hookId])
+  useEffect(() => {
+    waitForSample()
+  }, [waitForSample])
 
   const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
     setBusy(true)
@@ -54,10 +59,11 @@ export function useWebhookActions(
   return {
     busy,
     sendSample: () => {
-      if (sendingSamples.has(hookId)) {
+      if (waitForSample()) {
         return
       }
-      // `run` never rejects, and the call times out on its own, so the hook is always released.
+      // `run` never rejects, so the hook is released when the host answers or the call fails.
+      // A remote call times out; a local one waits for this app's own main process.
       const sending = run(
         () =>
           callWebhookHost(target, 'webhooks.sample', {

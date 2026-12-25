@@ -206,6 +206,11 @@ export function MobileWebhookSetupCard({
       return
     }
     settle(() => {
+      // Another card of this hook is sending: wait for its answer, not a second run.
+      const already = sendingSamples.get(hookId)
+      if (already) {
+        return already
+      }
       const sending = webhookSample
         .request(client, { hookId, operationId: randomV4Uuid() }, WEBHOOK_WRITE)
         .then((reply) =>

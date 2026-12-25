@@ -218,3 +218,32 @@ it('turns Send back on for the replacement card when the call it waits for fails
   expect(sendRow().props.disabled).toBe(false)
   expect(text()).not.toContain('Sample call sent')
 })
+
+it('waits with the card that sends when another card of the same hook is pressed too', async () => {
+  const hookId = 'wh_PhoneCardTest007'
+  const first = mount(hookId)
+  first.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+  const firstTree = tree!
+  // Mounted before the first one sends, so it has no call to wait for yet.
+  const second = mount(hookId)
+  second.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+
+  act(() =>
+    firstTree.root.findAll((node) => node.props.title === 'Sample call')[0]!.props.onPress()
+  )
+  act(() => sendRow().props.onPress())
+  await flush()
+  expect(first.requests[1]?.method).toBe('webhooks.sample')
+  expect(second.requests.map((request) => request.method)).toEqual(['webhooks.card'])
+  expect(sendRow().props.disabled).toBe(true)
+
+  first.requests[1]!.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
+  await flush()
+  expect(sendRow().props.disabled).toBe(false)
+  expect(text()).toContain('Sample call sent')
+  act(() => firstTree.unmount())
+})
