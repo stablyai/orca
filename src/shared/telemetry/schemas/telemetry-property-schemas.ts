@@ -49,6 +49,7 @@ export const AGENT_KIND_VALUES = [
   'openclaw',
   'copilot',
   'grok',
+  'perplexity',
   'devin',
   'ante',
   'jcode',
