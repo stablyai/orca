@@ -28,3 +28,13 @@ export function parseCodexModelId(id: string): { model: string; provider?: strin
   }
   return { provider, model }
 }
+
+/** Why a typed `--model` cannot name a configured model; `undefined` when it can. */
+export function codexModelIdRefusal(id: string): string | undefined {
+  try {
+    parseCodexModelId(id)
+    return undefined
+  } catch {
+    return `Agent codex needs a configured model id as \`orca agent models --agent codex\` lists it, such as codex-provider:local/my-model; got ${id}.`
+  }
+}
