@@ -1,5 +1,5 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
-import { requestJsonAtBase } from './api-request'
+import { requestJsonPageAtBase } from './api-request'
 import { findOwnedBranchPullRequests } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
@@ -32,24 +32,19 @@ async function readPullRequestCommits(
   const ids = new Set<string>()
   const parents = new Set<string>()
   for (let page = 1; page <= COMMITS_MAX_PAGES; page += 1) {
-    let hasMore = false
     // The commit graph needs neither signature verification nor file details.
-    const commits = await requestJsonAtBase<RawCommit[]>(
+    const response = await requestJsonPageAtBase<RawCommit>(
       apiBase,
       commitsPath,
       {
-        searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' },
-        onResponse: (response) => {
-          // A server can cap page size below the requested limit.
-          hasMore = response.headers.get('x-hasmore') === 'true'
-        }
+        searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' }
       },
       true
     )
-    if (!Array.isArray(commits)) {
+    if (!Array.isArray(response?.list)) {
       throw new Error('Invalid Gitea pull request commits')
     }
-    for (const commit of commits) {
+    for (const commit of response.list) {
       const id = commit?.sha?.trim().toLowerCase()
       if (!id) {
         throw new Error('Missing Gitea pull request commit SHA')
@@ -62,7 +57,8 @@ async function readPullRequestCommits(
         }
       }
     }
-    if (!hasMore && commits.length < COMMITS_PAGE_LIMIT) {
+    // A server can cap pages below our limit, so a short page proves the end only without a Link header.
+    if (!(response.hasMore ?? response.list.length >= COMMITS_PAGE_LIMIT)) {
       // A PR merged by hand can have its head as merge base, which leaves the range empty.
       if (ids.size === 0) {
         throw new Error('Empty Gitea pull request commit list')

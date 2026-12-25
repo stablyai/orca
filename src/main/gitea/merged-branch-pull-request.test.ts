@@ -85,7 +85,9 @@ function serve(
           commits
             .slice((page - 1) * limit, page * limit)
             .map((commit) => (typeof commit === 'string' ? { sha: commit } : commit)),
-          { headers: { 'X-HasMore': String(page * limit < commits.length) } }
+          page * limit < commits.length
+            ? { headers: { Link: `<${url.origin}>; rel="next"` } }
+            : undefined
         )
       }
       return Response.json({ state: 'success', statuses: [] })
