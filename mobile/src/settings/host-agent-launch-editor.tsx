@@ -102,6 +102,8 @@ export function useHostAgentLaunchEditor({
   const savesLanded = useRef(0)
   const [picked, setPicked] = useState<TuiAgent | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
+  // The sheet whose save failed: it stays open with its draft, and says so under the field.
+  const [failedSheet, setFailedSheet] = useState<Sheet>(null)
   const openValueSheet = sheet?.kind === 'environment-value' ? sheet : null
   // The drawer still draws its field while it closes, so keep the last value sheet (and its mask) until it's gone.
   const [closingValueSheet, setClosingValueSheet] = useState(openValueSheet)
@@ -133,8 +135,14 @@ export function useHostAgentLaunchEditor({
           setReload('current')
           return
         }
-        setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
-        setReload(verdict.accepted && verdict.value ? 'current' : 'stale')
+        if (verdict.accepted && verdict.value) {
+          setLaunch(verdict.value)
+          setReload('current')
+        } else {
+          // A refused or unreadable reply confirms nothing: keep what's shown, or offer Retry.
+          setReadFailed(true)
+          setReload('stale')
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -187,8 +195,17 @@ export function useHostAgentLaunchEditor({
     if (await mutate(mutation)) {
       // The user may have cancelled this sheet and opened another while the save was in flight.
       setSheet((current) => (current === origin ? null : current))
+    } else {
+      setFailedSheet(origin)
     }
   }
+  const saveError = (shown: Sheet): string | null =>
+    shown !== null && shown === failedSheet
+      ? t(
+          'settings.hostChatSettings.writeFailed',
+          'This computer didn’t save the change. Try again.'
+        )
+      : null
 
   if (accepts && client && !launch && readFailed) {
     const sections = (
@@ -330,6 +347,7 @@ export function useHostAgentLaunchEditor({
         defaultValue={argumentsSheet?.initial ?? ''}
         placeholder={t('settings.hostAgentLaunch.argumentsPlaceholder', 'e.g. --verbose')}
         allowEmpty
+        error={saveError(argumentsSheet)}
         onSubmit={(value) => {
           if (argumentsSheet) {
             void mutateAndClose(argumentsMutation(launch, argumentsSheet.agent, value))
@@ -364,6 +382,7 @@ export function useHostAgentLaunchEditor({
         secureTextEntry={valueSheet ? isSecretLookingEnvironmentName(valueSheet.name) : false}
         allowEmpty
         keepWhitespace
+        error={saveError(openValueSheet)}
         onSubmit={(value) => {
           if (openValueSheet) {
             void mutateAndClose({

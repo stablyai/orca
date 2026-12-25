@@ -6,6 +6,7 @@ import {
 } from '../session/native-chat/preferences/mobile-native-chat-host-preference'
 import { nativeChatQueueFollowUpsWrite } from '../session/native-chat/preferences/mobile-native-chat-host-preference-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 const unreported = (): boolean | null => null
 const noSubscription = (): (() => void) => () => {}
@@ -19,7 +20,8 @@ export function useHostChatQueueFollowUps(
   hostCapabilities: readonly string[]
 ): {
   value: boolean | null
-  write: (next: boolean) => Promise<boolean>
+  /** Null once saved; 'unconfirmed' when the reply was lost, so the host may have saved it. */
+  write: (next: boolean) => Promise<'failed' | 'unconfirmed' | null>
 } {
   const accepts = hostCapabilities.includes(HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY)
   const preference =
@@ -45,9 +47,9 @@ export function useHostChatQueueFollowUps(
   }, [preference])
 
   const write = useCallback(
-    async (next: boolean): Promise<boolean> => {
+    async (next: boolean): Promise<'failed' | 'unconfirmed' | null> => {
       if (!client || !preference) {
-        return false
+        return 'failed'
       }
       const id = ++latestWrite.current
       const reportsAtStart = reports.current
@@ -65,12 +67,12 @@ export function useHostChatQueueFollowUps(
             reports.current !== reportsAtStart || verdict.value === preference.getReportedSnapshot()
           setPick(hostReported ? null : verdict.value)
         }
-        return true
-      } catch {
+        return null
+      } catch (error) {
         if (id === latestWrite.current) {
           setPick(null)
         }
-        return false
+        return isRpcDeliveryUnknown(error) ? 'unconfirmed' : 'failed'
       }
     },
     [client, preference]

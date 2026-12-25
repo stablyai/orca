@@ -196,6 +196,14 @@ export default function HostChatSettingsScreen({
     return writeQueue.current
   }
   const saving = pendingWrites > 0
+  // An unconfirmed change may have saved, so reload and show what the host kept rather than guess.
+  const noteWrite = (notice: 'failed' | 'unconfirmed' | null): void => {
+    setWriteNotice(notice)
+    if (notice === 'unconfirmed') {
+      setReload('pending')
+      setReadAttempt((attempt) => attempt + 1)
+    }
+  }
 
   function write<K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]): Promise<void> {
     if (!client || !settings) {
@@ -224,10 +232,7 @@ export default function HostChatSettingsScreen({
         showSettings(verdict.value)
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {
-          // The host may have saved it; show what it kept rather than guessing.
-          setWriteNotice('unconfirmed')
-          setReload('pending')
-          setReadAttempt((attempt) => attempt + 1)
+          noteWrite('unconfirmed')
           return
         }
         // Revert only this key, to what the host last reported for it.
@@ -355,11 +360,7 @@ export default function HostChatSettingsScreen({
                     value={queueFollowUps.value}
                     disabled={saving}
                     onValueChange={(next) =>
-                      void mutate(async () => {
-                        if (!(await queueFollowUps.write(next))) {
-                          setWriteNotice('failed')
-                        }
-                      })
+                      void mutate(async () => noteWrite(await queueFollowUps.write(next)))
                     }
                     testID="host-chat-nativeChatQueueFollowUps"
                   />
