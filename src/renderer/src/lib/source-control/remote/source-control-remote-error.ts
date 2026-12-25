@@ -24,6 +24,7 @@ import {
   translateSubmodulePushFailureDetail,
   untrackedFilesBlockedMessage
 } from './source-control-remote-error-copy'
+import { translateSshGitFailureDetail } from './source-control-ssh-failure-copy'
 
 const SYNC_PUSH_STAGE_ERROR = Symbol('source-control-sync-push-stage-error')
 type SyncPushStageMarkedError = Error & { [SYNC_PUSH_STAGE_ERROR]?: true }
@@ -234,8 +235,9 @@ export function resolveRemoteOperationErrorMessage(
     return untrackedFilesBlockedMessage(pullLikeOperation)
   }
 
+  const sshFailureDetail = translateSshGitFailureDetail(message)
   // Why: the normalized auth message has no `fatal:` line and usually arrives IPC/RPC-wrapped.
-  if (message.includes(GIT_AUTHENTICATION_FAILED_MESSAGE)) {
+  if (sshFailureDetail || message.includes(GIT_AUTHENTICATION_FAILED_MESSAGE)) {
     const operation: RemoteOperation = options?.publish
       ? 'publish'
       : options?.isSync
@@ -253,10 +255,11 @@ export function resolveRemoteOperationErrorMessage(
                   : 'pull'
     return operationFailedWithDetail(
       operation,
-      translate(
-        'sourceControl.remoteError.authenticationFailed',
-        'Authentication failed. Check your remote credentials.'
-      )
+      sshFailureDetail ??
+        translate(
+          'sourceControl.remoteError.authenticationFailed',
+          'Authentication failed. Check your remote credentials.'
+        )
     )
   }
 
