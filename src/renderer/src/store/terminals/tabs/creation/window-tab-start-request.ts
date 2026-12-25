@@ -12,7 +12,7 @@ import { commandSessionOptions } from '@/lib/agent-session/launch/startup/comman
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
-/** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
+/** Starts only the window runs: a saved resume until main publishes its outcome, and a window-typed startup. */
 export function startupNeedsWindowSpawn(
   startup:
     | Pick<TabStartup, 'resumeSource' | 'resumeOrigin' | 'showSessionRestoredBanner' | 'delivery'>

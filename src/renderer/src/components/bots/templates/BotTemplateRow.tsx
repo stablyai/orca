@@ -2,12 +2,15 @@ import { ChevronRight, Clock, Plug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
+import {
+  BOT_CONNECTOR_NAMES,
+  type BotTemplate
+} from '../../../../../shared/bots/create/bot-templates'
 import {
   botTemplateScheduleWords,
   botTemplateWord
-} from '../../../../../shared/bots/bot-template-text'
-import type { BotTemplateMatch } from '../../../../../shared/bots/bot-template-view'
+} from '../../../../../shared/bots/create/bot-template-text'
+import type { BotTemplateMatch } from '../../../../../shared/bots/create/bot-template-view'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
 import { BotTemplateNeedsSetupBadge } from './BotTemplateDetail'
 import { BotTemplateMascot } from './BotTemplateMascot'
