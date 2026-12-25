@@ -33,9 +33,7 @@ import {
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
-  agentHookInstallFailedSchema,
-  agentHookTransportBlockedSchema,
-  agentHookUnattributedSchema,
+  agentHookEventSchemas,
   codexTrustGrantSchema,
   daemonAdoptedSchema,
   daemonAsyncIoHealthSchema,
@@ -182,9 +180,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
-  agent_hook_install_failed: agentHookInstallFailedSchema,
-  agent_hook_unattributed: agentHookUnattributedSchema,
-  agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  ...agentHookEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
