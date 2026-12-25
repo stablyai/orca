@@ -6,6 +6,7 @@ import {
   fallbackCustomModelRefusal,
   fallbackRowModelChoices,
   moveFallbackEntry,
+  pendingWrittenFallbackNames,
   removeFallbackEntry,
   setFallbackEntryEffort,
   setFallbackEntryModel
@@ -154,4 +155,15 @@ it('sends models in fallbackEntries beside the agent names an older host reads',
     fallbackAgents: ['claude'],
     fallbackEntries: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude' }]
   })
+})
+
+it('retires written agent names once the host re-read changed them, so a later removal stays removed', () => {
+  const written = { scope: 'local', stale: JSON.stringify(['codex']), names: ['codex', 'gemini'] }
+  expect(pendingWrittenFallbackNames(written, 'local', ['codex'])).toBe(written)
+  expect(pendingWrittenFallbackNames(written, 'other', ['codex'])).toBeUndefined()
+  let kept = pendingWrittenFallbackNames(written, 'local', ['codex', 'gemini'])
+  expect(kept).toBeUndefined()
+  // Another app removed gemini: the read matches the stale names again.
+  kept = pendingWrittenFallbackNames(kept, 'local', ['codex'])
+  expect(kept).toBeUndefined()
 })

@@ -174,3 +174,19 @@ export function fallbackCustomModelRefusal(
   }
   return fallbackChoiceRepeats(list, index, { model }) ? 'repeat' : null
 }
+
+/** Agent names an edit wrote on host `scope`, over the `stale` names read before that write. */
+export type WrittenFallbackNames = { scope: string; stale: string; names: string[] }
+
+/** The written names while the host's names read still shows the stale ones; undefined once that
+ *  read brings a change or the host changes, so a later read that matches the stale names again
+ *  (another app removed the agent) shows that read instead of bringing the written names back. */
+export function pendingWrittenFallbackNames(
+  written: WrittenFallbackNames | undefined,
+  scope: string,
+  readNames: readonly string[]
+): WrittenFallbackNames | undefined {
+  return written?.scope === scope && written.stale === JSON.stringify(readNames)
+    ? written
+    : undefined
+}
