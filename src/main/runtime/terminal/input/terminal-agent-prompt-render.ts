@@ -286,6 +286,27 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     this.agentPromptReceipts.forget(...args)
   }
 
+  /** Settles a hook report's turn start as it arrives; a prompt's own observer may have stopped waiting. */
+  protected settleHookTurnStart(row: { paneKey: string; terminalHandle?: string }): void {
+    const ptyId =
+      (row.terminalHandle && this.getLivePtyForHandle(row.terminalHandle)?.pty.ptyId) ||
+      this.getPtyRecordForPaneKey(row.paneKey)?.ptyId
+    if (!ptyId || !this.agentPromptCorrelation.hasRequests(ptyId)) {
+      return
+    }
+    const handle = row.terminalHandle ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    // The observer's own reader, so both name a turn by the same start.
+    const startedAt =
+      handle && this.getFreshExplicitAgentStatusForPty(handle, ptyId)?.mainAgentWorkingStartedAt
+    if (startedAt) {
+      this.agentPromptCorrelation.settleHookTurnStart(
+        ptyId,
+        this.getPtyLifecycleGeneration(ptyId),
+        startedAt
+      )
+    }
+  }
+
   observeTerminalAgentPrompt(
     ...args: Parameters<AgentPromptReceipts['observe']>
   ): ReturnType<AgentPromptReceipts['observe']> {
