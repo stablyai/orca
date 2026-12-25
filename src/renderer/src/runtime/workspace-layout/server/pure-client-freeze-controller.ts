@@ -7,15 +7,17 @@ import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 
-const frozenOverlayFlushes = new Set<() => void>()
+const frozenOverlayFlushes = new Set<() => Promise<boolean>>()
 /** A slow server can take this long to move a tab, whose text the user may still be typing. */
 const TAB_MOVE_WINDOW_MS = 15_000
 let sendAtOnceUntil = 0
 
-/** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along. */
-export function flushPureClientDesktopOverlays(): void {
+/** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along.
+ *  False when one did not arrive; the next flush sends it again. */
+export async function flushPureClientDesktopOverlays(): Promise<boolean> {
   sendAtOnceUntil = performance.now() + TAB_MOVE_WINDOW_MS
-  frozenOverlayFlushes.forEach((flush) => flush())
+  const arrived = await Promise.all([...frozenOverlayFlushes].map((flush) => flush()))
+  return !arrived.includes(false)
 }
 
 export function createPureClientFreezeController(
@@ -42,11 +44,8 @@ export function createPureClientFreezeController(
       void window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)?.catch?.(() => {})
     }
   })
-  const flushOverlay = (): void => {
-    if (frozen) {
-      overlaySync.flush(getState())
-    }
-  }
+  const flushOverlay = (): Promise<boolean> =>
+    frozen ? overlaySync.flush(getState()) : Promise.resolve(true)
   frozenOverlayFlushes.add(flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
@@ -107,7 +106,7 @@ export function createPureClientFreezeController(
       ])
       if (!sameValues(files, filesAtLastFrame)) {
         filesAtLastFrame = files
-        flushOverlay()
+        void flushOverlay()
       }
       void returnedTexts.recover(keys)
     },

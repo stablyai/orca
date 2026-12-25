@@ -2,7 +2,7 @@ import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { Context } from 'hono'
 import { RelayAssignmentRowBusyError } from '../assignment/assignment-locks.js'
 import { ReservePaceError } from '../assignment/reserve-placement/reserve-assignment.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import type { AssignmentAdmissionLane } from '../observability/relay-observability.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import {

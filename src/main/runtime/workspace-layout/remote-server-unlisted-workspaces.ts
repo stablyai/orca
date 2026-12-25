@@ -1,6 +1,7 @@
 // What this desktop keeps for workspaces a server's list leaves out: a list that omits one, or is empty
 // for a moment, is no proof that it was removed.
 
+import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isOverlayBucketEmpty,
@@ -10,6 +11,7 @@ import {
 } from './remote-server-desktop-overlay-parse'
 import type { StoredDraft } from './remote-server-draft-origins'
 
+export type ListedLayouts = Readonly<Record<string, PublishedWorkspaceLayout | undefined>>
 export type ListedLayoutOf = (workspaceKey: string) => PublishedWorkspaceLayout | undefined
 
 /** Marked like a moved text: when its workspace returns without the file's tab, windows recover it. */
@@ -50,17 +52,14 @@ export function notClosedCheck(
 }
 
 /** Marks the texts of every workspace the server's list leaves out. */
-export function markUnlistedTexts(
-  entry: PersistedServerOverlay,
-  layoutOf: ListedLayoutOf
-): boolean {
+export function markUnlistedTexts(entry: PersistedServerOverlay, listed: ListedLayouts): boolean {
   let changed = false
   for (const [windowKey, { drafts }] of Object.entries(entry.byWindow)) {
     if (isStagedDraftsKey(windowKey)) {
       continue
     }
     for (const [tabKey, draft] of Object.entries(drafts)) {
-      if (!draft.fromProjectMove && !layoutOf(draft.worktreeId)) {
+      if (!draft.fromProjectMove && !listed[draft.worktreeId]) {
         drafts[tabKey] = asUnlistedText(draft)
         changed = true
       }
@@ -81,10 +80,10 @@ export class WorkspacesRemovedHere {
     }
   }
 
-  noteListed(environmentId: string, layoutOf: ListedLayoutOf): void {
+  noteListed(environmentId: string, listed: ListedLayouts): void {
     const leftList = this.leftListByEnv.get(environmentId)
     for (const [key, hasLeft] of leftList ?? []) {
-      if (!layoutOf(key)) {
+      if (!listed[key]) {
         leftList?.set(key, true)
       } else if (hasLeft) {
         leftList?.delete(key)
@@ -92,13 +91,26 @@ export class WorkspacesRemovedHere {
     }
   }
 
-  has(environmentId: string, workspaceKey: string): boolean {
-    return this.leftListByEnv.get(environmentId)?.has(workspaceKey) ?? false
+  /** The patch without the missing workspaces that were removed here. */
+  withoutRemoved(
+    environmentId: string,
+    patch: PureClientDesktopOverlayPatch
+  ): PureClientDesktopOverlayPatch {
+    const { workspacesGone, ...rest } = patch
+    const removed = this.leftListByEnv.get(environmentId)
+    const gone = workspacesGone?.filter((key) => !removed?.has(key))
+    return { ...rest, ...(gone?.length ? { workspacesGone: gone } : {}) }
   }
 
   forget(environmentId: string): void {
     this.leftListByEnv.delete(environmentId)
   }
+}
+
+export function draftWorkspaceKeys(entry: PersistedServerOverlay | undefined): string[] {
+  return Object.values(entry?.byWindow ?? {}).flatMap(({ drafts }) =>
+    Object.values(drafts).map((draft) => draft.worktreeId)
+  )
 }
 
 export function removeWorkspacesFromOverlayEntry(

@@ -9,9 +9,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
+  refreshDueRepoGitRemoteIdentities,
   scheduleMissingRepoGitRemoteIdentityEnrichment,
   scheduleRepoGitUsernameEnrichment
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
+import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
@@ -38,6 +40,8 @@ import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
+let stopRefreshingOnFocus: (() => void) | null = null
+
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
@@ -51,6 +55,11 @@ export function registerRepoCatalogHandlers(
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
   // Paired and mobile clients and watchers too, not only this window.
   refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
+  // macOS window recreation re-registers these handlers.
+  stopRefreshingOnFocus?.()
+  stopRefreshingOnFocus = onMainWindowFocused(() =>
+    refreshDueRepoGitRemoteIdentities(store, broadcastReposChanged)
+  )
 
   ipc.handle('repos:list', () => {
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })

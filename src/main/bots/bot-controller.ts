@@ -14,14 +14,14 @@ import {
   requireStoredBot,
   saveBotHomeChange
 } from './bot-controller-store'
-import { saveClearedHome, type ClearedBotChat } from './bot-home-clear'
+import { saveClearedHome, type ClearedBotChat } from './workspaces/bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/create/bot-import'
 import { join } from 'node:path'
 import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
-import { assertBotNameFree, freeBotName } from './bot-free-name'
+import { assertBotNameFree, freeBotName } from './create/bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
 import {
   applyBotUpdates,
@@ -37,9 +37,9 @@ import {
   botHomeFolder,
   readBotRoster,
   writeBotHome
-} from './bot-home'
+} from './workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './connectors/bot-slack-icon-store'
-import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
+import { type BotMemoryRecord, hostBotMemoryRecord } from './soul-memory/bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
@@ -48,9 +48,9 @@ import {
   readBotHomePicture
 } from './avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
-import { withoutBotHandover } from './bot-side-chat-handover'
-import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
-import { newBotRecord } from './bot-new-record'
+import { withoutBotHandover } from './runs/bot-side-chat-handover'
+import { suspendBotOwnSkillsSync } from './skills/bot-own-skills-suspend'
+import { newBotRecord } from './create/bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 

@@ -23,6 +23,7 @@ import {
 import {
   followSavedSession,
   followsSavedSession,
+  isMoveHandedOver,
   releaseStagedDrafts,
   stageMovedDrafts,
   type MovedDrafts
@@ -33,15 +34,15 @@ import {
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
 import {
+  draftWorkspaceKeys,
   markUnlistedTexts,
   removeWorkspacesFromOverlayEntry,
   WorkspacesRemovedHere,
-  type ListedLayoutOf
+  type ListedLayouts
 } from './remote-server-unlisted-workspaces'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
-import type { RemoteServerLastSeenStore } from './remote-server-last-seen-store'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
@@ -118,11 +119,10 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   /** The server's list changed: these are the workspaces it names now. */
-  noteListed(environmentId: string, listed: ReturnType<RemoteServerLastSeenStore['update']>): void {
-    const layoutOf: ListedLayoutOf = (key) => listed[key]
-    this.removedHere.noteListed(environmentId, layoutOf)
+  noteListed(environmentId: string, listed: ListedLayouts): void {
+    this.removedHere.noteListed(environmentId, listed)
     const entry = this.entries.get(environmentId)
-    if (entry && markUnlistedTexts(entry, layoutOf)) {
+    if (entry && markUnlistedTexts(entry, listed)) {
       this.mergedCache.delete(environmentId)
       this.file.markMutated(environmentId)
       this.file.scheduleSave()
@@ -130,9 +130,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   draftWorkspaceKeys = (environmentId: string): string[] =>
-    Object.values(this.entries.get(environmentId)?.byWindow ?? {}).flatMap(({ drafts }) =>
-      Object.values(drafts).map((draft) => draft.worktreeId)
-    )
+    draftWorkspaceKeys(this.entries.get(environmentId))
 
   /** Removed here, or gone for good: nothing else deletes what a workspace held. */
   removeWorkspaces(environmentId: string, removedWorktreeIds: readonly string[]): boolean {
@@ -158,14 +156,12 @@ export class RemoteServerDesktopOverlayStore {
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
-    const { tabSelectionSet, workspacesRemoved = [], workspacesGone = [], ...rest } = patch
+    const { tabSelectionSet, workspacesRemoved = [], ...sent } = patch
     this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
     const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
-    const gone = workspacesGone.filter((key) => !this.removedHere.has(environmentId, key))
-    const contentPatch = gone.length > 0 ? { ...rest, workspacesGone: gone } : rest
-    const selectionChanged = tabSelectionSet
-      ? this.tabSelection.apply(environmentId, tabSelectionSet)
-      : false
+    const contentPatch = this.removedHere.withoutRemoved(environmentId, sent)
+    const selectionChanged =
+      tabSelectionSet !== undefined && this.tabSelection.apply(environmentId, tabSelectionSet)
     const contentChanged =
       Object.keys(contentPatch).length > 0 &&
       this.applyContentPatch(environmentId, windowKey, contentPatch, isWindowLive, heldOutside)
@@ -265,6 +261,11 @@ export class RemoteServerDesktopOverlayStore {
     }
   }
 
+  /** Whether a move's edits reached the windows of its host, or will at their next read. */
+  isMoveHandedOver(environmentId: string, migrationId: string): boolean {
+    return isMoveHandedOver(this.entries.get(environmentId), migrationId)
+  }
+
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
     const entry = this.entries.get(environmentId)
     const selection = this.tabSelection.get(environmentId)
@@ -316,6 +317,11 @@ export class RemoteServerDesktopOverlayStore {
     } catch {
       this.file.scheduleSave()
     }
+  }
+
+  /** Unsaved texts are on disk when this returns; throws when that failed. */
+  flushOrThrow(): void {
+    this.file.flushOrThrow()
   }
 
   remove(environmentId: string): void {

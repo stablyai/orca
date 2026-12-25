@@ -164,10 +164,15 @@ export function readCodexReplies({ db, prefix }: JournalSqlScope, request: Codex
 
   // Match on the reader. Only the selected ordinals need to cross back to the host.
   const canonical = journalCanonicalItemId(db, prefix)
+  const revisions = live ? new Map<number, number>() : undefined
   const bodyAt = (slot: number) => {
     check()
     const key = agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal: slot })
-    return journalVisibleItem(db, prefix, canonical(key))?.body
+    const row = journalVisibleItem(db, prefix, canonical(key))
+    if (row) {
+      revisions?.set(slot, row.revision)
+    }
+    return row?.body
   }
   const lastDirect = Math.min(last, replies.at(-1)?.index ?? -1)
   if (lastDirect >= maxSlots) {
@@ -223,5 +228,9 @@ export function readCodexReplies({ db, prefix }: JournalSqlScope, request: Codex
     }
   }
   check()
-  return orderCodexReplies(request, original, plain, cards, lastPlain)
+  const order = orderCodexReplies(request, original, plain, cards, lastPlain)
+  return {
+    ...order,
+    replies: order.replies.map((reply) => ({ ...reply, revision: revisions?.get(reply.slot) ?? 0 }))
+  }
 }
