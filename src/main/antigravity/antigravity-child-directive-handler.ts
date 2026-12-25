@@ -66,7 +66,8 @@ const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild
 
 export async function applyAntigravityParentDirective(
   ctx: DirectiveApplyContext,
-  directive: ParentTranscriptDirective
+  directive: ParentTranscriptDirective,
+  noticeTime?: number
 ): Promise<void> {
   if (directive.kind === 'clear-pending-labels') {
     ctx.pendingInvokeLabels.length = 0
@@ -97,6 +98,7 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
+      child.workStartedAt = Date.parse(directive.createdAt ?? '') || 0
       startWorking(ctx, child)
     }
     return
@@ -144,6 +146,9 @@ export async function applyAntigravityParentDirective(
         child = ctx.roster.reopenSubagent(snap.id)
       }
     }
+    if (child && directive.createdAt) {
+      child.workStartedAt = Date.parse(directive.createdAt) || child.workStartedAt
+    }
     if (child && child.state !== 'working') {
       startWorking(ctx, child)
     }
@@ -151,7 +156,8 @@ export async function applyAntigravityParentDirective(
   }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
-    directive.kind === 'stop-all' ? directive.endOffset : undefined
+    directive.kind === 'stop-all' ? directive.endOffset : undefined,
+    noticeTime
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return

@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as Fs from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +8,21 @@ import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
 import { parseParentTranscriptEntry } from './antigravity-child-parent-directives'
 import { createAntigravityChildSessionObserver } from './antigravity-child-session-observer'
 import * as transcriptCodec from './antigravity-child-transcript-codec'
+
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof Fs>()
+  return { ...fs, watch: vi.fn(fs.watch) }
+})
+
+function queueNotice(brain: string, id: string, content: string, timestamp: string): void {
+  const dir = join(brain, 'parent', '.system_generated', 'messages')
+  mkdirSync(join(dir, 'undelivered'), { recursive: true })
+  writeFileSync(
+    join(dir, `${id}.json`),
+    JSON.stringify({ id, recipient: 'parent', sender: 'system', timestamp, content })
+  )
+  writeFileSync(join(dir, 'undelivered', id), '')
+}
 
 const tempDirs: string[] = []
 
@@ -77,6 +93,55 @@ afterEach(() => {
 })
 
 describe('Antigravity subagent system error notices', () => {
+  it('keeps newer spawns and wakes working across older idle, failure and stop-all notices', async () => {
+    const brain = makeTempBrain()
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
+    await observer.readyForTest
+    const before = '2026-12-24T10:00:00Z'
+    const after = '2026-12-24T10:05:00Z'
+    appendJsonLines(parentTranscript, [
+      ...['old', 'awake', 'new'].map((id) => ({
+        type: 'GENERIC',
+        created_at: id === 'new' ? after : before,
+        content: `Created the following subagent:\n{"conversationId":"${id}"}`
+      })),
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: after,
+        tool_calls: [{ name: 'send_message', args: { Recipient: '"awake"' } }]
+      }
+    ])
+    queueNotice(brain, 'idle', 'Subagent awake has gone idle.', before)
+    queueNotice(brain, 'failure', failureNotice('Probe', 'new'), before)
+    queueNotice(
+      brain,
+      'stop',
+      '[Notice] All your subagents and background tasks have been stopped due to server restart.',
+      before
+    )
+    await observer.flushForTest!()
+    observer.dispose()
+    expect(translator.subagents.openIds).toEqual(['awake', 'new'])
+  })
+
+  it('finds a late failure after the inbox watcher could not start', async () => {
+    vi.mocked(watch).mockImplementationOnce(() => {
+      throw Object.assign(new Error('watch limit'), { code: 'ENOSPC' })
+    })
+    const brain = makeTempBrain()
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
+    await observer.readyForTest
+    appendJsonLines(parentTranscript, [
+      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' }
+    ])
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual(['child'])
+    queueNotice(brain, 'late', failureNotice('Probe', 'child'), '2026-12-24T10:05:00Z')
+    await observer.flushForTest!()
+    observer.dispose()
+    expect(translator.subagents.openIds).toEqual([])
+  })
+
   it('settles only undelivered failures after the parent stops without another turn', async () => {
     const brainDir = makeTempBrain()
     const rootId = 'parent'

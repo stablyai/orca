@@ -227,7 +227,8 @@ export class AntigravityChildRoster {
   // manage_subagents kill targets any subagent conversation, Swarm members included.
   stopWorkingSubagents(
     onlyIds?: ReadonlySet<string>,
-    stopAllOffset?: number
+    stopAllOffset?: number,
+    noticeTime = Infinity
   ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
@@ -237,7 +238,7 @@ export class AntigravityChildRoster {
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
               (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))
-          : child.state === 'working')
+          : child.state === 'working' && (child.workStartedAt ?? 0) <= noticeTime)
     )
   }
 

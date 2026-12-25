@@ -19,9 +19,9 @@ export type ParentTranscriptDirective =
   | { kind: 'clear-pending-labels' }
   | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
   | { kind: 'tool-result-settled'; stepIndex: number }
-  | { kind: 'spawned'; id: string; stepIndex?: number }
+  | { kind: 'spawned'; id: string; createdAt?: string; stepIndex?: number }
   | { kind: 'child-message'; id: string }
-  | { kind: 'wake'; id: string }
+  | { kind: 'wake'; id: string; createdAt?: string }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
   | { kind: 'stop-all'; endOffset?: number }
@@ -127,7 +127,7 @@ export function parseParentTranscriptEntry(
         } else if (call.name === 'send_message' && call.args) {
           const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
           if (recipient) {
-            directives.push({ kind: 'wake', id: recipient })
+            directives.push({ kind: 'wake', id: recipient, createdAt: entry.created_at })
           }
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
@@ -154,6 +154,7 @@ export function parseParentTranscriptEntry(
     if (id) {
       directives.push({
         kind: 'spawned',
+        createdAt: entry.created_at,
         id,
         ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
       })
@@ -161,36 +162,37 @@ export function parseParentTranscriptEntry(
       directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    const { sender, body } = parseSystemMessageEnvelope(content)
-    const directive = parseParentMessage(sender, body, lineEndOffset)
-    return directive ? [directive] : []
+    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset)
   }
   return directives
 }
 
 export function parseParentMessage(
-  sender: string | undefined,
-  body: string,
+  { sender, body }: { sender?: string; body: string },
   lineEndOffset?: number
-): ParentTranscriptDirective | undefined {
-  if (sender && sender.toLowerCase() !== 'system') {
-    return { kind: 'child-message', id: sender }
+): ParentTranscriptDirective[] {
+  const directives: ParentTranscriptDirective[] = []
+  if (sender || body) {
+    if (sender && sender.toLowerCase() !== 'system') {
+      directives.push({ kind: 'child-message', id: sender })
+    } else {
+      const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
+      if (idleId) {
+        directives.push({ kind: 'idle', id: idleId })
+      } else if (
+        body.includes('All your subagents and background tasks have been stopped') ||
+        body.includes('stopped due to user force cancellation') ||
+        body.includes('stopped due to server restart')
+      ) {
+        directives.push(stopAllDirective(lineEndOffset))
+      } else if (sender?.toLowerCase() === 'system') {
+        const failed = SUBAGENT_ERROR_NOTICE.exec(body)
+        if (failed) {
+          const error = failed[2]?.trim() || undefined
+          directives.push({ kind: 'failed', id: failed[1], ...(error ? { error } : {}) })
+        }
+      }
+    }
   }
-  const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
-  if (idleId) {
-    return { kind: 'idle', id: idleId }
-  }
-  if (
-    body.includes('All your subagents and background tasks have been stopped') ||
-    body.includes('stopped due to user force cancellation') ||
-    body.includes('stopped due to server restart')
-  ) {
-    return stopAllDirective(lineEndOffset)
-  }
-  const failed = sender?.toLowerCase() === 'system' && SUBAGENT_ERROR_NOTICE.exec(body)
-  if (failed) {
-    const error = failed[2]?.trim()
-    return { kind: 'failed', id: failed[1], ...(error ? { error } : {}) }
-  }
-  return undefined
+  return directives
 }
