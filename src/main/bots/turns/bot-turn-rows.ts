@@ -21,6 +21,7 @@ import {
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../../shared/bots/turns/bot-memory-source'
+import { ownerAndAgentTurn } from './bot-typed-in-orca'
 
 /** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
 export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
@@ -245,9 +246,9 @@ export function eligibleTurnPeers(
 /** The bot's other conversations at a turn end, each read once and only when asked: where the facts
  *  the turn's window wrote came from, and whether no other turn ran beside it since `opened`. The
  *  ended chat's first end since start reads its history's sources, all of them unless it knows where
- *  it resumed; `turn` is its rows after its last end otherwise. */
+ *  it resumed; its rows after its last end otherwise. */
 export function besideTurn(
-  own: BotTurnBeside & { turn: readonly AgentJournalRenderItem[] },
+  own: BotTurnBeside & { journal: AgentJournalTurnOpenerRows; turnId: string },
   opened: number | null,
   chats: BotChatJournal,
   conversations: () => readonly BotTurnBeside[],
@@ -290,7 +291,13 @@ export function besideTurn(
   }
   const sourcesFrom = (chat: BotTurnBeside): BotMemoryAfter =>
     chat.scannedThrough ?? (recordKnown ? (chat.resumedAfter ?? null) : null)
-  const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
+  const since = own.scannedThrough
+  const turnSources = (): BotMemorySources =>
+    botMemorySourcesOf(
+      own.journal.items
+        .filter(({ sequence }) => since === null || sequence > since)
+        .map(({ body }) => body)
+    )
   return {
     label: () => {
       const peers = conversations()
@@ -318,11 +325,10 @@ export function besideTurn(
           }))
           const peerSources =
             peerBatch.length > 0 ? await chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
-          return botMemorySourceLabel([
-            ...(ownHistory ? [ownHistory] : []),
-            turnSources(),
-            peerSources
-          ])
+          return botMemorySourceLabel(
+            [...(ownHistory ? [ownHistory] : []), turnSources(), peerSources],
+            ownerAndAgentTurn(own.journal, own.turnId)
+          )
         })()
       }
       return source
