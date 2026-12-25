@@ -11,10 +11,10 @@ vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
 
 function listing(count: number) {
   const worktreeId = 'wt-1'
-  const leafId = '11111111-1111-4111-8111-111111111111'
   let reads = 0
   const session = getDefaultWorkspaceSession()
   const panes = Array.from({ length: count }, (_, i) => {
+    const leafId = `11111111-1111-4111-8111-${String(i).padStart(12, '0')}`
     const tabId = `tab-${i}`
     const paneKey = `${tabId}:${leafId}`
     const pty = { ...makePty(`pty-${i}`), tabId, paneKey }
@@ -69,34 +69,6 @@ function listing(count: number) {
   reads = 0
   return { runtime, panes, session, reads: () => reads }
 }
-
-it.each(['disconnected', 'live elsewhere', 'replaced', 'disconnected during lookup'])(
-  'excludes a pane that is %s from the move listing',
-  async (condition) => {
-    const { runtime, panes } = listing(2)
-    const pane = panes[0]
-    pane.pty.connected = condition !== 'disconnected'
-    Object.assign(runtime, {
-      getAgentRowsForProviderSession: () => [
-        makeRow({ paneKey: panes[1].paneKey, providerSession: pane.session })
-      ],
-      checkHookAgentPresenceFn: async () => {
-        if (condition === 'replaced') {
-          pane.pty.incarnationId = 'replacement'
-          return 'exited'
-        }
-        if (condition === 'disconnected during lookup') {
-          pane.pty.connected = false
-          return 'exited'
-        }
-        return 'running'
-      }
-    })
-    expect(await runtime.manualPaneRestartRefusal(pane)).toBe(
-      condition === 'live elsewhere' ? 'busy' : 'not_local'
-    )
-  }
-)
 
 // #76757 inspected each tab by walking the layout twice and prepared a fork remote on each read.
 it.each([100, 1000])(

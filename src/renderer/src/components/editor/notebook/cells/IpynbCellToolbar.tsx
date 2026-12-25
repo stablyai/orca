@@ -5,7 +5,6 @@ import {
   ArrowUpToLine,
   Clock,
   Ellipsis,
-  Loader2,
   MoveDown,
   MoveUp,
   Play,
@@ -22,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -125,13 +125,7 @@ export function IpynbRunPrompt({
           disabled={state !== 'idle'}
           onClick={onRun}
         >
-          {state === 'running' ? (
-            <Loader2 className="animate-spin" />
-          ) : state === 'queued' ? (
-            <Clock />
-          ) : (
-            <Play />
-          )}
+          {state === 'running' ? <LoadingSpinner /> : state === 'queued' ? <Clock /> : <Play />}
         </IpynbToolbarButton>
       </div>
       {duration ? (
@@ -143,6 +137,8 @@ export function IpynbRunPrompt({
 
 export function IpynbCellToolbar({
   kind,
+  canEdit,
+  canDelete,
   canMoveUp,
   canMoveDown,
   onKindChange,
@@ -151,6 +147,8 @@ export function IpynbCellToolbar({
   onDelete
 }: {
   kind: IpynbCellKind
+  canEdit: boolean
+  canDelete: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   onKindChange: (kind: IpynbCellKind) => void
@@ -177,6 +175,7 @@ export function IpynbCellToolbar({
       </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.781abd6926', 'Delete cell')}
+        disabled={!canDelete}
         onClick={onDelete}
       >
         <Trash2 />
@@ -223,6 +222,9 @@ export function IpynbCellToolbar({
           <DropdownMenuRadioGroup
             value={kind}
             onValueChange={(value) => {
+              if (!canEdit) {
+                return
+              }
               const nextKind = CELL_KINDS.find((candidate) => candidate === value)
               if (nextKind) {
                 onKindChange(nextKind)
@@ -230,7 +232,7 @@ export function IpynbCellToolbar({
             }}
           >
             {CELL_KINDS.map((candidate) => (
-              <DropdownMenuRadioItem key={candidate} value={candidate}>
+              <DropdownMenuRadioItem key={candidate} value={candidate} disabled={!canEdit}>
                 {cellKindLabel(candidate, t)}
               </DropdownMenuRadioItem>
             ))}

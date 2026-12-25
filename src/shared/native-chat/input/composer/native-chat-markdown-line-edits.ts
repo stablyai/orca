@@ -9,8 +9,6 @@ import {
   type MarkdownTextChange
 } from './native-chat-markdown-lines'
 
-export type { MarkdownTextChange } from './native-chat-markdown-lines'
-
 /** Plain-text edits for the composer's line keys, so the text stays exactly what the agent gets. */
 export type MarkdownTextEdit = {
   /** Sorted. */
@@ -38,11 +36,15 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
   // Code in a list item lines up under the fence, past the item's marker.
   const fenceIndent = ' '.repeat(block.fence.column)
-  if (start === end && above && above.start > block.open.start && above.text.trim() === '') {
-    if (text.slice(line.start).trim() === '') {
-      const close = `\n${fenceIndent}${block.fence.marker}\n`
-      return [{ from: above.start - 1, to: text.length, text: close }]
-    }
+  if (
+    start === end &&
+    above &&
+    above.start > block.open.start &&
+    above.text.trim() === '' &&
+    text.slice(line.start).trim() === ''
+  ) {
+    const close = `\n${fenceIndent}${block.fence.marker}\n`
+    return [{ from: above.start - 1, to: text.length, text: close }]
   }
   const indent =
     line.start === block.open.start ? fenceIndent : leadingSpace(text.slice(line.start, start))

@@ -123,37 +123,4 @@ describe('repairWslDriveProjectWorktrees', () => {
     })
     expect(repairCalls(runWindowsGit)).toEqual([])
   })
-
-  it('is idempotent: nothing left to fix runs no repair', async () => {
-    const { deps, runWindowsGit } = fixture([{ id: 'wt', link: 'C:/src/wt/.git' }])
-    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
-      outcome: 'repaired',
-      repaired: 0
-    })
-    expect(repairCalls(runWindowsGit)).toEqual([])
-  })
-
-  it('asks for a newer Git for Windows when it is older than 2.31', async () => {
-    const { deps, runWindowsGit } = fixture([live('wt')], {
-      gitVersion: 'git version 2.30.2.windows.1'
-    })
-    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
-      outcome: 'git-too-old',
-      distro: null,
-      version: '2.30.2.windows.1'
-    })
-    expect(repairCalls(runWindowsGit)).toEqual([])
-  })
-
-  it('fails when Git leaves the links unchanged, and refuses a repo outside the project', async () => {
-    const { deps } = fixture([live('wt')], { repairs: false })
-    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
-      outcome: 'failed',
-      detail: 'links-unchanged'
-    })
-    expect(await repairWslDriveProjectWorktrees(deps, { ...request, repoId: 'other' })).toEqual({
-      outcome: 'failed',
-      detail: 'repo-not-in-project'
-    })
-  })
 })

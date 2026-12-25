@@ -3,13 +3,13 @@
 // agents waiting to message it, and the connectors that need a sign-in or fix, as one ask.
 import { useMemo } from 'react'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import {
   botItemsByDispatch,
   botItemsNeedingOwner
 } from '../../../../src/shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { ConnectorPage } from '../connectors/connector-pages'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
@@ -18,13 +18,16 @@ import {
   pairedServerAskerName,
   useMobilePairedServerAsks
 } from '../../session/native-chat/input/prompts/use-mobile-paired-server-asks'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import {
   usePhoneConnectorNeeds,
   type PhoneConnectorNeed
 } from '../connectors/phone-connector-needs'
-import type { RouteBot } from '../use-route-bot'
-import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import type { RouteBot } from '../panel/use-route-bot'
+import {
+  botOthersWorkScope,
+  type BotOthersWork
+} from '../../../../src/shared/bots/sharing/bot-others-work'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'

@@ -19,7 +19,7 @@ export function scanRefusedStoppedWslRepo(result: WorkspaceCleanupScanResult): b
 }
 
 /**
- * A repo refused for a stopped WSL distro (E9) was not scanned, so a broad scan keeps its last
+ * A repo refused for a stopped WSL distro was not scanned, so a broad scan keeps its last
  * snapshot rows instead of dropping them. Reads the snapshot only when some repo was refused.
  */
 export async function withRefusedRepoRowsKept(
@@ -31,7 +31,7 @@ export async function withRefusedRepoRowsKept(
     return result
   }
   const previous = await readPrevious()
-  // Its Git state is unverified while the distro is stopped, so the row can't be removed (E9).
+  // Its Git state is unverified while the distro is stopped, so the row can't be removed.
   const kept = (previous?.candidates ?? [])
     .filter((candidate) => refused.has(repoKey(candidate.repoId, candidate.executionHostId)))
     .map((candidate) =>

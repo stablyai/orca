@@ -169,7 +169,7 @@ async function readActiveClaudeRateLimits(
     shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
-      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)
+      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
       const ok = value.status === 'ok'
       return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
     }

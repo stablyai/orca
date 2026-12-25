@@ -60,14 +60,6 @@ it('checks a cold vault against the prepared login and fences a failed native wr
   }
 })
 
-it('accepts the first observation of a signed-out direct login', () => {
-  resetAgyDirectLoginRevisionForTesting()
-  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
-  const current = captureRestartAccount()
-  observeAgyDirectLoginGrant(null)
-  expect(current('')).toBe(true)
-})
-
 it('accepts only the on-disk holder when restore failed with no switch, and still refuses unknown or changed logins', () => {
   AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
   try {

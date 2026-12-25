@@ -1,6 +1,7 @@
-// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported (H5c). Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs (H5d).
+// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -19,15 +20,12 @@ import {
   desktopResultForServerCommand,
   isRemoteClientRoutedCommand,
   routesSplitCommandThroughDesktopMain,
-  SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS,
   translateRemoteClientLayoutCommand,
   type ServerRemoteClientDrawn
 } from './server-remote-client-apply'
 
-export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
-
 /** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens/preview promotions, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
-export const SERVER_ROUTED_LAYOUT_COMMANDS = [
+const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
   'createEmptyGroup',
@@ -36,6 +34,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'setPaneRatios',
   'equalizePanes',
   'movePane',
+  'movePaneToTab',
   'setTabProps',
   'setChatPane',
   'renameTab',
@@ -91,10 +90,10 @@ function isServerRouted(
 }
 
 /** An intent as it goes to a server's main, and how its answer shows here. */
-export type ServerLayoutApply = {
+type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
-  /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
+  /** When true, desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server. */
   viaDesktopMain?: true
 }
 
@@ -179,6 +178,24 @@ export function serverLayoutApplyFor(
   const tabId = route.serverTabId(command.tabId)
   if (!tabId) {
     return null
+  }
+  if (command.type === 'movePaneToTab') {
+    const targetTabId = route.serverTabId(command.targetTabId)
+    const pane = route
+      .serverLayout?.()
+      ?.tabs.find((tab) => tab.id === tabId)
+      ?.terminal?.panes.find((p) => p.leafId === command.leafId)
+    if (
+      !route.movesPanesToTabs ||
+      !targetTabId ||
+      !pane?.ptyId ||
+      !pane.terminalHandle ||
+      pane.status ||
+      toRemoteRuntimePtyId(pane.terminalHandle, environmentId) !== command.expectedPtyId
+    ) {
+      return null
+    }
+    return { route, command: { ...command, tabId, targetTabId, expectedPtyId: pane.ptyId } }
   }
   if (command.type === 'moveTab') {
     const order = drawnGroupOrder(drawn, worktreeId, command.toGroupId)
