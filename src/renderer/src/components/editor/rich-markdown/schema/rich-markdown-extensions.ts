@@ -46,7 +46,7 @@ import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
-import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -67,6 +67,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder = false,
   allowBase64Images = true,
   imageErrorLink = false,
+  hidesIndentation = false,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -74,6 +75,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder?: boolean
   allowBase64Images?: boolean
   imageErrorLink?: boolean
+  hidesIndentation?: boolean
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -95,7 +97,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownListKeymap,
     RichMarkdownListItem,
-    RichMarkdownParagraph,
+    hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,

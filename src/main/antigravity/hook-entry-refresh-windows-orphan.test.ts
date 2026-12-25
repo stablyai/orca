@@ -66,6 +66,7 @@ import {
   type AntigravityEvent
 } from './hook-events'
 import { AntigravityHookService } from './hook-service'
+import { isRecord } from '#shared/validation/record'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 
@@ -74,9 +75,6 @@ const expectedCommand = (event: AntigravityEvent): string => {
   const fallback = event.eventName === 'PreToolUse' ? '' : ' else (echo {})'
   return `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${script} (call ${script} 2^>nul ^|^| exit /b 0)${fallback}`
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const getBundle = (raw: string): Record<string, unknown> => {
   const parsed: unknown = JSON.parse(raw)
