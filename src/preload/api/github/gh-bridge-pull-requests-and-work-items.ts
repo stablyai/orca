@@ -120,7 +120,6 @@ export const ghPullRequestsAndWorkItemsApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
-    speculative?: boolean
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItemByOwnerRepo', args),
   workItemDetails: (args: {

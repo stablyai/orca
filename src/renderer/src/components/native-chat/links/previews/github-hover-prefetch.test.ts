@@ -10,6 +10,11 @@ vi.mock('@/lib/work-items/github/github-work-item-source-lookup', () => ({
   lookupGitHubWorkItemByOwnerRepoForSource: vi.fn()
 }))
 
+vi.mock(import('@/runtime/hosts/capabilities/local-runtime-capabilities'), async (original) => ({
+  ...(await original()),
+  readLocalRuntimeCapabilities: () => ['github.idle-preview.v1']
+}))
+
 const repo = { id: 'app', path: '/app', displayName: 'app', addedAt: 0, badgeColor: '' }
 const peek = {
   githubRepo: { repo, identityKeys: ['acme/app'], referenceRepo: null },
@@ -23,7 +28,7 @@ afterEach(() => {
   useAppStore.setState({ repos: [] })
 })
 
-it('asks nothing for passing links, and an opened card asks again when its early lookup was refused', async () => {
+it('cancels pending intent and retries a refused issue once for the joined card', async () => {
   vi.useFakeTimers()
   useAppStore.setState({ repos: [repo] })
   const early = Promise.withResolvers<GitHubWorkItem | null>()
@@ -45,18 +50,18 @@ it('asks nothing for passing links, and an opened card asks again when its early
     .mockResolvedValueOnce(item)
   for (const number of [1, 2, 3, 4, 5]) {
     const leave = prefetchGitHubLinkPeek(peek, href(number))
-    await vi.advanceTimersByTimeAsync(40)
+    await Promise.resolve()
     leave()
   }
-  prefetchGitHubLinkPeek(peek, href(6))
-  await vi.advanceTimersByTimeAsync(1000)
-  const asked = () => lookup.mock.calls.map(([args]) => [args.number, args.speculative === true])
+  prefetchGitHubLinkPeek(peek, 'https://github.com/acme/app/issues/6')
+  await vi.advanceTimersByTimeAsync(0)
+  const asked = () => lookup.mock.calls.map(([args]) => [args.number, Boolean(args.speculative)])
   expect(asked()).toEqual([[6, true]])
 
   const opened = loadGitHubLinkPreview(repo, {
     slug: { owner: 'acme', repo: 'app', host: 'github.com' },
     number: 6,
-    type: 'pr'
+    type: 'issue'
   })
   await vi.advanceTimersByTimeAsync(0)
   early.resolve(null)

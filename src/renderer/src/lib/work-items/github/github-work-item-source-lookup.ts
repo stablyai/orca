@@ -1,3 +1,5 @@
+import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   capturePRCheckContract,
   type PRCheckContract
@@ -49,7 +51,7 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   type: 'issue' | 'pr'
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
-  speculative?: boolean
+  speculative?: AbortSignal
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -144,7 +146,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   const records = await captureTaskRecords(args)
   const target = getGitHubSourceRuntimeTarget(args.sourceContext)
   const contract =
-    args.type === 'pr'
+    args.type === 'pr' || (args.speculative && target.kind === 'environment')
       ? (args.checkContract ??
         capturePRCheckContract(
           statusReader((await import('@/store/index')).useAppStore),
@@ -152,9 +154,16 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           args.sourceContext
         ))
       : null
-  if (args.accepts?.() === false) {
+  if (args.speculative?.aborted || args.accepts?.() === false) {
     return null
   }
+  if (args.speculative && target.kind === 'environment') {
+    const id = contract?.sourceRpcOptions.expectedEnvironmentRuntimeId
+    if (!id || !peekRuntimeEnvironmentCapability(target.environmentId, IDLE_PREVIEW, id)) {
+      return null
+    }
+  }
+  const speculative = args.speculative ? true : undefined
   const item =
     target.kind === 'environment'
       ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
@@ -167,19 +176,20 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true, speculative: args.speculative } : {})
+            ...(args.preview ? { preview: true, speculative } : {})
           },
           {
             timeoutMs: 30_000,
             ...(args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions),
             ...args.rpcOptions,
+            ...(args.speculative ? { background: true } : {}),
             beforeSend: () => {
               const contractOptions = args.checkContract
                 ? contract?.rpcOptions
                 : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
-              if (args.accepts?.() === false) {
+              if (args.speculative?.aborted || args.accepts?.() === false) {
                 throw new Error('Task source changed.')
               }
             }
@@ -194,7 +204,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.host ? { host: args.host } : {}),
           number: args.number,
           type: args.type,
-          ...(args.preview ? { preview: true, speculative: args.speculative } : {}),
+          ...(args.preview ? { preview: true, speculative } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (args.accepts?.() === false) {

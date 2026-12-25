@@ -19,7 +19,7 @@ vi.mock('../client/fetch/work-item-preview', () => ({ fetchWorkItemPreview: vi.f
 const look = (options: { preview: true; speculative?: boolean }) =>
   getWorkItemByOwnerRepo('/app', { owner: 'acme', repo: 'app' }, 1, 'pr', null, {}, options)
 
-it('starts an opened card after queued actions but before queued refreshes', async () => {
+it('keeps cards and actions in arrival order ahead of queued refreshes', async () => {
   await Promise.all(Array.from({ length: 4 }, () => acquire()))
   const started: string[] = []
   const operation = async (name: string, kind?: 'refresh') => {
@@ -38,13 +38,21 @@ it('starts an opened card after queued actions but before queued refreshes', asy
   const card = look({ preview: true })
   controller.abort()
   await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
-  queued.push(operation('later'))
+  queued.push(operation('tasks'), operation('later edit'))
   release()
   await Promise.all([...queued, card])
   for (let held = 0; held < 3; held += 1) {
     release()
   }
-  expect(started).toEqual(['refresh 1', 'edit', 'ready', 'card', 'refresh 2', 'later'])
+  expect(started).toEqual([
+    'edit',
+    'ready',
+    'card',
+    'tasks',
+    'later edit',
+    'refresh 1',
+    'refresh 2'
+  ])
 })
 
 it('drops a lookup for an unopened card rather than take the last slot or queue', async () => {

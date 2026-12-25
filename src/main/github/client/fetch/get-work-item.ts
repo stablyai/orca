@@ -3,7 +3,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import { acquire, release, tryAcquireSpare } from '../../execution/github-operation-slots'
+import { acquire, release, hasSpareSlot } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
@@ -197,7 +197,6 @@ export async function getWorkItemWithExactRepository(
   localGitOptions: LocalGitExecOptions = {},
   options: {
     preview?: boolean
-    /** Nobody has opened it yet: answers null rather than wait for a slot. */
     speculative?: boolean
     rejectOnFailure?: boolean
     issueDetails?: { fresh: boolean }
@@ -205,6 +204,10 @@ export async function getWorkItemWithExactRepository(
   } = {}
 ): Promise<WorkItemRepositoryLookup> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
+    const speculative = options.preview && options.speculative
+    if (speculative && !hasSpareSlot()) {
+      return { item: null, repository: null }
+    }
     const matchedRepository = await resolveGitHubWorkItemLinkRepository(
       repoPath,
       ownerRepo,
@@ -212,14 +215,10 @@ export async function getWorkItemWithExactRepository(
       connectionId,
       localGitOptions
     )
-    if (!matchedRepository) {
+    if (!matchedRepository || (speculative && !hasSpareSlot())) {
       return { item: null, repository: null }
     }
-    if (!options.speculative) {
-      await acquire(undefined, options.preview ? 'card' : 'work')
-    } else if (!tryAcquireSpare()) {
-      return { item: null, repository: null }
-    }
+    await acquire()
     try {
       if (options.preview) {
         return {

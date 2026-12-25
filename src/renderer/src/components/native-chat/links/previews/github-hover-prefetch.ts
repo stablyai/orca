@@ -1,4 +1,4 @@
-import { afterHoverRest } from '@/lib/hover-prefetch-rest'
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { useAppStore } from '@/store/index'
 import {
   loadGitHubLinkPreview,
@@ -8,10 +8,11 @@ import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
 import { githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import type { NativeChatLinkPeek } from './native-chat-link-peek-context'
 
-const speculative = { speculative: true }
+// A pointer sweeping a list of links starts at most two lookups; an opened card never waits for one.
+const slots = new PrioritySemaphore(2)
 
-/** Loads a GitHub card into the shared preview cache before it opens, when its host has room to
- *  spare. The returned cancel stops a pointer that only passes from asking at all. */
+/** Loads a GitHub card into the shared preview cache before it opens. The returned cancel drops a
+ *  lookup still waiting its turn; one already sent finishes, so a return visit finds its answer. */
 export function prefetchGitHubLinkPeek(
   peek: NativeChatLinkPeek,
   href: string | undefined,
@@ -21,24 +22,35 @@ export function prefetchGitHubLinkPeek(
   if (!target) {
     return () => {}
   }
-  const { source, link } = target
-  return afterHoverRest(() => {
-    const load =
-      source.kind === 'repo'
-        ? loadGitHubLinkPreview(source.repo, link, speculative)
-        : loadRoutedGitHubLinkPreview(
-            source.authorityKey,
-            link,
-            routing &&
-              createGitHubPreviewRouteStore(
-                useAppStore.getState().repos,
-                source.authorityKey,
-                link,
-                routing
-              ),
-            speculative
-          )
-    // The card asks again when it opens, and shows any failure.
-    load.catch(() => null)
-  })
+  const { source } = target
+  const controller = new AbortController()
+  const link = { ...target.link, prefetch: controller.signal }
+  void slots.acquire(0, controller.signal).then(
+    async (release) => {
+      try {
+        if (controller.signal.aborted) {
+          return
+        }
+        await (source.kind === 'repo'
+          ? loadGitHubLinkPreview(source.repo, link)
+          : loadRoutedGitHubLinkPreview(
+              source.authorityKey,
+              link,
+              routing &&
+                createGitHubPreviewRouteStore(
+                  useAppStore.getState().repos,
+                  source.authorityKey,
+                  link,
+                  routing
+                )
+            ))
+      } catch {
+        // The card asks again when it opens, and shows any failure.
+      } finally {
+        release()
+      }
+    },
+    () => {}
+  )
+  return () => controller.abort()
 }

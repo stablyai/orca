@@ -2,17 +2,14 @@ const MAX_CONCURRENT = 4
 
 let running = 0
 
-/** An open `card` goes ahead of queued `refresh` reads only; everything else keeps arrival order. */
-type GitHubOperationKind = 'work' | 'refresh' | 'card'
-
 type QueueEntry = {
-  kind: GitHubOperationKind
   signal?: AbortSignal
   start: () => void
   reject: (error: Error) => void
 }
 
-const queue: QueueEntry[] = []
+type Kind = 'work' | 'refresh'
+const queues: Record<Kind, QueueEntry[]> = { work: [], refresh: [] }
 
 function githubOperationAbortError(): Error {
   const error = new Error('GitHub operation aborted')
@@ -20,7 +17,7 @@ function githubOperationAbortError(): Error {
   return error
 }
 
-export function acquire(signal?: AbortSignal, kind: GitHubOperationKind = 'work'): Promise<void> {
+export function acquire(signal?: AbortSignal, kind: Kind = 'work'): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(githubOperationAbortError())
   }
@@ -29,8 +26,8 @@ export function acquire(signal?: AbortSignal, kind: GitHubOperationKind = 'work'
     return Promise.resolve()
   }
   return new Promise((resolve, reject) => {
+    const queue = queues[kind]
     const entry: QueueEntry = {
-      kind,
       signal,
       reject,
       start: () => {
@@ -48,25 +45,16 @@ export function acquire(signal?: AbortSignal, kind: GitHubOperationKind = 'work'
       reject(githubOperationAbortError())
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    const index =
-      kind === 'card'
-        ? queue.findLastIndex((queued) => queued.kind !== 'refresh') + 1
-        : queue.length
-    queue.splice(index, 0, entry)
+    queue.push(entry)
   })
 }
 
-/** For work nobody has asked for yet: never queues, and never takes the last free slot. */
-export function tryAcquireSpare(): boolean {
-  if (running >= MAX_CONCURRENT - 1) {
-    return false
-  }
-  running += 1
-  return true
+export function hasSpareSlot(): boolean {
+  return running < MAX_CONCURRENT - 1
 }
 
 export function release(): void {
   running -= 1
-  const next = queue.shift()
+  const next = queues.work.shift() ?? queues.refresh.shift()
   next?.start()
 }
