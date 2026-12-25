@@ -15,6 +15,7 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-agent-capability'
 import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
 import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'
 import { readRuntimeJiraPayload } from './runtime-jira-payload-stream'
@@ -88,6 +89,17 @@ export async function jiraUpdateIssueForTarget(
         'Update the remote Orca server to submit required transition fields, or complete the transition in Jira.'
       )
     )
+  }
+  if (updates.labels && updates.labelOperations) {
+    const { labels, labelOperations, ...fields } = updates
+    // An older host drops label operations without an error, so it gets the whole list.
+    const atomic =
+      target.kind === 'local' ||
+      (await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY
+      ))
+    updates = { ...fields, ...(atomic ? { labelOperations } : { labels }) }
   }
   const args = { key, updates, siteId: siteId ?? undefined }
   return target.kind === 'environment'
