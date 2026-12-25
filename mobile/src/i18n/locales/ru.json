@@ -1270,7 +1270,7 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
-        "workerWaiting": "Ожидание",
+        "workerWaiting": "Ожидает ответа",
         "forItems": "для",
         "notTakenYet": "Ещё не взято в работу",
         "namesAndMore": "{{names}} и ещё {{count}}"

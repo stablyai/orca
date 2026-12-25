@@ -262,8 +262,20 @@ export function useMobileAgentMessageBadge(
   const dispatchId = sender ? agentStartDispatchId : undefined
   const key = dockSenderKey(sender, dispatchId)
   const subscribe = useCallback(
-    (notify: () => void) => (source && key ? source.subscribeDock(key, notify) : noopUnsubscribe),
-    [source, key]
+    (notify: () => void) => {
+      if (!source || !key) {
+        return noopUnsubscribe
+      }
+      const stopDock = source.subscribeDock(key, notify)
+      // Where the sender runs can arrive after its dock row, even with no tab to redraw the row.
+      const stopSender =
+        key === DOCK_BY_PANE ? source.subscribeFor(sender, dispatchId, notify) : noopUnsubscribe
+      return () => {
+        stopDock()
+        stopSender()
+      }
+    },
+    [source, key, sender, dispatchId]
   )
   const read = useCallback(
     () => source?.dockBadge(sender, dispatchId),
