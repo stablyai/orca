@@ -81,7 +81,12 @@ describe('session tab frames from a workspace’s non-owner', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
-    useAppStore.setState({ repos: [], worktreesByRepo: {} })
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {},
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null
+    })
   })
 
   it("keeps the WSL host's rows when its paired machine publishes a partial copy", () => {
@@ -155,6 +160,35 @@ describe('session tab frames from a workspace’s non-owner', () => {
     receive(MACHINE, Object.assign(frame(SSH_WT, [], 2), { removed: true }))
     expect(pagesOf(state, SSH_WT)).toEqual([])
     expect(terminalIds()).toEqual(['web-terminal-shell'])
+  })
+
+  // One server paired twice, or a second machine with the same project: each lists its own copy.
+  it('takes no page of the copy that is not selected', () => {
+    const copies = [SSH_HOST, MACHINE].map((host) => ownedBy('ssh-repo', SSH_WT, host))
+    const selection = {
+      activeWorktreeId: SSH_WT,
+      activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(SSH_HOST)
+    }
+    useAppStore.setState({ repos: [], worktreesByRepo: { 'ssh-repo': copies }, ...selection })
+    const shown = { ...makeState(), ...selection }
+    const other = applyFreshWebSessionTabsSnapshots(
+      shown,
+      [frame(SSH_WT, [browserTab('other-copy')], 1)],
+      MACHINE,
+      NOW
+    )
+    expect(other).toBe(shown)
+    expect(
+      pagesOf(
+        applyFreshWebSessionTabsSnapshots(
+          shown,
+          [frame(SSH_WT, [browserTab('selected-copy')], 1)],
+          SSH_HOST,
+          NOW
+        ),
+        SSH_WT
+      )
+    ).toEqual(['selected-copy'])
   })
 
   it('takes the new owner’s first frame once a workspace moves hosts, and applies when no owner is known', () => {

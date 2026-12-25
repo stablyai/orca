@@ -1,5 +1,11 @@
-import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { someWorktreeCopy } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
@@ -19,9 +25,26 @@ export function otherRuntimeOwningWorktree(
     : null
 }
 
-/** The relayed WSL host whose own frames already list every page of this worktree; null otherwise.
- *  Its paired machine republishes the workspaces its window mirrors, a partial copy to skip whole.
- *  Any other owner lacks a paired desktop's own pages, so that desktop's frame applies (#77165). */
+/** The runtime lists its own copy of this workspace id, so its frame is about that copy. */
+function listsOwnCopy(
+  state: WorktreeRuntimeOwnerState,
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  const scope = parseWorkspaceKey(worktreeId)
+  return scope?.type === 'folder'
+    ? findFolderWorkspaceOwner(state, scope.folderWorkspaceId, hostId) !== null
+    : someWorktreeCopy(
+        state,
+        worktreeId,
+        (row) => row.runtimeOwnerEnvironmentId === environmentId || row.hostId === hostId
+      )
+}
+
+/** The owner whose frames alone draw this worktree: a relayed WSL host, whose paired machine
+ *  republishes a partial copy, or the selected one of two copies. Null otherwise: any other owner
+ *  lacks a paired desktop's own pages, so that desktop's frame applies (#77165). */
 export function sessionTabsFrameOtherOwner(
   state: WorktreeRuntimeOwnerState,
   environmentId: string,
@@ -29,7 +52,10 @@ export function sessionTabsFrameOtherOwner(
   now = Date.now()
 ): string | null {
   const owner = otherRuntimeOwningWorktree(state, environmentId, worktreeId)
-  if (!owner || !parseRelayedWslHostEnvironmentId(owner)) {
+  if (
+    !owner ||
+    (!parseRelayedWslHostEnvironmentId(owner) && !listsOwnCopy(state, environmentId, worktreeId))
+  ) {
     return null
   }
   const key = `${environmentId}\u0000${worktreeId}`
