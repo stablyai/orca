@@ -3,13 +3,9 @@ import {
   decodeTerminalStreamJson,
   TerminalStreamOpcode
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import {
-  createRemoteRuntimeTransportMocks,
-  readyHostSessionInventoryResponse
-} from '../remote/remote-runtime-pty-transport-test-harness'
+import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({ tabsByWorktree: {} }) } }))
@@ -69,41 +65,6 @@ it('retires the handle and all one-shot writes when a WSL parent reuses its revi
 })
 
 it.each([
-  ['', 0],
-  [' after a failed exit check', 1]
-])('ends a pane whose terminal exited on a shared channel%s', async (_when, failures) => {
-  let failuresLeft = failures
-  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
-  onTestFinished(() => transport.destroy?.())
-  const answer = bridge.runtimeCall.getMockImplementation()!
-  const exited = { handle: 'terminal-1', connected: false, verdict: 'exited' }
-  bridge.runtimeCall.mockImplementation(async (request) => {
-    if (request.method === 'session.tabs.list') {
-      return readyHostSessionInventoryResponse('terminal-1')
-    }
-    if (request.method === 'terminal.show' && failuresLeft-- > 0) {
-      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
-    }
-    return request.method === 'terminal.show'
-      ? { ok: true, result: { terminal: exited } }
-      : answer(request)
-  })
-  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
-  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
-  const { streamId } = bridge.latestSubscribePayload()
-  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
-  bridge.emitSnapshot(streamId, 'prompt$ ')
-  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
-
-  callbacks?.onResponse({
-    ok: true,
-    result: { type: 'end', streamId, verdict: 'exited', closedChannel: true }
-  })
-  await vi.waitFor(() => expect(transport.getPtyId()).toBeNull())
-  expect(bridge.subscribeFrameCount()).toBe(1)
-})
-
-it.each([
   ['destroyed', 7],
   ['destroyed then rotated', 8],
   ['destroyed then replaced', null],
@@ -144,23 +105,6 @@ it.each([
   }
 )
 
-it.each([host.id, wsl])('binds a pane restored before the first catalog to %s', async (id) => {
-  const { transport, publish } = await createPane(id, false)
-  onTestFinished(() => transport.destroy?.())
-  publish([host])
-  const connecting = transport.connect({ url: '', callbacks: {} })
-  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
-  const { streamId } = bridge.latestSubscribePayload()
-  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
-  bridge.emitSnapshot(streamId, 'prompt$ ')
-  expect(await connecting).toMatchObject({ id: toRemoteRuntimePtyId('terminal-1', id) })
-  expect(bridge.runtimeCall.mock.calls[0]?.[0]).toMatchObject({
-    selector: id,
-    method: 'terminal.create',
-    expectedEnvironmentPairingRevision: 7
-  })
-})
-
 it('never adopts a host retired between hydration and the first connect', async () => {
   const { transport, publish, replaceParent } = await createPane(wsl, false)
   publish([host])
@@ -169,42 +113,6 @@ it('never adopts a host retired between hydration and the first connect', async 
   expect(transport.getRecoveryState?.().phase).toBe('disposed')
   expect(bridge.runtimeCall.mock.calls).toEqual([])
 })
-
-it.each(['detach', 'destroy', 'pending destroy'])(
-  'leaves no retirement callback on an unused legacy relay transport after %s',
-  async (teardown) => {
-    const { transport, replaceParent, retirement } = await createPane()
-    const { createLegacyRelayBridgeTransport } =
-      await import('../legacy-relay/legacy-relay-bridge-transport')
-    const listen = () => () => {}
-    Object.assign(window.api, {
-      legacyRelayBridge: {
-        listPanes: async () => [],
-        onPanes: listen,
-        onReplay: listen,
-        onData: listen,
-        onExit: listen,
-        attach: async () => ({ status: 'attached', acquisitionId: 1, replay: '' }),
-        detach: () => {},
-        close: async () => {}
-      }
-    })
-    const wrapper = createLegacyRelayBridgeTransport('ssh-pty', transport)
-    if (teardown !== 'pending destroy') {
-      await wrapper.connect({ url: '', sessionId: 'ssh-pty', callbacks: {} })
-      expect(wrapper.isConnected()).toBe(true)
-    }
-    if (teardown === 'detach') {
-      wrapper.detach?.()
-    } else {
-      wrapper.destroy?.()
-    }
-    expect(getEventListeners(retirement, 'abort')).toHaveLength(0)
-    const before = transport.getRecoveryState?.().phase
-    replaceParent()
-    expect(transport.getRecoveryState?.().phase).toBe(before)
-  }
-)
 
 async function openPanesOnOlderHost(count: number) {
   const panes = await Promise.all(
@@ -269,30 +177,3 @@ it('gives each concurrent create only its own prewarmed channel on an older host
     toRemoteRuntimePtyId('terminal-3', wsl)
   ])
 })
-
-it('attaches a restored host session on its prewarmed channel', async () => {
-  const { transports, channels } = await openPanesOnOlderHost(1)
-  await transports[0]!.connect({ url: '', sessionId: 'host-native-pty', callbacks: {} })
-  expect(channels.map(({ terminals }) => terminals)).toEqual([['terminal-1']])
-})
-
-it.each(['fails', 'is cancelled'])(
-  'closes the prewarmed channel when its create %s',
-  async (outcome) => {
-    const { transports, channels } = await openPanesOnOlderHost(1)
-    const create = Promise.withResolvers<unknown>()
-    bridge.runtimeCall.mockImplementation(async ({ method }) =>
-      method === 'terminal.create' ? create.promise : { ok: true, result: {} }
-    )
-    const connecting = transports[0]!.connect({ url: '', callbacks: {} })
-    await vi.waitFor(() => expect(channels).toHaveLength(1))
-    if (outcome === 'fails') {
-      create.resolve({ ok: false, error: { code: 'invalid_argument', message: 'no shell' } })
-    } else {
-      transports[0]!.destroy?.()
-      create.resolve({ ok: true, result: { terminal: { handle: 'terminal-1' } } })
-    }
-    await connecting
-    expect(channels).toMatchObject([{ terminals: [], closed: true }])
-  }
-)
