@@ -234,12 +234,19 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
+      ...(flags.has('stale') ? { stale: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
+    if (flags.has('stale') && result.result.stale !== true) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Orca host cannot filter stale items. Update Orca on that host.'
+      )
+    }
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
