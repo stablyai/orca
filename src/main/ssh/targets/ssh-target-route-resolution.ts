@@ -6,6 +6,7 @@ import {
   resolveWithSshG,
   runSshG,
   sshGArgsForHost,
+  type SshProbeTarget,
   type SshResolvedConfig
 } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
@@ -23,13 +24,16 @@ import {
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (alias: string) => Promise<SshResolvedConfig | null>
+export type SshConfigResolver = (
+  alias: string,
+  target?: SshProbeTarget
+) => Promise<SshResolvedConfig | null>
 
 // Few enough to not stall an import behind a slow config, and to not spawn a burst of ssh processes.
 const RESOLVE_CONCURRENCY = 4
 
 export type SshRouteResolvers = {
-  /** `ssh -G <alias>`: what the ssh2 transport merges with the target's stored fields. */
+  /** `ssh -G` result the ssh2 transport merges with the target's stored fields. */
   config?: SshConfigResolver
   /** `ssh -G` with system ssh's own destination args, so OpenSSH applies its precedence. */
   systemRoute?: (
@@ -87,7 +91,8 @@ async function resolveRoute(
 ): Promise<ResolvedSshRoute> {
   // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
   const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
+    target.configHost || target.label,
+    target
   ).catch(() => null)
   // `%n` is the destination system ssh is given.
   const alias = target.configHost || target.host

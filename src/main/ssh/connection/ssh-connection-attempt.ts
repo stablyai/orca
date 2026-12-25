@@ -93,9 +93,10 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       unprovenNewPassword: null
     }
 
-    const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
-      () => null
-    )
+    const resolved = await resolveWithSshG(
+      this.target.configHost || this.target.label,
+      this.target
+    ).catch(() => null)
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
