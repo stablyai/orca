@@ -177,6 +177,35 @@ describe('protected bots', () => {
     expect(removeBot).toHaveBeenCalledOnce()
   })
 
+  it('signs a bot out in its rollback, ahead of an owner delete that then finds no bot', async () => {
+    const { bots, removeBot } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+    const signOut = vi.fn(async () => undefined)
+    const ownerSignOut = vi.fn(async () => undefined)
+
+    const rollback = bots.discardUnfinished('bot-1', false, signOut)
+    const deletion = bots.delete({ botId: 'bot-1' }, false, ownerSignOut)
+
+    await expect(rollback).resolves.toEqual({ deleted: true })
+    await expect(deletion).rejects.toThrow('bot_not_found')
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(signOut.mock.invocationCallOrder[0]).toBeLessThan(
+      removeBot.mock.invocationCallOrder[0] ?? 0
+    )
+    expect(ownerSignOut).not.toHaveBeenCalled()
+  })
+
+  it('keeps protection as saved in a general update', async () => {
+    const { bots, records } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+
+    await bots.update('bot-1', { protected: false, paused: true })
+
+    expect(records[0]).toMatchObject({ protected: true, paused: true })
+  })
+
   it('lets the bot be protected again after a delete fails in its cleanup', async () => {
     const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
 

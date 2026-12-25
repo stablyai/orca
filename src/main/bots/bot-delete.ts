@@ -134,14 +134,19 @@ export function deleteBot(
   })
 }
 
-/** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile. */
+/** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile.
+ *  `beforeDelete` runs in the bot's turn: an owner's delete waiting behind this one finds no bot. */
 export function discardUnfinishedBot(
   { deps, deleting, serialize, forgetCached }: BotDeleteContext,
   botId: string,
-  includePending: boolean
+  includePending: boolean,
+  beforeDelete?: BotBeforeDelete
 ): Promise<{ deleted: boolean }> {
   const params = { botId, deleteFolder: true }
-  return deleting.inTurn(botId, () =>
-    serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
-  )
+  return deleting.inTurn(botId, async () => {
+    if (beforeDelete) {
+      await beforeDelete(await serialize(() => checkBotDelete(deps, params, includePending, true)))
+    }
+    return serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
+  })
 }

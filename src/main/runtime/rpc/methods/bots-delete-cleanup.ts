@@ -130,6 +130,29 @@ export async function cleanupDeletedBotOrchestration(
   })
 }
 
+/** Lists the bot for Composio cleanup and signs its tools out, while its record and home remain. */
+async function signOutBeforeDelete(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  await composioBotsOf(runtime).willDelete(bot.id)
+  await forgetDeletedBotTools(runtime, bot)
+}
+
+/** A failed install's rollback. It signs the bot out as an owner's delete does, since one waiting
+ *  behind it no longer finds the bot; a sign-out that fails never keeps the half-made bot. */
+export async function discardInstalledBot(
+  runtime: OrcaRuntimeService,
+  botId: string
+): Promise<{ deleted: boolean }> {
+  const discarded = await runtime.bots.discardUnfinished(botId, false, (bot) =>
+    signOutBeforeDelete(runtime, bot).catch((error) =>
+      console.warn('[bots] signing out a discarded bot failed', error)
+    )
+  )
+  await composioBotsOf(runtime)
+    .forget(botId)
+    .catch((error) => console.warn('[bots] could not clear a discarded bot at Composio', error))
+  return discarded
+}
+
 /** Handles `bots.delete`: refuses unsaved drafts, deletes the bot, releases links, and prunes state. */
 export async function deleteBotHandler(
   params: BotDeleteParams,
@@ -145,8 +168,7 @@ export async function deleteBotHandler(
   // this runs, so a refused delete leaves the bot's tools and sign-ins as they were.
   const deleted = await runtime.bots.delete(params, false, async (stored) => {
     refuseUnsavedFolderDrafts(runtime.requireStore(), stored.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(stored.id)
-    await forgetDeletedBotTools(runtime, stored)
+    await signOutBeforeDelete(runtime, stored)
   })
   const cleanup = googleSetupRuns()
     .forget(params.botId)

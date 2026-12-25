@@ -5,6 +5,7 @@ import {
   type BotEdit,
   type BotHomeAgentUpdate,
   type BotStore,
+  editedBot,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
@@ -22,11 +23,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './requests/bot-offer-creation'
 import {
@@ -247,7 +244,7 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated = editedBot(bot, updates)
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -272,8 +269,8 @@ export class BotController {
     })
   }
 
-  /** The only way to change deletion protection: `update` neither commits it at once nor checks for a
-   *  delete under way. */
+  /** The only way to change deletion protection: `update` keeps it as saved, since it neither commits
+   *  at once nor checks for a delete under way. */
   setProtected(botId: string, value: boolean): Promise<Bot> {
     return this.serialize(() => saveBotProtection(this.deps, this.deleting, botId, value))
   }
@@ -348,8 +345,8 @@ export class BotController {
 
   /** An install's or offer's rollback: removes a bot whose making failed, home folder and all,
    *  even if it was protected meanwhile, so a half-made bot never stays. */
-  discardUnfinished(botId: string, includePending = false): Promise<{ deleted: boolean }> {
-    return discardUnfinishedBot(this.deleteContext(), botId, includePending)
+  discardUnfinished(botId: string, includePending = false, beforeDelete?: BotBeforeDelete) {
+    return discardUnfinishedBot(this.deleteContext(), botId, includePending, beforeDelete)
   }
 
   private deleteContext(): BotDeleteContext {
