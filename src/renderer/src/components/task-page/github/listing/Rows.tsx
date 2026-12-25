@@ -19,6 +19,7 @@ import {
   Files,
   FolderKanban,
   ArrowRight,
+  ChevronDown,
   Plus,
   ExternalLink,
   EllipsisVertical
@@ -48,11 +49,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu'
-import {
-  SendToBotMenuItem,
-  TaskStartSplit
-} from '@/components/bots/send-task-to-bot/TaskStartSplit'
-import { githubSendTarget } from '@/components/bots/send-task-to-bot/send-task-to-bot-open'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -314,14 +312,20 @@ export function TaskPageGitHubRows({
 
               <div className="flex items-center justify-start gap-1 lg:justify-end">
                 <TaskStartSplit
-                  variant={attachedWorkspace ? 'default' : 'outline'}
-                  size="icon-xs"
-                  className={attachedWorkspace ? 'shadow-xs' : 'bg-background/80'}
-                  chevronClassName="size-3"
-                  menuLabel={
-                    item.type === 'pr'
-                      ? t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')
-                      : t('auto.components.TaskPage.66ae7330f6', 'More actions')
+                  trigger={
+                    <Button
+                      type="button"
+                      variant={attachedWorkspace ? 'default' : 'outline'}
+                      size="icon-xs"
+                      className={cn(attachedWorkspace ? 'shadow-xs' : 'bg-background/80')}
+                      aria-label={
+                        item.type === 'pr'
+                          ? t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')
+                          : t('auto.components.TaskPage.66ae7330f6', 'More actions')
+                      }
+                    >
+                      <ChevronDown className="size-3" />
+                    </Button>
                   }
                   menu={splitsStart ? menuItems : null}
                 >

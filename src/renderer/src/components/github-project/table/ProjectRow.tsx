@@ -1,11 +1,8 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import { ExternalLink, Play } from 'lucide-react'
-import {
-  SendToBotMenuItem,
-  TaskStartSplit
-} from '@/components/bots/send-task-to-bot/TaskStartSplit'
-import { githubSendTarget } from '@/components/bots/send-task-to-bot/send-task-to-bot-open'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -159,9 +156,9 @@ export default function ProjectRow({
         {!disabled && row.itemType !== 'DRAFT_ISSUE' && row.content.number != null ? (
           <TaskStartSplit
             variant="ghost-on-accent"
-            size="icon-xs"
-            className="h-auto w-4 rounded"
-            groupClassName="rounded hover:bg-foreground/10"
+            size="chip"
+            className="h-auto w-4"
+            surface="quiet-row"
             chevronClassName="size-3"
             menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
             menu={sendTarget ? <SendToBotMenuItem target={sendTarget} /> : null}

@@ -20,11 +20,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import {
-  SendToBotMenuItem,
-  TaskStartSplit
-} from '@/components/bots/send-task-to-bot/TaskStartSplit'
-import { githubSendTarget } from '@/components/bots/send-task-to-bot/send-task-to-bot-open'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
@@ -185,6 +182,7 @@ export function PullRequestPageHeader({
           size="icon-toolbar"
           className="w-4"
           groupClassName="hidden @max-lg:flex"
+          surface="quiet"
           chevronClassName="size-3"
           menuLabel={moreActionsLabel}
           menu={sendToBot}

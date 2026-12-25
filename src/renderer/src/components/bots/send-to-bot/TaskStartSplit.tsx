@@ -31,14 +31,19 @@ export function TaskStartSplit({
   menu,
   menuLabel,
   groupClassName,
+  surface,
   chevronClassName = 'size-3.5',
-  ...trigger
+  trigger,
+  ...button
 }: {
   children: React.ReactNode
   menu: React.ReactNode | null
-  menuLabel: string
+  menuLabel?: string
   groupClassName?: string
+  surface?: React.ComponentProps<typeof ButtonGroup>['surface']
   chevronClassName?: string
+  /** A surface's own menu button, in place of the standard one. */
+  trigger?: React.ReactElement
 } & Pick<
   React.ComponentProps<typeof Button>,
   'variant' | 'size' | 'className'
@@ -48,17 +53,14 @@ export function TaskStartSplit({
   }
   return (
     <DropdownMenu modal={false}>
-      <ButtonGroup className={groupClassName}>
+      <ButtonGroup className={groupClassName} surface={surface}>
         {children}
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            {...trigger}
-            onClick={(event) => event.stopPropagation()}
-            aria-label={menuLabel}
-          >
-            <ChevronDown className={chevronClassName} />
-          </Button>
+        <DropdownMenuTrigger asChild onClick={(event) => event.stopPropagation()}>
+          {trigger ?? (
+            <Button type="button" {...button} aria-label={menuLabel}>
+              <ChevronDown className={chevronClassName} />
+            </Button>
+          )}
         </DropdownMenuTrigger>
       </ButtonGroup>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>

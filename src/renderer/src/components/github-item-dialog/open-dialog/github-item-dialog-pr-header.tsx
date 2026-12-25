@@ -10,11 +10,8 @@ import {
   GitPullRequest
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  SendToBotMenuItem,
-  TaskStartSplit
-} from '@/components/bots/send-task-to-bot/TaskStartSplit'
-import { githubSendTarget } from '@/components/bots/send-task-to-bot/send-task-to-bot-open'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'

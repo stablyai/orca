@@ -20,6 +20,7 @@ vi.mock('../bot-session-open', () => ({ openReviewedBotChat: host.open }))
 vi.mock('@/diagnostics/telemetry/telemetry', () => ({ track: host.track }))
 import { sendTaskToBot } from './send-task-to-bot'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send reads only these fields of a bot.
 const bot = { id: 'b1', name: 'Triage', paused: false, hostId: 'local' } as unknown as Bot
 const target = {
   task: { provider: 'github', url: 'https://github.example.com/acme/web/issues/4', number: 4 },
