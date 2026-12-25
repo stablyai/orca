@@ -8,7 +8,7 @@ import {
   isOpenBotItemStatus,
   parseBotItemEventId,
   type BotItemStatus
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   BotItemChatOpenTarget,
@@ -28,7 +28,7 @@ import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import { botHomeMailSession, botItemChatOpenTarget } from '../../../bots/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'

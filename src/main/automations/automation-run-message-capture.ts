@@ -10,7 +10,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import {
   botAutomationFacts,
   type BotAutomationFactsSource
-} from '../../shared/bots/bot-automation-rows'
+} from '../../shared/bots/automations/bot-automation-rows'
 import type {
   AutomationRunMessage,
   AutomationRunMessageEvent

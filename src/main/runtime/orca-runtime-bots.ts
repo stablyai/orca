@@ -35,7 +35,7 @@ import {
 } from '../bots/team-share/bot-share-access'
 import type { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
-import { OrcaRuntimeWithRepositoryCommands } from './construction/runtime-repository-command-state'
+import { RuntimeWorkspaceCommands } from './construction/runtime-workspace-commands'
 import { watchBotSettingsChangeSources } from '../bots/settings/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/chat-tree/bot-chat-tree-index'
@@ -48,7 +48,7 @@ import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
 import { ProjectBoundBotMcpScopes } from '../bots/project-bound-bot-mcp-scopes'
 
-export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithRepositoryCommands {
+export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
   /** The RPC server's teammate devices of shared bots, set as it is made; null without one. */
   botShareDevices: BotShareDevices | null = null
   /** Phones opened by sign-in; null on a host without Orca Cloud. */
@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithRepositoryComma
   private readonly botWriteListeners = new Set<() => void>()
   readonly unsettledBotSessions = new UnsettledBotSessions()
 
-  override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
+  beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     return botMemoryEditorSave(path, {
       bots: () => this.bots.list(),
       botsRoot: botsRootFolder,

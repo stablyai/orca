@@ -1,6 +1,6 @@
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import {
   clearedInto,
   type AgentSessionRecordReader

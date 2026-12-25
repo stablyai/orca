@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotTidyUpView } from '../../../../../shared/bots/bot-tidy-up'
+import type { BotTidyUpView } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 
 /** A failed read tries again this many times, each wait doubling, since no poll follows it. */
 const READ_RETRIES = 3

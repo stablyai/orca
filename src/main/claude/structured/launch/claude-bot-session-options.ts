@@ -5,7 +5,7 @@ import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
   linkedSkillsSection,
-  type LinkedSkillProject
+  type LinkedSkills
 } from '../../../native-chat/native-chat-skill-roots'
 import {
   type ClaudeReadOnlyOptions,
@@ -21,7 +21,7 @@ export async function claudeBotSessionOptions(
     instructions(linkedSkills?: string | null): Promise<string | null>
     readOnly?: ReadOnlySessionMode | null
   },
-  linked: readonly LinkedSkillProject[],
+  linked: LinkedSkills,
   tools: SessionMcpTools,
   { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>
 ): Promise<

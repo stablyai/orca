@@ -533,7 +533,7 @@ describe('chat delete', () => {
       await store.forgetChat({
         chatId: 'session-alpha',
         sessionIds: ['session-alpha'],
-        conversations: []
+        conversations: () => []
       })
     ).toBe(true)
     expect(store.getRecord('session-alpha')).toBeNull()
