@@ -2020,6 +2020,7 @@
         "tooLong": "Proxy URL'si çok uzun.",
         "invalid": "Geçerli bir proxy URL'si girin.",
         "unsupportedProtocol": "http, https, socks, socks4 veya socks5 proxy URL'si kullanın.",
+        "unsupportedHeadlessProtocol": "SSH ana bilgisayarları için yalnızca http veya https proxy URL'si kullanın.",
         "missingHost": "Proxy URL'si bir ana makine içermelidir."
       }
     },
@@ -11356,6 +11357,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "İsteğe bağlı. Sunucuları virgül, noktalı virgül veya yeni satırlarla ayırın.",
           "0adfce9fa7": "http, https, socks, socks4 ve socks5 URL'lerini destekler.",
+          "headlessHttpProxyHelp": "http ve https URL'lerini destekler.",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "Sistem ayarlarını ve devralınan proxy değişkenlerini kullanmak için boş bırakın.",
           "823e0f15b1": "Orca ağ istekleri ve yerel terminal alt süreçleri için proxy URL'si.",

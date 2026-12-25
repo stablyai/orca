@@ -8,6 +8,7 @@ export const PROXY_URL_FAILURE_COPY = {
   tooLong: 'Proxy URL is too long.',
   invalid: 'Enter a valid proxy URL.',
   unsupportedProtocol: 'Use an http, https, socks, socks4, or socks5 proxy URL.',
+  unsupportedHeadlessProtocol: 'Use an http or https proxy URL on SSH hosts.',
   missingHost: 'Proxy URL must include a host.'
 } as const
 
@@ -24,6 +25,7 @@ function proxyUrlFailure(code: ProxyUrlFailureCode): ProxyUrlValidationResult {
 const PROXY_URL_MAX_LENGTH = 2048
 const PROXY_BYPASS_RULES_MAX_LENGTH = 4096
 const PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks:', 'socks4:', 'socks5:'])
+const HEADLESS_PROXY_PROTOCOLS = new Set(['http:', 'https:'])
 const URL_SCHEME_RE = /^([a-z][a-z0-9+.-]*):(\/?)/i
 export const PROXY_ENV_KEYS = [
   'HTTPS_PROXY',
@@ -44,7 +46,10 @@ function formatProxyUrl(url: URL): string {
   return `${url.protocol}//${auth}${url.host}`
 }
 
-export function normalizeProxyUrl(value: unknown): ProxyUrlValidationResult {
+export function normalizeProxyUrl(
+  value: unknown,
+  options?: { headless?: boolean }
+): ProxyUrlValidationResult {
   if (typeof value !== 'string') {
     return { ok: true, value: '' }
   }
@@ -64,6 +69,9 @@ export function normalizeProxyUrl(value: unknown): ProxyUrlValidationResult {
   }
   if (!PROXY_PROTOCOLS.has(parsed.protocol)) {
     return proxyUrlFailure('unsupportedProtocol')
+  }
+  if (options?.headless && !HEADLESS_PROXY_PROTOCOLS.has(parsed.protocol)) {
+    return proxyUrlFailure('unsupportedHeadlessProtocol')
   }
   if (!parsed.hostname) {
     return proxyUrlFailure('missingHost')

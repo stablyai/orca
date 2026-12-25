@@ -10,6 +10,10 @@ import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices
 import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
 import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import {
+  normalizeProxyBypassRules,
+  normalizeProxyUrl
+} from '../../../../shared/network/network-proxy'
+import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings
 } from '../../../../shared/settings/host-chat-naming-settings'
@@ -142,7 +146,8 @@ export function buildRuntimeClientSettingsPatch(
       'workspaceCleanupPolicy' | 'notifications' | 'sourceControlAi' | 'commitMessageAi'
     >,
   updates: RuntimeClientSettingsUpdate,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  options?: { headless?: boolean }
 ): Partial<GlobalSettings> {
   const {
     agentDefaultArgs,
@@ -150,10 +155,23 @@ export function buildRuntimeClientSettingsPatch(
     hostNotifications,
     workspaceCleanupPolicy,
     chatNaming,
+    httpProxyUrl,
+    httpProxyBypassRules,
     ...otherUpdates
   } = updates
+  const normalizedProxy =
+    httpProxyUrl !== undefined
+      ? normalizeProxyUrl(httpProxyUrl, { headless: options?.headless })
+      : null
+  if (normalizedProxy !== null && !normalizedProxy.ok) {
+    throw new Error(normalizedProxy.message)
+  }
   return {
     ...otherUpdates,
+    ...(normalizedProxy !== null ? { httpProxyUrl: normalizedProxy.value } : {}),
+    ...(httpProxyBypassRules !== undefined
+      ? { httpProxyBypassRules: normalizeProxyBypassRules(httpProxyBypassRules) }
+      : {}),
     ...(chatNaming !== undefined
       ? { sourceControlAi: applyHostChatNamingUpdate(beforeSettings, chatNaming) }
       : {}),

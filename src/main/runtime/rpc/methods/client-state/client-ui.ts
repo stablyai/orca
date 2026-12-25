@@ -3,6 +3,7 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
+import { normalizeProxyUrl } from '#shared/network/network-proxy'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
   normalizeJiraSavedFilterState,
@@ -17,14 +18,16 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { remembersInteractiveChatPicks } from '#shared/native-chat/input/native-chat-session-options'
 import { keepSessionPicksOnBot } from '../../../../bots/chats/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/access/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
-import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import {
+  assertSettingsUpdateCallerAllowed,
+  isPairedDesktopPerson
+} from './settings-update-caller-guard'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -65,12 +68,6 @@ function uiForCaller(
     ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
     : ui
 }
-
-const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
-  ctx.callerScope?.kind === 'runtime-paired' &&
-  !ctx.callerScope.browser &&
-  ctx.caller?.kind === 'paired-device' &&
-  isPersonCaller(ctx)
 
 const projectSettingsForCaller = <T extends { chatNaming?: unknown }>(
   settings: T,
@@ -190,6 +187,14 @@ export const CLIENT_UI_METHODS = [
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
       }
+      if (params.httpProxyUrl !== undefined) {
+        const proxyCheck = normalizeProxyUrl(params.httpProxyUrl, {
+          headless: runtime.parts.commands.clientSettings.usesHeadlessProxyRules()
+        })
+        if (!proxyCheck.ok) {
+          throw new InvalidArgumentError(proxyCheck.message)
+        }
+      }
       if (params.botWorkIntro !== undefined && isAgentRpcCaller(caller)) {
         throw new InvalidArgumentError('Orca keeps what it told your owner itself.')
       }
@@ -201,7 +206,7 @@ export const CLIENT_UI_METHODS = [
       }
       return {
         settings: projectSettingsForCaller(
-          await runtime.parts.commands.clientSettings.update(params),
+          await context.runtime.parts.commands.clientSettings.update(params),
           context
         ),
         ...(botsBlockedByTeam() ? ({ botsBlockedByTeam: true } satisfies BlockedByTeam) : {})
