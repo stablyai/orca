@@ -30,8 +30,12 @@ function isBlockquoteMarkerToken(
   if (name !== 'punctuation.markup') {
     return false
   }
-  const gtIndex = line.indexOf('>', startIndex)
-  return gtIndex !== -1 && gtIndex < endIndex
+  for (let i = startIndex; i < endIndex; i++) {
+    if (line.charCodeAt(i) === '>'.charCodeAt(0)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**

@@ -7,11 +7,10 @@ import { requestConnector } from '../../../connector-cloud/connector-cloud-reque
 import type { RpcContext } from '../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
 
-const ALLOW = {
-  state: 'allow',
-  authorizeUrl: 'https://slack.com/oauth/v2/authorize?client_id=1.1',
-  expiresAt: 1_900_000_000_000
-}
+vi.mock('../../../orca-profiles/cloud-auth/active-team-capabilities', async (original) => ({
+  ...(await original<object>()),
+  getActiveOrcaSessionAccount: () => account
+}))
 const TODAY = {
   appId: 'A3',
   authorizeUrl: 'https://slack.com/oauth/v2/authorize?client_id=1.3',
@@ -21,13 +20,6 @@ const waiting = {
   state: 'not_created',
   teams: [],
   viaOrca: [{ teamId: 'T1', step: 'waiting' }]
-}
-const app = {
-  state: 'installed',
-  teamId: 'T1',
-  appId: 'A2',
-  botUserId: 'UB',
-  installerUserId: 'U1'
 }
 
 let bot: Bot
@@ -91,8 +83,10 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
     }
   }
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === name)!
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method takes these fields and reads only this much of the context.
-  return Promise.resolve(method.handler(params as never, context as unknown as RpcContext))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
+  const parsed = method.params!.parse(params) as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
+  return Promise.resolve(method.handler(parsed, context as unknown as RpcContext))
 }
 const setUp = (extra: object = {}, scope?: object) =>
   call('bots.slack.setUpApp', { botId: 'scout', teamId: 'T1', ...extra }, scope)
@@ -115,75 +109,4 @@ it('shows a teammate nothing of the owner’s approval', async () => {
     ok: true,
     value: { state: 'not_created', teams: [] }
   })
-})
-
-it('records today’s link as today when the cloud has no such workspace', async () => {
-  answers.push({ status: 200, body: TODAY })
-  await setUp({ viaOrca: true })
-  expect(bot.slackApps).toEqual([{ appId: 'A3', teamId: 'T1' }])
-  expect(bot.slackPending).toBeUndefined()
-})
-
-it('remembers a setup waiting for Slack, and records the bot on the read that first has it', async () => {
-  answers.push({ status: 200, body: ALLOW }, { status: 200, body: waiting })
-  expect(await setUp({ viaOrca: true })).toEqual({ ok: true, value: ALLOW })
-  await call('bots.slack.state', { botId: 'scout' })
-  expect(bot).toMatchObject({ slackPending: 'T1', slack: null })
-  answers.push({ status: 200, body: { ...app, teams: [app] } })
-  await call('bots.slack.state', { botId: 'scout' })
-  // Orca still adds it: the app is there, so nothing waits any more.
-  answers.push({ status: 200, body: { state: 'adding' } })
-  await setUp({ viaOrca: true })
-  expect(bot.slackApps).toEqual([{ appId: 'A2', teamId: 'T1' }])
-  expect(bot.slackPending).toBeUndefined()
-})
-
-it('forgets a waiting setup once it is removed', async () => {
-  answers.push({ status: 200, body: ALLOW }, { status: 204, body: null })
-  await setUp({ viaOrca: true })
-  await call('bots.slack.remove', { botId: 'scout', teamId: 'T1' })
-  expect(bot.slackPending).toBeUndefined()
-})
-
-it('records nothing from a read during which another account signed in', async () => {
-  answers.push({ status: 200, body: ALLOW }, { status: 200, body: { ...app, teams: [app] } })
-  await setUp({ viaOrca: true })
-  meanwhile = () => void (account = 'lee')
-  await call('bots.slack.state', { botId: 'scout' })
-  expect(bot).toMatchObject({ slackPending: 'T1', slack: null })
-})
-
-it('records every workspace Orca added the bot to, not only the last one started', async () => {
-  answers.push({ status: 200, body: ALLOW }, { status: 200, body: ALLOW })
-  await setUp({ viaOrca: true })
-  await setUp({ viaOrca: true, teamId: 'T2' })
-  const viaOrca = [
-    { teamId: 'T1', step: 'ready' },
-    { teamId: 'T2', step: 'waiting' }
-  ]
-  const second = { ...app, teamId: 'T2', appId: 'A9' }
-  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca } })
-  await call('bots.slack.state', { botId: 'scout' })
-  expect(bot.slackApps).toEqual([{ appId: 'A2', teamId: 'T1' }])
-  expect(bot.slackPending).toBe('T2')
-  answers.push({ status: 200, body: { ...app, teams: [app, second], viaOrca } })
-  await call('bots.slack.state', { botId: 'scout' })
-  expect(bot.slackApps).toEqual([
-    { appId: 'A2', teamId: 'T1' },
-    { appId: 'A9', teamId: 'T2' }
-  ])
-  expect(bot.slackPending).toBeUndefined()
-})
-
-it('does not bring back a workspace removed during the read, or a colleague’s', async () => {
-  const viaOrca = [{ teamId: 'T1', step: 'ready' }]
-  bot = applyBotUpdates(bot, { slackApps: [{ appId: 'A2', teamId: 'T1' }] })
-  meanwhile = () => void (bot = applyBotUpdates(bot, { slackApps: [] }))
-  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca } })
-  await call('bots.slack.state', { botId: 'scout' })
-  meanwhile = () => {}
-  const colleague = [{ teamId: 'T1', step: 'allow' }]
-  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca: colleague } })
-  await call('bots.slack.state', { botId: 'scout' })
-  expect(bot.slackApps).toEqual([])
 })

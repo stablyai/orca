@@ -1,6 +1,5 @@
 import type { AppState } from '../../../store/types'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '../../../store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '../../../store/slices/worktrees/listing/worktree-catalog-index'

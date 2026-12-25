@@ -2,7 +2,7 @@ import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-
 import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
 import { decodeHtmlEntities, type AnyExtension, type Editor } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import type { PlaceholderOptions } from '@tiptap/extension-placeholder'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { translate } from '@/i18n/i18n'
 import {
@@ -13,7 +13,7 @@ import {
   matchDetailsHtmlBlock,
   parseDetailsAttributes,
   parseToggleHeadingVariant,
-  renderDetailsAttributes,
+  renderDetailsOpeningTag,
   type DetailsHtmlToken,
   type ToggleHeadingVariant
 } from './details-markdown-html'
@@ -37,13 +37,10 @@ function toggleHeadingPlaceholder(variant: ToggleHeadingVariant): string {
   return translate(key, fallback)
 }
 
-export function getRichMarkdownPlaceholder({
-  editor,
-  node,
-  pos
-}: Parameters<
-  Extract<PlaceholderOptions['placeholder'], (...args: never[]) => string>
->[0]): string {
+export function getRichMarkdownPlaceholder(
+  node: ProseMirrorNode,
+  parent: ProseMirrorNode | null
+): string {
   if (node.type.name !== 'detailsSummary') {
     return translate(
       'auto.components.editor.RichMarkdownEditor.placeholder',
@@ -51,8 +48,7 @@ export function getRichMarkdownPlaceholder({
     )
   }
 
-  const parent = editor.state.doc.resolve(pos).parent
-  if (parent.type.name !== 'details') {
+  if (parent?.type.name !== 'details') {
     return toggleTextPlaceholder()
   }
 
@@ -219,6 +215,12 @@ const OrcaDetails = Details.extend({
           const parsed = parseToggleHeadingVariant(variant)
           return parsed ? { 'data-orca-toggle': parsed } : {}
         }
+      },
+      // The source tag had no Orca class; the HTML attribute carries that through copy and paste.
+      plain: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute('data-orca-plain'),
+        renderHTML: ({ plain }) => (plain ? { 'data-orca-plain': '' } : {})
       }
     }
   },
@@ -295,9 +297,8 @@ const OrcaDetails = Details.extend({
       escapeDetailsHtml(decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], '')))
     )
     const body = encodeEdgeSpaces(helpers.renderChildren(content?.content ?? [], '\n\n')).trim()
-    const attrs = renderDetailsAttributes(node.attrs)
 
-    return `<details ${attrs}>\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
+    return `${renderDetailsOpeningTag(node.attrs)}\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
   }
 })
 

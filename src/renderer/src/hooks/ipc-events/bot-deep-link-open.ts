@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../store'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
@@ -14,7 +14,7 @@ import {
   CONNECTOR_SETTINGS_PANE,
   connectorConnectedMessage,
   connectorTripErrorMessage
-} from '@/components/bots/connector-trip-copy'
+} from '@/components/bots/connectors/connector-trip-copy'
 import { redeemConnectorLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'

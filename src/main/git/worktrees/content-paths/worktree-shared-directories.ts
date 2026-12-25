@@ -1,93 +1,156 @@
+import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import { stat } from 'node:fs/promises'
+import {
+  guardWslUncPathAccess,
+  wslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooks, loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
+import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
+import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
-export const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
+const CONFIG_READ_FAILURE_TTL_MS = 2_000
+const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
-const configuredSharedDirectoriesByRepoPath = new Map<
-  string,
-  { directories: string[]; expiresAt: number }
->()
-
-function setCachedConfiguredWorktreeSharedDirectories(
-  repoPath: string,
-  configured: string[],
+type CleanupWait = { wait: AbortSignal; scan?: AbortSignal }
+type SharedDirectoryRead = {
+  directories: Promise<readonly string[] | null>
   expiresAt: number
-): void {
-  configuredSharedDirectoriesByRepoPath.set(repoPath, {
-    directories: configured,
-    expiresAt
+  loaded?: readonly string[]
+  waking: boolean
+  cleanupWait?: CleanupWait
+  invalidVersion?: string
+  unreadable?: boolean
+}
+
+type ConfigPurpose = 'read' | 'stage' | 'review' | 'remove'
+
+const configuredByRepo = new Map<string, SharedDirectoryRead>()
+
+function readSharedDirectoryConfig(repoPath: string, invalidVersion?: string) {
+  if (!wslDistroForPath(repoPath)) {
+    return readHooksFileAsync(repoPath, undefined, invalidVersion)
+  }
+  return guardWslUncPathAccess(repoPath, async () => {
+    const check = wslStopTripwireForPath(repoPath)
+    const result = await readHooksFileAsync(repoPath, check, invalidVersion)
+    check()
+    return result
   })
-  while (
-    configuredSharedDirectoriesByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES
-  ) {
-    const oldest = configuredSharedDirectoriesByRepoPath.keys().next()
-    if (oldest.done || oldest.value === repoPath) {
-      break
+}
+
+async function configuredDirectories(repoPath: string, purpose: ConfigPurpose | CleanupWait) {
+  const now = Date.now()
+  const entry = configuredByRepo.get(repoPath)
+  const cached = entry && entry.expiresAt > now ? entry : undefined
+  if (typeof purpose === 'string' && purpose !== 'read') {
+    // Mutations must neither wait for nor replace an unfinished Status read.
+    const config = await (purpose === 'remove'
+      ? readHooksFileAsync(repoPath)
+      : readSharedDirectoryConfig(repoPath))
+    if (purpose === 'stage' && config.unreadable) {
+      throw new Error(
+        'Could not read shared directories from orca.yaml. Check the file or stage paths individually.'
+      )
     }
-    configuredSharedDirectoriesByRepoPath.delete(oldest.value)
+    const current = config.hooks?.worktree?.sharedDirectories ?? []
+    // Stage excludes both lists. Removal verifies the actual link against the current settings.
+    return purpose !== 'remove' && cached?.loaded ? [...cached.loaded, ...current] : current
   }
-}
 
-/** Return the cached readonly names; removal needs them before existence/ignore filtering drops shared links. */
-export function getConfiguredWorktreeSharedDirectories(repoPath: string): readonly string[] {
-  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    configuredSharedDirectoriesByRepoPath.delete(repoPath)
-    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
+  configuredByRepo.delete(repoPath)
+  const distro = cached?.loaded ? null : wslDistroForPath(repoPath)
+  const waking = !!distro && isWslUserActFor(distro)
+  const cleanupWait = typeof purpose === 'object' ? purpose : undefined
+  if (cached && (!waking || cached.waking)) {
+    configuredByRepo.set(repoPath, cached)
+    // Don't spend every checkout's timeout on the same stalled read.
+    if (cleanupWait && !cached.loaded) {
+      if (cached.cleanupWait?.wait.aborted && cached.cleanupWait.scan === cleanupWait.scan) {
+        return null
+      }
+      if (!cached.cleanupWait || cached.cleanupWait.scan !== cleanupWait.scan) {
+        cached.cleanupWait = cleanupWait
+      }
+    }
     return cached.directories
   }
-  const configured = loadHooks(repoPath)?.worktree?.sharedDirectories ?? []
-  setCachedConfiguredWorktreeSharedDirectories(
-    repoPath,
-    configured,
-    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-  )
-  return configured
-}
-
-export async function getConfiguredWorktreeSharedDirectoriesAsync(
-  repoPath: string
-): Promise<readonly string[]> {
-  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    configuredSharedDirectoriesByRepoPath.delete(repoPath)
-    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
-    return cached.directories
+  const read: SharedDirectoryRead = {
+    waking,
+    cleanupWait,
+    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
+    directories: readSharedDirectoryConfig(repoPath, entry?.invalidVersion).then(
+      ({ hooks, unreadable, invalidVersion }) => {
+        read.cleanupWait = undefined
+        if (unreadable) {
+          read.invalidVersion = invalidVersion
+          read.expiresAt = Date.now() + CONFIG_READ_FAILURE_TTL_MS
+        }
+        read.loaded = hooks?.worktree?.sharedDirectories ?? []
+        read.unreadable = unreadable
+        // Give a transient failure one retry before reusing the conservative Git result.
+        return unreadable && !entry?.unreadable ? null : read.loaded
+      },
+      (error: unknown) => {
+        if (configuredByRepo.get(repoPath) === read) {
+          configuredByRepo.delete(repoPath)
+        }
+        throw error
+      }
+    )
   }
-  const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
-  setCachedConfiguredWorktreeSharedDirectories(
-    repoPath,
-    configured,
-    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-  )
-  return configured
+  configuredByRepo.set(repoPath, read)
+  if (configuredByRepo.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
+    const oldest = configuredByRepo.keys().next()
+    if (!oldest.done) {
+      configuredByRepo.delete(oldest.value)
+    }
+  }
+  return read.directories
 }
 
 /** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
-export function getWorktreeSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>): string[] {
-  return Array.from(
-    new Set([...(repo.symlinkPaths ?? []), ...getConfiguredWorktreeSharedDirectories(repo.path)])
-  )
+export async function getWorktreeSharedLinkPathsAsync(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>,
+  purpose: ConfigPurpose = 'read'
+): Promise<string[]> {
+  return combineLinkPaths(repo, (await configuredDirectories(repo.path, purpose)) ?? [])
 }
 
-export async function getWorktreeSharedLinkPathsAsync(
-  repo: Pick<Repo, 'path' | 'symlinkPaths'>
-): Promise<string[]> {
-  return Array.from(
-    new Set([
-      ...(repo.symlinkPaths ?? []),
-      ...(await getConfiguredWorktreeSharedDirectoriesAsync(repo.path))
-    ])
-  )
+export async function readCleanupLinkPaths(repo: Repo, cleanup: CleanupWait) {
+  const configured = await configuredDirectories(repo.path, cleanup)
+  return configured && combineLinkPaths(repo, configured)
+}
+
+/** Stage All and Create PR are explicit actions. Polling must never wake a distro. */
+export function getInteractiveSharedLinkPaths(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>,
+  purpose: 'stage' | 'review' = 'stage'
+) {
+  const read = () => getWorktreeSharedLinkPathsAsync(repo, purpose)
+  return wslDistroForPath(repo.path)
+    ? guardWslUncPathAccess(repo.path, read, { wake: true })
+    : read()
+}
+
+function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly string[]) {
+  return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]
+}
+
+export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string) {
+  const root = await readHooksFileAsync(repo.path)
+  return {
+    hooks: getEffectiveHooksFromConfig(repo, root.hooks),
+    archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),
+    linkedPaths: combineLinkPaths(repo, root.hooks?.worktree?.sharedDirectories ?? [])
+  }
 }
 
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */

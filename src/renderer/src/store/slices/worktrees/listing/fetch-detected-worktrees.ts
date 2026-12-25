@@ -4,7 +4,6 @@ import {
   appliedWorktreeCatalogVersionPatch,
   isStaleWorktreeCatalogPublication
 } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
@@ -21,10 +20,11 @@ import {
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchDetectedWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchDetectedWorktrees'] {
   return async (repoId) => {
     try {

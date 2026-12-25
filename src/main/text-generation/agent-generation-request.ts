@@ -20,6 +20,8 @@ import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/op
 import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { withClaudeAccountOverrideReason } from './failures/claude-account-override-failure'
+import { mergeCommandEnvironment } from '../../shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
 import { managedGenerationBinary } from './execution/managed-generation-binary'
@@ -46,6 +48,7 @@ export function commandBackslashMode(
 export async function runGenerationRequest(input: {
   params: GenerateParams
   prompt: string
+  systemPrompt?: string
   target: CommitMessageGenerationTarget
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
@@ -54,7 +57,8 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-suggestion',
+    ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {})
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -212,6 +216,10 @@ export async function runGenerationRequest(input: {
               errorDetail: rerun.error
             }
     }
+  }
+  if (!result.success && input.params.agentId === 'claude' && local && !local.wslDistro) {
+    const env = mergeCommandEnvironment(local.env, plan.env, process.platform)
+    result = withClaudeAccountOverrideReason(result, env)
   }
   // Custom raw models can omit the opening think tag; built-in replies may mention it literally. PR JSON strips only after parsing fails.
   if (

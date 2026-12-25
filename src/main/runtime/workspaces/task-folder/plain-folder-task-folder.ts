@@ -13,12 +13,13 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
+  const a = memberPathKey(left)
+  const b = memberPathKey(right)
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
@@ -28,7 +29,8 @@ export function resolvePlainFolderMemberRelativePath(
   usedPaths: Set<string>
 ): string {
   const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
-  const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  const isNestedInsideAnchor =
+    Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
   let preferred = isNestedInsideAnchor
     ? rel.split(path.sep).filter(Boolean).join('/')
     : member.segment

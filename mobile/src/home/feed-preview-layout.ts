@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 /** Feed's last settled shape on this phone: counts and Active row heights only, never names or content. */
 export const FEED_PREVIEW_LAYOUT_KEY = 'orca:feedPreviewLayout:v1'
@@ -79,18 +80,13 @@ let persisted: string | null | undefined
 // A failed boot read looks like an empty one, so the first unpair this launch always removes the key.
 let removedOnce = false
 let writeChain: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function getFeedPreviewLayout(): FeedPreviewLayout {
   return layout
 }
 
-export function subscribeFeedPreviewLayout(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeFeedPreviewLayout = listeners.subscribe
 
 function persist(): void {
   const next = FIELDS.some((field) => layout[field] !== undefined) ? JSON.stringify(layout) : null
@@ -124,9 +120,7 @@ export function seedFeedPreviewLayout(read: Promise<string | null>): void {
       } else {
         persisted = raw
       }
-      for (const listener of listeners) {
-        listener()
-      }
+      listeners.notify()
     },
     () => undefined
   )
