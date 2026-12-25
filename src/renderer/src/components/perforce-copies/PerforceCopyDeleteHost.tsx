@@ -5,7 +5,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 const PerforceCopyDeleteModal = lazyWithRetry(() => import('./PerforceCopyDeleteModal'))
 
 /**
- * Mounted where the delete-worktree dialog is (app root, Space window): a copy's delete can start
+ * Mounted at the app root (in SidebarModalHost) and in the Space window: a copy's delete can start
  * from surfaces that exist without the workspace sidebar, such as Resource Usage or the jump palette.
  */
 export function PerforceCopyDeleteHost(): React.JSX.Element | null {

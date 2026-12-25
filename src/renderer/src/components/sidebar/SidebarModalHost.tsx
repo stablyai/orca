@@ -1,6 +1,7 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { PerforceCopyDeleteHost } from '../perforce-copies/PerforceCopyDeleteHost'
 
 const WorktreeMetaDialog = lazyWithRetry(
   () => import('./workspace-card/metadata/WorktreeMetaDialog')
@@ -32,6 +33,7 @@ export function SidebarModalHost(): React.JSX.Element {
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
       {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
+      <PerforceCopyDeleteHost />
     </React.Suspense>
   )
 }
