@@ -59,7 +59,7 @@ function maskCode(markdown: string): { masked: string; restore: (value: string) 
   const fences = createMarkdownFenceTracker()
   const text = markdown
     .split('\n')
-    .map((line) => (fences.consume(line.trim()) ? '' : fences.insideFence ? mask(line) : line))
+    .map((line) => (fences.consume(line.trimEnd()) ? '' : fences.insideFence ? mask(line) : line))
     .join('\n')
   const spans = createMarkdownCodeSpanScanner(text)
   const backtickRuns = /`+/g
