@@ -25,6 +25,8 @@ import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
+import { withoutRecoveredTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
+import { recoveredTextsSchema } from '../../shared/workspace-session/recovered-text'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
@@ -224,6 +226,24 @@ export function registerSessionReadAndFlushHandlers(
       }
     }
   )
+  ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {
+    const texts = recoveredTextsSchema.safeParse(args)
+    if (!resolveSender(event) || !texts.success) {
+      return
+    }
+    for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
+      const left = isSessionPartitionFenced(store, runtime, hostId)
+        ? undefined
+        : withoutRecoveredTexts(store.getWorkspaceSession(hostId), texts.data)
+      if (left) {
+        store.parts.sessionSnapshots.patchWorkspaceSession(
+          { openFilesByWorktree: left.openFilesByWorktree },
+          hostId,
+          { workspaces: left.changed }
+        )
+      }
+    }
+  })
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
     if (options?.unsavedTexts) {

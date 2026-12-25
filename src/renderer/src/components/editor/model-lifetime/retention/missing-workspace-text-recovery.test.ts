@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { useAppStore } from '@/store/index'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { applyRemoveWorktreeSuccessState } from '@/store/slices/worktrees/teardown/remove-worktree-store-cleanup'
@@ -31,7 +32,8 @@ const catalog = {
   repos: [{ id: 'repo', path: '/main', displayName: 'repo', badgeColor: 'blue', addedAt: 0 }],
   activeWorktreeId: main.id,
   activeWorkspaceExecutionHostId: 'local' as const,
-  workspaceSessionReady: true
+  workspaceSessionReady: true,
+  hydrationSucceeded: true
 }
 
 const savedRow = {
@@ -123,6 +125,7 @@ let notice: Parameters<typeof toast.warning>[1]
 beforeEach(() => {
   created.length = 0
   notice = undefined
+  registerSessionWriteFlush(async () => {})
   vi.spyOn(toast, 'warning').mockImplementation((_title, options) => {
     notice = options
     return 'notice'
@@ -130,7 +133,7 @@ beforeEach(() => {
   vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
   vi.stubGlobal('window', {
     api: {
-      session: {},
+      session: { flush: async () => {} },
       worktrees: {},
       fs: {},
       repos: { removeForHost: async () => ({ removed: true }) }

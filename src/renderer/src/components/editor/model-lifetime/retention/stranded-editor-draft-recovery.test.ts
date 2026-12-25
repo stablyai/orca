@@ -7,6 +7,7 @@ import {
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { useAppStore } from '@/store/index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
@@ -84,9 +85,10 @@ beforeEach(() => {
   created.length = 0
   files.clear()
   main.refusals = null
+  registerSessionWriteFlush(async () => {})
   vi.stubGlobal('window', {
     api: {
-      session: {},
+      session: { flush: async () => {} },
       fs: {
         stat: async ({ filePath }: { filePath: string }) => ({ size: files.get(filePath) }),
         deletePath: async ({ targetPath }: { targetPath: string }) => void files.delete(targetPath)
@@ -97,6 +99,8 @@ beforeEach(() => {
     dispatchEvent: () => true
   })
   useAppStore.setState({
+    hydrationSucceeded: true,
+    workspaceSessionReady: true,
     repos: [repo('here', 'local'), repo('there', SERVER)],
     worktreesByRepo: {
       here: ['/main', '/other'].map((path) =>
@@ -253,6 +257,7 @@ it.each([
   async (_, ptyIds, savedFile, isWaiting) => {
     const ws = 'here::/other'
     useAppStore.setState({
+      workspaceSessionReady: false,
       tabsByWorktree: { [ws]: [makeTab({ id: 'term', worktreeId: ws })] },
       ptyIdsByTabId: { term: ptyIds }
     })

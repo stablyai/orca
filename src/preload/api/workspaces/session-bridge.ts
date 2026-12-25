@@ -31,5 +31,6 @@ export const sessionApi = {
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
   savePureClientDesktopOverlay: (environmentId, overlay) =>
     ipcRenderer.invoke('session:save-pure-client-desktop-overlay', environmentId, overlay),
+  forgetRecoveredTexts: (texts) => ipcRenderer.invoke('session:forget-recovered-texts', texts),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)
 } satisfies PreloadApi['session']

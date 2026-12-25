@@ -14,6 +14,8 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
+import type { RecoveredText } from '../../../shared/workspace-session/recovered-text'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
@@ -45,6 +47,14 @@ export function keepsTextsOfMissingTargets(
       ? targets.find((target) => target.id === workspaceId)?.hostId
       : undefined
   })
+}
+
+function hasTab(session: WorkspaceSessionState, key: string, file: PersistedOpenFile): boolean {
+  return (
+    session.unifiedTabs?.[key]?.some(({ entityId }) =>
+      editorTabShowsFile(entityId, file, file.worktreeId)
+    ) ?? false
+  )
 }
 
 /**
@@ -80,13 +90,10 @@ export function withMissingWorkspaceTexts(
   dropsTextlessFiles = false
 ): WorkspaceSessionState {
   const kept = [...ownerKeys].flatMap((key) => {
-    const texts = missingWorkspaceTexts(
-      before.openFilesByWorktree?.[key] ?? [],
-      (file) =>
-        before.unifiedTabs?.[key]?.some(({ entityId }) =>
-          editorTabShowsFile(entityId, file, file.worktreeId)
-        ) ??
-        (file.workspaceMissing === true && !dropsTextlessFiles)
+    const texts = missingWorkspaceTexts(before.openFilesByWorktree?.[key] ?? [], (file) =>
+      before.unifiedTabs?.[key]
+        ? hasTab(before, key, file)
+        : file.workspaceMissing === true && !dropsTextlessFiles
     )
     return texts.length > 0 ? [[key, texts] as const] : []
   })
@@ -111,4 +118,59 @@ export function holdsOnlyMissingWorkspaceTexts(
     !session.unifiedTabs?.[ownerKey] &&
     !session.browserTabsByWorktree?.[ownerKey]
   )
+}
+
+/** `file` without the recovered texts; its own stays while its tab shows it. */
+function withoutTexts(
+  file: PersistedOpenFile,
+  recovered: ReadonlySet<string>,
+  isOpen: boolean
+): PersistedOpenFile[] {
+  const isWaiting = (draft: PersistedOpenFile): boolean =>
+    draft.dirtyDraftContent !== undefined && !recovered.has(draft.dirtyDraftContent)
+  const { strandedDrafts: _all, dirtyDraftContent: _text, ...clean } = file
+  if (isOpen) {
+    const { strandedDrafts, ...own } = file
+    const waiting = strandedDrafts?.filter(isWaiting) ?? []
+    return [waiting.length > 0 ? { ...own, strandedDrafts: waiting } : own]
+  }
+  const [text, ...waiting] = unsavedDraftFiles([file]).filter(isWaiting)
+  if (!text) {
+    return file.workspaceMissing ? [] : [clean]
+  }
+  const { strandedDrafts: _nested, ...own } = text
+  return [{ ...clean, ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }]
+}
+
+/** The window saved these texts in files of their own, so the waiting copies go; undefined when none was left. */
+export function withoutRecoveredTexts(
+  session: WorkspaceSessionState,
+  recovered: readonly RecoveredText[]
+): { openFilesByWorktree: Record<string, PersistedOpenFile[]>; changed: Set<string> } | undefined {
+  const openFilesByWorktree = { ...session.openFilesByWorktree }
+  const changed = new Set<string>()
+  for (const [key, files] of Object.entries(openFilesByWorktree)) {
+    const kept = files.flatMap((file) => {
+      const texts = recovered.filter(
+        ({ worktreeId, filePath }) => worktreeId === file.worktreeId && filePath === file.filePath
+      )
+      return texts.length === 0 || file.runtimeEnvironmentId
+        ? [file]
+        : withoutTexts(
+            file,
+            new Set(texts.map(({ content }) => content)),
+            hasTab(session, key, file)
+          )
+    })
+    if (structuralValuesEqual(kept, files)) {
+      continue
+    }
+    changed.add(key)
+    if (kept.length > 0) {
+      openFilesByWorktree[key] = kept
+    } else {
+      delete openFilesByWorktree[key]
+    }
+  }
+  return changed.size > 0 ? { openFilesByWorktree, changed } : undefined
 }

@@ -22,6 +22,7 @@ import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/worksp
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { useAppStore } from '@/store/index'
 
 const created = vi.hoisted((): string[] => [])
@@ -162,7 +163,8 @@ async function typeAfterSave(saved: string | undefined): Promise<void> {
     groupsByWorktree: { [AWAY]: [] },
     activeWorktreeId: HERE,
     activeWorkspaceExecutionHostId: 'local',
-    workspaceSessionReady: true
+    workspaceSessionReady: true,
+    hydrationSucceeded: true
   })
   await windowLists(HERE, AWAY)
   const frames = openWorkspaceLayoutFrameSync(useAppStore)
@@ -184,10 +186,11 @@ async function typeAfterSave(saved: string | undefined): Promise<void> {
 
 beforeEach(() => {
   created.length = 0
+  registerSessionWriteFlush(async () => void savedTexts())
   profileDir = mkdtempSync(join(tmpdir(), 'missing-window-texts-'))
   installFakeAppEnvironment({ getPath: () => profileDir })
   vi.stubGlobal('window', {
-    api: { session: {}, worktrees: {}, fs: {} },
+    api: { session: { flush: async () => {} }, worktrees: {}, fs: {} },
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true

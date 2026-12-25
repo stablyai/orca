@@ -25,6 +25,7 @@ import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
+import { withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
 
 const AWAY = 'repo::/srv/away'
 const row = {
@@ -244,4 +245,38 @@ it('marks each of two texts of one file, and names an archived workspace to the 
     archivedCheckout: { branch: 'away', archivedAt: 1 }
   })
   expect(withAbsenceReasons(store, store.getRepos()[0]!, emptyScan).archivedInOrca).toEqual([AWAY])
+})
+
+it('forgets only the texts that were recovered, and none a tab still shows', () => {
+  const missing = { ...row, fromProjectMove: true as const, workspaceMissing: true as const }
+  const { fromProjectMove: _moved, ...waiting } = missing
+  const both = { ...missing, strandedDrafts: [{ ...waiting, dirtyDraftContent: 'other' }] }
+  const recovered = [{ worktreeId: AWAY, filePath: row.filePath, content: 'typed' }]
+  expect(withoutRecoveredTexts(sessionWithText(both), recovered)?.openFilesByWorktree).toEqual({
+    [AWAY]: [{ ...missing, dirtyDraftContent: 'other' }]
+  })
+
+  const shown = {
+    ...sessionWithText({ ...row, strandedDrafts: both.strandedDrafts }),
+    unifiedTabs: {
+      [AWAY]: [
+        {
+          id: 'tab',
+          entityId: row.filePath,
+          groupId: 'group',
+          worktreeId: AWAY,
+          contentType: 'editor' as const,
+          label: 'a.txt',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    }
+  }
+  const other = { ...recovered[0]!, content: 'other' }
+  expect(withoutRecoveredTexts(shown, [...recovered, other])?.openFilesByWorktree).toEqual({
+    [AWAY]: [row]
+  })
 })

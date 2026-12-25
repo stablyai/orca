@@ -10,6 +10,7 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:list-pure-client-frozen',
   'session:set-pure-client-frozen',
   'session:save-pure-client-desktop-overlay',
+  'session:forget-recovered-texts',
   'session:confirm-rehydration',
   'session:release-rehydration-barrier',
   'session:read-terminal-scrollback',

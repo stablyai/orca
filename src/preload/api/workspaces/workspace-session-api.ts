@@ -14,6 +14,7 @@ import type {
   WorkspaceSessionSetResult
 } from '../../../shared/workspace-session/workspace-session-set'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { RecoveredText } from '../../../shared/workspace-session/recovered-text'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
 export type WorkspaceSessionApi = {
@@ -74,6 +75,8 @@ export type WorkspaceSessionApi = {
       environmentId: string,
       patch: PureClientDesktopOverlayPatch
     ) => Promise<void>
+    /** Files of their own are saved with these texts, so main's waiting copies go. */
+    forgetRecoveredTexts?: (texts: readonly RecoveredText[]) => Promise<void>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {
