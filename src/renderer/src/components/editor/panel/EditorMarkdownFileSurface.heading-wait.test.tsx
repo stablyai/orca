@@ -76,11 +76,19 @@ function ReloadingPlan(): React.JSX.Element {
   )
 }
 
-async function openPlanAtBudget(): Promise<Editor> {
+async function openPlanAtBudget(source: 'chat' | 'editor' = 'chat'): Promise<Editor> {
   render(<ReloadingPlan />)
   const editor = await findEditor()
   await settle()
-  act(() => useAppStore.setState({ pendingMarkdownAnchor: { fileId: 'file-1', anchor: 'budget' } }))
+  act(() =>
+    useAppStore.setState({
+      pendingMarkdownAnchor: {
+        fileId: 'file-1',
+        anchor: 'budget',
+        ...(source === 'chat' ? { fromChat: true } : {})
+      }
+    })
+  )
   return editor
 }
 
@@ -144,22 +152,26 @@ it('leaves the caret where the user clicked while a reload holds the heading bac
 })
 
 it.each([
-  { retry: 'automatic', expected: 'Intro|ABudget|money' },
-  { retry: 'clicked', expected: 'AIntro|Budget|money' }
-])('after a failed reload and $retry retry, types at $expected', async ({ retry, expected }) => {
-  await openPlanAtBudget()
-  act(() => setContent({ content: '', isBinary: false, loadError: 'access denied' }))
-  if (retry === 'clicked') {
-    const button = screen.getByRole('button', { name: 'Retry' })
-    fireEvent.pointerDown(button)
-    fireEvent.click(button)
-  } else {
-    act(() => setContent(undefined))
-  }
-  act(finishReload)
-  const editor = await findEditor()
-  await settle()
-  await type(editor, 'A')
+  { source: 'chat', retry: 'automatic', expected: 'Intro|ABudget|money' },
+  { source: 'chat', retry: 'clicked', expected: 'AIntro|Budget|money' },
+  { source: 'editor', retry: 'clicked', expected: 'Intro|ABudget|money' }
+] as const)(
+  '$source link, $retry retry after a failed read',
+  async ({ source, retry, expected }) => {
+    await openPlanAtBudget(source)
+    act(() => setContent({ content: '', isBinary: false, loadError: 'access denied' }))
+    if (retry === 'clicked') {
+      const button = screen.getByRole('button', { name: 'Retry' })
+      fireEvent.pointerDown(button)
+      fireEvent.click(button)
+    } else {
+      act(() => setContent(undefined))
+    }
+    act(finishReload)
+    const editor = await findEditor()
+    await settle()
+    await type(editor, 'A')
 
-  expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
-})
+    expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
+  }
+)

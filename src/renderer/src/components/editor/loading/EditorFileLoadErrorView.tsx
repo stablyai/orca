@@ -61,7 +61,7 @@ export function EditorFileLoadErrorView({
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
   worktreeId?: string
-  /** The edit tab this stands in for, whose pending heading any input, Retry included, drops. */
+  /** The edit tab this stands in for, whose chat-link heading a click or key, Retry included, drops. */
   viewStateOwner?: EditorTabViewStateOwner
   onRetry: () => void
   /** Reloads after Start without asking to wake again: the click already booted the host. */
@@ -69,14 +69,13 @@ export function EditorFileLoadErrorView({
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
-  // Not cleared on failure: an automatic retry should still land on the heading.
-  useDropHeldMarkdownAnchor(
-    usePendingMarkdownAnchor(
-      viewStateOwner?.fileId ?? '',
-      viewStateOwner?.tabId ?? '',
-      worktreeId ?? ''
-    )
+  const armedAnchor = usePendingMarkdownAnchor(
+    viewStateOwner?.fileId ?? '',
+    viewStateOwner?.tabId ?? '',
+    worktreeId ?? ''
   )
+  // Not cleared on failure: an automatic retry should still land on the heading.
+  useDropHeldMarkdownAnchor(armedAnchor?.fromChat ? armedAnchor : null)
   if (wslHostOutage) {
     return (
       <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm">

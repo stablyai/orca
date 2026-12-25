@@ -64,9 +64,11 @@ export function openLinkedFileInEditor(
     if (position.line === null) {
       // openFileForLink cleared any earlier anchor; the markdown surface drops this one in source mode.
       if (position.markdownAnchor && language === 'markdown') {
-        useAppStore
-          .getState()
-          .setPendingMarkdownAnchor({ fileId: shown.fileId, anchor: position.markdownAnchor })
+        useAppStore.getState().setPendingMarkdownAnchor({
+          fileId: shown.fileId,
+          anchor: position.markdownAnchor,
+          fromChat: true
+        })
       }
       return
     }
