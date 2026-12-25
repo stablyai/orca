@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
 import {
@@ -21,6 +22,17 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 
 type Answer = { folderWorkspaces: FolderWorkspace[] }
 const SERVER = { runtimeEnvironmentId: 'env-remote' }
+
+function makeRuntimeStatus(runtimeId: string): RuntimeStatus {
+  return {
+    runtimeId,
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+}
 
 function makeGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   return {
@@ -298,5 +310,236 @@ it('classifies paired folder load failures and ignores removed or canceled hosts
     ])
   } finally {
     warnSpy.mockRestore()
+  }
+})
+
+it('counts once per contact across start, connect and project events, and recounts after re-contact', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const counts: OpenPerformanceCountInput[] = []
+  const origApi = window.api
+  const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
+  useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by paired loads.
+  window.api = {
+    runtimeEnvironments: { list: async () => [{ id: 'env-contact' }] },
+    projectGroups: { list: async () => [] },
+    folderWorkspaces: { list: async () => [] },
+    telemetryCountOpen: (count) => counts.push(count)
+  } as unknown as Window['api']
+
+  const okAnswer = (_target: unknown, method: string): Promise<unknown> =>
+    Promise.resolve(method === 'projectGroup.list' ? { groups: [] } : { folderWorkspaces: [] })
+  callRuntimeRpcMock.mockImplementation(okAnswer)
+
+  const runtimeStatus = makeRuntimeStatus('rt-1')
+
+  try {
+    await useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    useAppStore
+      .getState()
+      .setRuntimeEnvironmentStatus(
+        'env-contact',
+        { status: runtimeStatus, checkedAt: 1 },
+        { suppressDisconnectToast: true }
+      )
+    await refreshRuntimeSidebar('env-contact', { refreshGroups: true })
+    expect(counts).toEqual([{ kind: 'host_folders', band: 'lt_1s' }])
+
+    for (let i = 0; i < 5; i += 1) {
+      await refreshRuntimeSidebar('env-contact', { refreshGroups: true })
+    }
+    callRuntimeRpcMock.mockRejectedValueOnce(new Error('transient refresh error'))
+    await refreshRuntimeSidebar('env-contact', { refreshGroups: true })
+    expect(counts).toEqual([{ kind: 'host_folders', band: 'lt_1s' }])
+
+    // Disconnect and regain contact on the same runtime: hostContactEpoch advances.
+    useAppStore
+      .getState()
+      .setRuntimeEnvironmentStatus(
+        'env-contact',
+        { status: null, checkedAt: 2 },
+        { suppressDisconnectToast: true }
+      )
+    useAppStore
+      .getState()
+      .setRuntimeEnvironmentStatus(
+        'env-contact',
+        { status: runtimeStatus, checkedAt: 3 },
+        { suppressDisconnectToast: true }
+      )
+    callRuntimeRpcMock.mockImplementation(okAnswer)
+    await refreshRuntimeSidebar('env-contact', { refreshGroups: true })
+    expect(counts).toEqual([
+      { kind: 'host_folders', band: 'lt_1s' },
+      { kind: 'host_folders', band: 'lt_1s' }
+    ])
+  } finally {
+    warnSpy.mockRestore()
+    errSpy.mockRestore()
+    window.api = origApi
+    useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
+  }
+})
+
+it('ignores failures of replaced reads and counts a failure at most once per contact', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const counts: OpenPerformanceCountInput[] = []
+  const origApi = window.api
+  const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
+  useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
+  const timeoutError = new RuntimeRpcCallError({
+    id: '1',
+    ok: false,
+    error: { code: 'runtime_timeout', message: 'Request timed out' }
+  })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by paired loads.
+  window.api = {
+    runtimeEnvironments: {
+      list: async () => [{ id: 'env-replaced-late' }, { id: 'env-replaced-early' }]
+    },
+    projectGroups: { list: async () => [] },
+    folderWorkspaces: { list: async () => [] },
+    telemetryCountOpen: (count) => counts.push(count)
+  } as unknown as Window['api']
+
+  const staleLate = deferred<Answer>()
+  const staleEarly = deferred<Answer>()
+  const freshEarly = deferred<Answer>()
+  let lateCall = 0
+  let earlyCall = 0
+  callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) => {
+    if (method === 'projectGroup.list') {
+      return Promise.resolve({ groups: [] })
+    }
+    if (target.environmentId === 'env-replaced-late') {
+      lateCall += 1
+      return lateCall === 1 ? staleLate.promise : Promise.resolve({ folderWorkspaces: [] })
+    }
+    earlyCall += 1
+    return earlyCall === 1 ? staleEarly.promise : freshEarly.promise
+  })
+
+  try {
+    const startLoad = useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    await flushMicrotasks()
+
+    // Case 1: newer refresh lands first, then replaced start read times out.
+    await refreshRuntimeSidebar('env-replaced-late', { refreshGroups: true })
+    staleLate.reject(timeoutError)
+
+    // Case 2: replaced start read times out while newer refresh is still pending, then newer lands.
+    const earlyRefresh = refreshRuntimeSidebar('env-replaced-early', { refreshGroups: true })
+    await flushMicrotasks()
+    staleEarly.reject(timeoutError)
+    await flushMicrotasks()
+    freshEarly.resolve({ folderWorkspaces: [] })
+    await Promise.all([startLoad, earlyRefresh])
+
+    expect(counts).toEqual([
+      { kind: 'host_folders', band: 'lt_1s' },
+      { kind: 'host_folders', band: 'lt_1s' }
+    ])
+
+    // Case 3: repeated failures on the same contact count once until re-contact.
+    counts.length = 0
+    callRuntimeRpcMock.mockRejectedValue(new Error('offline'))
+    await refreshRuntimeSidebar('env-fail-once', { refreshGroups: true })
+    await refreshRuntimeSidebar('env-fail-once', { refreshGroups: true })
+    expect(counts).toEqual([{ kind: 'host_folders_failed', reason: 'unreachable' }])
+
+    const runtimeStatus = makeRuntimeStatus('rt-2')
+    useAppStore
+      .getState()
+      .setRuntimeEnvironmentStatus(
+        'env-fail-once',
+        { status: null, checkedAt: 1 },
+        { suppressDisconnectToast: true }
+      )
+    useAppStore
+      .getState()
+      .setRuntimeEnvironmentStatus(
+        'env-fail-once',
+        { status: runtimeStatus, checkedAt: 2 },
+        { suppressDisconnectToast: true }
+      )
+    callRuntimeRpcMock.mockImplementation((_t: unknown, method: string) =>
+      Promise.resolve(method === 'projectGroup.list' ? { groups: [] } : { folderWorkspaces: [] })
+    )
+    await refreshRuntimeSidebar('env-fail-once', { refreshGroups: true })
+    expect(counts).toEqual([
+      { kind: 'host_folders_failed', reason: 'unreachable' },
+      { kind: 'host_folders', band: 'lt_1s' }
+    ])
+  } finally {
+    warnSpy.mockRestore()
+    errSpy.mockRestore()
+    window.api = origApi
+    useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
+  }
+})
+
+it('drops timings and failures that span system sleep or a stale clock jump', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const counts: OpenPerformanceCountInput[] = []
+  let nowMs = 1_000
+  const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs)
+  const resumeCallbacks: (() => void)[] = []
+  const origApi = window.api
+  const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
+  useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs telemetry and system resume hooks for this test.
+  window.api = {
+    telemetryCountOpen: (count) => counts.push(count),
+    ui: {
+      onSystemResumed: (cb: () => void) => {
+        resumeCallbacks.push(cb)
+        return () => {}
+      }
+    }
+  } as unknown as Window['api']
+
+  try {
+    const clockJumpRead = deferred<Answer>()
+    callRuntimeRpcMock.mockImplementation((_t: unknown, method: string) =>
+      method === 'projectGroup.list' ? Promise.resolve({ groups: [] }) : clockJumpRead.promise
+    )
+    const jumped = refreshRuntimeSidebar('env-clock-jump', { refreshGroups: true })
+    await flushMicrotasks()
+    nowMs += 3_600_000
+    clockJumpRead.resolve({ folderWorkspaces: [] })
+    await jumped
+
+    const resumedRead = deferred<Answer>()
+    callRuntimeRpcMock.mockImplementation((_t: unknown, method: string) =>
+      method === 'projectGroup.list' ? Promise.resolve({ groups: [] }) : resumedRead.promise
+    )
+    const resumed = refreshRuntimeSidebar('env-system-resume', { refreshGroups: true })
+    await flushMicrotasks()
+    nowMs += 500
+    resumeCallbacks.forEach((cb) => cb())
+    resumedRead.resolve({ folderWorkspaces: [] })
+    await resumed
+
+    const resumedFailure = deferred<Answer>()
+    callRuntimeRpcMock.mockImplementation((_t: unknown, method: string) =>
+      method === 'projectGroup.list' ? Promise.resolve({ groups: [] }) : resumedFailure.promise
+    )
+    const failed = refreshRuntimeSidebar('env-resume-fail', { refreshGroups: true })
+    await flushMicrotasks()
+    resumeCallbacks.forEach((cb) => cb())
+    resumedFailure.reject(new Error('offline after sleep'))
+    await failed
+
+    expect(counts).toEqual([])
+  } finally {
+    nowSpy.mockRestore()
+    warnSpy.mockRestore()
+    errSpy.mockRestore()
+    window.api = origApi
+    useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
   }
 })
