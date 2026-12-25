@@ -176,6 +176,8 @@ export type Worktree = {
   taskFolderId?: string
   taskFolderRoot?: string
   taskFolderMembers?: TaskFolderMemberCheckout[]
+  /** This window has not listed the row yet: fit to show, not to judge a branch switch or start work from. */
+  unverified?: true
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
@@ -227,18 +229,14 @@ export type AutomationWorkspaceProvenance = {
   origin?: 'client'
 }
 
-/** What another owner sends a host; the host stamps `createdAt` and `origin` itself. */
-export type ClientAutomationWorkspaceProvenance = Omit<
-  AutomationWorkspaceProvenance,
-  'kind' | 'createdAt' | 'origin'
->
-
 export type AutomationWorkspaceProvenanceRequest = {
   automationId: string
   automationRunId: string
   dispatchToken: string
   createRequestId: string
 }
+
+export type GitPushLease = { upstreamName: string; upstreamOid: string }
 
 export type GitPushTarget = {
   remoteName: string
@@ -265,7 +263,7 @@ export type GitHubPrStartPoint = {
 
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
-export type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
+type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
 
 export type DetectedWorktree = Worktree & {
   ownership: WorktreeOwnership

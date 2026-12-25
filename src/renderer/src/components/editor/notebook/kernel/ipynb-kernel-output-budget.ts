@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
-import { isRecord } from '../document/ipynb-parse'
 import type { NotebookOutput } from './ipynb-kernel-outputs'
 import { noticeOutput } from './ipynb-kernel-runs'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 // Why: a larger text block stalls the cell's rendering; rich outputs need more room for images.
 const MAX_STREAM_CHARS = 2 * 1024 * 1024
@@ -12,7 +12,7 @@ const MAX_OUTPUTS = 2000
 const truncationNotices = new WeakSet<NotebookOutput>()
 const outputSizes = new WeakMap<NotebookOutput, number>()
 
-function outputSize(output: NotebookOutput): number {
+export function outputSize(output: NotebookOutput): number {
   let size = outputSizes.get(output)
   if (size === undefined) {
     if (output.output_type === 'stream') {
@@ -50,6 +50,10 @@ function outputBudget(outputs: NotebookOutput[]) {
     }
   }
   return { count, streamChars, totalChars }
+}
+
+export function remainingOutputChars(outputs: NotebookOutput[]): number {
+  return MAX_OUTPUT_CHARS - outputBudget(outputs).totalChars
 }
 
 export function hasTruncationNotice(outputs: NotebookOutput[]): boolean {
@@ -143,7 +147,7 @@ function diagnosticFallback(output: NotebookOutput): NotebookOutput {
       traceback: traceback ? [traceback, summary] : [summary]
     }
   }
-  const data = isRecord(output.data) ? output.data : {}
+  const data = isPlainRecord(output.data) ? output.data : {}
   const value =
     data['text/plain'] ?? Object.entries(data).find(([mime]) => mime.startsWith('text/'))?.[1]
   return {

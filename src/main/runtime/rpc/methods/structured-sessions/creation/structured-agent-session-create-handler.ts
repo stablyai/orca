@@ -179,6 +179,12 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ? { tabPlacement: params.tabPlacement }
         : {})
     })
+    if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
+      ctx.runtime.coordinatorPanes.handOverToChat(
+        params.resumeFrom.providerSessionId,
+        created.value.sessionId
+      )
+    }
     if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
       await pickForCaller(ctx, workspaceId, created.value.sessionId)
     }
@@ -246,19 +252,24 @@ export async function handleStructuredAgentSessionCreateSupport(
       params.resumeFrom.closingPaneKeys
     )
     await Promise.all([
-      ctx.runtime.assertStructuredAdoptionFolder(
+      ctx.runtime.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
       ),
       params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+        ? ctx.runtime.structuredResumeCheck.assertAntigravityTranscript(
             params.worktree,
             params.resumeFrom.providerSessionId,
             ctx.signal
           )
         : undefined
     ])
+    ctx.runtime.coordinatorPanes.expectReplacementChat(
+      params.agent,
+      params.resumeFrom.providerSessionId,
+      params.resumeFrom.closingPaneKeys ?? []
+    )
   }
   // Capability probes also come from Settings. Only a handoff signals launch intent.
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {

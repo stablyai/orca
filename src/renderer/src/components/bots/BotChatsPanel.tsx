@@ -11,20 +11,17 @@ import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sideba
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  botChatListView,
-  botChatMoreMatchesNote,
-  botChatTreeStepIsPartial,
-  orderChatsTab
-} from '../../../../shared/bots/bot-chat-tree-view'
+import { botChatListView, botChatMoreMatchesNote } from '../../../../shared/bots/bot-chat-tree-view'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../shared/bots/use-bot-chat-search'
-import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
+} from '../../../../shared/bots/chats/use-bot-chat-search'
+import type { BotChatSearchResult } from '../../../../shared/bots/chats/bot-chat-search'
 import { openBotSession } from './bot-session-open'
+import { BotChatRows } from './chat-tree/BotChatRows'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -32,23 +29,23 @@ import {
   useBotUsageLimitStops
 } from './use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
-import { BotChatPaging } from './BotChatRowControls'
-import { useBotOwnChatTree } from './use-bot-chat-tree'
-import { useBotForWorkspace } from './bot-workspace'
-import { BotPanelHeader } from './BotPanelHeader'
+import { BotChatTreeWorkerRow } from './chat-tree/BotChatTreeWorkerRow'
+import { BotChatPaging } from './chat-tree/BotChatRowControls'
+import { useBotOwnChatTree } from './chat-tree/use-bot-chat-tree'
+import { useBotForWorkspace } from './workspaces/bot-workspace'
+import { BotPanelHeader } from './panel/BotPanelHeader'
 import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
-import { updateBotReporting } from './bot-update-reporting'
+import { updateBotReporting } from './settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
-import { BotChatsSkeleton } from './BotChatsSkeleton'
-import { BotChatsPersonFilter } from './BotChatsPersonFilter'
-import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
+import { BotChatsSkeleton } from './chats/BotChatsSkeleton'
+import { BotChatsPersonFilter } from './chats/BotChatsPersonFilter'
+import { botPersonPickName, useBotPeoplePick } from './access/BotPersonPickItems'
 import {
   botChatPickParam,
   botPersonPick,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../shared/bots/bot-chat-people'
+} from '../../../../shared/bots/chats/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -106,7 +103,7 @@ export function BotChatsTab({
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
-  const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
+  const { chats } = tree
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
     () => [
@@ -177,8 +174,11 @@ export function BotChatsTab({
     [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
-  const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick })
+  const heldSends = useSharedBotHosts().flatMap((host) => host.held)
+  const held = ({ chatId }: { chatId: string }): boolean =>
+    heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
+  const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
+    botChatListView(chats, { steps, query, search, pick, held })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -308,19 +308,22 @@ export function BotChatsTab({
                   : t('bots.chats.noneFromYou', 'No chats from you.')}
               </p>
             ) : null}
-            {chatHits.map(({ chat }) => (
-              <BotChatTreeGroup
-                key={chat.chatId}
-                bot={bot}
-                workspaceId={workspaceId}
-                chat={chat}
-                hidePerson={!entries || pick.kind !== 'everyone'}
-                unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                limit={workers.get(chat.chatId)?.limit}
-                onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                loadMore={tree.loadMore}
-              />
-            ))}
+            <BotChatRows
+              hits={chatHits}
+              renderChat={(chat, underNewerRun) => (
+                <BotChatTreeGroup
+                  bot={bot}
+                  workspaceId={workspaceId}
+                  chat={chat}
+                  hidePerson={!entries || pick.kind !== 'everyone'}
+                  unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
+                  limit={workers.get(chat.chatId)?.limit}
+                  onFold={(open, limit) => fold(chat.chatId, open, limit)}
+                  loadMore={tree.loadMore}
+                  underNewerRun={underNewerRun}
+                />
+              )}
+            />
             {workerHits.length > 0 ? (
               <>
                 <div className={HEADING}>{t('bots.chats.workers', 'Workers')}</div>
@@ -385,11 +388,11 @@ export function BotChatsTab({
                 older > 0
                   ? [
                       {
-                        label: botChatTreeStepIsPartial(older)
-                          ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                        label: lastStep
+                          ? t('bots.chats.older', 'Show {{count}} older', { count: older })
+                          : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
                               count: older
-                            })
-                          : t('bots.chats.older', 'Show {{count}} older', { count: older }),
+                            }),
                         onClick: () => setSteps(steps + 1)
                       }
                     ]

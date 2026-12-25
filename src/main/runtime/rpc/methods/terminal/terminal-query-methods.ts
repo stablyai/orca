@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalHandle,
   TerminalInspectProcess,
   TerminalListParams,
@@ -111,7 +112,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalRecoverPane,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.recoverTerminalPane(
+      terminal: await runtime.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
         params.expectedTerminal
@@ -186,9 +187,11 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.agentStatus',
     permission: 'workspace',
     share: 'not-shared',
-    params: TerminalHandle,
+    params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
+      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+        retryForegroundWrappers: params.retryForegroundWrappers
+      })
     })
   }),
   defineLayoutWriteMethod({
@@ -233,7 +236,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalReadKittyFile,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
-      const result = await runtime.readKittyFile(params.terminal, params, signal)
+      const result = await runtime.kittyFiles.read(params.terminal, params, signal)
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (budget !== undefined && remoteRpcResultExceedsContentBudget(result, budget)) {
         throw new Error('Kitty image file exceeds the connection reply limit')

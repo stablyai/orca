@@ -4,7 +4,7 @@ import { redactKagiSessionToken } from '../../../../../shared/browser/navigation
 import { resolveBrowserSourceUnifiedTab } from '../workspace/browser-workspace-source-resolution'
 import type { BrowserLinkPlacement } from '../navigation/visible-browser-link-target'
 import { queueBrowserPageInitialReferrer } from '../navigation/browser-page-initial-referrer'
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
 export function openUrlInTabBesideBrowserPage(args: {
   sourcePageId: string

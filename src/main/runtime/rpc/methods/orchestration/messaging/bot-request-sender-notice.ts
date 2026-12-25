@@ -12,20 +12,20 @@ import {
   answeredOnCard,
   botRequestUnansweredText,
   type BotRequestRecord
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import {
   botRequestHeldText,
   botRequestNotStartedText,
   type BotRequestNotStarted
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import {
   claimBotRequestHeldNotice,
   claimBotRequestPendingNotice
 } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
-import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
+import { resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
 import {
   peerMailSender,
@@ -47,7 +47,6 @@ import {
 import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
-import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -81,7 +80,7 @@ export function tellSender(
       body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
-      claim: () => db.recordBotRequestOutcome(request.id, outcome),
+      claim: () => db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
       ends: true,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
       // passively on the sender's card/room instead of waking the sender with mail.
@@ -142,7 +141,7 @@ function openRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | 
   return record &&
     !record.group &&
     (record.purpose === 'question' || record.purpose === 'handoff') &&
-    db.getBotRequestOutcome(messageId) === null
+    db.botRequestOutcomes.getBotRequestOutcome(messageId) === null
     ? record
     : null
 }
@@ -169,8 +168,10 @@ function deliverNotice(
 ): 'told' | 'skipped' | 'unverified' {
   const subject = replySubject(request.subject)
   const threadId = request.thread_id ?? request.id
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
+  const route = db.peerMail.getPeerMailMessage(request.id)
+  const conversation = route
+    ? db.peerMail.getPeerMailConversation(route.conversation_id)
+    : undefined
   if (conversation?.role === 'peer') {
     const reply = {
       senderLabel: peerMailSenderLabel(runtime, request.to_handle),
@@ -211,7 +212,7 @@ function deliverNotice(
     if (!notice.claim() || sender === 'gone') {
       return null
     }
-    return db.insertMessage({
+    return db.messages.insertMessage({
       from: request.to_handle,
       to: sender.to,
       subject,
@@ -248,28 +249,12 @@ function reachableSender(
       originalFrom: request.from_handle,
       originalRunId: request.run_id,
       // A bot request comes from a chat or a worker, never a terminal agent.
-      terminalRecipient: null
+      terminalRecipient: null,
+      noSenderToRefuse: true
     })
   } catch (error) {
     if (error instanceof OrchestrationError) {
-      const from = request.from_handle
-      // The notice keeps main's routing for a sender working another Orca's Task: it reads it after.
-      // Only a bare sender's resolution gives these codes for an attachment.
-      const bare = !from.startsWith('run:') && !from.startsWith('dispatch:')
-      if (bare && isLegacyAttachmentRefusal(error)) {
-        const kept = resolveBareOrchestrationRecipient({
-          runtime,
-          db,
-          handle: from,
-          senderRunId: request.run_id,
-          terminalRecipient: null,
-          keepLegacyAttachedRouting: true
-        })
-        if (kept.ok) {
-          return { to: kept.to, runId: kept.runId ?? request.run_id }
-        }
-      }
-      return senderLineageUnproven(from) ? 'unverified' : 'gone'
+      return senderLineageUnproven(request.from_handle) ? 'unverified' : 'gone'
     }
     throw error
   }

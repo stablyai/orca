@@ -3,14 +3,14 @@
 // handle any failure after it deletes it by; then its home gets the reviewed files and paused schedules.
 import { mascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/bot-package'
+import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/sharing/bot-package'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
 import type { BotController } from '../bot-controller'
 import {
   applyBotPackage,
   type BotPackageApplyDeps,
   type BotPackageSetup
-} from '../bot-package-apply'
+} from './bot-package-apply'
 import { recipientFiles, recipientPlan } from './bot-share-receive'
 import type { BotRecipientContent } from './bot-share-recipient'
 

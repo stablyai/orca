@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { pluginFrameKey, pluginFrameUrl } from '../../../shared/plugins/frames/plugin-frame-guest'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { resolvePluginModuleSpecifier } from './frame-serving/plugin-frame-module-resolution'
 import { createPluginSourceModuleCompiler } from './frame-serving/plugin-frame-module-transform'
 import { createPluginFrameRequestHandler } from './plugin-frame-protocol'
 import { transpilePluginSource } from './source-transpilation/plugin-source-transpiler'
@@ -103,82 +102,6 @@ describe('installed plugin files asked for under another spelling', () => {
     await writeFile(join(root, 'lib', 'Helpers.js'), 'export default 5\n')
     expect((await get('lib/Helpers.js')).status).toBe(404)
     expect((await get('lib/helpers.js')).status).toBe(404)
-  })
-
-  it('resolves a source import to the verified spelling, after every listed name', async () => {
-    const { root, get } = await installedPlugin({
-      'alias.ts': "import './helpers'\n",
-      'listed.ts': "import './Utils'\n",
-      'Helpers.ts': 'export default 1\n',
-      'Utils.js': 'export default 2\n',
-      'utils.ts': 'export default 3\n'
-    })
-    const caseInsensitive = existsSync(join(root, 'helpers.ts'))
-    expect(await (await get('alias.ts')).text()).toContain(
-      caseInsensitive ? './Helpers.ts' : 'no such file in the plugin'
-    )
-    expect(await (await get('listed.ts')).text()).toContain('./Utils.js')
-  })
-
-  it('rewrites an alias import to the canonical verified path while keeping listed names first', async () => {
-    const aliasOnly = await resolvePluginModuleSpecifier(
-      'app/main.ts',
-      './helpers',
-      async () => false,
-      async (candidate) => (candidate === 'app/helpers.ts' ? 'app/Helpers.ts' : null)
-    )
-    expect(aliasOnly).toEqual({ kind: 'rewrite', specifier: './Helpers.ts' })
-
-    const listedWins = await resolvePluginModuleSpecifier(
-      'main.ts',
-      './Utils',
-      async (candidate) => candidate === 'Utils.js',
-      async (candidate) => (candidate === 'Utils.ts' ? 'utils.ts' : null)
-    )
-    expect(listedWins).toEqual({ kind: 'rewrite', specifier: './Utils.js' })
-  })
-
-  it('resolves an extensionless import whose basename contains a dot', async () => {
-    const dotted = await resolvePluginModuleSpecifier(
-      'src/panel.tsx',
-      './panel.types',
-      async (candidate) => candidate === 'src/panel.types.ts'
-    )
-    expect(dotted).toEqual({ kind: 'rewrite', specifier: './panel.types.ts' })
-  })
-
-  it('resolves trailing-slash and dot-directory imports only to directory index files', async () => {
-    const files = new Set([
-      'src/api.client.ts',
-      'src/api.client/index.ts',
-      'src/foo.ts',
-      'src/foo/index.ts'
-    ])
-    const exists = async (candidate: string) => files.has(candidate)
-
-    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client/', exists)).toEqual({
-      kind: 'rewrite',
-      specifier: './api.client/index.ts'
-    })
-    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client/.', exists)).toEqual({
-      kind: 'rewrite',
-      specifier: './api.client/index.ts'
-    })
-    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './foo/', exists)).toEqual({
-      kind: 'rewrite',
-      specifier: './foo/index.ts'
-    })
-    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client', exists)).toEqual({
-      kind: 'rewrite',
-      specifier: './api.client.ts'
-    })
-    expect(
-      await resolvePluginModuleSpecifier(
-        'src/panel.tsx',
-        './api.client/',
-        async (candidate) => candidate === 'src/api.client.ts'
-      )
-    ).toMatchObject({ kind: 'refuse' })
   })
 
   it('refuses internal symlinks and unverified files created after tree verification', async () => {

@@ -1,5 +1,5 @@
 /**
- * The journal of a UNC Windows-drive project conversion (D1c): `wsl-drive-unc-conversions/<id>.json`
+ * The journal of a UNC Windows-drive project conversion: `wsl-drive-unc-conversions/<id>.json`
  * beside the profile. Written once the scope's panes are asleep, and read at the next startup,
  * before the profile loads, which runs the conversion. Its own directory, so an older build never
  * reads it as a move.
@@ -7,9 +7,9 @@
  * - `prepared`: nothing outside the journal changed yet; a failed profile rewrite drops the record.
  * - `profile-rewritten`: the profile names the drive paths; the other stores only go forward.
  */
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WslDriveUncWorktreeLink } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { createMigrationJournalDirectory } from '../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const WSL_DRIVE_UNC_CONVERSION_PHASES = ['prepared', 'profile-rewritten'] as const
 export type WslDriveUncConversionPhase = (typeof WSL_DRIVE_UNC_CONVERSION_PHASES)[number]
@@ -104,7 +104,7 @@ export function removeWslDriveUncConversion(userDataPath: string, migrationId: s
 
 function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.version !== 1 ||
     !isText(value.migrationId) ||
     !isText(value.distro) ||
@@ -150,7 +150,7 @@ function isText(value: unknown): value is string {
 }
 
 function isLinkSide(value: unknown): boolean {
-  return isRecord(value) && isText(value.file) && isText(value.from) && isText(value.to)
+  return isPlainRecord(value) && isText(value.file) && isText(value.from) && isText(value.to)
 }
 
 function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] {
@@ -158,7 +158,7 @@ function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] 
     Array.isArray(value) &&
     value.every(
       (link) =>
-        isRecord(link) &&
+        isPlainRecord(link) &&
         isLinkSide(link.record) &&
         (link.worktree === null || isLinkSide(link.worktree))
     )

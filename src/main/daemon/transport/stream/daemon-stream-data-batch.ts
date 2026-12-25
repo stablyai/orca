@@ -1,5 +1,10 @@
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 
+// Both daemon and main batch output; a short interval limits their combined echo delay.
+// Windows Node stretches 2 ms to about 15; Bun does not, and its extra small writes slow typing during output.
+export const STREAM_DATA_BATCH_INTERVAL_MS =
+  process.platform === 'win32' && 'bun' in process.versions ? 4 : 2
+
 // Keep control events at their stream position; empty payloads do not exempt their metadata from backpressure.
 export type StreamQueueEntry = {
   sessionId: string

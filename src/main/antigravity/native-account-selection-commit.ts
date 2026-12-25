@@ -182,11 +182,12 @@ export function requireVerifiedLogin<T extends AntigravityAccountLogin>(result: 
 }
 export async function commitAntigravityAccountSelection(
   id: string,
-  { vault, current }: AntigravityAccountLogin,
+  login: AntigravityAccountLogin,
   switched: AntigravityAccountSwitchedCallback | undefined,
   guard: AntigravitySelectionGuard | undefined,
   deps: AntigravityUsageReadDeps & {
     stillIdle: () => boolean
+    keepUnsavedLogin: (login: AntigravityAccountLogin) => Promise<AntigravityAccountVault>
     switchNative: (
       selected: StoredAntigravityAccount,
       current: AntigravityNativeCredential | null,
@@ -200,13 +201,16 @@ export async function commitAntigravityAccountSelection(
     launchRestore?: AntigravityLaunchRestore
   }
 ): Promise<AntigravityAccountLogin> {
-  const selected = vault.accounts.find((account) => account.id === id)
+  const { current } = login
+  const selected = login.vault.accounts.find((account) => account.id === id)
   if (!selected) {
     throw new Error('Antigravity account was not found.')
   }
-  const previousSelected = vault.selectedAccountId ?? null
-  const prev = current ? deps.resolveLogin(vault.accounts, current) : null
+  const previousSelected = login.vault.selectedAccountId ?? null
+  // Resolved before the save below: terminals left on an unsaved login restart only when it reports null.
+  const prev = current ? deps.resolveLogin(login.vault.accounts, current) : null
   const previousNative = prev?.status === 'match' ? prev.account.id : null
+  const vault = !guard && prev?.status === 'none' ? await deps.keepUnsavedLogin(login) : login.vault
   let reported = false
   const wrote = () => {
     reported = true
