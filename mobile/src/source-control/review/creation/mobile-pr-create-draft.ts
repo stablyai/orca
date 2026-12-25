@@ -62,7 +62,9 @@ export async function loadMobilePrCreateDraft(
   })
   // A dropped connection fails both reads; the retry waits for the reconnect.
   // A failed history read still leaves the branch-name seed.
-  const history = (await historyRead) ?? (await readHistory())
+  const history =
+    (await historyRead) ??
+    (prefill.reviewLookupOutcome === 'unavailable' ? await readHistory() : null)
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()
