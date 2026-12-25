@@ -98,6 +98,28 @@ export async function ensureRemoteTracksBranchNarrowly(
   await execGit(['config', `remote.${remoteName}.tagOpt`, '--no-tags'], repoPath)
 }
 
+function fetchRulesTrackBranch(
+  refspecs: readonly string[],
+  remoteName: string,
+  branchName: string
+): boolean {
+  return sourceRefsForTarget(refspecs, `refs/remotes/${remoteName}/${branchName}`).includes(
+    `refs/heads/${branchName}`
+  )
+}
+
+/** True when the user's own `^` refspec keeps this branch out of every configured fetch. */
+export async function forkFetchExcludesBranch(
+  execGit: GitExecFn,
+  repoPath: string,
+  remoteName: string,
+  branchName: string
+): Promise<boolean> {
+  const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+  const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
+  return !fetchRulesTrackBranch([...existing, desired], remoteName, branchName)
+}
+
 export async function ensureRemoteAlsoTracksBranch(
   execGit: GitExecFn,
   repoPath: string,
@@ -106,11 +128,10 @@ export async function ensureRemoteAlsoTracksBranch(
 ): Promise<void> {
   const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
   const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
-  const covered = sourceRefsForTarget(
-    existing,
-    `refs/remotes/${remoteName}/${branchName}`
-  ).includes(`refs/heads/${branchName}`)
-  if (!covered && !existing.includes(desired)) {
+  if (
+    !fetchRulesTrackBranch(existing, remoteName, branchName) &&
+    fetchRulesTrackBranch([...existing, desired], remoteName, branchName)
+  ) {
     await execGit(['config', '--add', `remote.${remoteName}.fetch`, desired], repoPath)
   }
 }

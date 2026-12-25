@@ -103,6 +103,12 @@ it('narrows a reused fork remote only when Orca created it', async () => {
   ])
   await expect(execGit(['config', '--get', 'remote.fork.tagOpt'], repoPath)).rejects.toThrow()
 
+  const excluded = '^refs/heads/dep/*'
+  git('config', '--replace-all', 'remote.fork.fetch', wide)
+  git('config', '--add', 'remote.fork.fetch', excluded)
+  await reuse('dep/x', false)
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([wide, excluded])
+
   git('config', '--replace-all', 'remote.fork.fetch', wide)
   await reuse('a', true)
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([

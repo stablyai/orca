@@ -17,7 +17,8 @@ import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remo
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
-  ensureRemoteTracksBranchNarrowly
+  ensureRemoteTracksBranchNarrowly,
+  forkFetchExcludesBranch
 } from '../refs/fork-remotes/fork-remote-refspec'
 
 // One remote -v avoids a subprocess per configured remote (#17914).
@@ -276,8 +277,13 @@ export async function configureCreatedWorktreePushTargetWithExec(
       worktreePath
     )
   } catch (error) {
-    // Fork targets were just fetched, so a missing tracking ref means the fork branch is gone.
     if (target.remoteUrl) {
+      // Git refuses an upstream the user's own '^' refspec excludes; fetch and push already name the branch.
+      if (
+        await forkFetchExcludesBranch(execGit, worktreePath, target.remoteName, target.branchName)
+      ) {
+        return target
+      }
       throw error
     }
     // A pull head can exist without a local tracking ref. Push and pull already use the explicit
