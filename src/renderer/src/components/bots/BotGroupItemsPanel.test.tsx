@@ -131,6 +131,7 @@ vi.mock('./use-bot-group-items', () => ({
 afterEach(() => {
   mockedGroups = []
   mockedItems = [planned]
+  localStorage.clear()
   cleanup()
 })
 

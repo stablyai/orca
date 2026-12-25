@@ -73,6 +73,7 @@ import {
   toastActionOverModalSchema
 } from './schemas/telemetry-feature-education-event-schemas'
 import {
+  botItemRestoreOutcomeSchema,
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
   agentDefaultSurfaceChangedSchema,
@@ -219,6 +220,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,

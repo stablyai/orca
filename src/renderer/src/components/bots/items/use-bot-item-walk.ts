@@ -1,7 +1,8 @@
 // The open item and the walk it steps through: the section it opened from. Stepping onto a Closed item not
 // paged in yet reads the next page first; the current item stays up meanwhile, and a failed read keeps the
 // place for Retry.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import {
   botItemWalkDrop,
   botItemWalkExtend,
@@ -11,7 +12,17 @@ import {
   type BotItemWalk
 } from '../../../../../shared/bots/bot-item-walk'
 import type { GroupClosedPaging, GroupClosedWalk } from '../bot-group-closed-page-load'
+import {
+  isGroupWalkKey,
+  OPEN_BOT_ITEM_STORAGE_KEY,
+  readStoredOpenItem,
+  writeStoredOpenItem,
+  type BotItemRestoreResult,
+  type StoredOpenItem
+} from './bot-item-cold-restore'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
+
+export { OPEN_BOT_ITEM_STORAGE_KEY, type BotItemRestoreResult }
 
 type Open = {
   uid: string
@@ -22,11 +33,27 @@ type Open = {
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
   restored?: true
+  /** Reopened from localStorage on a cold miss; cleared once the first authoritative load settles. */
+  coldRestored?: true
+  /** Saved owning member key (`botRefKey`) for a cold-restored group item. */
+  restoredOwnerKey?: string
+  /** Last owner key committed to storage for a group item, avoiding redundant writes on warm remount. */
+  persistedOwnerKey?: string
 }
 
 // Each bot's open item for the app session, like the panel's settings place: a workspace switch
-// unmounts the panel, and coming back reopens it.
-const openByBot = new Map<string, Open>()
+// unmounts the panel, and coming back reopens it. Explicit null records a session clear so a
+// refused localStorage remove cannot resurrect a stale entry on remount.
+const openByBot = new Map<string, Open | null>()
+
+export function resetBotItemWalkMemoryForTests(): void {
+  openByBot.clear()
+}
+
+export type BotItemWalkOptions = {
+  /** Skip reading persisted storage on a cold miss (e.g. an explicit open request is pending). */
+  skipColdRestore?: boolean
+}
 
 export type BotItemWalkState = {
   uid: string | null
@@ -36,6 +63,8 @@ export type BotItemWalkState = {
   pending: boolean
   /** The last step's page read failed. */
   failed: boolean
+  /** True while an item reopened from disk after a restart has not settled yet. */
+  coldRestored?: boolean
   canStep: (direction: 1 | -1) => boolean
   open: (uid: string) => void
   step: (direction: 1 | -1) => void
@@ -43,6 +72,13 @@ export type BotItemWalkState = {
   markGone: (uid: string) => void
   /** Closes the item; returns what it left, for Back's focus. */
   close: () => { uid: string; walk: BotItemWalk | null } | null
+}
+
+export type BotItemWalkController = BotItemWalkState & {
+  coldRestored: boolean
+  restoredOwnerKey: string | null
+  settleColdRestore: (result: BotItemRestoreResult) => void
+  syncOwnerKey: (uid: string | null, ownerKey: string | null) => void
 }
 
 /** What a walk reads of its list: one bot's, or a group's merged. */
@@ -65,33 +101,119 @@ export function loadedBotItemWalkList(groups: BotItemWalkList['groups']): BotIte
   }
 }
 
-export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
-  const [current, setCurrent] = useState<Open | null>(() => {
+function initialOpenItem(botKey: string, skipColdRestore?: boolean): Open | null {
+  if (openByBot.has(botKey)) {
     const kept = openByBot.get(botKey)
-    return kept ? { ...kept, restored: true } : null
-  })
+    return kept ? { ...kept, restored: true, coldRestored: undefined } : null
+  }
+  const stored = skipColdRestore ? null : readStoredOpenItem(botKey)
+  if (!stored) {
+    return null
+  }
+  return {
+    uid: stored.uid,
+    walk: null,
+    gone: false,
+    restored: true,
+    coldRestored: true,
+    ...(stored.ownerKey
+      ? { restoredOwnerKey: stored.ownerKey, persistedOwnerKey: stored.ownerKey }
+      : {})
+  }
+}
+
+function useWalkPersistence(botKey: string, isGroup: boolean, initial: Open | null) {
+  const deferredColdRef = useRef(false)
+  const lastPersisted = useRef<StoredOpenItem | null>(
+    initial && (!isGroup || initial.persistedOwnerKey)
+      ? { uid: initial.uid, ...(isGroup ? { ownerKey: initial.persistedOwnerKey } : {}) }
+      : null
+  )
+  const commitStored = useCallback(
+    (next: StoredOpenItem | null): void => {
+      const prev = lastPersisted.current
+      if (prev?.uid === next?.uid && prev?.ownerKey === next?.ownerKey) {
+        return
+      }
+      lastPersisted.current = next
+      writeStoredOpenItem(botKey, next)
+    },
+    [botKey]
+  )
+  const syncOwnerKey = useCallback(
+    (uid: string | null, ownerKey: string | null): void => {
+      if (!isGroup || deferredColdRef.current) {
+        return
+      }
+      if (uid === null) {
+        commitStored(null)
+      } else if (ownerKey !== null) {
+        commitStored({ uid, ownerKey })
+        const live = openByBot.get(botKey)
+        if (live && live.uid === uid && live.persistedOwnerKey !== ownerKey) {
+          openByBot.set(botKey, { ...live, persistedOwnerKey: ownerKey })
+        }
+      } else if (lastPersisted.current && lastPersisted.current.uid !== uid) {
+        // Group switched to a new UID before its owner resolved: drop any stale pair on disk.
+        commitStored(null)
+      }
+    },
+    [botKey, isGroup, commitStored]
+  )
+  return { deferredColdRef, commitStored, syncOwnerKey }
+}
+
+export function useBotItemWalk(
+  list: BotItemWalkList,
+  botKey: string,
+  options?: BotItemWalkOptions
+): BotItemWalkController {
+  const isGroup = isGroupWalkKey(botKey)
+  const [current, setCurrent] = useState<Open | null>(() =>
+    initialOpenItem(botKey, options?.skipColdRestore)
+  )
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
   const generation = useRef(0)
   // Not kept in `openByBot`: a remounted panel shows the default list again.
   const heldList = useRef<BotItemWalkList | null>(null)
+  const coldSettledRef = useRef(!current?.coldRestored)
+  const { deferredColdRef, commitStored, syncOwnerKey } = useWalkPersistence(
+    botKey,
+    isGroup,
+    current
+  )
+
   useEffect(() => {
     if (current) {
       openByBot.set(botKey, current)
-    } else {
+      if (!current.coldRestored) {
+        coldSettledRef.current = true
+      }
+      if (!isGroup) {
+        commitStored({ uid: current.uid })
+      }
+    } else if (deferredColdRef.current) {
+      // Offline / read_failed cold fallback: keep disk hint for a later mount without holding memory.
       openByBot.delete(botKey)
+    } else {
+      coldSettledRef.current = true
+      openByBot.set(botKey, null)
+      commitStored(null)
     }
-  }, [botKey, current])
+  }, [botKey, current, isGroup, commitStored, deferredColdRef])
 
-  const settle = (next: Open | null): void => {
+  const settle = useCallback((next: Open | null): void => {
     generation.current++
     setCurrent(next)
     setPending(false)
     setFailed(null)
-  }
+  }, [])
 
   const open = (uid: string): void => {
+    coldSettledRef.current = true
+    deferredColdRef.current = false
     heldList.current = list.held ? list : null
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const closedWalk =
@@ -115,6 +237,8 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
       return
     }
     if (first.kind === 'open') {
+      coldSettledRef.current = true
+      deferredColdRef.current = false
       settle(moved(current, current.walk, first.uid))
       return
     }
@@ -169,12 +293,32 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
       })
   }
 
+  const settleColdRestore = useCallback(
+    (result: BotItemRestoreResult): void => {
+      if (coldSettledRef.current) {
+        return
+      }
+      coldSettledRef.current = true
+      track('bot_item_restore_outcome', { panel: isGroup ? 'group' : 'bot', result })
+      if (result === 'shown') {
+        setCurrent((prev) => (prev?.coldRestored ? { ...prev, coldRestored: undefined } : prev))
+        return
+      }
+      deferredColdRef.current = result === 'offline' || result === 'read_failed'
+      heldList.current = null
+      settle(null)
+    },
+    [isGroup, settle, deferredColdRef]
+  )
+
   const index = current?.walk ? botItemWalkIndex(current.walk, current.uid) : null
   return {
     uid: current?.uid ?? null,
     place: current?.walk && index !== null ? { index: index + 1, total: current.walk.total } : null,
     pending,
     failed: failed !== null,
+    coldRestored: Boolean(current?.coldRestored),
+    restoredOwnerKey: current?.restoredOwnerKey ?? null,
     canStep: (direction) =>
       !pending &&
       current?.walk != null &&
@@ -186,17 +330,19 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
         step(failed)
       }
     },
-    // A functional update, like a step's page landing: the two apply in order over one state, whichever
-    // comes first.
     markGone: (uid) =>
       setCurrent((prev) =>
         prev?.uid !== uid ? prev : prev.restored ? null : prev.gone ? prev : { ...prev, gone: true }
       ),
     close: () => {
       const left = current ? { uid: current.uid, walk: current.walk } : null
+      coldSettledRef.current = true
+      deferredColdRef.current = false
       heldList.current = null
       settle(null)
       return left
-    }
+    },
+    settleColdRestore,
+    syncOwnerKey
   }
 }

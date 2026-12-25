@@ -19,7 +19,7 @@ import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-co
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../avatars/BotAvatar'
-import type { BotItemWalkState } from './use-bot-item-walk'
+import type { BotItemRestoreResult, BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
 
@@ -41,7 +41,8 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
-  named = false
+  named = false,
+  onColdRestoreOutcome
 }: {
   bot: Bot
   uid: string
@@ -52,7 +53,18 @@ export function BotItemPane({
   onBack: () => void
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
+  onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 }): React.JSX.Element {
+  // Keep the cold-restored UID until another item opens or steps, so a delayed load or settling
+  // `coldRestored` cannot steal focus from chat.
+  const [coldRestoredUid, setColdRestoredUid] = useState<string | null>(() =>
+    walk.coldRestored ? uid : null
+  )
+  if (coldRestoredUid !== null && uid !== coldRestoredUid) {
+    setColdRestoredUid(null)
+  }
+  const suppressAutoFocus = coldRestoredUid !== null && coldRestoredUid === uid
+  const takeFocus = useLatestHandler(() => !suppressAutoFocus && canBotItemPaneTakeFocus())
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
@@ -62,12 +74,13 @@ export function BotItemPane({
               bot={bot}
               uid={uid}
               listed={listed}
-              takeFocus={canBotItemPaneTakeFocus}
+              takeFocus={takeFocus}
               commentRef={slots.comment}
               nav={slots.nav}
               onShown={slots.onShown}
               onLoading={slots.onLoading}
               onGone={walk.markGone}
+              onColdRestoreOutcome={onColdRestoreOutcome}
             />
           </BotItemSnoozeScope>
         </BotItemStatusNoteScope>
@@ -149,9 +162,13 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
+  const initialColdRestored = useRef(Boolean(walk.coldRestored))
   // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
+  // Skip on cold restore so reopening a saved item after restart does not steal focus from chat.
   useEffect(() => {
-    root.current?.focus({ preventScroll: true })
+    if (!initialColdRestored.current) {
+      root.current?.focus({ preventScroll: true })
+    }
   }, [])
   useEffect(() => {
     const pane = root.current

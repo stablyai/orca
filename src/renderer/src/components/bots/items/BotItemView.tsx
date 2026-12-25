@@ -45,11 +45,12 @@ import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
+import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
-import { BotItemLoading } from './BotItemLoading'
+import { BotItemLoading, BotItemUnread } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
 import {
   BotItemAssigneeRow,
@@ -81,14 +82,21 @@ export function BotItemView(
     onShown?: (item: BotItem) => void
     onLoading?: () => (() => void) | undefined
     onGone?: (uid: string) => void
+    onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
   }
 ): React.JSX.Element {
-  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading, onGone } = p
+  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
   const offline = useBotItemOffline()
-  const view = useBotItemView(bot, uid, listed)
-  const { deleted, item } = view
+  const rawView = useBotItemView(bot, uid, listed)
+  const { view, deleted } = useBotItemColdRestoreOutcome(
+    bot.hostId,
+    uid,
+    rawView,
+    p.onGone,
+    p.onColdRestoreOutcome
+  )
+  const { item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
-  useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {
@@ -122,34 +130,6 @@ export function BotItemView(
       commentRef={commentRef}
       nav={nav}
     />
-  )
-}
-
-/** No item to show yet (reading, or the read failed): the arrows still sit at the bottom, and it holds
- *  focus a removed control (Retry) dropped. */
-function BotItemUnread(p: {
-  takeFocus?: () => boolean
-  failed: boolean
-  deleted: boolean
-  nav?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  const { takeFocus, failed, deleted, nav, children } = p
-  const pane = useRef<HTMLDivElement | null>(null)
-  useEffect(
-    () => void (takeFocus?.() && pane.current?.focus({ preventScroll: true })),
-    [takeFocus, failed, deleted]
-  )
-  return (
-    <div
-      ref={pane}
-      tabIndex={-1}
-      data-bot-item-focus-home=""
-      className="flex min-h-0 flex-1 flex-col outline-none"
-    >
-      {children}
-      {nav ? <BotItemNavRow nav={nav} /> : null}
-    </div>
   )
 }
 

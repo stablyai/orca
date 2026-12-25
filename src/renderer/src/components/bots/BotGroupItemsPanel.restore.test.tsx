@@ -13,7 +13,11 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import { BotGroupItemsPanel } from './BotGroupItemsPanel'
+import { BotGroupItemsPanel, resetBotGroupHeldWalkForTests } from './BotGroupItemsPanel'
+import {
+  OPEN_BOT_ITEM_STORAGE_KEY,
+  resetBotItemWalkMemoryForTests
+} from './items/use-bot-item-walk'
 
 type Read = {
   read: BotItemsListRead | null
@@ -24,7 +28,8 @@ type Read = {
 const store = vi.hoisted(() => {
   const reads = new Map<string, Read>()
   const bots: unknown[] = []
-  return { reads, bots }
+  const callBotRpc = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null)
+  return { reads, bots, callBotRpc }
 })
 
 const NOW = { needs: [], ownNeeds: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
@@ -36,7 +41,7 @@ vi.mock('@/lib/bot-catalog', () => ({ useBots: () => store.bots }))
 // An item no read holds is asked of each member's computer before it closes; none of them names an owner.
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof BotHostsModule>()),
-  callBotRpc: async () => null
+  callBotRpc: (...args: unknown[]) => store.callBotRpc(...args)
 }))
 vi.mock('./items/use-bot-items', async () => {
   const { botRefKey: keyOf } = await import('@/lib/bot-hosts')
@@ -227,15 +232,29 @@ const pane = (): HTMLElement | null => screen.queryByTestId('pane')
 const listDisabled = (): boolean | undefined =>
   document.querySelector<HTMLFieldSetElement>('fieldset')?.disabled
 
+const telemetryTrack = vi.fn(async () => true)
+
 beforeEach(() => {
   store.reads.clear()
   store.bots = [paired, local]
+  store.callBotRpc.mockClear()
+  telemetryTrack.mockClear()
+  vi.stubGlobal('api', { telemetryTrack })
+  localStorage.clear()
+  resetBotItemWalkMemoryForTests()
+  resetBotGroupHeldWalkForTests()
   hosts('live')
   read(local, landed([localItem]))
   read(paired, landed([pairedItem]))
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  resetBotItemWalkMemoryForTests()
+  resetBotGroupHeldWalkForTests()
+})
 
 it('reopens a paired member’s item from its kept list while its computer is offline', async () => {
   const group = makeGroup()
@@ -262,4 +281,65 @@ it('closes it when its list was let go, and leaves the local members’ list usa
   expect(pane()?.dataset.offline).toBe('false')
   // Its files open beside the room, not in the member's own chat.
   expect(pane()?.dataset.room).toBe(group.id)
+})
+
+it('cold-restores an off-page group item using saved ownerKey without all-host fan-out', async () => {
+  const group = makeGroup()
+  await openThenLeave(group, pairedItem.title)
+  // Simulate cold restart with paired item absent from page 1 (older Closed item).
+  resetBotItemWalkMemoryForTests()
+  resetBotGroupHeldWalkForTests()
+  read(paired, landed([]))
+
+  mount(group)
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
+  expect(store.callBotRpc).not.toHaveBeenCalled()
+})
+
+it('handles cold restore member_removed by clearing storage and leaving the list usable', async () => {
+  const group = makeGroup()
+  await openThenLeave(group, pairedItem.title)
+  resetBotItemWalkMemoryForTests()
+  resetBotGroupHeldWalkForTests()
+
+  // Member was removed from the group while Orca was closed.
+  const withoutRemote: BotGroup = { ...group, remoteMembers: [] }
+  mount(withoutRemote)
+
+  expect(await screen.findByText(localItem.title)).toBeTruthy()
+  expect(pane()).toBeNull()
+  expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+  expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
+    panel: 'group',
+    result: 'member_removed'
+  })
+  expect(store.callBotRpc).not.toHaveBeenCalled()
+})
+
+it('handles cold restore offline by keeping the list usable and preserving the hint for reconnect', async () => {
+  const group = makeGroup()
+  await openThenLeave(group, pairedItem.title)
+  resetBotItemWalkMemoryForTests()
+  resetBotGroupHeldWalkForTests()
+  hosts('offline')
+  read(paired, evicted)
+
+  mount(group)
+  expect(await screen.findByText(localItem.title)).toBeTruthy()
+  expect(listDisabled()).toBe(false)
+  expect(pane()).toBeNull()
+  expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
+    panel: 'group',
+    result: 'offline'
+  })
+  // Stored hint is retained on disk for a later reconnect.
+  expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toContain(pairedItem.uid)
+  expect(store.callBotRpc).not.toHaveBeenCalled()
+
+  // Next mount after reconnect reopens the saved item.
+  cleanup()
+  hosts('live')
+  read(paired, landed([pairedItem]))
+  mount(group)
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
 })
