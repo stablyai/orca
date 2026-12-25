@@ -88,8 +88,8 @@ it('drops a question a loading window still waits for once a newer open goes els
   await routeBotOpenInMain(open({ kind: 'web', url: 'https://example.org/', background: true }))
   await routeBotOpenInMain(open({ kind: 'home' }))
   expect(main.send).toHaveBeenLastCalledWith('ownership:botOpen', open({ kind: 'home' }))
-  expect(await taken).toBe(true)
   expect(consumePendingBotOpen(tab.window.webContents)).toBeNull()
+  expect(await taken).toBe(true)
 })
 
 it('neither raises nor fills a reopened main window for a question a newer open replaced', async () => {
@@ -104,9 +104,10 @@ it('neither raises nor fills a reopened main window for a question a newer open 
   vi.mocked(safelyRevealWindow).mockClear()
   const main = addWindow(1, 'main')
   reopening.resolve(true)
-  expect(await older).toBe(true)
+  await new Promise((resolve) => setImmediate(resolve))
   expect(safelyRevealWindow).not.toHaveBeenCalled()
   expect(consumePendingBotOpen(main.window.webContents)).toBeNull()
+  expect(await older).toBe(true)
 })
 
 it('tells the asking window when the chat window closes before taking the question', async () => {
