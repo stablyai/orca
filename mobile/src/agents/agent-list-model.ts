@@ -55,7 +55,7 @@ export type AgentListSection = Readonly<{
   /** Every row, in row order; the list window decides how many are handed to the screen. */
   rows: readonly AgentListRow[]
   /** A desktop whose rows are last seen, and when they were read. */
-  lastSeen?: Readonly<{ offline: boolean; at?: number }>
+  lastSeen?: Readonly<{ offline: boolean; notConnected?: boolean; at?: number }>
   /** What each row's footer names; the section header names the rest. */
   footer: 'workspace' | 'agent'
   nameDesktop: boolean
@@ -209,7 +209,15 @@ export function buildAgentList(
             'workspace',
             false
           ),
-          ...(host.live ? {} : { lastSeen: { offline: host.offline, at: host.seenAt } })
+          ...(host.live
+            ? {}
+            : {
+                lastSeen: {
+                  offline: host.offline,
+                  ...(host.notConnected ? { notConnected: true } : {}),
+                  at: host.seenAt
+                }
+              })
         }
       ]
     })
@@ -237,7 +245,11 @@ export function buildAgentList(
             'workspace',
             false
           ),
-          lastSeen: { offline: host.offline, at: host.seenAt }
+          lastSeen: {
+            offline: host.offline,
+            ...(host.notConnected ? { notConnected: true } : {}),
+            at: host.seenAt
+          }
         })
       }
     }

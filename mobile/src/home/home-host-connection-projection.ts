@@ -39,6 +39,15 @@ export type HomeHostConnectionInputs = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+export function isHomeHostNotConnected(hostId: string, inputs: HomeHostConnectionInputs): boolean {
+  return (
+    resolveHomeHostConnectionState(hostId, inputs.hostStates[hostId], inputs.autoConnectHostIds) ===
+      'disconnected' &&
+    !inputs.autoConnectHostIds.includes(hostId) &&
+    !(inputs.hostConnections[hostId]?.pairingRejected ?? false)
+  )
+}
+
 /** A paired desktop's connection as its Home row shows it. */
 export function classifyHomeHostConnection(
   host: { id: string; name: string; endpoint: string },
@@ -52,6 +61,15 @@ export function classifyHomeHostConnection(
     inputs.hostStates[host.id],
     inputs.autoConnectHostIds
   )
+  if (isHomeHostNotConnected(host.id, inputs)) {
+    return {
+      state,
+      verdict: {
+        kind: 'normal',
+        label: t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
+      }
+    }
+  }
   const connection = inputs.hostConnections[host.id]
   const verdict = classifyConnection(
     {
@@ -71,6 +89,14 @@ export function classifyHomeHostConnection(
   return { state, verdict }
 }
 
+/** Paired desktops Home did not auto-connect (beyond the auto-connect limit). */
+export function homeNotConnectedHostIds(
+  hosts: readonly { id: string }[],
+  inputs: HomeHostConnectionInputs
+): string[] {
+  return hosts.flatMap((host) => (isHomeHostNotConnected(host.id, inputs) ? [host.id] : []))
+}
+
 /** Paired desktops that answer nothing until something changes: not connected and not dialing, as
  *  their Home rows say (Disconnected, Can't connect, Can't reach, re-pair). */
 export function homeUnreachableHostIds(
@@ -80,6 +106,9 @@ export function homeUnreachableHostIds(
   t: Translate
 ): string[] {
   return hosts.flatMap((host) => {
+    if (isHomeHostNotConnected(host.id, inputs)) {
+      return []
+    }
     const { state, verdict } = classifyHomeHostConnection(host, inputs, t, nowMs, true)
     return state !== 'connected' && !isConnectionDialing(verdict) ? [host.id] : []
   })

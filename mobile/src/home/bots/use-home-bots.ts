@@ -31,6 +31,7 @@ import {
 import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
+import { resolveHomeHostInstallations } from './home-computer-record'
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,
@@ -50,17 +51,26 @@ const combineRelayedGroups = (results: QueryObserverResult<HomeRelayedBotGroups>
   results.map((result) => result.data)
 
 /** Home's bots: one read per paired computer, each computer's last answers kept, and the rows. */
-export function useHomeBots(args: {
+export function useHomeBots({
+  homeHosts,
+  hosts,
+  hostStates,
+  unreachableHosts,
+  notConnectedHosts,
+  worktreeInfo,
+  now,
+  subscribed
+}: {
   homeHosts: readonly { hostId: string; client: RpcClient | null }[]
   /** Paired computers in Home's order. */
   hosts: readonly { id: string; name: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
   unreachableHosts: ReadonlySet<string>
+  notConnectedHosts?: ReadonlySet<string>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   subscribed: boolean
 }) {
-  const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
   const t = useMobileTranslation()
   const queries = useMemo(
     () =>
@@ -163,6 +173,7 @@ export function useHomeBots(args: {
       (kept[hostId] !== undefined ||
         fresh.has(hostId) ||
         unreachableHosts.has(hostId) ||
+        (notConnectedHosts?.has(hostId) ?? false) ||
         failed[at] === true)
   )
   const computedRelayedTargets = useMemo(
@@ -208,23 +219,10 @@ export function useHomeBots(args: {
     [rawReads, fresh, relayedTargets, relayedGroupResults]
   )
   const pairings = useDirectPairingInstallations()
-  const hostsWithInstallations = useMemo(() => {
-    const runtimesByInstall = new Map<string, Set<string>>()
-    for (const host of hosts) {
-      const pairing = pairings.get(host.id)
-      if (pairing?.runtimeId) {
-        const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
-        set.add(pairing.runtimeId)
-        runtimesByInstall.set(pairing.installationId, set)
-      }
-    }
-    return hosts.map((host) => {
-      const installationId = pairings.get(host.id)?.installationId
-      return installationId && (runtimesByInstall.get(installationId)?.size ?? 0) <= 1
-        ? { ...host, installationId }
-        : host
-    })
-  }, [hosts, pairings])
+  const hostsWithInstallations = useMemo(
+    () => resolveHomeHostInstallations(hosts, pairings),
+    [hosts, pairings]
+  )
   type BotsCache = {
     input: Omit<HomeBotRowsInput, 'now'>
     computedAt: number
@@ -236,6 +234,7 @@ export function useHomeBots(args: {
       hosts: hostsWithInstallations,
       hostStates,
       unreachableHosts,
+      notConnectedHosts,
       botsByHost: reads,
       ownWorkByHost,
       freshHosts: fresh,
@@ -248,6 +247,7 @@ export function useHomeBots(args: {
       hostsWithInstallations,
       hostStates,
       unreachableHosts,
+      notConnectedHosts,
       reads,
       ownWorkByHost,
       fresh,

@@ -40,7 +40,7 @@ import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useCalmHomeHostStates } from './use-calm-home-host-states'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
-import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
+import { useHomeNotConnectedHosts, useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeAgentRefetch } from './use-home-agent-refetch'
 import { useHomeActiveAgents } from './use-home-active-agents'
@@ -208,15 +208,23 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const { refreshAgents, refreshFeed, refetchWrittenAgents } = useHomeAgentRefetch(allClientsRef)
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
+  const { autoConnectHostIds, hostAttempts } = connections
+  const connectionInputs = useMemo(
+    () => ({ autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates }),
+    [autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates]
+  )
+  const notConnectedHosts = useHomeNotConnectedHosts(hosts, connectionInputs)
+  const unreachableHosts = useHomeUnreachableHosts(hosts, connectionInputs, now)
   const agentList = useMemo<AgentListInput>(
     () => ({
       hosts: sortedHosts,
       hostStates,
+      notConnectedHosts,
       worktreeInfo,
       now,
       pendingActivity
     }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
+    [sortedHosts, hostStates, notConnectedHosts, worktreeInfo, now, pendingActivity]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
   const needsYouByHost = useMemo(
@@ -229,28 +237,27 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   )
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
-  const { autoConnectHostIds, hostAttempts } = connections
-  const unreachableHosts = useHomeUnreachableHosts(
-    hosts,
-    { autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates },
-    now
-  )
   // A desktop still dialing may yet connect; one Home never dials or gave up on won't.
   const hostsConnecting = hosts.some(
-    (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
+    (host) =>
+      hostStates[host.id] !== 'connected' &&
+      !unreachableHosts.has(host.id) &&
+      !notConnectedHosts.has(host.id)
   )
   const { activeAgents, activePending, activeKnown } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
     hostAttempts,
     unreachableHosts,
-    hostCatalogLoaded
+    hostCatalogLoaded,
+    notConnectedHosts
   )
   const bots = useHomeBots({
     homeHosts,
     hosts: sortedHosts,
     hostStates,
     unreachableHosts,
+    notConnectedHosts,
     worktreeInfo,
     now,
     subscribed: homeFocused
@@ -295,6 +302,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     homeFocused,
     hostsConnecting,
     needsYouByHost,
+    notConnectedHosts,
     refreshAgents,
     refreshFeed,
     router,
