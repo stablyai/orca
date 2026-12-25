@@ -119,9 +119,9 @@ describe('createWorkspaceFileLinkContextSelector', () => {
   it('resolves relative links from taskFolderRoot as chat does', () => {
     const select = createWorkspaceFileLinkContextSelector(WORKTREE_ID, 'local')
     const context = select({
-      ...makeState({ taskFolderRoot: '/tasks/improve-mobile-chat-ui' }),
-      tabsByWorktree: {}
-    } as unknown as Parameters<typeof select>[0])
+      ...useAppStore.getState(),
+      ...makeState({ taskFolderRoot: '/tasks/improve-mobile-chat-ui' })
+    })
     expect(context?.worktreePath).toBe('/tasks/improve-mobile-chat-ui/orca')
     expect(resolveNativeChatFileLink('./review/result.html', context)?.absolutePath).toBe(
       '/tasks/improve-mobile-chat-ui/review/result.html'

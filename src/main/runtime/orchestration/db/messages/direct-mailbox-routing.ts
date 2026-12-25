@@ -149,6 +149,7 @@ export function routeUnreadDispatchMailboxToRunMailbox(
       params.push(throughSequence)
     }
     params.push(ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these two columns.
     const rows = this.db
       .prepare(
         `SELECT id, type FROM messages INDEXED BY idx_messages_unread_current_inbox

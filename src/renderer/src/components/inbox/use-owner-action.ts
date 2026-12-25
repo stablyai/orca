@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 
 /** One owner action at a time on a card: `doing` names the one running, its refusal kept to show inline. */
@@ -12,9 +13,7 @@ export function useOwnerAction<Name extends string>(): {
     setDoing(name)
     setError(null)
     action()
-      .catch((failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : String(failure))
-      )
+      .catch((failure: unknown) => setError(errorMessage(failure)))
       .finally(() => setDoing(null))
   }
   return { doing, error, run }

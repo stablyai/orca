@@ -85,6 +85,7 @@ describe('an owner answer its asking agent never read', () => {
 
     await runtime.onPtyExit('pty-c', 0)
     const check = ORCHESTRATION_CHECK_METHODS[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a terminal's check reads only the runtime from its context.
     const context = { runtime } as unknown as RpcContext
     const read = await check.handler(check.params.parse({ terminal: 'term_c', all: true }), context)
 
