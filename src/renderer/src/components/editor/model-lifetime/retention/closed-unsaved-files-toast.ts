@@ -12,6 +12,8 @@ import {
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
@@ -145,13 +147,41 @@ export async function reopenClosedUnsavedFiles(
   return failed
 }
 
+type ClosedFilesHolder = { files: readonly ClosedUnsavedFile[] | null }
+const shownNotices = new Map<string | number, ClosedFilesHolder>()
+
+/** Their workspace is back with these texts, so a notice offering them would open them twice. */
+export function withdrawClosedUnsavedFiles(
+  environmentId: string,
+  returned: readonly PersistedOpenFile[]
+): void {
+  const isBack = ({ draft }: ClosedUnsavedFile): boolean =>
+    draft?.runtimeEnvironmentId === environmentId &&
+    returned.some(
+      (file) =>
+        file.worktreeId === draft.worktreeId &&
+        file.filePath === draft.filePath &&
+        file.dirtyDraftContent === draft.dirtyDraftContent
+    )
+  for (const [toastId, holder] of shownNotices) {
+    const files = holder.files?.filter((file) => !isBack(file)) ?? []
+    if (files.length === 0) {
+      holder.files = null
+      shownNotices.delete(toastId)
+      toast.dismiss(toastId)
+    } else {
+      holder.files = files
+    }
+  }
+}
+
 /** Toast callbacks retain a clearable holder; dismissal releases kept records and recovered text. */
 export function showClosedUnsavedFilesToast(
   closed: readonly ClosedUnsavedFile[],
   workspaceLabel: string,
   notice: number
 ): void {
-  const holder: { files: readonly ClosedUnsavedFile[] | null } = { files: closed }
+  const holder: ClosedFilesHolder = { files: closed }
   let reopening = false
   const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
     duration: Number.POSITIVE_INFINITY,
@@ -163,8 +193,12 @@ export function showClosedUnsavedFilesToast(
           return
         }
         reopening = true
-        void reopenClosedUnsavedFiles(holder.files).then((failed) => {
+        const asked = holder.files
+        void reopenClosedUnsavedFiles(asked).then((failed) => {
           reopening = false
+          void reportReopenedTexts(
+            asked.flatMap((file) => (file.draft && !failed.includes(file) ? [file.draft] : []))
+          )
           // Dismiss can release the holder while creation is still in flight.
           if (!holder.files) {
             return
@@ -179,6 +213,7 @@ export function showClosedUnsavedFilesToast(
     onDismiss: () => {
       const files = holder.files
       holder.files = null
+      shownNotices.delete(toastId)
       useAppStore.getState().releaseKeptEditorBuffers(notice)
       if (files) {
         console.warn('[editor] dropped unsaved edits from a removed workspace', {
@@ -187,4 +222,5 @@ export function showClosedUnsavedFilesToast(
       }
     }
   })
+  shownNotices.set(toastId, holder)
 }
