@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { attachEmulator } from './emulator-attach-command'
 import { pressEmulatorKey } from './emulator-key-command'
 import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
@@ -11,25 +12,15 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { EMULATOR_TAB_HANDLERS, getAttachSplitParam } from './emulator-tabs'
+import { EMULATOR_TAB_HANDLERS } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
 import { EMULATOR_STOP_HANDLERS } from './emulator-stop-commands'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 import {
   EMULATOR_INSTALL_RPC_TIMEOUT_MS,
   EMULATOR_LAUNCH_RPC_TIMEOUT_MS
 } from '../../shared/emulator/simulator-app-timeouts'
-
-type EmulatorAttachResult = {
-  info?: {
-    deviceUdid?: string
-    streamUrl?: string
-  }
-  deviceUdid?: string
-  streamUrl?: string
-}
 
 type EmulatorGesturePoint = {
   edge?: number
@@ -131,23 +122,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     const res = await client.call('emulator.listDevices', { worktree: target.worktree })
     printResult(res, json, formatEmulatorDevices)
   },
-  'emulator attach': async ({ flags, client, cwd, json }) => {
-    const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
-    const focus = flags.get('focus') === true
-    // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
-    const res = await client.call(
-      'emulator.attach',
-      { device, worktree, focus, ...(await getAttachSplitParam(flags, client)) },
-      { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
-    )
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorAttachResult
-      const info = result.info ?? result
-      const udid = info?.deviceUdid || device || 'default emulator'
-      const stream = info?.streamUrl
-      return `Attached to ${udid}${stream ? ` (preview: ${stream})` : ''}`
-    })
-  },
+  'emulator attach': attachEmulator,
   'emulator tap': async (context) => {
     const { flags, client, cwd, json } = context
     if (flags.has('label')) {

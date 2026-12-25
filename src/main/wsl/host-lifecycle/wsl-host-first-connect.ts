@@ -4,6 +4,11 @@ import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslOrcadLaunchDeferredError } from '../orcad/wsl-orcad-connection-errors'
+import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import {
+  offersSetAsideLeftovers,
+  WslSetAsideRefusedError
+} from '../orcad/wsl-orcad-set-aside-leftovers'
 import {
   WslDistroNotRegisteredError,
   WslDistroVersion1Error,
@@ -25,15 +30,32 @@ export async function abandonWslHostAdd(connector: AddConnector, distro: string)
 export async function connectForWslHostAdd(
   connector: AddConnector,
   distro: string,
-  lateRefusal: () => WslHostAddRefusal | null
+  lateRefusal: () => WslHostAddRefusal | null,
+  options: Pick<WslOrcadConnectIntent, 'setAsideLeftovers'> = {}
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro)
+    connection = await connector.connect(distro, options)
   } catch (error) {
     await abandonWslHostAdd(connector, distro)
+    if (error instanceof WslSetAsideRefusedError) {
+      const { text, code, params } = error.coded
+      return {
+        ok: false,
+        kind: 'failed',
+        message: text,
+        errorCode: code,
+        errorParams: params,
+        leftoverServerFiles: true
+      }
+    }
     if (error instanceof WslOrcadLaunchDeferredError) {
-      return { ok: false, kind: 'deferred', message: error.launch.reason }
+      return {
+        ok: false,
+        kind: 'deferred',
+        message: error.launch.reason,
+        ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
+      }
     }
     if (error instanceof WslDistroVersion1Error) {
       return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: error.distro })
@@ -44,7 +66,8 @@ export async function connectForWslHostAdd(
     return {
       ok: false,
       kind: connectFailureKind(error),
-      message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error)
+      message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
+      ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }
   const refusal = lateRefusal()

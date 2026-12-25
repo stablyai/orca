@@ -262,7 +262,7 @@ export const CLIENT_UI_METHODS = [
       } as Partial<PersistedUIState>
       const persisted =
         updates.trustedOrcaHooks !== undefined
-          ? await context.runtime.updateUIStateWithHookTrust(updates)
+          ? await context.runtime.clientUi.updateWithHookTrust(updates)
           : context.runtime.updateUIState(updates)
       return { ui: uiForCaller(persisted, context) }
     }
@@ -276,7 +276,7 @@ export const CLIENT_UI_METHODS = [
       if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
       }
-      const persisted = await context.runtime.mutateOrcaHookTrust(params)
+      const persisted = await context.runtime.clientUi.mutateHookTrust(params)
       return { ui: uiForCaller(persisted, context) }
     }
   }),
