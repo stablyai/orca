@@ -2,8 +2,6 @@
 // page (WAAPI) callers, and their test mocks, share one source. Page push lives in push-motion.ts,
 // role durations in motion-roles.ts, drag release rules in gesture-release-motion.ts.
 // No ease-in and no library default curves anywhere: those start slow, at the moment people watch.
-import { SHEET_CURVE } from './content-resize-motion'
-
 export { CONTENT_RESIZE_MS, REDUCED_MOTION_FADE_MS, SHEET_CURVE } from './content-resize-motion'
 
 export type MotionCurve = readonly [number, number, number, number]
@@ -15,7 +13,6 @@ export function cubicBezierCss(curve: MotionCurve): string {
   return `cubic-bezier(${curve.join(', ')})`
 }
 export const EASE_OUT_CSS = cubicBezierCss(EASE_OUT)
-export const SHEET_CURVE_CSS = cubicBezierCss(SHEET_CURVE)
 
 export const SHEET_PRESENT_MS = 480
 export const SHEET_DISMISS_MS = 300

@@ -1,15 +1,19 @@
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
-  pendingEditorEntityIds
+  pendingEditorEntityIds,
+  pendingOpensAllRemoved
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
+import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
   NO_HELD_TABS,
@@ -129,22 +133,28 @@ export function buildLayoutFrameStorePatch(
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
-  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  // A file the window selected on open stays selected until main's frame draws its tab.
-  const openingFileId = (key: string): string | null => {
+  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  // The window's selected file stays while its tab is drawn or still opening: a rebuild restores only
+  // files a restart would, so it would drop a selected diff.
+  const selectedFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && isEntityOpenPending(key, fileId) ? fileId : null
+    const isDrawn = built.unifiedTabsByWorktree[key]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+    const isOpening = fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId)
+    return fileId && (isDrawn || isOpening) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
-    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+    (key) => selectedFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
   )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+    selectedFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
       ? 'editor'
       : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
@@ -174,7 +184,6 @@ export function buildLayoutFrameStorePatch(
     )
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const pendingEntities = pendingEditorEntityIds()
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
@@ -205,13 +214,14 @@ export function buildLayoutFrameStorePatch(
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+  const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
     keptFiles,
     addedFiles,
     droppedFileIds
   })
+  const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
   }
@@ -240,6 +250,7 @@ export function buildLayoutFrameStorePatch(
       (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
     )
   )
+  closedPageIds.forEach(forgetBrowserAgentPage)
   const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
     ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
   )
@@ -270,4 +281,47 @@ export function buildLayoutFrameStorePatch(
     )
   }
   return patch
+}
+
+/**
+ * A paired server's reply settles an open after main's later frames, so a frame may remove the tab
+ * main drew for a still-pending open (a newer preview replaced it). Its clean record then leaves with
+ * the tab, as one whose open had settled would; a draft keeps it.
+ */
+function withoutSupersededOpens(
+  state: LayoutFrameStoreState,
+  built: LayoutFrameSlices,
+  keys: readonly string[],
+  pendingEntities: ReadonlySet<string>
+): ReadonlySet<string> {
+  if (pendingEntities.size === 0) {
+    return pendingEntities
+  }
+  const removedTabIds = new Set<string>()
+  for (const key of keys) {
+    const kept = new Set((built.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id))
+    for (const tab of state.unifiedTabsByWorktree[key] ?? []) {
+      if (!kept.has(tab.id) && pendingEntities.has(tab.entityId)) {
+        removedTabIds.add(tab.id)
+      }
+    }
+  }
+  if (removedTabIds.size === 0) {
+    return pendingEntities
+  }
+  const superseded = state.openFiles.filter(
+    (file) =>
+      pendingEntities.has(file.id) &&
+      !file.isDirty &&
+      state.editorDrafts?.[file.id] === undefined &&
+      pendingOpensAllRemoved(file.id, removedTabIds)
+  )
+  if (superseded.length === 0) {
+    return pendingEntities
+  }
+  const kept = new Set(pendingEntities)
+  for (const file of superseded) {
+    kept.delete(file.id)
+  }
+  return kept
 }

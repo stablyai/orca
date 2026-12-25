@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 type RpcReply = { agents?: string[]; unavailable?: Record<string, string> }
@@ -88,4 +88,28 @@ describe('useBotOfferAgentCheck retry invalidation', () => {
       })
     }
   )
+})
+
+it('withdraws a ready agent once the computer says no, but not when a recheck can’t tell', async () => {
+  pendingReplies.length = 0
+  callRuntimeRpcMock.mockClear()
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  onTestFinished(() => now.mockRestore())
+  const card = renderHook(() => useBotOfferAgentCheck('ssh:ready', 'claude'))
+  const recheck = async (minutes: number, reply: RpcReply) => {
+    now.mockReturnValue(start + minutes * 60_000)
+    act(() => card.result.current.recheck())
+    await act(async () => pendingReplies.shift()?.(reply))
+  }
+  await act(async () => pendingReplies.shift()?.({ agents: ['claude'], unavailable: {} }))
+  expect(card.result.current.check).toEqual({ kind: 'ready' })
+
+  await recheck(1, { agents: ['codex'], unavailable: { claude: 'check-failed' } })
+  expect(callRuntimeRpcMock).toHaveBeenCalledTimes(2)
+  expect(card.result.current.check).toEqual({ kind: 'ready' })
+
+  await recheck(2, { agents: ['codex'], unavailable: { claude: 'off' } })
+  expect(callRuntimeRpcMock).toHaveBeenCalledTimes(3)
+  expect(card.result.current.check).toEqual({ kind: 'unavailable', reason: 'off' })
 })

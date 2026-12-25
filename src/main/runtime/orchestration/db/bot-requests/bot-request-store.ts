@@ -5,7 +5,7 @@ import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
+import type { BotRequestPurpose } from '../../../../bots/requests/bot-request-policy'
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (

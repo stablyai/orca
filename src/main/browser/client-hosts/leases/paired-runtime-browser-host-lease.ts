@@ -78,12 +78,12 @@ export class PairedRuntimeBrowserHostLease {
   }
 
   /** Unversioned, unlike the file channel: an older runtime answers with a reportable error. */
-  sendHostRequest(method: string, params: unknown, timeoutMs: number) {
+  sendHostRequest(method: string, params: unknown, timeoutMs: number, idlePassive?: boolean) {
     // close drops the connection synchronously.
     return requireBrowserHostLeaseSendRequest(
       this.connection?.sendRequest,
       'Remote runtime browser host lease is unavailable.'
-    )(method, params, timeoutMs)
+    )(method, params, timeoutMs, idlePassive)
   }
 
   sendFileChannelRequest(method: string, params: unknown, timeoutMs: number) {

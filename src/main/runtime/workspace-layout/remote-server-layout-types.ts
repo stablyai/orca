@@ -10,7 +10,10 @@ import type {
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type {
+  WorkspaceLayoutSnapshotEntry,
+  WorkspaceLayoutStreamFrame
+} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
@@ -58,6 +61,35 @@ export type SubscribeRemoteWindowOptions = {
   readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
   readonly onRefused?: (code: string) => void
   readonly refresh?: boolean
+}
+
+export type RemoteServerStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'refused' | 'closed'
+
+export type RemoteCacheApplyResult =
+  | {
+      readonly kind: 'reset'
+      readonly epoch?: string
+      readonly seq?: number
+      readonly workspaces: WorkspaceLayoutSnapshotEntry[]
+    }
+  | {
+      readonly kind: 'records'
+      readonly epoch: string
+      readonly seq: number
+      readonly workspaces: WorkspaceLayoutRecordChange[]
+    }
+  | {
+      readonly kind: 'workspace'
+      readonly key: string
+      readonly layout: PublishedWorkspaceLayout
+      readonly seq?: number
+    }
+  | { readonly kind: 'removed'; readonly key: string; readonly seq?: number }
+  | { readonly kind: 'resync'; readonly reason: string }
+
+export type DesktopTranslatedLayout = {
+  readonly published: PublishedWorkspaceLayout
+  readonly layout: WorkspaceLayout
 }
 
 export type RemoteLayoutStructuralDelta =
@@ -158,7 +190,7 @@ function hasSavedTerminalHandleChange(
   return (bindings.removed ?? []).some((leafId) => prevHandles.has(leafId))
 }
 
-/** Extract which workspaces structurally changed (or updated a saved terminalHandle) in an applied frame (S4). */
+/** Extract which workspaces structurally changed (or updated a saved terminalHandle) in an applied frame. */
 export function extractRemoteStructuralDelta(
   applied:
     | { readonly kind: 'reset' }

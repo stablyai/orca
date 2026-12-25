@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../host-routing/wsl-command-resolution', () => ({
   resolveCommand: mocks.resolveCommand,
+  resolveCommandAsync: async (...args: unknown[]) => mocks.resolveCommand(...args),
   withWslPreparation: vi.fn((cmd) => cmd)
 }))
 

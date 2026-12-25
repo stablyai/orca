@@ -1,4 +1,3 @@
-import { readTestJournalSnapshot } from '../../../../agent-session-journal/journal-observation.test-support'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +12,7 @@ import {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createTrackedJournalOpener } from '../../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
-import type { AgentSessionJournal } from '../../../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../../agent-session-journal/store/journal-store'
 import { structuredAgentSessionStopNoteIdentity } from '../../../operations/structured-agent-session-command-turn'
 
 export const journals = createTrackedJournalOpener()
@@ -73,10 +72,6 @@ export async function turn(state: AgentJournalTurnLifecycle['state'], legacy = f
 
 export async function note(body: AgentJournalItemBody = unconfirmed) {
   await journal.appendItem(noteIdentity, body, { fence: 1, turnScope: scope })
-}
-
-export async function readNote() {
-  return (await readTestJournalSnapshot(journal)).items.find((item) => item.itemId === noteId)!
 }
 
 export const fixture = {

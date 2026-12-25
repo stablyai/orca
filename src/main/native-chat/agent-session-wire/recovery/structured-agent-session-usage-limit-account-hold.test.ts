@@ -7,6 +7,7 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import { isOptionalUsageLimitContinueCancel } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 
@@ -59,6 +60,106 @@ it('continues an unknown-reset cut once the chat moved to an account with room',
   expect(cut.resetsAt).toBe(SWITCHED)
   expect(holds.schedulable('chat', cut, SWITCHED + 20_000)).toBe(true)
   expect(holds.ready('chat', { ...cut, resetsAt: SWITCHED }, SWITCHED + 20_000)).toBe(true)
+})
+
+it('releases a resetless unnamed agy root after relaunch on same-home or cross-home moves without recording ? resets', async () => {
+  const hostHome = { variable: 'GEMINI_HOME', path: '/homes/agy' }
+  const orcaHome = { variable: 'GEMINI_HOME', path: '/homes/agy-orca' }
+  const root = {
+    ...CUT,
+    chain: 0,
+    launchAccount: {
+      fence: CUT.fence,
+      accountHome: hostHome,
+      accountId: '?',
+      route: 'managed' as const
+    }
+  }
+  const record = agentSessionRecordFixture({
+    sessionId: 'chat',
+    provider: 'antigravity',
+    accountHome: hostHome,
+    launchedAccount: { fence: 4, accountHome: hostHome, accountId: 'b', route: 'managed' }
+  })
+  let selected: string | undefined
+  let launchHome = hostHome
+  const host = {
+    store: { getRecord: () => record },
+    launchAccountHome: async () => launchHome,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      subscribe: () => () => {},
+      isWorkspaceAsleep: () => false,
+      launchAccountId: () => selected
+    }
+  }
+  const holds = new UsageLimitAccountHolds()
+  await holds.attribute('chat', host, root, ENDED)
+  expect(holds.movedAndDue('chat', root, ENDED)).toBe(false)
+
+  // Verified same-home move releases after relaunch.
+  selected = 'b'
+  holds.beginPass(SWITCHED)
+  await holds.attribute('chat', host, root, SWITCHED)
+  const sameHomeCut = holds.withSwitchReset('chat', root)
+  expect(sameHomeCut.resetsAt).toBe(SWITCHED)
+  expect(
+    holds.schedulable('chat', sameHomeCut, SWITCHED + 20_000) &&
+      holds.ready('chat', sameHomeCut, SWITCHED + 20_000)
+  ).toBe(true)
+
+  // Cross-home switch (e.g. failed first turn moving to Gemini API key home) also releases.
+  selected = 'auth:gemini-api-key'
+  launchHome = orcaHome
+  holds.beginPass(SWITCHED + 30_000)
+  await holds.attribute('chat', host, root, SWITCHED + 30_000)
+  const crossHomeCut = holds.withSwitchReset('chat', root)
+  expect(crossHomeCut.resetsAt).toBe(SWITCHED + 30_000)
+  expect(
+    holds.schedulable('chat', crossHomeCut, SWITCHED + 50_000) &&
+      holds.ready('chat', crossHomeCut, SWITCHED + 50_000)
+  ).toBe(true)
+
+  // Known-reset quota cuts on '?' (root or signed-out onward) never record an in-memory reset for '?'.
+  const futureReset = SWITCHED + 3_600_000
+  const unnamedRecord = agentSessionRecordFixture({
+    sessionId: 'unnamed',
+    provider: 'antigravity',
+    accountHome: hostHome,
+    launchedAccount: { fence: 4, accountHome: hostHome, accountId: '?', route: 'managed' }
+  })
+  const namedRecord = agentSessionRecordFixture({
+    sessionId: 'named',
+    provider: 'antigravity',
+    accountHome: hostHome,
+    launchedAccount: { fence: 4, accountHome: hostHome, accountId: 'a', route: 'managed' }
+  })
+  const quotaHost = {
+    store: { getRecord: (id: string) => (id === 'unnamed' ? unnamedRecord : namedRecord) },
+    launchAccountHome: async () => hostHome,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      subscribe: () => () => {},
+      isWorkspaceAsleep: () => false,
+      launchAccountId: () => '?'
+    }
+  }
+  const timedCut = { ...CUT, fence: 4, resetsAt: futureReset }
+  holds.beginPass(SWITCHED)
+  await holds.attribute('unnamed', quotaHost, timedCut, SWITCHED)
+  await holds.attribute(
+    'unnamed',
+    quotaHost,
+    {
+      ...CUT,
+      turnItemId: 'turn-2',
+      fence: 3,
+      signedOut: { at: ENDED + 1_000, fence: 4, cause: 'quota', resetsAt: futureReset }
+    },
+    SWITCHED
+  )
+  await holds.attribute('named', quotaHost, timedCut, SWITCHED)
+  expect(holds.verdict('named', timedCut, SWITCHED + 1).resetsAt).toBe(SWITCHED)
 })
 
 it('holds it while the account it moved to is spent too', async () => {
@@ -413,4 +514,81 @@ it('keeps a moved cut schedulable when the only room reading is older than a day
   expect(holds.schedulable('chat', cut, now + 20_000)).toBe(true)
   expect(holds.ready('chat', cut, now + 20_000)).toBe(false)
   expect(refreshes).toBe(1)
+})
+
+it('releases a same-account cut early only when the window that stopped it clearly recovered', async () => {
+  const resetsAt = SWITCHED + 4 * 24 * 60 * 60 * 1000
+  const recoveredAt = SWITCHED + 120_000
+  const now = recoveredAt + 30_000
+  const sameAccount = async (
+    current: ProviderRateLimits,
+    turnEndedAt: number | undefined,
+    window: NativeChatUsageLimitCut['window'] = 'weekly'
+  ) => {
+    const holds = new UsageLimitAccountHolds()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
+    const host = {
+      store: {
+        getRecord: () => ({
+          provider: 'codex',
+          location: { wslDistro: null },
+          launchedAccount: { fence: 3, accountHome: HIT, route: 'system' },
+          lease: { runtimeFence: 3 }
+        })
+      },
+      launchAccountHome: async () => HIT,
+      usageLimitAutoContinue: {
+        accountUsage: async () => ({
+          scope: HIT.path,
+          account: { key: HIT.path, read: () => current, refresh: () => false }
+        })
+      }
+    } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+    const cut = { turnItemId: 'turn-1', turnEndedAt, fence: 3, resetsAt, window }
+    await holds.attribute('chat', host, cut, now)
+    return { holds, cut }
+  }
+  const recovered: ProviderRateLimits = {
+    provider: 'codex',
+    session: {
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: now + 3_600_000,
+      resetDescription: null
+    },
+    weekly: { usedPercent: 10, windowMinutes: 10_080, resetsAt, resetDescription: null },
+    updatedAt: recoveredAt,
+    error: null,
+    status: 'ok'
+  }
+  const lifted = await sameAccount(recovered, ENDED)
+  expect(lifted.holds.verdict('chat', lifted.cut, now).resetsAt).toBe(recoveredAt)
+  expect(lifted.holds.ready('chat', lifted.cut, now)).toBe(true)
+
+  const weekly = (usedPercent: number) => ({
+    ...recovered,
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null }
+  })
+  for (const blocked of [
+    weekly(98),
+    weekly(99),
+    weekly(100),
+    { ...recovered, updatedAt: ENDED },
+    { ...recovered, updatedAt: ENDED - 1 },
+    { ...recovered, usageMetadata: { source: 'live-session' as const } },
+    { ...recovered, status: 'error' as const, error: 'offline' }
+  ]) {
+    const kept = await sameAccount(blocked, ENDED)
+    expect(kept.holds.verdict('chat', kept.cut, now).resetsAt).toBe(resetsAt)
+    expect(kept.holds.ready('chat', kept.cut, now)).toBe(false)
+  }
+
+  // One model's own limit leaves the account windows with room.
+  const modelLimited = await sameAccount(recovered, ENDED, 'weeklyModel')
+  expect(modelLimited.holds.verdict('chat', modelLimited.cut, now).resetsAt).toBe(resetsAt)
+  expect(modelLimited.holds.ready('chat', modelLimited.cut, now)).toBe(false)
+
+  const missingTurnEnd = await sameAccount(recovered, undefined)
+  expect(missingTurnEnd.holds.verdict('chat', missingTurnEnd.cut, now).resetsAt).toBe(resetsAt)
+  expect(missingTurnEnd.holds.ready('chat', missingTurnEnd.cut, now)).toBe(false)
 })

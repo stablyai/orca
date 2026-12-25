@@ -3,10 +3,9 @@ import {
   normalizeMobileSessionTabSelection,
   restoreLegacyMobileSessionNavigation
 } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BrowserTabs } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Preservation } from './mobile-session-publication-preservation'
-import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
-import { RuntimeSessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
+import { basePublicationEpoch } from './mobile-session-publication-epoch'
+import { hasServeOrSshOwnedBinding } from '../../session-lifecycle/projection/runtime-owned-pty-id'
+import { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees } from '../inventory/session-tabs-inventory'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
@@ -17,10 +16,7 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { buildHeadlessMobileSessionTerminalTabs } from '../../terminal/surface/mobile-session-terminal-projection'
 import { buildHeadlessMobileSessionEditorTabs } from './headless-editor-tabs'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  RuntimeMobileSessionTabGroup,
-  RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectHeadlessParentTabOrder,
   getHeadlessMobileSessionGroupId,
@@ -28,64 +24,17 @@ import {
   pickRestoredActiveGroupId
 } from '../../terminal/surface/mobile-session-layout-projection'
 import {
-  appendChatTabOrder,
   keepSnapshotChatTabs,
-  mergeMobileSessionSnapshotTabs,
-  mergeMobileSessionTabGroups
+  mergeMobileSessionSnapshotTabs
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import { appendBrowserTabOrder } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
-import { headlessMobileSnapshotContentUnchanged } from '../publication/mobile-session-snapshot-equality'
+import { buildHydratedMobileSessionTabGroups } from './headless-hydration-tab-groups'
+import {
+  headlessMobileSnapshotContentUnchanged,
+  isHeadlessBuiltPublication
+} from '../publication/mobile-session-snapshot-equality'
 import { windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends RuntimeSessionTabsInventoryPublication {
-  protected abstract buildHeadlessMobileSessionBrowserTabs(
-    ...args: Parameters<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
-  ): ReturnType<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
-
-  protected abstract getMergedMobileSessionPublicationEpoch(
-    ...args: Parameters<Preservation['getMergedMobileSessionPublicationEpoch']>
-  ): ReturnType<Preservation['getMergedMobileSessionPublicationEpoch']>
-
-  protected abstract hasRecentExpiredSshLeasePane(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['hasRecentExpiredSshLeasePane']
-    >
-  ): ReturnType<ReconcileHeadlessMobileSessionBrowserTabsMethods['hasRecentExpiredSshLeasePane']>
-
-  protected abstract hasServeOrSshOwnedBinding(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['hasServeOrSshOwnedBinding']
-    >
-  ): ReturnType<ReconcileHeadlessMobileSessionBrowserTabsMethods['hasServeOrSshOwnedBinding']>
-
-  protected abstract isHeadlessBuiltMobileSessionPublicationBase(
-    ...args: Parameters<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
-  ): ReturnType<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
-
-  protected abstract reconcileHeadlessMobileSessionBrowserTabs(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['reconcileHeadlessMobileSessionBrowserTabs']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['reconcileHeadlessMobileSessionBrowserTabs']
-  >
-
-  protected abstract workspaceSessionHasRuntimeOwnedPtyCandidate(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionHasRuntimeOwnedPtyCandidate']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionHasRuntimeOwnedPtyCandidate']
-  >
-
-  protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
-  >
-
+export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees {
   protected abstract hasAuthoritativeWindow(): boolean
 
   /** A stored snapshot, or undefined when it is one this host built and left empty. */
@@ -94,9 +43,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
   ): RuntimeMobileSessionTabsSnapshot | undefined {
     const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
     // Empty headless-built snapshots cannot seed refreshes or browser-only rebuilds hide every terminal.
-    return stored &&
-      stored.tabs.length === 0 &&
-      this.isHeadlessBuiltMobileSessionPublicationBase(stored.publicationEpoch)
+    return stored && stored.tabs.length === 0 && isHeadlessBuiltPublication(stored.publicationEpoch)
       ? undefined
       : stored
   }
@@ -140,12 +87,12 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         ) &&
         options.runtimeOwnedTerminalCandidateKnown !== true &&
         !(worktreeId
-          ? this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
+          ? this.sessionPtyOwnership.worktreeHasCandidate(
               session,
               worktreeId,
               session.tabsByWorktree[worktreeId] ?? []
             )
-          : this.workspaceSessionHasRuntimeOwnedPtyCandidate(session))
+          : this.sessionPtyOwnership.sessionHasCandidate(session))
       ) {
         return reconciledWorktreeIds
       }
@@ -187,7 +134,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           options.onlyRuntimeOwnedTerminals !== true
         ) {
           // Terminal rows are stable; refresh only live browser rows to capture creates/closes without rebuilding terminals.
-          this.reconcileHeadlessMobileSessionBrowserTabs(entryWorktreeId, stored)
+          this.headlessBrowserTabs.reconcile(entryWorktreeId, stored)
           reconciledWorktreeIds.add(entryWorktreeId)
           // Rebuild immediately after the last browser closes instead of serving one empty browser-only snapshot.
           if (this.readRebuildableMobileSessionSnapshot(entryWorktreeId)) {
@@ -209,11 +156,11 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         ).filter(
           (tab) =>
             !runtimeOwnedOnly ||
-            this.hasServeOrSshOwnedBinding(tab) ||
-            this.hasRecentExpiredSshLeasePane(entryWorktreeId, tab)
+            hasServeOrSshOwnedBinding(tab) ||
+            this.expiredSshPaneLeases.hasPane(entryWorktreeId, tab)
         )
         // Always include offscreen browsers; the runtime-only filter limits PTY ownership, not browser rows.
-        const browserTabs = this.buildHeadlessMobileSessionBrowserTabs(entryWorktreeId)
+        const browserTabs = this.headlessBrowserTabRows.build(entryWorktreeId)
         // Runtime-only merges inherit renderer editors instead of publishing their own.
         const editorTabs = runtimeOwnedOnly
           ? []
@@ -247,63 +194,42 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           editorTabs.find((tab) => tab.isActive) ??
           mergedTabs[0] ??
           null
-        // Editors ride with browsers: both keep their persisted group, unlike terminal parents.
-        const mergedBrowserOrder = mergedTabs
-          .filter((tab) => tab.type === 'browser' || tab.type === 'markdown' || tab.type === 'file')
-          .map((tab) => tab.id)
-        // Restore persisted split groups or cold rebuilds coalesce them into one.
-        const hasCurrentNavigation = currentNavigation?.tabGroups !== undefined
-        const navigationGroups = hasCurrentNavigation
-          ? currentNavigation.tabGroups
-          : session.tabGroups?.[entryWorktreeId]
-        const navigationLayout = hasCurrentNavigation
-          ? currentNavigation.tabGroupLayout
-          : session.tabGroupLayouts?.[entryWorktreeId]
-        const navigationActiveGroupId = hasCurrentNavigation
-          ? currentNavigation.activeGroupId
-          : session.activeGroupIdByWorktree?.[entryWorktreeId]
-        const activeTopLevelId = !mergedActiveTab
-          ? null
-          : mergedActiveTab.type === 'terminal'
-            ? mergedActiveTab.parentTabId
-            : mergedActiveTab.id
-        // Saved groups without a saved active group record no selection; keep the restored tab selected.
-        const restoredGroups =
-          hasCurrentNavigation || navigationActiveGroupId || !activeTopLevelId
-            ? navigationGroups
-            : navigationGroups?.map((group) =>
-                group.activeTabId === null && group.tabOrder.includes(activeTopLevelId)
-                  ? { ...group, activeTabId: activeTopLevelId }
-                  : group
-              )
-        const rebuiltTabGroups: RuntimeMobileSessionTabGroup[] = restoredGroups
-          ? appendBrowserTabOrder(
-              mergeMobileSessionTabGroups(
-                entryWorktreeId,
-                restoredGroups,
-                mergedTabs,
-                mergedActiveTab?.type === 'terminal' ? mergedActiveTab : null,
-                session.tabGroups?.[entryWorktreeId]
-              ),
-              mergedBrowserOrder
-            )
-          : [{ id: groupId, activeTabId: activeTopLevelId ?? tabOrder[0] ?? null, tabOrder }]
-        const nextTabGroups = appendChatTabOrder(rebuiltTabGroups, existing?.tabGroups, mergedTabs)
+        const {
+          nextTabGroups,
+          hasCurrentNavigation,
+          navigationLayout,
+          navigationActiveGroupId,
+          activeTopLevelId
+        } = buildHydratedMobileSessionTabGroups({
+          worktreeId: entryWorktreeId,
+          session,
+          currentNavigation,
+          existing,
+          mergedTabs,
+          mergedActiveTab,
+          groupId,
+          tabOrder
+        })
         // Keep renderer base epochs when merging runtime rows, or preservation misclassifies renderer tabs as runtime-owned and resurrects closed tabs.
         const isRendererMerge =
           options.onlyRuntimeOwnedTerminals === true &&
           existing !== undefined &&
-          !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch)
+          !isHeadlessBuiltPublication(existing.publicationEpoch)
         const rebuiltSnapshot: RuntimeMobileSessionTabsSnapshot = {
           ...(isRendererMerge ? { browserPageInventory: existing.browserPageInventory } : {}),
           worktree: existing?.worktree ?? entryWorktreeId,
           publicationEpoch: isRendererMerge
-            ? this.getMergedMobileSessionPublicationEpoch(existing, tabs)
+            ? basePublicationEpoch(existing.publicationEpoch)
             : `headless-hydrated:${Date.now().toString(36)}`,
           snapshotVersion: (existing?.snapshotVersion ?? 0) + 1,
-          activeGroupId: hasCurrentNavigation
-            ? currentNavigation.activeGroupId
-            : pickRestoredActiveGroupId(nextTabGroups, [navigationActiveGroupId], activeTopLevelId),
+          activeGroupId:
+            hasCurrentNavigation && currentNavigation
+              ? currentNavigation.activeGroupId
+              : pickRestoredActiveGroupId(
+                  nextTabGroups,
+                  [navigationActiveGroupId],
+                  activeTopLevelId
+                ),
           activeTabId: existing?.activeTabId ?? mergedActiveTab?.id ?? null,
           activeTabType: mergedActiveTab?.type ?? null,
           tabGroups: nextTabGroups,

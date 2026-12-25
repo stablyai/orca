@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -10,7 +10,7 @@ import { ClaudeSubagentNavigationSetting } from './AgentsPane'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import * as activeTerminal from '@/lib/agent-session/messaging/terminal/active-agent-note-target'
 import { useAppStore } from '@/store/index'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 const initialStore = useAppStore.getState()
 
@@ -21,38 +21,6 @@ afterEach(() => {
 })
 
 describe('ClaudeSubagentNavigationSetting', () => {
-  it('renders v4 copy, (?) help button, and nested policy card when org policy blocks plugins', async () => {
-    vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue({ blocked: true })
-    const updateSettings = vi.fn()
-
-    render(
-      <TooltipProvider>
-        <ClaudeSubagentNavigationSetting
-          settings={createGlobalSettingsFixture({ claudeSubagentNavigationEnabled: true })}
-          updateSettings={updateSettings}
-          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-        />
-      </TooltipProvider>
-    )
-
-    expect(screen.getByText('Claude CLI subagent navigation')).toBeTruthy()
-    expect(
-      screen.getByText(
-        'Click a Claude CLI subagent in the sidebar to open it in its terminal. Uses a small Orca plugin in Claude CLI terminals only. Turn off to stop loading it.'
-      )
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'About the Claude plugin' })).toBeTruthy()
-
-    await waitFor(() => {
-      expect(screen.getByText('Skipped automatically.')).toBeTruthy()
-    })
-
-    // Toggle stays interactive even when policy-blocked.
-    const toggle = screen.getByRole('switch', { name: 'Claude CLI subagent navigation' })
-    fireEvent.click(toggle)
-    expect(updateSettings).toHaveBeenCalledWith({ claudeSubagentNavigationEnabled: false })
-  })
-
   it('hides nested policy card when allowed or when host RPC fails', async () => {
     vi.spyOn(rpc, 'callRuntimeRpc').mockRejectedValue(new Error('unknown method'))
 

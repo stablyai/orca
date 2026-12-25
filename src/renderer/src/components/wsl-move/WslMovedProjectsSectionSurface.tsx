@@ -1,6 +1,6 @@
 import React, { useId } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, MessageSquare, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -8,37 +8,38 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   canHideWslMovedEntry,
   selectListedWslMovedChatWorkspaces,
-  selectWslMovedChatWorkspaces
+  selectWslMovedChatWorkspaces,
+  wslMovedProjectHasHostRow
 } from '@/store/repos/wsl-moved-projects'
+import { WslMovedChatRow } from './WslMovedChatRow'
 import { selectStableWslMovedTabs } from './wsl-moved-section-tabs'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-function chatLabel(tab: Tab): string {
-  return tab.customLabel?.trim() || tab.generatedLabel?.trim() || tab.label
-}
-
 function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTranslate>): void {
-  useAppStore.getState().hideWslMovedProject(project)
+  const state = useAppStore.getState()
+  state.hideWslMovedProject(project)
   toast.info(
     t('sidebar.wslMoved.hiddenToast', '{{name}} hidden from this list', {
       name: project.displayName
     }),
-    {
-      description: t(
-        'sidebar.wslMoved.hiddenToastStillOnHost',
-        'It stays listed under the {{distro}} host.',
-        { distro: project.distro }
-      )
-    }
+    // Why: a project deleted on its host is hideable too, and is not listed there.
+    wslMovedProjectHasHostRow(state, project)
+      ? {
+          description: t(
+            'sidebar.wslMoved.hiddenToastStillOnHost',
+            'It stays listed under the {{distro}} host.',
+            { distro: project.distro }
+          )
+        }
+      : undefined
   )
 }
 
@@ -56,9 +57,7 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
             wslMovedProjects: state.wslMovedProjects,
             worktreesByRepo: selectWorktreesByRepo(state),
             folderWorkspaces: selectFolderWorkspaces(state),
-            repos: state.repos,
-            runtimeEnvironments: state.runtimeEnvironments,
-            projectGroups: state.projectGroups
+            runtimeEnvironments: state.runtimeEnvironments
           }
     )
   )
@@ -155,16 +154,11 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
               {workspaces.flatMap(({ key, chats }) =>
                 chats.map((chat) => (
                   <li key={`${key}\0${chat.id}`}>
-                    <button
-                      type="button"
-                      data-testid="wsl-moved-chat"
-                      data-current={activeWorktreeId === key && activeTabId === chat.id}
-                      className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] hover:bg-worktree-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring data-[current=true]:bg-worktree-sidebar-accent"
-                      onClick={() => activateWslMovedWorkspace(key, chat.id)}
-                    >
-                      <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 truncate">{chatLabel(chat)}</span>
-                    </button>
+                    <WslMovedChatRow
+                      chat={chat}
+                      current={activeWorktreeId === key && activeTabId === chat.id}
+                      onOpen={() => activateWslMovedWorkspace(key, chat.id)}
+                    />
                   </li>
                 ))
               )}

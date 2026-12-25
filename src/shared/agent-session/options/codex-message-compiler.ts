@@ -26,7 +26,12 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
-  | { kind: 'codex'; compiler: CodexMessageCompilerInputs }
+  | {
+      kind: 'codex'
+      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
+      /** A steer now would cut off the answer the model is writing. */
+      writingAnswer?: true
+    }
 
 export function codexServiceTierForFastMode(
   encoded: string,
