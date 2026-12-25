@@ -1,2 +1,2 @@
 import { run } from '../../edits.mjs'
-await run(['movewin', 'discardwindow'], ['movewin', 'discard'])
+await run(['movewin', 'mainclosedsame'], ['movewin', 'discardwindow'])

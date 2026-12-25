@@ -1,2 +1,2 @@
 import { run } from '../../edits.mjs'
-await run(['movewin', 'twice'], ['movewin', 'slowtyping'])
+await run(['movewin', 'mainclosed'], ['movewin', 'slowtyping'])
