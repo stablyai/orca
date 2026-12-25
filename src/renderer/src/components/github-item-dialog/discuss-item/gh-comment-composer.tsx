@@ -52,16 +52,11 @@ export function GHCommentComposer({
       return
     }
     const reportFailure = (reason: string | undefined): void => {
-      const failed = translate(
-        'auto.components.GitHubItemDialog.082515176a',
-        'Failed to add comment'
-      )
       if (mountedRef.current) {
-        toast.error(reason ?? failed)
-      } else {
-        toast.error(failed, {
-          description: [`#${issueNumber}`, reason].filter(Boolean).join(': ')
-        })
+        toast.error(
+          reason ??
+            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
+        )
       }
     }
     try {

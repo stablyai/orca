@@ -64,6 +64,7 @@ export function CommentReplyForm({
         <Button
           variant="ghost"
           size="sm"
+          disabled={submitting}
           onClick={() => {
             discard()
             onCancel()

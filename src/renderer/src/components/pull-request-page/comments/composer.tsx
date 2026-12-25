@@ -71,16 +71,10 @@ export function GHCommentComposer({
       return
     }
     const reportFailure = (reason: string | undefined): void => {
-      const failed = translate(
-        'auto.components.PullRequestPage.1208347ac0',
-        'Failed to add comment'
-      )
       if (mountedRef.current) {
-        toast.error(reason ?? failed)
-      } else {
-        toast.error(failed, {
-          description: [`#${issueNumber}`, reason].filter(Boolean).join(': ')
-        })
+        toast.error(
+          reason ?? translate('auto.components.PullRequestPage.1208347ac0', 'Failed to add comment')
+        )
       }
     }
     try {

@@ -50,3 +50,19 @@ it('returns an unsent review to its own pull request only, until it is sent', as
   await act(async () => accept(true))
   expect(page.result.current).toMatchObject(empty)
 })
+
+it('keeps an approval without words locked until its answer arrives', async () => {
+  let refuse: () => void = () => {}
+  const post = () => new Promise<boolean>((resolve) => (refuse = () => resolve(false)))
+  let page = openReview(9)
+  act(() => page.result.current.setVerdict('APPROVE'))
+  act(() => void page.result.current.send(post))
+  page.unmount()
+  page = openReview(9)
+  expect(page.result.current).toMatchObject({ verdict: 'APPROVE', sending: true })
+
+  page.unmount()
+  await act(async () => refuse())
+  page = openReview(9)
+  expect(page.result.current).toMatchObject({ verdict: 'COMMENT', sending: false })
+})

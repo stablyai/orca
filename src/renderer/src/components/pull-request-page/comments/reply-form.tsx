@@ -61,10 +61,12 @@ export function CommentReplyForm({
         onCancel()
       }
     } catch (error) {
-      toast.error(
-        readIpcErrorDetail(error) ??
-          translate('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
-      )
+      if (mountedRef.current) {
+        toast.error(
+          readIpcErrorDetail(error) ??
+            translate('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
+        )
+      }
     }
   }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, send, submitting])
   const cancel = (): void => {
@@ -89,7 +91,9 @@ export function CommentReplyForm({
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
-            cancel()
+            if (!submitting) {
+              cancel()
+            }
             return
           }
           if (isScreenSubmitShortcut(e)) {
@@ -103,7 +107,7 @@ export function CommentReplyForm({
         className="scrollbar-sleek min-h-20 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <div className="mt-2 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={cancel}>
+        <Button variant="ghost" size="sm" disabled={submitting} onClick={cancel}>
           {t('auto.components.PullRequestPage.6591b1fa82', 'Cancel')}
         </Button>
         <Button

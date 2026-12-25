@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo } from 'react'
-import { create } from 'zustand'
+import { useCallback, useEffect, useId, useMemo, useSyncExternalStore } from 'react'
 import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import { useGitHubWorkItemTarget } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
 import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
 import type { GitHubPRReviewEvent } from '../../../../shared/github/pull-requests/pr-review-submission'
@@ -10,19 +10,22 @@ type UnsentGitHubText = { body: string; verdict: GitHubPRReviewEvent; sending: b
 const EMPTY: UnsentGitHubText = { body: '', verdict: 'COMMENT', sending: false }
 
 // Session memory, like the New issue draft; its own store because it changes on every keystroke.
-const useUnsentTexts = create<Record<string, UnsentGitHubText>>(() => ({}))
+const unsentTexts = new KeyedEntityStore<UnsentGitHubText>()
 
 function read(key: string): UnsentGitHubText {
-  return useUnsentTexts.getState()[key] ?? EMPTY
+  return unsentTexts.get(key) ?? EMPTY
 }
 
 function write(key: string, patch: Partial<UnsentGitHubText>): void {
-  useUnsentTexts.setState({ [key]: { ...read(key), ...patch } })
+  unsentTexts.set(key, { ...read(key), ...patch })
 }
 
-function discard(key: string): void {
-  const { [key]: _discarded, ...rest } = useUnsentTexts.getState()
-  useUnsentTexts.setState(rest, true)
+/** Why: a verdict left without words must not wait, already picked, for the next visit. */
+function discardLeftBlank(key: string): void {
+  const { body, sending } = read(key)
+  if (!sending && !body.trim() && unsentTexts.keyListenerCount(key) === 0) {
+    unsentTexts.delete(key)
+  }
 }
 
 /** Resolves true once the text went out and nothing newer was typed over it. */
@@ -37,9 +40,10 @@ async function send(key: string, post: () => Promise<boolean>): Promise<boolean>
     sent = (await post()) && read(key).body === body
   } finally {
     if (sent) {
-      discard(key)
-    } else {
+      unsentTexts.delete(key)
+    } else if (unsentTexts.has(key)) {
       write(key, { sending: false })
+      discardLeftBlank(key)
     }
   }
   return sent
@@ -58,13 +62,18 @@ export function useUnsentGitHubText(box: 'review' | 'approval' | 'comment' | `re
       ].join('\0')
     : null
   const key = `${itemKey ?? instanceId}\0${box}`
-  const text = useUnsentTexts((texts) => texts[key]) ?? EMPTY
+  const subscribe = useCallback(
+    (listener: () => void) => unsentTexts.subscribeKey(key, listener),
+    [key]
+  )
+  const text = useSyncExternalStore(subscribe, () => read(key))
 
   useEffect(
     () => () => {
-      // Why: a verdict left without words must not wait, already picked, for the next visit.
-      if (itemKey === null || !read(key).body.trim()) {
-        discard(key)
+      if (itemKey === null) {
+        unsentTexts.delete(key)
+      } else {
+        discardLeftBlank(key)
       }
     },
     [itemKey, key]
@@ -75,7 +84,7 @@ export function useUnsentGitHubText(box: 'review' | 'approval' | 'comment' | `re
       setBody: (body: string) => write(key, { body }),
       setVerdict: (verdict: GitHubPRReviewEvent) => write(key, { verdict }),
       send: (post: () => Promise<boolean>) => send(key, post),
-      discard: () => discard(key)
+      discard: () => unsentTexts.delete(key)
     }),
     [key]
   )
