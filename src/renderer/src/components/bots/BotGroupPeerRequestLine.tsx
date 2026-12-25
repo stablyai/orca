@@ -12,8 +12,8 @@ export function BotGroupPeerRequestLine({
   const t = useTranslate()
   useUiLanguageRevision()
   const line = botGroupPeerLine(message)
-  // The member's own message below says it.
-  if (line.kind === 'followed' || line.kind === 'items') {
+  // The answer right below names the bot already.
+  if (line.kind === 'followed') {
     return null
   }
   return (
@@ -24,11 +24,13 @@ export function BotGroupPeerRequestLine({
           ? t('bots.groups.peerTold', '{{from}} told {{to}}', line)
           : line.kind === 'read'
             ? t('bots.groups.peerReplyRead', "{{reader}} read {{peer}}'s reply", line)
-            : t(
-                'bots.groups.handoffsPaused',
-                'Paused after {{count}} hand-offs. Reply to continue.',
-                line
-              )}
+            : line.kind === 'items'
+              ? t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
+              : t(
+                  'bots.groups.handoffsPaused',
+                  'Paused after {{count}} hand-offs. Reply to continue.',
+                  line
+                )}
     </p>
   )
 }

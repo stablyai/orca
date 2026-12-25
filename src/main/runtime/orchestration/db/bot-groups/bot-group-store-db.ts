@@ -14,9 +14,6 @@ import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
   listBotGroupReplyIntents,
-  listBotGroupUnplacedTurns,
-  moveBotGroupReplyIntentsBelow,
-  getBotGroupReplyIntentPlace,
   MAX_REPLY_ORDER,
   reserveBotGroupReplyIntent,
   storedBotGroupReplyOrder,
@@ -31,7 +28,9 @@ const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'serves'],
+  ['bot_group_messages', 'answersPerson']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -251,9 +250,6 @@ const botGroupStoreDbMethods = {
   storedBotGroupReplyOrder,
   reserveBotGroupReplyIntent,
   listBotGroupReplyIntents,
-  listBotGroupUnplacedTurns,
-  moveBotGroupReplyIntentsBelow,
-  getBotGroupReplyIntentPlace,
   deleteBotGroupReplyIntent,
   ...botGroupReplyDbMethods,
   listLegacyBotGroups,

@@ -6,7 +6,6 @@ import {
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
 } from '../../shared/bots/bot-group'
-import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { refusedAsk } from './bot-group-remote-refusal'
@@ -26,7 +25,8 @@ export function remoteAsksFor(
   completed: ReadonlyMap<string, string>,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'command'>,
   groupName: string,
-  placed: readonly BotGroupPostedReply[] = []
+  /** Finds a post older than `history`. */
+  postOf: (id: string) => BotGroupMessage | null
 ): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
   if (!group.remoteMembers?.length) {
     return null
@@ -44,7 +44,8 @@ export function remoteAsksFor(
         { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
       ]
     }
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed, placed))
+    const visible = remoteVisibleHistory(history, member, postOf)
+    bodies.set(requestId, remoteQuestionBody(groupName, member, post, visible, completed))
     return [ask]
   })
   return { asks, bodies }
@@ -58,19 +59,13 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>,
-  placed: readonly BotGroupPostedReply[]
+  completed: ReadonlyMap<string, string>
 ): string {
-  const visible = remoteVisibleHistory(history, member)
-  const shown = new Set(visible.flatMap(({ turns }) => turns.map((turn) => turn.operationId)))
   const context = maskLocalReferences(
     botGroupContext(
-      visible.map(({ images: _images, ...message }) => message),
+      history.map(({ images: _images, ...message }) => message),
       completed,
-      { remoteKey: botGroupRemoteKey(member) },
-      undefined,
-      // An answer to a post it may not see stays out.
-      placed.filter(({ turn }) => shown.has(turn.operationId))
+      { remoteKey: botGroupRemoteKey(member) }
     )
   )
   const images = post.images?.length ?? 0
@@ -90,21 +85,20 @@ function remoteQuestionBody(
  *  where it could be asked (with the members' follow-ups to them). */
 export function remoteVisibleHistory(
   history: readonly BotGroupMessage[],
-  member: Pick<BotGroupRemoteMember, 'joinedAfter'>
+  member: Pick<BotGroupRemoteMember, 'joinedAfter'>,
+  postOf: (id: string) => BotGroupMessage | null
 ): BotGroupMessage[] {
-  const asked = new Set(
-    history.flatMap((message) =>
-      message.author.kind === 'owner' && message.remoteAsks !== undefined ? [message.sequence] : []
-    )
-  )
-  return history.filter(
-    (message) =>
-      message.sequence <= member.joinedAfter ||
-      asked.has(message.sequence) ||
-      (message.author.kind === 'bot' &&
-        message.rootSequence !== undefined &&
-        asked.has(message.rootSequence))
-  )
+  const asked = (message: BotGroupMessage) =>
+    message.sequence <= member.joinedAfter ||
+    (message.author.kind === 'owner' && message.remoteAsks !== undefined)
+  const posts = new Map(history.map((message) => [message.id, message]))
+  return history.filter((message) => {
+    const root =
+      message.author.kind === 'bot' && message.rootRequestId !== undefined
+        ? (posts.get(message.rootRequestId) ?? postOf(message.rootRequestId))
+        : null
+    return asked(message) || (root !== null && asked(root))
+  })
 }
 
 /** This computer's image and attachment-store paths mean nothing elsewhere and reveal its files. */

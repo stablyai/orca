@@ -89,7 +89,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier, loadEarlierUntil } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -148,6 +148,7 @@ export function BotGroupChat({
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
+    onReaderScroll: stopLoading,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -179,9 +180,22 @@ export function BotGroupChat({
     sessionHistory: 'workspace'
   })
   const { onLinkClick } = surface
+  const { scrollRef } = follow
+  const openQuestion = useCallback(
+    (messageId: string) =>
+      loadEarlierUntil(() =>
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false })
+      ),
+    [loadEarlierUntil, scrollRef]
+  )
   const roomLinks = useMemo<BotGroupRoomLinks>(
-    () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),
-    [onLinkClick, surface.requestLinkActions, surface.rootRef]
+    () => ({
+      onLinkClick,
+      request: surface.requestLinkActions,
+      rootRef: surface.rootRef,
+      openQuestion
+    }),
+    [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
     (botId?: string) => {
@@ -222,14 +236,7 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop, scrollRef } = follow
-  const openQuestion = useCallback(
-    (messageId: string) =>
-      loadEarlierUntil(() =>
-        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false })
-      ),
-    [loadEarlierUntil, scrollRef]
-  )
+  const { jumpToLatest, scrollMessageToTop } = follow
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -331,7 +338,6 @@ export function BotGroupChat({
                       sessions={sessions}
                       onStop={stop}
                       onReply={reply}
-                      onOpenQuestion={openQuestion}
                       revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}

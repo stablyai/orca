@@ -45,9 +45,11 @@ export function botGroupTurnOperation(
   takesOver?: BotGroupTakesOver
 ): string | null {
   const opener = turnSubmission(snapshot, turnItemId, anchors)
-  const opened = opener ? botGroupSendOperation(opener) : null
+  if (!opener) {
+    return null
+  }
   if (!takesOver) {
-    return opened
+    return botGroupSendOperation(opener)
   }
   const takeovers = turnTakeovers(
     snapshot,
@@ -56,7 +58,7 @@ export function botGroupTurnOperation(
     opener,
     takesOver
   )
-  return takeovers.at(-1)?.operationId ?? opened
+  return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
 }
 
 /** Whether the agent opened this turn: one a send opened names that send, loaded here or not. */
@@ -103,7 +105,7 @@ export function botGroupAnsweredOperation(
 export function indexAnsweredTurns(
   anchors: ReadonlyMap<string, string>,
   openers: ReadonlyMap<string, AgentJournalSubmission>,
-  ownTurn: (turnId: string) => boolean
+  items: ReadonlyMap<string, AgentJournalRenderItem>
 ): ReadonlyMap<string, string> {
   const answeredTurns = new Map<string, string>()
   let answered: string | undefined
@@ -111,7 +113,7 @@ export function indexAnsweredTurns(
     const opener = openers.get(turnId)
     if (!opener) {
       // A continue after a turn the agent opened carries on no post's answer.
-      answered = ownTurn(turnId) ? undefined : answered
+      answered = botGroupOwnTurn(items.get(turnId)) ? undefined : answered
       continue
     }
     const command = isCommandTurn(opener, turnId)
@@ -141,11 +143,8 @@ export function botGroupTurnContinued(
     opener,
     takesOver
   )
-  return takeovers.length
-    ? [
-        opener ? botGroupSendOperation(opener) : turnItemId,
-        ...takeovers.slice(0, -1).map((taken) => taken.operationId)
-      ]
+  return opener && takeovers.length
+    ? [botGroupSendOperation(opener), ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
     : []
 }
 

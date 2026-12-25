@@ -1,13 +1,13 @@
 import { Reply } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGroupQuestion } from '../../../../shared/bots/bot-group-schema'
+import type { BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
 
 /** The first words of the post an answer serves; a click goes there. */
 export function BotGroupQuestionLink({
   question,
   onOpen
 }: {
-  question: BotGroupQuestion
+  question: NonNullable<BotGroupRoomRow['question']>
   onOpen: (messageId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()

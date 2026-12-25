@@ -32,9 +32,6 @@ type BotGroupStoreBackendKeys =
   | 'storedBotGroupReplyOrder'
   | 'reserveBotGroupReplyIntent'
   | 'listBotGroupReplyIntents'
-  | 'listBotGroupUnplacedTurns'
-  | 'moveBotGroupReplyIntentsBelow'
-  | 'getBotGroupReplyIntentPlace'
   | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
   | 'getBotGroup'
@@ -46,6 +43,8 @@ type BotGroupStoreBackendKeys =
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
   | 'appendBotGroupMessage'
+  | 'releaseBotGroupMessage'
+  | 'firstPlacedBotGroupTurnAt'
   | 'retargetBotGroupMessage'
   | 'bindBotGroupWorker'
   | 'getBotGroupWorkerOperation'
@@ -131,18 +130,6 @@ export class BotGroupStore {
 
   pendingReplyIntents(...args: Parameters<BotGroupStoreBackend['listBotGroupReplyIntents']>) {
     return this.backend.listBotGroupReplyIntents(...args)
-  }
-
-  unplacedTurns() {
-    return this.backend.listBotGroupUnplacedTurns()
-  }
-
-  moveRepliesBelow(post: BotGroupMessage, readThrough: number): void {
-    this.backend.moveBotGroupReplyIntentsBelow(post, readThrough)
-  }
-
-  replyIntentPlace(order: number): number {
-    return this.backend.getBotGroupReplyIntentPlace(order)
   }
 
   deleteReplyIntent(order: number): void {
@@ -257,6 +244,18 @@ export class BotGroupStore {
       )
     })
     return stored
+  }
+
+  /** Stores a line as the room's newest, in place of any saved under its id, and takes its turns
+   *  over from the lines that held them. */
+  repost(message: Omit<BotGroupMessage, 'sequence'>): BotGroupMessage {
+    this.backend.releaseBotGroupMessage(message)
+    return this.append(message)
+  }
+
+  /** When this group first ran a turn whose end is saved where it lands. */
+  endsSavedSince(groupId: string): number | undefined {
+    return this.backend.firstPlacedBotGroupTurnAt(groupId)
   }
 
   /** A mail line's next attempt: its one turn moves to the new id, linked to the line, and an

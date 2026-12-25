@@ -29,6 +29,7 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   rows,
   revealRow,
+  onReaderScroll = noop,
   preserveReaderOnViewportResize = false,
   disableReaderAnchor = false,
   ...input
@@ -41,6 +42,7 @@ export function useBotTranscriptFollow({
   rows?: BotGroupTranscriptRows
   /** Goes to a loaded message whose row is not drawn. */
   revealRow?: RefObject<((messageId: string) => boolean) | null>
+  onReaderScroll?: () => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -137,7 +139,7 @@ export function useBotTranscriptFollow({
     [followScroll, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
-    onReaderScroll: noop,
+    onReaderScroll,
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })

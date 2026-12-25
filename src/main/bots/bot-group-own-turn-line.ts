@@ -9,6 +9,7 @@ import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { BotGroupTakesOver, GroupJournal } from '../../shared/bots/bot-group-turn-takeovers'
 import { botGroupTurnContinued, startedByItself } from '../../shared/bots/bot-group-turn-operations'
 import { requireStructuredHost } from './bot-chat-session'
+import { continuedRequest } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { turnGroupOperation } from './bot-group-turn-operation'
@@ -58,9 +59,11 @@ export async function ownTurnLine(
     groupId: owner.group.id,
     ...(owner.threadId ? { threadId: owner.threadId } : {}),
     author: { kind: 'bot', id: botId, name: botName },
-    text: `${botName} followed up`,
+    text: '',
     createdAt: Date.now(),
-    ...(known && source ? rootOf(source) : { fromReports: true as const }),
+    ...(known && source
+      ? continuedRequest(groups, rootOf(source))
+      : { fromReports: true as const }),
     turns: [
       {
         operationId: turnItemId,

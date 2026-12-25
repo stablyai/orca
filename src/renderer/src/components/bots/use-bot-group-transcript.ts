@@ -86,7 +86,11 @@ export function useBotGroupTranscript(
       callBotGroupRpc(ref, 'bots.groups.read', { groupId, threadId, ...query })
     earlier.current = earlierBotGroupPage(
       readRoom,
-      apply,
+      (action) => {
+        apply(action)
+        // A page the room had moved past changes nothing, so the next one is asked for here.
+        ask()
+      },
       (error) => {
         awaited.current = null
         setError(botErrorText(error))
@@ -140,5 +144,8 @@ export function useBotGroupTranscript(
     awaited.current = reached
     ask()
   }, [])
-  return { data, apply, loadEarlier, loadEarlierUntil }
+  const stopLoading = useCallback(() => {
+    awaited.current = null
+  }, [])
+  return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

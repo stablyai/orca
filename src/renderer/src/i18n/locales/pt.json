@@ -33691,6 +33691,7 @@
       "needsLocalBot": "Este grupo precisa de pelo menos um bot neste computador.",
       "pickLocalBot": "Escolha um bot neste computador",
       "newGroup": "Novo grupo",
+      "peerReadItems": "{{bot}} leu uma atualização dos itens dele",
       "pairedComputersOnly": "Os grupos só podem adicionar bots de computadores pareados.",
       "relayedWslUnsupported": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "remoteAsked": "Pergunta enviada em {{computer}}",

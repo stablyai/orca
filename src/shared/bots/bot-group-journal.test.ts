@@ -411,9 +411,9 @@ it('keeps the working status with the person who took over before a mail steer',
     index(running, ['mail'], undefined, people).stretch('mail').workingElsewhere
   ).toBeUndefined()
   const withoutOpener = { ...running, submissions: running.submissions.slice(1) }
-  const older = index(withoutOpener, ['follow-up', 'mail'], undefined, people)
-  expect(older.stretch('mail').workingElsewhere).toBe(true)
-  expect(older.stretch('follow-up').workingElsewhere).toBeUndefined()
+  expect(
+    index(withoutOpener, ['follow-up', 'mail'], undefined, people).stretch('mail').workingElsewhere
+  ).toBeUndefined()
 })
 
 it('gives a running turn one visible mail status when its opener is on an older page', () => {

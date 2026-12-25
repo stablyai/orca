@@ -4,7 +4,6 @@ import { botGroupTurnContinued } from '../../shared/bots/bot-group-turn-operatio
 import type { BotGroupTakesOver } from '../../shared/bots/bot-group-turn-takeovers'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { newestRoomSequence, placeGroupReply } from './bot-group-reply-place'
 
 type TurnSnapshot = Parameters<typeof botGroupTurnContinued>[0]
 
@@ -46,12 +45,6 @@ export function settleContinuedGroupTurns(
         candidate.operationId === operationId ? settled : candidate
       )
     })
-    const next = continuedBy && settled.reply ? groups.store.operationMessage(continuedBy) : null
-    if (next) {
-      // What it said until that post joined stands right above it.
-      const after = newestRoomSequence(groups, next, next.sequence)
-      placeGroupReply(groups, message, settled, { after, reply: Math.max(1, next.createdAt) })
-    }
     changed = true
   }
   return changed

@@ -57,7 +57,6 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
-  onOpenQuestion,
   revealRef,
   scrollMessageToTop,
   unaskedOwnerIds
@@ -82,7 +81,6 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
-  onOpenQuestion: (messageId: string) => void
   /** Scrolls to a loaded message's row, drawn or not; false when it is not loaded. */
   revealRef: React.Ref<(messageId: string) => boolean>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
@@ -258,7 +256,6 @@ export function BotGroupMessageList({
         return false
       }
       leaveEnd()
-      virtualizer.scrollToIndex(index, { align: 'start' })
       // Drawn after that scroll, the row itself knows the header it must clear.
       const settle = (frames: number): void => {
         const row = scrollRef.current?.querySelector<HTMLElement>(
@@ -267,10 +264,12 @@ export function BotGroupMessageList({
         if (row) {
           scrollMessageToTop(row)
         } else if (frames > 0) {
+          // Rows drawn on the way there may be taller than estimated.
+          virtualizer.scrollToIndex(index, { align: 'start' })
           requestAnimationFrame(() => settle(frames - 1))
         }
       }
-      requestAnimationFrame(() => settle(30))
+      settle(30)
       return true
     },
     [leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
@@ -283,6 +282,11 @@ export function BotGroupMessageList({
         if (!message) {
           return null
         }
+        const { author, requester, answeredBy, turns } = message
+        const line =
+          author.kind === 'bot' && !requester && !answeredBy && turns.length === 1
+            ? message
+            : undefined
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
@@ -303,7 +307,7 @@ export function BotGroupMessageList({
                     runtimeContext={roomContext?.runtimeContext ?? null}
                     onScrollMessageToTop={scrollMessageToTop}
                   />
-                ) : (
+                ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
                 {message.turns.map((turn) => (
@@ -313,11 +317,7 @@ export function BotGroupMessageList({
                     groupId={groupId}
                     threadId={threadId}
                     turn={turn}
-                    ownLine={
-                      message.author.kind === 'bot' && !message.requester && !message.answeredBy
-                    }
-                    question={message.question}
-                    onOpenQuestion={onOpenQuestion}
+                    line={line}
                     tabId={tabId}
                     isVisible={isVisible}
                     files={fileContexts.get(turn.botId) ?? null}

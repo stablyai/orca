@@ -30,7 +30,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
-import type { BotGroupQuestion } from '../../../../shared/bots/bot-group-schema'
+import type { BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupQuestionLink } from './BotGroupQuestionLink'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -51,6 +51,7 @@ import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-gr
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
+import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -59,10 +60,8 @@ type BotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: Turn
-  /** Shown with no post of a person's right above, so a quiet end draws nothing. */
-  ownLine?: boolean
-  question?: BotGroupQuestion
-  onOpenQuestion?: (messageId: string) => void
+  /** The member's own line, with nobody's post above its turn, so a quiet end draws nothing. */
+  line?: BotGroupRoomRow
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -100,9 +99,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   groupId,
   threadId,
   turn,
-  ownLine,
-  question,
-  onOpenQuestion,
+  line,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -151,7 +148,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const quiet = ownLine === true && isQuietBotGroupWake(turn, items, true)
+  const quiet = line !== undefined && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
@@ -326,8 +323,11 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         : noReplyKind === 'continued'
           ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
           : null
-  if (quiet || (openerKeepsTurn && (!working || workingElsewhere))) {
+  if (quiet) {
     return null
+  }
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
+    return line ? <BotGroupPeerRequestLine message={line} /> : null
   }
   return (
     <BotGroupTranscriptOwner
@@ -336,6 +336,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       tabId={tabId}
       isVisible={isVisible}
     >
+      {line ? <BotGroupPeerRequestLine message={line} /> : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
@@ -355,8 +356,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
             }
             link={
-              question && onOpenQuestion ? (
-                <BotGroupQuestionLink question={question} onOpen={onOpenQuestion} />
+              line?.question && roomLinks.openQuestion ? (
+                <BotGroupQuestionLink question={line.question} onOpen={roomLinks.openQuestion} />
               ) : null
             }
             actions={

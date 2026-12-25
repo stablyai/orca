@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { savePostedReply } from './bot-group-posted-reply.test-fixture'
 import { BotGroupStore } from './bot-group-store'
 
 const intent = {
@@ -34,7 +35,7 @@ it('rebases equal-time posted and pending ties in the same order on reopen', () 
     ]
   })
   const order = { after: 1, reply: 100, tie: 8_639_999_999_999_999 }
-  store.roomReplies.postBotGroupReply(posted, order)
+  savePostedReply(db, posted, order)
   store.setLatest('release', { authorName: 'Scout', text: 'First', at: 100 }, order)
   store.reserveReplyIntent({ ...intent, reply: 8_640_000_000_000_000 })
 

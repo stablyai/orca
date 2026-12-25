@@ -27,11 +27,10 @@ export function readBotGroupReplies(
       const turn = reply.turn
       const visible: BotGroupPostedReply = {
         order: reply.order,
-        ...(reply.question ? { question: reply.question } : {}),
         turn: {
           ...turn,
           ...(members.has(turn.sessionId) ? {} : { revoked: true }),
-          reply: turn.reply ? stripQuietBotMarker(turn.reply) : turn.reply,
+          reply: turn.reply ? stripQuietBotMarker(turn.reply) : undefined,
           answer: turn.answer && sliceAtCodeUnitLimit(turn.answer, 16_000)
         }
       }

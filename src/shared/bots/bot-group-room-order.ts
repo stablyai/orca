@@ -1,5 +1,5 @@
 import { groupedBy } from '../collections/grouped-by'
-import type { BotGroupMessage, BotGroupPostedReply, BotGroupQuestion } from './bot-group-schema'
+import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -32,27 +32,71 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
 
 export type BotGroupRoomRow = BotGroupMessage & {
   detached?: true
-  /** The post a placed answer serves, when something else stands between them. */
-  question?: BotGroupQuestion
+  /** The post an answer serves, when something else stands between them. */
+  question?: { id: string; text: string }
 }
 
-/** Drops `question` from an answer that follows it with only the same request's rows in between. */
-function withNeededQuestions(rows: readonly BotGroupRoomRow[]): BotGroupRoomRow[] {
-  let above: string | undefined
-  return rows.map((row) => {
-    if (!row.detached && row.rootRequestId === undefined) {
-      above = row.id
-    } else if ((row.question?.id ?? row.rootRequestId) !== above) {
-      above = undefined
-    }
-    const { question, ...plain } = row
-    return question && question.id === above ? plain : row
+/** Each turn on its newest line only: an answer posted below leaves its mark on the post, or a page
+ *  loaded before that still holds it there. */
+function withoutMovedTurns(messages: readonly BotGroupMessage[]): readonly BotGroupMessage[] {
+  const answers = new Map(
+    messages.flatMap(({ id, turns }) =>
+      id.startsWith('reply:') ? turns.map((turn) => [turn.operationId, id]) : []
+    )
+  )
+  if (!answers.size) {
+    return messages
+  }
+  return messages.map((message) => {
+    const turns = message.turns.filter(
+      ({ operationId }) => (answers.get(operationId) ?? message.id) === message.id
+    )
+    return turns.length === message.turns.length ? message : { ...message, turns }
   })
 }
 
+/** A member's own line whose turns ended without a word, which draws nothing. */
+const drawsNothing = ({ author, requester, answeredBy, pausedAfter, turns }: BotGroupMessage) =>
+  author.kind === 'bot' &&
+  !requester &&
+  !answeredBy &&
+  !pausedAfter &&
+  turns.every(
+    ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
+  )
+
+/** Names an answer's post where a line of another request stands between the two. */
+function withNeededQuestions(rows: readonly BotGroupRoomRow[]): BotGroupRoomRow[] {
+  let above: string | undefined
+  return rows.map((row) => {
+    if (drawsNothing(row)) {
+      return row
+    }
+    const request = row.serves?.id ?? row.rootRequestId ?? row.id
+    if (request === row.id || request === above) {
+      above = request
+      return row
+    }
+    above = undefined
+    const { id, text = '' } = row.serves ?? {}
+    // Who answers is named beside it already.
+    const mention = `@${row.turns[0]?.botName} `
+    const words = text.startsWith(mention) ? text.slice(mention.length) : text
+    return id && words ? { ...row, question: { id, text: words } } : row
+  })
+}
+
+/** A room page as it is read: every line where it was posted, older lines under their post. */
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
+): BotGroupRoomRow[] {
+  return withNeededQuestions(withPostedReplies(withoutMovedTurns(messages), replies))
+}
+
+function withPostedReplies(
+  messages: readonly BotGroupMessage[],
+  replies: readonly BotGroupPostedReply[]
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
   if (!replies.length) {
@@ -91,10 +135,10 @@ export function botGroupRoomTimeline(
     positions.set(sequence, position)
   }
   const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
-  const rows = visible.flatMap((message, index) => {
+  return visible.flatMap((message, index) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
-      ({ order, turn, question }) => [
+      ({ order, turn }) => [
         {
           id: `reply:${turn.operationId}`,
           groupId: message.groupId,
@@ -104,13 +148,11 @@ export function botGroupRoomTimeline(
           text: '',
           author: { kind: 'bot', id: turn.botId, name: turn.botName },
           turns: [turn],
-          detached: true,
-          ...(question ? { question } : {})
+          detached: true
         },
         ...(handoffs.get(turn.operationId) ?? [])
       ]
     )
     return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
   })
-  return withNeededQuestions(rows)
 }

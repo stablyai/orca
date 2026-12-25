@@ -34084,6 +34084,7 @@
       "whoAnswers": "Кто отвечает по умолчанию",
       "peerAsked": "{{from}} спросил(а) {{to}}",
       "peerTold": "{{from}} сообщил(а) {{to}}",
+      "peerReadItems": "{{bot}} прочитал обновление своих элементов",
       "peerReplyRead": "{{reader}} прочитал(а) ответ {{peer}}",
       "deleteTitle": "Удалить {{name}}?",
       "deleteDescription": "Её боты удалены не будут.",

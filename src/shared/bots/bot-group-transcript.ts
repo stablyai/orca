@@ -179,7 +179,8 @@ export function reduceBotGroupTranscript(
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,
-            messages: upsert(current.messages, action.page.messages),
+            // Loaded lines are newer: one may have moved down since this page was read.
+            messages: upsert(action.page.messages, current.messages),
             replies: mergeReplies(current, action.page)
           }
         : current

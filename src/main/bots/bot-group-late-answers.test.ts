@@ -11,12 +11,21 @@ import type {
   AgentJournalTurnItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { createBotGroupJournalIndexer } from '../../shared/bots/bot-group-journal'
+import { readBotGroupDisplayTurn } from '../../shared/bots/bot-group-turn-end'
+import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
-import { readBotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import {
+  readBotGroupTranscript,
+  reduceBotGroupTranscript
+} from '../../shared/bots/bot-group-transcript'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { mailRoot } from './bot-group-mail-root'
+import { remoteVisibleHistory } from './bot-group-remote-question'
+import { isGroupTurnStopped } from './bot-group-stopped-turn'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { journalSubmission, ORCA_SEND } from './bot-journal-submission.test-fixture'
 
@@ -181,6 +190,7 @@ function room(threadId?: string) {
         null
       )
       return botGroupRoomTimeline(page.messages, page.replies).flatMap((row) => [
+        ...(row.requester ? [`${row.requester.name} asks`] : []),
         ...(row.detached || row.author.kind === 'bot' ? [] : [row.id]),
         ...row.turns.flatMap(({ reply, outcome }) =>
           reply === undefined && !outcome
@@ -254,8 +264,10 @@ it('puts an answer that ends while a post is being sent below it, so the member 
   await vi.waitFor(() => expect(cafe.groups.queues.has('room')).toBe(true))
   await new Promise((resolve) => setImmediate(resolve))
   turn('juno', 'j1', 'slow-juno', 'Northbean.')
-  const ended = cafe.ended('juno', 'j1')
   reading.wait = null
+  const ended = cafe.ended('juno', 'j1')
+  // Time to finish, were it not to wait for the send.
+  await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 100))])
   gate.resolve()
   await Promise.all([sending, ended])
   const context = store.pendingContext(store.message('next')!.turns[0]!.operationId) ?? '[]'
@@ -285,6 +297,40 @@ it.each(['before its end was noted', 'before its place was saved'])(
   }
 )
 
+it('reads an answer once when another member was asked between its end and the restart', async () => {
+  const cafe = room()
+  cafe.post('slow', ['juno'])
+  turn('juno', 'j1', 'slow-juno', 'Northbean.')
+  expect(await cafe.read('milo')).toEqual(['slow?'])
+  cafe.post('quick', ['milo'])
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect(await cafe.shown()).toEqual(['slow', 'quick', 'Northbean. ^slow'])
+  expect(await cafe.read('milo')).toEqual(['Northbean.'])
+  cafe.post('next', ['milo'])
+  expect(await cafe.read('milo')).toEqual([])
+})
+
+it('finds an answer and a report lost to a crash however far back their posts are', async () => {
+  const cafe = room()
+  cafe.post('photos', ['juno'])
+  turn('juno', 'j1', 'photos-juno', 'Started.')
+  await cafe.ended('juno', 'j1')
+  cafe.post('slow', ['milo'])
+  for (let count = 0; count < 201; count += 1) {
+    cafe.post(`post-${count}`, [])
+  }
+  turn('juno', 'j2', null, 'The photos are ready.', { originTurnItemId: 'j1' })
+  turn('milo', 'm1', 'slow-milo', 'Fourteen.')
+  const restored = cafe.restart()
+  await resumeBotGroupReplies(restored, () => true)
+  await resumeBotGroupReplies(restored, () => true)
+  expect((await cafe.shown()).slice(-3)).toEqual([
+    'post-200',
+    'The photos are ready. ^photos',
+    'Fourteen. ^slow'
+  ])
+})
+
 it('places stopped and failed work where it ended, and moves it when Orca carries it on', async () => {
   const cafe = room()
   cafe.post('stopped', ['juno'])
@@ -301,7 +347,8 @@ it('places stopped and failed work where it ended, and moves it when Orca carrie
     'failure ^failed',
     'later'
   ])
-  turn('milo', 'm2', 'go-on', 'All done.', { orca: true })
+  // Ended by a clock set back since: the later end still counts.
+  turn('milo', 'm2', 'go-on', 'All done.', { orca: true, completedAt: 1 })
   await cafe.ended('milo', 'm2')
   expect(await cafe.shown()).toEqual([
     'stopped',
@@ -310,6 +357,64 @@ it('places stopped and failed work where it ended, and moves it when Orca carrie
     'later',
     'All done. ^failed'
   ])
+})
+
+it('still finds the question of a moved answer, for its worker, its hand-off and a Stop', async () => {
+  const cafe = room()
+  const { db } = cafe.groups
+  const slow = cafe.post('slow', ['juno'])
+  const runId = db.createRun({
+    objective: 'Coffee',
+    coordinatorHandle: 'term_cafe',
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  }).id
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 9,
+    taskSpec: 'Ask the suppliers',
+    taskRunId: runId,
+    startOptions: {}
+  })
+  cafe.groups.store.bindWorker(dispatch.id, 'slow-juno')
+  cafe.post('aside', [])
+  turn('juno', 'j1', 'slow-juno', '@milo please check Northbean.')
+  await cafe.ended('juno', 'j1')
+  await cafe.ended('juno', 'j1')
+  expect(await cafe.shown()).toEqual([
+    'slow',
+    'aside',
+    '@milo please check Northbean. ^slow',
+    'juno asks'
+  ])
+  const { store } = cafe.groups
+  expect(store.message('handoff:slow-juno:milo')).toMatchObject({
+    rootRequestId: 'slow',
+    rootSequence: slow.sequence
+  })
+  cafe.post('later', [])
+  const report = () => {
+    const mail = db.insertMessage({
+      runId,
+      from: `dispatch:${dispatch.id}`,
+      to: `orca_session_id:${session('juno')}`,
+      subject: 'All three answered',
+      type: 'worker_done'
+    })
+    return mailRoot(cafe.groups, 'room', store.memberOf(session('juno'))!.member, mail)
+  }
+  expect(report()).toMatchObject({ rootRequestId: 'slow', rootSequence: slow.sequence })
+  // A Stop at the question itself: everything the answer started was stopped with it.
+  store.put({
+    ...cafe.group,
+    members: cafe.group.members.map((member) => ({
+      ...member,
+      stoppedThroughSequence: slow.sequence
+    }))
+  })
+  const answer = store.operationMessage('slow-juno')!
+  expect(isGroupTurnStopped(cafe.groups, answer, answer.turns[0]!)).toBe(true)
+  expect(report()?.rootRequestId).toBe(`reports:${session('juno')}`)
 })
 
 it('gives each of two posts to one member its own answer', async () => {
@@ -323,7 +428,7 @@ it('gives each of two posts to one member its own answer', async () => {
   expect(await cafe.shown()).toEqual(['first', 'second', 'One ^first', 'Two ^second'])
 })
 
-it('keeps what was said before a follow-up joined above that follow-up', async () => {
+it('keeps what was said before a follow-up joined under its own question', async () => {
   const cafe = room()
   cafe.post('first', ['juno'])
   cafe.post('aside', [])
@@ -332,7 +437,87 @@ it('keeps what was said before a follow-up joined above that follow-up', async (
     steer: { operationId: 'follow-up-juno', words: 'The rest' }
   })
   await cafe.ended('juno', 'j1')
-  expect(await cafe.shown()).toEqual(['first', 'aside', 'So far ^first', 'follow-up', 'The rest'])
+  expect(await cafe.shown()).toEqual(['first', 'So far', 'aside', 'follow-up', 'The rest'])
+})
+
+it('shows a joined follow-up and its answer in a client that still reads the chat', async () => {
+  const cafe = room()
+  cafe.post('first', ['juno'])
+  cafe.post('follow-up', ['juno'])
+  cafe.post('aside', [])
+  turn('juno', 'j1', 'first-juno', 'So far', {
+    steer: { operationId: 'follow-up-juno', words: 'The rest' }
+  })
+  await cafe.ended('juno', 'j1')
+  const { messages } = cafe.groups.read({ groupId: 'room' })
+  const rows = botGroupRoomTimeline(messages)
+  const people = new Set(
+    rows.filter(isBotGroupPersonPost).flatMap(({ turns }) => turns.map((t) => t.operationId))
+  )
+  const read = createBotGroupJournalIndexer()(
+    chats.get(session('juno'))!,
+    rows.flatMap(({ turns }) => turns.map((t) => t.operationId)),
+    undefined,
+    (id) => people.has(id)
+  )
+  const drawn = rows.flatMap(({ turns }) =>
+    turns.map((saved) => readBotGroupDisplayTurn(saved, read))
+  )
+  expect(drawn.map(({ turn, openerKeepsTurn }) => [turn.reply, openerKeepsTurn])).toEqual([
+    ['So far', false],
+    ['The rest', false]
+  ])
+})
+
+it('sends a member on another computer an answer whose question is further back than its history', async () => {
+  const cafe = room()
+  const { sequence } = cafe.post('slow', ['juno'])
+  for (let count = 0; count < 45; count += 1) {
+    cafe.post(`post-${count}`, [])
+  }
+  turn('juno', 'j1', 'slow-juno', 'Northbean.')
+  await cafe.ended('juno', 'j1')
+  const { store } = cafe.groups
+  const history = store.roomMessages('room', undefined, 40)
+  const seen = (joinedAfter: number) =>
+    remoteVisibleHistory(history, { joinedAfter }, (id) => store.message(id)).map(({ id }) => id)
+  expect(seen(sequence)).toEqual(['reply:slow-juno'])
+  expect(seen(0)).toEqual([])
+})
+
+it('shows how work was stopped in a client that still holds its question as running', async () => {
+  const cafe = room()
+  cafe.post('slow', ['juno'])
+  const read = () => cafe.groups.read({ groupId: 'room' })
+  const before = read()
+  for (let count = 0; count < 39; count += 1) {
+    cafe.post(`post-${count}`, [])
+  }
+  const kept = reduceBotGroupTranscript(before, { kind: 'recent', page: read() })
+  cafe.post('last', [])
+  turn('juno', 'j1', 'slow-juno', null, { state: 'interrupted', outcome: 'cancellation' })
+  await cafe.ended('juno', 'j1')
+  const { messages } = reduceBotGroupTranscript(kept, { kind: 'recent', page: read() })!
+  expect(messages[0]!.turns[0]).not.toHaveProperty('outcome')
+  expect(
+    botGroupRoomTimeline(messages).flatMap(({ id, turns }) => turns.map((t) => [id, t.outcome]))
+  ).toEqual([['reply:slow-juno', 'cancellation']])
+})
+
+it('gives clients of any release each answer as a line of its own, and a mark they hide', async () => {
+  const cafe = room()
+  cafe.post('slow', ['juno'])
+  cafe.post('quick', [])
+  turn('juno', 'j1', 'slow-juno', 'Northbean.')
+  await cafe.ended('juno', 'j1')
+  const page = cafe.groups.read({ groupId: 'room' })
+  expect(page.messages.map(({ id }) => id)).toEqual(['slow', 'quick', 'reply:slow-juno'])
+  expect(page.messages[0]!.turns).toMatchObject([
+    { operationId: 'slow-juno', reply: null, openerKeepsTurn: true }
+  ])
+  // Released clients put a line that names its root back up under that post.
+  expect(page.messages[2]).not.toHaveProperty('rootRequestId')
+  expect(page.messages[2]).not.toHaveProperty('rootSequence')
 })
 
 it.each([
@@ -392,23 +577,4 @@ it('keeps the earlier answer when Orca carries on a report a restart cut', async
   turn('juno', 'j3', 'go-on', 'The photos are ready.', { orca: true })
   await cafe.ended('juno', 'j3')
   expect(await cafe.shown()).toEqual(['photos', 'Started.', 'The photos are ready.'])
-})
-
-it('splits a report a person’s post joined: its own words, then the answer', async () => {
-  const cafe = room()
-  cafe.post('photos', ['juno'])
-  turn('juno', 'j1', 'photos-juno', 'Started.')
-  await cafe.ended('juno', 'j1')
-  cafe.post('lemon', ['juno'])
-  turn('juno', 'j2', null, 'The photos are ready.', {
-    steer: { operationId: 'lemon-juno', words: 'The lemon cake is too small.' }
-  })
-  await cafe.ended('juno', 'j2')
-  expect(await cafe.shown()).toEqual([
-    'photos',
-    'Started.',
-    'The photos are ready.',
-    'lemon',
-    'The lemon cake is too small.'
-  ])
 })

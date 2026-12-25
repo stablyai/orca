@@ -34354,6 +34354,7 @@
       "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
+      "peerReadItems": "{{bot}} leyó una actualización de sus elementos",
       "handoffsPaused": "En pausa tras {{count}} traspasos. Responde para continuar.",
       "peerReplyRead": "{{reader}} leyó la respuesta de {{peer}}",
       "deleteTitle": "¿Eliminar {{name}}?",
