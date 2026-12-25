@@ -274,9 +274,9 @@ export async function openCodexStructuredSession(
     start.subagentExecutions
   )
   runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
-  connection.relay?.releaseOutput()
   // A command that died while no app was attached sends no frame to prompt this check.
-  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
+  const drained = connection.relay?.releaseOutput()
+  void drained?.then(() => settleCodexUnprovenCommands(sessions, sessionId, session, deps))
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   if (keptTurns.length > 0 || kept.spawns.length > 0) {

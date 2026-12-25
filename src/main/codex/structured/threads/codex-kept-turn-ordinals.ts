@@ -1,5 +1,6 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
@@ -63,13 +64,13 @@ export async function seedKeptCodexCommandOutput(
       const key = agentJournalItemKey(identity)
       const output = saved?.has(key) ? saved.get(key) : await keptCommandOutput(journal!, key)
       if (output) {
-        translator.seedRunningOutput(threadId, itemId, output.truncated ? null : output.head)
+        translator.seedRunningOutput(threadId, itemId, output)
       }
     }
   }
 }
 
-type KeptCommandOutput = { head: string; truncated?: boolean } | undefined
+type KeptCommandOutput = AgentJournalBoundedPayload | undefined
 
 async function keptCommandOutput(
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> },
@@ -138,11 +139,7 @@ export async function seedCarriedKeptCodexCommands(
     const identity = fromHistory ? (parseAgentJournalItemKey(fromHistory) ?? undefined) : undefined
     translator.seedRunningItems(threadId, turnId, [item], [identity])
     if (body.output) {
-      translator.seedRunningOutput(
-        threadId,
-        itemId,
-        body.output.truncated ? null : body.output.head
-      )
+      translator.seedRunningOutput(threadId, itemId, body.output)
     }
   }
 }

@@ -88,8 +88,8 @@ function createCodexTranslation(
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
-    settleGoneCommands: (threadId, itemIds) =>
-      settleCodexGoneCommands({ threadId, itemIds, sink: deps.sink, items, attributionFor }),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
       return restoreCodexJournalThread({

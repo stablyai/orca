@@ -221,6 +221,14 @@ export function settleCodexUnprovenCommands(
   session: CodexSession,
   deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
 ): void {
+  // Codex's answer passes a held replay, which may still hold these commands' output or end.
+  if (
+    session.ended ||
+    sessions.get(sessionId) !== session ||
+    session.connection.relay?.holdsOutput?.()
+  ) {
+    return
+  }
   for (const [threadId, itemIds] of session.backgroundTasks.takeUnprovenCommands()) {
     void listCodexThreadBackgroundTerminals(session.connection, threadId, deps.requestTimeoutMs)
       .then((terminals) => {
@@ -233,7 +241,7 @@ export function settleCodexUnprovenCommands(
           // A command still awaiting approval has no process to list yet.
           const started = itemIds.filter((itemId) => !session.prompts.find(itemId))
           const ended = session.backgroundTasks.endUnlisted(threadId, started, listed)
-          const admission = session.translator?.settleGoneCommands(threadId, ended)
+          const admission = session.translator?.settleGoneCommands(session, threadId, ended)
           if (admission && !admission.accepted) {
             deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
               scope: 'codex-background-terminals',

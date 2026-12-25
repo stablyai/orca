@@ -16,7 +16,10 @@ import type {
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
 import type { CodexStructuredItemStreams } from '../items/codex-structured-item-stream-contracts'
-import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredSessionEvent
+} from '../session-lifecycle/codex-structured-session-state'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -181,6 +184,7 @@ export function settleCodexJournalTurn(input: {
 
 /** Each settles on its own, so a refused write leaves only the rows after it running. */
 export function settleCodexGoneCommands(input: {
+  owner: Pick<CodexSession, 'fence' | 'acquisitionGeneration'>
   threadId: string
   itemIds: readonly string[]
   sink: StructuredAgentSessionEventSink
@@ -188,16 +192,18 @@ export function settleCodexGoneCommands(input: {
   attributionFor: CodexRowAttribution
 }): StructuredAgentSessionSinkAdmission {
   const { activeItems, identities, streams } = input.items
+  const { fence, acquisitionGeneration } = input.owner
   for (const itemId of input.itemIds) {
     const key = codexStructuredItemKey(input.threadId, itemId)
     const active = activeItems.get(key)
     if (!active) {
+      streams.end(input.threadId, itemId)
       continue
     }
     const body = interruptedCodexItemBody(active, streams, { call: 'interrupted' })
     const admission = appendCodexLifecycleMutations(
       input.sink,
-      `command-gone:${key}`,
+      `command-gone:${key}:${fence}:${acquisitionGeneration}`,
       body ? [settledRow(input.attributionFor, active, body)] : []
     )
     if (!admission.accepted) {
@@ -205,7 +211,7 @@ export function settleCodexGoneCommands(input: {
     }
     // Codex can report the exit just after its list drops the process; that end takes this row.
     identities.set(key, active.identity)
-    streams.forget(input.threadId, itemId)
+    streams.end(input.threadId, itemId)
     activeItems.delete(key)
   }
   return ADMITTED
