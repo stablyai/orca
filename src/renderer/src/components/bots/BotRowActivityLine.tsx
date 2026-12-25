@@ -11,7 +11,7 @@ import {
   useBotWaits,
   useListedBotItemsNeedingOwner
 } from '@/lib/bot-catalog'
-import { usePublishedBotNeedsYou } from './bot-needs-you-published'
+import { botAttentionCount, usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -25,7 +25,12 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
-import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
+import {
+  selectBotRowLine,
+  type BotRowLine,
+  type BotRowPlace,
+  type BotRowLineInput
+} from './bot-row-activity-line'
 import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
@@ -53,9 +58,15 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
+  options?: {
+    readonly skipHostReads?: boolean
+    readonly skipIdleTicks?: boolean
+    readonly asks?: number
+  }
 ): {
   line: BotRowLine | null
+  quietLine: BotRowLine | null
+  attentionCount: number
   limit: BotRowLimit | null
   now: number
   needsYou: boolean
@@ -180,29 +191,40 @@ export function useBotRowLine(
         )),
     [bot.paused, pairedServerAsk, rows, workers.permission]
   )
-  const line = selectBotRowLine(
-    {
-      paused: bot.paused,
-      pairedServerAsk,
-      startingSessionIds,
-      rows,
-      chatSessionId: bot.chatSessionId,
-      chatStartedAt: bot.chatStartedAt,
-      links,
-      chats,
-      waits,
-      workers,
-      needsYou: needsYou ?? published ?? undefined,
-      itemsNeedingYou: listedItems ?? undefined,
-      now
-    },
-    t
-  )
+  const input: BotRowLineInput = {
+    paused: bot.paused,
+    pairedServerAsk,
+    startingSessionIds,
+    rows,
+    chatSessionId: bot.chatSessionId,
+    chatStartedAt: bot.chatStartedAt,
+    links,
+    chats,
+    waits,
+    workers,
+    needsYou: needsYou ?? published ?? undefined,
+    itemsNeedingYou: listedItems ?? undefined,
+    now
+  }
+  const line = selectBotRowLine(input, t)
+  // What the line says where a badge already counts who needs the owner.
+  const quietLine =
+    line?.kind === 'needYouElsewhere'
+      ? selectBotRowLine({ ...input, needsYou: 0, workers: { ...workers, permission: 0 } }, t)
+      : line
   const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =
     pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
-  return { line, limit, now, needsYou: hasNeedsYou, status }
+  const attentionCount = bot.paused
+    ? 0
+    : botAttentionCount(
+        published,
+        listedItems,
+        pairedServerAsk,
+        options?.asks ?? Number(homeStatus === 'permission')
+      )
+  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
