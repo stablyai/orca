@@ -6,6 +6,7 @@ import {
 } from '../../../network/proxy-settings'
 import { onProxySessionReadinessChanged } from '../../../network/proxy-session-readiness-listeners'
 import { answerBrowserSessionBeforeRequest } from './browser-session-request-decisions'
+import { acquireBrowserSessionFilePageGate } from './browser-session-file-page-cors'
 import {
   fileUrlFolder,
   isAllowedBrowserFileRequest,
@@ -275,7 +276,7 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
   let fileLoadPending = false
   const acquire = (): void => {
     if (!releaseHold && !guest.isDestroyed() && guest.session) {
-      releaseHold = holdBrowserSessionRequestGate(guest.session)
+      releaseHold = acquireBrowserSessionFilePageGate(guest.session, holdBrowserSessionRequestGate)
     }
   }
   const release = (): void => {
