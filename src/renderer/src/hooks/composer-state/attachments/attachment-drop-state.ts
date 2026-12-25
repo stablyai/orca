@@ -284,12 +284,5 @@ export function useAttachmentDropState(
     ]
   )
 
-  return {
-    addComposerAttachments,
-    insertComposerFolderPaths,
-    uploadComposerPaths,
-    handleAddAttachment,
-    applyLocalComposerDrop,
-    applyNativeDrop
-  }
+  return { handleAddAttachment, applyNativeDrop }
 }
