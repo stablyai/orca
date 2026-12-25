@@ -1,4 +1,4 @@
-import type { AppStoreGet, AppStoreSet } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -32,7 +32,8 @@ import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { prepareCatalogIcons, loadCatalogIcons, type PendingIcons } from './runtime-catalog-icons'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
-import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { scanUnlistedNewRuntimeRepos } from '../slices/worktrees/listing/changed-repo-worktree-listing'
+import { hasLiveRepoCatalogApplied, noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
@@ -51,6 +52,7 @@ export function createRuntimeRepoCatalogActions(
       const fence = claimHostCatalogFence(get, 'repos', target)
       const settleCatalog = startRuntimeRepoCatalogFetch(get, environmentId)
       let finalizedHostRepos: Repo[] = []
+      let previousState: AppState | null = null
       let pendingIcons: PendingIcons | undefined
       try {
         const [catalog, visibilitySnapshot] = await Promise.all([
@@ -71,6 +73,7 @@ export function createRuntimeRepoCatalogActions(
           if (isRemovedRuntimeHostId(catalog.hostId, s.removedRuntimeEnvironmentIds)) {
             return s
           }
+          previousState = s
           const collectIcons = prepareCatalogIcons(catalog, s)
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
@@ -161,9 +164,19 @@ export function createRuntimeRepoCatalogActions(
           }
         })
         if (isHostCatalogFenceCurrent(get, fence)) {
+          const hadLiveCatalog = hasLiveRepoCatalogApplied(get, targetHostId)
           noteLiveRepoCatalogApplied(get, targetHostId)
           dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
           scheduleSafeAutoForkSync(finalizedHostRepos)
+          if (!discoverWorkspaces && previousState) {
+            scanUnlistedNewRuntimeRepos(
+              get,
+              targetHostId,
+              previousState,
+              finalizedHostRepos,
+              hadLiveCatalog
+            )
+          }
         }
       } catch (err) {
         console.error(`Failed to fetch repos for runtime environment ${environmentId}:`, err)

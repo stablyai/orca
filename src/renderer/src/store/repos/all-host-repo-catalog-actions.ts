@@ -1,4 +1,4 @@
-import type { AppStoreGet, AppStoreSet } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
@@ -34,7 +34,8 @@ import {
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
-import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { scanUnlistedNewRuntimeRepos } from '../slices/worktrees/listing/changed-repo-worktree-listing'
+import { hasLiveRepoCatalogApplied, noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
@@ -69,11 +70,13 @@ export function createAllHostRepoCatalogActions(
           return false
         }
         let hostRepos: Repo[] = []
+        let previousState: AppState | null = null
         set((s) => {
           // Why: skip a catalog whose env was tombstoned mid-load (removed), not one merely absent from the not-yet-hydrated saved list (#8881).
           if (isRemovedRuntimeHostId(catalog.hostId, s.removedRuntimeEnvironmentIds)) {
             return s
           }
+          previousState = s
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
           const finalizedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
@@ -117,6 +120,7 @@ export function createAllHostRepoCatalogActions(
             setupScriptPromptDismissedRepoIds: s.setupScriptPromptDismissedRepoIds
           }
         })
+        const hadLiveCatalog = hasLiveRepoCatalogApplied(get, catalog.hostId)
         noteLiveRepoCatalogApplied(get, catalog.hostId)
         dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         // Why: keep the safe-auto fork sync (as fetchRepos does) so cold-start, which now routes here, still updates safe-auto forks.
@@ -134,6 +138,8 @@ export function createAllHostRepoCatalogActions(
                 console.warn(`Failed to refresh worktrees for host ${catalog.hostId}:`, err)
               })
           )
+        } else if (previousState) {
+          scanUnlistedNewRuntimeRepos(get, catalog.hostId, previousState, hostRepos, hadLiveCatalog)
         }
         return true
       }
