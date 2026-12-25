@@ -98,17 +98,35 @@ export type AgentSessionOptionPick = {
   now: number
 }
 
+function changesCodexModelProvider(record: AgentSessionRecord, model: string | undefined): boolean {
+  const saved = record.options?.model ?? ''
+  const next = model ?? ''
+  return (
+    record.provider === 'codex' &&
+    next !== saved &&
+    (isCodexProviderModelId(next) || isCodexProviderModelId(saved))
+  )
+}
+
+const codexThreadOpening = ({ lease }: AgentSessionRecord): boolean =>
+  lease.claimStatus === 'reserved' || lease.claimStatus === 'live'
+
+/** A Codex thread stays on the provider it opened on, so this chat cannot take the model. */
+export function codexThreadKeepsModel(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
+  return (
+    changesCodexModelProvider(record, model) &&
+    (record.providerHandleChain.length > 0 || codexThreadOpening(record))
+  )
+}
+
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, startupPending, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  const savedModel = record.options?.model ?? ''
-  if (
-    record.provider === 'codex' &&
-    key === 'model' &&
-    value !== savedModel &&
-    (isCodexProviderModelId(value) || isCodexProviderModelId(savedModel))
-  ) {
+  if (key === 'model' && changesCodexModelProvider(record, value)) {
     if (record.providerHandleChain.length > 0) {
       throw agentSessionRefusalError(
         'agent_session_operation_invalid',
@@ -116,11 +134,7 @@ export function pickAgentSessionOption(
         'Start a new Codex chat to use a different model provider'
       )
     }
-    if (
-      startupPending ||
-      record.lease.claimStatus === 'reserved' ||
-      record.lease.claimStatus === 'live'
-    ) {
+    if (startupPending || codexThreadOpening(record)) {
       throw agentSessionRefusalError(
         'agent_session_operation_invalid',
         { reason: 'providerStarting' },

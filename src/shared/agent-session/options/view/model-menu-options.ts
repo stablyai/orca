@@ -22,6 +22,8 @@ export type ModelMenuInput = {
   coherentCatalog?: boolean
   newLaunch: boolean
   seedsModel: boolean
+  /** The setup is kept for chats only, as a bot's is, so a configured Codex choice applies. */
+  chatOnly?: boolean
 }
 
 /** A running thread can keep its configured selection, but its provider cannot change. */
@@ -64,9 +66,12 @@ export function modelMenuOptions(
     observed?.origin !== 'unknown' && observed
       ? {
           ...observed,
-          // Launch setup can send the same draft to a terminal. Provider picks belong to the chat composer.
+          // Launch setup can send the same draft to a terminal. Provider picks belong to chats.
           models: observed.models
-            .filter((model) => input.agent !== 'codex' || !isCodexProviderModelId(model.id))
+            .filter(
+              (model) =>
+                input.chatOnly || input.agent !== 'codex' || !isCodexProviderModelId(model.id)
+            )
             .map((model) =>
               input.surface === 'chat' ? model : { ...model, chatEfforts: undefined }
             )

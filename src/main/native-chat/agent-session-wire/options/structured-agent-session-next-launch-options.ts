@@ -2,7 +2,11 @@
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seatOptionsAfterLaunchEdit } from '../../../../shared/bots/chats/bot-launch'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { shallowOptionsEqual } from '../../../runtime/agent-session/records/agent-session-record-options'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  codexThreadKeepsModel,
+  shallowOptionsEqual
+} from '../../../runtime/agent-session/records/agent-session-record-options'
 
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 
@@ -14,11 +18,12 @@ export type LaunchOptionsEdit = {
 }
 
 export function computeNextLaunchOptions(
-  previous: Readonly<Record<string, string>>,
-  provider: string,
+  record: AgentSessionRecord,
   def: { restingOptions: { acceptsKey: (key: string) => boolean } },
   { options: botOptions, previousOptions: prevLaunch, editedKeys }: LaunchOptionsEdit
 ) {
+  const { provider } = record
+  const previous = record.options ?? {}
   const options = editedKeys
     ? seatOptionsAfterLaunchEdit(provider, previous, botOptions, editedKeys)
     : botOptions
@@ -44,7 +49,9 @@ export function computeNextLaunchOptions(
       nextOptions[key] = previous[key]
     }
   }
-  return shallowOptionsEqual(previous, nextOptions)
+  // A chat whose thread is on another provider keeps its whole setup; the bot's new chats take this one.
+  return shallowOptionsEqual(previous, nextOptions) ||
+    codexThreadKeepsModel(record, nextOptions.model)
     ? null
     : { nextOptions, clearedKeys, fastHandledInPlace }
 }

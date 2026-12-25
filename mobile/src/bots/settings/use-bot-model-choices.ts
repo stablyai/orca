@@ -216,6 +216,7 @@ export function useBotModelChoices(
     catalog: keptSetupCatalog(agent, host.catalog),
     defaultSurface: 'chat' as const,
     coherentCatalog: true,
+    keptSetup: {},
     terminal: {}
   }
   // The bot's own picks over the chat defaults, as a new chat of the bot seeds them.

@@ -52,6 +52,8 @@ Codex reads the variable from its own environment and omits the header when the 
 
 The same choices work from the CLI. `orca agent models --agent codex` lists each one with its ID. Pass that ID, such as `codex-provider:local/inkling-2-mini`, to `--model` in `orca agent launch` or `orca orchestration worker-start`. The agent starts on that provider in Chat and in a terminal.
 
+A bot takes the same choices. Pick one in the bot's model picker, or pass the ID to `--model` in `orca bot set`. Its new chats start on that provider. A chat that has already started keeps the provider it started on, so start a new chat with the bot to move it.
+
 ## Account hot-swap
 
 Many Codex users run multiple accounts to stretch rate limits. Orca's account switcher swaps the active account without re-login or config edits. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
