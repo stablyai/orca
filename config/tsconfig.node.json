@@ -5,6 +5,7 @@
     "./vitest.config.ts",
     "./build-plugins/**/*",
     "./build-plugins/main-chunk-budget.json",
+    "./scripts/runtime-verification/**/*.ts",
     "./scripts/test-runtime/environment/vitest-host-ports-setup.ts",
     "./scripts/test-runtime/environment/vitest-caller-identity-env-setup.ts",
     "./scripts/test-runtime/environment/inherited-git-env-setup.ts",

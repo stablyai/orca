@@ -1,4 +1,4 @@
-// E9: a phone-relayed request prepared as background (its client tagged it a poll) reaches the WSL
+// A phone-relayed request prepared as background (its client tagged it a poll) reaches the WSL
 // host's phone gate as 'never', so the gate never wakes an idle-stopped host for it; the same
 // request untagged keeps its wake class.
 import { beforeEach, describe, expect, it, vi } from 'vitest'

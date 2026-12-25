@@ -117,7 +117,8 @@ export function accountSwitchRoom(
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
+    Pick<HostUsageLimitCut, 'window'>,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)

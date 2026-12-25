@@ -1,5 +1,5 @@
 // A diff tap may start the member's stopped WSL distro for the read it causes; a re-tap that joins a
-// still-running read must leave nothing behind for a later re-read to take (E9).
+// still-running read must leave nothing behind for a later re-read to take.
 import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

@@ -58,6 +58,7 @@ import { resolveBuildSourceCommit } from '../../build-identity/build-source-comm
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -181,6 +182,7 @@ const baseBunArgs = [
   ...(enableAot
     ? [
         '--aot',
+        ...BUN_AOT_TYPED_SOURCE_ARGS,
         ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
         ...(enableTrim ? ['--trim'] : []),
         ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])

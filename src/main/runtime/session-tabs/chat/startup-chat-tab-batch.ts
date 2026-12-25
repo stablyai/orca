@@ -23,7 +23,6 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
-  resolveVisibleActiveGroupId,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -138,13 +137,13 @@ export function buildPartitionChatTabBatches(
         if (eligible && !eligible()) {
           return null
         }
-        const effectiveActiveGroupId = resolveVisibleActiveGroupId(
+        return chatTabLayoutCommand(
+          workspace,
           activeGroupId,
           worktreeId,
           change,
           routing.ownerPlacementVisibilityFor
         )
-        return chatTabLayoutCommand(workspace, effectiveActiveGroupId, worktreeId, change)
       },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
