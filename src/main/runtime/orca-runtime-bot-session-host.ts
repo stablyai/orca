@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { SessionEnvLaunch } from './agent-session/launch/structured-session-env-resolver'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
@@ -26,7 +27,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
+import type { BotWorkspacePlace } from '../../shared/bots/work/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
@@ -106,12 +107,12 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botDeps,
-      resolveSessionEnv: async (record: AgentSessionRecord) => {
+      resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
         if (
           botDeps.isBotHome(record.location.workspaceId) ||
           botDeps.readOnlySession(record.sessionId)
         ) {
-          return botDeps.resolveSessionEnv(record)
+          return botDeps.resolveSessionEnv(record, launch)
         }
         const { resolveChatProjectEnv } =
           await import('./agent-session/environment/chat-project-env')

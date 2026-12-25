@@ -1,3 +1,4 @@
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
@@ -198,14 +199,14 @@ export async function prepareWorktreePushTargetWithExec(
   }
 
   try {
-    await execGit(
+    await fetchDespiteSubmoduleFailure(
       [
         'fetch',
         '--end-of-options',
         remoteName,
         buildNarrowForkFetchRefspec(remoteName, target.branchName)
       ],
-      repoPath
+      (args) => execGit(args, repoPath)
     )
   } catch (error) {
     // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.

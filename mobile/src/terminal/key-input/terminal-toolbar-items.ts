@@ -17,7 +17,7 @@ export const DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS: readonly string[] = [
   'dpad',
   'shortcuts',
   'paste',
-  'history'
+  'enter'
 ]
 
 const FIXED_IDS: ReadonlySet<string> = new Set<string>([

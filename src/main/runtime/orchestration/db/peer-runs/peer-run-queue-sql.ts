@@ -114,10 +114,9 @@ export function peerRunDispatchStateStatements(
   )
 }
 
-/** A message filed in a peer Run's mailbox, once, with its sender's Dispatch only when that Dispatch is this Run's. */
-function peerRunMailStatements(row: string): [string, string] {
-  return queueItemStatements(
-    `SELECT pr.conversation_id, ${row}.id AS message_id,
+/** A message in a peer Run's mailbox as a `worker_mail` item, with its sender's Dispatch only when that Dispatch is this Run's. */
+function peerRunMailItem(row: string): string {
+  return `SELECT pr.conversation_id, ${row}.id AS message_id,
        json_object(
          'v', ${REMOTE_OWNED_WIRE_VERSION}, 'id', ${row}.id,
          'homeRunId', pr.home_run_id, 'peerRunId', pr.run_id,
@@ -131,7 +130,13 @@ function peerRunMailStatements(row: string): [string, string] {
      FROM peer_runs pr
      LEFT JOIN message_dispatch_provenance p ON p.message_id = ${row}.id
        AND p.dispatch_id IN (SELECT id FROM dispatch_contexts WHERE run_id = pr.run_id)
-     WHERE ${row}.to_handle = 'run:' || pr.run_id
+     WHERE ${row}.to_handle = 'run:' || pr.run_id`
+}
+
+/** Mail queues home once, however often it is rerouted into the Run. */
+function peerRunMailStatements(row: string): [string, string] {
+  return queueItemStatements(
+    `${peerRunMailItem(row)}
        AND NOT EXISTS (
          SELECT 1 FROM federation_relay_items
          WHERE dispatch_id = pr.conversation_id AND direction = 'to_home'
@@ -141,13 +146,22 @@ function peerRunMailStatements(row: string): [string, string] {
   )
 }
 
+/** Mail is stored, then judged: a refusal rewrites the copy still waiting to go home, in its place. */
+const REWRITE_QUEUED_PEER_RUN_MAIL = `UPDATE federation_relay_items
+  SET (payload, byte_count) =
+    (SELECT payload, length(payload) FROM (${peerRunMailItem('NEW')}))
+  WHERE direction = 'to_home' AND message_id = NEW.id AND acked_at IS NULL
+    AND dispatch_id = (
+      SELECT conversation_id FROM peer_runs WHERE run_id = substr(NEW.to_handle, ${'run:'.length + 1})
+    )`
+
 const LATEST_TASK_DISPATCH = (taskId: string) =>
   `(SELECT id FROM dispatch_contexts WHERE task_id = ${taskId} ORDER BY rowid DESC LIMIT 1)`
 
 const NOT_CORRECTING = (dispatchId: string) =>
   `NOT EXISTS (SELECT 1 FROM peer_run_corrections WHERE dispatch_id = ${dispatchId})`
 
-const trigger = (statements: [string, string]) => `BEGIN ${statements.join(';\n')}; END;`
+const trigger = (statements: string[]) => `BEGIN ${statements.join(';\n')}; END;`
 
 /**
  * Every final message of a peer Run's mailbox and every lifecycle change of its Dispatches, their
@@ -161,6 +175,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       ${PEER_RUN_DISPATCH_STATE_VIEW_SQL}
       DROP TRIGGER IF EXISTS trg_peer_run_mail_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
+      DROP TRIGGER IF EXISTS trg_peer_run_mail_rewrite;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
@@ -173,6 +188,9 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_mail_reroute AFTER UPDATE OF to_handle ON messages
       WHEN NEW.to_handle LIKE 'run:%' AND NEW.to_handle <> OLD.to_handle AND NEW.type <> 'heartbeat'
       ${trigger(peerRunMailStatements('NEW'))}
+      CREATE TRIGGER trg_peer_run_mail_rewrite AFTER UPDATE OF subject, body ON messages
+      WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
+      ${trigger([REWRITE_QUEUED_PEER_RUN_MAIL])}
       CREATE TRIGGER trg_peer_run_dispatch_insert AFTER INSERT ON dispatch_contexts
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts

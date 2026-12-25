@@ -175,6 +175,30 @@ export async function structuredAgentChatProgramInstalled(
   return metadata ? isChatProgramAvailableOnHost(metadata, runtime) : false
 }
 
+/** `agents`' chat programs as this host has them now, from the shell facts the snapshot last captured. */
+export function structuredAgentChatPrograms(
+  agents: readonly string[],
+  runtime: HealthRuntime
+): Promise<ReadonlyMap<string, AgentSessionAgentAvailability['chatProgram']>> {
+  const looked = STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
+    agents.includes(definition.agent)
+  )
+  return withCliCommandLookupPass(
+    async () =>
+      new Map(
+        await Promise.all(
+          looked.map(
+            async (metadata) =>
+              [
+                metadata.definition.agent,
+                await observeChatProgram(metadata, runtime, true)
+              ] as const
+          )
+        )
+      )
+  )
+}
+
 /** One-shot check of installed structured chat programs without spawning or starting the shared monitor. */
 export async function installedStructuredChatAgents(
   runtime: HealthRuntime,

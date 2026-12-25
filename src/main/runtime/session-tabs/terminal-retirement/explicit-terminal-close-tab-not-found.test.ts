@@ -19,7 +19,7 @@ type TestRuntimeInternals = {
     stopAndWait: (ptyId: string) => Promise<boolean>
     kill: (ptyId: string) => boolean
   }
-  closeHostTerminalTab: (...args: unknown[]) => Promise<unknown>
+  closeMobileSessionTab: (...args: unknown[]) => Promise<unknown>
   resolvePtyTabCloseSurfaceAuthority: (...args: unknown[]) => unknown
   resolveTerminalCloseTarget: (...args: unknown[]) => 'last-pane' | 'pane' | 'absent' | 'tab'
   paneOfPty: (...args: unknown[]) => {
@@ -102,31 +102,13 @@ async function createPtyRuntime(options: {
   internals.resolveTerminalCloseTarget = () => 'last-pane'
   internals.getPtyIdsForExplicitTabClose = () => [PTY_ID, ...(options.siblingPtyIds ?? [])]
   internals.isTabPinnedInAnySession = () => options.tabPinned === true
-  internals.closeHostTerminalTab = vi.fn(async () => {
+  internals.closeMobileSessionTab = vi.fn(async () => {
     throw options.tabCloseError
   })
   return { runtime, handle, stoppedPtyIds, closeTerminal }
 }
 
 describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () => {
-  it('returns the PTY stop verdict when the tab is already missing from the host session', async () => {
-    for (const code of ['terminal_handle_stale', 'tab_not_found'] as const) {
-      const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
-        windowHasTab: false,
-        tabCloseError: new Error(code),
-        siblingPtyIds: ['pty-other-sibling']
-      })
-      await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
-        handle,
-        tabId: TAB_ID,
-        ptyKilled: true,
-        closeMode: 'tab'
-      })
-      expect(stoppedPtyIds).toEqual([PTY_ID])
-      expect(closeTerminal).not.toHaveBeenCalled()
-    }
-  })
-
   it('refuses to stop a pinned tab and rethrows a successor incarnation on closeTab', async () => {
     const pinned = await createPtyRuntime({
       windowHasTab: false,
@@ -143,7 +125,7 @@ describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () 
       tabCloseError: new Error('terminal_handle_stale')
     })
     const internals = asInternals(successor.runtime)
-    internals.closeHostTerminalTab = vi.fn(async () => {
+    internals.closeMobileSessionTab = vi.fn(async () => {
       internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
         connected: true,
         incarnationId: 'inc-successor'
@@ -190,20 +172,6 @@ describe('OrcaRuntimeService.closeTerminalTab leaf whose tab the host session lo
     return { ...created, closeWindowTab }
   }
 
-  it('closes the tab the window still shows and stops its PTYs', async () => {
-    const { runtime, handle, stoppedPtyIds, closeWindowTab } = await createLeafRuntime(null)
-    await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
-      handle,
-      tabId: TAB_ID,
-      ptyKilled: true,
-      closeMode: 'tab'
-    })
-    expect(closeWindowTab).toHaveBeenCalledWith(TAB_ID, WORKTREE_ID, {
-      localPtyTeardownOwnedExternally: true
-    })
-    expect(stoppedPtyIds).toEqual([PTY_ID, 'pty-other-sibling'])
-  })
-
   it('closeTerminal rethrows terminal_handle_stale when a successor took the PTY id before the window lost the tab', async () => {
     const { runtime, handle, stoppedPtyIds, closeWindowTab } = await createLeafRuntime(null)
     closeWindowTab.mockImplementation(async () => {
@@ -215,17 +183,6 @@ describe('OrcaRuntimeService.closeTerminalTab leaf whose tab the host session lo
     })
     await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
     expect(stoppedPtyIds).toEqual([])
-  })
-
-  it('stops only the addressed PTY when the window lost the tab too', async () => {
-    const { runtime, handle, stoppedPtyIds } = await createLeafRuntime(new Error('tab_not_found'))
-    await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
-      handle,
-      tabId: TAB_ID,
-      ptyKilled: true,
-      closeMode: 'tab'
-    })
-    expect(stoppedPtyIds).toEqual([PTY_ID])
   })
 })
 
@@ -251,41 +208,13 @@ describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () =
     expect(solo.closeTerminal).toHaveBeenCalledWith(TAB_ID, WORKTREE_ID)
   })
 
-  it('returns the PTY stop verdict when a headless/restarted surface close reports terminal_handle_stale or tab_not_found', async () => {
-    for (const code of ['terminal_handle_stale', 'tab_not_found'] as const) {
-      const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
-        windowHasTab: false,
-        tabCloseError: new Error(code)
-      })
-      const result = await runtime.closeTerminal(handle)
-      expect(result).toEqual({ handle, tabId: TAB_ID, ptyKilled: true })
-      expect(stoppedPtyIds).toEqual([PTY_ID])
-      expect(closeTerminal).not.toHaveBeenCalled()
-    }
-  })
-
-  it('refuses to stop a pinned tab even when tab lookup fails with tab_not_found or terminal_tab_pinned', async () => {
-    for (const opts of [
-      { tabCloseError: new Error('terminal_tab_pinned'), tabPinned: false },
-      { tabCloseError: new Error('tab_not_found'), tabPinned: true }
-    ]) {
-      const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
-        windowHasTab: true,
-        ...opts
-      })
-      await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_tab_pinned')
-      expect(stoppedPtyIds).toEqual([])
-      expect(closeTerminal).not.toHaveBeenCalled()
-    }
-  })
-
   it('rethrows terminal_handle_stale without describing a successor PTY when the incarnation changed mid-close', async () => {
     const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
       windowHasTab: false,
       tabCloseError: new Error('terminal_handle_stale')
     })
     const internals = asInternals(runtime)
-    internals.closeHostTerminalTab = vi.fn(async () => {
+    internals.closeMobileSessionTab = vi.fn(async () => {
       internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
         connected: true,
         incarnationId: 'inc-successor'

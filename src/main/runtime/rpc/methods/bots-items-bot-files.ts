@@ -7,7 +7,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/items/bot-items'
 import { isAgentInlineImagePath } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { BotItemError } from '../../../bots/bot-item-error'

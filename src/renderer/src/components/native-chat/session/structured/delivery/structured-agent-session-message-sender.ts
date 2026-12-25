@@ -12,7 +12,7 @@ import { resetStructuredAgentSessionReadOwnersForTests } from '../read/structure
 import {
   forgetStructuredAgentSessionFence,
   resetStructuredAgentSessionFencesForTests
-} from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import {
   applyStructuredAgentSessionSendDelivery,
   prepareStructuredAgentSessionSendSlot,
@@ -29,7 +29,7 @@ import {
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   claimStructuredAgentSessionSendChain,
   clearStructuredAgentSessionSendChain,

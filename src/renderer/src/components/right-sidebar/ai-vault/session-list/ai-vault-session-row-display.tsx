@@ -22,9 +22,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SessionTime } from './ai-vault-session-time'
 import { aiVaultSessionMessageCountKnown } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { sessionModelLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
-import './ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import './ai-vault-session-worktree'
 import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,

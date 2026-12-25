@@ -1,5 +1,8 @@
 import type { z } from 'zod'
-import type { BotGroupRead, BotGroupTurnRows } from '../../shared/bots/bot-group-command-schemas'
+import type {
+  BotGroupRead,
+  BotGroupTurnRows
+} from '../../shared/bots/groups/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -40,7 +43,7 @@ import {
 } from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
-import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import type { BotGroupTranscript } from '../../shared/bots/groups/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { groupMailHeld, holdGroupMailForRecheck } from './bot-group-held-mail'
@@ -286,7 +289,7 @@ export class BotGroupRuntime {
       if (this.pendingHomes.has(message.groupId)) {
         continue
       }
-      const group = this.db.readBotGroupRecord(message.groupId)
+      const group = this.db.botGroups.records.readBotGroupRecord(message.groupId)
       if (group === 'missing') {
         this.store.delivered([turn.operationId])
       } else if (group !== 'unreadable') {

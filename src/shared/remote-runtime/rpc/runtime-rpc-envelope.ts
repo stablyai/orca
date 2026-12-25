@@ -127,13 +127,6 @@ export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFr
   )
 }
 
-/** Same-machine IPC observation only; remote hosts own their own monotonic operation budget. */
-export type RuntimeRpcDispatchObservation = {
-  expiresAt: number
-  responseTimeoutMs: number
-  responseExpiresAt?: number
-}
-
 /** Select request params from the status of the socket that will send them. */
 export type RuntimeRequestSelection = {
   paramsForStatus: (status: unknown) => unknown

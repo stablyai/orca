@@ -21,7 +21,10 @@ import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
+import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
@@ -38,10 +41,10 @@ import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
-import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
+import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
-import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
+import { usePrefetchAvatarCapability } from '../components/bots/avatars/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
 import * as surfaceSettings from './root-surfaces/app-root-surface-settings'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -183,8 +186,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NativeChatAccountUsageDialog />
           </ModalBoundary>
         ) : null}
+        <ModalBoundary boundaryId="modal.sidebar" resetKey={activeModal}>
+          <SidebarModalHost />
+        </ModalBoundary>
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
+        <WslHostSetAsideDialogHost />
         {/* Opened by toast, SSH host row and terminal pane. */}
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
@@ -241,7 +248,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           boundaryId="modal.worktree-palette"
           resetKey={activeModal === 'worktree-palette'}
         >
-          <Suspense fallback={<WorkspaceDialogLoading modal="worktree-palette" />}>
+          <Suspense fallback={<WorktreeJumpPaletteLoading />}>
             <WorktreeJumpPalette />
           </Suspense>
         </ModalBoundary>
@@ -291,7 +298,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingVisible={onboardingGate.shouldRender}
       />
       <PluginInstallTrustDialogHost />
-      {/* Mount once per session; the internal gate selects pre-telemetry users (telemetry-plan.md §First-launch experience). */}
+      <WslMoveTypingLockDialog />
+      {/* Mount once per session; the internal gate selects pre-telemetry users. */}
       <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
         <TelemetryFirstLaunchSurface />
       </OverlayBoundary>

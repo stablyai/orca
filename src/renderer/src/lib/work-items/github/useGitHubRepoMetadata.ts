@@ -21,7 +21,7 @@ type GitHubMetadataOptions = {
   /** The repo owner's transport; absent reads through this app. */
   target?: RuntimeClientTarget | null
   ownerRepo?: GitHubOwnerRepo | null
-  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro (E9). */
+  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 

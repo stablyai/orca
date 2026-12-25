@@ -253,7 +253,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       onReady: (socket, firstPairedDevice) => {
         connectionLog.record('connected', socket)
         this.accountPhones.connected(socket)
-        this.teammatePhones.connected(socket)
+        this.teammateDevices.phones.connected(socket)
         if (socket.transport.transport === 'direct') {
           this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
         }
@@ -300,7 +300,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         if (!socket) {
           return
         }
-        this.abortWebSocketDispatches(socket.ws)
+        this.dispatchAborts.abortAll(socket.ws)
         this.stagedReplies.dropSocket(socket.ws)
         this.mobileDesktopRelay?.closePhoneConnection(socket.connectionId)
         this.binaryChannels.closeSocket(socket.connectionId)

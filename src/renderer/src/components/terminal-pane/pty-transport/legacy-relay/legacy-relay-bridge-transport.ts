@@ -14,7 +14,7 @@ import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-ve
 import {
   legacyRelayBridgedPane,
   onLegacyRelayBridgedPanesChanged
-} from './legacy-relay-bridge-panes'
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import { legacyRelayBridgeUnreachableMessage } from './legacy-relay-bridge-copy'
 
 type Callbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
@@ -139,7 +139,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       api.onReplay((event) => {
         // Main fetched this after dropping the pane's hidden output; it replaces the stale screen.
         if (mode === 'bridge' && (viewer !== null || reattaching) && event.ptyId === ptyId) {
-          callbacks?.onReplayData?.(event.replay, { clearBeforeReplay: true })
+          callbacks?.onReplayData?.(event.replay)
         }
       }),
       api.onExit((event) => {

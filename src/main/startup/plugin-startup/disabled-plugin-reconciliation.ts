@@ -8,6 +8,7 @@ import {
   setPluginServiceForRpc,
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
+import { isRecord } from '#shared/validation/record'
 
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
@@ -69,10 +70,6 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
         }
       }
     })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Checks parsed host-list metadata so valid JSON unicode escapes like `"pl\u0075gin"` never bypass cleanup. */

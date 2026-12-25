@@ -1,13 +1,13 @@
 // Synchronous admission-time owning-bot resolution for Orca-authored item mail: reads only the
 // authoritative `itemOwner` persisted in `messages.payload` and the in-memory bot catalog (zero DB I/O).
 import type { Bot } from '../../shared/bot-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/items/bot-item-note-runs'
 import {
   normalizeBotItemOwner,
   parseBotItemMailOwner,
   type BotItemOwner
-} from '../../shared/bots/bot-item-owner'
+} from '../../shared/bots/items/bot-item-owner'
 import type { StructuredMailItemOwner } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
 const botNamesByCatalog = new WeakMap<readonly Pick<Bot, 'id' | 'name'>[], Map<string, string>>()

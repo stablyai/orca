@@ -1,4 +1,3 @@
-import '../pairing/pairing'
 import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
@@ -62,7 +61,7 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   peerFingerprint?: string
 }
 
-/** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
+/** `serverStop` only for a host whose owning service stops a server (a WSL host). */
 export type RuntimeEnvironmentRemoval = {
   removed: PublicKnownRuntimeEnvironment
   serverStop?: WslHostServerStop

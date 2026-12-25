@@ -154,7 +154,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return answerWithHold(receipt, question, answered.duplicate)
     }
 
-    const peerRoute = db.getPeerMailMessage(original.id)
+    const peerRoute = db.peerMail.getPeerMailMessage(original.id)
     if (peerRoute) {
       return await replyOverPeerMail({
         runtime,

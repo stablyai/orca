@@ -3,7 +3,7 @@
 import type { GoogleConnect } from '../../../google/google-connect'
 import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { botOfToken } from '../../../bots/bot-of-caller'
+import type { botOfToken } from '../../../bots/access/bot-of-caller'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import {
   botGoogleAccess,

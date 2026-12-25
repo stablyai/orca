@@ -4,7 +4,7 @@ import {
   readBotActingTurnWithin,
   type BotActingTurn,
   type BotActingTurnLookups
-} from './bot-request-asker'
+} from './access/bot-request-asker'
 import { isRootTurnRecord } from './bot-turn-messages'
 
 /** The acting turn from the newest turns back, widening the read until one decides it or the read

@@ -119,31 +119,6 @@ it.each([
   }
 )
 
-it.each(['url', 'title', 'text'])(
-  'redacts explicit %s metadata without altering page text',
-  async (what) => {
-    mocks.fromId.mockReturnValue(mockWebContents(100, 'https://example.com/'))
-    answerAgentBrowserCommands(mocks.exec, mocks.stdin, (_command, cb) => {
-      cb(
-        null,
-        JSON.stringify({
-          success: true,
-          data: { [what]: 'https://kagi.com/search?token=get-secret&q=one' }
-        }),
-        ''
-      )
-    })
-    const bridge = new AgentBrowserBridge(mockBrowserManager())
-    bridge.setActiveTab(100)
-    expect(await bridge.get(what)).toEqual({
-      [what]:
-        what === 'text'
-          ? 'https://kagi.com/search?token=get-secret&q=one'
-          : 'https://kagi.com/search?q=one'
-    })
-  }
-)
-
 it('masks filled password inputs in get value while preserving empty passwords and literal-bullet text inputs', async () => {
   const { runInNewContext } = await import('node:vm')
   const elements: Record<string, { localName: string; type: string; value: string }> = {

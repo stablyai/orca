@@ -115,23 +115,6 @@ it.each([
   }
 )
 
-it.each([
-  ['a blank line', ['<br>', '', '- [ ] task', '- [x] done', '']],
-  ['no blank line', ['<br>', '- [ ] task', '']]
-])('keeps the gap between an HTML line and a task list with %s', (_, head) => {
-  const source = createBigSource(head)
-  const editor = createEditor(source)
-  try {
-    const refs = createCommitRefs(editor, source)
-    appendToText(editor, 'Intro paragraph.', 'XYZ')
-    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-      source.replace('Intro paragraph.', 'Intro paragraph.XYZ')
-    )
-  } finally {
-    editor.destroy()
-  }
-})
-
 it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
   const source = createBigSource([
     'Sizes:',

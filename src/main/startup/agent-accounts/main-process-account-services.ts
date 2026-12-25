@@ -68,7 +68,7 @@ export async function initializeMainProcessAccountServices(
   core.claudeAccounts = services.claudeAccounts
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
-  // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
+  // A paired client may sign this host in too; the desktop keeps its own window sign-in.
   installOrcaServerSignIn(async () => {
     const { OrcaServerSignIn } = await import('../../orca-profiles/orca-server-sign-in')
     return new OrcaServerSignIn({ account: orcaAccount })

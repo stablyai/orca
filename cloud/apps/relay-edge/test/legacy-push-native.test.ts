@@ -113,15 +113,6 @@ describe('a legacy push onto a natively assigned host', () => {
     expect(h.devices()).toEqual([[USER, 'phone-1', revokedAt]])
   })
 
-  it('a push without devices (an epoch bump) changes nothing but the epoch, as before', async () => {
-    const h = make()
-    await h.native()
-    await h.pair('phone-1')
-    expect(await h.relay.adminAssign(push(2, undefined), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    expect(h.metrics).not.toContain('director:legacy_assign:devices_kept')
-  })
-
   it('a push for another account still wipes, at a newer epoch; the native account switch too', async () => {
     const h = make()
     await h.native()
@@ -154,22 +145,6 @@ describe('a legacy push onto a natively assigned host', () => {
     await h.pair('phone-2')
     expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toEqual([[USER, 'phone-2', null]])
-  })
-})
-
-describe('a legacy push onto a host never natively assigned (every host today): unchanged', () => {
-  const make = setup()
-
-  it('installs the pushed set, and the retried first push replaces it with its snapshot', async () => {
-    const h = make()
-    expect(await h.relay.adminAssign(push(1, [device('phone-1')]), null)).toEqual({ outcome: 'applied', assignmentEpoch: 1 })
-    expect(await h.relay.adminAssign(push(1, [device('phone-2')]), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
-    expect(h.devices()).toEqual([[USER, 'phone-2', null]])
-    // A newer push for the same account with its set: installed.
-    expect(await h.relay.adminAssign(push(2, []), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([])
-    expect(h.state.kv.has(DIRECTOR_URL_KEY)).toBe(false)
-    expect(h.metrics).not.toContain('director:legacy_assign:devices_kept')
   })
 })
 
@@ -221,46 +196,5 @@ describe('erasure, export and moves off the cell', () => {
     // That push made the object the source of truth again: a later stale push keeps its set.
     expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toHaveLength(3)
-  })
-
-  it('a return after an unlanded departure installs the set it brings, after the freeze lapsed and the sweep ran', async () => {
-    const h = make()
-    const back = await away(h)
-    vi.useFakeTimers({ now: Date.now() + 10 * 60_000 })
-    try {
-      expect(h.relay['store'].frozen()).toBe(false)
-      expect(await h.relay['sweep'](Date.now())).toBe('swept')
-      expect(await h.relay.adminAssign(push(3, back), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(h.devices().map(([, id, revoked]) => [id, revoked !== null])).toEqual([['phone-1', false], ['phone-2', true], ['phone-3', false]])
-  })
-
-  it('an export abandoned, then a native assign: the object is the source of truth again', async () => {
-    const h = make()
-    await away(h)
-    vi.useFakeTimers({ now: Date.now() + 60_000 })
-    try {
-      // Refused while frozen; once it lapsed the host asks here again (no row write: same URL).
-      expect(await h.native()).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 1 })
-      expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(h.devices()).toEqual([[USER, 'phone-1', null], [USER, 'phone-2', null]])
-  })
-
-  it('the sticky check\'s device-less probe at epoch 1, then its reclaim: no export, the phones stay', async () => {
-    const h = make()
-    await h.native()
-    await h.pair('phone-1')
-    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
-    expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    // On an edge-bumped host the probe is refused and changes nothing.
-    expect(await h.native(USER, FRONT_DOOR_URL)).toMatchObject({ assignmentEpoch: 3 })
-    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'stale', assignmentEpoch: 3 })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
   })
 })

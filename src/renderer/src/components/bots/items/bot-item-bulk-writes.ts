@@ -1,8 +1,8 @@
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
-import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
-import { botHostTakes } from '../bot-host-capability'
+import { botItemStatusFields } from '../../../../../shared/bots/items/bot-item-status-fields'
+import type { BotItem, BotItemStatus } from '../../../../../shared/bots/items/bot-items'
+import { botHostTakes } from '../hosts/bot-host-capability'
 
 /** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
  *  is their one bot, or each item's own in a group's merged list. */

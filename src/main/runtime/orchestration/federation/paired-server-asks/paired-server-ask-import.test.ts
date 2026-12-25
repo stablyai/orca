@@ -76,7 +76,7 @@ describe('importPairedServerItem', () => {
     await flushPairedServerReturns(runtime, asks)
 
     expect(imported).toEqual({ card: false })
-    expect(db.getPeerMailConversation(workerDispatchId)).toBeUndefined()
+    expect(db.peerMail.getPeerMailConversation(workerDispatchId)).toBeUndefined()
     expect(callServer).not.toHaveBeenCalled()
     expect(db.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
       { dispatch_id: workerDispatchId, message_id: 'msg_worker_report' }
@@ -95,7 +95,7 @@ describe('importPairedServerItem', () => {
     receiveBotHomeMail(runtime, botChat('Docs', home), { others, retired: closed })
     const conversationId = 'peerconv_000000000001'
     for (const chat of [home, closed]) {
-      computer.insertPeerMailMessage({
+      computer.peerMail.insertPeerMailMessage({
         conversationId,
         peerFingerprint: 'fingerprint_a',
         environmentId: 'env_s',

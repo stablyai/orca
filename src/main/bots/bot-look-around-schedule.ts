@@ -11,10 +11,10 @@ import {
   lookAroundIntervalMs,
   lookAroundSchedule,
   type BotLookAround
-} from '../../shared/bots/bot-look-around'
+} from '../../shared/bots/look-around/bot-look-around'
 import { lastRunStartedAt, slotTaken, type BotLookState } from './bot-look-around-state'
 import { usageLimitedUntil } from './bot-look-around-failures'
-import { ASLEEP_RETRY_AFTER_MS } from './bot-background-run-history'
+import { ASLEEP_RETRY_AFTER_MS } from './automations/bot-background-run-history'
 
 /** A look started this soon before a slot, e.g. Look now, stands in for it. */
 export const LOOK_RECENT_MS = 60 * 60 * 1000

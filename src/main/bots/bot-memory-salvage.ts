@@ -2,7 +2,7 @@
 // model reads or writes them: fixed patterns pick the candidates, a later journal line on the same
 // work only adds a note to one, and the owner's answer is read by its exact forms alone.
 import { createHash } from 'node:crypto'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
 import { keyWords, wordSimilarity } from './bot-memory-line-words'
 
 const DAY_MS = 86_400_000
@@ -84,12 +84,14 @@ export function salvageCandidateTest(ownerNames: readonly string[]): (text: stri
     new RegExp(`${word('per')}\\s+(?:the\\s+)?${who}`, 'iu'),
     // The owner's own words after a colon: quoted ("owner: 'CSV first'"), or unquoted after a
     // name ("Dana: CSV first"). An unquoted "owner:" labels whose work it is ("owner: ctx_ab12").
-    new RegExp(`${who}\\s*:\\s*["'\\u2018\\u201c]`, 'iu'),
-    ...(named.length > 0 ? [new RegExp(`${word(named.join('|'))}\\s*:\\s*\\S`, 'iu')] : []),
+    new RegExp(`${who}\\s*[:\\uFF1A]\\s*["'\\u2018\\u201c\\u300c\\u300e]`, 'iu'),
+    ...(named.length > 0
+      ? [new RegExp(`${word(named.join('|'))}\\s*[:\\uFF1A]\\s*\\S`, 'iu')]
+      : []),
     // "Dana's call", "owner's decision".
     new RegExp(`${who}['\\u2019]s\\s+(?:call|decision|pick|choice|rule|preference)`, 'iu'),
     // A rule stated, not one merely mentioned ("no owner rule yet").
-    /\bowner rule\s*:/i
+    /\bowner rule\s*[:\uFF1A]/i
   ]
   return (text) => tests.some((test) => test.test(text))
 }
@@ -119,7 +121,7 @@ export function salvageSupersededBy(
     return null
   }
   const refs = refsOf(candidate.line)
-  const words = keyWords(factText(candidate.line))
+  const words = keyWords(botMemoryLineFact(candidate.line).text)
   const later = journal
     .filter(({ date, line }) => date !== null && date > candidate.date! && line !== candidate.line)
     .toSorted((a, b) => a.date!.localeCompare(b.date!))
@@ -127,18 +129,14 @@ export function salvageSupersededBy(
   const hit = later.findLast(
     ({ line }) =>
       (REVERSAL.test(line) && [...refsOf(line)].some((ref) => refs.has(ref))) ||
-      wordSimilarity(words, keyWords(factText(line))) >= SALVAGE.overlap
+      wordSimilarity(words, keyWords(botMemoryLineFact(line).text)) >= SALVAGE.overlap
   )
   return hit?.line ?? null
 }
 
-function factText(line: string): string {
-  return parseBotMemoryFacts(line)[0]?.text ?? line.trim()
-}
-
 /** A line's date, when it opens with one. */
 export function salvageLineDate(line: string): string | null {
-  return parseBotMemoryFacts(line)[0]?.date ?? null
+  return botMemoryLineFact(line).date
 }
 
 const NUMBERS = /^\d+(?:(?:\s*,\s*|\s+and\s+|\s+)\d+)*$/

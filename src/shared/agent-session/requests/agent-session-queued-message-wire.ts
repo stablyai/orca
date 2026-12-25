@@ -3,7 +3,7 @@
 import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentJournalMessageItem } from '../journal/agent-session-journal-types'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
-import type { BotItemOwner } from '../../bots/bot-item-owner'
+import type { BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const

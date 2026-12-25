@@ -1,24 +1,24 @@
-import { JournalSqlSessionCommits } from './journal-sql-session-commits'
+import { JournalSqlSessionCommits } from './writing/journal-sql-session-commits'
 import type { Worker } from 'node:worker_threads'
 import type {
   JournalSqlRequest,
   JournalSqlResponse,
   JournalSqlTiming
-} from './journal-sql-protocol'
-import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
-import { createJournalSqlWriteVolumeReport } from './journal-sql-write-volume-report'
-import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalWriterCommit } from './journal-writer-changes'
+} from './sql-writer/journal-sql-protocol'
+import { JournalSqlWriterStallReport } from './sql-writer/journal-sql-writer-stall-report'
+import { createJournalSqlWriteVolumeReport } from './sql-writer/journal-sql-write-volume-report'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
+import type { JournalWriterCommit } from './writing/journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
-import type { JournalSqlStoredRecords } from './journal-sql-database-read'
-import { loadJournalRolloutConfig } from './journal-rollout-flag'
-import * as ownerHolds from './journal-sql-owner-holds'
-import * as ownerWorker from './journal-sql-owner-worker'
+import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
+import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
+import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
+import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
 
-export { JOURNAL_SQL_WRITER_IDLE_STOP_MS } from './journal-sql-owner-holds'
+export { JOURNAL_SQL_WRITER_IDLE_STOP_MS } from './sql-writer/journal-sql-owner-holds'
 export type JournalSqlOwnerOptions = ownerHolds.JournalSqlOwnerOptions
-export { JournalIndeterminateWriteError } from './journal-sql-owner-worker'
+export { JournalIndeterminateWriteError } from './sql-writer/journal-sql-owner-worker'
 
 /** A lost acknowledgement never authorizes replay; close waits for the owned worker's observed exit. */
 export class JournalSqlOwner {
@@ -88,11 +88,7 @@ export class JournalSqlOwner {
           this.pending.size === 0 &&
           !this.recordInstallationRequired &&
           !this.holds.active,
-        currentWorker: () =>
-          this.activeWorker && {
-            worker: this.activeWorker.worker,
-            exited: this.activeWorker.exited.promise
-          },
+        currentWorker: () => this.activeWorker,
         sendClose: (worker) => this.sendToWorker(worker, { type: 'close' }),
         onCloseError: (worker, exited, error) => this.failAndTerminate(worker, exited, error)
       }
@@ -211,7 +207,7 @@ export class JournalSqlOwner {
     this.rollout.stop()
     this.writeVolume?.flush()
     if (!this.closing || this.pending.size > 0) {
-      const error = new Error(`journal SQL owner exited (${code})`)
+      const error = ownerWorker.journalWriterExitedError(code)
       exitedHandle?.ready.reject(error)
       this.fault(error)
     } else {
@@ -310,6 +306,9 @@ export class JournalSqlOwner {
         this.postControl({ type: 'start-deferred-indexes' })
       }
       this.idle.schedule()
+      return
+    }
+    if (this.hasOpened && this.idle.releaseFailedReopen(response)) {
       return
     }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {

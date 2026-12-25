@@ -26,6 +26,7 @@ import {
   normalizePnpmDiff,
   pnpmDiffEnvironment
 } from './xterm-patch-text.mjs'
+import { addTypedSource } from './xterm-typed-source.mjs'
 
 const DEFAULT_REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const MANIFEST_RELATIVE_PATH = path.join('config', 'patches', 'xterm-upstream.json')
@@ -418,6 +419,13 @@ function regeneratePackage(packageEntry, manifest, context) {
     patchedDir,
     assertSourcemapPolicy(manifest)
   )
+  if (packageEntry.typedSource) {
+    // Applied after the build, so lib-headless/ never contains it.
+    const typedPatch = path.join(repoRoot, packageEntry.typedSource.patch)
+    run('git', ['apply', '--whitespace=nowarn', typedPatch], { cwd: upstreamRoot })
+    addTypedSource(path.join(upstreamRoot, sourceDir), patchedDir, packageEntry.typedSource)
+    run('git', ['apply', '--reverse', '--whitespace=nowarn', typedPatch], { cwd: upstreamRoot })
+  }
 
   // Leave checkout at pinned commit plus source patch, without publish-time stamp, so git diff remains the source patch alone.
   if (packageEntry.versionStampFile) {

@@ -68,7 +68,8 @@ export function collectLocalBotGroupHomes(
     return homes
   }
   const botsProjectGroupIds = new Set(
-    (store.getProjectGroups?.() ?? [])
+    store
+      .getProjectGroups()
       .filter((group) => isBotsProjectGroup(group, botsRoot))
       .map((group) => group.id)
   )
@@ -117,7 +118,7 @@ export function hasCatalogBot(
         group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
   }
-  // Paired servers and shared bots live on runtime hosts whose catalog main does not own (§3.1 B3).
+  // Paired servers and shared bots live on runtime hosts whose catalog main does not own.
   return (
     parseExecutionHostId(hostId)?.kind === 'runtime' &&
     parseWorkspaceKey(homeWorkspaceKey)?.type === 'folder'

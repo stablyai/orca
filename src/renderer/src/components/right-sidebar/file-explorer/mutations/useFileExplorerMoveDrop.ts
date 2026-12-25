@@ -7,14 +7,7 @@ import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorer
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
-
-function extractIpcErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) {
-    return fallback
-  }
-  const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : err.message
-}
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerMoveDropParams = {
   worktreePath: string | null
@@ -107,7 +100,7 @@ export function useFileExplorerMoveDrop({
           })
         } catch (err) {
           toast.error(
-            extractIpcErrorMessage(
+            stripIpcInvokeWrapper(
               err,
               translate('components.toastFallbacks.fileMoveFailed', "Failed to move '{{name}}'.", {
                 name: fileName

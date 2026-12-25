@@ -6,6 +6,7 @@ import {
   PROFILE_STATE_LEGACY_BACKUP_COUNT,
   profileStateLegacyBackupPath
 } from './profile-state-legacy-backup-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
   try {
@@ -26,7 +27,7 @@ export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
       }
     }
     throw new ProfileStateAuthorityBootstrapError(
-      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${error instanceof Error ? error.message : String(error)}`
+      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${errorMessage(error)}`
     )
   }
 }

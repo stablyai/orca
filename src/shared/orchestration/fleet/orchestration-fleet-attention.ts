@@ -75,11 +75,10 @@ export function projectOrchestrationFleetAttention(
   // Proven exit must not also report absence and tell callers to keep waiting.
   if (
     facts.liveness.verdict !== 'exited' &&
-    (facts.outcome === 'outcome_unknown' || facts.outcome === 'finished_unverified')
+    (facts.outcome === 'outcome_unknown' || facts.outcome === 'finished_unverified') &&
+    !categories.includes('unverifiable')
   ) {
-    if (!categories.includes('unverifiable')) {
-      categories.push('unverifiable')
-    }
+    categories.push('unverifiable')
   }
   if (facts.isRoot && facts.outcome === 'succeeded') {
     categories.push('root_completion')

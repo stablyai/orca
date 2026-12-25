@@ -19,7 +19,7 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
-} from '../paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
 import { resolveWorktreeCommonGitDirectory } from './worktree-common-git-directory'
 import type {

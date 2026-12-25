@@ -380,6 +380,7 @@ module.exports = {
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
     '!out/desktop-bun-aot-core{,/**/*}',
+    '!out/desktop-daemon-jit{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -997,6 +998,8 @@ module.exports = {
     ]
   },
   nsis: {
+    // Assisted for the folder page; orca-install-directory.nsh owns it (never allowToChangeInstallationDirectory).
+    oneClick: false,
     artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
@@ -1045,13 +1048,15 @@ module.exports = {
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec|process-query)$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    // Assets.car lets macOS 26+ render the layered icon; icon.icns alone freezes in an old bevel.
+    extendInfo: { ...macUsageDescriptions, CFBundleIconName: 'icon' },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      { from: 'resources/build/Assets.car', to: 'Assets.car' },
       browserRelayResource,
       worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('darwin'),
@@ -1119,7 +1124,14 @@ module.exports = {
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO'
+    format: 'ULFO',
+    // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
+    background: 'resources/build/dmg-background.png',
+    iconSize: 96,
+    contents: [
+      { x: 132, y: 133 },
+      { x: 388, y: 133, type: 'link', path: '/Applications' }
+    ]
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)

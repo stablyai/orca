@@ -37,8 +37,8 @@ export type QueuedCarryHost = Pick<StructuredAgentSessionHost, 'conversation' | 
   }
 }
 
-/** Orchestration mail and tasks stay with the old Chat's mailbox, where dropped bot requests tell
- *  their senders; continuations and conversation commands stay with the old Chat's context. */
+/** Orchestration mail and tasks stay with the mailbox: open bot requests move in it, not as cards
+ *  (carryOpenBotRequests); continuations and conversation commands stay with the old Chat's context. */
 const carried = (card: QueuedMessageRow | null): card is QueuedMessageRow =>
   card !== null &&
   isUnsettledQueuedMessage(card) &&

@@ -314,7 +314,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     tasksSupported
   ])
 
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro (E9).
+  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
   const refreshTasks = useCallback(() => {
     void repoListReload().catch(() => {})
     void loadTasks({ silent: true, wakeWslDistro: true })

@@ -1,10 +1,10 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
-import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
+import type { BotWorkPullRequest } from '../../shared/bots/work/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
 import {

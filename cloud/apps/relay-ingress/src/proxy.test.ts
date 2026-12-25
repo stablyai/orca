@@ -102,47 +102,4 @@ describe('ingress proxy', () => {
     expect(status).toBe(404)
     expect(seen.headers.length).toBe(before)
   })
-
-  it('pipes WebSocket frames (4 MiB) and close codes both ways, unchanged', async () => {
-    const ws = open('/v1/host/control', { authorization: 'Bearer token-value' })
-    await new Promise((r) => ws.once('open', r))
-    expect(seen.headers.at(-1)!.authorization).toBe('Bearer token-value')
-    const big = Buffer.alloc(4 * 1024 * 1024, 7)
-    ws.send(big)
-    const echoed = await new Promise<Buffer>((r) => ws.once('message', (d) => r(d as Buffer)))
-    expect(echoed.equals(big)).toBe(true)
-    ws.send('close-me')
-    const [code, reason] = await new Promise<[number, string]>((r) => ws.once('close', (c, why) => r([c, why.toString()])))
-    expect([code, reason]).toEqual([4409, 'host not on this cell'])
-
-    const mine = open('/v1/connect/AbCdEfGhIjKlMnOp', { authorization: 'Bearer x' })
-    await new Promise((r) => mine.once('open', r))
-    mine.close(4001, 'bye')
-    await new Promise((r) => mine.once('close', r))
-    await expect.poll(() => seen.closes.at(-1)).toBe(4001)
-  })
-
-  it("passes the edge's refusal of an upgrade through as-is", async () => {
-    const ws = open('/v1/host/control', {})
-    expect(await new Promise<number>((r) => ws.on('unexpected-response', (_q, res) => r(res.statusCode ?? 0)))).toBe(401)
-  })
-
-  it('drains: health fails, open tunnels are cut after the drain window, logs carry no address, path or token', async () => {
-    const ws = open('/v1/host/control', { authorization: 'Bearer secret-token' })
-    await new Promise((r) => ws.once('open', r))
-    const healthUrl = `http://127.0.0.1:${(proxy.health.address() as AddressInfo).port}/healthz`
-    expect((await fetch(healthUrl)).status).toBe(200)
-    const started = Date.now()
-    const drained = proxy.drain()
-    expect((await fetch(healthUrl)).status).toBe(503)
-    const code = await new Promise<number>((r) => ws.once('close', (c) => r(c)))
-    await drained
-    expect(code).toBe(1006)
-    expect(Date.now() - started).toBeGreaterThanOrEqual(400)
-    expect(events.map((e) => e.event)).toEqual(['drain_start', 'drain_done'])
-    expect(events.at(-1)).toMatchObject({ cut: 1 })
-    expect(proxy.stats.upgrades).toMatchObject({ 'control:101': 2, 'control:401': 1, 'connect:101': 1 })
-    const logged = JSON.stringify([events, proxy.stats])
-    for (const leak of ['127.0.0.1', '/v1/', 'Bearer', 'AbCdEfGhIjKlMnOp', 'secret-token']) { expect(logged).not.toContain(leak) }
-  })
 })

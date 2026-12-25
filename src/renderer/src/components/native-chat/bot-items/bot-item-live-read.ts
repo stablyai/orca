@@ -3,13 +3,13 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botItemLastRead } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
+import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
-} from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import {
   getLiveItem,
   hasResolvedAsk,

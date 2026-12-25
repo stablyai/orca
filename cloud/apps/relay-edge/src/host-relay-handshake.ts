@@ -7,7 +7,7 @@ import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-cod
 import { metric } from './metrics'
 import type { EdgeClaims } from './env'
 import { b64, b64url, fromB64, hmacSha256, sha256B64url, timingSafeEqualStr } from './bytes'
-import { HostRelayBase, ASSIGNMENT_CHECK_DEADLINE_MS, NO_DEADLINE, LEASE_BASE_MS, LEASE_JITTER_MS, type ControlAttachment, type Conn, type Session, LAST_CONTROL_CLOSE_KEY, type LastControlClose } from './host-relay-base'
+import { HostRelayBase, ASSIGNMENT_CHECK_DEADLINE_MS, NO_DEADLINE, LEASE_BASE_MS, LEASE_JITTER_MS, type ControlAttachment, type Conn, LAST_CONTROL_CLOSE_KEY, type LastControlClose } from './host-relay-base'
 
 // `heldBefore`: a session was stored; `replaced`: another control was still seated.
 type SeatedControl = { generation: number; resumeSecret: string; rebind: boolean; heldBefore: boolean; replaced: boolean }

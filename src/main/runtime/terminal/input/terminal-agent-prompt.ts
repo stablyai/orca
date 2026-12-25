@@ -12,35 +12,36 @@ import type {
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-
 import {
-  AGENT_PROMPT_SUBMIT,
   agentPromptSubmitJoinsPasteFrame,
-  getAgentPromptHeldSubmitBudgetMs
+  getAgentPromptHeldSubmitBudgetMs,
+  AGENT_PROMPT_SUBMIT
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-
+import type {
+  AgentPromptActivity,
+  AgentPromptWaitTextCache
+} from './agent-prompt-submission-verification'
 import {
-  type AgentPromptActivity,
-  type AgentPromptWaitTextCache,
   buildAcceptedAgentPromptDelivery,
   resolveAgentPromptEffectTimeoutMs,
   settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
-import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
-import {
-  prepareWindowsAntigravityPromptWrite,
-  type ResolvedTerminalAgentPromptWrite
-} from './windows-antigravity-prompt-file'
+import { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
+import { prepareWindowsAntigravityPromptWrite } from './windows-antigravity-prompt-file'
+import type { ResolvedTerminalAgentPromptWrite } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
+import type { AgentPromptSubmissionsHost } from './agent-prompt-submissions'
 
-export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
-  protected abstract createAgentPromptRenderGate(
-    ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
-  ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
+export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithCreateAgentPromptRenderGate {
+  /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
+  protected writeTerminalAgentPrompt(...args: Parameters<AgentPromptSubmissionsHost['write']>) {
+    const [handle, ptyId] = args
+    const write = () => this.pasteAndSubmitAgentPrompt(...args)
+    return this.restoredAgentDialogs.refreshWait(handle, ptyId)?.then(write) ?? write()
+  }
 
-  protected async writeTerminalAgentPrompt(
+  private async pasteAndSubmitAgentPrompt(
     handle: string,
     ptyId: string,
     generation: number,
@@ -49,7 +50,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
   ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
-    this.assertAgentPromptGeneration(ptyId, generation)
+    this.agentPromptWritability.assertGeneration(ptyId, generation)
     const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
     const { deliverySignal, admissionSignal } = createAgentPromptSignals(
       observationSignal,
@@ -57,11 +58,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       lifecycleSignal
     )
     const incarnationId = this.ptysById.get(ptyId)?.incarnationId
-    const permission = await this.createAgentPromptPermissionGuard(
+    const permission = await this.agentPromptPermissionGuards.create(
       handle,
       ptyId,
       admissionSignal,
-      options.onPermission
+      options
     )
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
@@ -72,7 +73,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const waitTextCache: AgentPromptWaitTextCache = {}
     const readActivity = () => this.getAgentPromptActivity(handle, ptyId, waitTextCache)
     const preSubmitBaseline = submitWithPaste ? readActivity() : undefined
-    const { assertWritable, beforeWrite } = this.createAgentPromptWritabilityGuard(
+    const { assertWritable, beforeWrite } = this.agentPromptWritability.createGuard(
       handle,
       ptyId,
       generation,
@@ -129,11 +130,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (pasteSafe) {
         await pasteSafe
       }
-      const checkMove = options.manualContinuation
-      checkMove?.()
-      if (checkMove && this.terminalRunFacts.readLastTypedInputAt(ptyId) !== null) {
-        throw new Error('pane_restart_input_held')
-      }
+      options.assertContinuation?.()
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
       const initialWrite = submitWithPaste
@@ -171,7 +168,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             readLaunchWatch: () =>
               this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
             guardSubmit: (currentPastedAt) =>
-              this.guardAgentPromptSubmit(
+              this.agentPromptSubmitHolds.guardSubmit(
                 handle,
                 ptyId,
                 { ...options, promptForSchedule: activeWrite.prompt },
@@ -188,7 +185,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               permission.catchUpIfLagging(current, deliverySignal, waitTextCache),
             assertSubmitSafe: (current) => permission.assertSubmitSafe(current),
             classifyAntigravityComposer: (current, screen) =>
-              this.classifyAntigravityComposerBeforeSubmit(
+              this.agentPromptSubmitHolds.classifyAntigravityComposer(
                 ptyId,
                 options,
                 permission.baseline,
@@ -211,7 +208,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (stagedFilePath && (pastedAt === 0 || lifecycleSignal.aborted)) {
         void this.windowsAntigravityPromptFiles.discardFile(stagedFilePath)
       }
-      this.assertAgentPromptGeneration(ptyId, generation)
+      this.agentPromptWritability.assertGeneration(ptyId, generation)
       throw error
     } finally {
       renderGate?.dispose()
@@ -220,10 +217,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : options.manualContinuation || (submitWithPaste && agent !== 'omp')
+      : options.skipSubmitRetry || (submitWithPaste && agent !== 'omp')
         ? 1
         : 1 +
-          (await this.resubmitHeldAgentPromptForSend(
+          (await this.heldPromptRetries.resubmitForSend(
             ptyId,
             generation,
             {
@@ -234,7 +231,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity,
-              assertWritable: () => assertWritable(admissionSignal),
+              assertWritable: () => {
+                assertWritable(admissionSignal)
+                options.assertContinuation?.()
+              },
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,
@@ -269,28 +269,26 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       processIncarnation: this.getTerminalPromptRequestBinding(handle).processIncarnation,
       generation,
       baseline,
-      submit: withheldFor
-        ? { pastedAt, renderWait, withheldFor }
-        : { pastedAt, renderWait, enteredAt }
+      submit: { pastedAt, renderWait, ...(withheldFor ? { withheldFor } : { enteredAt }) },
+      reportsStatus: this.agentPromptReceipts.hasCurrentStatusReport(handle, ptyId)
     })
     options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
     // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
+    this.agentPromptCorrelation.register(ptyId, {
       generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
+      requestId: options.requestId,
+      baselineWorkingSequence: baseline.workingSequence,
+      baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
+    })
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,
       readActivity,
       acceptTurnStart: (evidence) =>
-        this.acceptAgentPromptTurnStart(
+        this.agentPromptCorrelation.acceptTurnStart(
           ptyId,
           generation,
           options.requestId!,
@@ -298,7 +296,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           baseline.explicitWorkingStartedAt,
           evidence
         ),
-      forgetRequest: () => this.forgetAgentPromptRequest(ptyId, generation, options.requestId!),
+      forgetRequest: () =>
+        this.agentPromptCorrelation.forget(ptyId, generation, options.requestId!),
       markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
       signal: observationSignal,
       timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs

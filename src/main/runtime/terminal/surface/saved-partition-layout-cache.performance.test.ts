@@ -1,4 +1,4 @@
-// Perf contract (SP1): cold start on main-owned layout previously reloaded
+// Perf contract: cold start on main-owned layout previously reloaded
 // the full workspace layout (including saveWorkspaceLayout + diffStoredSession) once per chat tab
 // in agent-session-tab-layout.ts and once per workspace in TerminalSurfaceIndex.sessionTabsOf,
 // blocking main for 307-317 s at ~1,900 workspaces (chats x workspaces). Startup chat restore,

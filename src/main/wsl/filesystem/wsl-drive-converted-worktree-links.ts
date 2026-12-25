@@ -1,8 +1,9 @@
 /**
- * WSL Git worktree links in a project already on Git for Windows (D1c, or Use Git for Windows):
- * listed and repaired with D1c's pair rewrite, never `git worktree repair`, which (Git 2.48+) also
- * makes every converted worktree's relative `.git` absolute, so WSL Git loses them. A record whose
- * folder is gone from a present drive is inert and not listed. Drive files only, never a share (E9).
+ * WSL Git worktree links in a project already on Git for Windows (converted from a UNC drive path,
+ * or Use Git for Windows): listed and repaired with the conversion's pair rewrite, never `git
+ * worktree repair`, which (Git 2.48+) also makes every converted worktree's relative `.git`
+ * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
+ * not listed. Drive files only, never a share.
  */
 import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
@@ -86,6 +87,9 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
   const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
+  if (written === plan.links.length) {
+    return { outcome: 'repaired', repaired: written }
+  }
   // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
   const remaining = await convertedWslAuthoredWorktreePaths(deps, repo.path)
   if (written === 0 && remaining.length > 0) {

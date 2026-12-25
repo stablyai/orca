@@ -34,7 +34,7 @@ import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -113,7 +113,7 @@ export type RuntimePtySpawnState = {
     agentSessionEnsure?: unknown
   }
   stablePaneOwner: StablePaneOwner | null
-  /** A dead pane binding kept for the fresh bind to swap (layout-owner build). */
+  /** A dead pane binding kept for the fresh bind to swap. */
   replacedPaneOwner?: ReplacedPaneOwner | null
   stablePaneBindingPersisted: boolean
   rejectedRegistrationCandidate: PtySpawnResult | null
@@ -272,7 +272,7 @@ export function createRuntimePtySpawnState(
   }
 }
 
-/** Default-deny (E9): a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
+/** Default-deny: a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
 export function isRuntimeWslBackgroundStart(ctx: RuntimePtySpawnState): boolean {
   return !ctx.preAdoptedStablePane && ctx.args.wslUserAct !== true
 }

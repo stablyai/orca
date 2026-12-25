@@ -45,14 +45,11 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
         }
       }
     }
-    this.pendingLoadFailuresByGuestId.delete(guestWebContentsId)
-    this.pendingLoadStallsByGuestId.delete(guestWebContentsId)
+    this.guestEvents.dropPending(guestWebContentsId)
     this.loadErrorsByGuestId.delete(guestWebContentsId)
     this.clearedLoadErrorsByGuestId.delete(guestWebContentsId)
     this.httpStatusByGuestId.delete(guestWebContentsId)
     this.remoteTabFaviconUrlByGuestId.delete(guestWebContentsId)
-    this.pendingPermissionEventsByGuestId.delete(guestWebContentsId)
-    this.pendingPopupEventsByGuestId.delete(guestWebContentsId)
     this.completeGuestCleanup('certificate trust', () =>
       this.certificateTrustController?.onGuestRetired(guestWebContentsId)
     )
@@ -67,7 +64,7 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
       }
     })
     this.completeGuestCleanup('pending downloads', () =>
-      this.cancelPendingDownloadsForGuest(guestWebContentsId)
+      this.downloads.cancelQueued(guestWebContentsId)
     )
   }
 }

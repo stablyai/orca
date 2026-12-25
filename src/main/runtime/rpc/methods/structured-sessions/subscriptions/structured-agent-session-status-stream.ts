@@ -1,4 +1,4 @@
-import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `agentSession.subscribeStatus` — every structured session's projected status on one stream.
 //
 // Session lists read turn state from here instead of replaying transcripts: one stream per client

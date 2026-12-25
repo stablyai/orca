@@ -50,38 +50,3 @@ export function completeFakeSpawn(
   child.emit('exit', code, null)
   child.emit('close', code, null)
 }
-
-/** What a faked spawn should do: answer, or fail to start at all. */
-export type FakeSpawnOutcome =
-  | { stdout?: string; stderr?: string; code?: number }
-  | { spawnError: Error }
-
-function settleFakeSpawn(child: ChildProcessModule.ChildProcess, outcome: FakeSpawnOutcome): void {
-  if ('spawnError' in outcome) {
-    // libuv reports missing executables asynchronously through error, not a spawn throw.
-    child.emit('error', outcome.spawnError)
-    return
-  }
-  completeFakeSpawn(child, outcome)
-}
-
-/** Use a fresh child per retry/fallback so earlier exits cannot reach later listeners. */
-export function fakeSpawnReturning(
-  outcome: FakeSpawnOutcome = {}
-): (program: string, args: readonly string[]) => ChildProcessModule.ChildProcess {
-  return fakeSpawnDispatch(() => outcome)
-}
-
-export function fakeSpawnDispatch(
-  resolve: (program: string, args: readonly string[]) => FakeSpawnOutcome
-): (program: string, args: readonly string[]) => ChildProcessModule.ChildProcess {
-  return (program, args) => {
-    const child = createFakeSpawnedChild()
-    const outcome = resolve(program, args)
-    if ('spawnError' in outcome) {
-      Object.defineProperty(child, 'pid', { value: undefined })
-    }
-    queueMicrotask(() => settleFakeSpawn(child, outcome))
-    return child
-  }
-}

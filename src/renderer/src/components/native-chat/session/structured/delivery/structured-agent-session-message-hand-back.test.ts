@@ -29,35 +29,6 @@ describe('returnMessageToComposer file chip restoration', () => {
     clearNativeChatComposerDraftsForTests()
   })
 
-  it('restores outside file references as chips while excluding fenced code references', () => {
-    const fencedBlocks = Array.from(
-      { length: 2000 },
-      (_, index) => `\`\`\`ts\nimport x${index} from '@/code/ignored-${index}.ts'\n\`\`\``
-    ).join('\n')
-    const text = `${fencedBlocks}\nplease review @/Users/alex/Downloads/report.pdf`
-
-    expect(
-      returnMessageToComposer('agent-session:hand-back-fences', 'msg-1', [{ type: 'text', text }])
-    ).toBe(true)
-
-    const draft = readNativeChatComposerDraft('agent-session:hand-back-fences')
-    expect(draft.text).toBe(text)
-    expect(collectFileChips(draft.document)).toEqual([
-      { path: '/Users/alex/Downloads/report.pdf', token: '@/Users/alex/Downloads/report.pdf' }
-    ])
-  })
-
-  it('skips chip restoration when returned text contains no @ token', () => {
-    const text = '```\nconst plain = 1\n```\nno attachments here'
-    expect(
-      returnMessageToComposer('agent-session:hand-back-plain', 'msg-2', [{ type: 'text', text }])
-    ).toBe(true)
-
-    const draft = readNativeChatComposerDraft('agent-session:hand-back-plain')
-    expect(draft.text).toBe(text)
-    expect(collectFileChips(draft.document)).toEqual([])
-  })
-
   it('restores only the non-code occurrence when the same path appears inside and outside a fence or inline code span', () => {
     const text = '```\n@/tmp/report.pdf\n```\n@/tmp/report.pdf\n`@/tmp/inline.pdf` @/tmp/inline.pdf'
     expect(

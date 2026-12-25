@@ -3,15 +3,13 @@
 import { open, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 const MAX_TAIL_CHUNK_BYTES = 512 * 1024
 const MAX_TAIL_BYTES_PER_TICK = 2 * 1024 * 1024
 const MAX_REMAINDER_BYTES = 16 * 1024 * 1024
-
-export const isMissingFsError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 
 export type FileTail = {
   offset: number
@@ -114,7 +112,7 @@ export async function readAppendedLinesResult(
   } catch (error) {
     return {
       lines: [],
-      status: isMissingFsError(error) ? 'missing' : 'unobserved'
+      status: isFileMissing(error) ? 'missing' : 'unobserved'
     }
   }
   if (!st.isFile()) {

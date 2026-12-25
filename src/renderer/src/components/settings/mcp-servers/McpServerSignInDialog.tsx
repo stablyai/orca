@@ -15,11 +15,11 @@ import {
   BotAppOutcome,
   BotAppStepHeader
 } from '@/components/bots/apps/BotAppStepParts'
-import { SignInAddressPaste } from '@/components/bots/SignInAddressPaste'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import { BotToolPasteRefused } from '@/components/bots/bot-tool-host-sign-in'
+import { SignInAddressPaste } from '@/components/bots/tools/SignInAddressPaste'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import { BotToolPasteRefused } from '@/components/bots/tools/bot-tool-host-sign-in'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { openBotToolSignInPage as openPage } from '@/components/bots/bot-tool-sign-in-state'
+import { openBotToolSignInPage as openPage } from '@/components/bots/tools/bot-tool-sign-in-state'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   botToolSignInFailureWords,
@@ -165,7 +165,7 @@ function SignInFlow({
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          const line = botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current)
+          const line = botToolSignInFailureWords(view, hostNameRef.current, tRef.current)
           settledOutcome = { ok: false, line }
           fail(line)
           return
@@ -201,7 +201,7 @@ function SignInFlow({
       }
       if (view.state === 'failed') {
         loopback?.cancel()
-        fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
+        fail(botToolSignInFailureWords(view, hostNameRef.current, tRef.current))
         return
       }
       if (view.state !== 'waiting') {

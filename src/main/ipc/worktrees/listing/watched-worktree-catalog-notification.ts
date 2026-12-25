@@ -4,13 +4,14 @@ import {
 } from '../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,
   | 'notifyWorktreeCatalogChangedForRemoteClients'
   | 'notifyWorktreeHeadsPatchedForRemoteClients'
   | 'notifyGitStatusChangedForRemoteClients'
+  | 'enrichMissingRepoGitRemoteIdentities'
 >
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -76,5 +77,14 @@ export function notifyGitStatusChangedForRemoteClients(
     remoteClientNotifier?.notifyGitStatusChangedForRemoteClients(repoId, worktreePaths)
   } catch (error) {
     console.error('[worktrees] failed to notify remote clients of git status change', error)
+  }
+}
+
+/** A project's shared Git config may have changed, for example by `git remote add`. */
+export function recheckWatchedRepoGitRemote(repoId: string): void {
+  try {
+    remoteClientNotifier?.enrichMissingRepoGitRemoteIdentities(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to re-check a project for a new Git remote', error)
   }
 }

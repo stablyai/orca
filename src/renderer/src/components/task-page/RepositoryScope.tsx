@@ -25,7 +25,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
     taskSource,
     taskSourceContextSummary
   } = model
-  // Only the user's pick is a selection act; a prune or sticky-all sync is not (E9).
+  // Only the user's pick is a selection act; a prune or sticky-all sync must not start a stopped WSL distro.
   const pickRepoSelection = (next: ReadonlySet<string>): void => {
     if (!areStringSetsEqual(next, repoSelection)) {
       useAppStore.getState().recordTaskRepoPick()

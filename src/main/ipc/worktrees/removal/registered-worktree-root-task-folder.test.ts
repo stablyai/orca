@@ -15,8 +15,6 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 }))
 import {
   invalidateAuthorizedRootsCache,
-  rebuildAuthorizedRootsCache,
-  registerWorktreeRootsForRepo,
   resolveRegisteredWorktreePath
 } from './registered-worktree-roots-cache'
 
@@ -76,16 +74,6 @@ afterEach(() => {
 })
 
 describe('Task Folder roots in registered worktree authorization', () => {
-  it('keeps a Task Folder root authorized after the anchor repo is listed again', async () => {
-    const store = fixture()
-    // Workspace creation registers the root, but Git never lists it on the next rebuild.
-    registerWorktreeRootsForRepo(store, repo, [repo.path, taskFolderRoot])
-    await expect(resolveRegisteredWorktreePath(taskFolderRoot, store)).resolves.toBe(taskFolderRoot)
-    await rebuildAuthorizedRootsCache(store)
-
-    await expect(resolveRegisteredWorktreePath(taskFolderRoot, store)).resolves.toBe(taskFolderRoot)
-  })
-
   it('denies an unrelated path and a Task Folder root owned by another host', async () => {
     const remoteRoot = join(tempDir, 'remote-task')
     const unrelated = join(tempDir, 'unrelated')

@@ -13,7 +13,7 @@ import type {
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'

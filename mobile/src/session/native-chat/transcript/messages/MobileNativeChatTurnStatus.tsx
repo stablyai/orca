@@ -1,4 +1,4 @@
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'

@@ -8,8 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { AppState } from '../../../types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
@@ -26,9 +25,14 @@ import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import { localCompanionSetupApprovals, type WorktreeCreateRequest } from './worktree-create-payload'
+import {
+  localCompanionSetupApprovals,
+  type CreateWorktreeCall,
+  type WorktreeCreateRequest
+} from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -42,71 +46,17 @@ import {
 /** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
 export type CreateWorktreeBody = (
   callState: AppState,
-  ...args: Parameters<WorktreeSlice['createWorktree']>
+  call: CreateWorktreeCall
 ) => ReturnType<WorktreeSlice['createWorktree']>
 
 export function createCreateWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   readStatuses: () => RuntimeStatuses
 ): CreateWorktreeBody {
-  return async (
-    callState,
-    repoId,
-    name,
-    baseBranch,
-    setupDecision = 'inherit',
-    sparseCheckout,
-    telemetrySource,
-    displayName,
-    linkedIssue,
-    linkedPR,
-    pushTarget,
-    createdWithAgent,
-    linkedLinearIssue,
-    branchNameOverride,
-    workspaceStatus,
-    linkedGitLabMR,
-    linkedGitLabIssue,
-    startup,
-    pendingFirstAgentMessageRename,
-    creationId,
-    linkedLinearIssueWorkspaceId,
-    linkedLinearIssueOrganizationUrlKey,
-    linkedBitbucketPR,
-    linkedAzureDevOpsPR,
-    linkedGiteaPR,
-    compareBaseRef,
-    options
-  ) => {
-    const request: WorktreeCreateRequest = {
-      repoId,
-      name,
-      baseBranch,
-      setupDecision,
-      sparseCheckout,
-      telemetrySource,
-      displayName,
-      linkedIssue,
-      linkedPR,
-      pushTarget,
-      createdWithAgent,
-      linkedLinearIssue,
-      branchNameOverride,
-      workspaceStatus,
-      linkedGitLabMR,
-      linkedGitLabIssue,
-      startup,
-      pendingFirstAgentMessageRename,
-      creationId,
-      linkedLinearIssueWorkspaceId,
-      linkedLinearIssueOrganizationUrlKey,
-      linkedBitbucketPR,
-      linkedAzureDevOpsPR,
-      linkedGiteaPR,
-      compareBaseRef,
-      options
-    }
+  return async (callState, call) => {
+    const { repoId, name, setupDecision = 'inherit', branchNameOverride, options } = call
+    const request: WorktreeCreateRequest = { ...call, setupDecision }
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
     try {
@@ -233,7 +183,7 @@ export function createCreateWorktree(
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           const shouldRetry =
             request.branchIntent !== 'open-existing-v2' &&
             request.branchIntent !== 'create-exact' &&

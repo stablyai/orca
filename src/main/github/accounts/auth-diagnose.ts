@@ -6,6 +6,7 @@ import type {
   GhAuthAccount,
   GhAuthEnvToken
 } from '../../../shared/github/accounts/auth-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 function toGhAuthEnvToken(label: string): GhAuthEnvToken | null {
   if (
@@ -35,7 +36,8 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
       currentHost = hostMatch[1]
       continue
     }
-    const loggedIn = line.match(/Logged in to (\S+) account (\S+)(?:\s+\(([^)]+)\))?/i)
+    // gh before 2.40 prints `Logged in to <host> as <user>`, one account per host.
+    const loggedIn = line.match(/Logged in to (\S+) (?:account|as) (\S+)(?:\s+\(([^)]+)\))?/i)
     if (loggedIn) {
       if (current) {
         accounts.push(current)
@@ -110,7 +112,7 @@ export async function diagnoseGhAuth(
         : ''
     raw = `${stdout}\n${stderr}`
     if (!raw.trim()) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (/ENOENT|not found|command not found/i.test(message)) {
         ghAvailable = false
       }

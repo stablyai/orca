@@ -50,7 +50,6 @@ export function sessionTerminalGestureMountAdapters(
             client,
             sendTerminalOrderedInput: terminalInputSend.request,
             connState: 'connected',
-            activeHandle: HANDLE,
             clientRef: { current: client },
             connStateRef: { current: 'connected' },
             deviceTokenRef: { current: DEVICE_TOKEN },
@@ -60,13 +59,9 @@ export function sessionTerminalGestureMountAdapters(
             terminalGestureInputBucketsRef: buckets,
             terminalGestureInputQueuesRef: queues,
             terminalGestureInputInFlightRef: inFlight,
-            liveInputRef: { current: null },
-            liveInputFocusTimerRef: { current: null },
             terminalUnsubsRef: { current: new Map([[HANDLE, () => {}]]) },
             hostQueryReplyInputSupportedRef: { current: false },
             hostProgramStatusSupportedRef: { current: false },
-            clearPendingLiveInputCommit: () => {},
-            getTerminalRef: () => undefined,
             unsubscribeTerminal: (handle) => effect('terminal-unsubscribe', { handle }),
             subscribeToTerminal: (handle) => {
               effect('terminal-subscribe', { handle })

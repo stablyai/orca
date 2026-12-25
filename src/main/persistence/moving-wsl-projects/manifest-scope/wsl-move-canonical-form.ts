@@ -4,6 +4,7 @@ import {
   toWslDistroUncPath,
   wslMappedDriveFileUrlToLinux
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const WSL_MOVE_FREE_TEXT_KEYS: ReadonlySet<string> = new Set([
   'dirtyDraftContent',
@@ -106,7 +107,7 @@ export function canonicalizeWslMoveValue(
   if (Array.isArray(value)) {
     return value.map((item) => canonicalizeWslMoveValue(item, normalize, droppedKeys, freeText))
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return value
   }
   const entries: [string, unknown][] = []
@@ -136,10 +137,6 @@ export function canonicalizeWslMoveValue(
   }
   entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
   return Object.fromEntries(entries)
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function escapeRegExp(value: string): string {

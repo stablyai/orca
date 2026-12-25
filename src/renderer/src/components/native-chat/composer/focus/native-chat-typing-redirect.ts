@@ -54,6 +54,20 @@ export function ownsNativeChatKeys(target: EventTarget | null): boolean {
   return targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
 }
 
+/** Whether the key enters text, wherever it is pressed; an IME may report no character. */
+export function isNativeChatTextKey(event: KeyboardRedirectEvent, isMac: boolean): boolean {
+  return (
+    !event.ctrlKey &&
+    !event.metaKey &&
+    // Option types characters on macOS; elsewhere Alt+key is a shortcut.
+    (event.altKey !== true || isMac) &&
+    (event.key.length === 1 ||
+      event.key === 'Process' ||
+      (event.key === 'Unidentified' &&
+        (event.keyCode === 229 || event.nativeEvent?.keyCode === 229)))
+  )
+}
+
 export function shouldRedirectNativeChatTyping(
   event: KeyboardRedirectEvent,
   isMac: boolean
@@ -62,16 +76,7 @@ export function shouldRedirectNativeChatTyping(
     event.defaultPrevented ||
     event.isComposing ||
     event.nativeEvent?.isComposing ||
-    event.ctrlKey ||
-    event.metaKey ||
-    // Option types characters on macOS; elsewhere Alt+key is a shortcut.
-    (event.altKey === true && !isMac) ||
-    (event.key.length !== 1 &&
-      event.key !== 'Process' &&
-      !(
-        event.key === 'Unidentified' &&
-        (event.keyCode === 229 || event.nativeEvent?.keyCode === 229)
-      ))
+    !isNativeChatTextKey(event, isMac)
   ) {
     return false
   }

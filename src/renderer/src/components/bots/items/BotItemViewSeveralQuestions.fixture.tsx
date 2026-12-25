@@ -3,7 +3,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { botRefKey } from '@/lib/bot-hosts'
 import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { BotItemBody } from './BotItemView'

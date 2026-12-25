@@ -15,7 +15,10 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
-import { peekBotUploadSrc as readCachedBotUploadSrc, readBotUploadSrc } from '../bot-avatar-image'
+import {
+  peekBotUploadSrc as readCachedBotUploadSrc,
+  readBotUploadSrc
+} from '../avatars/bot-avatar-image'
 import {
   startFacePictureRead,
   watchFacePictureRecovery,

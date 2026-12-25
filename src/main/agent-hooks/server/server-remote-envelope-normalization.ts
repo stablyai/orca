@@ -30,6 +30,7 @@ import {
   readClaudeSettledRequests,
   type ClaudeSettledRequest
 } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
 export type RemoteAgentStatusEnvelope = {
   paneKey: string
@@ -262,5 +263,23 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     envelope.spooledAgeMs <= AGENT_HOOK_SPOOL_MAX_AGE_MS
       ? { spooledAgeMs: envelope.spooledAgeMs }
       : {})
+  }
+}
+
+export function observeLiveWslHook(
+  applied: AgentHookEventPayload | undefined,
+  previousStatus: AgentHookEventPayload | undefined,
+  isReplay: boolean | undefined,
+  connectionId: string | null
+): void {
+  const onHook = firstHookHeardObserver.onHook
+  if (
+    onHook &&
+    applied &&
+    applied !== previousStatus &&
+    isReplay !== true &&
+    isWslHookRelayConnectionId(connectionId)
+  ) {
+    onHook(applied.payload.agentType, 'wsl', applied.paneKey)
   }
 }

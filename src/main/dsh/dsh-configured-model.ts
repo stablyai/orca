@@ -6,6 +6,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const MAX_DSH_PATCH_BYTES = 256 * 1024
 const MAX_DSH_YAML_ALIASES = 25
@@ -13,10 +14,6 @@ const MAX_DSH_YAML_ALIASES = 25
 type PatchReadResult = { ok: true; rows: readonly unknown[] } | { ok: false }
 type DisabledState = 'enabled' | 'disabled' | 'unknown'
 type ResolvedPatchRow = { matched: boolean; disabled: DisabledState; config: unknown }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function readEnvValue(
   env: Readonly<Record<string, string | undefined>>,
@@ -110,12 +107,12 @@ async function readPatchRows(filePath: string): Promise<PatchReadResult> {
 function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   const flattened: Record<string, unknown>[] = []
   for (const entry of rows) {
-    if (!isRecord(entry)) {
+    if (!isPlainRecord(entry)) {
       continue
     }
     if (Array.isArray(entry.insert)) {
       for (const inserted of entry.insert) {
-        if (isRecord(inserted)) {
+        if (isPlainRecord(inserted)) {
           flattened.push(inserted)
         }
       }
@@ -155,7 +152,7 @@ function nonEmptyString(value: unknown): string {
 }
 
 function routeFromConfig(config: unknown): string | undefined {
-  if (!isRecord(config)) {
+  if (!isPlainRecord(config)) {
     return undefined
   }
   const provider = nonEmptyString(config.provider)
@@ -165,7 +162,8 @@ function routeFromConfig(config: unknown): string | undefined {
 
 function hasRouteField(config: unknown): boolean {
   return (
-    isRecord(config) && Boolean(nonEmptyString(config.provider) || nonEmptyString(config.model))
+    isPlainRecord(config) &&
+    Boolean(nonEmptyString(config.provider) || nonEmptyString(config.model))
   )
 }
 

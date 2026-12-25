@@ -21,6 +21,7 @@ import { setBrowserGuestPageUserAgentDemand } from '../../../identity/requests/b
 import { teamsRequestUserAgent } from '../../../identity/browser-site-user-agent'
 import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
 import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
   protected abstract isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean
@@ -187,10 +188,8 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
           ? { userAgent: '' }
           : // Temporary override until cross-document navigation can update the WebContents UA.
             { userAgent: identity.userAgent, userAgentMetadata: desktopUserAgentMetadata() }
-    if (override.userAgent === '' && !this.standingCdpUserAgentOverride(guest.id)) {
-      return null
-    }
-    return override
+    const alreadyClear = override.userAgent === '' && !this.standingCdpUserAgentOverride(guest.id)
+    return alreadyClear ? null : override
   }
 
   /** Includes pending writes; undefined when no nonempty override stands. */
@@ -234,7 +233,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
         this.settleCdpUserAgentOverride(guest.id, state, operation, false)
         console.warn('[browser-manager] failed to write the tab user agent override', {
           guestWebContentsId: guest.id,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         })
         return false
       }

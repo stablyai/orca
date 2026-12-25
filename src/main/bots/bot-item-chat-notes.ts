@@ -4,10 +4,10 @@ import {
   botItemNoteEntry,
   type AgentJournalBotItemNoteItem,
   type BotItemNoteBy
-} from '../../shared/bots/bot-item-note'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
-import { botItemEventId, type BotItemLinkView } from '../../shared/bots/bot-items'
-import { botItemAskOf } from '../../shared/bots/bot-item-ask'
+} from '../../shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/items/bot-item-owner'
+import { botItemEventId, type BotItemLinkView } from '../../shared/bots/items/bot-items'
+import { botItemAskOf } from '../../shared/bots/items/bot-item-ask'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'

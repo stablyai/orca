@@ -78,6 +78,7 @@ function makeUpgradedStore(onFlush?: () => void) {
     }
   }
   return partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [anchorRepo],
     getRepoForHost: (repoId, hostId) =>
       repoId === anchorRepo.id && hostId === 'local' ? anchorRepo : undefined,
@@ -139,7 +140,7 @@ describe('migrated folder workspace startup reconciliation', () => {
 
     const runtime = new OrcaRuntimeService(store)
     // With no opened store in the process slot, reconciliation stays idle.
-    await runtime.reconcileMigratedFolderWorkspaceSessions()
+    await runtime.workspaceChatRecords.reconcileMigratedFolders()
     expect(flushed).toBe(false)
 
     // Reopen through the real process slot as on a cold startup after an interrupted upgrade.
@@ -152,7 +153,7 @@ describe('migrated folder workspace startup reconciliation', () => {
     })
     expect(reopened.hasLoadedLocalFolderWorkspace(OLD_ID)).toBe(true)
 
-    await runtime.reconcileMigratedFolderWorkspaceSessions()
+    await runtime.workspaceChatRecords.reconcileMigratedFolders()
     expect(flushed).toBe(true)
     expect(reopened.listWorkspaceSessions(MIGRATED_LOC)).toEqual({
       sessionIds: ['session-agy'],
@@ -162,7 +163,7 @@ describe('migrated folder workspace startup reconciliation', () => {
 
     // Subsequent clean startups short-circuit before touching the profile store.
     flushed = false
-    await runtime.reconcileMigratedFolderWorkspaceSessions()
+    await runtime.workspaceChatRecords.reconcileMigratedFolders()
     expect(flushed).toBe(false)
   })
 

@@ -27,13 +27,6 @@ export const BROWSER_EXTENSION_CONTENT_SCRIPT_FILE = 'orca-content-script-api.js
 /** The extension's own manifest, kept so a later shim or Orca update can rewrite from it. */
 export const BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE = 'orca-original-manifest.json'
 
-/** Body of every POST; `request` is for calls, `activeTabs` opts an event stream into active-tab sync. */
-export type BrowserExtensionWorkerRequestBody = {
-  token: string
-  request?: unknown
-  activeTabs?: boolean
-}
-
 // Why an escape: undefined is the lone ESCAPE, and a real string starting with it gains one more,
 // so no extension string can decode as undefined.
 const ESCAPE = '\u0000'

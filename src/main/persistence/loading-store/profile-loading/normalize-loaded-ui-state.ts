@@ -3,7 +3,6 @@ import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-s
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
-import '../../../../shared/orca-profiles/constants'
 import {
   getWorktreeCardModeProperties,
   isCurrentCompactWorktreeCardProperties,

@@ -1,6 +1,7 @@
 import { runProcess } from '@orca/process-host'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, extname, join, relative, resolve } from 'node:path'
 import {
   resolveCodexCommandForDelete,
   resolveOpenCodeCommandForDelete
@@ -12,6 +13,7 @@ import {
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
@@ -88,6 +90,22 @@ export async function deleteOpenCodeSessionWithCli(args: {
   })
 }
 
+async function isManagedOpenCode(program: string): Promise<boolean> {
+  const managed = installedManagedAgentCommand('opencode2')
+  if (!managed || program === managed) {
+    return program === managed
+  }
+  // The installer may hard-link or copy opencode2 beside opencode.
+  try {
+    const [folder, executable] = await Promise.all([realpath(dirname(managed)), realpath(program)])
+    const name = relative(folder, executable)
+    const suffix = extname(managed)
+    return name === `opencode${suffix}` || name === `opencode2${suffix}`
+  } catch {
+    return false
+  }
+}
+
 async function runDeleteCli(args: {
   agent: 'codex' | 'opencode'
   sessionId: string
@@ -124,9 +142,12 @@ async function runNativeDelete(
     agent === 'codex'
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
-  signal?.throwIfAborted()
+  if (!program) {
+    return { code: null, output: '', timedOut: false, spawnError: 'OpenCode CLI not found.' }
+  }
   // Orca's copy must not leave its background service running from the release folder.
-  const privateServer = standalone || program === installedManagedAgentCommand('opencode2')
+  const privateServer = standalone || (agent === 'opencode' && (await isManagedOpenCode(program)))
+  signal?.throwIfAborted()
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
   try {
     const result = await runProcess(
@@ -151,7 +172,7 @@ async function runNativeDelete(
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }
@@ -193,7 +214,7 @@ async function runWslDelete(args: {
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }

@@ -1,6 +1,6 @@
 // A bot chat's open async question rides the item ask the chat makes; the owner's answer to that ask,
 // or to a later ask on the item that replaced it, settles it in the chat (bots-items-mail.ts).
-import { parseBotItemEventId } from '../../shared/bots/bot-items'
+import { parseBotItemEventId } from '../../shared/bots/items/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from './bot-items-input'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'

@@ -127,7 +127,7 @@ export function hasTerminalCommandPainted(record: TerminalCommandPaintRecord): b
 /** Whether `agent`'s command painted: its own composer marker where it has one, else any visible
  *  post-marker byte. Shares the markerless and lost-history defaults of `hasTerminalCommandPainted`.
  *
- *  Accepted trade-off (STA-2380 C2): a known Claude whose command-start history is complete but
+ *  Accepted trade-off (STA-2380): a known Claude whose command-start history is complete but
  *  whose build or platform never sends the supported composer signal (`❯`+NBSP after DECSET 2031;
  *  the scanner's quiet fallback is deliberately not read here), and whose `✳` rest title is also
  *  off, now stays pending until the wait's own timeout instead of settling on quiet. There is no

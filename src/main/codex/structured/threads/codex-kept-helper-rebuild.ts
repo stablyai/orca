@@ -77,7 +77,7 @@ export async function rebuildKeptCodexHelpers(input: {
   timeoutMs?: number
   rebuildBudgetMs?: number
   onError: (threadId: string, error: unknown) => void
-}): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[]; unrebuilt: ReadonlySet<string> }> {
+}) {
   const primary = input.primaryThreadId
   const tree = new Set([primary])
   /** Parents a spawn item named: they win over any other source. */
@@ -127,6 +127,7 @@ export async function rebuildKeptCodexHelpers(input: {
     input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
   )
   const relay = input.connection.relay
+  const inheritedBy = (id: string) => turnIdsOf.get(parentOf.get(id) ?? primary)
   const rebuildUntil = Date.now() + (input.rebuildBudgetMs ?? REBUILD_BUDGET_MS)
   const rebuilt: string[] = []
   /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
@@ -147,7 +148,7 @@ export async function rebuildKeptCodexHelpers(input: {
       unrebuilt.add(threadId)
       return
     }
-    const inherited = turnIdsOf.get(parentOf.get(threadId) ?? primary)
+    const inherited = inheritedBy(threadId)
     // Without its parent's turns, copied context would import as its own: the snapshot settles it.
     if (!inherited) {
       unrebuilt.add(threadId)
@@ -269,7 +270,7 @@ export async function rebuildKeptCodexHelpers(input: {
         labels.get(child) ?? input.executions?.label(child) ?? null
       )
   )
-  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt }
+  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt, inheritedBy }
 }
 
 /** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata; each

@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
@@ -20,11 +20,14 @@ import {
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
-import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
+import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
-import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import {
+  openEmptyBotChat,
+  runtimeBotChatTreeHost
+} from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
@@ -37,12 +40,13 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
+import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -211,7 +215,10 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
+    handler: (params, context) => {
+      ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      return deleteBotHandler(params, context.runtime)
+    }
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

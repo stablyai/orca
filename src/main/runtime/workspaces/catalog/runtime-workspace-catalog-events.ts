@@ -1,5 +1,6 @@
 import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { onMcpHostListSignInChanged } from '../../../mcp-servers/mcp-host-list-sign-in'
+import { RuntimeWorkspaceNavigation } from '../startup/runtime-workspace-navigation'
 // Keeps the host list's epoch following sign-ins while chat MCP launch code stays lazy.
 import '../../../mcp-servers/mcp-host-list-epoch-sync'
 import { noteMcpHostListChanged } from '../../../mcp-servers/mcp-host-list-changes'
@@ -8,16 +9,38 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { PullRequestChange } from '../../../github/pull-requests/refresh/pull-request-changed-events'
-import { OrcaRuntimeWithGetStatus } from '../../hosts/runtime-status'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { RuntimeWorkspaceChangeEvents } from './runtime-workspace-change-events'
 
-export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetStatus {
-  abstract invalidateResolvedWorktreeCache(): void
+export abstract class RuntimeWorkspaceCatalogEvents extends RuntimeWorkspaceChangeEvents {
+  protected readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
+    getNotifier: () => this.notifier,
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
 
-  abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
+  /** Invalidate the worktree cache and tell the renderer to re-list after an out-of-band branch change so the new name surfaces immediately. */
+  notifyBranchRenamed(repoId: string): void {
+    this.invalidateResolvedWorktreeCache()
+    this.invalidateWorktreeScanCacheForRepo(repoId)
+    this.notifyWorktreesChanged(repoId)
+  }
 
-  protected abstract peekRepoWorktreeListing(
-    repo: Repo
-  ): { worktrees: { path: string }[] } | undefined
+  /** Like {@link notifyBranchRenamed} but carries old->new worktree id so the renderer re-keys instead of treating the id change as a deletion. */
+  notifyWorktreeFolderRenamed(repoId: string, oldWorktreeId: string, newWorktreeId: string): void {
+    this.clientSessionTabSelections.migrateWorktree(oldWorktreeId, newWorktreeId)
+    this.invalidateResolvedWorktreeCache()
+    this.invalidateWorktreeScanCacheForRepo(repoId)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    markWorktreeCatalogRefreshAnnounced(repoId)
+    // Mirror notifyBranchRenamed so in-process onClientEvent listeners also see the rename.
+    this.emitClientEvent({ type: 'worktreesChanged', repoId })
+  }
+
+  notifyFolderWorkspaceChanged(): void {
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+  }
 
   // Renderer meta writes skip its notifier after optimistic updates; remote clients still need invalidation.
   notifyWorktreesChangedForRemoteClients(repoId: string): void {
@@ -73,10 +96,12 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
   // Ids spelled as clients listed them; an unlisted path may be another spelling of any checkout, so name none.
   private listedWorktreeIds(repo: Repo, paths: readonly string[]): string[] | null {
     const listed = new Map(
-      this.peekRepoWorktreeListing(repo)?.worktrees.map((worktree) => [
-        normalizeRuntimePathForComparison(worktree.path),
-        worktree.path
-      ])
+      this.repoScans
+        .peekListing(repo)
+        ?.worktrees.map((worktree) => [
+          normalizeRuntimePathForComparison(worktree.path),
+          worktree.path
+        ])
     )
     const ids: string[] = []
     for (const path of paths) {
@@ -111,5 +136,20 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     }
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
+  /** Non-throwing store read for fallback RPC paths that must degrade to null when store-less. */
+  peekStore(): RuntimeStore | null {
+    return this.store
+  }
+
+  /** What mobileRelay.hosts.list answers changed. */
+  notifyRelayHostsChanged(): void {
+    this.emitClientEvent({ type: 'relayHostsChanged' })
+  }
+
+  /** A relayed server's agent rows changed. */
+  notifyRelayHostRowsChanged(hostId: `runtime:${string}`): void {
+    this.emitClientEvent({ type: 'relayHostRowsChanged', hostId })
   }
 }

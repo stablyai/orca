@@ -3,14 +3,13 @@ import {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
 } from './terminal-identity-read-context'
-import { OrcaRuntimeWithMailboxTerminalIdentity } from '../../orchestration/mailbox/routing/mailbox-terminal-identity'
+import { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../../orchestration/mailbox/routing/terminal-pane-mail-routing'
 import {
   type RuntimeLeafRecord,
   type RuntimePtyWorktreeRecord,
   teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalSummary
@@ -38,7 +37,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isLaunchStarting } from '../launch/launch-evidence'
 import { unshownPtyTitle } from './unshown-pty-title'
 
-export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
+export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithGetPtyRecordForPaneKey {
   protected abstract bindPtyIncarnationHandle(
     retained: PtyIncarnationHandleRecord,
     leaf: RuntimeLeafRecord
@@ -70,7 +69,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
-    const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
+    const processTitle = getLatestPtyTitle(this.terminalTitles.ptyDisplayRecord(pty))
     const title = orphaned
       ? unshownPtyTitle(this, pty, processTitle, this.store)
       : (this.getPtyManualTitle(pty) ?? processTitle)
@@ -83,7 +82,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       orphaned &&
       !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-        this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
+        this.terminalLeases.hasActiveSpawns(pty.worktreeId))
     ) {
       throw new Error('terminal_surface_ownership_unavailable')
     }
@@ -145,7 +144,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     if (
       !leaf ||
       ((leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-        !this.isSleptLeafBinding(handle, leaf))
+        !this.sleptLeafHandles.isSleptBinding(handle, leaf))
     ) {
       throw new Error('terminal_handle_stale')
     }
@@ -317,7 +316,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       return this.issuePtyHandle(panePty, context)
     }
     // A slept pane keeps its own name: the stopped process's synthetic handle cannot wake it.
-    const slept = leaf && !leaf.ptyId ? this.sleptLeafHandle(leaf) : null
+    const slept = leaf && !leaf.ptyId ? this.sleptLeafHandles.handleOf(leaf) : null
     if (slept) {
       return slept
     }

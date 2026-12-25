@@ -23,7 +23,7 @@ export function AntigravityAccountSignIn({
           verification={signIn.verification}
           retryDisabled={busy || signIn.signInDisabled}
           retryError={signIn.requestError}
-          onRetry={() => signIn.startForAccount(false)}
+          onRetry={() => signIn.startForAccount({ retry: true })}
           onDismiss={signIn.dismissError}
         />
       </div>

@@ -17,6 +17,7 @@ import {
   combinedClassifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Mutate the preference-selected project so equal origin/upstream issue numbers cannot retarget edits. */
 export async function updateIssue(
@@ -56,7 +57,7 @@ export async function updateIssue(
       })
     } catch (err) {
       // glab already-state transitions exit 0; any rejected command remains a real failure.
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()
@@ -79,7 +80,7 @@ export async function updateIssue(
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()
@@ -119,7 +120,7 @@ export async function updateIssue(
         ...glabHostEnvOptions(projectRef)
       })
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       errors.push(classifyGlabError(stderr))
     } finally {
       release()

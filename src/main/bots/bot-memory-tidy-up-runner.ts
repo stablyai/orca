@@ -4,16 +4,16 @@
 import { randomUUID } from 'node:crypto'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { botTidyUp, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
+import { botTidyUp, type TidyNowRefusal } from '../../shared/bots/soul-memory/bot-tidy-up'
 import {
   type BackgroundRunWatch,
   stopIfKept,
   runGate,
   type RunStart,
   watchBackgroundRun
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import { withoutBackgroundRun } from './bot-look-around-state'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+import type { BotMemoryHistoryRow } from '../../shared/bots/soul-memory/bot-memory-history'
 import {
   beginTidyUp,
   type BotTidyUpState,

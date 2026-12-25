@@ -37,9 +37,10 @@ async function placeRules(home: string, text: string): Promise<() => Promise<voi
   const held = previous.then(() => new Promise<void>((resolve) => (release = resolve)))
   opening.set(home, held)
   await previous
+  const before = await lstat(join(home, 'AGENTS.md')).catch(() => null)
   const undo = async (): Promise<void> => {
     try {
-      await removeFolderContextFile(home, 'AGENTS.md', 'Muse')
+      await removeFolderContextFile(home, 'AGENTS.md', 'Muse', before?.mode)
     } finally {
       release()
       if (opening.get(home) === held) {

@@ -166,8 +166,9 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
+  // A replacement thread was just started, so it has no turns; Codex refuses to list them.
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator && !opened.ephemeral
+    (keptRunning || rebuilt) && translator && !opened.ephemeral && !opened.supersededThreadId
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,

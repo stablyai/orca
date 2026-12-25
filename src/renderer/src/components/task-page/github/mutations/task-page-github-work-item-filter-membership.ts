@@ -33,10 +33,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     if (item.state === 'open' || item.state === 'merged' || item.state === 'draft') {
       return true
     }
-  } else if (query.state === 'merged') {
-    if (item.state !== 'merged') {
-      return true
-    }
+  } else if (query.state === 'merged' && item.state !== 'merged') {
+    return true
   }
 
   // is:draft forces open state, so a separate draft check must hide items that become non-draft.

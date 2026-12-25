@@ -1,5 +1,5 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
-import { OrcaRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
+import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
@@ -8,7 +8,6 @@ import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import { randomUUID } from 'node:crypto'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import {
   insertOwnedTabAfterDesktopAnchor,
@@ -25,10 +24,11 @@ import {
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
+import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
-export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithResolveMobileSessionTerminalCommand {
+export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(
     ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
   ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
@@ -94,7 +94,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
               connectionId: workspace.connectionId ?? null,
               recordedAt: Date.now(),
               ...(launch.launchConfig
-                ? { launchConfig: copySleepingAgentLaunchConfig(launch.launchConfig) }
+                ? { launchConfig: copyLaunchConfig(launch.launchConfig) }
                 : {}),
               ...(launch.launchAgent ? { launchAgent: launch.launchAgent } : {})
             })
@@ -186,7 +186,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
           recipe.launchConfig &&
           livePty.pty.launchEvidence?.kind !== 'gone'
         ) {
-          livePty.pty.launchConfig = copySleepingAgentLaunchConfig(recipe.launchConfig)
+          livePty.pty.launchConfig = copyLaunchConfig(recipe.launchConfig)
         }
       }
       livePty.pty.runtimeSessionOwned = true
@@ -278,7 +278,10 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       tabs,
       parentTabId,
       tab.isPinned === true,
-      opts.afterDesktopTabId
+      opts.afterDesktopTabId,
+      existingSurface || afterTabId
+        ? undefined
+        : this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]
     )
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,
@@ -298,8 +301,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     }
     // Store adds retirement proofs; emit that snapshot because version-deduping subscribers would miss proofs from a pre-store frame.
     const stored = this.storeMobileSessionSnapshot(worktreeId, next)
-    if (activate && this.shouldPersistHeadlessMobileSessionActivation(stored, tab)) {
-      this.persistHeadlessTerminalActiveLeaf(worktreeId, tab, stored)
+    if (activate && this.headlessTerminalActivation.appliesTo(stored, tab)) {
+      this.savedHeadlessTabs.setActiveTerminal(worktreeId, tab, stored)
     }
     const result = this.toMobileSessionTabsResult(stored)
     this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)

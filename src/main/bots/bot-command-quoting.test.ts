@@ -8,9 +8,9 @@ import type { ReportFollowUpAction } from '../../shared/orchestration/mailbox/or
 import { BOT_ROSTER_COMMANDS } from '../../shared/bot-roster'
 import { makeTestBot } from './bot.test-fixture'
 import { generatedBotHomeFiles } from './bot-home'
-import { WAKING_PLACE_REFUSAL } from './bot-owner-writes'
+import { WAKING_PLACE_REFUSAL } from './access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
-import { botRequestView, type BotRequestRecord } from './bot-request-view'
+import { botRequestView, type BotRequestRecord } from './requests/bot-request-view'
 import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 // A flag value in double quotes holding a placeholder (`<words>` or `...`) the agent fills in.

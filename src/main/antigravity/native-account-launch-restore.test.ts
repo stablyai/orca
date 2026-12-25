@@ -190,118 +190,39 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(h.getVault()).toEqual(beforeVault)
   })
 
-  it('preserves a concurrent renameAccount completed while auto-save awaits savedAs', async () => {
-    const h = harness(credential('a', 1), { keychain: true })
+  it('restores the selected account instead of re-saving a removed login written back before launch', async () => {
+    const h = harness(credential('a', 1))
     const a = (await h.service.addCurrentAccount()).activeAccountId!
-    await h.service.selectAccount(a)
-
-    // Leave an unidentified verifiedLogin entry so savedAs() awaits readWithoutPrompt().
-    const vault = h.getVault()
-    vault.verifiedLogin = {
-      fingerprint: 'revision-stale',
-      email: null,
-      subject: null,
-      authMethod: 'consumer',
-      accountId: null,
-      expiryRead: true
-    }
-    await h.store.write(vault)
-
-    const nativeB = credential('b', 2)
-    h.setNative(nativeB)
-    let releaseRead!: () => void
-    let savedAsReached!: () => void
-    const reached = new Promise<void>((resolve) => {
-      savedAsReached = resolve
-    })
-    const origQuiet = h.backend.readWithoutPrompt!
-    let calls = 0
-    h.backend.readWithoutPrompt = vi.fn(async () => {
-      calls += 1
-      // Call 1: quietNow in restore(), Call 2: read() after-check, Call 3: savedAs().
-      if (calls === 3) {
-        savedAsReached()
-        await new Promise<void>((resolve) => {
-          releaseRead = resolve
-        })
-      }
-      return origQuiet()
-    })
-
-    const launch = h.service.prepareForLaunch()
-    await reached
-    const rename = h.service.renameAccount(a, 'Work account')
-    releaseRead()
-    await Promise.all([launch, rename])
-
-    expect(h.getVault().accounts.find((entry) => entry.id === a)?.displayName).toBe('Work account')
-  })
-
-  it('never performs a second keychain read on an unsettled keychain item during auto-save', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const h = harness(credential('a', 1), { keychain: true })
-    const a = (await h.service.addCurrentAccount()).activeAccountId!
-    await h.service.selectAccount(a)
-
-    // Unsettled keychain revision causes reconcile() to return fingerprint=null.
-    h.backend.readWithoutPrompt = vi.fn(async () => ({
-      fingerprint: 'revision-unsettled',
-      stableFrom: 0,
-      settled: false
-    }))
-    vi.mocked(h.backend.read).mockClear()
-
-    // Identified by id_token: succeeds with a single keychain read.
-    const nativeB = credential('b', 2)
-    h.setNative(nativeB)
-    const launchedB = await h.service.prepareForLaunch({ mayPrompt: false })
-    expect(launchedB).toBeTruthy()
-    expect(launchedB).not.toBe(a)
-    expect(h.backend.read).toHaveBeenCalledTimes(1)
-
-    // Identified by local id_token_email: also succeeds with a single keychain read.
-    vi.mocked(h.backend.read).mockClear()
-    h.setNative(refreshedWithoutIdToken(3, 'refresh-c', 'c@example.invalid'))
-    const launchedC = await h.service.prepareForLaunch({ mayPrompt: false })
-    expect(launchedC).toBeTruthy()
-    expect(launchedC).not.toBe(launchedB)
-    expect(h.backend.read).toHaveBeenCalledTimes(1)
-  })
-
-  it('adopts external saved switches, skips quiet restores, and preserves state on failure or lookup change', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const credB = credential('b', 2)
-    const addAB = async (opts?: { keychain?: boolean }) => {
-      const h = harness(credential('a', 1), opts)
-      const a = (await h.service.addCurrentAccount()).activeAccountId!
-      h.setNative(credB)
-      const b = (await h.service.addCurrentAccount()).activeAccountId!
-      await h.service.selectAccount(a)
-      vi.mocked(h.backend.write).mockClear()
-      h.setNative(credB)
-      return [h, a, b] as const
-    }
-    const snap = (x: ReturnType<typeof harness>) => [
-      vi.mocked(x.backend.write).mock.calls.length,
-      x.getNative(),
-      x.getVault().selectedAccountId
-    ]
-    const [h, a, b] = await addAB({ keychain: true })
-    expect((await h.service.listAccounts()).restoresSelectionAtLaunch).toBe(true)
-    expect((await h.service.readCurrentAccount()).restoresSelectionAtLaunch).toBeUndefined()
-    expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
-    expect(snap(h)).toEqual([0, credB, b])
-    vi.mocked(h.backend.read).mockClear()
-    const lr = { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
-    const again = new AntigravityAccountService(h.store, h.backend, Date.now, lr)
-    expect(await again.prepareForLaunch({ mayPrompt: false })).toBe(b)
-    expect(h.backend.read).not.toHaveBeenCalled()
-    await h.service.selectAccount(a)
-    expect(h.getNative()).toBe(credential('a', 1))
-    const [f, fa] = await addAB()
-    expect(await f.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBeNull()
-    vi.mocked(f.store.write).mockRejectedValueOnce(new Error('save-fail'))
-    await expect(f.service.prepareForLaunch()).rejects.toThrow('save-fail')
-    expect(snap(f)).toEqual([0, credB, fa])
+    h.setNative(credB)
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(b)
+    await h.service.removeAccount(a)
+    expect(h.getVault().accounts.map((entry) => entry.id)).toEqual([b])
+
+    // Lingering agy process writes removed account A (even refreshed without id_token) back to native storage.
+    const removedA = refreshedWithoutIdToken(3, 'refresh-1', 'a@example.invalid')
+    h.setNative(removedA)
+    vi.mocked(h.backend.write).mockClear()
+    // Quiet background exit must keep main's quiet guard and never write the native login.
+    await expect(h.service.prepareForLaunch({ mayPrompt: false, quiet: true })).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(removedA)
+
+    // Only a real launch restores the selected account B instead of re-saving A.
+    expect(await h.service.prepareForLaunch()).toBe(b)
+    expect(h.getNative()).toBe(credB)
+    expect(h.getVault().selectedAccountId).toBe(b)
+    expect(h.getVault().accounts.map((entry) => entry.id)).toEqual([b])
+
+    // A genuinely new unsaved account C is still auto-saved as before.
+    const credC = credential('c', 4)
+    h.setNative(credC)
+    const launchedC = await h.service.prepareForLaunch()
+    expect(launchedC).toBeTruthy()
+    expect(launchedC).not.toBe(b)
+    expect(h.getVault().accounts).toHaveLength(2)
   })
 })

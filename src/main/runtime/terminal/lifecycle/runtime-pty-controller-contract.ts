@@ -139,7 +139,7 @@ export type RuntimePtyController = {
     signal?: AbortSignal
     refuseSleptWorktree?: boolean
     onPtySpawnCommitted?: () => void
-    /** Layout-owner build: whether a fresh start resumed its agent, told before its bind is written. */
+    /** Whether a fresh start resumed its agent, told before its bind is written. */
     onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void
     paneSpawnOperation?: PaneSpawnOperation
     adoptedStablePane?: {
@@ -249,7 +249,7 @@ export type RuntimePtyController = {
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
-  // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
+  // Probe renderer authority before hydration.
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number
   waitForRendererSerializer?(

@@ -35,7 +35,7 @@ export async function launchRelayDaemon(
   if (isCanceled() || isDaemonRestartInFlight()) {
     return null
   }
-  return launcher(socketPath, tokenPath, pidPath, undefined, signal)
+  return launcher({ socketPath, tokenPath, pidPath, signal })
 }
 
 const RELAY_CONNECT_TIMEOUT_MS = 5_000

@@ -19,13 +19,13 @@ import {
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenOutputRestoreRequestSession } from './hidden-output-restore-request-session'
 import {
   classifyHiddenOutputSnapshotReject,
   type HiddenOutputSnapshotResult
 } from './hidden-output-snapshot-serialize'
 
-export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): void {
+export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreRequestSession): void {
   session.requestHiddenOutputRestoreIfNeeded = function (opts?: {
     bypassScheduler?: boolean
   }): boolean {
@@ -62,7 +62,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
       return true
     }
     if (!opts?.bypassScheduler) {
-      const priority = session.isActiveSplitPane() ? 'active' : 'inactive'
+      const priority = session.isActiveSplitPane?.() ? 'active' : 'inactive'
       if (priority === 'inactive') {
         if (!session.hiddenOutputRestoreScheduled) {
           session.hiddenOutputRestoreScheduled = true

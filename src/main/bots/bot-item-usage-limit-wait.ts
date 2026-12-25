@@ -7,7 +7,7 @@ import type {
   AgentSessionStatusSummary
 } from '../../shared/agent-session/agent-session-wire'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isLiveBotItemWorker } from '../../shared/bots/bot-items'
+import { isLiveBotItemWorker } from '../../shared/bots/items/bot-items'
 import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'

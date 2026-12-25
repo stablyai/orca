@@ -1,6 +1,6 @@
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { botItemCommentImages, type BotItemCommentImage } from '../../shared/bots/bot-items'
+import { botItemCommentImages, type BotItemCommentImage } from '../../shared/bots/items/bot-items'
 import type { BotItemEventRecord } from './bot-items-schema'
 
 export function botItemCommentAttachmentBody(

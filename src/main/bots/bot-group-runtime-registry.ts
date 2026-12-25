@@ -56,7 +56,7 @@ export async function discoverStoredBotGroups(
   if (!db) {
     return null
   }
-  const state = db.botGroupStorageState()
+  const state = db.botGroups.botGroupStorageState()
   if (startup && state !== 'absent') {
     retireOrphanRoomMail(runtime, db)
   }
@@ -80,8 +80,8 @@ export function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: Orchestrat
       return
     }
     try {
-      for (const id of db.listBotGroupIdsWithUnreadRoomMail()) {
-        db.retireDeletedBotGroupMail(id)
+      for (const id of db.botGroups.mail.listBotGroupIdsWithUnreadRoomMail()) {
+        db.botGroups.retireDeletedBotGroupMail(db, id)
       }
     } catch (error) {
       console.warn('[bot-groups] could not retire deleted room mail', error)

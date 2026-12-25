@@ -257,8 +257,9 @@ export function settleKeptCodexHelperTurns(
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    const event = { type: 'notification', sessionId, threadId, helperSnapshot: true } as const
+    const notify = (method: string, params: unknown) =>
+      translator.handle({ ...event, method, params })
     notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
     // A background command still running was seeded as such; its end arrives live.
     for (const item of items.filter((entry) => entry.status !== 'inProgress')) {

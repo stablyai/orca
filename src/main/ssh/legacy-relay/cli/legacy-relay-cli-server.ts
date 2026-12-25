@@ -35,9 +35,10 @@ import {
   loadLegacyRelayOrchestrationMethods,
   runLegacyRelayCliCall
 } from './legacy-relay-cli-call-limits'
-import { formatLegacyRelayCliResult, isRecord } from './legacy-relay-cli-output'
+import { formatLegacyRelayCliResult } from './legacy-relay-cli-output'
 import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
 import { orchestrationDbClassLoading } from '../../../runtime/orchestration/db/orchestration-db-class'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const METHODS: ReadonlySet<string> = new Set([
   'orchestration.check',
@@ -184,7 +185,7 @@ async function dispatchAsCaller(
 ): Promise<RpcResponse> {
   const methods = await loadLegacyRelayOrchestrationMethods()
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
-  const authority = runtime.registerOrchestrationCompatibilitySshAttachment(
+  const authority = runtime.orchestrationSshAttachments.register(
     deps.targetId,
     `legacy-relay:${randomUUID()}`,
     {
@@ -218,7 +219,7 @@ async function dispatchAsCaller(
       { signal, authenticatedCallerFingerprint: fingerprint }
     )
   } finally {
-    runtime.releaseOrchestrationCompatibilitySshAttachment(authority.attachmentId)
+    runtime.orchestrationSshAttachments.release(authority.attachmentId)
   }
 }
 
@@ -288,7 +289,7 @@ async function servePostOutput(
   await orchestrationDbClassLoading()
   const invocation = admit(deps, env, signal)
   const { caller } = invocation
-  const post = isRecord(params.postOutput) ? params.postOutput : {}
+  const post = isPlainRecord(params.postOutput) ? params.postOutput : {}
   const ack =
     post.kind === 'legacy_check_ack' && Array.isArray(post.messageIds)
       ? {

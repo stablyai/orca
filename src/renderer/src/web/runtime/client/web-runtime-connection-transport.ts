@@ -25,6 +25,7 @@ import {
 } from './web-runtime-connection-socket'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
 
@@ -212,7 +213,7 @@ export class WebRuntimeConnectionTransport {
       this.lifecycle.assertCurrent?.()
       socket = new WebSocket(withWebClientUpgradeMarker(this.connection.endpoint))
     } catch (error) {
-      this.requestRegistry.rejectAll(error instanceof Error ? error.message : String(error))
+      this.requestRegistry.rejectAll(errorMessage(error))
       this.scheduleReconnect()
       return
     }

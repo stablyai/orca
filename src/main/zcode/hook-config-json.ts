@@ -4,9 +4,9 @@ import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { readCrashNulFilledHookConfigBackup } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type ZCodeConfigSource = {
   text: string | null
@@ -29,7 +29,7 @@ export function parseZCodeConfigText(
     return {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isPlainObject just proved this is a plain object; ZCodeConfig only adds optional keys over its index signature.
-  return isPlainObject(parsed) ? (parsed as ZCodeConfig) : null
+  return isPlainRecord(parsed) ? (parsed as ZCodeConfig) : null
 }
 
 /** Null text means the file is absent. */

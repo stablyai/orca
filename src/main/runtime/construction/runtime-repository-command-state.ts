@@ -7,8 +7,6 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
-import type { RuntimeWorkspaceCatalog } from '../workspaces/catalog/workspace-catalog'
-import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
@@ -29,6 +27,8 @@ import {
   LazyRuntimeGitHubReviewMutationCommands,
   LazyRuntimeGitHubReviewQueryCommands
 } from '../integrations/github/lazy-runtime-github-review-commands'
+import { RuntimeLinearCommandsLoader } from '../integrations/linear/runtime-linear-commands-loader'
+import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linear-commands'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -72,7 +72,8 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         ? {
             linkedIssue: meta.linkedIssue,
             linkedGitLabIssue: meta.linkedGitLabIssue,
-            linkedWorkItem: meta.linkedWorkItem
+            linkedWorkItem: meta.linkedWorkItem,
+            linkedItems: meta.linkedItems
           }
         : null
     },
@@ -109,16 +110,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   /** Remote views consume raw bytes even with a hidden desktop; resync daemon marks so those streams are never thinned. */
   onRemoteTerminalViewPresenceChanged: ((ptyId: string) => void) | null = null
 
-  protected readonly interactiveWaitProbesByPtyId = new Map<
-    string,
-    Promise<RuntimeTerminalAgentStatus | undefined>
-  >()
-
-  // Keystroke bursts share a cached proven-absent verdict instead of probing per send.
-  protected readonly provenAbsentLeafPtyVerdicts = new Map<string, number>()
-
-  protected readonly leafPtyAbsenceProbes = new Map<string, Promise<boolean>>()
-
   protected readonly hostedReviews = new LazyRuntimeHostedReviewCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     resolveTarget: (args) => this.resolveHostedReviewTarget(args),
@@ -138,11 +129,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     recordPROutcome: (...args) => this.hostPRCache?.record(...args)
   })
 
-  protected abstract hasFreshResolvedWorktreeCache(): boolean
-  protected abstract resolveExplicitWorktreeIdScoped(
-    ...args: Parameters<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
-  ): ReturnType<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
-
   /** Set only on a renderer-less host (orcad), whose served PR reads must fill its own cache. */
   hostPRCache: HostPRCache | null = null
 
@@ -158,7 +144,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     if (worktreeIds.length === 0) {
       return { worktrees: [], repos: [] }
     }
-    if (this.hasFreshResolvedWorktreeCache()) {
+    if (this.worktreeCatalog.isFresh()) {
       return { worktrees: await this.listResolvedWorktrees(), repos }
     }
     const prCache = this.store?.getGitHubCache?.().pr
@@ -202,7 +188,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     const reads = createScopedWorktreeReads()
     const resolved = await Promise.all(
       uniqueIds.map((id) =>
-        this.resolveExplicitWorktreeIdScoped(id, LOCAL_EXECUTION_HOST_ID, reads)
+        this.worktreeCatalog.resolveScopedId(id, LOCAL_EXECUTION_HOST_ID, reads)
       )
     )
     return {
@@ -263,7 +249,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected readonly repositoryHooks = new LazyRuntimeRepositoryHooksCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     resolveProjectGroupOwner: (groupId) => {
-      const group = this.store?.getProjectGroups?.().find((entry) => entry.id === groupId)
+      const group = this.store?.getProjectGroups().find((entry) => entry.id === groupId)
       return group ? projectGroupHookOwner(group) : null
     },
     readCreateSourceHooks: async (repo, source) => {
@@ -303,5 +289,15 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     this.clientHostedBrowserRows.publishAll()
   }
 
-  protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
+  private readonly linearCommandsLoader = new RuntimeLinearCommandsLoader({
+    getStore: () => this.store,
+    showTerminal: (handle) => this.showTerminal(handle),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
+
+  loadLinearCommands(): Promise<RuntimeLinearCommands> {
+    return this.linearCommandsLoader.load()
+  }
 }

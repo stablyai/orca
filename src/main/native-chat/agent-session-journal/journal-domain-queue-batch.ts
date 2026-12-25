@@ -6,26 +6,26 @@ import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/r
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
-import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
+import { combinedQueueBody, refuseBatch } from './queued-messages/journal-domain-queue-batch-body'
+import { journalDomainHeldMessageIds } from './queued-messages/journal-domain-edit-leases'
 import type { JournalAutomaticSelection } from './journal-automatic-submission'
-import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
+import { journalDomainInputEligibility } from './input-order/journal-domain-input-eligibility'
 import {
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses
-} from './journal-domain-queue-reads'
-import { JournalSqlScope } from './journal-sql-scope'
+} from './queued-messages/journal-domain-queue-reads'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import {
   insertJournalDomainQueueRow,
   journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
-import type { JournalDomainSubmissionTarget } from './journal-domain-submission-records'
+import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
+import type { JournalDomainSubmissionTarget } from './submissions/journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
-import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
-import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
+import type { JournalWriterOperation, JournalWriterTarget } from './writing/journal-writer-command'
+import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
+import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import { queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'

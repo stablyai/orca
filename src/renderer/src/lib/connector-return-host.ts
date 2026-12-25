@@ -1,4 +1,4 @@
-import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'

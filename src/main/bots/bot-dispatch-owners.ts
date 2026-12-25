@@ -1,6 +1,6 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotDispatchPlacement } from './bot-chat-dispatches'
-import type { BotChatTreeEntry } from './bot-chat-tree-entry'
+import type { BotChatTreeEntry } from './chat-tree/bot-chat-tree-entry'
 
 const NO_OWNERS: ReadonlySet<string> = new Set()
 

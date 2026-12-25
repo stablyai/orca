@@ -27,7 +27,19 @@ import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
-export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
+type MobileSessionDocumentReadersScope = Pick<
+  MobileSessionTabApplicationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'connState'
+  | 'markdownDocsRef'
+  | 'setMarkdownDocs'
+  | 'setFileDocs'
+  | 'sessionTabsRef'
+>
+
+export function useMobileSessionDocumentReaders(scope: MobileSessionDocumentReadersScope) {
   const {
     hostId,
     worktreeId,
@@ -164,7 +176,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   const readFileTab = useCallback(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
-      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
       wakeWslDistro = false
     ) => {
       if (!client) {

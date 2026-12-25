@@ -2,12 +2,13 @@ import {
   flushClosingEditorBuffers,
   flushEditorFrames,
   hasEditorFrameFlush
-} from '@/components/editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
 } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
+import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { useAppStore } from '@/store/index'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -91,7 +92,7 @@ function collectPtyWorkspaceMap(
 }
 
 /**
- * Flush drafts for departing workspaces without letting a slow async lane starve the session write (F2):
+ * Flush drafts for departing workspaces without letting a slow async lane starve the session write:
  * 1. Flush synchronous editor buffers and start the session write immediately.
  * 2. In parallel, flush any async editor frames (followed by a follow-up session write) and settle chat drafts.
  */
@@ -190,7 +191,7 @@ function waitWithBudget(
 }
 
 /**
- * Renderer side of the §4.2 quiesce handshake: hold pty:write for departing workspaces,
+ * Renderer side of the quiesce handshake: hold pty:write for departing workspaces,
  * flush pending drafts and session view patches (bounded within 1 s, no prompt), then reply ownership:released.
  */
 export function installWindowOwnershipReleaseListener(deps: {
@@ -223,7 +224,10 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, deps.flushPendingSessionWrite)
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
+      flushPureClientDesktopOverlays()
+      return deps.flushPendingSessionWrite()
+    })
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {
@@ -260,7 +264,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     settleOwnershipHeldInputAck(ackId, accepted)
   })
 
-  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs (R1).
+  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs.
   const unsubMoved = ownership.onMoved?.((notice) => {
     if (notice.fromWindowKey === notice.toWindowKey) {
       return

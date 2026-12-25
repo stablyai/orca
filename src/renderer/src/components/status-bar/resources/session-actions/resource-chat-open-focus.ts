@@ -1,5 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { useAppStore } from '../../../../store/index'

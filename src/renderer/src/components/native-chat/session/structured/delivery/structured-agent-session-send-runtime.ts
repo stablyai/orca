@@ -20,7 +20,7 @@ import {
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
 

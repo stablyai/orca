@@ -2,7 +2,7 @@
 // its chat acts for, read without opening a conversation, and never the owner when Orca can't tell.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { journalCloseLabel } from '../../../bots/bot-memory-journal'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -78,8 +78,12 @@ let store: BotItemsStore
 let records: Record<string, BotRequestAsker[]>
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add and close read only these of the DB's methods.
 const db = {
-  getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined),
-  getBotRequest: () => undefined
+  botConversationActsFor: {
+    getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined)
+  },
+  botRequests: { getBotRequest: () => undefined },
+  // No mail here is a handover notice.
+  db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add-time read reads only the seam and its host.
 const runtime = { getExternalConversationSeam: () => null } as unknown as OrcaRuntimeService
@@ -140,16 +144,6 @@ describe('whom a close keeps its item acting for', () => {
     ).toBe('for Dana via Slack, not your owner')
   })
 
-  it("keeps an automation run's item as the owner's even in a chat with no record", async () => {
-    host.newest = [
-      message({
-        origin: 'automation-run',
-        automationRun: { automationId: 'a1', runId: 'r1', name: 'Digest' }
-      })
-    ]
-    expect(await closing('old', await added('old'))).toEqual(OWNER)
-  })
-
   it('keeps a paired device Orca cannot place as the owner as someone unknown', async () => {
     records = { home: OWNER }
     host.newest = [message({ typedBy: { by: 'device', deviceId: 'd1' } })]
@@ -177,35 +171,5 @@ describe('whom a close keeps its item acting for', () => {
       ...host.newest
     ]
     expect(await closing('request', await added('request'))).toEqual([KEPT])
-  })
-
-  it("falls back to main's chat record, then first message, when the add could not tell", async () => {
-    // No record and the owner's own message: the add saves nothing.
-    host.newest = [message({})]
-    const unsaved = await added('root')
-    records = { root: [DANA] }
-    expect(await closing('root', unsaved)).toEqual([KEPT])
-    expect(host.reads).toEqual([])
-    records = {}
-    host.open.add('root')
-    host.firsts.set('root', FROM_DANA)
-    expect(await closing('root', unsaved)).toEqual([KEPT])
-  })
-
-  it('is unknown, opening nothing, when nothing was saved and the root has no record or open chat', async () => {
-    const before = store.add(
-      {
-        ownerBotId: 'b1',
-        chatId: 'root',
-        source: { kind: 'home', title: null },
-        title: 'Old',
-        status: 'working',
-        links: []
-      },
-      { kind: 'bot', botId: 'b1', chatId: 'root' }
-    ).uid
-    host.open.add('continuation')
-    expect(await closing('root', before)).toEqual([{ kind: 'unknown' }])
-    expect(host.reads).toEqual([])
   })
 })

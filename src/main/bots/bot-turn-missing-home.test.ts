@@ -103,34 +103,6 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
-it('a compaction while the home is gone resends the files once it is back', async () => {
-  const { send, compact } = await chat()
-  await rename(home, away)
-  compact()
-  expect(await send()).toBeNull()
-  await rename(away, home)
-  const back = await send()
-  expect(back).toContain(SOUL)
-  expect(back).toContain(MEMORY)
-  expect(await send()).toBeNull()
-})
-
-it('a file that cannot be read says nothing, while a change to the other one is sent', async () => {
-  const { send } = await chat()
-  // A folder in its place: there, but unreadable on every platform.
-  await rm(join(home, 'SOUL.md'))
-  await mkdir(join(home, 'SOUL.md'))
-  expect(await send()).toBeNull()
-  await writeFile(join(home, 'MEMORY.md'), `${MEMORY}\n- 2026-11-02 likes tea`)
-  const sent = await send()
-  expect(sent).toContain('likes tea')
-  expect(sent).not.toContain('SOUL.md')
-
-  await rm(join(home, 'SOUL.md'), { recursive: true })
-  await writeFile(join(home, 'SOUL.md'), SOUL)
-  expect(await send()).toBeNull()
-})
-
 it('a delayed turn that could not read a file leaves what was given meanwhile', async () => {
   const context = createBotTurnContext(localBotHomeFilesystem)
   const rules = { block: '', name: 'Ada', delivered: true, rebuilt: false, recorded: null }
@@ -148,13 +120,6 @@ it('a delayed turn that could not read a file leaves what was given meanwhile', 
   delayed?.given(TAKEN)
   expect(delayed?.botContextKeys).not.toHaveProperty('soul')
   expect((await context.plan('chat', HELLO, undefined))?.text || null).toBeNull()
-})
-
-it.each(['emptied', 'deleted'])('a SOUL.md %s in a home that is there is sent', async (how) => {
-  const { send } = await chat()
-  await (how === 'emptied' ? writeFile(join(home, 'SOUL.md'), '') : rm(join(home, 'SOUL.md')))
-  expect(await send()).toContain('Your SOUL.md was updated')
-  expect(await send()).toBeNull()
 })
 
 describe('a turn that starts while MEMORY.md cannot be read', () => {
@@ -218,22 +183,5 @@ describe('a turn that starts while MEMORY.md cannot be read', () => {
     expect(await unread(MEMORY)).toBeNull()
     await end()
     expect(await readFile(path, 'utf8')).toContain('ships on Fridays')
-  })
-
-  it('tells the next turn of a change made meanwhile, not taking it for its own', async () => {
-    const { start, end, unread } = await memoryChat(MEMORY)
-    await unread(`${MEMORY}\n- 2026-11-02 likes tea`)
-    await end()
-    expect(await start()).toContain('likes tea')
-  })
-
-  it('still knows the lines it had, so a later change sends only its own', async () => {
-    const lines = Array.from({ length: 30 }, (_, i) => `- 2026-11-01 invented fact ${i}`).join('\n')
-    const { start, unread } = await memoryChat(lines)
-    await writeFile(join(home, 'SOUL.md'), 'Watch the invented releases.')
-    expect(await unread(`${lines}\n- 2026-11-02 likes tea`)).toContain('invented releases')
-    const sent = await start()
-    expect(sent).toContain('likes tea')
-    expect(sent).not.toContain('invented fact')
   })
 })

@@ -36,7 +36,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
             ? "Worker's mailbox notice may not have been submitted"
             : stop.startEvidence?.continuePrompt
               ? "Worker's continue prompt may not have been submitted"
-              : WORKER_STOP_SUBJECTS[stop.reason]
+              : stop.closedBy
+                ? 'Worker closed by the user'
+                : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -245,6 +247,9 @@ function describeNextStep(
     return [
       'Its Dispatch is closed as failed, and its task has failed too many times to be retried automatically. Tell the user.'
     ]
+  }
+  if (stop.closedBy) {
+    return ['Do not start it again unless the user asks.']
   }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.

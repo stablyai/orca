@@ -11,7 +11,7 @@ import {
   type BotItemEvent,
   type BotItemChatKind,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import type {
   BotItemEventRecord,
   BotItemLinkRecord,

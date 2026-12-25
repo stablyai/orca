@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
-import { createBotOwnerMatcher } from '../../shared/bots/bot-homes'
+import { createBotOwnerMatcher } from '../../shared/bots/workspaces/bot-homes'
 import type { Bot } from '../../shared/bot-types'
 import { normalizeFolderWorkspaces } from '../../shared/folder-workspaces/folder-workspaces'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
@@ -307,12 +307,15 @@ describe('bot deletion & group cleanup invariants', () => {
     const db = openDb()
     const owner = { actsFor: [{ kind: 'owner' as const }] }
     const prefix = teammateTabListKey({ botId: 'b-dead', accountId: '' })
-    db.recordBotConversationActsFor('s-dead', owner)
-    db.recordBotConversationActsFor('s-mate', { ...owner, listHolder: `${prefix}a1` })
-    db.recordBotConversationActsFor('s-live', owner)
+    db.botConversationActsFor.recordBotConversationActsFor('s-dead', owner)
+    db.botConversationActsFor.recordBotConversationActsFor('s-mate', {
+      ...owner,
+      listHolder: `${prefix}a1`
+    })
+    db.botConversationActsFor.recordBotConversationActsFor('s-live', owner)
 
     const admit = (id: string, toBotId: string, purpose: 'handoff' | 'question') =>
-      db.admitBotRequest({
+      db.botRequests.admitBotRequest({
         rootKey: id,
         fromBotId: 'b-live',
         toBotId,
@@ -325,7 +328,7 @@ describe('bot deletion & group cleanup invariants', () => {
     const settled = (id: string, toBotId: string, outcome: 'dropped' | 'answered') => {
       admit(id, toBotId, 'handoff')
       db.markAsRead([id], taker)
-      db.recordBotRequestOutcome(id, outcome)
+      db.botRequestOutcomes.recordBotRequestOutcome(id, outcome)
     }
     settled('m-settled', 'b-dead', 'dropped')
     settled('m-reply', 'b-dead', 'dropped')
@@ -346,13 +349,19 @@ describe('bot deletion & group cleanup invariants', () => {
     ).toBe(true)
 
     const delArgs = { sessionIds: ['s-dead'], listHolderPrefix: prefix }
-    expect(db.deleteBotConversationActsFor(delArgs)).toBe(2)
+    expect(db.botConversationActsFor.deleteBotConversationActsFor(delArgs)).toBe(2)
     expect(
-      db.getBotConversationActsFor('s-dead') ?? db.getBotConversationActsFor('s-mate')
+      db.botConversationActsFor.getBotConversationActsFor('s-dead') ??
+        db.botConversationActsFor.getBotConversationActsFor('s-mate')
     ).toBeUndefined()
-    expect(db.getBotConversationActsFor('s-live')).toBeDefined()
-    expect(db.pruneSettledBotRequests('b-dead')).toBe(1)
-    expect(db.getBotRequest('m-settled') ?? db.getBotRequestOutcome('m-settled')).toBeNull()
-    expect(['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.getBotRequest(id)))).toBe(true)
+    expect(db.botConversationActsFor.getBotConversationActsFor('s-live')).toBeDefined()
+    expect(db.botRequests.pruneSettledBotRequests('b-dead')).toBe(1)
+    expect(
+      db.botRequests.getBotRequest('m-settled') ??
+        db.botRequestOutcomes.getBotRequestOutcome('m-settled')
+    ).toBeNull()
+    expect(
+      ['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.botRequests.getBotRequest(id)))
+    ).toBe(true)
   })
 })

@@ -13,7 +13,7 @@ import {
   salvagingArray
 } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { botItemOwnerSchema, type BotItemOwner } from '../../bots/bot-item-owner'
+import { botItemOwnerSchema, type BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** Resolve senders through the storing host's orchestration mailbox address (dispatch:<id> for federation), never a pane key. */
 export type AgentMessageSender = Readonly<{
@@ -61,6 +61,8 @@ export type OrchestrationMailMessage = Readonly<{
   /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
    *  bot memory tag only when every message on the notice carries it. Host-written. */
   ownerSourced?: true
+  /** An escalation, a question or urgent-priority mail: goes in even while Codex writes. */
+  urgent?: true
 }>
 
 /** "You have N orchestration messages": the pointer a terminal agent is typed, for a mailbox's
@@ -142,6 +144,7 @@ const mailNoticeSchema = lazyZodSchema(() =>
         from: z.string(),
         senderIndex: salvagedOptional('senderIndex', z.number().int().nonnegative()),
         content: salvagedOptional('content', mailContentSchema),
+        urgent: salvagedOptional('urgent', z.literal(true)),
         ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })
     ),

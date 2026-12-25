@@ -211,13 +211,20 @@ export async function replaceInDoc(
   for (const [index, pair] of args.pairs.entries()) {
     const label =
       args.pairs.length > 1 ? `Pair ${index + 1} ("${short(pair.old)}")` : `"${short(pair.old)}"`
+    const spansBreak = `${label} spans a line break; replace one paragraph at a time.`
     if (pair.old.includes('\n') || pair.old.includes(VERTICAL_TAB)) {
-      problems.push(`${label} spans a line break; replace one paragraph at a time.`)
+      problems.push(spansBreak)
       continue
     }
     const count = findInDocument(texts, pair.old, args.matchCase === true).length
     if (count === 0) {
-      problems.push(`${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`)
+      // `docs read` shows a line break in a table cell as `<br>`.
+      const withBreaks = pair.old.replaceAll('<br>', VERTICAL_TAB)
+      problems.push(
+        findInDocument(texts, withBreaks, args.matchCase === true).length > 0
+          ? spansBreak
+          : `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
+      )
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`

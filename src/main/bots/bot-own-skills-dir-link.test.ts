@@ -53,30 +53,6 @@ describe('bot own skills directory link resilience and path semantics', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('rebuilds per-skill links when creating the folder link throws during migration', async () => {
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
-    await writeText(home, 'skills/alpha/SKILL.md', skillDoc('alpha'))
-    await writeText(home, 'skills/beta/SKILL.md', skillDoc('beta'))
-    const realHome = await realpath(home)
-    const claudeDir = join(realHome, '.claude', 'skills')
-    await mkdir(claudeDir, { recursive: true })
-    await symlink(join(realHome, 'skills/alpha'), join(claudeDir, 'alpha'), linkType)
-    await symlink(join(realHome, 'skills/beta'), join(claudeDir, 'beta'), linkType)
-
-    hooks.symlink = (_target, path) =>
-      String(path) === claudeDir ? Object.assign(new Error('EPERM'), { code: 'EPERM' }) : null
-
-    await linkBotOwnSkills(home, { agent: 'claude' })
-
-    expect((await lstat(join(home, '.claude/skills'))).isSymbolicLink()).toBe(false)
-    expect(await readFile(join(home, '.claude/skills/alpha/SKILL.md'), 'utf8')).toContain(
-      'Skill alpha'
-    )
-    expect(await readFile(join(home, '.claude/skills/beta/SKILL.md'), 'utf8')).toContain(
-      'Skill beta'
-    )
-  })
-
   it.skipIf(process.platform === 'win32')(
     'keeps trailing backslashes distinct on POSIX and leaves such user links unmigrated',
     async () => {

@@ -3,8 +3,12 @@
 // no bot needs to, so finished work stays findable after status leaves MEMORY.md.
 import { join } from 'node:path'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
-import { actsForOwner, type BotRequestAsker, distinctAskers } from '../../shared/bots/bot-acts-for'
-import type { BotItem } from '../../shared/bots/bot-items'
+import {
+  actsForOwner,
+  type BotRequestAsker,
+  distinctAskers
+} from '../../shared/bots/access/bot-acts-for'
+import type { BotItem } from '../../shared/bots/items/bot-items'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
 import type { BotHomeFilesystem } from './bot-home'
 import type { BotItemClose } from './bot-items-reads'

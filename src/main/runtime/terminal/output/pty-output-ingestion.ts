@@ -10,7 +10,6 @@ import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 import { observeTerminalCommandPaint } from '../input/terminal-command-paint-record'
-import type { CommandPaintMarks } from '../input/terminal-command-paint'
 import {
   appendCompletedTerminalTranscript,
   detachSharedTailRings,
@@ -22,34 +21,15 @@ import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
 } from '../wait/terminal-wait-tail-state'
-import {
-  preScanPtyChunkOscTitles,
-  type PreScannedHeadlessTerminalChunk
-} from './pty-chunk-osc-title-prescan'
+import { preScanPtyChunkOscTitles } from './pty-chunk-osc-title-prescan'
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
+import { WaitBlockedChecks } from '../wait/wait-blocked-checks'
+import { createTerminalAgentStatusProcessor } from '#shared/program-status/terminal-agent-status-processor'
 
 export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
-  protected abstract recordOsc7MetadataForPty(
-    ptyId: string,
-    data: string
-  ): { cwd: string | null; cwdChanged: boolean }
-  protected abstract processAgentStatusOscForPty(
-    ptyId: string,
-    data: string
-  ): ProcessedAgentStatusChunk
-  protected abstract recordRecentPtyOutput(ptyId: string, data: string): void
-  protected abstract noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
   abstract maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
-  protected abstract trackHeadlessTerminalData(
-    ptyId: string,
-    data: string,
-    outputSequence: number,
-    forwardQueryReplies?: boolean,
-    preScanned?: PreScannedHeadlessTerminalChunk
-  ): void
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
-  protected abstract scheduleWaitBlockedCheck(ptyId: string, appendedText: string, at: number): void
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   protected abstract recordPtyWorktree(
     ptyId: string,
@@ -81,20 +61,27 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
     provenance?: { origin: 'process'; yieldsToHookSince: number }
   ): void
-  protected abstract restoreAgentPromptLifecycleByteOrder(
-    ptyId: string,
-    titleInput: string,
-    lastPayloadTitleOffset: number | null
-  ): void
-  protected abstract flushPendingTerminalSideEffectFacts(
-    ptyId: string,
-    entry: RuntimePtyTitleTrackerEntry
-  ): void
+
+  protected readonly waitBlockedChecks = new WaitBlockedChecks({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
+    recordPermissionObservation: (ptyId) =>
+      this.agentPromptLifecycles.recordPermissionObservation(ptyId)
+  })
 
   /** Scan on arrival for the settled tracker and the shared in-flight capture tracker. */
   protected scanProviderModeTrackers(ptyId: string, data: string): void {
     this.providerModeTrackersByPtyId.get(ptyId)?.scan(data)
-    this.providerModeSnapshotScansByPtyId.get(ptyId)?.tracker.scan(data)
+    this.providerBuffers.scanLiveModes(ptyId, data)
+  }
+
+  private processAgentStatusOscForPty(ptyId: string, data: string): ProcessedAgentStatusChunk {
+    let processor = this.agentStatusOscProcessorsByPtyId.get(ptyId)
+    if (!processor) {
+      processor = createTerminalAgentStatusProcessor()
+      this.agentStatusOscProcessorsByPtyId.set(ptyId, processor)
+    }
+    return processor(data)
   }
 
   onPtyData(
@@ -107,7 +94,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
     this.ptyOutputSequenceById.set(ptyId, outputSequence)
     this.scanProviderModeTrackers(ptyId, data)
-    const osc7Metadata = this.recordOsc7MetadataForPty(ptyId, data)
+    const osc7Metadata = this.terminalCwds.recordOutput(ptyId, data)
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
@@ -123,7 +110,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       this.oscTitleScanTailByPtyId.delete(ptyId)
     }
 
-    this.recordRecentPtyOutput(ptyId, data)
+    this.recentPtyOutputs.append(ptyId, data)
     // Use advertised dev-server URLs for workspace ports instead of kernel bind addresses.
     advertisedUrlWatcher.ingest(ptyId, data, at)
     // Capture query ownership in the ingestion/drop tick; queued writes must not reinterpret later subscriber/settings changes.
@@ -131,7 +118,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.
     this.maybeHydrateHeadlessFromRenderer(ptyId)
     // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
-    this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies, {
+    this.headlessLiveOutput.track(ptyId, data, outputSequence, forwardQueryReplies, {
       escapeTail,
       ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
     })
@@ -149,8 +136,14 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       pty.lastOutputAt = at
       const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
       ptyNormalized = normalized
+      if (normalized.text) {
+        pty.lastTextOutputAt = at
+      }
       pty.tailPendingAnsi = normalized.pendingAnsi
-      this.noteCommandPaintMarks(ptyId, observeTerminalCommandPaint(pty, data, normalized.text, at))
+      this.shellCommandMarks.notePaintMarks(
+        ptyId,
+        observeTerminalCommandPaint(pty, data, normalized.text, at)
+      )
       const nextTail = appendNormalizedToTailBuffer(
         pty.tailBuffer,
         pty.tailPartialLine,
@@ -175,7 +168,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       pty.tailTruncated = pty.tailTruncated || nextTail.truncated || nextTranscript.truncated
       pty.tailLinesTotal += nextTail.newCompleteLines
       pty.tailPreview = null
-      this.scheduleWaitBlockedCheck(ptyId, normalized.text, at)
+      this.waitBlockedChecks.schedule(ptyId, normalized.text, at)
     }
 
     for (let leafIndex = 0; leafIndex < leaves.length; leafIndex += 1) {
@@ -295,10 +288,10 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
           agentStatusChunk.lastPayloadCleanOffset === null
             ? null
             : (previousTitleScanTail?.length ?? 0) + agentStatusChunk.lastPayloadCleanOffset
-        this.restoreAgentPromptLifecycleByteOrder(ptyId, titleInput, lastPayloadTitleOffset)
+        this.agentPromptLifecycles.restoreByteOrder(ptyId, titleInput, lastPayloadTitleOffset)
       } finally {
         // Always flush, even after tracker exceptions, so facts cannot leak into the next chunk's seq.
-        this.flushPendingTerminalSideEffectFacts(ptyId, titleTrackerEntry)
+        this.terminalSideEffects.flushPending(ptyId, titleTrackerEntry)
       }
     }
     // OSC 9999 already republishes via store changes; only title changes need another session publish.

@@ -273,6 +273,11 @@ export const GROK_ACP_DIALECT: AcpDialect = {
     const parsed = toolMetaSchema.safeParse(update._meta)
     return parsed.success ? parsed.data['x.ai/tool'].name : undefined
   },
+  // Grok saves this command and its chained parts, not all of bash; MCP prompts reuse the option id.
+  permissionOptionLabel: ({ name }) =>
+    name === "Yes, and don't ask again for bash commands"
+      ? "Yes, and don't ask again for this command"
+      : undefined,
   request: grokRequest,
   elicitationComplete: (method) => method.replace(/^_/, '') === 'x.ai/mcp/elicit_complete',
   settleRequest: grokSettleRequest,

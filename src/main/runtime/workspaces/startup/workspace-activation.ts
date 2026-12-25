@@ -1,26 +1,24 @@
 import { OrcaRuntimeWithForegroundInspection } from './workspace-foreground-inspection'
-import {
-  navigationTargetsClients,
-  navigationTargetsHost,
-  resolveRuntimeNavigationTarget
-} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { phoneWakeReport } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  type WorktreeStartupDraftPaste,
-  type WorktreeStartupFollowup,
-  buildWorktreeStartupForAgent,
-  buildWorktreeStartupForDraft,
-  resolveWorktreeStartupDraftAgent
+import type {
+  WorktreeStartupDraftPaste,
+  WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { awaitedChatTabCommand } from '../../terminal/launch/awaited-agent-tab-placement'
+import type {
+  RuntimeLayoutApplyRun,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
+import { prefetchRuntimeWorktreeCreateBase } from '../creation/runtime-worktree-create-base-prefetch'
+import { GroupFolderCreation } from '../creation/group-folder-creation'
+import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import { CreatedWorktreeTerminals } from './created-worktree-terminals'
+import { ManagedWorktreeActivation } from './managed-worktree-activation'
+import { ProvisionedTabLayout } from './provisioned-tab-layout'
+import { WorktreeStartupPlans } from './worktree-startup-plans'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeLineageResolution } from '../lineage/runtime-worktree-lineage-resolution'
 import { recordCreatedWorktreeLineage as recordCreatedWorktreeLineageState } from '../lineage/runtime-worktree-lineage-recording'
@@ -35,195 +33,94 @@ import {
 } from './runtime-worktree-terminal-provisioning'
 import { waitForTerminalComposer } from '../../terminal/wait/terminal-composer-lifetime'
 import { pasteStartupDraftInCustody } from './startup-draft-custody'
-import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 import {
   readPtyFreshComposerHold,
   waitForFreshComposerOnPty,
   watchLaunchComposer,
   type FreshComposerPtyHost
 } from '../../terminal/wait/launch-composer-watch'
-import { ownsHostReadMarks } from '../../../bots/team-share/teammate-rules'
 import type {
   ManagedWorktreeActivationOptions,
   ManagedWorktreeActivationResult
 } from './managed-worktree-activation-contract'
 
 export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithForegroundInspection {
-  protected abstract toAgentSessionOptions(
-    preferences: AgentLaunchPreferences | undefined
-  ): Record<string, string> | undefined
-  protected abstract getWorktreeStartupReadinessHost(): WorktreeStartupReadinessHost
-  protected abstract getWorktreeTerminalProvisioningHost(
-    createdWorktree?: Worktree
-  ): WorktreeTerminalProvisioningHost
+  abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  protected abstract applyRoutedLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply>
 
-  async activateManagedWorktree(
+  protected readonly startupPlans = new WorktreeStartupPlans({
+    getStore: () => this.store,
+    resolveLaunchRuntime: (...args) => this.resolveStartupAgentLaunchRuntime(...args)
+  })
+
+  private readonly provisionedTabs = new ProvisionedTabLayout({
+    applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+    hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+    applyHeadlessTabProps: (...args) => this.publishedHeadlessTabs.setProps(...args),
+    getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
+    tabIdOf: (pty) => this.paneOfPty(pty).tabId,
+    getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf
+  })
+
+  private readonly activation = new ManagedWorktreeActivation(
+    {
+      assertGraphReady: () => this.assertGraphReady(),
+      getStore: () => this.store,
+      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
+      wakeWorkspaceVm: (worktreeId) => this.wakeWorkspaceVm(worktreeId),
+      notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+      hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+      refreshPhoneTabs: async (worktreeId) => {
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
+          allowAttachedWindow: true
+        })
+        await this.refreshMobileSessionPtyRecords()
+        this.notifyMobileSessionTabsChanged(worktreeId)
+      },
+      queueSleepingAgentWake: (worktreeId) => this.queueSleepingAgentWake(worktreeId),
+      mainHoldsSleptPane: (worktreeId, paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey)
+    },
+    this.workspaceNavigation
+  )
+
+  protected readonly createdWorktreeTerminals = new CreatedWorktreeTerminals({
+    getPtyController: () => this.ptyController,
+    getNotifier: () => this.notifier,
+    getGraphStatus: () => this.graphStatus,
+    hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+    createTerminal: (...args) => this.createTerminal(...args),
+    pasteStartupDraft: (handle, draft) => this.pasteStartupDraftWhenReady(handle, draft),
+    deliverStartupFollowup: (...args) => this.deliverStartupFollowup(...args),
+    provisionTerminals: (...args) => this.provisionManagedWorktreeTerminals(...args)
+  })
+
+  private readonly groupFolderCreation = new GroupFolderCreation(
+    {
+      requireStore: () => this.requireStore(),
+      toResolvedWorktree: (workspace) => this.folderWorkspaceToResolvedWorktree(workspace),
+      resolveLaunchScope: (...args) => this.resolveTerminalWorkspaceLaunchScope(...args),
+      readSetupTrust: () => readUnattendedSetupTrustContext(this),
+      waitForSetup: (handle, signal) => this.waitForSetupTerminalCompletion(handle, signal)
+    },
+    this.createdWorktreeTerminals
+  )
+
+  protected finishGroupFolderCreation(...args: Parameters<GroupFolderCreation['finish']>) {
+    return this.groupFolderCreation.finish(...args)
+  }
+
+  activateManagedWorktree(
     worktreeSelector: string,
     opts: ManagedWorktreeActivationOptions
   ): Promise<ManagedWorktreeActivationResult> {
-    this.assertGraphReady()
-    const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
-    opts.signal?.throwIfAborted()
-    opts.plugin?.assertActive?.()
-    const repo = this.store?.getRepo(worktree.repoId)
-    if (!repo) {
-      throw new Error('repo_not_found')
-    }
-    // A workspace this host runs on a recipe VM (over its SSH target) wakes with its opening;
-    // the wake can outlast activation, so it runs on its own and records its failure.
-    void this.wakeWorkspaceVm(worktree.id).catch((error: unknown) =>
-      console.warn('[runtime] workspace VM wake failed', error)
-    )
-    const navigation = resolveRuntimeNavigationTarget({ ...opts, defaultTarget: 'host' })
-    const targetsHost = navigationTargetsHost(navigation)
-    const targetsClients = navigationTargetsClients(navigation)
-
-    const target = this.store ? worktreeRowTarget(this.store, worktree) : undefined
-    if (
-      !targetsHost &&
-      ownsHostReadMarks(opts.reader) &&
-      target &&
-      this.store?.getWorktreeMetaForHost?.(target.id, target.hostId)?.isUnread
-    ) {
-      // Mobile/web activation bypasses renderer selection, so main must acknowledge unread state.
-      this.store.setWorktreeMeta(target, { isUnread: false })
-      this.notifyWorktreesChanged(repo.id)
-    }
-
-    let sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable' =
-      'not-applicable'
-    let hostWindow: ManagedWorktreeActivationResult['hostWindow']
-    if (targetsHost || targetsClients) {
-      // Inactive renderer-owned panes may need desktop activation to gain PTYs.
-      if (targetsHost) {
-        const requested = this.notifyHostActivateWorktree(
-          repo.id,
-          worktree.id,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          {
-            hostId: getRepoExecutionHostId(repo),
-            ...(opts.plugin && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-              ? { allowRuntimeEnvironment: true as const }
-              : {})
-          }
-        )
-        hostWindow = requested
-          ? 'requested'
-          : this.hasAuthoritativeWindow()
-            ? 'unavailable'
-            : 'none'
-      }
-      if (targetsClients) {
-        this.notifyClientsActivateWorktree(repo.id, worktree.id, undefined, navigation)
-      }
-    }
-    if (!targetsHost) {
-      // Refresh phone surfaces without navigating attached desktops.
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id, {
-        allowAttachedWindow: true
-      })
-      await this.refreshMobileSessionPtyRecords()
-      this.notifyMobileSessionTabsChanged(worktree.id)
-      // Why: main resumes a workspace sleep's agents; only a window wakes its own hibernation.
-      if (opts.clientKind === 'mobile') {
-        // Not awaited: behind a running sleep it would outlast the phone's request timeout.
-        const worktreeId = worktree.id
-        void this.queueSleepingAgentWake(worktreeId)
-        // Wake records live in the repo host's partition, including SSH.
-        const records = this.store?.getWorkspaceSession?.(getRepoExecutionHostId(repo))
-        sleepingAgentWake = phoneWakeReport(
-          records?.sleepingAgentSessionsByPaneKey,
-          worktreeId,
-          Boolean(this.hasAuthoritativeWindow()),
-          (paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey)
-        )
-      }
-    }
-    return {
-      repoId: repo.id,
-      worktreeId: worktree.id,
-      activated: true,
-      sleepingAgentWake,
-      ...(hostWindow ? { hostWindow } : {})
-    }
+    return this.activation.activate(worktreeSelector, opts)
   }
 
-  /** Use buildStartupForDraft's selection so launches can name the agent before creation. */
-  async resolveStartupDraftAgent(repo: Repo, requestedAgent?: TuiAgent): Promise<TuiAgent | null> {
-    if (!this.store) {
-      return null
-    }
-    return resolveWorktreeStartupDraftAgent({
-      repo,
-      settings: this.store.getSettings(),
-      ...(requestedAgent ? { requestedAgent } : {})
-    })
-  }
-
-  protected async buildStartupForDraft(
-    repo: Repo,
-    draft: string,
-    requestedAgent?: TuiAgent,
-    launchSource?: string,
-    inputs?: {
-      createdWithAgent?: TuiAgent
-      startupAgentArgs?: string | null
-      startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
-      startupLaunchPreferences?: AgentLaunchPreferences
-    }
-  ): ReturnType<typeof buildWorktreeStartupForDraft> {
-    if (!this.store) {
-      return null
-    }
-    return buildWorktreeStartupForDraft({
-      repo,
-      draft,
-      originalAgent: inputs?.createdWithAgent ?? requestedAgent,
-      agentArgs: inputs?.startupAgentArgs,
-      sessionOptions:
-        inputs?.startupSessionOptions ??
-        this.toAgentSessionOptions(inputs?.startupLaunchPreferences),
-      ...(requestedAgent ? { requestedAgent } : {}),
-      ...(launchSource ? { launchSource } : {}),
-      settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent)
-    })
-  }
-
-  protected buildStartupForAgent(
-    repo: Repo,
-    agent: TuiAgent,
-    prompt: string | undefined,
-    launchPreferences?: AgentLaunchPreferences,
-    launchInputs?: {
-      agentArgs?: string | null
-      sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
-      extraAgentArgs?: string
-      suppressStartupUpdatePrompt?: boolean
-      launchSource?: string
-      onPromptCarry?: (carried: boolean) => void
-      forceLine?: true
-      /** The existing workspace it starts in; absent is a new workspace of `repo`. */
-      launchScope?: TerminalWorkspaceLaunchScope
-    }
-  ): ReturnType<typeof buildWorktreeStartupForAgent> {
-    if (!this.store) {
-      throw new Error('runtime_unavailable')
-    }
-    const { launchScope, ...startupInputs } = launchInputs ?? {}
-    return buildWorktreeStartupForAgent({
-      repo,
-      agent,
-      ...(prompt !== undefined ? { prompt } : {}),
-      ...(launchPreferences ? { launchPreferences } : {}),
-      ...startupInputs,
-      settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent, launchScope),
-      toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
-    })
+  resolveStartupDraftAgent(repo: Repo, requestedAgent?: TuiAgent): Promise<TuiAgent | null> {
+    return this.startupPlans.resolveDraftAgent(repo, requestedAgent)
   }
 
   protected recordCreatedWorktreeLineage(
@@ -249,7 +146,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
           this.ptysById.get(ptyId)?.connectionId
             ? this.readCommandMarkForeground(ptyId, agent)
             : this.readLaunchedAgentForeground(ptyId, agent),
-        assertRewrittenAllowed: (text) => this.assertRewrittenTerminalTextAllowed(text)
+        assertRewrittenAllowed: (text) => this.terminalResumeScopes.assertRewrittenTextAllowed(text)
       },
       handle,
       draft,
@@ -295,7 +192,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       readiness: this.getWorktreeStartupReadinessHost(),
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
       readHold: (ptyId) =>
-        readPtyFreshComposerHold(this.ptysById.get(ptyId), this.readLiveTerminalScreenLines(ptyId))
+        readPtyFreshComposerHold(this.ptysById.get(ptyId), this.terminalScreens.readLines(ptyId))
     }
   }
 
@@ -312,6 +209,55 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     this.pasteStartupDraftWhenReady(handle, draft)
   }
 
+  protected getWorktreeStartupReadinessHost(): WorktreeStartupReadinessHost {
+    return {
+      getPtyId: (handle) => this.getLivePtyForHandle(handle)?.pty.ptyId ?? null,
+      getForegroundProcess: (ptyId) => this.ptyController!.getForegroundProcess(ptyId),
+      hasChildProcesses: (ptyId) =>
+        this.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
+      subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
+      readRecentOutput: (ptyId) => this.recentPtyOutputs.read(ptyId),
+      write: (ptyId, data, inputKind) => this.ptyController?.write(ptyId, data, inputKind)
+    }
+  }
+
+  protected getWorktreeTerminalProvisioningHost(
+    createdWorktree?: Worktree
+  ): WorktreeTerminalProvisioningHost {
+    return {
+      canSpawn: () => Boolean(this.ptyController?.spawn),
+      createTerminal: (selector, options) =>
+        this.createTerminal(selector, options, createdWorktree),
+      setTabTitle: (handle, title) => this.provisionedTabs.setTitle(handle, title),
+      setTabColor: (handle, color) => this.provisionedTabs.setColor(handle, color),
+      getSetupTerminalTitle: () => this.getSetupTerminalTitle(),
+      applyDefaultTabs: (worktreeId, tabs) => this.provisionedTabs.applyDefaults(worktreeId, tabs),
+      expectAgentTab: (worktreeId) => this.workspacesAwaitingAgentTab.add(worktreeId),
+      getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
+      recordSetupCompletionToken: (ptyId, token) =>
+        this.setupCompletionTokenByPtyId.set(ptyId, token)
+    }
+  }
+
+  /** Main's chat queue and a client's own open both pass here; the marker lasts until a chat opens. */
+  protected async applyPlacingAwaitedChat(
+    command: WindowLayoutCommand,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply> {
+    if (
+      command.type !== 'openAgentSessionTab' ||
+      !this.workspacesAwaitingAgentTab.has(command.workspace)
+    ) {
+      return this.applyRoutedLayoutCommand(command, run)
+    }
+    const saved = this.getWorkspaceSessionForWorktree(command.workspace)
+    const reply = await this.applyRoutedLayoutCommand(awaitedChatTabCommand(command, saved), run)
+    if (reply.ok) {
+      this.workspacesAwaitingAgentTab.delete(command.workspace)
+    }
+    return reply
+  }
+
   async provisionManagedWorktreeTerminals(
     args: Parameters<typeof provisionWorktreeTerminals>[1],
     createdWorktree?: Worktree
@@ -320,5 +266,17 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       this.getWorktreeTerminalProvisioningHost(createdWorktree),
       args
     )
+  }
+
+  prefetchManagedWorktreeCreateBase(args: {
+    repoSelector: string
+    baseBranch?: string
+  }): Promise<void> {
+    return prefetchRuntimeWorktreeCreateBase({
+      ...args,
+      store: this.store,
+      resolveRepo: (selector) => this.resolveRepoSelector(selector),
+      remoteFetches: this.remoteFetches
+    })
   }
 }

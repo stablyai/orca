@@ -19,10 +19,8 @@ export function focusNativeChatCover(pane: { container: Pick<Element, 'querySele
     return false
   }
   const active = cover.ownerDocument.activeElement
-  if (active === cover || !cover.contains(active)) {
-    if (!focusNativeChatPromptCard(cover, null)) {
-      cover.focus({ preventScroll: true })
-    }
+  if ((active === cover || !cover.contains(active)) && !focusNativeChatPromptCard(cover, null)) {
+    cover.focus({ preventScroll: true })
   }
   return true
 }

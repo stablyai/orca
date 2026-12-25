@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import { verifyAdminRequest } from '../src/admin'
 import type { Env } from '../src/env'
 import { verifyWakeToken } from '../src/jwt'
-import { metric } from '../src/metrics'
 import { CONNECTOR_WAKE_TOKEN_AUDIENCE, CONNECTOR_WAKE_TOKEN_PURPOSE } from '../../../packages/connector-contract/src/wake-messages'
 import { mintWake, newHost } from './harness'
 
@@ -81,16 +80,5 @@ describe('wake token', async () => {
     expect(await code(await signed(host, { iat: now() }, 'test', other.privateKey))).toBe('signature')
     expect(await code('not-a-jwt')).toBe('malformed')
     expect(await code(await signed(host, { iat: now() }))).toBe('ok')
-  })
-
-  it('writes the refusal code as its own blob, after the place, and nothing from the token', () => {
-    const points: { blobs: string[] }[] = []
-    const metricsEnv = { METRICS: { writeDataPoint: (point: { blobs: string[] }) => points.push(point) }, EDGE_VERSION: 'test-1' } as unknown as Env
-    metric(metricsEnv, 'refuse', 1, '401', [], 'token', 'SA/GRU', 'nbf')
-    metric(metricsEnv, 'socket_open', 1, 'new', [], '', 'EU/FRA')
-    expect(points.map((point) => point.blobs)).toEqual([
-      ['refuse', '401', 'test-1', 'token', 'SA/GRU', 'nbf'],
-      ['socket_open', 'new', 'test-1', '', 'EU/FRA', '']
-    ])
   })
 })

@@ -1,7 +1,7 @@
 import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'

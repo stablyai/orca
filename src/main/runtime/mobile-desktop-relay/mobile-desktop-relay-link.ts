@@ -52,7 +52,7 @@ export type RelayedRequestTags = { idlePassive?: unknown; personAsked?: unknown 
 export type RelayedRequestAsk = { background: boolean; personAsked: boolean }
 
 export function relayedRequestAsk(tags: RelayedRequestTags): RelayedRequestAsk {
-  // Tagged a poll (a catalog load, a status sync): it never wakes the host (E9).
+  // Tagged a poll (a catalog load, a status sync): it never wakes the host.
   const background = tags.idlePassive === true
   return { background, personAsked: !background && tags.personAsked === true }
 }
@@ -190,7 +190,7 @@ export class RelayLink {
   ): Promise<boolean> {
     this.noteAsked(method, personAsked)
     // A person's call never joins a poll's open: that open refuses rather than wake an idle WSL
-    // host, so the call would get a refusal it may wake past (E9). The poll's link ends; the call
+    // host, so the call would get a refusal it may wake past. The poll's link ends; the call
     // opens its own, which may wake the host.
     if (!background && !this.paired && this.preparingBackground) {
       end(unavailable('The server connection was reset.'))
@@ -224,7 +224,7 @@ export class RelayLink {
 /**
  * The open budget for a link a request opens. A paired desktop's person call may wake an idle WSL
  * host, which outlasts a phone's budget; that desktop waits for it (RELAYED_WSL_WAKE_BUDGET_MS).
- * A phone keeps its own deadline, and a poll never starts the host, so it keeps it too (E9).
+ * A phone keeps its own deadline, and a poll never starts the host, so it keeps it too.
  */
 export function relayLinkOpenBudgetMs(
   phone: Pick<RelayedPhone, 'delegatedScope'>,

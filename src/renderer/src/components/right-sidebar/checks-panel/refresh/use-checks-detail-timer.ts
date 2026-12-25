@@ -146,7 +146,7 @@ export function useChecksDetailTimer({
         inFlightRef.current = { identity: requestIdentity, token, background }
         await runWithFinally(
           () =>
-            // No read of this timer is a user act, so none may start a stopped WSL distro (E9).
+            // No read of this timer is a user act, so none may start a stopped WSL distro.
             isGitLabReview
               ? fetchGitLabDetails({ background: true })
               : fetchChecks({ force, ...(background ? { background: true } : {}) }),

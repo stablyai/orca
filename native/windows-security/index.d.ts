@@ -124,6 +124,13 @@ export declare function tcpClientOwnerAsync(
 ): Promise<TcpClientOwner | null>
 
 /**
+ * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; a local path for
+ * a disk; '' when this logon has nothing connected there; null when Windows won't name it. Follows
+ * `subst`. Never opens a drive.
+ */
+export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
+
+/**
  * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
  * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained
  * Language Mode blocks.

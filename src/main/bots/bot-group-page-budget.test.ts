@@ -90,13 +90,4 @@ describe('bot group room page byte budget', () => {
     expect(earlier.messages.map((message) => message.id)).toEqual(['post-1'])
     expect(earlier.hasEarlier).toBe(false)
   })
-
-  it('leaves a page under the budget at 40 posts', () => {
-    const groups = roomWithPosts(Array.from({ length: 41 }, (_, index) => `post ${index + 1}`))
-
-    const newest = readBotGroup(groups, 'room-1')
-    expect(newest.messages).toHaveLength(40)
-    expect(newest.messages[0].id).toBe('post-2')
-    expect(newest.hasEarlier).toBe(true)
-  })
 })

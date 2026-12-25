@@ -1,12 +1,12 @@
 // A teammate's chats on a shared agent: they reach every one of its chats (teammate-rules.ts, rule 1);
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
-import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
+import type { BotRequestPerson } from '../../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   actsForOwner,
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
@@ -15,7 +15,7 @@ import {
   botChatOfPick,
   botChatPerson,
   botChatPickOfParam
-} from '../../../shared/bots/bot-chat-people'
+} from '../../../shared/bots/chats/bot-chat-people'
 import {
   botHomeKey,
   botHomePlaceholderAccount,
@@ -23,8 +23,8 @@ import {
   sameBotHome,
   type BotHomeOf
 } from '../../../shared/bots/bot-home-of'
-import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
-import { hostChatId } from '../bot-chat-tree-viewer'
+import { NO_HOME_CHAT_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { hostChatId } from '../chat-tree/bot-chat-tree-viewer'
 import type {
   BotShareCallerScope,
   RpcCallerScope
@@ -36,7 +36,7 @@ import { actingShareScopeOf } from './teammate-view-caller'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+} from '../access/bot-conversation-acts-for'
 import { chatWorkPerson, isWorkOf, readWorkPeople, type WorkPerson } from './work-person'
 
 export function botShareScopeOf(
@@ -109,7 +109,7 @@ export function stampHomeChatActsFor(
   ) {
     return
   }
-  runtime.getOrchestrationDb().recordBotConversationActsFor(
+  runtime.getOrchestrationDb().botConversationActsFor.recordBotConversationActsFor(
     sessionId,
     author
       ? {

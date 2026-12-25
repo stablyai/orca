@@ -1,11 +1,14 @@
-import type { BotChatBaseBuild } from './bot-chat-tree-base'
+import type { BotChatBaseBuild } from './chat-tree/bot-chat-tree-base'
 import type { Bot } from '../../shared/bot-types'
 import {
   handedAgentRows,
   type BotHandedAgentObservation
-} from '../../shared/bots/bot-activity-handed-agents'
+} from '../../shared/bots/work/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
-import type { BotChatTreeExtra, BotChatTreePlaced } from '../../shared/bots/bot-chat-tree-model'
+import type {
+  BotChatTreeExtra,
+  BotChatTreePlaced
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 /** Retain worker chats for search while listing their dispatches under the originating chat. */

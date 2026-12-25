@@ -1,6 +1,7 @@
 import { SessionSearchCursorError } from './session-search-page-cursor'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
 import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const SESSION_SEARCH_MAX_CANDIDATES = 600
 // Text hits fold every distinct session among the admitted message rows, title matches and named sessions before the candidate slice.
@@ -51,10 +52,6 @@ export type SessionSearchRankedCursor = {
   queryTruncated: boolean
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isNonNegativeSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
@@ -76,7 +73,7 @@ function parseTokens(value: unknown): string[] | null {
 }
 
 function parseHit(value: unknown): SessionSearchFrozenHit | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { s, m, score, d } = value
@@ -97,10 +94,10 @@ function parseRetrieval(value: unknown): SessionSearchRankedCursor['retrieval'] 
   if (value === null) {
     return null
   }
-  if (!isRecord(value) || typeof value.route !== 'string' || !VALID_ROUTES.has(value.route)) {
+  if (!isPlainRecord(value) || typeof value.route !== 'string' || !VALID_ROUTES.has(value.route)) {
     return undefined
   }
-  if (!isRecord(value.plan)) {
+  if (!isPlainRecord(value.plan)) {
     return undefined
   }
   const { literal, truncated } = value.plan
@@ -130,7 +127,7 @@ function parseRetrieval(value: unknown): SessionSearchRankedCursor['retrieval'] 
 }
 
 function parseRankedCursor(value: unknown): SessionSearchRankedCursor | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { v, i, g, r, k, o, hits, retrieval, incomplete, queryTruncated } = value

@@ -1,14 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 const consumers = new Map<string, EditorExternalWatchTarget>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let snapshot: readonly EditorExternalWatchTarget[] = []
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
 const getSnapshot = () => snapshot
 let publishQueued = false
 // Why no cap: every mounted section is a displayed repository model, like the reference's per-repository watcher.
@@ -21,14 +16,12 @@ function publish() {
   queueMicrotask(() => {
     publishQueued = false
     snapshot = [...consumers.values()]
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   })
 }
 /** Folder Source Control sections' watch targets, unioned outside the ordinary warm-workspace budget. */
 export function useSourceControlWatchConsumers() {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useSyncExternalStore(listeners.subscribe, getSnapshot, getSnapshot)
 }
 export function useSourceControlWatchConsumer(
   key: string,

@@ -36,7 +36,8 @@ Options:
   --reclaim-stale-lock [--yes]
                            Without starting the server, check whether this data root's
                            instance lock belongs to an orcad that stopped (same host,
-                           an earlier boot, nothing answering) and, with --yes, clear it.
+                           an earlier boot, nothing answering; or a replaced container
+                           whose socket is dead) and, with --yes, clear it.
 
 Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.

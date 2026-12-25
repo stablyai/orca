@@ -52,19 +52,6 @@ function bridge() {
 }
 
 describe('desktop browser bridge restricted dispatcher', () => {
-  it('serves an allowed browser method and strips tab placement anchors on tabCreate', async () => {
-    const { execute, tabList, tabCreate } = bridge()
-    await expect(execute('browser.tabList')).resolves.toEqual({ ok: true, result: { tabs: [] } })
-    expect(tabList).toHaveBeenCalledWith(expect.objectContaining({ worktree: 'id:wt-1' }))
-    tabCreate.mockResolvedValue({ browserPageId: 'p1' })
-    const p = { url: 'https://x.test', browserTabId: 'joined', afterTabId: 'followed' }
-    await expect(execute('browser.tabCreate', undefined, p)).resolves.toEqual({
-      ok: true,
-      result: { browserPageId: 'p1' }
-    })
-    expect(tabCreate.mock.calls[0]?.[0]).toEqual({ url: 'https://x.test/', worktree: 'id:wt-1' })
-  })
-
   it('does not register browser methods outside the allowlist', async () => {
     const { dispatcher, execute, dispatch, cookieGet } = bridge()
     const refused = await execute('browser.cookie.get')

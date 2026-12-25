@@ -59,6 +59,39 @@ export const nativeChatPickerAcceptsDailySchema = lazyZodSchema(() =>
     })
     .strict()
 )
+/** A person's first send to another agent each UTC day; a fixed eighth of installs, never drawn per event. */
+export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      result: z.enum([
+        'success',
+        'not_admitted',
+        'no_account',
+        'switch_refused',
+        'start_failed',
+        'wrong_agent',
+        'context_missing',
+        'turn_failed',
+        'no_reply',
+        // Left out of the failure rate.
+        'cancelled',
+        'usage_limit',
+        'unconfirmed'
+      ]),
+      sample_rate: z.literal(0.125)
+    })
+    .strict()
+)
+export const nativeChatEventSchemas = {
+  native_chat_toggled: nativeChatToggledSchema,
+  native_chat_message_sent: nativeChatMessageSentSchema,
+  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
+  native_chat_prompt_submitted: nativeChatMessageSentSchema,
+  native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
+  native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
+  native_chat_switch_outcome: nativeChatSwitchOutcomeSchema
+} as const
 
 export const telemetryOptedInSchema = lazyZodSchema(() =>
   z.object({ via: optInViaSchema }).strict()

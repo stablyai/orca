@@ -7,7 +7,7 @@ import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualifie
 import {
   isCrossStoreParentBotOwned,
   type BotWorkspacePlace
-} from '../../shared/bots/bot-spawned-agent-mute'
+} from '../../shared/bots/work/bot-spawned-agent-mute'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,

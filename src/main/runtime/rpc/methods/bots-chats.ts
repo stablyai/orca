@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
@@ -7,7 +7,7 @@ import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-o
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
@@ -56,7 +56,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
-} from '../../../bots/bot-background-run-records'
+} from '../../../bots/automations/bot-background-run-records'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',

@@ -30,6 +30,7 @@ import {
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget
 } from '../selection/runtime-selection'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 export const CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE =
   'Claude has not finished signing in to this account yet. Finish the sign-in in the terminal, then try again.'
@@ -173,17 +174,19 @@ export class ClaudeAccountRegistration {
         })
         invalidateClaudeLoginRenewalChecks()
         if (duplicate) {
-          throw new Error(
-            `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`
+          throw signInError(
+            `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`,
+            'refused'
           )
         }
-        throw new Error(
-          `You signed in as ${describeLogin(login)}, not ${describeLogin(saved)}. Sign in again as ${describeLogin(saved)}, or add it as a new account.`
+        throw signInError(
+          `You signed in as ${describeLogin(login)}, not ${describeLogin(saved)}. Sign in again as ${describeLogin(saved)}, or add it as a new account.`,
+          'refused'
         )
       }
     } else if (findDuplicate()) {
       await runtimeAuth.removeAccountFolder(signIn.accountId, target)
-      throw new Error('This Claude account is already added.')
+      throw signInError('This Claude account is already added.', 'refused')
     }
     if (staged) {
       const realStateFile = await claudeStateFileAsync(staged.real.readPath)
@@ -268,7 +271,7 @@ export class ClaudeAccountRegistration {
 function signInTarget(request: ClaudeAccountSelectionTarget): ClaudeAccountSelectionTarget {
   const target = normalizeClaudeAccountSelectionTarget(request)
   if (target.runtime === 'wsl' && !target.wslDistro) {
-    throw new Error('Choose a WSL distro before signing in.')
+    throw signInError('Choose a WSL distro before signing in.', 'refused')
   }
   return target.runtime === 'wsl'
     ? { runtime: 'wsl', wslDistro: target.wslDistro }

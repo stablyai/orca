@@ -145,7 +145,7 @@ export async function mergePullRequest(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.mergePR',
             {
@@ -217,7 +217,7 @@ export async function setPullRequestAutoMerge(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.setPRAutoMerge',
             {

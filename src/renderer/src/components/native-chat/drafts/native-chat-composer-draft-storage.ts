@@ -3,14 +3,17 @@
 import type { JSONContent } from '@tiptap/react'
 import type { PendingPaneEdit } from './native-chat-pane-draft-edits'
 import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+  parseDraftOwner,
+  parseLaunchMoveTarget,
+  type LaunchMoveTarget
+} from './native-chat-draft-scope'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -50,6 +53,8 @@ export type NativeChatComposerDraftOwner = {
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
+  readonly launchMoveTarget?: LaunchMoveTarget
+  readonly launchReceipt?: string
   readonly paneTransferId?: string
   readonly paneTransferSpan?: readonly number[]
 }
@@ -183,17 +188,13 @@ export function setNativeChatComposerDraftStorageForTests(
   storage = next
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Only the editor's own root node is restored; anything else falls back to the plain text. */
 function isEditorDocument(value: unknown): value is JSONContent {
-  return isRecord(value) && value.type === 'doc'
+  return isPlainRecord(value) && value.type === 'doc'
 }
 
 function parseImage(value: unknown): NativeChatComposerDraftImage | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { id, path, connectionId, unavailableName } = value
@@ -210,7 +211,7 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
 }
 
 function parseStringRecord(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const entries = Object.entries(value).filter(
@@ -220,7 +221,7 @@ function parseStringRecord(value: unknown): Record<string, string> | undefined {
 }
 
 function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection | undefined {
-  if (!isRecord(value) || !isStructuredAgentId(value.agent)) {
+  if (!isPlainRecord(value) || !isStructuredAgentId(value.agent)) {
     return undefined
   }
   const options = parseStringRecord(value.options)
@@ -233,34 +234,18 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
   }
 }
 
-function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
-  if (!isRecord(value)) {
-    return undefined
-  }
-  const { workspaceId, executionHostId } = value
-  const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
-  const panePtyId = value.panePtyId
-  return typeof workspaceId === 'string' && host
-    ? {
-        workspaceId,
-        executionHostId: host.id,
-        ...(typeof panePtyId === 'string' && panePtyId ? { panePtyId } : {})
-      }
-    : undefined
-}
-
 /** A stored value as a draft, or null when it isn't one (a newer or damaged record). */
 export function parseStoredNativeChatComposerDraft(
   value: unknown
 ): StoredNativeChatComposerDraft | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { text, document, images, savedAt } = value
   if (typeof text !== 'string' || typeof savedAt !== 'number' || !Array.isArray(images)) {
     return null
   }
-  const pastedTextFiles = isRecord(value.pastedTextFiles)
+  const pastedTextFiles = isPlainRecord(value.pastedTextFiles)
     ? Object.fromEntries(
         Object.entries(value.pastedTextFiles).flatMap(([id, path]): [string, string][] =>
           /^[0-9a-f-]{36}$/.test(id) &&
@@ -272,7 +257,8 @@ export function parseStoredNativeChatComposerDraft(
         )
       )
     : undefined
-  const owner = parseOwner(value.owner)
+  const owner = parseDraftOwner(value.owner)
+  const launchMoveTarget = parseLaunchMoveTarget(value.launchMoveTarget)
   const span = value.paneTransferSpan
   const parsedDocument = isEditorDocument(document) ? document : undefined
   const rawSkillOrigin =
@@ -299,6 +285,10 @@ export function parseStoredNativeChatComposerDraft(
       : {}),
     ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
+    ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
+      ? { launchReceipt: value.launchReceipt }
+      : {}),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -324,6 +314,7 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 }
 
 export type NativeChatComposerDraftChange = {
+  launchReceipt?: string
   text?: string
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */

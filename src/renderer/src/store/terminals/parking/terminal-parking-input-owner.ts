@@ -21,7 +21,7 @@ import {
   getTerminalTabOwnerWorktreeId,
   getTerminalTabOwners
 } from '../ownership/terminal-tab-owner-index'
-import { runtimeEnvironmentSupportsTerminalParking } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
+import { runtimeEnvironmentSupportsTerminalParking } from '@/store/terminals/parking/paired-runtime-parking-capabilities'
 import {
   invalidateTerminalParkingInputs,
   retireTerminalParkingInputs

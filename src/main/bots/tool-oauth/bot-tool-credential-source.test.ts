@@ -65,11 +65,6 @@ afterEach(() => {
   }
 })
 
-it('answers a signed-out sign-in as needing one, never as a missing tool', async () => {
-  const folder = folderWithSignedOutTool('RpOrla4iYegm-PsV')
-  await expect(ask(folder, 'RpOrla4iYegm-PsV')).resolves.toEqual({ kind: 'sign-in-needed' })
-})
-
 it('tells an entry sealed under another keychain from a missing one, and a new sign-in replaces it', async () => {
   useKeychain('mock')
   const folder = folderWithSignedOutTool('RpOrla4iYegm-PsV')

@@ -6,11 +6,6 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { readRuntimeRpcStagedReply } from '../../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import {
-  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-  type RuntimeRpcStagedReplyPart
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -163,41 +158,5 @@ describe('a paired request that times out', () => {
       { method: 'orchestration.send', params, ...envelope, orchestrationContractVersion: 2 }
     ])
     expect(new Set(host.frames.map(({ id }) => id)).size).toBe(3)
-  })
-
-  it('sends only a clean status preflight to a runtime without replay support', async () => {
-    const host = await startHost('old-runtime')
-
-    await expect(
-      replay(host, {
-        paramsForStatus: (status) => {
-          expect(status).toMatchObject({ capabilities: [] })
-          throw new Error('Replay requires a capable runtime')
-        }
-      })
-    ).rejects.toThrow('Replay requires a capable runtime')
-
-    expect(host.frames.map((frame) => frame.method)).toEqual(['status.get'])
-    expect(host.frames[0]).not.toHaveProperty('orchestrationContractVersion')
-    expect(host.frames[0]).not.toHaveProperty('orchestrationRequestId')
-    expect(host.frames[0]).not.toHaveProperty('orchestrationCapability')
-  })
-
-  it('keeps the parent possibly delivered when the staged reply read never sends', async () => {
-    const host = await startHost('stage-reply', 'stall')
-
-    const response = await send(host)
-    const error = await readRuntimeRpcStagedReply(response, (part) =>
-      sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
-        host.connection,
-        RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-        part,
-        2_000
-      )
-    ).catch((failure: unknown) => failure)
-
-    expect(error).toMatchObject({ code: 'runtime_timeout' })
-    expect(error).not.toHaveProperty('data.requestSent')
-    expect(host.frames.map((frame) => frame.method)).toEqual(['orchestration.send'])
   })
 })

@@ -42,7 +42,7 @@ export function teammateHomeFirst(
     worktreeId: folderWorkspaceKey(agent.folderWorkspaceId),
     holder: teammateTabListKey(teammate)
   })
-  if (runtime.teammateListHeldTabs(list)) {
+  if (runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -58,7 +58,7 @@ export function teammateHomeFirst(
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (!runtime.teammateListHeldTabs(list)) {
+          if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
             await showBotSessionTab(runtime, agent, sessionId)
           }
         })

@@ -1,4 +1,4 @@
-import { mergeBotItemEvents } from '../../../../../../src/shared/bots/bot-item-merge'
+import { mergeBotItemEvents } from '../../../../../../src/shared/bots/items/bot-item-merge'
 import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
 import { readBotItem } from '../../../../bots/items/bot-item-operations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

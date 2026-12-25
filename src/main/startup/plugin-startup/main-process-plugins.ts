@@ -44,8 +44,8 @@ import {
 } from '../../plugins/installation/plugin-team-install-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import {
-  livePluginChordCommands,
-  setPluginChordCommands
+  pluginServiceChordSource,
+  setPluginChordSource
 } from '../../plugins/commands/plugin-chord-claims'
 import {
   createOfficialMarketplaceSeedRequester,
@@ -165,10 +165,7 @@ export async function initializeMainProcessPlugins(
       bundledPluginRoot
     })
     const pluginService = core.pluginService
-    setPluginChordCommands(() => {
-      const service = core.pluginService
-      return service ? livePluginChordCommands(service.contentPacks.commands.list(), service) : []
-    })
+    setPluginChordSource(pluginServiceChordSource(() => core.pluginService))
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,

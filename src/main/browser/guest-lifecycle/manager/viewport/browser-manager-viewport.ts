@@ -11,6 +11,7 @@ import {
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import * as viewport from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
@@ -222,9 +223,9 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       console.warn('[browser-manager] setViewportOverride: failed to attach debugger', {
         browserTabId,
         webContentsId,
-        error: err instanceof Error ? err.message : String(err)
+        error: errorMessage(err)
       })
-      errors?.push(err instanceof Error ? err.message : String(err))
+      errors?.push(errorMessage(err))
       return false
     }
 
@@ -304,7 +305,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       errors?.push(`Could not apply the page's ${step}`)
       return false
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       console.warn(`[browser-manager] setViewportOverride: ${step} failed`, {
         browserTabId,
         error: message

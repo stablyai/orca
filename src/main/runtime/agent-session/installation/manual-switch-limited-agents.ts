@@ -284,10 +284,11 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (settings.automaticAccountSwitching && switchedAt) {
-      void usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
-        console.warn('[accounts] Could not continue stopped agents', error)
-      )
+    if (!settings.automaticAccountSwitching || !switchedAt) {
+      return undefined
     }
+    return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
+      console.warn('[accounts] Could not continue stopped agents', error)
+    )
   })
 }

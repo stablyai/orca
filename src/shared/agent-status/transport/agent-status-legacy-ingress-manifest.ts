@@ -60,7 +60,7 @@ export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   }),
   entry({
     caller: 'main-status-hydration',
-    sourcePath: 'src/main/agent-hooks/server/server-hydration.ts',
+    sourcePath: 'src/main/agent-hooks/server/last-status-restore.ts',
     reason: 'Persisted pane evidence is quarantined until host evidence confirms ownership.',
     owner: 'main-agent-hooks',
     destination: '6',

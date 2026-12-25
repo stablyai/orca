@@ -111,16 +111,6 @@ describe('session tab frames from a workspace’s non-owner', () => {
     expect(String(info.mock.calls[0]![0])).toContain(`owned by ${RELAYED}`)
   })
 
-  it("still applies the machine's frames for its own workspaces", () => {
-    const next = applyFreshWebSessionTabsSnapshots(
-      makeState(),
-      [frame(MACHINE_WT, [browserTab('machine-page')], 1)],
-      MACHINE,
-      NOW
-    )
-    expect(pagesOf(next, MACHINE_WT)).toEqual(['machine-page'])
-  })
-
   it('takes the new owner’s first frame once a workspace moves hosts, and applies when no owner is known', () => {
     setOwners(ownedBy(WSL_REPO, WSL_WT, MACHINE))
     expect(

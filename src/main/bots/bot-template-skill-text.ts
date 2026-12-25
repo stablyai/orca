@@ -1,5 +1,5 @@
 // Our own SKILL.md for each template skill, written into a template bot's home.
-import type { BotTemplateSkill } from '../../shared/bots/bot-templates'
+import type { BotTemplateSkill } from '../../shared/bots/create/bot-templates'
 import { SKILL as bugReproduction } from './bot-template-skills/bug-reproduction'
 import { SKILL as ciFailureTriage } from './bot-template-skills/ci-failure-triage'
 import { SKILL as dependencyUpgrade } from './bot-template-skills/dependency-upgrade'

@@ -22,6 +22,9 @@ import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 
+// By issue id, kept for the session: leaving the issue unmounts the box that holds the text.
+const unsentComments = new Map<string, string>()
+
 export function LinearIssueCommentFooter({
   issueId,
   workspaceId,
@@ -39,7 +42,7 @@ export function LinearIssueCommentFooter({
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
-  const [body, setBody] = useState('')
+  const [body, setBody] = useState(() => unsentComments.get(issueId) ?? '')
   const [submitting, setSubmitting] = useState(false)
   const submitInFlightRef = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -49,6 +52,11 @@ export function LinearIssueCommentFooter({
     // Track the footer’s attached lifetime so late submissions cannot write stale local state.
     mountedRef.current = node !== null
   }, [])
+
+  const editBody = (text: string): void => {
+    setBody(text)
+    unsentComments.set(issueId, text)
+  }
 
   const autoGrow = useCallback(() => {
     const el = textareaRef.current
@@ -64,8 +72,24 @@ export function LinearIssueCommentFooter({
     if (submitInFlightRef.current || bodyState.status !== 'ready') {
       return
     }
+    const reportFailure = (reason?: string): void => {
+      if (!unsentComments.get(issueId)) {
+        unsentComments.set(issueId, body)
+      }
+      const failed = translate(
+        'auto.components.LinearItemDrawer.6ab35eafd5',
+        'Failed to add comment'
+      )
+      if (mountedRef.current) {
+        toast.error(reason ?? failed)
+      } else {
+        toast.error(failed, { description: reason })
+      }
+    }
     submitInFlightRef.current = true
     setSubmitting(true)
+    // Reopening the issue during the send must not offer the same comment for a second one.
+    unsentComments.delete(issueId)
     try {
       const result = await linearAddIssueComment(
         providerSettings,
@@ -74,10 +98,15 @@ export function LinearIssueCommentFooter({
         workspaceId
       )
       const typed = result as { ok: boolean; id?: string; error?: string }
-      if (!mountedRef.current) {
+      if (!typed.ok) {
+        reportFailure(typed.error)
         return
       }
-      if (typed.ok) {
+      // An edit undone during the send put the posted text back.
+      if (unsentComments.get(issueId) === body) {
+        unsentComments.delete(issueId)
+      }
+      if (mountedRef.current) {
         setBody((current) => (current === body ? '' : current))
         useAppStore.getState().recordFeatureInteraction('linear-tasks')
         onCommentAdded({
@@ -85,20 +114,9 @@ export function LinearIssueCommentFooter({
           body: bodyState.body,
           createdAt: new Date().toISOString()
         })
-      } else {
-        toast.error(
-          typed.error ??
-            translate('auto.components.LinearItemDrawer.6ab35eafd5', 'Failed to add comment')
-        )
       }
     } catch (err) {
-      if (mountedRef.current) {
-        toast.error(
-          err instanceof Error
-            ? taskProviderErrorText(err.message)
-            : translate('auto.components.LinearItemDrawer.6ab35eafd5', 'Failed to add comment')
-        )
-      }
+      reportFailure(err instanceof Error ? taskProviderErrorText(err.message) : undefined)
     } finally {
       submitInFlightRef.current = false
       if (mountedRef.current) {
@@ -129,7 +147,7 @@ export function LinearIssueCommentFooter({
           ref={textareaRef}
           value={body}
           onChange={(e) => {
-            setBody(e.target.value)
+            editBody(e.target.value)
             autoGrow()
           }}
           onKeyDown={handleKeyDown}
@@ -175,7 +193,7 @@ export function LinearIssueCommentFooter({
           ref={textareaRef}
           value={body}
           onChange={(e) => {
-            setBody(e.target.value)
+            editBody(e.target.value)
             autoGrow()
           }}
           onKeyDown={handleKeyDown}

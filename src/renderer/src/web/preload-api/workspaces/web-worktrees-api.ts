@@ -35,6 +35,7 @@ import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
@@ -195,7 +196,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
             }
           } catch (error) {
             ended(false)
-            const failure = error instanceof Error ? error.message : String(error)
+            const failure = errorMessage(error)
             return { worktreeId, failure, chatFailed: false, receipts: [] }
           }
         })

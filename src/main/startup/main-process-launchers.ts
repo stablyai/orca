@@ -5,7 +5,10 @@ import {
   type ProcessResult
 } from '@orca/process-host/process-spec'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
-import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
+import {
+  launchSystemTaskkill,
+  setDefaultWindowsTaskkillLauncher
+} from '@orca/process-host/windows-tree-kill'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 import {
@@ -17,7 +20,6 @@ import {
   workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
-  canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
@@ -56,6 +58,13 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   })
 }
 
+function isWorkerLossError(error: unknown): boolean {
+  return (
+    isAbandonedWorkerChildError(error) ||
+    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
+  )
+}
+
 export function installMainProcessLaunchers(): void {
   setSyncSpawnBoundary({ enter: enterSyncCall, exit: exitSyncCall })
   if (process.platform !== 'win32') {
@@ -66,13 +75,11 @@ export function installMainProcessLaunchers(): void {
   }
   // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
-    abandoned: (error) =>
-      isAbandonedWorkerChildError(error) ||
-      (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE'),
+    abandoned: isWorkerLossError,
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
-      if (workerDisabled() || !canSpawnOnWorkerThread()) {
+      if (workerDisabled()) {
         throw new Error('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
@@ -136,12 +143,20 @@ export function installMainProcessLaunchers(): void {
     const first = launch({ pid, id: owned?.id, creationTimeMs, createdBefore })
     return Object.assign(first, {
       async recover(error: unknown) {
-        if (first.pid || !isAbandonedWorkerChildError(error) || childHasExited(root)) {
+        const workerLost = owned ? isAbandonedWorkerChildError(error) : isWorkerLossError(error)
+        if (first.pid || !workerLost || childHasExited(root)) {
           return
         }
         let born = creationTimeMs
         if (createdBefore !== undefined && root.pid === pid) {
-          const result = await queryWindowsDiscovery({ kind: 'identity', pid })
+          const result = await queryWindowsDiscovery({ kind: 'identity', pid }).catch(() => null)
+          if (!result) {
+            // No worker can run taskkill; start it here while the live native handle still pins the PID.
+            return () =>
+              !childHasExited(root) && canSignalNumericPid({ pid })
+                ? launchSystemTaskkill(pid, root)
+                : undefined
+          }
           if (result.kind !== 'identity' || result.born === null || result.born >= createdBefore) {
             return
           }

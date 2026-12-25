@@ -1,5 +1,5 @@
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
-import { BotShareNameChanges } from './bot-share-name-changes'
+import { BotShareNameChanges } from './sharing/bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -16,20 +16,20 @@ import {
 } from './bot-controller-store'
 import { saveClearedHome, type ClearedBotChat } from './bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
-import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
+import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/create/bot-import'
 import { join } from 'node:path'
 import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
-import { botFolderName } from '../../shared/bots/bot-folder-name'
+import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
-import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
+import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
 import {
   applyBotUpdates,
   type BotCreateParams,
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { botOfferCreation } from './bot-offer-creation'
+import { botOfferCreation } from './requests/bot-offer-creation'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -38,7 +38,7 @@ import {
   readBotRoster,
   writeBotHome
 } from './bot-home'
-import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
+import { type BotSlackIcons, botSlackIconsOf } from './connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
@@ -46,7 +46,7 @@ import {
   botForManualPicture,
   knownBotPicture,
   readBotHomePicture
-} from './bot-avatar-revision'
+} from './avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'

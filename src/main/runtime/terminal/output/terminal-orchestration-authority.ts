@@ -1,16 +1,15 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
-import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
-import { createHash } from 'node:crypto'
+import { OrcaRuntimeWithTerminalScreenGuards } from './terminal-screen-guards'
 import {
-  isTerminalLeafId,
-  makePaneKey,
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { RecentPtyOutputBuffer } from './recent-pty-output-buffer'
+  orchestrationHostScopeOf,
+  OrchestrationCallerVerifier
+} from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import type {
+  OrchestrationCompatibilityTerminalAuthority,
+  OrchestrationCompatibilityCallerAuthority
+} from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import { createHash } from 'node:crypto'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { AgentDetectionHost } from '../../../preflight/workspace-agent-detection'
@@ -23,8 +22,29 @@ import {
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 
-export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
+export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithTerminalScreenGuards {
+  protected readonly orchestrationCallerVerifier = new OrchestrationCallerVerifier({
+    getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle),
+    attestHookAuthority: (claim) => this.attestAgentHookCompatibilityAuthorityFn?.(claim) ?? null,
+    paneOf: (pty) => this.paneOfPty(pty),
+    restoredAuthorityByPtyId: this.restoredOrchestrationAuthorityByPtyId,
+    sshTerminals: this.orchestrationSshAttachments.terminals,
+    sshAttachments: this.orchestrationSshAttachments.attachments
+  })
+
+  verifyOrchestrationCompatibilityCaller(
+    evidence: OrchestrationCompatibilityEvidence | null | undefined,
+    options?: { currentRuntimeLaunchSufficient?: boolean }
+  ): OrchestrationCompatibilityCallerAuthority | null {
+    return this.orchestrationCallerVerifier.verify(evidence, options)
+  }
+
+  getOrchestrationCompatibilityHostId(): 'local' {
+    return 'local'
+  }
+
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -46,7 +66,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     }
     if (!record?.ptyId) {
       return (
-        this.getOrchestrationCompatibilitySshTerminal(handle, context)?.processIncarnation ?? null
+        this.orchestrationSshAttachments.terminalOf(handle, context)?.processIncarnation ?? null
       )
     }
     // Legacy providers retain the runtime/PTY/generation fence.
@@ -56,30 +76,11 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     paneKey: string
   ): AgentStatusOrchestrationContext | undefined
 
-  /** Every pane key this PTY could be addressed by, including restored receipts. */
-  protected collectPaneKeysForPty(ptyId: string): Set<string> {
-    const paneKeys = new Set<string>()
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    if (ptyPaneKey && parsePaneKey(ptyPaneKey)) {
-      paneKeys.add(ptyPaneKey)
-    }
-    const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
-    if (receipt?.paneKey && parsePaneKey(receipt.paneKey)) {
-      paneKeys.add(receipt.paneKey)
-    }
-    for (const leaf of this.getLeavesForPty(ptyId)) {
-      if (isValidTerminalTabId(leaf.tabId) && isTerminalLeafId(leaf.leafId)) {
-        paneKeys.add(makePaneKey(leaf.tabId, leaf.leafId))
-      }
-    }
-    return paneKeys
-  }
-
   protected claimIdleShellPromptForPty(ptyId: string): Promise<boolean> {
     const readPane = this.getAgentStatusSnapshotForPaneFn
     return claimIdleShellPrompt({
       hasPaneAgent: () => {
-        const paneKeys = [...this.collectPaneKeysForPty(ptyId)]
+        const paneKeys = [...this.ptyPaneKeys.collect(ptyId)]
         // No store, no pane identity, or any row at all keeps the settle; a stale row costs only the wait.
         return (
           this.getPaneTerminalAgent(ptyId) !== null ||
@@ -97,24 +98,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   /** Status cleanup also owns runtime-admitted legacy OSC rows; orchestration authority does not. */
   protected collectAgentStatusPaneKeysForPty(ptyId: string): Set<string> {
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const terminalHandles = new Set(this.getExistingTerminalHandlesForPtyId(ptyId))
-    for (const handle of terminalHandles) {
-      for (const row of this.getAgentProviderSessionRowsForPaneFn?.('', handle) ?? []) {
-        paneKeys.add(row.paneKey)
-      }
-    }
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    if (ptyPaneKey && parseLegacyNumericPaneKey(ptyPaneKey)) {
-      paneKeys.add(ptyPaneKey)
-    }
-    for (const leaf of this.getLeavesForPty(ptyId)) {
-      const paneKey = this.makeRuntimePaneKey(leaf)
-      if (parseLegacyNumericPaneKey(paneKey)) {
-        paneKeys.add(paneKey)
-      }
-    }
-    return paneKeys
+    return this.ptyPaneKeys.collectForAgentStatus(ptyId)
   }
 
   getOrchestrationDispatchAuthority(
@@ -155,7 +139,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!pty?.connected) {
       return null
     }
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (!hostScope) {
       return null
     }
@@ -176,22 +160,22 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
    *  stopped is the host's proof to tell); undefined when the PTY exited. */
   protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
-    this.forgetAgyInvocation(ptyId)
+    this.antigravityPaneMoves.forget(ptyId)
     const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
-    const pty = this.retireHeldLaunch(ptyId)
+    const pty = this.daemonLaunchNotes.retireHeld(ptyId)
     const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
     const launch = pty && (pty.launchToken || pty.launchAgent || pty.launchCommandAgent)
     // A restored receipt whose launch already finished retires nothing; an agent typed since is
     // the launchless mark's to prove.
     if (!pty || (!launch && (!receipt || finishedBefore))) {
       this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
-      this.noticeLaunchlessCommandMark(ptyId, confirmedExit)
+      this.daemonLaunchNotes.noticeLaunchlessMark(ptyId, confirmedExit)
       return
     }
     const exited = confirmedExit === true && Boolean(launch || receipt)
     // Why: collect before the delete below, which drops the restored-authority receipt a
     // receipt-only pane's key comes from.
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
+    const paneKeys = this.ptyPaneKeys.collect(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
@@ -210,7 +194,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!ptyId) {
       return null
     }
-    const tracked = this.terminalCwdByPtyId.get(ptyId)
+    const tracked = this.terminalCwds.cwdOf(ptyId)
     if (tracked) {
       return tracked
     }
@@ -224,16 +208,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   resolveTerminalFileUriHostname(handle: string): string | null {
     const ptyId = this.resolveLeafForHandle(handle)?.ptyId
-    return ptyId ? (this.terminalFileUriHostnameByPtyId.get(ptyId) ?? null) : null
-  }
-
-  protected recordRecentPtyOutput(ptyId: string, data: string): void {
-    let recentOutputBuffer = this.recentPtyOutputById.get(ptyId)
-    if (!recentOutputBuffer) {
-      recentOutputBuffer = new RecentPtyOutputBuffer()
-      this.recentPtyOutputById.set(ptyId, recentOutputBuffer)
-    }
-    recentOutputBuffer.append(data)
+    return ptyId ? (this.terminalCwds.fileUriHostnameOf(ptyId) ?? null) : null
   }
 
   // Why: remote clients cannot resolve this runtime's WSL project preference,
@@ -316,7 +291,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       if (!matchesProcessIncarnation(ptyId, pty.incarnationId, processIncarnation)) {
         continue
       }
-      const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+      const hostScope = orchestrationHostScopeOf(pty)
       if (!hostScope || JSON.stringify(hostScope) !== serializedHostScope) {
         // A colon-ambiguous foreign-host decoy must not hide a later genuine same-scope match.
         continue

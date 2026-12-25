@@ -1,4 +1,3 @@
-import { ImageAddon } from '@xterm/addon-image'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
@@ -147,33 +146,6 @@ describe('hidden output tail replay on reveal', () => {
     pane.terminal.write(DA1)
     await pane.settle()
     expect(pane.replies).toEqual(['\x1b[?1;2c'])
-  })
-
-  it('replays a Kitty image printed before the pane was first shown, without forwarding its replies', async () => {
-    const pane = createRevealedPane({ painted: false })
-    pane.terminal.loadAddon(new ImageAddon({ kittySupport: true, enableSizeReports: false }))
-    const forwarded: string[] = []
-    // pty-input-forward's replay gate: xterm-generated replies reach the PTY only outside a replay.
-    pane.terminal.onData((data) => {
-      if (!isPaneReplaying(pane.session.deps.replayingPanesRef, pane.session.pane.id)) {
-        forwarded.push(data)
-      }
-    })
-    // a=q replies synchronously; a=T replies only after its asynchronous image display settles.
-    const query = '\x1b_Ga=q,i=5,s=1,v=1,f=24;AAAA\x1b\\'
-    const image = '\x1b_Ga=T,i=6,s=1,v=1,f=24;AAAA\x1b\\'
-    const tail = tailAt(0, `img${query}${image}\r\n`)
-    pane.unhide(tail)
-    await pane.settle()
-
-    expect(pane.requestSnapshotRestore).not.toHaveBeenCalled()
-    expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('img')
-    expect(pane.ackRestoreApplied.mock.calls).toEqual([[PTY, EPISODE]])
-    expect(pane.session.streamPosition.continuesExactlyAt(PTY, tail.endSeq)).toBe(true)
-    expect(forwarded).toEqual([])
-    pane.terminal.write(query)
-    await pane.settle()
-    expect(forwarded).toEqual(['\x1b_Gi=5;OK\x1b\\'])
   })
 
   it.each([

@@ -76,6 +76,11 @@ export function ownerOfTab(
   return groupId === undefined ? owner : ownerOfGroup(ownershipLevelsOf(state), ws, groupId)
 }
 
+export function windowsDrawing(state: WindowOwnershipState, ws: WorkspaceIdentity): string[] {
+  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  return [...new Set([owner, ...(state.appliedGroups.get(ws)?.values() ?? [])])]
+}
+
 export function shareOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,
@@ -122,7 +127,7 @@ export function groupOwnersOfClaims(
   return owners
 }
 
-/** S5: drop claims on groups a read layout no longer has; a tab window left with none closes (S4). */
+/** Drop claims on groups a read layout no longer has; a tab window left with none closes. */
 export function pruneMissingGroupClaims(
   windows: readonly WindowClaims[],
   layouts: ReadonlyMap<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>
@@ -134,6 +139,28 @@ export function pruneMissingGroupClaims(
     const layout = layouts.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
     return layout !== undefined && !layout.groups.some((group) => group.id === claim.groupId)
   })
+}
+
+/** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
+export function settledGroupLayouts(
+  state: WindowOwnershipState,
+  hasLayoutPartition: (ws: WorkspaceIdentity) => boolean | undefined
+): Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>> {
+  const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
+  for (const ws of state.appliedGroups.keys()) {
+    if (state.isTransferring(ws)) {
+      continue
+    }
+    const layout = state.readWorkspace(ws)
+    if (layout) {
+      state.awaitingHostLayout.delete(ws)
+      layouts.set(ws, layout)
+    } else if (!state.awaitingHostLayout.has(ws) && hasLayoutPartition(ws)) {
+      // A workspace gone from a loaded layout has no groups, so its claims drop.
+      layouts.set(ws, { groups: [] })
+    }
+  }
+  return layouts
 }
 
 /** Workspaces whose group owners differ between two tables. */
@@ -188,7 +215,7 @@ export function ptyHolderMoves(
   return moves
 }
 
-/** The PTYs a workspace move must leave in their tab windows (N5); empty unless the workspace is split. */
+/** The PTYs a workspace move must leave in their tab windows; empty unless the workspace is split. */
 export function ptysInClaimedGroups(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,
@@ -211,7 +238,7 @@ export function ptysInClaimedGroups(
   return kept
 }
 
-/** §3.4: each split workspace's claimed tabs per tab window, for every window's strip chip. */
+/** Each split workspace's claimed tabs per tab window, for every window's strip chip. */
 export function splitByWorkspaceOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader

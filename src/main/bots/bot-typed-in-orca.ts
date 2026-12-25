@@ -8,7 +8,7 @@ import type {
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalTypedBy } from '../../shared/agent-session/journal/agent-journal-typed-by'
 import type { Bot } from '../../shared/bot-types'
-import type { BotRequestPerson } from '../../shared/bots/bot-acts-for'
+import type { BotRequestPerson } from '../../shared/bots/access/bot-acts-for'
 import { botHomeOpenable, botShareAskerOf } from '../../shared/bots/bot-home-of'
 
 /** Whether a person sent a journal item, by Orca's record of the send. Made for one read of a chat's
@@ -106,20 +106,4 @@ export function botMessageTypist(
   return bot && accountId && botHomeOpenable(bot, { accountId })
     ? botShareAskerOf(bot, accountId)
     : null
-}
-
-/** Typed by someone the host knows is not the owner: a teammate the agent is shared with, or a paired
- *  device (or an agent's CLI over its pairing) the host found on another account. Unlike
- *  `typedOnAnotherDevice`, a device the host couldn't compare with an account of its own (`orca serve`,
- *  an SSH or WSL host) is one its owner paired. Acting for the owner and the turn window keep the
- *  stricter `typedOnAnotherDevice` on purpose. */
-export function typedByKnownOther(
-  bot: Pick<Bot, 'shares'>,
-  typedBy: AgentJournalTypedBy | undefined
-): boolean {
-  if (typedBy?.by !== 'host' && typedBy?.own === false) {
-    return true
-  }
-  const typist = botMessageTypist(bot, typedBy)
-  return typist !== null && typist !== 'owner'
 }

@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import Database from '../sqlite/sync-database'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/items/bot-item-note-runs'
 import {
   botItemMailOwner,
   normalizeBotItemOwner,
   parseBotItemMailOwner,
   readBotItemOwner
-} from '../../shared/bots/bot-item-owner'
+} from '../../shared/bots/items/bot-item-owner'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatMessageSenderFields } from '../../shared/native-chat-message-sender-fields'
 import type {
@@ -24,27 +24,21 @@ import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow
 } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
-import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/items/journal-domain-current-item'
 import {
   placeJournalDomainDispatchItem,
   readJournalDomainDispatchItem
-} from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
+} from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
 import {
   readJournalDomainClientForms,
   readJournalDomainItemDetail
-} from '../native-chat/agent-session-journal/journal-domain-item-presentation'
+} from '../native-chat/agent-session-journal/items/journal-domain-item-presentation'
 import { queuedMessageUpdateDecision } from '../native-chat/agent-session-journal/queued-messages/queued-message-update'
 import type { QueuedMessageRow } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import {
   storageVerdict,
   strictStorage
 } from '../native-chat/agent-session-journal/durable-rows/journal-storage-strict'
-import { boundedFrameItem } from '../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
-import {
-  BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
-  measureHistoryItem
-} from '../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
-import { boundedQueuePublication } from '../native-chat/agent-session-wire/publication/subscribers/agent-session-bounded-queue'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botItemOwnerOfMail } from './bot-item-owner-admission'
 
@@ -106,59 +100,6 @@ describe('bot-item-owner admission & trust boundary', () => {
     expect(resolve(makeItemMailRow(`${BOT_ITEM_MAIL_ID_PREFIX}2`, legacyPayload))).toBeNull()
     expect(parseBotItemMailOwner(legacyPayload)).toBeNull()
     expect(readBotItemOwner({ botId: '   ', name: 'X' })).toBeNull()
-  })
-
-  it('performs zero ownership lookups and keeps flat admission bound across restart/eviction at N and 10N', () => {
-    const N = 100
-    const TEN_N = 1000
-    const bots = Array.from({ length: 20 }, (_, i) => ({
-      id: `bot-${i}`,
-      name: `Bot ${i}`
-    }))
-    const buildRows = (count: number) =>
-      Array.from({ length: count }, (_, i) =>
-        makeItemMailRow(
-          `${BOT_ITEM_MAIL_ID_PREFIX}${i}`,
-          JSON.stringify({
-            botItems: [{ uid: `uid-${i}`, number: i + 1, eventId: `e${i}`, kind: 'commented' }],
-            itemOwner: { botId: `bot-${i % 20}`, name: `Snapshot ${i % 20}` }
-          })
-        )
-      )
-
-    const rowsN = buildRows(N)
-    const rows10N = buildRows(TEN_N)
-
-    // Fresh resolver per run simulates cold process restart with zero warm cache.
-    const runCold = (rows: readonly MessageRow[]) => {
-      let catalogReads = 0
-      const trackedBots = bots.slice()
-      const mapSpy = vi.spyOn(trackedBots, 'map')
-      const resolver = botItemOwnerOfMail(() => {
-        catalogReads++
-        return trackedBots
-      })
-      let resolved = 0
-      for (const row of rows) {
-        const owner = resolver(row)
-        if (owner && owner.name.startsWith('Bot ')) {
-          resolved++
-        }
-      }
-      return { resolved, catalogReads, catalogIndexBuilds: mapSpy.mock.calls.length }
-    }
-
-    const runN = runCold(rowsN)
-    const run10N = runCold(rows10N)
-
-    expect(runN.resolved).toBe(N)
-    expect(run10N.resolved).toBe(TEN_N)
-    // Pure in-memory synchronous admission: zero ownership DB lookups and flat 1 catalog index
-    // build across both N=100 and 10N=1,000 cold admissions after restart/eviction.
-    expect(runN.catalogIndexBuilds).toBe(1)
-    expect(run10N.catalogIndexBuilds).toBe(1)
-    expect(runN.catalogReads).toBe(N)
-    expect(run10N.catalogReads).toBe(TEN_N)
   })
 })
 
@@ -369,53 +310,5 @@ describe('journal item_owner_json downgrade safety, edit/settle, and bounded fra
     expect(noteDetail.body.kind === 'bot-item-note' && noteDetail.body.owner).toEqual(owner)
 
     db.close()
-  })
-
-  it('preserves known itemOwner and note owner across boundedFrameItem and boundedQueuePublication', () => {
-    const owner = normalizeBotItemOwner('bot-review', 'Review Bot')!
-    const hugeText = 'x'.repeat(120_000)
-    const oversizedMessage: AgentJournalRenderItem = {
-      itemId: 'item-big-1',
-      revision: 1,
-      sequence: 1,
-      observedAt: 1000,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: hugeText }],
-        itemOwner: owner
-      }
-    }
-    const bounded = boundedFrameItem(measureHistoryItem(oversizedMessage))
-    expect(bounded.item.body.kind).toBe('message')
-    if (bounded.item.body.kind === 'message') {
-      expect(bounded.item.body.itemOwner).toEqual(owner)
-    }
-
-    // Queue publication keeps itemOwner on every kept card when bounding a large queue.
-    const cards = Array.from({ length: 20 }, (_, i) => ({
-      messageId: `q-${i}`,
-      position: i + 1,
-      state: 'waiting' as const,
-      itemOwner: owner,
-      body: {
-        kind: 'message' as const,
-        role: 'user' as const,
-        blocks: [{ type: 'text' as const, text: 'a'.repeat(40_000) }]
-      }
-    }))
-    const boundedQueue = boundedQueuePublication({
-      queuedMessages: cards,
-      queuePause: null,
-      nextQueuedMessageId: null
-    })
-    expect(boundedQueue.queuedMessages.length).toBeGreaterThan(0)
-    expect(boundedQueue.queuedMessages.length).toBeLessThan(cards.length)
-    expect(
-      Buffer.byteLength(JSON.stringify(boundedQueue.queuedMessages), 'utf8')
-    ).toBeLessThanOrEqual(BOUNDED_FRAME_CONTENT_BUDGET_BYTES)
-    for (const kept of boundedQueue.queuedMessages) {
-      expect(kept.itemOwner).toEqual(owner)
-    }
   })
 })

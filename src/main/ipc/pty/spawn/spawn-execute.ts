@@ -1,6 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
   agentSessionOwners,
@@ -31,7 +31,7 @@ import {
   LocalPtyHostShuttingDownError,
   LocalPtyProviderChangedError
 } from '../provider/local-startup-promises'
-import { getLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'

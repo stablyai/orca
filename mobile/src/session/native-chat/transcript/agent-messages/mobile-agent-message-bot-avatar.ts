@@ -10,7 +10,7 @@ import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
-import { readHostBotIndex, subscribeHostBots } from '../../../../bots/host-bot-store'
+import { readHostBotIndex, subscribeHostBots } from '../../../../bots/core/host-bot-store'
 import {
   MobileAgentMessageContext,
   type createMobileAgentMessageSource

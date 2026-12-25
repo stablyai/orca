@@ -3,9 +3,9 @@ import {
   botItemEventId,
   isOpenBotItemStatus,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
-import { botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
+} from '../../shared/bots/items/bot-items'
+import { botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import { botItemQuestionPairing } from '../../shared/bots/items/bot-item-question-answers'
 import type SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'

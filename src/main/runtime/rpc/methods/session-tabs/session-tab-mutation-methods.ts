@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
@@ -180,7 +180,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.moveMobileSessionLeafToNewTab(
+      return runtime.headlessPaneMoves.toNewTab(
         tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,

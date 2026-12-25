@@ -14,7 +14,10 @@ import type {
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../../loading-store/store'
 import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
-import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
+import {
+  registerWslMoveDesktopRewriteStore,
+  WSL_MOVE_HOST_SESSION_SEED_STORE_ID
+} from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
 import {
@@ -41,9 +44,11 @@ export type WslMoveMainRewriteProfile = Pick<
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
   const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -64,6 +69,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       applyWslMoveSessionFocus(
@@ -76,8 +82,9 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
     flush
   })
   registerWslMoveDesktopRewriteStore({
-    id: 'host-session-seed',
+    id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(
@@ -87,7 +94,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         new Set(context.cutover.seededHostWorkspaceIds)
       )
       if (seeded.length > 0) {
-        // Recorded before the flush: a crash may then lose the seed, but never revives a closed tab.
+        // After a commit this is on disk before the flush: a crash may lose the seed, but never
+        // revives a closed tab. A late pass records it after the flush.
         context.recordSeededHostWorkspaceIds(seeded)
       }
     },

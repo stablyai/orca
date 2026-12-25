@@ -165,14 +165,6 @@ export function createSeededHeadlessEmulator(params: {
   return { emulator, historySeeded, historySeedShellPosition }
 }
 
-export function measurePendingOutputBytes(records: readonly PendingOutputRecord[]): number {
-  let bytes = 0
-  for (const record of records) {
-    bytes += record.kind === 'output' ? record.data.length : 8
-  }
-  return bytes
-}
-
 export function buildOutputPlaneHandoverState(params: {
   checkpoint: SuspendedEmulatorCheckpoint | null
   outputSequence: number

@@ -1,4 +1,4 @@
-import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SELF } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
 import {
   RENEW_PHONE_PASS_METHOD,

@@ -185,7 +185,6 @@ export function createPushServer(
       return context.json({ error: 'rate_limited' }, 429)
     context.set('hostFingerprint', session.hostFingerprint)
     await next()
-    return
   }
   // `/v1/devices/*` matches `/v1/devices` itself; a second registration for the
   // bare path would run both middlewares twice on it.

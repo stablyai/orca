@@ -8,8 +8,8 @@ import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-p
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
-import { ptyIncarnationById } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,

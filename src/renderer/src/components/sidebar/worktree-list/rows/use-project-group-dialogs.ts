@@ -11,6 +11,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { failProjectGroupCreate } from './project-group-create-failure'
 import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import {
@@ -147,7 +148,7 @@ export function useProjectGroupDialogs(args: {
                 'auto.components.sidebar.WorktreeList.projectGroupRefreshScanFailed',
                 'Could not scan this project group'
               ),
-              { description: error instanceof Error ? error.message : String(error) }
+              { description: errorMessage(error) }
             )
           }
         },

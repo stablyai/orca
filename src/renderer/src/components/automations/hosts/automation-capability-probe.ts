@@ -7,11 +7,13 @@ import {
   AUTOMATION_SURFACE_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
+  AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -30,6 +32,13 @@ export class AutomationHostScopeUnsupportedError extends Error {
     super(message)
     this.name = 'AutomationHostScopeUnsupportedError'
   }
+}
+
+/** An older host has no `automation.rerun`: ask for the update instead of showing its raw code. */
+export function rethrowRerunError(error: unknown): never {
+  throw hasRuntimeRpcErrorCode(error, 'method_not_found')
+    ? new AutomationHostScopeUnsupportedError(AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE)
+    : error
 }
 
 export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
@@ -182,20 +191,6 @@ export async function assertExtraAgentArgsSupported(
     AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
     extraAgentArgsHostUpdateRequired()
   )
-}
-
-/** Same gate for the legacy unfenced path, which knows only the environment id. */
-export async function assertEnvironmentSupportsExtraAgentArgs(
-  environmentId: string,
-  extraAgentArgs: string | undefined
-): Promise<void> {
-  if (!hasExtraAgentArgs(extraAgentArgs)) {
-    return
-  }
-  const status = await getRuntimeEnvironmentStatus(environmentId, REQUEST_TIMEOUT_MS)
-  if (!status.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)) {
-    throw new AutomationHostScopeUnsupportedError(extraAgentArgsHostUpdateRequired())
-  }
 }
 
 /** Old hosts keep their terminal contract; an explicit chat must refuse before a move creates anything. */

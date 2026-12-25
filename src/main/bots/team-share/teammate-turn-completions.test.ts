@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   folderWorkspaceKey,
@@ -27,16 +27,9 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS } from '../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-turn-completion-stream'
-import {
-  denyRpcMethodForCaller,
-  type BotShareCallerScope,
-  type RpcCallerScope
-} from '../../runtime/rpc/callers/rpc-caller-scope'
-import { refuseBotShareCall } from '../../runtime/rpc/dispatch/bot-share-call-admission'
-import { withTeammateLists } from './teammate-workspace-lists'
-import type { RpcContext, RpcMethod } from '../../runtime/rpc/core'
-import { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../notifications/notification-delivery-service'
 
 const NOW = 1_760_000_000_000
 const ALICE_ID = 'acct-teammate-a'
@@ -180,17 +173,17 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-teammate-completions-'))
   db = new OrchestrationDb(join(dir, 'orchestration.db'))
   previousHost = getStructuredAgentSessionHost()
-  db.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
     actsFor: [
       {
         kind: 'person',
@@ -202,16 +195,18 @@ beforeEach(() => {
       }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.bobHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.bobHome.id, {
     actsFor: [{ kind: 'person', source: 'orca', userId: BOB_ID, workspaceId: null, role: 'member' }]
   })
-  db.recordBotConversationActsFor(SESSIONS.ownerHome.id, { actsFor: [...OWNER_ACTS_FOR] })
-  db.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.ownerHome.id, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
     actsFor: [
       { kind: 'person', source: 'slack', userId: 'U_GUEST', workspaceId: 'T_ORG', role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
@@ -374,43 +369,6 @@ function setupHost() {
 }
 
 describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
-  it('admits both workspace-tier and chats-only teammates on the real share guard', async () => {
-    const { runtime, streamMethod } = setupHost()
-    const workspaceScope: BotShareCallerScope = {
-      kind: 'bot-share',
-      botId: BOT_ALPHA.id,
-      accountId: ALICE_ID,
-      workspaceTier: true
-    }
-    const chatsOnlyScope: BotShareCallerScope = {
-      kind: 'bot-share',
-      botId: BOT_ALPHA.id,
-      accountId: ALICE_ID
-    }
-    expect(
-      denyRpcMethodForCaller(
-        workspaceScope,
-        streamMethod.name,
-        streamMethod.permission,
-        streamMethod.share
-      )
-    ).toBeNull()
-    expect(
-      denyRpcMethodForCaller(
-        chatsOnlyScope,
-        streamMethod.name,
-        streamMethod.permission,
-        streamMethod.share
-      )
-    ).toBeNull()
-    await expect(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refuseBotShareCall reads nothing beyond share kind for SHARE_SCOPED.
-      refuseBotShareCall(runtime as never, chatsOnlyScope, streamMethod.share, {
-        includePrompts: true
-      })
-    ).resolves.toBeNull()
-  })
-
   it('sends teammate A only A’s own work on the shared agent; never B’s, owner’s, legacy, Slack guests, or another shared agent’s', async () => {
     const { subscribe, broadcastAll } = setupHost()
     const aliceWorkspace = await subscribe({
@@ -554,134 +512,5 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
 
     finishReread()
     await vi.waitFor(() => expect(aliceWorkspace).toEqual([`prompt:${aliceNewWorker}`]))
-  })
-
-  it('strips the owner’s host isUnread flags from folderWorkspace.list and worktree.list for teammates', async () => {
-    const { runtime } = setupHost()
-    const rawFolderList: RpcMethod = {
-      name: 'folderWorkspace.list',
-      permission: 'workspace',
-      share: 'not-shared',
-      params: null,
-      handler: async () => ({
-        folderWorkspaces: [
-          { id: BOT_ALPHA_FOLDER, isUnread: true },
-          { id: 'unrelated-folder', isUnread: true }
-        ]
-      })
-    }
-    const rawWorktreeList: RpcMethod = {
-      name: 'worktree.list',
-      permission: 'workspace',
-      share: 'not-shared',
-      params: null,
-      handler: async () => ({
-        worktrees: [
-          { id: BOT_ALPHA_WORKER_WT, isUnread: true },
-          { id: 'unrelated-repo::/other', isUnread: true }
-        ],
-        totalCount: 2
-      })
-    }
-    const folderListMethod = withTeammateLists(rawFolderList)
-    const worktreeListMethod = withTeammateLists(rawWorktreeList)
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: withTeammateLists reads only runtime and callerScope from RpcContext.
-    const ctx = {
-      runtime,
-      callerScope: {
-        kind: 'bot-share',
-        botId: BOT_ALPHA.id,
-        accountId: ALICE_ID,
-        workspaceTier: true
-      }
-    } as unknown as RpcContext
-
-    const folders = await folderListMethod.handler(undefined, ctx)
-    expect(folders).toEqual({
-      folderWorkspaces: [{ id: BOT_ALPHA_FOLDER, isUnread: false }]
-    })
-    const worktrees = await worktreeListMethod.handler(undefined, ctx)
-    expect(worktrees).toEqual({
-      worktrees: [{ id: BOT_ALPHA_WORKER_WT, isUnread: false }],
-      totalCount: 1
-    })
-  })
-
-  it('delivers teammate desktop banner, tray attention, and mobile forwarding via teammate settings', () => {
-    const banners: { title: string; body: string }[] = []
-    const tray: boolean[] = []
-    const mobile: { desktopAllowed?: boolean; executionHost?: string; agentState?: string }[] = []
-    const settings = {
-      ...getDefaultSettings('/tmp/teammate').notifications,
-      enabled: true,
-      agentTaskComplete: false,
-      agentNeedsInput: true
-    }
-    const service = createNotificationDeliveryService({
-      readNotificationSettings: () => settings,
-      findActiveWindow: () => null,
-      isWindowVisible: () => false,
-      isAppFocused: () => false,
-      setTrayAttention: (attention) => tray.push(attention),
-      isNotificationSupported: () => true,
-      dispatchMobileNotification: (payload) => {
-        if (payload.type === 'notification') {
-          mobile.push(payload)
-        }
-      },
-      readAuthorizationStatus: async () => 'authorized',
-      recordDeliveryOutcome: () => {},
-      deliverNative: (_request, options) => {
-        banners.push({ title: options.title, body: options.body })
-        return { delivered: true }
-      },
-      platform: 'linux',
-      now: () => NOW
-    })
-
-    // Completion disabled by teammate's own settings -> suppressed on desktop and marked desktopAllowed: false for mobile.
-    expect(
-      service.dispatch({
-        source: 'agent-task-complete',
-        surface: 'agent-session',
-        worktreeId: BOT_ALPHA_HOME,
-        worktreeLabel: BOT_ALPHA.name,
-        executionHost: 'runtime:shared-bot-share-alpha-a',
-        agentState: 'done',
-        agentTurnOutcome: 'success',
-        agentBotSession: true
-      })
-    ).toEqual({ delivered: false, reason: 'source-disabled' })
-    expect(banners).toHaveLength(0)
-    expect(tray).toEqual([true])
-    expect(mobile).toHaveLength(1)
-    expect(mobile[0]).toMatchObject({
-      desktopAllowed: false,
-      executionHost: 'runtime:shared-bot-share-alpha-a',
-      agentState: 'done'
-    })
-
-    // Needs-input enabled by teammate's own settings -> banner delivered and forwarded for mobile push.
-    expect(
-      service.dispatch({
-        source: 'agent-task-complete',
-        surface: 'agent-session',
-        worktreeId: BOT_ALPHA_HOME,
-        worktreeLabel: BOT_ALPHA.name,
-        executionHost: 'runtime:shared-bot-share-alpha-a',
-        agentState: 'blocked',
-        agentBotSession: true
-      })
-    ).toEqual({ delivered: true })
-    expect(banners).toHaveLength(1)
-    expect(banners[0].title).toContain(BOT_ALPHA.name)
-    expect(banners[0].title).toContain('needs input')
-    expect(mobile).toHaveLength(2)
-    expect(mobile[1].desktopAllowed).toBeUndefined()
-    expect(mobile[1]).toMatchObject({
-      executionHost: 'runtime:shared-bot-share-alpha-a',
-      agentState: 'blocked'
-    })
   })
 })

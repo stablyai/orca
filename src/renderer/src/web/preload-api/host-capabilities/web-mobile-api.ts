@@ -27,7 +27,7 @@ const getPairingQR: MobileApi['getPairingQR'] = async (args) => {
       PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
       {
         connectionMode: args?.connectionMode ?? 'local-only',
-        ...(args?.rotate ? { rotate: true } : {})
+        ...(args?.rotate || args?.rotateFromDeviceId ? { rotate: true } : {})
       }
     )
   } catch (error) {

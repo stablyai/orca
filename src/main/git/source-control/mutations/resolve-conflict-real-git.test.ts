@@ -1,4 +1,4 @@
-import { existsSync, rmSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getConflictResolutions } from '../../../../shared/source-control/listing/source-control-entry-actions'
@@ -25,7 +25,7 @@ describe('resolveConflict on a real merge conflict', () => {
       git('commit', '--quiet', '-m', `${branch} new`)
     }
     expect(() => git('merge', 'main')).toThrow()
-    return { repoPath, git }
+    return { repoPath, git, write }
   }
 
   it.each([
@@ -36,9 +36,11 @@ describe('resolveConflict on a real merge conflict', () => {
   ] as const)(
     '$kind with the file $file offers and applies only $resolution',
     async ({ path, kind, file, resolution }) => {
-      const { repoPath, git } = createMergeConflicts()
+      const { repoPath, git, write } = createMergeConflicts()
       if (file === 'missing') {
         unlinkSync(join(repoPath, path))
+      } else {
+        write(path, 'resolved\n')
       }
 
       const before = (await getStatus(repoPath)).entries.find((e) => e.path === path)
@@ -53,4 +55,29 @@ describe('resolveConflict on a real merge conflict', () => {
       expect(existsSync(join(repoPath, path))).toBe(kept)
     }
   )
+
+  it('refuses a file while markers from the conflict are left, but not for its own text', async () => {
+    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+    const ownText = '<<<<<<< yours\nold\n=======\nnew\n>>>>>>> theirs\n'
+    for (const branch of ['main', 'feature']) {
+      git('checkout', '--quiet', branch)
+      write('guide.md', `${branch}\n${ownText}${branch}\n`)
+      git('add', 'guide.md')
+      git('commit', '--quiet', '-m', `${branch} guide`)
+    }
+    expect(() => git('merge', 'main')).toThrow()
+
+    const hunk = '<<<<<<< HEAD\nfeature\n=======\nmain\n>>>>>>> main\n'
+    expect(readFileSync(join(repoPath, 'guide.md'), 'utf8')).toBe(`${hunk}${ownText}${hunk}`)
+
+    write('guide.md', `both\n${ownText}${hunk}`)
+    await expect(resolveConflict(repoPath, 'guide.md', 'mark_resolved')).rejects.toThrow(
+      'guide.md still has conflict markers (lines 7, 11).'
+    )
+    expect(git('ls-files', '--unmerged', '--', 'guide.md')).not.toBe('')
+
+    write('guide.md', `both\n${ownText}both\n`)
+    await resolveConflict(repoPath, 'guide.md', 'mark_resolved')
+    expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
+  })
 })

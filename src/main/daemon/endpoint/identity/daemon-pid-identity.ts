@@ -18,6 +18,8 @@ import {
 
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
+// macOS ps drops fractions of a second, so a healthy host's own report can trail it by about 2 s.
+const PS_START_TIME_TOLERANCE_MS = 3_000
 
 // Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
 // which tells one spaced executable path apart from a wrapper followed by a relative argument.
@@ -175,16 +177,23 @@ async function matchRecordedLinuxIncarnation(
     : 'mismatch'
 }
 
+type ExpectedDaemonProcess = {
+  socketPath: string
+  tokenPath: string
+  recorded: RecordedDaemonStart
+  launchSocketPath?: string | null
+  launchTokenPath?: string | null
+  requiredLaunchNonce?: string
+  expectedLaunchNonce?: string
+  /** How far the report may trail `ps`. Only for callers that never signal the pid. */
+  psToleranceMs?: number
+}
+
 export async function inspectDaemonProcessIdentity(
   pid: number,
-  socketPath: string,
-  tokenPath: string,
-  recorded: RecordedDaemonStart,
-  launchSocketPath?: string | null,
-  launchTokenPath?: string | null,
-  requiredLaunchNonce?: string,
-  expectedLaunchNonce?: string
+  expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
+  const { recorded, requiredLaunchNonce, psToleranceMs = START_TIME_TOLERANCE_MS } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -203,12 +212,12 @@ export async function inspectDaemonProcessIdentity(
   const matches = (commandLine: string) =>
     commandLineMatchesDaemon(
       commandLine,
-      socketPath,
-      tokenPath,
-      launchSocketPath,
-      launchTokenPath,
+      expected.socketPath,
+      expected.tokenPath,
+      expected.launchSocketPath,
+      expected.launchTokenPath,
       requiredLaunchNonce,
-      expectedLaunchNonce
+      expected.expectedLaunchNonce
     )
   const verdict = async (
     cmdMatches: boolean,
@@ -252,7 +261,9 @@ export async function inspectDaemonProcessIdentity(
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
+    const trailsPs = Number(recorded.startedAtMs) > Number(identity.startedAtMs)
+    const toleranceMs = trailsPs ? psToleranceMs : START_TIME_TOLERANCE_MS
+    return verdict(matches(identity.commandLine), identity.startedAtMs, toleranceMs)
   }
 }
 
@@ -311,14 +322,14 @@ export async function readVerifiedDaemonPid(
 
   if (
     !parsedPid ||
-    (await inspectDaemonProcessIdentity(
-      parsedPid.pid,
+    (await inspectDaemonProcessIdentity(parsedPid.pid, {
       socketPath,
       tokenPath,
-      parsedPid,
-      parsedPid.launchSocketPath,
-      parsedPid.launchTokenPath
-    )) !== 'match'
+      recorded: parsedPid,
+      launchSocketPath: parsedPid.launchSocketPath,
+      launchTokenPath: parsedPid.launchTokenPath,
+      psToleranceMs: PS_START_TIME_TOLERANCE_MS
+    })) !== 'match'
   ) {
     return null
   }

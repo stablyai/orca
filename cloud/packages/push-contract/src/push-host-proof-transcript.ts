@@ -5,7 +5,7 @@ export const PUSH_HOST_CHALLENGE_PLAINTEXT_DOMAIN = 'orca-push-host-challenge/v1
 export const PUSH_HOST_CHALLENGE_BOX_ALGORITHM = 'Curve25519-XSalsa20-Poly1305'
 export const PUSH_HOST_PROOF_ALGORITHM = 'HMAC-SHA-256'
 
-export interface PushHostProofTranscriptInput {
+export type PushHostProofTranscriptInput = {
   gatewayOrigin: string
   gatewayEphemeralPublicKey: Uint8Array
   challengeNonce: Uint8Array

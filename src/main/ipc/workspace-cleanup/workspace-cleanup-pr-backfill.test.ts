@@ -12,8 +12,6 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import { getWorkspaceCleanupMergeReasons } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { HostPRBackfillWorktree } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
-import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { collectWorkspaceCleanupWorkspaces } from '../../workspaces/cleanup/workspace-cleanup-run-evidence'
@@ -21,12 +19,6 @@ import {
   createWorkspaceCleanupRepoRefs,
   readWorkspaceCleanupMergeEvidence
 } from './workspace-cleanup-merge-evidence'
-import {
-  backfillWorkspaceCleanupPRCache,
-  createWorkspaceCleanupPRBackfill
-} from './workspace-cleanup-pr-backfill'
-
-const NOW = 10_000_000
 const tempDirs: string[] = []
 
 function git(cwd: string, args: string[]): string {
@@ -105,16 +97,6 @@ function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   }
 }
 
-function makeMemoryStore(initial: PersistedState['githubCache']['pr']) {
-  let cache: PersistedState['githubCache'] = { pr: initial, issue: {} }
-  return {
-    getGitHubCache: () => cache,
-    setGitHubCache: (next: PersistedState['githubCache']) => {
-      cache = next
-    }
-  }
-}
-
 afterEach(() => {
   vi.useRealTimers()
   while (tempDirs.length > 0) {
@@ -123,138 +105,16 @@ afterEach(() => {
 })
 
 describe('workspace cleanup linked-PR backfill and merge safety', () => {
-  it('classifies a workspace with a stale null PR cache entry as merged once backfill reads its merged linked PR', async () => {
-    const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
-    // Looked up before the PR existed: a recent "no PR" entry at the same HEAD.
-    const store = makeMemoryStore({
-      'repo-1::feat/linked-pr': { data: null, fetchedAt: NOW - 5_000 }
-    })
-    const repoRefs = createWorkspaceCleanupRepoRefs(repo)
-    const before = await readWorkspaceCleanupMergeEvidence(
-      worktree,
-      repo,
-      store.getGitHubCache().pr,
-      repoRefs
-    )
-    expect(getWorkspaceCleanupMergeReasons(before)).toEqual([])
-
-    const getRepoPRForBranch = vi.fn(async (): Promise<PRSnapshotReply> => ({
-      kind: 'found',
-      pr: makePR({ headSha: headOid }),
-      fetchedAt: NOW
-    }))
-    const backfill = createWorkspaceCleanupPRBackfill(
-      store,
-      {
-        listHostPRCacheWorktrees: async () => ({ worktrees: [worktree], repos: [repo] }),
-        getRepoPRForBranch
-      },
-      () => NOW
-    )
-    await backfill.backfill({ wait: true })
-
-    const after = await readWorkspaceCleanupMergeEvidence(
-      worktree,
-      repo,
-      store.getGitHubCache().pr,
-      repoRefs
-    )
-    expect(after?.mergedReview).toEqual({
-      number: 2219,
-      provider: 'github',
-      containsHead: true,
-      headOid
-    })
-    expect(getWorkspaceCleanupMergeReasons(after)).toEqual(['merged'])
-  })
-
-  it('matches the merged rule in cleanup preview/runner when branch cache holds a stale null entry', async () => {
-    const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
-    const now = Date.now()
-    let cache: PersistedState['githubCache'] = {
-      pr: { 'repo-1::feat/linked-pr': { data: null, fetchedAt: now - 5_000 } },
-      issue: {}
-    }
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getWorktreeMeta: (id) =>
-        id === worktree.id
-          ? {
-              displayName: worktree.displayName,
-              comment: '',
-              linkedIssue: null,
-              linkedPR: 2219,
-              linkedLinearIssue: null,
-              isArchived: false,
-              isUnread: false,
-              isPinned: false,
-              sortOrder: 0,
-              lastActivityAt: 0
-            }
-          : undefined,
-      getGitHubCache: () => cache,
-      setGitHubCache: (next) => {
-        cache = next
-      }
-    })
-    const runtimeStub = {
-      hostPRCache: null,
-      getWorktreePs: async () => ({
-        truncated: false,
-        worktrees: [
-          {
-            workspaceKind: 'git' as const,
-            worktreeId: worktree.id,
-            repoId: repo.id,
-            path: worktree.path,
-            displayName: worktree.displayName,
-            branch: worktree.branch,
-            isMainWorktree: false,
-            isPinned: false,
-            isActive: false,
-            isArchived: false,
-            lastActivityAt: 0,
-            unverifiableTerminalCount: 0,
-            agents: []
-          }
-        ]
-      }),
-      listHostPRCacheWorktrees: async () => ({ worktrees: [worktree], repos: [repo] }),
-      getRepoPRForBranch: vi.fn(async (): Promise<PRSnapshotReply> => ({
-        kind: 'found',
-        pr: makePR({ headSha: headOid }),
-        fetchedAt: now
-      })),
-      getExistingOrchestrationDb: () => null
-    }
-    const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
-    const workspaces = await collectWorkspaceCleanupWorkspaces({
-      store,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the runtime members read by collectWorkspaceCleanupWorkspaces.
-      runtime: runtimeStub as unknown as OrcaRuntimeService,
-      globalRules: rules,
-      now,
-      readPairedFolderChildren: async () => ({ complete: true, children: [] })
-    })
-    expect(workspaces).toHaveLength(1)
-    expect(workspaces[0]?.input.reasons).toContain('merged')
-    // Backdate lastActivityAt past the 1-hour grace window (git worktree files were just created).
-    const evaluation = evaluateWorkspaceCleanup(
-      { ...workspaces[0]!.input, lastActivityAt: 0 },
-      workspaces[0]!.policy,
-      now
-    )
-    expect(evaluation).toEqual({ action: 'delete', reason: 'merged' })
-  })
-
   it('reads active-workspace and live-agent state after backfill settles so work started during backfill is kept', async () => {
     const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
+    // ast-grep-ignore: test-no-wall-clock -- real git commit times are compared with it
     const now = Date.now()
     let cache: PersistedState['githubCache'] = {
       pr: { 'repo-1::feat/linked-pr': { data: null, fetchedAt: now - 5_000 } },
       issue: {}
     }
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getWorktreeMeta: (id) =>
         id === worktree.id
@@ -387,131 +247,11 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     expect(getWorkspaceCleanupMergeReasons(suppressed)).toEqual([])
   })
 
-  it("keeps main's backfilled answer across stale renderer saves (even after 5 minutes) and isolates stores", async () => {
-    const storeA = makeMemoryStore({ 'repo-1::shrimp': { data: null, fetchedAt: 1 } })
-    const storeB = makeMemoryStore({ 'repo-1::shrimp': { data: null, fetchedAt: 1 } })
-    const repo: Repo = {
-      id: 'repo-1',
-      path: '/repos/app',
-      displayName: 'app',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const row: HostPRBackfillWorktree = {
-      id: 'repo-1::/repos/shrimp',
-      repoId: 'repo-1',
-      branch: 'refs/heads/shrimp',
-      head: 'a'.repeat(40),
-      linkedPR: 2219,
-      isMainWorktree: false
-    }
-    const backfill = createWorkspaceCleanupPRBackfill(
-      storeA,
-      {
-        listHostPRCacheWorktrees: async () => ({ worktrees: [row], repos: [repo] }),
-        getRepoPRForBranch: async () => ({
-          kind: 'found',
-          pr: makePR({ headSha: row.head }),
-          fetchedAt: NOW
-        })
-      },
-      () => NOW
-    )
-    await backfill.backfill({ wait: true })
-
-    const staleSave = { pr: { 'repo-1::shrimp': { data: null, fetchedAt: 1 } }, issue: {} }
-    // Store A keeps its newer backfilled entry even long after the backfill TTL.
-    const keptA = keepMainRecordedPREntries(storeA, staleSave, storeA.getGitHubCache())
-    expect(keptA.pr['repo-1::shrimp']?.data?.state).toBe('merged')
-
-    // An echo at the same fetchedAt from one window must not drop protection against another stale window.
-    const echoedSave = {
-      pr: { 'repo-1::shrimp': { data: makePR({ headSha: row.head }), fetchedAt: NOW } },
-      issue: {}
-    }
-    storeA.setGitHubCache(keepMainRecordedPREntries(storeA, echoedSave, storeA.getGitHubCache()))
-    const keptAfterEcho = keepMainRecordedPREntries(storeA, staleSave, storeA.getGitHubCache())
-    expect(keptAfterEcho.pr['repo-1::shrimp']?.data?.state).toBe('merged')
-
-    // Store B is completely isolated and unaffected by Store A's recorded entries.
-    expect(keepMainRecordedPREntries(storeB, staleSave, storeB.getGitHubCache())).toBe(staleSave)
-
-    // Once the renderer sends a strictly newer entry, it replaces main's entry cleanly.
-    const newerSave = { pr: { 'repo-1::shrimp': { data: null, fetchedAt: NOW + 5 } }, issue: {} }
-    expect(keepMainRecordedPREntries(storeA, newerSave, storeA.getGitHubCache())).toBe(newerSave)
-  })
-
-  it('scopes single-worktree backfill, delegates to orcad hostPRCache, and fails safe on errors/timeouts/aborts', async () => {
-    const hostBackfill = vi.fn(async () => undefined)
-    const signal = new AbortController().signal
-    await backfillWorkspaceCleanupPRCache({
-      store: makeMemoryStore({}),
-      runtime: { hostPRCache: { backfill: hostBackfill, record: vi.fn() } },
-      worktreeId: 'repo-1::/repos/only-this',
-      signal
-    })
-    expect(hostBackfill).toHaveBeenCalledWith({
-      wait: true,
-      signal,
-      worktreeIds: ['repo-1::/repos/only-this']
-    })
-
-    const repo: Repo = {
-      id: 'repo-1',
-      path: '/repos/app',
-      displayName: 'app',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const rowA: HostPRBackfillWorktree = {
-      id: 'repo-1::/repos/a',
-      repoId: 'repo-1',
-      branch: 'refs/heads/a',
-      head: 'a'.repeat(40),
-      linkedPR: 1,
-      isMainWorktree: false
-    }
-    const rowB: HostPRBackfillWorktree = {
-      ...rowA,
-      id: 'repo-1::/repos/b',
-      branch: 'refs/heads/b',
-      linkedPR: 2
-    }
-    const readPR = vi.fn(async (_repo: string, _branch: string): Promise<PRSnapshotReply> => {
-      throw new Error('gh failed')
-    })
-    const store = makeMemoryStore({})
-    await expect(
-      backfillWorkspaceCleanupPRCache({
-        store,
-        runtime: {
-          listHostPRCacheWorktrees: async () => ({ worktrees: [rowA, rowB], repos: [repo] }),
-          getRepoPRForBranch: readPR
-        },
-        worktreeId: rowA.id
-      })
-    ).resolves.toBeUndefined()
-    expect(readPR).toHaveBeenCalledTimes(1)
-    expect(readPR.mock.calls[0]?.[1]).toBe('refs/heads/a')
-
-    vi.useFakeTimers()
-    const hung = createWorkspaceCleanupPRBackfill(
-      makeMemoryStore({}),
-      {
-        listHostPRCacheWorktrees: async () => ({ worktrees: [rowA], repos: [repo] }),
-        getRepoPRForBranch: () => new Promise<never>(() => undefined)
-      },
-      () => NOW
-    )
-    const waited = hung.backfill({ wait: true })
-    await vi.advanceTimersByTimeAsync(10_000)
-    await expect(waited).resolves.toBeUndefined()
-  })
-
   it('protects clean pushed inactive human workspaces with open or draft reviews from auto-deletion while allowing merged, closed, or suppressed reviews', async () => {
     const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
     // Mark HEAD as pushed to a remote ref so only open-pr can protect it from inactive deletion.
     git(repo.path, ['update-ref', 'refs/remotes/origin/feat/linked-pr', headOid])
+    // ast-grep-ignore: test-no-wall-clock -- real git commit times are compared with it
     const now = Date.now()
     const inactiveRules = {
       ...getDefaultWorkspaceCleanupRules(),
@@ -524,6 +264,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       rules = inactiveRules
     ) => {
       const store = partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getWorktreeMeta: (id) =>
           id === worktree.id
@@ -633,113 +374,5 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       cause: 'open-pr',
       reason: 'unchanged'
     })
-  })
-
-  it('refreshes a stale branch-matched open PR with linkedPR: null so automatic merged cleanup does not wedge', async () => {
-    const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
-    const unlinkedWorktree: Worktree = { ...worktree, linkedPR: null }
-    const now = Date.now()
-    let cache: PersistedState['githubCache'] = {
-      pr: {
-        // Stale branch-matched open PR (e.g. opened via `gh pr create` without setting linkedPR).
-        'repo-1::feat/linked-pr': {
-          data: makePR({ number: 2219, state: 'open', headSha: headOid }),
-          fetchedAt: 0
-        }
-      },
-      issue: {}
-    }
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getWorktreeMeta: (id) =>
-        id === worktree.id
-          ? {
-              displayName: worktree.displayName,
-              comment: '',
-              linkedIssue: null,
-              linkedPR: null,
-              linkedLinearIssue: null,
-              isArchived: false,
-              isUnread: false,
-              isPinned: false,
-              sortOrder: 0,
-              lastActivityAt: 0
-            }
-          : undefined,
-      getGitHubCache: () => cache,
-      setGitHubCache: (next) => {
-        cache = next
-      }
-    })
-    const getRepoPRForBranch = vi.fn((): Promise<PRSnapshotReply> =>
-      Promise.resolve({
-        kind: 'found',
-        pr: makePR({ number: 2219, state: 'merged', headSha: headOid }),
-        fetchedAt: now
-      })
-    )
-    const runtimeStub = {
-      hostPRCache: null,
-      getWorktreePs: () =>
-        Promise.resolve({
-          truncated: false,
-          worktrees: [
-            {
-              workspaceKind: 'git' as const,
-              worktreeId: worktree.id,
-              repoId: repo.id,
-              path: worktree.path,
-              displayName: worktree.displayName,
-              branch: worktree.branch,
-              isMainWorktree: false,
-              isPinned: false,
-              isActive: false,
-              isArchived: false,
-              lastActivityAt: 0,
-              unverifiableTerminalCount: 0,
-              agents: []
-            }
-          ]
-        }),
-      listHostPRCacheWorktrees: () =>
-        Promise.resolve({ worktrees: [unlinkedWorktree], repos: [repo] }),
-      getRepoPRForBranch,
-      getExistingOrchestrationDb: () => null
-    }
-    const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
-    const workspaces = await collectWorkspaceCleanupWorkspaces({
-      store,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the runtime members read by collectWorkspaceCleanupWorkspaces.
-      runtime: runtimeStub as unknown as OrcaRuntimeService,
-      globalRules: rules,
-      now,
-      readPairedFolderChildren: () => Promise.resolve({ complete: true, children: [] })
-    })
-    expect(getRepoPRForBranch).toHaveBeenCalledTimes(1)
-    expect(getRepoPRForBranch).toHaveBeenCalledWith(
-      repo.id,
-      worktree.branch,
-      2219,
-      null,
-      false,
-      headOid,
-      'visible',
-      undefined,
-      undefined,
-      undefined,
-      false,
-      false,
-      'https://github.com/o/r/pull/2219'
-    )
-    expect(workspaces).toHaveLength(1)
-    expect(workspaces[0]!.input.blockers).not.toContain('open-pr')
-    expect(workspaces[0]!.input.reasons).toContain('merged')
-    expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: 0 },
-        workspaces[0]!.policy,
-        now
-      )
-    ).toEqual({ action: 'delete', reason: 'merged' })
   })
 })

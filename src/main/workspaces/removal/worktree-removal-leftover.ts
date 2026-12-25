@@ -257,15 +257,14 @@ export async function retryFailedRemovalUnlessRegistered(
     areWorktreePathsEqual(worktree.path, worktreePath)
   )
   const failed = failedWorktreeRemovals.get(worktreeId)
-  if (isRegistered) {
-    if (
-      !failed ||
+  if (
+    isRegistered &&
+    (!failed ||
       failed.trashPath ||
       !failed.gitdir ||
-      (await readCheckoutMarkerState(worktreePath, localOptions)).kind !== 'absent'
-    ) {
-      return false
-    }
+      (await readCheckoutMarkerState(worktreePath, localOptions)).kind !== 'absent')
+  ) {
+    return false
   }
   if (!isRegistered && failed && !failed.trashPath) {
     const leftover = await assertUnregisteredLeftoverRemovable(

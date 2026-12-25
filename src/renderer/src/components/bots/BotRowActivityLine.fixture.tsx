@@ -1,7 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { BotRowLine } from './bot-row-activity-line'
+import type { BotRowLine } from './sidebar/rows/bot-row-activity-line'
 import { BotRowLineText } from './BotRowActivityLine'
 
 const LINES: { id: string; line: BotRowLine }[] = [

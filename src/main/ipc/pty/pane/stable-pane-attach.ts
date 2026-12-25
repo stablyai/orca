@@ -21,8 +21,8 @@ import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 
 /**
- * Layout-owner build: main's restart stops the pane's terminal, then starts the pane before that
- * exit lands; the killed terminal is gone, not a live owner to attach.
+ * Main's restart stops the pane's terminal, then starts the pane before that exit lands; the killed
+ * terminal is gone, not a live owner to attach.
  */
 function stoppedBeforeItsExit(error: unknown): boolean {
   return error instanceof TerminalKilledError

@@ -3,7 +3,7 @@ import { createHash, type Hash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, mkdir, open, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/sharing/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { verifyRealAgentSkillsDir, type DirIdentity } from './bot-skill-copy-staging-guard'
 import {

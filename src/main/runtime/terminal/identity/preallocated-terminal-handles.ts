@@ -1,11 +1,18 @@
 import type { OrcaRuntimeWithBindPtyIncarnationHandle } from './terminal-handle-bindings'
 import type { OrcaRuntimeWithInvalidateAllHandlesForPty } from '../lifecycle/pty-handle-invalidation'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { randomUUID } from 'node:crypto'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
+import { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
+import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
 import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
+
 export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
+  protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
+
   protected abstract deliverPendingMessagesForPty(ptyId: string): void
+  protected abstract sleepingMailRecord(paneKey: string): SleptMailRecord | null
 
   protected abstract invalidatePtyIncarnationHandle(
     ...args: Parameters<OrcaRuntimeWithBindPtyIncarnationHandle['invalidatePtyIncarnationHandle']>
@@ -29,6 +36,22 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     OrcaRuntimeWithInvalidateAllHandlesForPty['replaceSyntheticTerminalHandlesForRestoredPty']
   >
 
+  protected readonly sleptLeafHandles = new SleptLeafHandles({
+    identity: this.terminalIdentity,
+    runtimeId: this.runtimeId,
+    statusRowsOf: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? [],
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    savedPaneOf: (paneKey) => this.sleptAgents.savedPaneOf(paneKey),
+    latestDispatchOf: (paneKey) => this._orchestrationDb?.getLatestDispatchForTerminal('', paneKey),
+    adoptFirstPty: (leafKey, ptyId, generation) =>
+      this.adoptFirstPtyForLeafHandle(leafKey, ptyId, generation),
+    lineCursors: {
+      continueHandle: (handle, ptyId) => this.continueHandleLineCursors(handle, ptyId),
+      continueSavedPane: (ptyId, tabId, leafId) =>
+        this.continueSavedPaneLineCursors(ptyId, tabId, leafId)
+    }
+  })
+
   // Allocate before spawn so ORCA_TERMINAL_HANDLE lets agents self-identify; lazy RPC allocation reuses it.
   preAllocateHandleForPty(ptyId: string): string {
     const existing = this.handleByPtyId.get(ptyId)
@@ -42,7 +65,7 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
 
   /** A spawn into a pane takes the handle an Agent-slept pane already answers to, else a new one. */
   protected handleForPaneSpawn(paneKey: string): string {
-    return this.sleptPaneHandleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
+    return this.sleptAgents.handleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
   }
 
   createPreAllocatedTerminalHandle(): string {
@@ -76,6 +99,7 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
   }
 
   registerPreAllocatedHandleForPty(ptyId: string, handle: string): void {
+    this.sleptAgents.releaseStoppedName(ptyId, handle)
     if (this.pendingPtyHandleReplacementFences.get(ptyId)?.staleHandles.has(handle)) {
       // The provider can replay the old env handle after announcing a new
       // incarnation. Never let that predecessor alias be reintroduced.
@@ -164,16 +188,52 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
         return
       }
     }
-    if (this.isTerminalHandleAdoptionBlocked(ptyId, trimmed)) {
-      if (
-        !options.exactRestoredSurface ||
+    if (
+      this.isTerminalHandleAdoptionBlocked(ptyId, trimmed) &&
+      (!options.exactRestoredSurface ||
         !this.replaceSyntheticTerminalHandlesForRestoredPty(ptyId, trimmed) ||
-        this.isTerminalHandleAdoptionBlocked(ptyId, trimmed)
-      ) {
-        return
-      }
+        this.isTerminalHandleAdoptionBlocked(ptyId, trimmed))
+    ) {
+      return
     }
     // After runtime restart, surviving PTYs still carry their original exported handle.
     this.registerPreAllocatedHandleForPty(ptyId, trimmed)
+  }
+
+  protected getTerminalHandlesForPtyId(ptyId: string): string[] {
+    const handles = new Set(this.getExistingTerminalHandlesForPtyId(ptyId))
+    for (const handle of this.getLeavesForPty(ptyId)
+      .filter((candidate) => candidate.connected)
+      .map((leaf) => this.issueHandle(leaf))) {
+      handles.add(handle)
+    }
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (!pty) {
+      throw Object.assign(new Error('terminal_worktree_sleep_handle_unavailable'), { ptyId })
+    }
+    if (handles.size === 0) {
+      handles.add(this.issuePtyHandle(pty))
+    }
+    return [...handles].sort()
+  }
+
+  protected getExistingTerminalHandlesForPtyId(ptyId: string): string[] {
+    const leaves = this.getLeavesForPty(ptyId)
+    const handles = new Set(
+      leaves
+        .map((leaf) => this.handleByLeafKey.get(this.getLeafKey(leaf.tabId, leaf.leafId)))
+        .filter((handle): handle is string => handle !== undefined)
+    )
+    const runtimeHandle = this.handleByPtyId.get(ptyId)
+    if (runtimeHandle) {
+      handles.add(runtimeHandle)
+    }
+    // A paneless alias names the process for exit waits only, not as one of its control handles.
+    const incarnationHandle =
+      leaves.length > 0 ? this.handleByPtyIncarnation.get(ptyId)?.handle : undefined
+    if (incarnationHandle) {
+      handles.add(incarnationHandle)
+    }
+    return [...handles].sort()
   }
 }

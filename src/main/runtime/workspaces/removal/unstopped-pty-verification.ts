@@ -11,6 +11,7 @@ import {
   NO_OBSERVING_PROVIDER_REASON,
   type PtyLivenessVerdict as UnstoppedPtyVerdict
 } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
 
 // Floor for the verification window when the sweep ran on a very short budget.
@@ -98,9 +99,5 @@ export function describeUnstoppedPtys(
 
 /** Keep the provider error inside the recognizable unstopped-PTY shape so the force-removal escape hatch is offered (#11960). */
 export function describeFailedPtySweep(worktreeId: string, error: unknown): string {
-  return `${UNSTOPPED_PTY_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}the terminal sweep failed: ${describeError(error)}`
-}
-
-export function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return `${UNSTOPPED_PTY_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}the terminal sweep failed: ${errorMessage(error)}`
 }

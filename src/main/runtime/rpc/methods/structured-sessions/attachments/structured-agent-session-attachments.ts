@@ -2,7 +2,7 @@ import {
   SHARE_BY_ATTACHMENT,
   SHARE_BY_SESSION,
   SHARE_SELF
-} from '../../../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Store client chat attachments on this host under the structured-session gate, separate from session-host access.
 // Negotiate attachments.v1; older hosts return method_not_found.
 

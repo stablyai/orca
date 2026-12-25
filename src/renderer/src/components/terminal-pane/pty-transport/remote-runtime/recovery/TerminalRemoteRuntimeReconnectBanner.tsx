@@ -6,16 +6,8 @@ import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery
 import type { WslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { WslHostUnavailableBanner } from '../../recovery/wsl/WslHostUnavailableBanner'
 import { RemoteRuntimeRecoveryCard } from './RemoteRuntimeRecoveryCard'
-import {
-  fallbackRemoteServerName,
-  paneRecoveryCause,
-  remoteRuntimeRecoveryCopy
-} from './remote-runtime-recovery-copy'
-import {
-  selectRuntimeServerName,
-  selectRuntimeServerTailscaleHost
-} from '../../recovery/server-outage/remote-server-outage'
-import { useAppStore } from '@/store/index'
+import { paneRecoveryCause, remoteRuntimeRecoveryCopy } from './remote-runtime-recovery-copy'
+import { useRecoveryServerDetails } from '../../recovery/server-outage/remote-server-outage'
 
 type BannerProps = {
   recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason'>
@@ -175,12 +167,6 @@ export function CalmRemoteRuntimeReconnectBanner({
   heldByServer: boolean
   environmentId: string | null
 }): React.JSX.Element | null {
-  const serverName = useAppStore((state) =>
-    environmentId ? selectRuntimeServerName(state, environmentId) : fallbackRemoteServerName()
-  )
-  const tailscaleHost = useAppStore((state) =>
-    environmentId ? selectRuntimeServerTailscaleHost(state, environmentId) : null
-  )
   const [lastRecovery, setLastRecovery] = useState(recovery)
   if (recovery && recovery !== lastRecovery) {
     setLastRecovery(recovery)
@@ -208,12 +194,27 @@ export function CalmRemoteRuntimeReconnectBanner({
     return null
   }
   return (
-    <TerminalRemoteRuntimeReconnectBanner
+    <VisibleRecoveryBanner
       {...props}
       recovery={shown}
+      environmentId={environmentId}
+      downSince={reveal.downSince}
+    />
+  )
+}
+
+function VisibleRecoveryBanner({
+  environmentId,
+  ...props
+}: Omit<BannerProps, 'serverName' | 'tailscaleHost'> & {
+  environmentId: string | null
+}): React.JSX.Element {
+  const { serverName, tailscaleHost } = useRecoveryServerDetails(environmentId)
+  return (
+    <TerminalRemoteRuntimeReconnectBanner
+      {...props}
       serverName={serverName}
       tailscaleHost={tailscaleHost}
-      downSince={reveal.downSince}
     />
   )
 }

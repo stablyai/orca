@@ -263,15 +263,6 @@ export function selectWorktreeCreateCwdContext(
   }
 }
 
-export function selectEnclosingWorktreeOnHost(
-  catalog: readonly CatalogRow[],
-  cwd: string,
-  hostId: ExecutionHostId,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
-): string | undefined {
-  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, undefined, purpose)?.selector
-}
-
 export function selectWorktreeIdOnHost(
   catalog: readonly CatalogRow[],
   worktreeId: string,

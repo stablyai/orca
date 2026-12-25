@@ -32,8 +32,8 @@ import {
   ConnectorBotShareSchema,
   type ConnectorBotShare
 } from '../../shared/connector-share-contract'
-import type { AgentCard } from '../../shared/bots/agent-card-contract'
-import { agentCardOf } from '../../shared/bots/shared-agent-card'
+import type { AgentCard } from '../../shared/bots/sharing/agent-card-contract'
+import { agentCardOf } from '../../shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))

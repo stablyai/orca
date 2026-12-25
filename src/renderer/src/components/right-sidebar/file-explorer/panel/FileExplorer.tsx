@@ -11,9 +11,9 @@ import {
   getExplorerDisplayRootOptions,
   resolveExplorerDisplayRootChoice,
   getExplorerDisplayRootPath,
-  getExplorerDisplayDepth,
-  getExplorerEffectiveExpanded
+  getExplorerDisplayDepth
 } from '../navigation/file-explorer-display-root'
+import { useExpandedDirectories } from '../navigation/use-expanded-directories'
 import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
@@ -50,10 +50,6 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
-function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
-  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
-}
-
 function FileExplorerFiles(): React.JSX.Element {
   useUiLanguageRevision()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
@@ -155,7 +151,7 @@ function FileExplorerFiles(): React.JSX.Element {
 
   const expandedRoot =
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
+  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot, worktreePath)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
@@ -282,7 +278,6 @@ function FileExplorerFiles(): React.JSX.Element {
     connectionId: activeRepo?.connectionId ?? null,
     runtimeDownloadContext: paneState.runtimeDownloadContext,
     deleteShortcutLabel: paneState.deletion.deleteShortcutLabel,
-    canOpenInOrcaBrowser: paneState.canOpenWorkspaceFileBrowserForPath,
     openNode: paneState.handlers.handleClick,
     pinNode: paneState.handlers.handleDoubleClick,
     startNewInTree: inlineInputState.startNew,

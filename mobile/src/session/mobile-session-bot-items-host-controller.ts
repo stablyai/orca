@@ -1,0 +1,32 @@
+import type { MobileSessionController } from './use-mobile-session-controller'
+import type { MobileConnectSignInController } from './use-mobile-connect-sign-in'
+
+export type MobileSessionBotItemsHostController = Pick<
+  MobileSessionController,
+  | 'routeBot'
+  | 'client'
+  | 'showToast'
+  | 'nativeChatController'
+  | 'hostId'
+  | 'worktreeId'
+  | 'worktreePath'
+  | 'sessionTabs'
+  | 'activeSessionTabId'
+  | 'switchSessionTab'
+  | 'openNativeSession'
+  | 'itemsOnPhone'
+  | 'connState'
+  | 'dictation'
+  | 'botItemsPageSlot'
+  | 'chatDictationPreview'
+  | 'cancelDictation'
+  | 'dictationEnabled'
+  | 'dictationMode'
+  | 'handleDictationToggle'
+  | 'handleDictationPressIn'
+  | 'handleDictationPressOut'
+  | 'hostName'
+  | 'browserScreencastSupported'
+  | 'browserHostSupport'
+> &
+  MobileConnectSignInController

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -14,6 +14,7 @@ it('writes Muse instructions only to an Orca-managed non-Git bot home', async ()
     await mkdir(cwd, { recursive: true })
     await writeFile(join(cwd, 'bot.json'), '{}')
     await writeFile(rules, '# Workspace rules\n')
+    await chmod(rules, 0o600)
 
     const first = await deliverMuseBotInstructions(input, botsRoot)
     const second = await deliverMuseBotInstructions({ ...input, text: 'Other rules.' }, botsRoot)

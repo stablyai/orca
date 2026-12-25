@@ -12,6 +12,7 @@ import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import type { StructuredPromptDeliveryResult } from '@/lib/agent-session/launch/structured-agent-session-launch-callers'
 import { hostPermissionRefusedText } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
+import { noticeNativeChatForkSourceRuns } from '@/components/native-chat/messages/actions/native-chat-fork-source-runs-notice'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import {
   StructuredAgentSessionCreateAbandonedError,
@@ -115,6 +116,9 @@ export async function launchNativeChatFork(
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
     reportSideQuestion(request.agent, delivery)
+  }
+  if (!failure && !request.side) {
+    void noticeNativeChatForkSourceRuns(request.target, request.forkFrom.sessionId)
   }
   return { ...(failure ? {} : { chat }), ...(delivery ? { question: delivery } : {}) }
 }

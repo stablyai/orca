@@ -13,7 +13,7 @@ import {
   lookAroundSupported,
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
-} from '../../../../shared/bots/bot-look-around'
+} from '../../../../shared/bots/look-around/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolve, suggest } from '../../../bots/bot-look-around-state'
 import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'

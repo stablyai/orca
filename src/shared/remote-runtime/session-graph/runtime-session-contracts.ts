@@ -168,7 +168,7 @@ export type RuntimeSyncedLeaf = {
   parked?: boolean
 }
 
-/** Layout-owner builds: a pane the window shows of a workspace main owns. */
+/** A pane the window shows of a workspace main owns. */
 export type RuntimeMountedLeaf = {
   tabId: string
   leafId: string
@@ -192,7 +192,7 @@ export type RuntimeSyncWindowGraph = {
   terminalGroupGridSizes?: Record<string, { cols: number; rows: number }>
   /** The grid a workspace with a single tab group gets, for one the window is not showing. */
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
-  /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
+  /** Each changed main-owned workspace's view, whole; absent ones keep the last. */
   viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
@@ -303,6 +303,7 @@ export type RuntimeMobileSessionTabsSnapshot = {
   tabGroups?: RuntimeMobileSessionTabGroup[]
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
+  closedTerminalSurfaces?: RuntimeMobileSessionClosedTerminalSurface[]
   /** Desktop publication only; outward session-tab results contain visible rows, not this inventory. */
   browserPageInventory?: BrowserPageInventoryEntry[]
   tabs: RuntimeMobileSessionSnapshotTab[]
@@ -321,6 +322,13 @@ export type RuntimeMobileSessionRetiredTerminalSurface = {
   incarnationId?: string
 }
 
+/** A tab the host closed, every pane included. Unlike a retired surface it names no terminal: a finished or sleeping pane has none. */
+export type RuntimeMobileSessionClosedTerminalSurface = {
+  parentTabId: string
+  /** `pty-exit`: every pane's process ended without a close. */
+  reason: RuntimeSessionTabCloseReason
+}
+
 export type RuntimeMobileSessionTabsResult = {
   agentSenderAssociations?: AgentSenderPublication
   /** Set when mobile frame/reply budgeting drops a sender revision so clients reconcile via RPC or clear stale senders. */
@@ -337,6 +345,8 @@ export type RuntimeMobileSessionTabsResult = {
   tabGroups?: RuntimeMobileSessionTabGroup[]
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
+  /** Absent from older hosts; older clients ignore it. */
+  closedTerminalSurfaces?: RuntimeMobileSessionClosedTerminalSurface[]
   tabs: RuntimeMobileSessionClientTab[]
   /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
   tabListChangedAt?: number

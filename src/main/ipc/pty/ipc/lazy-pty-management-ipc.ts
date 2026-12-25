@@ -5,6 +5,7 @@ const DAEMON_MANAGEMENT_IPC_CHANNELS = [
   'pty:management:listSessions',
   'pty:management:killAll',
   'pty:management:killOne',
+  'pty:management:killOlderHostSessions',
   'pty:management:restart',
   'pty:management:macTccAttribution',
   'pty:management:resetFolderAccess',

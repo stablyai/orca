@@ -2,7 +2,7 @@ import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { structuredAgentSessionSendsHeld } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { structuredAgentSessionSendsHeld } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionSendOutcome,
   StructuredAgentSessionSent

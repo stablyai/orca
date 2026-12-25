@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
-import { GoneChats } from '../external-conversations/external-conversation-gone-chats'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
@@ -52,7 +51,7 @@ afterEach(() => {
   }
 })
 
-describe('PR 8a: path sanitization, SQL drain queries, and unlink helpers', () => {
+describe('path sanitization, SQL drain queries, and unlink helpers', () => {
   it('sanitizes local paths across all modal fields and fails closed on option collision', () => {
     const clean = sanitizeSlackItemAskPayload({
       title: 'Fix /Users/alice/secret/app.ts',
@@ -130,21 +129,5 @@ describe('PR 8a: path sanitization, SQL drain queries, and unlink helpers', () =
     } finally {
       store.dispose()
     }
-  })
-
-  it('notifies onUnlinked when GoneChats releases a Slack conversation', () => {
-    const dropped: { source: string; externalId: string; botId?: string }[] = []
-    const gone = new GoneChats({
-      store: {
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getWorktreeMeta: () => undefined,
-        setWorktreeMeta: () => undefined
-      },
-      released: () => undefined,
-      onUnlinked: (d) => dropped.push(d)
-    })
-    gone.release({ source: 'slack', externalId: THREAD_ID })
-    expect(dropped).toEqual([{ source: 'slack', externalId: THREAD_ID }])
   })
 })

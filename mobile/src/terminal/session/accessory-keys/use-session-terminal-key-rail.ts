@@ -3,7 +3,10 @@ import type {
   BridgeTerminalKeyId,
   BridgeTerminalToolbar
 } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-terminal-key'
-import { sessionCommandDockShown } from '../../../session/mobile-session-command-dock-shown'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from '../../../session/mobile-session-command-dock-shown'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { useShellTerminalKeyRail } from './shell-terminal-key-rail'
@@ -13,11 +16,29 @@ import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlus
 const ESC = '\x1b'
 const CTRL_C = '\x03'
 
+export type SessionTerminalKeyRailController = Pick<
+  MobileSessionController,
+  | 'activeHandle'
+  | 'activeSessionTab'
+  | 'terminalModes'
+  | 'canSend'
+  | 'directionPadEnabled'
+  | 'dockKeys'
+  | 'showCustomKeyModal'
+  | 'deleteKeyTarget'
+  | 'activeHandleRef'
+  | 'dismissSoftwareKeyboard'
+  | 'liveInputRef'
+  | 'toggleDisplayMode'
+  | 'handleAccessoryKey'
+> &
+  SessionCommandDockVisibilityState
+
 /**
  * Hands the terminal's key row to the shell's side rail where the window has one (the iPhone Duo)
  * and sends each press as the row would. `keysInRail` drops the row while the rail shows it.
  */
-export function useSessionTerminalKeyRail(controller: MobileSessionController): {
+export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailController): {
   keysInRail: boolean
   moreKeysVisible: boolean
   openMoreKeys: () => void

@@ -17,6 +17,7 @@ import type {
 import { toAgentStatusIpcPayload } from './server-status-identity'
 import { combinedAgentStatusEntries } from './combined-agent-status-entries'
 import { PaneTimers } from './program-status/pane-timers'
+import { ProviderSessionStatusRows } from './provider-session-status-rows'
 import { ProgramStatusFacetStore } from './program-status/facet-store'
 import { AgentHookServerAgentIdentities } from './server-agent-identities'
 import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
@@ -33,38 +34,34 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   protected readonly hookSilenceRechecks = new PaneTimers()
   /** Coalesce facet-only ticks that arrive at PTY chunk rate. */
   protected readonly programStatusFacetRepublishes = new PaneTimers()
+  protected readonly providerSessionStatusRows = new ProviderSessionStatusRows({
+    snapshot: () => this.getStatusSnapshot(),
+    snapshotForPane: (paneKey) => this.getStatusSnapshotForPane(paneKey)
+  })
 
   setStartupPromptClaimListener(
     listener: (body: unknown) => boolean | 'pending',
     clear: () => void
   ): void {
-    this.onStartupPromptClaim = listener
-    this.clearStartupPromptClaims = clear
+    this.subscribers.startupPromptClaim = listener
+    this.subscribers.clearStartupPromptClaims = clear
   }
 
   protected emitEnrichedStatus(row: EnrichedAgentHookEventPayload): void {
-    const enriched = this.programStatusFacets.stitch(row)
-    this.onAgentStatus?.(enriched)
-    for (const listener of this.enrichedStatusListeners) {
-      try {
-        listener(enriched)
-      } catch (err) {
-        console.error('[agent-hooks] enriched status listener threw', err)
-      }
-    }
+    this.subscribers.emitStatus(this.programStatusFacets.stitch(row))
   }
 
   getCanonicalStatusSnapshot() {
-    return this.canonicalStatusStore.getSnapshot()
+    return this.canonicalStatus.store.getSnapshot()
   }
 
   _resetCanonicalStatusForTests(): void {
     this.resetCanonicalStatus()
   }
 
-  protected override resetCanonicalStatus(): void {
-    super.resetCanonicalStatus()
-    this.statusQueryIndex = null
+  protected resetCanonicalStatus(): void {
+    this.canonicalStatus.reset()
+    this.providerSessionStatusRows.invalidate()
     this.agentIdentities.dropCanonical()
     this.providerRowsByTab = null
   }
@@ -81,9 +78,7 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
         ...(withAgentIds
           ? { canonicalIdentity: (key: string) => this.agentIdentities.canonicalIdentity(key) }
           : {}),
-        canonicalStatusStore: this.canonicalStatusStore,
-        canonicalSubjectsByPane: this.canonicalSubjectsByPane,
-        canonicalListingOrder: this.canonicalListingOrder
+        canonicalStatus: this.canonicalStatus
       },
       paneKey
     )
@@ -92,11 +87,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   setTransportInterferenceListener(
     listener: ((report: HookTransportInterferenceReport) => void) | null
   ): void {
-    this.onTransportInterference = listener
+    this.subscribers.transportInterference = listener
   }
 
   setListener(listener: ((payload: EnrichedAgentHookEventPayload) => void) | null): void {
-    this.onAgentStatus = listener
+    this.subscribers.agentStatus = listener
     if (!listener) {
       return
     }
@@ -114,69 +109,34 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   setClaudeStatusLineListener(
     listener: ((event: ClaudeStatusLineRateLimits) => void) | null
   ): void {
-    this.onClaudeStatusLine = listener
+    this.subscribers.claudeStatusLine = listener
   }
 
   subscribeStatusChanges(listener: (statuses: AgentHookStatusChangeEntry[]) => void): () => void {
-    this.statusChangeListeners.add(listener)
-    return () => {
-      this.statusChangeListeners.delete(listener)
-    }
+    return this.subscribers.changes.subscribe(listener)
   }
 
   /** Accepted duplicate evidence renews leases without becoming a semantic row mutation. */
   subscribeStatusFreshness(
     listener: (status: AgentHookStatusFreshnessObservation) => void
   ): () => void {
-    this.statusFreshnessListeners.add(listener)
-    return () => {
-      this.statusFreshnessListeners.delete(listener)
-    }
-  }
-
-  protected emitStatusFreshnessObservation(status: AgentHookStatusFreshnessObservation): void {
-    for (const listener of this.statusFreshnessListeners) {
-      try {
-        listener(status)
-      } catch (err) {
-        console.error('[agent-hooks] status-freshness listener threw', err)
-      }
-    }
+    return this.subscribers.freshness.subscribe(listener)
   }
 
   subscribeProviderSessionChanges(
     listener: (providerSessions: AgentHookProviderSessionIdentity[]) => void
   ): () => void {
-    this.providerSessionChangeListeners.add(listener)
-    return () => {
-      this.providerSessionChangeListeners.delete(listener)
-    }
+    return this.subscribers.providerSessions.subscribe(listener)
   }
 
   /** Include user-dismissed rows, which bypass pane-clear events but must still retire pane-owned UI. */
   subscribeStatusDrop(listener: StatusDropListener): () => void {
-    this.statusDropListeners.add(listener)
-    return () => {
-      this.statusDropListeners.delete(listener)
-    }
-  }
-
-  protected emitStatusDropped(paneKey: string): void {
-    for (const listener of this.statusDropListeners) {
-      try {
-        listener(paneKey)
-      } catch (err) {
-        console.error('[agent-hooks] status-drop listener threw', err)
-      }
-    }
+    return this.subscribers.drops.subscribe(listener)
   }
 
   /** Enriched changes only; no replay. */
   subscribeEnrichedStatus(listener: (payload: EnrichedAgentHookEventPayload) => void): () => void {
-    this.enrichedStatusListeners.add(listener)
-    return () => {
-      this.enrichedStatusListeners.delete(listener)
-    }
+    return this.subscribers.enriched.subscribe(listener)
   }
 
   /** Replay is durable evidence from a prior runtime, not a live observation. */
@@ -187,27 +147,12 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   }
 
   setPaneStatusClearListener(listener: ((clear: AgentStatusClearIpcPayload) => void) | null): void {
-    this.onPaneStatusCleared = listener
+    this.subscribers.paneStatusCleared = listener
   }
 
   /** Survives window teardown and works under headless serve, unlike the window's single listener slot. */
   subscribePaneStatusClear(listener: (clear: AgentStatusClearIpcPayload) => void): () => void {
-    this.paneStatusClearListeners.add(listener)
-    return () => {
-      this.paneStatusClearListeners.delete(listener)
-    }
-  }
-
-  protected emitPaneStatusCleared(clear: AgentStatusClearIpcPayload): void {
-    this.onPaneStatusCleared?.(clear)
-    for (const listener of this.paneStatusClearListeners) {
-      // One throwing subscriber must not interrupt teardown for the others.
-      try {
-        listener(clear)
-      } catch (err) {
-        console.error('[agent-hooks] pane-status-clear listener threw', err)
-      }
-    }
+    return this.subscribers.paneClears.subscribe(listener)
   }
 
   getStatusSnapshot(options?: { excludeEndedProviderSessions?: boolean }): AgentStatusIpcPayload[] {
@@ -238,11 +183,6 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     return entries.length === 0 ? [] : entries.map(toAgentStatusIpcPayload)
   }
 
-  getPublicStatusSnapshotForPane(paneKey: string, terminalHandle?: string | null) {
-    const rows = this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle)
-    return rows.length === 0 ? rows : rows.filter((row) => row.providerSessionOnly !== true)
-  }
-
   getStatusSnapshotForPane(paneKey: string): AgentStatusIpcPayload[] {
     const legacy = this.state.lastStatusByPaneKey.get(paneKey)
     if (legacy) {
@@ -251,8 +191,8 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
       return [toAgentStatusIpcPayload(this.programStatusFacets.stitch(row))]
     }
     const rows: AgentStatusIpcPayload[] = []
-    for (const [subjectKey, subject] of this.canonicalSubjectsByPane.get(paneKey) ?? []) {
-      const status = this.canonicalStatusStore.getParent(subject)?.status
+    for (const [subjectKey, subject] of this.canonicalStatus.subjectsByPane.get(paneKey) ?? []) {
+      const status = this.canonicalStatus.store.getParent(subject)?.status
       const identity = status?.structuredHost
         ? undefined
         : this.agentIdentities.canonicalIdentity(subjectKey)
@@ -274,13 +214,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   }
 
   getHydratedAuthorityCommitments(): readonly AgentHookAuthorityEvidence[] {
-    return this.hydratedAuthorityCommitments
+    return this.launchAuthority.restored
   }
 
   getCurrentAuthorityObservations(): readonly AgentHookAuthorityEvidence[] {
-    return Object.freeze(
-      Array.from(this.currentAuthorityObservations.values(), (entry) => Object.freeze({ ...entry }))
-    )
+    return this.launchAuthority.observations()
   }
 
   protected buildStatusChangeNotification(): {
@@ -317,24 +255,12 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   protected notifyStatusChangeListeners(): void {
     this.providerRowsByTab = null
     this.statusChangeNotificationVersion++
-    if (this.statusChangeListeners.size === 0 && this.providerSessionChangeListeners.size === 0) {
+    if (this.subscribers.changes.size === 0 && this.subscribers.providerSessions.size === 0) {
       return
     }
     const { statuses, providerSessions } = this.buildStatusChangeNotification()
-    for (const listener of this.statusChangeListeners) {
-      try {
-        listener(statuses)
-      } catch (err) {
-        console.error('[agent-hooks] status-change listener threw', err)
-      }
-    }
-    for (const listener of this.providerSessionChangeListeners) {
-      try {
-        listener(providerSessions)
-      } catch (err) {
-        console.error('[agent-hooks] provider-session listener threw', err)
-      }
-    }
+    this.subscribers.changes.emit(statuses)
+    this.subscribers.providerSessions.emit(providerSessions)
   }
 
   getStatusChangeSnapshot(): AgentHookStatusChangeEntry[] {

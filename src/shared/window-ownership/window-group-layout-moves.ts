@@ -33,7 +33,7 @@ function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
   return workspace.groups.find((group) => group.tabOrder.includes(tabId))
 }
 
-/** S10: the first editor tab showing a file, which is open in one window per workspace. */
+/** The first editor tab showing a file, which is open in one window per workspace. */
 export function editorTabOfFile(
   workspace: WorkspaceLayout,
   file: { filePath: string; runtimeEnvironmentId?: string | null }
@@ -52,7 +52,7 @@ export function editorTabOfFile(
 type OpenedFile = { filePath: string; runtimeEnvironmentId?: string | null }
 
 /**
- * S10: the tab of another window that already shows the file an open names, when the sender draws none
+ * The tab of another window that already shows the file an open names, when the sender draws none
  * on it; the open then focuses that tab instead of making a second one.
  */
 export function fileTabElsewhere(
@@ -79,7 +79,7 @@ export function fileTabElsewhere(
   return onFile.some(shows) ? undefined : onFile[0]?.id
 }
 
-/** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
+/** A tab and every other tab of the workspace on the same editor file, in group then strip order. */
 export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
   const file =

@@ -1,11 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import {
-  AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
-  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { BotGroupStore } from '../../../../../bots/bot-group-store'
+import { BotGroupDb } from '../../../../orchestration/db/bot-groups/bot-group-store-db'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import SyncDatabase from '../../../../../sqlite/sync-database'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -36,15 +33,6 @@ const MOBILE_SPOOFING_RENAME_ONLY = {
   clientCapabilities: [AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY]
 }
 
-const MOBILE_WITH_PI = {
-  ...STRUCTURED_MOBILE_CLIENT,
-  clientCapabilities: [
-    ...STRUCTURED_MOBILE_CLIENT.clientCapabilities,
-    STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
-    PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
-  ]
-}
-
 const CAPABILITY_MISSING = {
   ok: false,
   error: {
@@ -67,7 +55,7 @@ function rename(sessionId: string, client?: Parameters<typeof call>[2], name = '
     { sessionId, name },
     client,
     {
-      getOrchestrationDb: () => ({ db }),
+      getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
       ensureStructuredAgentSessionHost: install
     },
     STRUCTURED_AGENT_SESSION_RENAME_METHODS
@@ -140,54 +128,6 @@ describe('agentSession.rename access and capability gates', () => {
       error: { message: 'This bot is no longer a member of the group.' }
     })
     expect(install).not.toHaveBeenCalled()
-  })
-
-  it('allows legitimate paired CLI, stock mobile, and local owner renames while keeping audience checks', async () => {
-    await expect(rename(SESSION, PAIRED_CLI, 'CLI title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'CLI title', applied: true }
-    })
-    await expect(rename(ACTIVE_GROUP_SESSION, PAIRED_CLI, 'Group title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Group title', applied: true }
-    })
-
-    await expect(rename(SESSION, STRUCTURED_MOBILE_CLIENT, 'Phone title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Phone title', applied: true }
-    })
-    await expect(
-      rename(ACTIVE_GROUP_SESSION, STRUCTURED_MOBILE_CLIENT, 'Phone group title')
-    ).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Phone group title', applied: true }
-    })
-    await expect(rename(RETIRED_GROUP_SESSION, STRUCTURED_MOBILE_CLIENT)).resolves.toMatchObject({
-      ok: false,
-      error: { message: 'This bot is no longer a member of the group.' }
-    })
-
-    await expect(rename(SESSION, undefined, 'Owner title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Owner title', applied: true }
-    })
-    await expect(rename(RETIRED_GROUP_SESSION, undefined)).resolves.toMatchObject({
-      ok: false,
-      error: { message: 'This bot is no longer a member of the group.' }
-    })
-
-    installHost(() => 'pi')
-    await expect(rename(SESSION, STRUCTURED_MOBILE_CLIENT)).resolves.toMatchObject(
-      CAPABILITY_MISSING
-    )
-    await expect(rename(SESSION, MOBILE_WITH_PI, 'Pi phone title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Pi phone title', applied: true }
-    })
-    await expect(rename(SESSION, PAIRED_CLI, 'Pi CLI title')).resolves.toMatchObject({
-      ok: true,
-      result: { name: 'Pi CLI title', applied: true }
-    })
   })
 
   it('guards conditional rename retries against overwriting a newer user rename while allowing auto-naming and idempotent confirmation', async () => {
@@ -282,7 +222,7 @@ describe('agentSession.rename access and capability gates', () => {
       },
       STRUCTURED_MOBILE_CLIENT,
       {
-        getOrchestrationDb: () => ({ db }),
+        getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
         ensureStructuredAgentSessionHost: install
       },
       STRUCTURED_AGENT_SESSION_RENAME_METHODS

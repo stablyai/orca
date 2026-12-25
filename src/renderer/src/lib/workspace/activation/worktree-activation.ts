@@ -30,6 +30,7 @@ import { buildActivationStateTransition, recordShownTabFocus } from './worktree-
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
 import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { beginWorkspaceOpen } from '@/diagnostics/telemetry/open-timing'
 
 import {
   workspaceActivationResult,
@@ -48,10 +49,20 @@ export function activateAndRevealWorktreeWithOutcome(
   worktreeId: string,
   opts?: WorktreeActivationOptions
 ): WorkspaceActivationOutcome {
-  const state = useAppStore.getState()
   if (isFloatingWorkspaceId(worktreeId)) {
-    return openFloatingWorkspace(state)
+    return openFloatingWorkspace(useAppStore.getState())
   }
+  const finishTiming = beginWorkspaceOpen(worktreeId, opts?.executionHostId, opts?.navigationIntent)
+  const outcome = activateAndRevealWorktreeInternal(worktreeId, opts)
+  finishTiming?.(outcome)
+  return outcome
+}
+
+function activateAndRevealWorktreeInternal(
+  worktreeId: string,
+  opts?: WorktreeActivationOptions
+): WorkspaceActivationOutcome {
+  const state = useAppStore.getState()
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
@@ -92,7 +103,7 @@ export function activateAndRevealWorktreeWithOutcome(
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
-      // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
+      // Why: Cmd+J focus recency; a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null,
       ...(structuredChatTab ? { preferredActiveUnifiedTabId: structuredChatTab.id } : {})

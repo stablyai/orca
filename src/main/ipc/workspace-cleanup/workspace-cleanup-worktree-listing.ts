@@ -15,7 +15,7 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
 import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-metadata-ownership'
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
@@ -79,7 +79,7 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
+  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty.
   await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)
   return {
     route,
@@ -112,7 +112,7 @@ async function readSharedLocalCatalog(
   gitOptions: { wslDistro?: string },
   catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
-  // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
+  // A WSL listing must not boot a stopped distro; keep the existing listing there.
   if (
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     wslDistroForPath(repo.path, gitOptions.wslDistro)

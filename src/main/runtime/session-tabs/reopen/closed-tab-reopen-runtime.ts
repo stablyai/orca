@@ -1,6 +1,7 @@
 // The runtime layer that keeps main's closed-tab stack: user closes record, session.tabs.reopenClosed pops.
 
-import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
+import { closeInPersonTabList, type PersonTabListCloseHost } from '../person/person-tab-list-close'
+import { OrcaRuntimeWithAgentQuestions } from '../../construction/orca-runtime-agent-questions'
 import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
@@ -31,7 +32,7 @@ type ReopenCaller = {
   person: TabPerson
 }
 
-export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
+export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithAgentQuestions {
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
   abstract override applyLayoutCommand(
     command: WindowLayoutCommand,
@@ -66,11 +67,21 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
     isPaneReplacing: (...args) => this.isPaneReplacing(...args),
     pendingPaneMove: (...args) => this.pendingPaneMove(...args),
-    onUserPaneClose: (close, { stoppedPtys }) => {
-      const pty = stoppedPtys?.[0]
-      if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {
-        this.retireUserClosedPaneResumeFn?.(paneKeyOf(close.tabId, close.leafId))
+    onUserPaneClose: (close, { stoppedPtys }, { alreadyClosed }) => {
+      // A stale close removed nothing: the pane may live on in another tab or workspace.
+      if (alreadyClosed) {
+        return
       }
+      const pty = stoppedPtys?.[0]
+      if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length > 0) {
+        return
+      }
+      const paneKey = paneKeyOf(close.tabId, close.leafId)
+      if (pty) {
+        this.retireUserClosedPaneResumeFn?.(paneKey)
+      }
+      // A terminal that died with an earlier run sends no exit to clear the pane's agent row.
+      this.reconcileAgentStatusForEndedProcessFn?.([paneKey])
     },
     onTabNamed: (tabId, title) => {
       const panes = startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []
@@ -87,16 +98,30 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   private readonly closedTabs = new ClosedTabReopenStack()
 
   override async closeMobileSessionTab(
-    ...args: Parameters<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']>
-  ): ReturnType<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']> {
+    ...args: Parameters<OrcaRuntimeWithAgentQuestions['closeMobileSessionTab']>
+  ): ReturnType<OrcaRuntimeWithAgentQuestions['closeMobileSessionTab']> {
     const [worktree, tabId, options] = args
-    const close = () => super.closeMobileSessionTab(...args)
+    const close = () =>
+      closeInPersonTabList(this.personTabListCloseHost(), args, (...tab) =>
+        super.closeMobileSessionTab(...tab)
+      )
     // Only main-owned layouts keep a reopen stack; the window keeps its own.
     // Teammate closes are not recorded on the owner's single closed-tab stack.
     return (options?.reason ?? 'user') === 'user' &&
       (options?.person === undefined || options.person === 'owner')
       ? recordingUserClose(this.closedTabReopenHost(), worktree, tabId, close)
       : close()
+  }
+
+  private personTabListCloseHost(): PersonTabListCloseHost {
+    return {
+      getBots: () => this.store?.getBots?.() ?? [],
+      explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
+      resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+      hydrate: (list) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
+      getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
+      closeTeammateTab: (...tab) => this.personChatTabs.closeTeammateTab(...tab)
+    }
   }
 
   /** A workspace's folder rename keeps its reopen list, with paths under the new folder. */
@@ -106,9 +131,6 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     newWorktreeId: string
   ): void {
     super.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
-    if (!this.closedTabs) {
-      return
-    }
     const oldRoot = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
     const newRoot = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
     this.closedTabs.rename(oldWorktreeId, newWorktreeId, (path) =>
@@ -119,7 +141,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** A removed workspace's reopen list goes with it. */
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
-    this.closedTabs?.drop(worktreeId)
+    this.closedTabs.drop(worktreeId)
   }
 
   /** Main's closeTabs, recording the tabs a user close takes. */
@@ -141,9 +163,6 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
 
   /** `caller`: the client that asked; only its screen follows the reopened tab. */
   private closedTabReopenHost(caller: ReopenCaller = { person: 'owner' }): ClosedTabReopenHost {
-    if (!this.closedTabs) {
-      throw new Error('layout_owner_disabled')
-    }
     const navigation = caller.clientKind ? ('caller' as const) : undefined
     const mainLayout = (worktreeId: string) => {
       const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
@@ -215,7 +234,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           includeAgentSenders: false
         })
         if (snapshot.tabs.some((tab) => tab.id === tabId)) {
-          this.applyMobileSessionTabNavigation(snapshot, tabId, 'caller', caller.pairedDeviceId)
+          this.clientTabNavigation.apply(snapshot, tabId, 'caller', caller.pairedDeviceId)
         }
       },
       publishRows: (worktreeId) => {

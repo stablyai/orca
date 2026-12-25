@@ -6,7 +6,7 @@ import type {
   GitStatusMetadataChangedEvent,
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
-import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 
 export function notifyWorktreesChanged(
   mainWindow: BroadcastableWindow | null,

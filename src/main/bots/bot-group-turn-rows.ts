@@ -6,7 +6,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { botGroupTurnEndFields } from '../../shared/bots/bot-group-turn-end'
+import { botGroupTurnEndFields } from '../../shared/bots/groups/bot-group-turn-end'
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { botChatReads } from './bot-chat-reads'

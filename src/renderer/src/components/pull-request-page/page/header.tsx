@@ -29,6 +29,8 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { getSolidStateTone } from '../presentation/state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { PullRequestStateActions } from '../actions/pull-request-state-actions'
+import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import { PRSubmitReviewPopover } from '../actions/submit-review-popover'
 
 const branchChip =
   'min-w-0 truncate rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px] text-foreground'
@@ -44,6 +46,7 @@ export function PullRequestPageHeader({
   localState,
   Icon,
   stateActions,
+  viewerReview,
   onOpenOrUsePR,
   onUseWorkItem
 }: {
@@ -57,6 +60,7 @@ export function PullRequestPageHeader({
   localState: GitHubWorkItem['state']
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
+  viewerReview: GitHubPRViewerReview | undefined
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
@@ -114,8 +118,16 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
-        {/* Why: Orca cannot submit a review yet, so this opens the PR's review on GitHub. */}
-        {canReview ? (
+        {canReview && stateActions.canMergeWithRepoContext ? (
+          <PRSubmitReviewPopover
+            pending={stateActions.reviewPending}
+            verdictReady={stateActions.verdictReady}
+            viewerReview={viewerReview}
+            reviewUrl={reviewUrl}
+            onSubmit={stateActions.submitReview}
+          />
+        ) : canReview ? (
+          /* Why: with no repo or runtime to send the review through, GitHub's review page is the way in. */
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

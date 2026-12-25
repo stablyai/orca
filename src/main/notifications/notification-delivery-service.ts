@@ -10,7 +10,7 @@ import {
   buildNotificationOptions,
   desktopAgentTitle,
   notificationNeedsSlackReplyCheck
-} from '../ipc/notifications/notification-options'
+} from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
@@ -203,58 +203,55 @@ export function createNotificationDeliveryService(
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
-        request.source !== 'test'
+        request.source !== 'test' &&
+        reserveNotificationCooldown(
+          recentMobileNotifications,
+          JSON.stringify([
+            desktopAllowed,
+            request.source,
+            request.agentState,
+            dedupeKeyFor(request)
+          ]),
+          deps.now()
+        )
       ) {
-        if (
-          reserveNotificationCooldown(
-            recentMobileNotifications,
-            JSON.stringify([
-              desktopAllowed,
-              request.source,
-              request.agentState,
-              dedupeKeyFor(request)
-            ]),
-            deps.now()
-          )
-        ) {
-          const options = readNotificationOptions()
-          const mobileWorktreeId = request.worktreeId
-            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
-            : request.worktreeId
-          const mobileStructuredOrigin = request.structuredOrigin
-            ? {
-                ...request.structuredOrigin,
-                scope: {
-                  ...request.structuredOrigin.scope,
-                  workspaceId: unscopeSharedFolderWorkspaceKey(
-                    request.structuredOrigin.scope.workspaceId
-                  )
-                }
+        const options = readNotificationOptions()
+        const mobileWorktreeId = request.worktreeId
+          ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+          : request.worktreeId
+        const mobileStructuredOrigin = request.structuredOrigin
+          ? {
+              ...request.structuredOrigin,
+              scope: {
+                ...request.structuredOrigin.scope,
+                workspaceId: unscopeSharedFolderWorkspaceKey(
+                  request.structuredOrigin.scope.workspaceId
+                )
               }
-            : undefined
-          deps.dispatchMobileNotification({
-            type: 'notification',
-            emittedAt: deps.now(),
-            source: request.source,
-            ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-            title: options.title,
-            body: options.body,
-            worktreeId: mobileWorktreeId,
-            ...(request.workspaceExecutionHostId !== undefined
-              ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
-              : {}),
-            // The phone asks the execution host for tabs, which never name this window's mirror tabs.
-            ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
-            ...(request.executionHost ? { executionHost: request.executionHost } : {}),
-            ...(request.notificationId ? { notificationId: request.notificationId } : {}),
-            // Push needs real agent state to distinguish input/completion and silence running agents.
-            ...(request.agentState ? { agentState: request.agentState } : {}),
-            ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
-            ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
-            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
-          })
-          deps.recordAnnounced?.(request)
-        }
+            }
+          : undefined
+        deps.dispatchMobileNotification({
+          type: 'notification',
+          emittedAt: deps.now(),
+          source: request.source,
+          ...(!desktopAllowed ? { desktopAllowed: false } : {}),
+          title: options.title,
+          body: options.body,
+          worktreeId: mobileWorktreeId,
+          ...(request.workspaceExecutionHostId !== undefined
+            ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
+            : {}),
+          // The phone asks the execution host for tabs, which never name this window's mirror tabs.
+          ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
+          ...(request.executionHost ? { executionHost: request.executionHost } : {}),
+          ...(request.notificationId ? { notificationId: request.notificationId } : {}),
+          // Push needs real agent state to distinguish input/completion and silence running agents.
+          ...(request.agentState ? { agentState: request.agentState } : {}),
+          ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
+          ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
+          ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
+        })
+        deps.recordAnnounced?.(request)
       }
 
       if (!desktopAllowed || hostMuted) {
@@ -278,10 +275,8 @@ export function createNotificationDeliveryService(
       }
 
       // Explicit Settings tests bypass burst deduplication.
-      if (request.source !== 'test') {
-        if (!reserveDesktopCooldown(request)) {
-          return { delivered: false, reason: 'cooldown' }
-        }
+      if (request.source !== 'test' && !reserveDesktopCooldown(request)) {
+        return { delivered: false, reason: 'cooldown' }
       }
 
       if (!deps.isNotificationSupported()) {

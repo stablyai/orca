@@ -227,10 +227,6 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
   ])
   return model
 }
-export type TaskPageLinearCustomViewEffectsModel = ReturnType<
-  typeof useTaskPageLinearCustomViewEffects
->
-
 export const LINEAR_CUSTOM_VIEW_MODELS = [
   'issue',
   'project'

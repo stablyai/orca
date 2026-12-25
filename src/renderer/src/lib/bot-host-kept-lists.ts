@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotGroup } from '../../../shared/bots/bot-group'
-import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
+import type { BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {

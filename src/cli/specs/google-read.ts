@@ -77,6 +77,7 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['contacts', 'find'],
     summary: 'Look a person’s email up by name',
+    rootHelp: { section: 'Bots', order: 2 },
     usage: 'orca contacts find <name> [--account <email>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'query', 'account'],
     positionalArgs: ['query'],

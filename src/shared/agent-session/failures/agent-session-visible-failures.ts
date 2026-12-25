@@ -48,30 +48,47 @@ export function isAgentSessionSetupFailureKind(kind: string | undefined): boolea
   return kind !== undefined && SETUP_FAILURE_KINDS.has(kind)
 }
 
-/** Setup failure rows, and sent messages when asked, after the latest successful turn, which resolved every one before it. */
+function showsModelAnswering(item: AgentJournalRenderItem): boolean {
+  const { body } = item
+  return (
+    isRootAgentJournalItem(item) &&
+    ((body.kind === 'message' && body.role === 'assistant') || body.kind === 'tool-call')
+  )
+}
+
+/** Setup failure rows, and sent messages when asked, after the latest turn that succeeded or is
+ *  getting an answer, which resolved every one before it. */
 export function agentSessionUnresolvedFailureRows(
   items: readonly AgentJournalRenderItem[],
   options: { sentMessages: boolean }
 ): string[] {
   const rows: string[] = []
+  // What the rows after the turn being walked back to show; signed-out words can arrive as a reply.
+  let answered = false
+  let failedSetup = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     const { body } = item
     const turn = readAgentJournalTurn(body)
-    if (
-      turn &&
-      isRootAgentJournalItem(item) &&
-      agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) ===
-        'success' &&
-      !openedByCommand(items, index, turn.userItemId)
-    ) {
-      break
+    if (turn && isRootAgentJournalItem(item)) {
+      const succeeded =
+        agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) ===
+        'success'
+      if (
+        (succeeded || (answered && !failedSetup)) &&
+        !openedByCommand(items, index, turn.userItemId)
+      ) {
+        break
+      }
+      answered = false
+      failedSetup = false
     }
-    if (
-      (body.kind === 'status' &&
-        isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)) ||
-      (options.sentMessages && body.kind === 'message' && body.role === 'user')
-    ) {
+    answered ||= showsModelAnswering(item)
+    const setupFailure =
+      body.kind === 'status' &&
+      isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)
+    failedSetup ||= setupFailure
+    if (setupFailure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
       rows.push(item.itemId)
     }
   }

@@ -1,6 +1,7 @@
 // A tidy-up's draft: the new MEMORY.md, lines to file into memory/<topic>.md, and the lines a newer
 // one replaced. Orca checks it against the file the run read, then writes it onto the files as they
 // are now, so a chat's newer change wins.
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
 import {
   applyBotMemoryChange,
   BOT_MEMORY_INDEX_LINE_CAP,
@@ -12,7 +13,7 @@ import {
   mergeBotMemoryChanges,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
-import type { BotTidyUpSummary } from '../../shared/bots/bot-tidy-up'
+import type { BotTidyUpSummary } from '../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
@@ -278,8 +279,8 @@ export function tidyUpFileLines(
     if (!plan.replaced.has(key)) {
       return [`${line.trimEnd()} · moved ${today}`]
     }
-    const [fact] = parseBotMemoryFacts(line)
-    return [`- ${fact?.date ? `${fact.date} ` : ''}~~${fact?.text ?? line}~~ · replaced ${today}`]
+    const { date, text } = botMemoryLineFact(line)
+    return [`- ${date ? `${date} ` : ''}~~${text}~~ · replaced ${today}`]
   })
   if (archived.length > 0) {
     files.set(TIDY_UP_ARCHIVE, archived)
@@ -304,7 +305,6 @@ export function tidyUpFileText(name: string, text: string | null, lines: string[
 }
 
 const POINTER = /memory\/[a-z0-9-]+\.md/
-const factText = (line: string): string => parseBotMemoryFacts(line)[0]?.text ?? line.trim()
 
 /** What a tidy-up changed, for its summary: `asked` is what it asked the writer for, `made` what
  *  MEMORY.md took, `written` the lines each memory/ file took. */
@@ -314,7 +314,9 @@ export function tidyUpSummaryOf(
   made: BotMemoryChange,
   written: ReadonlyMap<string, number>
 ): Pick<BotTidyUpSummary, 'learned' | 'replaced' | 'filed' | 'moved' | 'merged'> {
-  const removed = made.removed.flatMap(({ line }) => {
+  // Each fact counts once, however many lines stated it.
+  const facts = mergeBotMemoryChanges(made, { added: [], removed: [] }).removed
+  const removed = facts.flatMap(({ line }) => {
     const key = keyOf(line)
     return key === null ? [] : [{ key, line }]
   })
@@ -322,9 +324,11 @@ export function tidyUpSummaryOf(
   return {
     learned: made.added.flatMap(({ line }) => {
       const learned = plan.learned ? plan.learned.has(keyOf(line) ?? '') : !POINTER.test(line)
-      return learned ? [factText(line)] : []
+      return learned ? [botMemoryLineFact(line).text] : []
     }),
-    replaced: removed.flatMap(({ key, line }) => (plan.replaced.has(key) ? [factText(line)] : [])),
+    replaced: removed.flatMap(({ key, line }) =>
+      plan.replaced.has(key) ? [botMemoryLineFact(line).text] : []
+    ),
     // Lines MEMORY.md really gave up to each topic, also when the topic already had them.
     filed: [...plan.topics].flatMap(([topic, lines]) => {
       const gone = [...keysOf(lines)].filter((key) => removed.some((line) => line.key === key))

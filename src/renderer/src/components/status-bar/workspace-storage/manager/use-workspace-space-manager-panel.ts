@@ -6,10 +6,11 @@ import {
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../../store/index'
 import { getWorktreeOnHostFromState } from '../../../../store/workspaces/selection/worktree-on-host-selector'
 import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
-import { dismissDeleteWorktreeFailureToast } from '../../../sidebar/workspace-actions/deletion/delete-worktree-failure-toast'
+import { dismissDeleteWorktreeFailureToast } from '../../../sidebar/workspace-actions/deletion/delete-worktree-toast'
 import { showWorkspaceListChangedToast } from '../../../sidebar/worktree-list/listing/stale-workspace-list-toast'
 import { toWorktreeDeleteIdentities } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
 import { translate } from '@/i18n/i18n'
@@ -243,7 +244,7 @@ export function useWorkspaceSpaceManagerPanel() {
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
               'Force delete failed'
             ),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: errorMessage(error) }
           )
         })
     },

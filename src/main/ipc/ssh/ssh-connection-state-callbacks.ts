@@ -47,13 +47,13 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
 
 export function createSshConnectionCallbacks(): SshConnectionCallbacks {
   return {
-    onCredentialRequest: (targetId, kind, detail, echo, signal) => {
+    onCredentialRequest: (targetId, kind, detail, echo, signal, abandoned) => {
       // After Cancel, only explicit connects may prompt again.
       if (isSshCredentialDeclined(targetId, signal)) {
         return Promise.resolve(null)
       }
       credentialRequestedForTarget.add(targetId)
-      return requestCredential(targetId, kind, detail, echo, signal)
+      return requestCredential(targetId, kind, detail, echo, signal, abandoned)
     },
     onStateChange: handleSshConnectionStateChange
   }

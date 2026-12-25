@@ -68,7 +68,11 @@ export function startStructuredAgentSessionReadTransport(
     // renderer, so it is asked without a check and the read still opens in the same turn.
     textAppend: asks ? asks.textAppend : LOCAL_TEXT_APPEND,
     ...(showsPromptSuggestions ? { promptSuggestions: asks?.promptSuggestions ?? true } : {}),
-    coalesce: { visibility: documentViewerVisibility(read.sessionId, () => sendsShownTail) },
+    // One frame is enough: the host already batches each stream every 60 ms.
+    coalesce: {
+      ms: 16,
+      visibility: documentViewerVisibility(read.sessionId, () => sendsShownTail)
+    },
     // Only a shown window takes live text; a hidden one gets saves, and the newest text on show.
     liveTextViewer: documentLiveTextViewer(
       viewer,

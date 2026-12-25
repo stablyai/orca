@@ -110,7 +110,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     dispatchId: dispatch.id,
     taskSpec,
     coordinatorHandle,
-    coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
+    coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
     devMode: args.devMode,
     ...cliTarget,

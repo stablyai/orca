@@ -1,3 +1,4 @@
+import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { StaleBundleRecheck } from './stale-bundle-recheck'
 import { DaemonClient } from '../../transport/client/daemon-client'
@@ -228,6 +229,7 @@ export abstract class DaemonPtyRuntimeState {
       protocolVersion: opts.protocolVersion
     })
     const client = this.client
+    meterDaemonBusyReply(client)
     this.historyManager = opts.historyPath
       ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
       : null

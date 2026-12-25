@@ -51,6 +51,7 @@ export type DirectiveApplyContext = {
   providerSessionId: string
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
+  pendingWakes?: Map<number, string>
   killWatch?: SubagentKillWatch
   readParentStopAllWatermark?: () => Promise<number | null | undefined>
   isDisposed: () => boolean
@@ -66,18 +67,21 @@ const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild
 
 export async function applyAntigravityParentDirective(
   ctx: DirectiveApplyContext,
-  directive: ParentTranscriptDirective
+  directive: ParentTranscriptDirective,
+  noticeTime?: number
 ): Promise<void> {
   if (directive.kind === 'clear-pending-labels') {
     ctx.pendingInvokeLabels.length = 0
+    ctx.pendingWakes?.clear()
     return
   }
   if (directive.kind === 'pending-label') {
     recordPendingInvokeLabel(ctx.pendingInvokeLabels, directive.label, directive.expectedStepIndex)
     return
   }
-  if (directive.kind === 'tool-result-settled') {
-    prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+  if (directive.kind === 'pending-wake') {
+    ctx.pendingWakes ??= new Map()
+    ctx.pendingWakes.set(directive.expectedStepIndex, directive.id)
     return
   }
   if (directive.kind === 'spawned') {
@@ -97,15 +101,18 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
+      child.lastNoticeAt = undefined
+      child.workStartedAt = Date.parse(directive.createdAt ?? '') || 0
       startWorking(ctx, child)
     }
     return
   }
   if (directive.kind === 'idle') {
     const child = ctx.roster.get(directive.id)
-    if (child?.kind === 'subagent') {
+    if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
       const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
+        child.lastNoticeAt = noticeTime
         ctx.roster.markCompleted(child, drained)
         ctx.emitStatus(child)
       }
@@ -115,6 +122,7 @@ export async function applyAntigravityParentDirective(
   if (directive.kind === 'failed') {
     const child = ctx.roster.get(directive.id)
     if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
+      child.lastNoticeAt = noticeTime
       ctx.roster.markFailed(child, directive.error)
       await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
@@ -132,10 +140,16 @@ export async function applyAntigravityParentDirective(
     }
     return
   }
-  if (directive.kind === 'wake') {
-    let child = ctx.roster.reopenSubagent(directive.id)
+  if (directive.kind === 'tool-result-settled') {
+    const id = ctx.pendingWakes?.get(directive.stepIndex)
+    if (!id) {
+      prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+      return
+    }
+    ctx.pendingWakes?.delete(directive.stepIndex)
+    let child = ctx.roster.reopenSubagent(id)
     if (!child) {
-      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, directive.id)
+      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, id)
       if (ctx.isDisposed()) {
         return
       }
@@ -144,18 +158,24 @@ export async function applyAntigravityParentDirective(
         child = ctx.roster.reopenSubagent(snap.id)
       }
     }
-    if (child && child.state !== 'working') {
-      startWorking(ctx, child)
+    const sentAt = Date.parse(directive.createdAt ?? '') || 0
+    if (child && (child.lastNoticeAt === undefined || child.lastNoticeAt < sentAt)) {
+      child.workStartedAt = sentAt
+      if (child.state !== 'working') {
+        startWorking(ctx, child)
+      }
     }
     return
   }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
-    directive.kind === 'stop-all' ? directive.endOffset : undefined
+    directive.kind === 'stop-all' ? directive.endOffset : undefined,
+    noticeTime
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
+    stopped.lastNoticeAt = noticeTime
     await ctx.pollChildTranscript(stopped)
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
@@ -260,7 +280,8 @@ export async function runAntigravityChildPollTick(
   parentTranscriptPath: string,
   parentTail: FileTail,
   parentDirectiveQueue: ParentDirectiveQueue,
-  flushAllPending: () => boolean
+  flushAllPending: () => boolean,
+  reconcileInbox: () => Promise<void>
 ): Promise<void> {
   if (!flushAllPending()) {
     return
@@ -272,6 +293,9 @@ export async function runAntigravityChildPollTick(
   await pollAntigravityParentTranscript(ctx, parentTranscriptPath, parentTail, parentDirectiveQueue)
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
+  }
+  if (parentTail.offset >= parentTail.size && !parentTail.remainder.length) {
+    await reconcileInbox()
   }
   for (const child of ctx.roster.values()) {
     if (ctx.isDisposed() || ctx.isPaused()) {

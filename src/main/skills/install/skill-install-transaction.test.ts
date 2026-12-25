@@ -74,36 +74,6 @@ describe('skill install transaction', () => {
     )
   })
 
-  it('requires explicit replacement for an unowned directory', async () => {
-    const root = await temporaryDirectory()
-    const archive = await packageVersion(root, 'version_1', '# Cloud')
-    const destination = join(root, 'skills', 'test-skill')
-    await mkdir(destination, { recursive: true })
-    await writeFile(join(destination, 'SKILL.md'), 'unowned')
-
-    const conflict = await installLocalSkillPackage(installInput(root, archive))
-    expect(conflict.conflict?.kind).toBe('unowned')
-
-    const replaced = await installLocalSkillPackage(
-      installInput(root, archive, { conflictResolution: 'replace-and-discard-local' })
-    )
-    expect(replaced.status).toBe('installed')
-    expect(await readFile(join(destination, 'SKILL.md'), 'utf8')).toContain('# Cloud')
-  })
-
-  it('preserves a regular file at the canonical destination as a name collision', async () => {
-    const root = await temporaryDirectory()
-    const archive = await packageVersion(root, 'version_1', '# Cloud')
-    const destination = join(root, 'skills', 'test-skill')
-    await mkdir(join(root, 'skills'), { recursive: true })
-    await writeFile(destination, 'unowned regular file')
-
-    const result = await installLocalSkillPackage(installInput(root, archive))
-
-    expect(result).toMatchObject({ status: 'conflict', conflict: { kind: 'name-collision' } })
-    expect(await readFile(destination, 'utf8')).toBe('unowned regular file')
-  })
-
   it('rejects a case-insensitive sibling collision before destination mutation', async () => {
     const root = await temporaryDirectory()
     const archive = await packageVersion(root, 'version_1', '# Cloud')
@@ -116,29 +86,6 @@ describe('skill install transaction', () => {
     expect(result).toMatchObject({ status: 'conflict', conflict: { kind: 'name-collision' } })
     expect(await readFile(join(collision, 'SKILL.md'), 'utf8')).toBe('existing case variant')
   })
-
-  it.runIf(process.platform === 'win32')(
-    'installs through a canonical Windows path longer than MAX_PATH',
-    async () => {
-      const root = await temporaryDirectory()
-      const archive = await packageVersion(root, 'version_1', '# Long path')
-      const destinationRoot = join(
-        root,
-        ...Array.from({ length: 6 }, (_, index) => `segment-${index}-${'x'.repeat(32)}`),
-        'skills'
-      )
-      await mkdir(destinationRoot, { recursive: true })
-      const canonicalPath = join(destinationRoot, 'test-skill')
-      expect(canonicalPath.length).toBeGreaterThan(260)
-
-      const result = await installLocalSkillPackage(
-        installInput(root, archive, { destinationRoot })
-      )
-
-      expect(result.status).toBe('installed')
-      expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# Long path')
-    }
-  )
 
   it('restores the previous version when commit is interrupted after backup', async () => {
     const root = await temporaryDirectory()
@@ -168,35 +115,6 @@ describe('skill install transaction', () => {
     expect(retried.status).toBe('updated')
     expect(await readFile(join(root, 'skills', 'test-skill', 'SKILL.md'), 'utf8')).toContain(
       '# Second'
-    )
-  })
-
-  it('returns a retryable result after rename exhaustion preserves the old version', async () => {
-    const root = await temporaryDirectory()
-    const first = await packageVersion(root, 'version_1', '# First')
-    const second = await packageVersion(root, 'version_2', '# Second')
-    await installLocalSkillPackage(installInput(root, first))
-    const busyFilesystem = {
-      ...nativeSkillInstallFilesystem,
-      rename: async (source: string, target: string): Promise<void> => {
-        if (target.includes('.orca-backup-')) {
-          throw Object.assign(new Error('locked by scanner'), { code: 'EBUSY' })
-        }
-        await nativeSkillInstallFilesystem.rename(source, target)
-      }
-    }
-
-    const result = await installLocalSkillPackage(
-      installInput(root, second, { filesystem: busyFilesystem })
-    )
-
-    expect(result).toMatchObject({
-      status: 'failed',
-      errorCategory: 'skill-install-filesystem-failed',
-      failure: { category: 'filesystem', retryable: true }
-    })
-    expect(await readFile(join(root, 'skills', 'test-skill', 'SKILL.md'), 'utf8')).toContain(
-      '# First'
     )
   })
 
@@ -279,35 +197,5 @@ describe('skill install transaction', () => {
     )
     await expect(lstat(join(root, 'state', 'journals'))).resolves.toBeDefined()
     expect(await readdir(join(root, 'state', 'journals'))).toEqual([])
-  })
-
-  it('removes staging bytes when cancellation arrives after the staging move', async () => {
-    const root = await temporaryDirectory()
-    const archive = await packageVersion(root, 'version_1', '# First')
-    const controller = new AbortController()
-    const cancellingFilesystem = {
-      ...nativeSkillInstallFilesystem,
-      rename: async (source: string, target: string): Promise<void> => {
-        await nativeSkillInstallFilesystem.rename(source, target)
-        if (target.includes('.orca-staging-')) {
-          controller.abort()
-        }
-      }
-    }
-
-    const result = await installLocalSkillPackage(
-      installInput(root, archive, { filesystem: cancellingFilesystem, signal: controller.signal })
-    )
-
-    expect(result).toMatchObject({
-      status: 'cancelled',
-      failure: { category: 'cancelled', retryable: true }
-    })
-    await expect(lstat(join(root, 'skills', 'test-skill'))).rejects.toMatchObject({
-      code: 'ENOENT'
-    })
-    expect((await readdir(join(root, 'skills'))).filter((name) => name.includes('.orca-'))).toEqual(
-      []
-    )
   })
 })

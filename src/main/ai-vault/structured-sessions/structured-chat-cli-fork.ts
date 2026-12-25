@@ -22,7 +22,7 @@ import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/inst
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
-import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
+import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 
 function assertNativeConversationContent(content: JournalSavedContent): void {
   if (content !== 'content') {

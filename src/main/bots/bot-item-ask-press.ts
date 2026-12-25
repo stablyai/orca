@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { slackMembersOf, type Bot } from '../../shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../shared/bots/bot-home-of'
-import { botItemQuestionShape, botItemQuickReplyText } from '../../shared/bots/bot-item-ask'
+import { botItemQuestionShape, botItemQuickReplyText } from '../../shared/bots/items/bot-item-ask'
 import { botShareUsable } from '../../shared/bots/bot-team-shares'
 import {
   cloudConversation,
@@ -15,11 +15,7 @@ import { slackActionArgs } from '../connector-cloud/connector-slack-text'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
-import {
-  botItemLinkMatchesOrigin,
-  botItemOriginMatches,
-  resolveBotItemRuntimeHostId
-} from './bot-item-answer-format'
+import * as fmt from './bot-item-answer-format'
 import {
   botItemQuestionOriginEnabled,
   isBotItemAskChoicePostId,
@@ -28,14 +24,12 @@ import {
   type ParsedBotItemAskChoice,
   type SlackChannelThreadPlace
 } from './bot-item-question-origin-card'
-import {
-  runtimeBotItemQuestionOrigin,
-  type BotItemOriginRuntimeDeps
-} from './bot-item-question-origin-runtime'
+import * as originRt from './bot-item-question-origin-runtime'
 import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
 import type { BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
+import * as bo from '../telemetry/bot-outcomes'
 
 export { parseBotItemAskChoice, type ParsedBotItemAskChoice }
 
@@ -54,7 +48,7 @@ export type BotItemAskPressInput = {
 }
 
 export type BotItemAskPressDeps = Pick<
-  BotItemOriginRuntimeDeps,
+  originRt.BotItemOriginRuntimeDeps,
   'enabled' | 'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
@@ -187,13 +181,20 @@ async function postStaleNotice(
  * no chat turn started. Returns `null` only for ordinary non-item choices; unsafe or malformed
  * `item-ask:` / `item-ask-` choice IDs are refused without recording or falling through to chat.
  */
-export async function handleBotItemAskPress(
+export const handleBotItemAskPress = (
   deps: BotItemAskPressDeps,
   input: BotItemAskPressInput
-): Promise<Delivery | null> {
-  if (!isBotItemAskChoicePostId(input.choice)) {
-    return null
-  }
+): Promise<Delivery | null> =>
+  !isBotItemAskChoicePostId(input.choice)
+    ? Promise.resolve(null)
+    : bo.runSlackAnswerWithTelemetry(input.deliveryId, (s) => admitBotItemAskPress(deps, input, s))
+
+async function admitBotItemAskPress(
+  deps: BotItemAskPressDeps,
+  input: BotItemAskPressInput,
+  errStage: bo.SlackAnswerErrorStage
+): Promise<Delivery> {
+  const refuse = bo.askPressRefuser(input.deliveryId)
   const parsed = parseBotItemAskChoice(input.choice)
   const place =
     input.link.source === 'slack' ? parseCanonicalSlackExternalId(input.link.externalId) : null
@@ -204,30 +205,26 @@ export async function handleBotItemAskPress(
     input.link.bot?.kind !== 'bot' ||
     input.link.bot.botId !== input.botId
   ) {
-    return { outcome: 'refused', reason: 'prompt_unsupported' }
+    return refuse('prompt_unsupported', !parsed ? 'invalid_answer' : 'invalid_origin')
   }
   const accountId = deps.hostAccountId()
   const hostId = accountId ? await deps.hostId() : null
   if (!accountId || !hostId) {
-    return { outcome: 'refused', reason: 'prompt_unsupported' }
+    return refuse('prompt_unsupported', !accountId ? 'signed_out' : 'host_unavailable')
   }
-  const actor = resolveBotItemAskPressActor(
-    input.asker,
-    deps.bot(input.botId),
-    place.teamId,
-    accountId
-  )
+  const bot = deps.bot(input.botId)
+  const actor = resolveBotItemAskPressActor(input.asker, bot, place.teamId, accountId)
   if (!actor) {
-    return { outcome: 'refused', reason: 'prompt_unsupported' }
+    return refuse('prompt_unsupported', bot ? 'unauthorized_actor' : 'bot_not_found')
   }
   const rows = await deps.viewRows([parsed.uid])
   const item = rows.items[0]
   if (!item || item.ownerBotId !== input.botId) {
-    return { outcome: 'refused', reason: 'prompt_not_pending' }
+    return refuse('prompt_not_pending', 'item_not_found')
   }
   const origin = await deps.itemSlackOrigin(item.uid)
   if (
-    !botItemOriginMatches(origin, {
+    !fmt.botItemOriginMatches(origin, {
       accountId,
       hostId,
       botId: input.botId,
@@ -235,15 +232,16 @@ export async function handleBotItemAskPress(
       externalId: input.link.externalId
     })
   ) {
-    return { outcome: 'refused', reason: 'prompt_unsupported' }
+    return refuse('prompt_unsupported', 'origin_mismatch')
   }
   const originLink = await deps.linkOfChat(input.botId, origin.rootChatId)
-  if (!botItemLinkMatchesOrigin(originLink, origin)) {
-    return { outcome: 'refused', reason: 'prompt_unsupported' }
+  if (!fmt.botItemLinkMatchesOrigin(originLink, origin)) {
+    return refuse('prompt_unsupported', 'origin_unlinked')
   }
   // Check idempotency before status so a crash-redelivered press never posts a false stale notice.
   const recorded = await deps.ownerCommentByRequest(item.uid, input.deliveryId)
   if (recorded !== null) {
+    errStage.reason = 'done'
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -262,8 +260,9 @@ export async function handleBotItemAskPress(
     shape && shape.decisions.length === 1 && !shape.decisions[0]!.multi ? shape.decisions[0]! : null
   const reply = decision?.replies[parsed.index]
   if (shape && decision && reply) {
+    errStage.reason = 'answer_write_failed'
     try {
-      await deps.ownerComment(
+      const out = await deps.ownerComment(
         item.uid,
         botItemQuickReplyText(shape, decision, reply),
         actor,
@@ -272,11 +271,16 @@ export async function handleBotItemAskPress(
         input.deliveryId,
         parsed.askEventId
       )
+      errStage.reason = 'done'
+      if (!out?.unchanged) {
+        bo.reportSlackQuestionCardAnswered()
+      }
       deps.changed([item])
       deps.sendOwedMail()
       return { outcome: 'accepted' }
     } catch (error) {
       if (
+        errStage.reason === 'done' ||
         !(error instanceof BotItemError) ||
         (error.code !== 'item_changed' && error.code !== 'item_closed')
       ) {
@@ -285,11 +289,12 @@ export async function handleBotItemAskPress(
     }
   }
   await postStaleNotice(deps, input.botId, input.link, place, input.deliveryId)
-  return { outcome: 'refused', reason: 'prompt_not_pending' }
+  const reason = shape && decision && !reply ? 'invalid_answer' : 'stale_question'
+  return refuse('prompt_not_pending', reason)
 }
 
 export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskPressDeps {
-  const origin = runtimeBotItemQuestionOrigin(runtime)
+  const origin = originRt.runtimeBotItemQuestionOrigin(runtime)
   const store = runtime.botItems.store()
   return {
     linkOfChat: origin.linkOfChat,
@@ -304,7 +309,7 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     ownerComment: (...args) => store.ownerComment(...args),
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
-    hostId: resolveBotItemRuntimeHostId,
+    hostId: fmt.resolveBotItemRuntimeHostId,
     changed: (items) => runtime.botItems.changed(items),
     sendOwedMail: () => {
       void runtime.botItems

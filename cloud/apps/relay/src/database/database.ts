@@ -76,7 +76,7 @@ function lockedStatement(sql: string, options: RelayLockOptions): string {
 }
 export type RelayTransactionOptions = { reportRetries?: boolean }
 
-export interface RelayDatabase {
+export type RelayDatabase = {
   readonly dialect?: 'sqlite' | 'postgres'
   query(sql: string, params?: unknown[]): Promise<SqlRow[]>
   // Ahead of every queued query() for the next free connection; see

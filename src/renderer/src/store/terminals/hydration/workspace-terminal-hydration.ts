@@ -20,7 +20,7 @@ import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
 import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
 import { dropReplacedDistroBindingsOfLiveHosts } from '../../repos/live-catalog-stale-bindings'
@@ -41,10 +41,11 @@ import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import { resolveHydratedActiveWorkspace } from './workspace-terminal-host-validity'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
 import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createWorkspaceTerminalHydrationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'hydrateWorkspaceSession'> {
   return {
     hydrateWorkspaceSession: (session, options) => {

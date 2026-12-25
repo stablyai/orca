@@ -47,3 +47,20 @@ export class RevisionedMap<K, V> extends Map<K, V> {
     super.clear()
   }
 }
+
+/** Moves a pane's entry with the pane; `replace` false drops it instead. */
+export function movePaneEntry<T>(
+  map: Map<string, T>,
+  from: string,
+  toPaneKey: string,
+  replace = true
+): T | undefined {
+  const value = map.get(from)
+  if (value !== undefined) {
+    map.delete(from)
+    if (replace) {
+      map.set(toPaneKey, value)
+    }
+  }
+  return value
+}

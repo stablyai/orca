@@ -1,3 +1,4 @@
+import type { SleptAgentWakes } from './slept-agent-wakes'
 import type { SleptMailboxWake } from './slept-mailbox-wake'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -7,6 +8,7 @@ import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime
 import type { MailWakeInvocations } from './mail-wake-invocations'
 import type { MailWakeAttempts } from './mail-wake-attempts'
 import type { SleepingMailRecordIndex } from './sleeping-mail-record-index'
+import type { RuntimeRendererReloadFence } from '../../../session-graph/renderer-reload-fence'
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobileSessionTabGroupLayout {
@@ -17,13 +19,10 @@ export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobil
   protected abstract sleepingMailRecord(paneKey: string): SleptMailRecord | null
   protected abstract readonly sleepingRecordIndex: SleepingMailRecordIndex
   protected abstract readonly sleptMailboxWake: SleptMailboxWake
+  protected abstract readonly sleptAgentWakes: SleptAgentWakes
   protected abstract watchSleepingMail(): void
   protected abstract owesAnySleepingMail(): boolean
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
-  /** A pane woken for something other than mail; its custody is not this mail's to settle. */
-  protected holdsSleptPaneWake(_paneKey: string): boolean {
-    return false
-  }
 
   async readSleepingMailHold(mailbox: string): Promise<MailboxDeliveryHold | null> {
     this.watchSleepingMail()
@@ -191,5 +190,20 @@ export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobil
     if (!wasReady && this.graphStatus === 'ready') {
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
+    this.sleptAgentWakes.graphSettled(wasReady, this.graphStatus === 'ready')
+  }
+
+  override markRendererReloadCancelled(
+    windowId: number,
+    fence: RuntimeRendererReloadFence
+  ): boolean {
+    const wasReady = this.graphStatus === 'ready'
+    const restored = super.markRendererReloadCancelled(windowId, fence)
+    this.sleptAgentWakes.graphSettled(wasReady, this.graphStatus === 'ready')
+    if (restored) {
+      // Changes sent while the reload held notifications were dropped; the kept window needs the whole set.
+      this.resendSleepingMailWorktrees()
+    }
+    return restored
   }
 }

@@ -1,5 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   readHooksJsonRemoteWithRaw,
   writeHooksJsonRemote
@@ -66,6 +67,6 @@ export async function installAntigravityHooksRemote(
       `${remoteConfigPath} kept changing while Orca updated it`
     )
   } catch (err) {
-    return remoteErrorStatus(remoteConfigPath, err instanceof Error ? err.message : String(err))
+    return remoteErrorStatus(remoteConfigPath, errorMessage(err))
   }
 }

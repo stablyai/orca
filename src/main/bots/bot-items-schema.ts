@@ -21,7 +21,7 @@ import type {
   BotItemChatKind,
   BotItemLinkKind,
   BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 
 /** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
 const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [

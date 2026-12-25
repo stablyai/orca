@@ -6,12 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemQuickReplyText,
   type BotItemQuestionShape,
   type BotItemQuickReply
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'

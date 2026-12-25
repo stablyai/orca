@@ -2,7 +2,7 @@
 // and the category filter in the bar under the thumb, as Tasks has them. Lists what the phone can add: Orca's
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
@@ -23,11 +23,14 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
-import { botMcpAppLine, composioCuratedAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import {
+  botMcpAppLine,
+  composioCuratedAppLine
+} from '../../../../src/shared/bots/connectors/bot-app-lines'
 
 type Filter = BotAppCategory | 'mine' | null
 

@@ -3,7 +3,7 @@
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import type { SharedBotRequestView } from '../../../shared/bots/shared-bot-hosts'
+import type { SharedBotRequestView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
 import {
   newSharedBotHostEntry,

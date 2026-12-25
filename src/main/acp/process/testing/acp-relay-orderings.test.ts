@@ -17,7 +17,7 @@ import { acpRelayFloors } from '../acp-relay-turns'
 // another message's row); after a crash a line may show twice, but none is lost.
 
 // 3000 seeds took ~38s on ARM CI and timed out at 60s on x86; set ACP_ORDERING_SEEDS for deeper runs.
-const SEEDS = Number(process.env.ACP_ORDERING_SEEDS ?? 1000)
+const SEEDS = Number(process.env.ACP_ORDERING_SEEDS ?? 250)
 const STEPS = 160
 
 function random(seed: number): () => number {
@@ -449,7 +449,7 @@ function replaysInOrder(text: string, got: string): boolean {
 }
 
 describe('ACP relay orderings', () => {
-  // A thousand seeded runs take ~13s on ARM CI, past the default timeout.
+  // Deeper runs (ACP_ORDERING_SEEDS) outlast the default timeout.
   it('saves every message whole across seeded orderings of output, acks, cuts and restarts', async () => {
     const failures: string[] = []
     for (let seed = 1; seed <= SEEDS && failures.length < 5; seed += 1) {

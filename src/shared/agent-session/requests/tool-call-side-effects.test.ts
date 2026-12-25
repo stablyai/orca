@@ -17,7 +17,9 @@ describe('toolCallHasSideEffects', () => {
       ['shell', { command: "/bin/zsh -lc 'cat a.txt'" }],
       ['read', { command: "bash -lc 'sed -n 1,20p a.ts'" }],
       ['read_file', { path: 'a.ts' }],
-      ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }]
+      ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }],
+      ['Bash', { command: 'cat docs/план.md && rg -n привет 計画.md | head' }],
+      ['Bash', { command: 'cat cafe\u0301.md' }]
     ]
     const acts: [string, unknown][] = [
       ['Edit', { file_path: 'a.ts' }],
@@ -65,7 +67,11 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'sed -n 1p *' }],
       ['Bash', { command: 'gh pr view -w 12' }],
       ['Bash', { command: 'tree -H . -L 1 -R' }],
-      ['Bash', { command: 'date 010100002027' }]
+      ['Bash', { command: 'date 010100002027' }],
+      ['Bash', { command: 'cat план.md; rm план.md' }],
+      ['Bash', { command: 'find папка -delete' }],
+      ['Bash', { command: 'git -C папка\u00a0status commit' }],
+      ['Bash', { command: 'git -C \u00a0 commit status план.md' }]
     ]
     expect(reads.filter(([name, input]) => toolCallHasSideEffects(name, input))).toEqual([])
     expect(acts.filter(([name, input]) => !toolCallHasSideEffects(name, input))).toEqual([])

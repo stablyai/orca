@@ -171,10 +171,6 @@ export function isSystemDefaultClaudeAuth(
   return provenance === 'system' || Boolean(provenance?.endsWith(':system'))
 }
 
-export function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
   const trimmed = dir?.trim()
   if (!trimmed) {

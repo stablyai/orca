@@ -21,7 +21,7 @@ import {
   type BotPackageConnector,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { assertBotHomePresent, botHomeFolder } from '../bot-home'
 import { localSkillProjects } from '../bot-skill-projects'

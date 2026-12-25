@@ -10,7 +10,7 @@ import { formatNativeChatFileReference } from '../../shared/native-chat/input/co
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   type BotItemCommentImage
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentClaimer } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {

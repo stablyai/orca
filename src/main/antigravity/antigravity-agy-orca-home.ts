@@ -22,6 +22,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../shared/errors/error-message'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
@@ -48,6 +49,7 @@ import {
   copyAntigravityUserRules,
   linkAntigravityUserSkills
 } from './antigravity-chat-user-skills'
+import { copyAntigravityUserHooks } from './antigravity-chat-user-hooks'
 
 /** Under Orca's data folder: new chats on any method but a Google account run here. */
 export const ANTIGRAVITY_AGY_CHAT_HOME_FOLDER = 'antigravity-agy-chat'
@@ -121,7 +123,7 @@ const isGoogle = (method: AntigravityChatAuthConfig['method']): boolean =>
  *  listing never proceeds on stale settings, gateway config, or OAuth tokens. */
 function failListingBoundary(purpose: 'chat' | 'listing', error: unknown): never {
   if (purpose === 'listing' && !(error instanceof AcpListingRefused)) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new AcpListingRefused(
       `Antigravity account files could not be prepared for listing: ${message}`,
       { cause: error }
@@ -154,6 +156,9 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         await linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS)
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
+        if (purpose !== 'listing') {
+          await copyAntigravityUserHooks(home, user, assertCurrent)
+        }
       }
       try {
         await (personalChat

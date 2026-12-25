@@ -1,5 +1,5 @@
 // A tidy-up conversation's start and reply, and the History link for its result.
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import type { Bot } from '../../shared/bot-types'
 import {
   type BackgroundRunWatch,
@@ -9,7 +9,7 @@ import {
   startWithinLimit,
   turnFailed,
   withLimit
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'

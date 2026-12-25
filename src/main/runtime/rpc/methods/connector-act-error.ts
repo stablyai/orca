@@ -16,7 +16,7 @@ import {
   hostNotSignedIn,
   serverSignInSteps,
   type OrcaSignInServer
-} from '../../../../shared/bots/host-orca-sign-in'
+} from '../../../../shared/bots/hosts/host-orca-sign-in'
 import type { ExternalConversationSeam } from '../../../external-conversations/external-conversation-seam'
 import { localReplyAccount } from '../../../external-conversations/local-connector-replies'
 

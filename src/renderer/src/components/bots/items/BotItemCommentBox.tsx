@@ -48,8 +48,8 @@ import {
 
 export type { BotItemCommentBoxHandle }
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemReplyMarkState } from '../../../../../shared/bots/bot-item-reply-target'
-import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItemReplyMarkState } from '../../../../../shared/bots/items/bot-item-reply-target'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'

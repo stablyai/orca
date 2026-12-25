@@ -7,7 +7,7 @@ import {
   botNameFromId,
   type BotImportCandidate,
   type BotImportSource
-} from '../../shared/bots/bot-import'
+} from '../../shared/bots/create/bot-import'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { resolveDefaultHermesHomeAsync } from '../hermes/hermes-default-home'
 

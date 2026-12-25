@@ -6,11 +6,16 @@ import { formatWorkerAutoCloseCountdown } from '../../../../src/shared/orchestra
 import { useMobileWorkerAutoClose, workerSubjectOf } from './mobile-worker-auto-close'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
+export type MobileWorkerAutoCloseStripController = Pick<
+  MobileSessionController,
+  'client' | 'connState' | 'sessionTabs' | 'activeSessionTabId'
+>
+
 /** Above a temporary orchestration worker's terminal or chat: when it closes, and Keep open. */
 export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStrip({
   controller
 }: {
-  controller: MobileSessionController
+  controller: MobileWorkerAutoCloseStripController
 }) {
   const t = useMobileTranslation()
   const { client, connState, sessionTabs, activeSessionTabId } = controller

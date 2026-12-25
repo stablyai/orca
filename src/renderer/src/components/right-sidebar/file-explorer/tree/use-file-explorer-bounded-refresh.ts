@@ -1,0 +1,91 @@
+import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import type { DirCache, UseFileExplorerTreeResult } from './file-explorer-types'
+import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
+import type { FileExplorerLoadingDirsUpdater } from './file-explorer-dir-load-state'
+import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
+import { canFollowFolderLink, readFileExplorerDirectory } from './file-explorer-directory-listing'
+import { fileExplorerDirDepth } from './file-explorer-dir-pages'
+import { refreshFileExplorerExpandedDirs } from '../watching/file-explorer-expanded-dirs-refresh'
+import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
+
+const FOLLOW_LINK = { followProjectFolderLink: true } as const
+
+export function useFileExplorerBoundedRefresh({
+  activeWorktreeId,
+  worktreePath,
+  dirCacheRef,
+  loadingDirPathsRef,
+  staleDirsRef,
+  refreshGenerationRef,
+  dirLoadTracker,
+  setDirCache,
+  updateLoadingDirPaths
+}: {
+  activeWorktreeId: string | null | undefined
+  worktreePath: string | null
+  dirCacheRef: RefObject<Record<string, DirCache>>
+  loadingDirPathsRef: RefObject<ReadonlySet<string>>
+  staleDirsRef: RefObject<Set<string>>
+  refreshGenerationRef: RefObject<number>
+  dirLoadTracker: FileExplorerDirLoadTracker
+  setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
+  updateLoadingDirPaths: FileExplorerLoadingDirsUpdater
+}) {
+  const refreshDirsBounded = useCallback(
+    (
+      dirPaths: readonly string[],
+      worktreeRoot: string,
+      refreshGeneration: number,
+      options?: { canStartRead?: () => boolean; startAfter?: Promise<unknown> }
+    ) =>
+      refreshFileExplorerExpandedDirs({
+        dirs: dirPaths.map((dirPath) => ({
+          dirPath,
+          depth: fileExplorerDirDepth(worktreeRoot, dirPath)
+        })),
+        worktreePath: worktreeRoot,
+        dirLoadTracker,
+        setDirCache,
+        updateLoadingDirPaths,
+        readDirectory: (dirPath) =>
+          readFileExplorerDirectory(activeWorktreeId, worktreeRoot, dirPath, {
+            paged: dirCacheRef.current[dirPath]?.paged,
+            minEntries: dirCacheRef.current[dirPath]?.children.length,
+            ...(canFollowFolderLink(dirCacheRef.current, dirPath, false) ? FOLLOW_LINK : {})
+          }),
+        maxConcurrentReads: fileExplorerRefreshConcurrency(
+          getFileExplorerOperationOwner(activeWorktreeId)
+        ),
+        onDirCommitted: (dirPath) => {
+          // An older expanded read must not clear a newer collapsed-directory stale mark.
+          if (refreshGenerationRef.current === refreshGeneration) {
+            staleDirsRef.current.delete(dirPath)
+          }
+        },
+        ...options
+      }),
+    [
+      activeWorktreeId,
+      dirCacheRef,
+      dirLoadTracker,
+      refreshGenerationRef,
+      setDirCache,
+      staleDirsRef,
+      updateLoadingDirPaths
+    ]
+  )
+
+  const refreshReopenedDirs: UseFileExplorerTreeResult['refreshReopenedDirs'] = useCallback(
+    async (dirPaths, startAfter) => {
+      const unread = dirPaths.filter((dirPath) => !loadingDirPathsRef.current.has(dirPath))
+      if (worktreePath) {
+        // Before the stale-refresh effect of this same commit, which would re-read the whole tree.
+        unread.forEach((dirPath) => staleDirsRef.current.delete(dirPath))
+        await refreshDirsBounded(unread, worktreePath, refreshGenerationRef.current, { startAfter })
+      }
+    },
+    [loadingDirPathsRef, refreshDirsBounded, refreshGenerationRef, staleDirsRef, worktreePath]
+  )
+
+  return { refreshDirsBounded, refreshReopenedDirs }
+}

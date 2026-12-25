@@ -91,7 +91,7 @@ export async function storePeerMailForAgent<R>(
   const takenByWaiter = params.keepLegacyAttachedRouting
     ? runtime.hasMessageWaiterFor(recipient.to, messageType)
     : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
-  const stored = db.insertPeerMailMessage({
+  const stored = db.peerMail.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
     ...(params.environmentId ? { environmentId: params.environmentId } : {}),

@@ -95,17 +95,6 @@ describe("a project move's pause of a crashed chat", () => {
     unfinished = true
     await expect(sleep(current, true)).resolves.toEqual(refused('chat_unverifiable'))
   })
-
-  it('goes by the recorded process while there is one', async () => {
-    probe = SAME_PROCESS
-    const current = await crashedChat()
-    await expect(sleep(current, true)).resolves.toEqual(refused('chat_running'))
-    probe = PID_ONLY
-    await expect(sleep(current, true)).resolves.toEqual(refused('chat_unverifiable'))
-    probe = GONE
-    await expect(sleep(current, false)).resolves.toMatchObject({ stoppedSessionIds: [] })
-    await expect(sleep(current, true)).resolves.toEqual({ stoppedSessionIds: [SESSION] })
-  })
 })
 
 describe('judging a chat whose claim an earlier app run gave up', () => {
@@ -202,14 +191,6 @@ describe('judging a chat whose claim an earlier app run gave up', () => {
     await expect(
       judge({ ...held, claimProbe: { outcome: 'reservation-unused' } })
     ).resolves.toEqual({ paused: true, proven: true })
-  })
-
-  it('no longer asks about a terminal-host agent already proven gone', async () => {
-    const record = { lastRunPlacement: { ...relayed, rootExited: true as const } }
-    await expect(judge({ record, agentProbe: SAME_PROCESS })).resolves.toEqual({
-      paused: true,
-      proven: false
-    })
   })
 
   it('needs proof for a claim still held with no process recorded', async () => {

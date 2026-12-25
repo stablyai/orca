@@ -79,7 +79,9 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+      runtime
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
     return sessionId
   },

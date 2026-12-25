@@ -6,7 +6,7 @@ import { openBotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { SharedHostRelayCredential } from '../../../shared/remote-runtime/relay/client/shared-host-relay-connection'
 import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
-import { sendsHeldTo } from '../../../shared/bots/shared-bot-held-routing'
+import { sendsHeldTo } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 import {
   sharedBotHostKey,
   type SharedBotHeldMessage,
@@ -110,7 +110,7 @@ export function nextPairingStep(
   return share.hostOnline && !askedRecently ? { kind: 'accept' } : { kind: 'wait' }
 }
 
-export { sharedBotHeldChatId } from '../../../shared/bots/shared-bot-held-routing'
+export { sharedBotHeldChatId } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 
 /** Whether a message to `entry`'s host is held: see `sendsHeldTo`. */
 export function sendsHeld(

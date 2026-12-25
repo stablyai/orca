@@ -70,7 +70,7 @@ export async function migrateBotGroupHomes(
         if (!isCurrent() || pendingBotWorkResume(groups.runtime) || isHostShuttingDown()) {
           // Keep the anchor until a veto or the next process can finish the migration.
           if (!reserved) {
-            groups.db.putBotGroup({ ...legacy, reservedHome: home })
+            groups.db.botGroups.records.putBotGroup({ ...legacy, reservedHome: home })
             groups.trackHomeFolderId(home.folderWorkspaceId)
           }
           return
@@ -103,8 +103,8 @@ export function isBotGroupHomeFolderWorkspace(
 ): boolean {
   const orchestration = runtime.getExistingOrchestrationDb?.()
   return (
-    orchestration?.botGroupStorageState() === 'populated' &&
-    orchestration.botGroupOwnsFolder(folderWorkspaceId)
+    orchestration?.botGroups.botGroupStorageState() === 'populated' &&
+    orchestration.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
   )
 }
 

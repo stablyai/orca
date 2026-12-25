@@ -1,4 +1,4 @@
-/** A WSL-runtime project on a Windows drive, converted to Windows Git (D1c); desktop-only IPC. */
+/** A WSL-runtime project on a Windows drive, converted to Windows Git; desktop-only IPC. */
 import type { LocalWindowsRuntimePreference } from '../execution-host/project-runtime-preference'
 
 /** `windows-git`: Git on Windows, terminals and agents stay in WSL. `windows`: the whole runtime moves to Windows. */

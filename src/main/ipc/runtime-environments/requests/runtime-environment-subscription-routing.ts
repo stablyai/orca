@@ -165,7 +165,7 @@ export async function subscribeRuntimeEnvironment(
             timeoutMs: effectiveTimeoutMs,
             callbacks: callbacksWithMarkUsed,
             // A stream opens on its own (a reconnect, a feed) unless a person's act marked it wake:
-            // its machine must not wake the host for it once Orca stopped it idle (E9).
+            // its machine must not wake the host for it once Orca stopped it idle.
             idlePassive: preparation?.background === true || preparation?.wake !== true,
             personAsked: preparation?.background !== true && preparation?.personAsked === true,
             signal

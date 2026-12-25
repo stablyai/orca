@@ -1,7 +1,7 @@
 import type { DeviceResumeConfirmed } from '@orca-cloud/relay-contract/credential-messages'
 import { RelayStoreError, type RelayCredentialStore, type RelayIdentity } from './credential-store.js'
 
-// Step 6: what a memory cell keeps instead of relay_connection_bases and relay_confirm_results.
+// What a memory cell keeps instead of relay_connection_bases and relay_confirm_results.
 // Both live and die with this process; a restart takes the splices with it.
 
 export type MemoryConnectionBasis = RelayIdentity & {

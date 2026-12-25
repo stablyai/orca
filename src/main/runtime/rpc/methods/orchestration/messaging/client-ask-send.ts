@@ -3,7 +3,7 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -120,7 +120,7 @@ export async function sendClientAsk(args: {
   )
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
-  const conversation = db.openHomePeerMailConversation({
+  const conversation = db.peerMail.openHomePeerMailConversation({
     environmentId,
     peerFingerprint: client.fingerprint,
     localParty: caller.address,

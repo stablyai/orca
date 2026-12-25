@@ -133,7 +133,7 @@ export async function publishAgentLaunchTabEarly(
   let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
   try {
     // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
-    if (await runtime.tabListHolderOf(params.target.worktree, context.callerScope)) {
+    if (await runtime.callerTabLists.holderOf(params.target.worktree, context.callerScope)) {
       return null
     }
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
@@ -179,7 +179,7 @@ export async function publishAgentLaunchTabEarly(
     }
     // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
-      runtime.publishAgentLaunchTabInMainLayout(request) ?? runtime.publishAgentLaunchTab(request)
+      runtime.mainLayoutLaunchTabs.publish(request) ?? runtime.publishAgentLaunchTab(request)
   } catch (error) {
     running.finish({ kind: 'proceed' })
     throw error
@@ -205,7 +205,7 @@ export async function publishAgentLaunchTabEarly(
     report: (verdict) => {
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
       if (verdict.kind === 'withdrawn') {
-        runtime.withdrawAgentLaunchPaneInMainLayout(address)
+        runtime.mainLayoutLaunchTabs.withdraw(address)
       }
       runtime.reportAgentLaunchPaneVerdict(address, verdict)
     }

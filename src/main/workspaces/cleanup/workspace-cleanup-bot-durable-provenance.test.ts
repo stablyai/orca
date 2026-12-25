@@ -198,6 +198,7 @@ type PassOpts = {
 async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassOpts = {}) {
   const now = a.now ?? NOW
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [wt.repo],
     getBots: () => [],
     getWorktreeMeta: (id) => (id === wt.id ? a.meta : undefined),

@@ -19,6 +19,7 @@ type StampTable = {
   /** Insertion order is check order: a checked stamp that is still live moves to the back. */
   byKey: Map<string, number>
   keysById: Map<string, Set<string>>
+  changes?: { version: number; keys: string[] }
 }
 
 /**
@@ -109,8 +110,43 @@ function workspaceCopies(state: StampState, workspaceId: string): [string, numbe
   return copies
 }
 
+// Keep skipped publications bounded even when a lineage tree stays dormant.
+const CHANGE_LIMIT = 1024
+
+function recordChange(table: StampTable, key: string): void {
+  const changes = (table.changes ??= { version: 0, keys: new Array<string>() })
+  changes.keys[changes.version % CHANGE_LIMIT] = key
+  changes.version++
+}
+
+export function createActivityStampCursor(initial: ActivityStamps) {
+  let table = initial.table
+  let version = table.changes?.version ?? 0
+  return (next: ActivityStamps, visit: (key: string) => void): boolean => {
+    const previous = table
+    const start = version
+    table = next.table
+    const changes = table.changes
+    version = changes?.version ?? 0
+    if (previous !== table && previous !== NO_ACTIVITY_STAMPS.table) {
+      return false
+    }
+    if (!changes) {
+      return previous === table
+    }
+    if (version - start > CHANGE_LIMIT) {
+      return false
+    }
+    for (let i = start; i < version; i++) {
+      visit(changes.keys[i % CHANGE_LIMIT]!)
+    }
+    return true
+  }
+}
+
 function deleteKey(table: StampTable, key: string): void {
   table.byKey.delete(key)
+  recordChange(table, key)
   const id = getWorktreeIdFromHostIdentity(key)
   const keys = table.keysById.get(id)
   keys?.delete(key)
@@ -163,6 +199,7 @@ export function stampWorkspaceActivity(
     // Why delete first: a fresh stamp goes to the back of the check order.
     table.byKey.delete(identity)
     table.byKey.set(identity, at)
+    recordChange(table, identity)
     const id = getWorktreeIdFromHostIdentity(identity)
     const keys = table.keysById.get(id)
     if (keys) {

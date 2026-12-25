@@ -1,7 +1,7 @@
 // One `agentSessionAttachment.*` call on the host that holds a chat's attachment store.
-import type { AgentSessionAttachmentUploadTarget } from '../../../shared/agent-session/agent-session-attachments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { AgentSessionAttachmentUploadTarget } from '#shared/agent-session/agent-session-attachments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE

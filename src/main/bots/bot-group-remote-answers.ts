@@ -1,7 +1,7 @@
 import { ZodError } from 'zod'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
-import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -93,7 +93,11 @@ export function collectRemoteAnswers(
         const key = JSON.stringify([address, environmentId, requestId])
         let entry = askCache.get(key)
         if (!entry) {
-          const rows = db.listBotGroupRemoteAnswerMessages(address, environmentId, requestId)
+          const rows = db.botGroups.mail.listBotGroupRemoteAnswerMessages(
+            address,
+            environmentId,
+            requestId
+          )
           entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
           askCache.set(key, entry)
         }
@@ -204,12 +208,12 @@ function placeMail(groups: BotGroupRuntime, groupId: string, threadId: unknown):
 export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string): void {
   try {
     const db = groups.runtime.getOrchestrationDb()
-    const rows = db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
+    const rows = db.botGroups.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
     if (rows.length === 0) {
       groups.changed(groupId)
       return
     }
-    if (!db.botGroupExists(groupId)) {
+    if (!db.botGroups.records.botGroupExists(groupId)) {
       db.markAsRead(
         rows.map((row) => row.id),
         { kind: 'orca' }
@@ -251,7 +255,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
 export function settleStoredRoomMail(groups: BotGroupRuntime): void {
   try {
     const db = groups.runtime.getOrchestrationDb()
-    for (const groupId of db.listBotGroupIdsWithUnreadRoomMail()) {
+    for (const groupId of db.botGroups.mail.listBotGroupIdsWithUnreadRoomMail()) {
       remoteRoomMailArrived(groups, groupId)
     }
   } catch (error) {

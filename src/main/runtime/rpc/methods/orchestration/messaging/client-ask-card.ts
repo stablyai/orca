@@ -1,7 +1,7 @@
 // The card a send to an agent on a paired computer leaves in the asking chat: the same bot-request
 // card bot-to-bot requests leave, naming that computer, its outcome read from this Orca's own record.
 import { writeInChat } from '../../../../../bots/bot-chat-status-line'
-import { isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { isBotAnswer } from '../../../../../bots/bot-group-remote-answers'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -9,8 +9,9 @@ import {
   botRequestCardBody,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../../../shared/bots/bot-request-card'
+} from '../../../../../../shared/bots/requests/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { clientAskReplies } from '../../../../orchestration/federation/client-asks/client-ask-replies'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
@@ -86,17 +87,7 @@ export function readClientAskOutcome(
   db: OrchestrationDb,
   messageId: string
 ): BotRequestCardReading {
-  const replies = db.db
-    .prepare('SELECT id, body, payload FROM messages WHERE thread_id = ? ORDER BY rowid')
-    .all(messageId)
-    .map((row) => ({
-      id: String(row.id),
-      body: String(row.body),
-      payload: typeof row.payload === 'string' ? row.payload : null
-    }))
-  const question = db.db
-    .prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?')
-    .get(messageId)
+  const { question, replies } = clientAskReplies(db, messageId)
   const mailIds = replies.map((reply) => reply.id)
   const named = replies.findLast((reply) => isBotAnswer(reply, messageId))
   const botName = named ? answerSenderName(named.payload) : null
@@ -122,7 +113,5 @@ export function readClientAskOutcome(
   if (answer) {
     return reading('answered', answer.body)
   }
-  return question && question.awaiting !== 1
-    ? reading('unanswered', replies.at(-1)?.body)
-    : reading(null)
+  return question && !question.open ? reading('unanswered', replies.at(-1)?.body) : reading(null)
 }

@@ -5,8 +5,8 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemCommentImage
-} from '../../shared/bots/bot-items'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+} from '../../shared/bots/items/bot-items'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'

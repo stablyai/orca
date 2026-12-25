@@ -16,7 +16,7 @@ import {
   isMainWindow,
   ownerWindowKeyOfProject
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'

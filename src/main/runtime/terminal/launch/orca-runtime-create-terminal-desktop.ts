@@ -1,4 +1,4 @@
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { TerminalTabCreateReply } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
@@ -79,7 +79,7 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
-  const handle = await runtime.waitForTerminalHandle(reply.tabId)
+  const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,
     tabId: reply.tabId,

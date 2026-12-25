@@ -29,7 +29,7 @@ export function relayedWslForwardMachine(environmentId: string): string | null {
 }
 
 /** A relayed WSL host's tunnel, opened on its machine's relay socket; undefined for any other host.
- *  `background` dials never wake a host its machine stopped idle (E9). */
+ *  `background` dials never wake a host its machine stopped idle. */
 export function relayedWslForwardSubscribe(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection,

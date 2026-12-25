@@ -1,3 +1,4 @@
+import type { TerminalDeliveryRecheck } from '../../terminal/wait/terminal-delivery-recheck'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -9,17 +10,18 @@ import {
   type AgentProcessIdentity
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
-import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import {
   describeLaunchedAgentHost,
   readAdoptedRootAgentForeground,
   readExactAgentForeground,
   readLaunchedAgentForeground,
+  readNamedAgentForeground,
   readLocalPtyRootPid,
   type ExactAgentName,
   type LaunchedAgentForeground,
   type LaunchedAgentHost
 } from '../../terminal/wait/launched-agent-foreground'
+import { isScreenIdleRefused } from '../../terminal/wait/statusless-agent-mail-readiness'
 import {
   readPaneFrontEvidence,
   type PaneFrontEvidence
@@ -34,12 +36,10 @@ type PaneHookOwner = {
   reportedAt: number
 }
 type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
+import { ptyPathFlavor } from '../../terminal/output/terminal-cwd-tracker'
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
-  protected abstract armDeliveryRecheck(
-    ptyId: string,
-    reserved?: DeferredReservedTypesByMailbox
-  ): void
+  protected abstract readonly deliveryRecheck: TerminalDeliveryRecheck
   /** Terminals whose hook-named agent the last mail probe could not prove in front. */
   protected readonly unprovenMailHookOwners = new WeakMap<
     RuntimePtyWorktreeRecord,
@@ -128,7 +128,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     ) {
       return null
     }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+    for (const paneKey of this.ptyPaneKeys.collect(ptyId)) {
       const observed = this.readObservedAgentStatusPaneIdentityFn(paneKey)
       if (
         observed.kind !== 'observed' ||
@@ -149,6 +149,9 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
    *  A local daemon without per-terminal foreground observation would list every session per read. */
   protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
     const pty = this.ptysById.get(ptyId)
+    if (pty?.screenIdleAgent) {
+      return this.screenIdleForegroundProbe(pty)
+    }
     const hookOwner = this.readMailHookOwner(ptyId)
     const agent =
       this.getPaneTerminalAgent(ptyId) ??
@@ -185,7 +188,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
         })
         return true
       },
-      ...(hookOwner ? { onHeld: (reserved) => this.armDeliveryRecheck(ptyId, reserved) } : {})
+      ...(hookOwner ? { onHeld: (reserved) => this.deliveryRecheck.arm(ptyId, reserved) } : {})
     }
   }
 
@@ -195,6 +198,63 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     if (terminal) {
       await this.orchestrationMailboxDeliveryTarget.waitForHoldVerdict(terminal.ptyId)
     }
+  }
+
+  /** Only the agent's own fresh name lets mail into a pane idle by its ready screen alone: a shell
+   *  without command marks shows that screen after the agent exits. */
+  private screenIdleForegroundProbe(pty: RuntimePtyWorktreeRecord): ForegroundShellProbe {
+    const { ptyId } = pty
+    return {
+      incarnationId: pty.incarnationId,
+      read: async () => {
+        const named = (await this.readScreenIdleForeground(pty)) === 'agent'
+        pty.screenIdleRefusals = named ? 0 : (pty.screenIdleRefusals ?? 0) + 1
+        return !named
+      },
+      onHeld: (mailboxes) => {
+        this.screenIdle.withdraw(ptyId)
+        if (!isScreenIdleRefused(pty)) {
+          this.deliveryRecheck.arm(ptyId, mailboxes)
+        }
+      }
+    }
+  }
+
+  /** Read again before a typed notice's Enter; `agent` when the pane's idle is a report, not a screen. */
+  protected async confirmForegroundBeforeEnter(ptyId: string): Promise<LaunchedAgentForeground> {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.screenIdleAgent) {
+      return 'agent'
+    }
+    const foreground = await this.readScreenIdleForeground(pty)
+    if (foreground === 'shell') {
+      this.screenIdle.withdraw(ptyId)
+    }
+    return foreground
+  }
+
+  protected override async assertForegroundBeforeEnter(ptyId: string): Promise<void> {
+    if ((await this.confirmForegroundBeforeEnter(ptyId)) !== 'agent') {
+      throw new Error('terminal_not_writable')
+    }
+  }
+
+  private async readScreenIdleForeground(
+    pty: RuntimePtyWorktreeRecord
+  ): Promise<LaunchedAgentForeground> {
+    const { ptyId, incarnationId, screenIdleAgent } = pty
+    if (!screenIdleAgent) {
+      return 'unknown'
+    }
+    // An SSH owner fences its evidence but serves no fresh-name read.
+    const foreground = await (pty.connectionId
+      ? this.readLaunchedAgentForeground(ptyId, screenIdleAgent)
+      : readNamedAgentForeground(this.ptyController, ptyId, screenIdleAgent))
+    if (this.ptysById.get(ptyId) !== pty || pty.incarnationId !== incarnationId) {
+      return 'unknown'
+    }
+    pty.screenIdleUnnamed = foreground !== 'agent'
+    return foreground
   }
 
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */
@@ -211,7 +271,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     }
     const pty = this.ptysById.get(ptyId)
     const incarnationId = pty?.incarnationId
-    const outputClockAt = this.readOutputClockAt(ptyId)
+    const outputClockAt = this.reattachedAgentStatus.readOutputClockAt(ptyId)
     const sequence = this.getPtyOutputSequence(ptyId)
     const generation = this.getPtyLifecycleGeneration(ptyId)
     const foreground = await this.readRestTitleForeground(pty, ptyId, agent)
@@ -222,13 +282,13 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       // Why: an in-place rebind keeps the record, generation and clock but runs another process.
       pty.incarnationId !== incarnationId ||
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
-      this.readOutputClockAt(ptyId) !== outputClockAt ||
+      this.reattachedAgentStatus.readOutputClockAt(ptyId) !== outputClockAt ||
       this.getPtyOutputSequence(ptyId) !== sequence ||
       reattachedRestTitleAgent(pty) !== agent
     ) {
       return false
     }
-    this.applyReattachedAgentStatus(ptyId, 'idle')
+    this.reattachedAgentStatus.apply(ptyId, 'idle')
     return true
   }
 
@@ -260,6 +320,6 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
 
   private launchedAgentHost(ptyId: string): LaunchedAgentHost {
     const pty = this.ptysById.get(ptyId)
-    return describeLaunchedAgentHost(pty, () => this.pathFlavorForPty(pty))
+    return describeLaunchedAgentHost(pty, () => ptyPathFlavor(pty))
   }
 }

@@ -5,7 +5,7 @@ import {
   type BotProviderSwitchSyncOptions
 } from './bot-provider-switch-sync'
 import { BoundedMap } from '../../shared/collections/bounded-map'
-import type { KnownPairedBotRoster } from './paired-bot-rosters'
+import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotContextClearedHook } from './bot-home-clear'
@@ -14,7 +14,7 @@ import type { NewChatPermissionSettings } from '../../shared/agent-launch/permis
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
-import type { BotTurnNoteRead } from './bot-active-work'
+import type { BotTurnNoteRead } from './bot-idle-items-note'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -216,7 +216,8 @@ export function botStructuredSessionWiring(
       const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionEnv: (record, launch) =>
+      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.

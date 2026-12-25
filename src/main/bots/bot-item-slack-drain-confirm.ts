@@ -1,6 +1,6 @@
 // Shared drain runtime types, bounded state helpers, confirmation readback, and startup unlink reconciliation.
 import type { Bot } from '../../shared/bot-types'
-import { formatBotItemNumber } from '../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
@@ -10,6 +10,7 @@ import type { ConnectorResult } from '../connector-cloud/connector-cloud-request
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
+import * as bo from '../telemetry/bot-outcomes'
 
 const CONFIRM_MS = [2_000, 5_000, 10_000] as const
 const MAX_STATE_KEYS = 500
@@ -26,7 +27,10 @@ export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
   enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
+  /** Read fresh from the profile: checked before each send. */
   accountId: () => string | null
+  /** From memory, so an item write with nothing to send reads no profile. */
+  knownAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
   hasActiveHello?: () => boolean
@@ -69,6 +73,7 @@ export type DrainPassCtx = {
   accountId: string
   epoch: number
   signal: AbortSignal
+  postPass?: bo.SlackQuestionCardPostPass
 }
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
@@ -110,7 +115,7 @@ export const cancelConfirm = (rt: DrainRuntime, cKey: string): void => {
 }
 
 export function scheduleConfirm(
-  ctx: DrainPassCtx,
+  ctx: Pick<DrainPassCtx, 'rt' | 'accountId' | 'epoch'>,
   i: BotItemSlackIntentRecord,
   num: number,
   req: ConnectorItemAskSyncRequest,
@@ -119,12 +124,15 @@ export function scheduleConfirm(
   const { rt, accountId, epoch } = ctx
   const delays = rt.deps.confirmDelaysMs ?? CONFIRM_MS
   const cKey = cycleKey(i.itemUid, i.cycle)
+  const rKey = revKey(i.itemUid, i.cycle, i.revision)
   const gen = bumpConfirmGen(rt, cKey)
   rt.confirmTimers.get(cKey)?.cancel()
   rt.confirmTimers.delete(cKey)
   if (attempt >= delays.length || rt.stale(epoch, rt.signal())) {
     return
   }
+  const telStale = (s: AbortSignal) =>
+    rt.stale(epoch, s) || rt.confirmGen.get(cKey) !== gen || rt.deps.knownAccountId() !== accountId
   const obsolete = (sig: AbortSignal) =>
     rt.stale(epoch, sig) || rt.confirmGen.get(cKey) !== gen || rt.deps.accountId() !== accountId
   const run = async () => {
@@ -136,27 +144,48 @@ export function scheduleConfirm(
     if (!store || obsolete(sig)) {
       return
     }
-    const cur = (await store.slackIntentsForItem(i.itemUid)).find((r) => r.cycle === i.cycle)
-    if (!cur || cur.state !== 'open' || cur.revision !== i.revision || obsolete(sig)) {
+    const isOpen = async () =>
+      (await store.slackIntentsForItem(i.itemUid)).some(
+        (r) => r.cycle === i.cycle && r.state === 'open' && r.revision === i.revision
+      )
+    if (!(await isOpen()) || obsolete(sig)) {
       return
+    }
+    const emit = async (...a: Parameters<typeof bo.reportSlackQuestionCardConfirm>) => {
+      const ok = !telStale(sig) && bo.canEmit('slack_question_card')
+      if (ok && (await isOpen().catch(() => false)) && !telStale(sig)) {
+        bo.reportSlackQuestionCardConfirm(...a)
+      }
     }
     const res = await rt.deps.sync(req, sig)
     if (obsolete(sig)) {
       return
     }
     if (!res.ok) {
-      return res.status !== 401 ? scheduleConfirm(ctx, i, num, req, attempt + 1) : undefined
+      if (res.status !== 401 && attempt + 1 < delays.length) {
+        return scheduleConfirm({ rt, accountId, epoch }, i, num, req, attempt + 1)
+      }
+      const r = res.status === 401 ? 'confirmation_unauthorized' : 'confirmation_timeout'
+      return emit(rKey, 'queued_unconfirmed', r)
     }
     const { status, receiptId, error } = res.value
     if (receiptId) {
       setBounded(rt.receipts, cKey, receiptId)
     }
-    if (status === 'retired') {
+    if (status === 'posted') {
+      await emit(rKey, 'posted')
+    } else if (status === 'retired') {
       rt.receipts.delete(cKey)
-    } else if (status === 'failed') {
-      await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
+    } else if (status === 'failed' || status === 'active_cycle_conflict') {
+      if (status === 'failed') {
+        await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
+      }
+      await emit(rKey, 'failed', status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict')
     } else if (status === 'queued') {
-      scheduleConfirm(ctx, i, num, req, attempt + 1)
+      if (attempt + 1 < delays.length) {
+        return scheduleConfirm({ rt, accountId, epoch }, i, num, req, attempt + 1)
+      }
+      await emit(rKey, 'queued_unconfirmed', 'confirmation_timeout')
     }
   }
   const timer = rt.setTimer(() => {

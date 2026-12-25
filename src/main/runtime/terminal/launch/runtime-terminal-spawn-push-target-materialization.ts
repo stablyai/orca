@@ -35,7 +35,7 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   }
   const gitOptions = localGitOptionsForTerminalSpawn(store, repo)
   const worktree = worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
-  // A restore's spawn is no user act (E9): a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
+  // A restore's spawn is no user act: a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
   const blockedDistro = wslUserStart
     ? Promise.resolve(null)
     : blockedWslDistroForPath(worktreePath, gitOptions.wslDistro)

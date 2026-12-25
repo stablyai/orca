@@ -9,7 +9,7 @@
 // and leaves Tab and the keys to the panel, as a plain list does.
 import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botItemsDocumentHidden, type BotItemsViewport } from './bot-items-viewport'
 import {
   DEFAULT_ROW_SIZES,
@@ -17,9 +17,10 @@ import {
   NO_ROW_SIZES_KNOWN,
   readMissingRowSizes,
   readRowSizeEnvironment,
+  rowsInView,
   uniformGeometry
 } from './bot-item-rows-geometry'
-import { focusFellToNothing } from '../use-needs-you-focus'
+import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 import {
   bandOf,
   indexOfPicks,
@@ -27,6 +28,7 @@ import {
   sameBand,
   samePick,
   sameWindowRange,
+  survivingRow,
   type RowPick,
   type WindowRange
 } from './bot-item-row-picks'
@@ -283,26 +285,23 @@ export function BotItemRowsWindow({
   // A row that moved is found at its new place from now on, and one that left is let go, so later
   // updates find each pick at once. A pick set since this render (focus as a row mounts) is kept.
   // The row holding focus leaving (marked Done, say) drops focus to the page: the row now in its place
-  // takes it, keeping it in view, so the owner carries on from there. Only focus this commit dropped is
-  // handed on; focus the owner had already taken elsewhere stays there.
+  // (the next one still here, however many left with it) takes it, keeping it in view, so the owner
+  // carries on from there. Only focus this commit dropped is handed on; focus the owner had already
+  // taken elsewhere stays there.
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
-  // A row the panel shows: focus handed to one out of view would act on a row the owner can't see.
-  const inView = (index: number): boolean => {
-    const box = viewport.read()
-    const element = container.current
-    if (!box || !element) {
-      return false
-    }
-    const top = element.getBoundingClientRect().top + geometry.offset(index)
-    return top < box.bottom && top + geometry.height(index) > box.top
-  }
+  const itemsBefore = useRef(items)
   const refocus = useLatestHandler((left: RowPick): void => {
-    const index = Math.min(left.at, count - 1)
-    const next = items[index]
     // The dropped control was in the row that left (still its parent, off the page), not another list's.
     const inRow =
       focusedAtRender?.closest<HTMLElement>('[data-bot-item-row]')?.dataset.botItemRow === left.uid
-    if (next && inRow && !focusedAtRender?.isConnected && focusFellToNothing() && inView(index)) {
+    if (!inRow || focusedAtRender?.isConnected || !focusFellToNothing()) {
+      return
+    }
+    // Focus handed to a row out of view would act on a row the owner can't see.
+    const inView = rowsInView(viewport.read(), container.current, geometry)
+    const index = survivingRow(items, itemsBefore.current, left, inView)
+    const next = items[index]
+    if (next) {
       setTarget({ uid: next.uid, at: index, quiet: true })
     }
   })
@@ -323,6 +322,10 @@ export function BotItemRowsWindow({
       setTarget((prev) => (prev === target ? nextTarget : prev))
     }
   }, [stop, stopIndex, focused, focusedIndex, target, targetIndex, refocus])
+  // After the effect above, which reads the rows as they were.
+  useLayoutEffect(() => {
+    itemsBefore.current = items
+  }, [items])
   const tabStop = Math.max(0, stopIndex)
   const rowsTakeFocus = disabled && (!all || searchArrows)
   const pinned = useMemo(

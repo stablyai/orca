@@ -47,8 +47,8 @@ export function statusMigrationPlan(
   const snapshot = memorySnapshot(memory)
   const key = (raw: string): string | null => botMemoryLineKey({ line: raw, after: null })
   // Every line grouped by its words first; a group moves only when it is one dated status line
-  // that neither looks like a secret nor sits under one: History restores one line per fact and
-  // can't keep a secret for Undo, so anything else stays for the owner.
+  // that neither looks like a secret nor sits under one: History can't keep a secret for Undo, so
+  // anything else stays for the owner.
   const all = new Map<string | null, typeof snapshot>()
   for (const line of snapshot) {
     const group = all.get(key(line.raw))

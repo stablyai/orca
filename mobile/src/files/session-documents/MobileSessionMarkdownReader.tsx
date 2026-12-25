@@ -43,6 +43,25 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
+export type MobileSessionMarkdownPaneController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'hostId'
+  | 'worktreeId'
+  | 'orphanedMarkdownTabIds'
+  | 'persistedOrphanedDrafts'
+  | 'sessionTabs'
+  | 'markdownDocs'
+  | 'readMarkdownTab'
+  | 'updateMarkdownLocalContent'
+  | 'saveMarkdownTab'
+  | 'copyMarkdownText'
+  | 'discardMarkdownLocalContent'
+  | 'forgetIndexedMarkdownDraft'
+  | 'discardOrphanedMarkdownDraft'
+  | 'showToast'
+>
+
 export function MobileSessionMarkdownPane({
   controller,
   tab,
@@ -50,7 +69,7 @@ export function MobileSessionMarkdownPane({
   onOpenLink,
   keyboardLift
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionMarkdownPaneController
   tab: Extract<MobileSessionTab, { type: 'markdown' }>
   executionHost?: ExecutionHostId
   onOpenLink?: (url: string) => void

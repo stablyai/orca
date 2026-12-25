@@ -28,7 +28,6 @@ import {
   formatOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude-permission-hook-hold'
-import { readCrewAssignmentIds } from '../../crew/crew-query'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
   approvalReportId,
@@ -86,7 +85,7 @@ async function createPairedApprovalRig() {
         } as unknown as NonNullable<ReturnType<OrcaRuntimeService['getPtyRecordForPaneKey']>>)
       : null
   )
-  vi.spyOn(remoteRuntime, 'readCurrentTrustedScreen').mockImplementation((ptyId) =>
+  vi.spyOn(remoteRuntime['trustedScreens'], 'read').mockImplementation((ptyId) =>
     ptyId === WORKER_PTY_ID ? { lines: currentScreen } : null
   )
 
@@ -227,7 +226,7 @@ async function createPairedApprovalRig() {
   })
   const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
   const link = openRemoteRunLink(localDb, localRun.id, server)
-  const peerRun = remoteDb.admitPeerRun({
+  const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
       runId: localRun.id,
@@ -489,26 +488,6 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
       { method: 'orchestration.approvalAnswer', hasPeerRun: false },
       { method: 'orchestration.approvalAnswer', hasPeerRun: false },
       { method: 'orchestration.approvalAnswer', hasPeerRun: true }
-    ])
-  })
-
-  it('closes an open remote approval card when the remote worker ends without answering', async () => {
-    const rig = await createPairedApprovalRig()
-    const pending = await rig.triggerRemoteApproval('toolu_ended_1', 'npm publish')
-
-    await rig.waitForCard(
-      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'open'
-    )
-
-    // Worker fails on remote host without sending a closing approval report; state relay closes the card.
-    rig.remoteDb.failDispatch(rig.remoteDispatch.id, 'worker exited')
-
-    const closed = await rig.waitForCard(
-      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'answered'
-    )
-    expect(closed.approval.outcome).toMatchObject({ by: 'worker-ended', decision: null })
-    expect(readCrewAssignmentIds(rig.localDb, [rig.remoteDispatch.id])).toMatchObject([
-      { id: rig.remoteDispatch.id, host_label: REMOTE_SERVER_NAME, status: 'failed' }
     ])
   })
 

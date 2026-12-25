@@ -4,6 +4,7 @@ import type { LookupFunction } from 'node:net'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { REDIRECT_STATUSES, wrapDecodedStream } from '../network/node-env-proxy-request'
 import { onProxySessionReadinessChanged } from '../network/proxy-session-readiness-listeners'
 import {
   isProxySessionApplicationReady,
@@ -16,7 +17,6 @@ import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
 
 const MAX_REDIRECTS = 4
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const USER_AGENT =
   'Mozilla/5.0 (compatible; OrcaLinkPreview/1.0; +https://github.com/stablyai/orca)'
 
@@ -168,8 +168,7 @@ const isBodyReader = (outcome: Hop | null | BodyReader): outcome is BodyReader =
 
 function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<Hop | null> {
   return new Promise((resolve) => {
-    const client = url.protocol === 'https:' ? https : http
-    const outgoing = client.get(
+    const outgoing = (url.protocol === 'https:' ? https : http).get(
       url,
       {
         agent: false,
@@ -178,12 +177,14 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
         headers: requestHeaders(request)
       },
       (response) => {
+        const encoding = response.headers['content-encoding']
         const outcome = readHead(
           url,
           {
             status: response.statusCode ?? 0,
             contentType: response.headers['content-type'] ?? '',
-            contentLength: response.headers['content-length'],
+            // The length of an encoded body says nothing about its decoded size.
+            contentLength: encoding ? undefined : response.headers['content-length'],
             location: response.headers.location
           },
           request
@@ -194,7 +195,7 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           return
         }
         const read = async (): Promise<Hop | null> => {
-          for await (const chunk of response) {
+          for await (const chunk of wrapDecodedStream(response, encoding).stream) {
             const hop = await outcome.add(chunk)
             if (hop !== undefined) {
               return hop

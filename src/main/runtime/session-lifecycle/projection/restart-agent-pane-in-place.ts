@@ -90,7 +90,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       const liveElsewhere = (): Promise<boolean> =>
         resumed
-          ? this.isProviderSessionLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
+          ? this.providerSessionHolders.isLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
           : Promise.resolve(false)
       if (await liveElsewhere()) {
         return refuse(manual ? 'shared_session' : 'busy')
@@ -146,7 +146,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       const failedStart = () => this.failedPaneStart(paneRef, ptyId, manual ? null : resumeRecord)
       const finishSave = manual
-        ? await this.saveMoveResume(resumeRecord!, pty, ownPaneKey).catch(() => null)
+        ? await this.paneMoveResumeRecords.save(resumeRecord!, pty, ownPaneKey).catch(() => null)
         : undefined
       if (finishSave === null) {
         return refuse('resume_save_failed')
