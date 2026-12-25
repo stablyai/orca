@@ -40,7 +40,10 @@ it.each(['default', 'plan'] as const)(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }
-    const { result, unmount } = renderHook(() => useNativeChatPlanMode({ surface, snapshot }))
+    const { result, rerender, unmount } = renderHook(
+      ({ snapshot }) => useNativeChatPlanMode({ surface, snapshot }),
+      { initialProps: { snapshot } }
+    )
     expect(result.current?.canToggle).toBe(true)
     act(() => {
       result.current?.toggle()
@@ -52,6 +55,14 @@ it.each(['default', 'plan'] as const)(
     expect(result.current?.disabled).toBe(false)
     await act(async () => result.current?.toggle())
     expect(writes).toEqual([nextMode, nextMode])
+    const updatedSnapshot: SessionOptionDescriptor[] = snapshot.map((entry) =>
+      entry.kind.type === 'select'
+        ? { ...entry, kind: { ...entry.kind, currentValue: nextMode } }
+        : entry
+    )
+    rerender({ snapshot: updatedSnapshot })
+    await act(async () => result.current?.toggle())
+    expect(writes).toEqual([nextMode, nextMode, currentMode])
     unmount()
   }
 )

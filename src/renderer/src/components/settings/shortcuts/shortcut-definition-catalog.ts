@@ -3,7 +3,8 @@ import {
   formatKeybindingList
 } from '../../../../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
-import { getKeybindingConflictIdentity } from '#shared/keybindings/matching-key'
+import { findUnsupportedCodexPlanModeBinding } from '#shared/keybindings/codex-plan-mode-binding'
+import { KEYBINDING_REASON_COPY } from '#shared/keybindings/keybinding-diagnostic-copy'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
@@ -34,30 +35,30 @@ export type ShortcutDefinitionCatalog = {
 
 const CODEX_PLAN_MODE_SHORTCUT = 'chat.toggleCodexPlanMode'
 
-export function codexPlanModePasteConflict(
+export function codexPlanModeBindingConflict(
   actionId: KeybindingActionId,
   bindings: readonly string[],
   platform: NodeJS.Platform,
   t: Translate,
   unchangedBindings: readonly string[] = []
 ): string | undefined {
-  if (actionId !== CODEX_PLAN_MODE_SHORTCUT || platform !== 'darwin') {
+  const issue = findUnsupportedCodexPlanModeBinding(actionId, bindings, platform, unchangedBindings)
+  if (!issue) {
     return undefined
   }
-  // The main window owns Command+V for native paste before reading any shortcut overrides.
-  const pasteIdentity = getKeybindingConflictIdentity('Mod+V', platform)
-  const conflict = bindings.find(
-    (binding) =>
-      !unchangedBindings.includes(binding) &&
-      getKeybindingConflictIdentity(binding, platform) === pasteIdentity
-  )
-  return conflict
+  return issue.reason === 'paste'
     ? t(
         'auto.components.settings.shortcutDefinitionCatalog.bindingConflict',
         '{{binding}} conflicts with {{actions}}.',
-        { binding: formatKeybindingList([conflict], platform), actions: t('menu.paste', 'Paste') }
+        {
+          binding: formatKeybindingList([issue.binding], platform),
+          actions: t('menu.paste', 'Paste')
+        }
       )
-    : undefined
+    : t(
+        'settings.shortcuts.validation.doubleTapUnsupported',
+        KEYBINDING_REASON_COPY.doubleTapUnsupported
+      )
 }
 
 export function buildShortcutDefinitionCatalog(
@@ -131,7 +132,7 @@ export function buildShortcutDefinitionCatalog(
   }
   const planDefinition = definitionsByAction.get(CODEX_PLAN_MODE_SHORTCUT)
   if (planDefinition) {
-    const pasteConflict = codexPlanModePasteConflict(
+    const pasteConflict = codexPlanModeBindingConflict(
       planDefinition.id,
       getEffectiveKeybindingsForDefinition(planDefinition, options.platform, options.keybindings),
       options.platform,

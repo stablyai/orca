@@ -1911,6 +1911,7 @@
         "modifierRequired": "Include at least one modifier key.",
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
         "modifierOnly": "Press a key, not only a modifier.",
+        "doubleTapUnsupported": "Double-tap modifier shortcuts are not supported for Codex Plan mode. Press a key with a modifier.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "stringArrayRequired": "Use a string array.",
         "fileNotObject": "Keybindings file must contain a JSON object."

@@ -136,3 +136,12 @@ it('leaves a letter typed with Option to the text unless the user bound that cho
   expect(wrapsWhenSetTo('Alt+O', optionO)).toBe(true)
   expect(wrapsWhenSetTo('Alt+Z', optionZ('ż'))).toBe(true)
 })
+
+it('rejects modifier-only double-tap capture for Plan mode but not other actions', () => {
+  const input = { doubleTapModifier: 'Alt' } as const
+  expect(keybindingFromInputForAction('chat.toggleCodexPlanMode', input, 'darwin').ok).toBe(false)
+  expect(keybindingFromInputForAction('dashboard.toggle', input, 'darwin')).toEqual({
+    ok: true,
+    value: 'DoubleTap+Alt'
+  })
+})

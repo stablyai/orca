@@ -28,7 +28,7 @@ import { useEditableRunnablePluginCommands } from '@/lib/plugins/commands/plugin
 import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
 import {
   buildShortcutDefinitionCatalog,
-  codexPlanModePasteConflict
+  codexPlanModeBindingConflict
 } from './shortcut-definition-catalog'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
 import { keybindingValidationErrorText } from './keybinding-diagnostic-text'
@@ -140,15 +140,15 @@ export function useKeybindingActionEditor() {
       }))
       return false
     }
-    const pasteConflict = codexPlanModePasteConflict(
+    const unsupportedBinding = codexPlanModeBindingConflict(
       actionId,
       normalizedResult,
       platform,
       t,
       effectiveBindingsForAction(actionId)
     )
-    if (pasteConflict) {
-      setErrors((prev) => ({ ...prev, [actionId]: pasteConflict }))
+    if (unsupportedBinding) {
+      setErrors((prev) => ({ ...prev, [actionId]: unsupportedBinding }))
       return false
     }
     const defaults = getEffectiveKeybindingsForDefinition(definition, platform, {})

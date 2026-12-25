@@ -3912,6 +3912,7 @@
       },
       "validation": {
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
+        "doubleTapUnsupported": "Double-tap modifier shortcuts are not supported for Codex Plan mode. Press a key with a modifier.",
         "fileNotObject": "Keybindings file must contain a JSON object.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "invalidFormat": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
