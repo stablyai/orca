@@ -35,7 +35,8 @@ it('sends an unshown page its address once, and nothing while it stays the same'
 
 it('sends what a lost lease dropped once it is back, without retrying forever', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  page.answerWith(() => Promise.reject(new Error('lease unavailable')))
+  // A server that already has a newer revision refuses, the way a lost lease does.
+  page.answerWith(async () => ({ accepted: false }))
   page.guestShows({ url: 'https://example.com/lost', title: 'Lost' })
   await vi.advanceTimersByTimeAsync(60_000)
   expect(vi.getTimerCount()).toBe(0)
@@ -86,6 +87,12 @@ it('keeps the address of a page being reopened while its new guest is still blan
   await vi.advanceTimersByTimeAsync(5_000)
   expect(page.sent).toEqual([])
   expect(page.executor.snapshotPageInventory().map((entry) => entry.currentUrl)).toContain(known)
+})
+
+it('holds a blank page whose address is too long to send', async () => {
+  page.guestShows({ openingUrl: `https://example.com/${'x'.repeat(9_000)}`, loading: true })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(page.sent).toEqual([])
 })
 
 it('keeps naming a failed address through its retry, not the document before it', async () => {

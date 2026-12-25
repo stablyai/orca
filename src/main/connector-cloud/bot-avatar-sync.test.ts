@@ -15,8 +15,8 @@ import {
   readBotSlackIconShown,
   writeBotSlackIcon,
   writeBotSlackIconShown
-} from '../bots/bot-slack-icon-store'
-import { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
+} from '../bots/connectors/bot-slack-icon-store'
+import { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { ConnectorCloud } from './connector-cloud'
 import type { ConnectorMachine } from './connector-machine'

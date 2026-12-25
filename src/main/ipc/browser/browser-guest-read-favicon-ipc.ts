@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
-import type { BrowserGuestReadFavicon } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestReadFavicon } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   browserNavigationLeavesFaviconOrigin,
   validatedGuestFaviconDataUrl
-} from '../../../shared/browser/browser-favicon-url'
+} from '#shared/browser/browser-favicon-url'
 import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
