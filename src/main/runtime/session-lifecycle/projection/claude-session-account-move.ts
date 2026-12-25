@@ -6,12 +6,10 @@ import { canReadClaudeTranscript } from './claude-transcript-access'
 import type { readPaneFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeSystemDefaultHasOtherLogin } from '../../../claude-accounts/selection/claude-system-default-sign-in'
-import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
 import {
-  claudeFolderNeedsSignIn,
+  claudeAccountPinFor,
   claudePinLostSignIn,
   claudeSystemDefaultNeedsSignIn,
-  type PinnedAccount,
   type SystemDefaultCheck
 } from './claude-session-move-sign-in'
 import {
@@ -36,8 +34,6 @@ import type { PaneRestartSession } from './restart-agent-pane-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-
-type PinChoice = PinnedAccount | { refusal: ClaudeSessionMoveRefusal }
 
 /** The other restart refusals stop nothing and read as `busy`. */
 const RESTART_REFUSALS: Partial<Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal>> = {
@@ -126,7 +122,7 @@ export class ClaudeSessionAccountMoves {
     if (claudeMoveCrossesOrganization(folder, args.accountId, host)) {
       return refused('other_organization')
     }
-    const choice = await this.claudeAccountPinFor(args.accountId)
+    const choice = await claudeAccountPinFor(args.accountId, () => this.host.getAccounts())
     if ('refusal' in choice) {
       return refused(choice.refusal)
     }
@@ -203,11 +199,14 @@ export class ClaudeSessionAccountMoves {
         }
         if (await systemDefaultSignedOut()) {
           refusal = 'needs_sign_in'
+        } else if (await this.restarts.readUnsentText(pty.ptyId)) {
+          refusal = 'unsent_text'
         }
         return refusal === undefined
       },
       // Last before the stop: the same terminal and conversation, outside Agent Teams, the pin still
-      // signed in and inside its organization after the awaits, and a new turn only with consent.
+      // signed in and inside its organization after the awaits, a new turn only with consent, and
+      // nothing typed since.
       (current) => {
         try {
           if (!sameTerminal(asked, current)) {
@@ -222,8 +221,12 @@ export class ClaudeSessionAccountMoves {
             refusal = 'needs_sign_in'
           } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
             refusal = 'other_organization'
+          } else if (args.stopWork !== true && isWorking()) {
+            refusal = 'working'
           } else {
-            refusal = args.stopWork !== true && isWorking() ? 'working' : undefined
+            refusal = this.restarts.composerHoldsUnsentText(current.ptyId)
+              ? 'unsent_text'
+              : undefined
           }
         } catch {
           // A throw here would read as a failed stop, though nothing stopped.
@@ -305,34 +308,5 @@ export class ClaudeSessionAccountMoves {
       host,
       process.platform
     )
-  }
-
-  /** The host folder `accountId` launches in, set up for a resume; an account whose own folder
-   *  holds no login runs on System default when that login is the account's. */
-  private async claudeAccountPinFor(accountId: string | null): Promise<PinChoice> {
-    if (accountId === null) {
-      return { pin: { kind: 'system-default' }, accountId: null }
-    }
-    const router = getClaudeProfileRouter()
-    const saved = router?.savedAccount(accountId)
-    if (!router || !saved || saved.managedAuthRuntime === 'wsl') {
-      return { refusal: 'account_unavailable' }
-    }
-    if (router.coveredBySystemDefault(accountId)) {
-      return { pin: { kind: 'system-default' }, accountId: null }
-    }
-    if (claudeFolderNeedsSignIn(this.host.getAccounts(), accountId)) {
-      return { refusal: 'needs_sign_in' }
-    }
-    try {
-      const configDir = await router.prepareAccount(accountId)
-      // A store with no login, not even a refreshable one, would launch the terminal signed out.
-      if (await accountHoldsNoLogin(configDir).catch(() => false)) {
-        return { refusal: 'needs_sign_in' }
-      }
-      return { pin: { kind: 'config-dir', configDir }, accountId }
-    } catch {
-      return { refusal: 'account_unavailable' }
-    }
   }
 }

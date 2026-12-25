@@ -1,10 +1,12 @@
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
 import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import type { ClaudeSessionMoveRefusal } from '../../../../shared/agent-accounts/claude/claude-session-move'
 import { carriesClaudeEnvLogin } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
 export type PinnedAccount = { pin: ClaudeAccountPin; accountId: string | null }
@@ -57,4 +59,36 @@ export function claudePinLostSignIn(
     (claudeLaunchAccountId(host, accountId) !== accountId ||
       claudeFolderNeedsSignIn(host, accountId))
   )
+}
+
+/** The host folder `accountId` launches in, set up for a resume; an account whose own folder
+ *  holds no login runs on System default when that login is the account's. */
+export async function claudeAccountPinFor(
+  accountId: string | null,
+  getAccounts: () => Pick<ClaudeHostFolders, 'accounts'>
+): Promise<PinnedAccount | { refusal: ClaudeSessionMoveRefusal }> {
+  if (accountId === null) {
+    return { pin: { kind: 'system-default' }, accountId: null }
+  }
+  const router = getClaudeProfileRouter()
+  const saved = router?.savedAccount(accountId)
+  if (!router || !saved || saved.managedAuthRuntime === 'wsl') {
+    return { refusal: 'account_unavailable' }
+  }
+  if (router.coveredBySystemDefault(accountId)) {
+    return { pin: { kind: 'system-default' }, accountId: null }
+  }
+  if (claudeFolderNeedsSignIn(getAccounts(), accountId)) {
+    return { refusal: 'needs_sign_in' }
+  }
+  try {
+    const configDir = await router.prepareAccount(accountId)
+    // A store with no login, not even a refreshable one, would launch the terminal signed out.
+    if (await accountHoldsNoLogin(configDir).catch(() => false)) {
+      return { refusal: 'needs_sign_in' }
+    }
+    return { pin: { kind: 'config-dir', configDir }, accountId }
+  } catch {
+    return { refusal: 'account_unavailable' }
+  }
 }
