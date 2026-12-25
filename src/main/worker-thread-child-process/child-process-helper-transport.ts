@@ -2,11 +2,12 @@ import { EventEmitter } from 'node:events'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { WorkerRequestTransport } from '../worker-threads/worker-thread-transport'
 import type {
+  HelperPing,
+  HelperPong,
   WorkerThreadChildRequest,
   WorkerThreadServerEvent
 } from './worker-thread-child-process-protocol'
-import { HELPER_PING, HELPER_PONG } from './child-process-helper-ping'
-import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
+import { applyGitEnvRecipe } from '../git/command-runner/git-environment/git-process-env'
 
 /** A helper that never answers would leave every launch on the caller's thread. */
 const BOOT_DEADLINE_MS = 10_000
@@ -25,11 +26,7 @@ function withExplicitEnv(request: WorkerThreadChildRequest): WorkerThreadChildRe
     ...request,
     spec: {
       ...spec,
-      env: env
-        ? { ...env }
-        : gitEnvRecipe
-          ? applyWorkerGitEnvRecipe(gitEnvRecipe)
-          : { ...process.env }
+      env: env ? { ...env } : gitEnvRecipe ? applyGitEnvRecipe(gitEnvRecipe) : { ...process.env }
     }
   }
 }
@@ -94,11 +91,11 @@ export class ChildProcessHelperTransport extends EventEmitter implements WorkerR
         end(this.exitCode)
       }
     }
-    helper.on('message', (event: WorkerThreadServerEvent | typeof HELPER_PONG) => {
+    helper.on('message', (event: WorkerThreadServerEvent | HelperPong) => {
       this.answered = true
       clearTimeout(bootTimer)
       this.missedPings = 0
-      if (event === HELPER_PONG) {
+      if (event === 'helper-pong') {
         return
       }
       if ('id' in event) {
@@ -158,7 +155,7 @@ export class ChildProcessHelperTransport extends EventEmitter implements WorkerR
         console.warn('[child-process-helper] blocked by a launch; new launches use another helper')
       }
       this.missedPings++
-      this.helper.send(HELPER_PING, () => {})
+      this.helper.send('helper-ping' satisfies HelperPing, () => {})
       this.pingWhileLaunching()
     }, PING_INTERVAL_MS)
     this.pingTimer.unref()

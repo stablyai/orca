@@ -3,8 +3,11 @@ import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
 } from './worker-thread-child-process-server'
-import { HELPER_PING, HELPER_PONG } from './child-process-helper-ping'
-import type { WorkerThreadChildRequest } from './worker-thread-child-process-protocol'
+import type {
+  HelperPing,
+  HelperPong,
+  WorkerThreadChildRequest
+} from './worker-thread-child-process-protocol'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 function helperProcessPort(): WorkerThreadChildPort {
@@ -21,9 +24,9 @@ function helperProcessPort(): WorkerThreadChildPort {
   const post = (event: unknown): void => void send(event, undefined, undefined, () => {})
   return {
     on: (event, listener) =>
-      process.on(event, (request: WorkerThreadChildRequest | typeof HELPER_PING) => {
-        if (request === HELPER_PING) {
-          post(HELPER_PONG)
+      process.on(event, (request: WorkerThreadChildRequest | HelperPing) => {
+        if (request === 'helper-ping') {
+          post('helper-pong' satisfies HelperPong)
         } else {
           listener(request)
         }
