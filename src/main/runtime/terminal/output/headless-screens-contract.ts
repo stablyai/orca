@@ -1,5 +1,6 @@
 import type { TerminalCursorContext } from '#shared/terminal/input/terminal-composer-draft'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
+import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { AgentWorkers } from '../../orchestration/workers/agent-workers-contract'
 import type { WorkerRecovery } from '../../orchestration/workers/worker-recovery-contract'
 import type { Late } from '../../parts/late'
@@ -54,6 +55,7 @@ export type HeadlessScreens = {
 
 export type HeadlessScreensDeps = {
   window: RuntimeWindow
+  host: RuntimeHost
   records: TerminalRecords
   ptyHost: PtyHost
   output: TerminalOutput
