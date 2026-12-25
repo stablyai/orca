@@ -16,6 +16,9 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
+import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 export type NativeChatReadSessionArgs = {
   agent: AgentType
@@ -24,7 +27,7 @@ export type NativeChatReadSessionArgs = {
   limit?: number
   /** Hook-authoritative path when session IDs no longer identify transcript filenames. */
   transcriptPath?: string
-  /** The user opened or paged this chat: may start its stopped WSL distro (E9). Absent never does. */
+  /** The user opened or paged this chat: may start its stopped WSL distro. Absent never does. */
   wakeWslDistro?: boolean
   /** Provider row cursor for an older page; absent reads the newest window. */
   beforeOffset?: number
@@ -57,7 +60,7 @@ export type NativeChatSubscribeArgs = {
   /** Authoritative transcript path from the agent hook (providerSession). */
   transcriptPath?: string
   limit?: number
-  /** The user opened this chat: may start its stopped WSL distro (E9). Absent never does. */
+  /** The user opened this chat: may start its stopped WSL distro. Absent never does. */
   wakeWslDistro?: boolean
 }
 
@@ -257,29 +260,19 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
         type: 'snapshot',
         messages: [],
         hasMore: false,
-        error: 'Transcript unavailable'
+        error: HOST_COPY.transcriptUnavailable
       }
     }
     sender.send('nativeChat:appended', payload)
   }
 }
 
-/** Test-only: drop all live and pending transcript subscriptions between runs. */
-export function clearNativeChatSubscriptions(): void {
-  const senderIds = new Set([
-    ...senderLifetimes.keys(),
-    ...liveSubscriptions.keys(),
-    ...pendingSubscriptions.keys()
-  ])
-  for (const senderId of senderIds) {
-    teardownAllForSender(senderId)
-  }
-  pendingSubscriptions.clear()
-}
-
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
+  )
+  ipc.handle('nativeChat:resolveGrokTranscriptPath', (_event, lookup: GrokTranscriptLookup) =>
+    resolveSessionFilePath('grok', lookup.sessionId, { cwd: lookup.cwd, hostOnly: true })
   )
   // Failure output is local-only because paired hosts do not transmit agent output.
   ipc.handle('nativeChat:conversationNameFailureOutput', (_event, sessionId: unknown) => {
@@ -293,12 +286,4 @@ export function handleNativeChatSubscribeEvent(
   args: NativeChatSubscribeArgs
 ): void {
   void handleSubscribe(event, args)
-}
-
-export function registerNativeChatHandlers(): void {
-  registerNativeChatHandleChannels(ipcMain)
-  ipcMain.on('nativeChat:subscribe', handleNativeChatSubscribeEvent)
-  ipcMain.on('nativeChat:unsubscribe', (event, args: { subscriptionId: string }) => {
-    teardownSubscription(event.sender.id, args.subscriptionId)
-  })
 }

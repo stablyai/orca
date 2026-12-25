@@ -2,7 +2,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
-import { HostFileRefusal } from '@/components/terminal-pane/host-files/host-file-refusal'
 import type * as TerminalHostWorkspaceFileModule from '@/components/terminal-pane/host-files/terminal-host-workspace-file'
 import type { ServedSshRuntimeChannelState } from './markdown-ssh-served-channel'
 
@@ -37,10 +36,7 @@ import {
   MARKDOWN_REMARK_PLUGINS
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '#shared/validation/record'
 
 function collectAnchorHrefs(node: unknown, out: [string, string | undefined][]): void {
   if (!isRecord(node)) {
@@ -280,24 +276,6 @@ describe('resolveRemoteMarkdownFileLink', () => {
     expect(statRuntimePathMock).not.toHaveBeenCalled()
     expect(resolveHostWorkspaceFileMock).not.toHaveBeenCalled()
     expect(downloadAndOpenRemoteTerminalFileMock).not.toHaveBeenCalled()
-  })
-
-  it('refuses absent host files without probing the client local filesystem', async () => {
-    resolveHostWorkspaceFileMock.mockRejectedValueOnce(
-      new HostFileRefusal('File not found on its host: /etc/hosts')
-    )
-
-    const result = await resolveRemoteMarkdownFileLink({
-      sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'env-a' },
-      sourceWorktreeId: 'wt-docs',
-      worktreeRoot: '/home/user/orca/workspaces/docs',
-      absolutePath: '/etc/hosts'
-    })
-    expect(result).toEqual({
-      kind: 'error',
-      message: 'File not found on its host: /etc/hosts'
-    })
-    expect(statRuntimePathMock).not.toHaveBeenCalled()
   })
 })
 

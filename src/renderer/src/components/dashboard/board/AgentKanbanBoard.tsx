@@ -9,6 +9,10 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { Badge } from '@/components/ui/badge'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
@@ -16,11 +20,11 @@ import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
 import { EMPTY_DASHBOARD_FILTERS, type DashboardFilters } from './agent-board-filtering'
 import './agent-board-transitions.css'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { createDashboardBoardProjection, type DashboardLane } from './agent-board-projection'
 import { dashboardCardIndex } from '../snapshot/dashboard-card-changes'
+import { dashboardBucketLabel } from '@/components/dashboard/dashboard-bucket-label'
 
 /** Relay acknowledgments to the main renderer; optional calls tolerate dev-HMR preload skew until restart. */
 function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent): void {
@@ -30,19 +34,6 @@ function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent)
 /** Reveal via main-window IPC; optional calls tolerate the same dev-HMR preload skew as acknowledgments. */
 function revealAgentViaPopoutRelay(args: AgentRevealArgs): void {
   void window.api.dashboard.revealAgent?.(args)
-}
-
-function bucketLabel(bucket: DashboardBucket, t: Translate = translate): string {
-  switch (bucket) {
-    case 'attention':
-      return t('dashboardPopout.bucket.attention', 'Needs You')
-    case 'working':
-      return t('dashboardPopout.bucket.working', 'Working')
-    case 'done':
-      return t('dashboardPopout.bucket.done', 'Done')
-    case 'idle':
-      return t('dashboardPopout.bucket.idle', 'Idle')
-  }
 }
 
 function KanbanColumn({
@@ -63,7 +54,7 @@ function KanbanColumn({
   onOpenTerminal: (card: DashboardCard) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = bucketLabel(bucket, t)
+  const label = dashboardBucketLabel(bucket, t)
   // State, not a ref: the list's virtualizer must re-render once the parent scroller attaches.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
@@ -159,10 +150,9 @@ export function AgentKanbanBoard({
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent): void => {
-      const usesPlatformModifier = navigator.userAgent.includes('Mac')
-        ? event.metaKey
-        : event.ctrlKey
-      if (!usesPlatformModifier || event.key.toLowerCase() !== 'k') {
+      const platform = getShortcutPlatform()
+      const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
+      if (!usesPlatformModifier || event.altKey || keyTokenFromInput(event, platform) !== 'K') {
         return
       }
       if (
@@ -229,15 +219,28 @@ export function AgentKanbanBoard({
       <div
         className={cn('relative flex flex-col bg-background text-foreground', containerClassName)}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="@container flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <h1 className="text-[13px] font-semibold">{t('dashboardPopout.title', 'Agents')}</h1>
           <span className="text-[11px] text-muted-foreground">
             {t('dashboardPopout.total', '{{count}} total', {
               count: visibleCards.length
             })}
           </span>
+          {onClose ? (
+            <Badge variant="compactMuted" className="min-w-0 shrink @max-sm:hidden">
+              <span className="truncate">
+                {t('dashboardPopout.overWorkspace', 'Over your workspace')}
+              </span>
+            </Badge>
+          ) : null}
           {headerActions || onClose ? (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {onClose ? (
+                <span className="mr-1 flex items-center gap-1 text-2xs text-muted-foreground @max-sm:hidden">
+                  <ShortcutKeyCombo keys={['Esc']} size="compact" />
+                  {t('dashboardPopout.escClose', 'Close')}
+                </span>
+              ) : null}
               {headerActions}
               {onClose ? (
                 <button

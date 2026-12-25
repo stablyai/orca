@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpItemOwnership } from './acp-item-ownership'
-import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineTextChannel } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 
@@ -11,6 +12,9 @@ export const ACP_ANONYMOUS_TEXT_STREAM = 'message'
 export function acpNamedTextKey(messageId: string, channel: ProviderTimelineTextChannel): string {
   return `message:${JSON.stringify([messageId, channel])}`
 }
+
+const messageOwnerKey = (messageId: string): string =>
+  `message:${providerTimelineKeyPart(messageId)}`
 
 type MessagePosition = { ordinal: number; channel?: string }
 
@@ -30,6 +34,9 @@ export class AcpTurnMessages {
   private readonly planSnapshots = new Map<string, number>()
   /** Turns an earlier app began: its saved messages hold the first ordinals, so these never reuse them. */
   private readonly carried = new Map<string, string>()
+  /** Rows of agent-started messages Orca cut off by inference: `cut` is final, so a later chunk
+   *  needs the next one. Outlives the turn, which ownership forgets once another closes. */
+  private readonly interrupted = new BoundedMap<string, 'cut' | 'streaming'>({ maxEntries: 256 })
   /** The numbered message the last keyed update ended, until taken. */
   private ended: string | undefined
   /** The relayed prompt running, whose untagged updates are numbered in it. */
@@ -39,6 +46,40 @@ export class AcpTurnMessages {
     private readonly owners: AcpItemOwnership,
     private readonly structuredPlanTasks = false
   ) {}
+
+  /** The turn ended, but the agent's own messages in it may still stream: all of an agent-started
+   *  turn's, or those a prompt's turn (`continuedOnly`) took over from one. */
+  interrupt(turn: string, continuedOnly = false): void {
+    for (const key of this.owners.keys(turn)) {
+      if (key.startsWith('message:') && (!continuedOnly || this.interrupted.has(key))) {
+        this.interrupted.set(key, 'cut')
+      }
+    }
+  }
+
+  /** The notification, its chunk renamed when it goes on with a message an inferred end cut off. */
+  continued(notification: SessionNotification): SessionNotification {
+    const { update } = notification
+    if (
+      this.interrupted.size === 0 ||
+      (update.sessionUpdate !== 'agent_message_chunk' &&
+        update.sessionUpdate !== 'agent_thought_chunk') ||
+      !update.messageId
+    ) {
+      return notification
+    }
+    let messageId = update.messageId
+    let key = messageOwnerKey(messageId)
+    for (let part = 2; this.interrupted.get(key) === 'cut'; part += 1) {
+      messageId = `${update.messageId}#${part}`
+      key = messageOwnerKey(messageId)
+    }
+    if (messageId === update.messageId) {
+      return notification
+    }
+    this.interrupted.set(key, 'streaming')
+    return { ...notification, update: { ...update, messageId } }
+  }
 
   /** Keep trailing chunks on the provider message's original turn. */
   owner(
@@ -53,12 +94,32 @@ export class AcpTurnMessages {
     ) {
       return { turn }
     }
-    const key = `message:${providerTimelineKeyPart(update.messageId)}`
-    const owner = this.owners.get(key)
+    const owner = this.owners.get(messageOwnerKey(update.messageId))
     if (owner) {
       return { ...owner, settled: owner.settled || settled(owner.turn) }
     }
     return { turn, settled: turn !== undefined && settled(turn) }
+  }
+
+  /** The update, unless it trails a message whose turn already ended (`continued`, or by `owner`'s
+   *  known-owner branch): a chunk with no known owner reads as new output. */
+  newOutput(
+    reported: SessionNotification | undefined,
+    standard: SessionNotification | undefined
+  ): SessionUpdate | undefined {
+    const update = standard?.update
+    if (
+      (update?.sessionUpdate !== 'agent_message_chunk' &&
+        update?.sessionUpdate !== 'agent_thought_chunk') ||
+      !update.messageId
+    ) {
+      return update
+    }
+    const owner = this.owners.get(messageOwnerKey(update.messageId))
+    const trails =
+      standard !== reported ||
+      (owner !== undefined && (owner.settled === true || this.owners.settled(owner.turn)))
+    return trails ? undefined : update
   }
 
   observe(turn: string | undefined, update: SessionUpdate | undefined): void {
@@ -68,7 +129,7 @@ export class AcpTurnMessages {
         update?.sessionUpdate === 'agent_thought_chunk') &&
       update.messageId
     ) {
-      this.owners.remember(`message:${providerTimelineKeyPart(update.messageId)}`, turn)
+      this.owners.remember(messageOwnerKey(update.messageId), turn)
     }
   }
 
@@ -123,7 +184,6 @@ export class AcpTurnMessages {
       chunk ||
       update.sessionUpdate === 'user_message_chunk' ||
       update.sessionUpdate === 'tool_call' ||
-      update.sessionUpdate === 'tool_call_update' ||
       update.sessionUpdate === 'plan' ||
       (this.structuredPlanTasks &&
         (update.sessionUpdate === 'plan_update' || update.sessionUpdate === 'plan_removed'))
@@ -201,6 +261,7 @@ export class AcpTurnMessages {
     this.turns.clear()
     this.planSnapshots.clear()
     this.carried.clear()
+    this.interrupted.clear()
     this.prompt = undefined
   }
 

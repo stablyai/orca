@@ -13,7 +13,7 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import {
   captureNativeChatComposerFocusIntent,
   requestNativeChatComposerFocus
-} from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { translate } from '@/i18n/i18n'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { aiVaultHistoryAgents } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'

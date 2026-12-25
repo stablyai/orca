@@ -1,4 +1,4 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
@@ -277,7 +277,11 @@ type StoredIn<F> = F extends 'items'
         string,
         Omit<
           Cards extends JournalKeyedMap<string, infer V> ? V : never,
-          'recovers' | 'deliveryMode' | 'unattended'
+          | 'recovers'
+          | 'deliveryMode'
+          | 'unattended'
+          | 'steerIntoTurnItemId'
+          | 'steerWithRunningTurnOptions'
         >
       ]
     : F extends keyof State
@@ -285,7 +289,11 @@ type StoredIn<F> = F extends 'items'
       : never
 type Marks = State['queuePauseMarks']
 // Live Stop settlement is never stored (durableQueuePauseMarks).
-type StoredMarks = Omit<Marks, 'latestStop' | 'manualStop'> & {
+// The cause split lives only in the domain database; importing these layouts writes their marks as held.
+type StoredMarks = Omit<
+  Marks,
+  'latestStop' | 'manualStop' | 'heldSequence' | 'restartReleasedSequence'
+> & {
   latestStop: { sequence: number; event: JournalStopEvent } | null
 }
 type Scalars = z.output<typeof outcomeFormat1StoredScalars>

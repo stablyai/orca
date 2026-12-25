@@ -23,7 +23,7 @@ describe('local worktree metadata prune gate', () => {
     expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(false)
 
     markLocalWorktreeMetadataPruneStarted('repo-a')
-    invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
+    invalidateLocalWorktreeMetadataPruneInputs('session-host-removed')
     expect(isLocalWorktreeMetadataPruneDue('repo-a')).toBe(true)
     expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(true)
   })

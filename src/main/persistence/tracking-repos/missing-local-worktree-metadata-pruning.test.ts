@@ -4,9 +4,7 @@ import {
   getDefaultWorkspaceSession
 } from '../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { SshRemotePtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
 import '../../../shared/workspace/identity/workspace-scope'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
@@ -104,42 +102,6 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
     })
   })
 
-  // Route-retired tombstones must not pin metadata forever (#17775).
-  it('does not let route-retired SSH leases pin a metadata row', () => {
-    const state = makeState()
-    const liveIds = Array.from({ length: 3 }, (_, i) => `${REPO_ID}::/workspace/live-${i}`)
-    const terminatedIds = Array.from({ length: 5 }, (_, i) => `${REPO_ID}::/workspace/closed-${i}`)
-    const supersededIds = Array.from({ length: 4 }, (_, i) => `${REPO_ID}::/workspace/lost-${i}`)
-    const recycledIds = [`${REPO_ID}::/workspace/recycled`]
-    const allIds = [...liveIds, ...terminatedIds, ...supersededIds, ...recycledIds]
-    for (const worktreeId of allIds) {
-      state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
-    }
-    const lease = (worktreeId: string, index: number, extra: Partial<SshRemotePtyLease>) => ({
-      targetId: 'builder',
-      ptyId: `pty-${index}`,
-      worktreeId,
-      createdAt: 1,
-      updatedAt: 1,
-      ...extra
-    })
-    state.sshRemotePtyLeases = [
-      ...liveIds.map((id, i) => lease(id, i, { state: 'detached' })),
-      ...terminatedIds.map((id, i) => lease(id, 100 + i, { state: 'terminated' })),
-      ...supersededIds.map((id, i) =>
-        lease(id, 200 + i, { state: 'expired', supersededBy: 'pty-9' })
-      ),
-      ...recycledIds.map((id, i) => lease(id, 300 + i, { state: 'expired', relayIdRecycled: true }))
-    ] as never
-
-    const scan = capture(state)
-
-    expect(pruneCaptured(state, scan, allIds).sort()).toEqual(
-      [...terminatedIds, ...supersededIds, ...recycledIds].sort()
-    )
-    expect(Object.keys(state.worktreeMeta).sort()).toEqual([...liveIds].sort())
-  })
-
   it('preserves foreign aliases, ambiguous local aliases, and divergent projections', () => {
     const foreignState = makeState()
     const foreignId = `${REPO_ID}::/workspace/foreign-alias`
@@ -173,50 +135,6 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
     divergentState.worktreeIdentityAliases = { [`local|${divergentId}`]: ['canonical'] }
     const divergentScan = capture(divergentState)
     expect(pruneCaptured(divergentState, divergentScan, [divergentId])).toEqual([])
-  })
-
-  it('fails closed when project runtime routing changes away and back during the scan', () => {
-    const state = makeState()
-    const worktreeId = `${REPO_ID}::/workspace/project-routing-race`
-    const project: Project = {
-      id: 'project-1',
-      displayName: 'project',
-      badgeColor: '#000',
-      localWindowsRuntimePreference: { kind: 'windows-host' },
-      sourceRepoIds: [REPO_ID],
-      createdAt: 1,
-      updatedAt: 1
-    }
-    state.projects = [project]
-    state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
-    const scan = capture(state)
-    project.localWindowsRuntimePreference = { kind: 'wsl', distro: 'Ubuntu' }
-    project.updatedAt += 1
-    project.localWindowsRuntimePreference = { kind: 'windows-host' }
-    project.updatedAt += 1
-
-    expect(pruneCaptured(state, scan, [worktreeId])).toEqual([])
-    expect(state.worktreeMeta[worktreeId]).toBeDefined()
-  })
-
-  it('fails closed when global runtime routing changes away and back during the scan', () => {
-    const state = makeState()
-    const worktreeId = `${REPO_ID}::/workspace/settings-routing-race`
-    const originalDefault = state.settings.localWindowsRuntimeDefault
-    state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
-    const scan = capture(state)
-    state.settings = {
-      ...state.settings,
-      localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-    }
-    state.settings = {
-      ...state.settings,
-      localWindowsRuntimeDefault: originalDefault
-    }
-
-    expect(state.settings.localWindowsRuntimeDefault).toEqual(originalDefault)
-    expect(pruneCaptured(state, scan, [worktreeId])).toEqual([])
-    expect(state.worktreeMeta[worktreeId]).toBeDefined()
   })
 })
 
@@ -269,32 +187,27 @@ describe('pruneMissingLocalWorktreeSessionsForRepo', () => {
     expect(state.workspaceSession.openFilesByWorktree).toEqual({ [draftId]: [draft] })
   })
 
-  it('keeps an archived workspace whose saved key differs only in Windows path casing', () => {
-    const state = makeState(makeRepo({ path: 'C:\\Work\\repo' }))
-    state.worktreeMeta[`${REPO_ID}::C:\\Work\\archived`] = {
-      ...makeMeta(`${REPO_ID}::C:\\Work\\archived`),
-      isArchived: true,
-      archivedCheckout: { branch: 'feature/archived', archivedAt: 1 }
-    }
-    const savedKey = `${REPO_ID}::c:\\work\\archived`
-    state.workspaceSession = { ...getDefaultWorkspaceSession(), unifiedTabs: { [savedKey]: [] } }
-
-    expect(
-      pruneMissingLocalWorktreeSessionsForRepo(state, capture(state), [savedKey], 'win32')
-    ).toEqual([])
-    expect(state.workspaceSession.unifiedTabs).toEqual({ [savedKey]: [] })
-  })
-
-  it('keeps a workspace marked archived without an archived checkout', () => {
+  it('keeps a workspace whose only unsaved text is stranded on a read-only tab (#28302)', () => {
     const state = makeState()
-    const archivedId = `${REPO_ID}::/workspace/hidden`
-    state.worktreeMeta[archivedId] = { ...makeMeta(archivedId), isArchived: true }
-    state.workspaceSession = { ...getDefaultWorkspaceSession(), unifiedTabs: { [archivedId]: [] } }
+    const worktreeId = `${REPO_ID}::/workspace/draft`
+    const file = {
+      filePath: '/workspace/draft/notes.md',
+      relativePath: 'notes.md',
+      worktreeId,
+      language: 'markdown'
+    }
+    state.workspaceSession = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [worktreeId]: [
+          { ...file, readOnly: true, strandedDrafts: [{ ...file, dirtyDraftContent: 'unsaved' }] }
+        ]
+      }
+    }
 
     expect(
-      pruneMissingLocalWorktreeSessionsForRepo(state, capture(state), [archivedId], 'linux')
+      pruneMissingLocalWorktreeSessionsForRepo(state, capture(state), [worktreeId], 'linux')
     ).toEqual([])
-    expect(state.workspaceSession.unifiedTabs).toEqual({ [archivedId]: [] })
   })
 
   // A reference removal never deletes must not count as pruned, or every scan re-arms cleanup.

@@ -26,7 +26,10 @@ const EARLIER_STATE_STORAGE_KEYS = [
 /** The App rail rollout's own cohort: a browser that ran an earlier release (any v1 marker) keeps the rail off. */
 export const WEB_APP_RAIL_COHORT_STORAGE_KEY = 'orca.web.appRailDefaultsCohort.v1'
 
-type WebCohorts = { existing: boolean; railExisting: boolean }
+/** New-messages divider cohort: a browser that ran an earlier release (any prior marker) keeps it on. */
+export const WEB_NEW_MESSAGES_COHORT_STORAGE_KEY = 'orca.web.newMessagesDefaultsCohort.v1'
+
+type WebCohorts = { existing: boolean; railExisting: boolean; newMessagesExisting: boolean }
 
 const isFrozen = (value: string | null): boolean => value === 'existing' || value === 'new'
 
@@ -52,25 +55,40 @@ function readWebCohorts(rawStoredSettings: string | null): WebCohorts {
   const storage = window.localStorage
   const frozen = storage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)
   const frozenRail = storage.getItem(WEB_APP_RAIL_COHORT_STORAGE_KEY)
-  if (isFrozen(frozen) && isFrozen(frozenRail)) {
+  const frozenNewMessages = storage.getItem(WEB_NEW_MESSAGES_COHORT_STORAGE_KEY)
+  if (isFrozen(frozen) && isFrozen(frozenRail) && isFrozen(frozenNewMessages)) {
     unsavedCohorts = null
-    return { existing: frozen === 'existing', railExisting: frozenRail === 'existing' }
+    return {
+      existing: frozen === 'existing',
+      railExisting: frozenRail === 'existing',
+      newMessagesExisting: frozenNewMessages === 'existing'
+    }
   }
   const earlierState = (): boolean =>
     rawStoredSettings !== null ||
     EARLIER_STATE_STORAGE_KEYS.some((key) => storage.getItem(key) !== null) ||
     SEARCH_SEED_STORAGE_KEYS.some((key) => storage.getItem(key) === 'legacy')
-  // A v1 marker frozen as new still means an earlier release ran here, possibly without saving settings.
-  const derived = unsavedCohorts ?? {
-    existing: earlierState(),
-    railExisting: frozen !== null || earlierState()
+  // An earlier cohort marker frozen as new still means an earlier release ran here, possibly without saving settings.
+  let derived = unsavedCohorts
+  if (!derived) {
+    const hasEarlier = earlierState()
+    derived = {
+      existing: hasEarlier,
+      railExisting: frozen !== null || hasEarlier,
+      newMessagesExisting: frozen !== null || frozenRail !== null || hasEarlier
+    }
   }
   const cohorts = {
     existing: isFrozen(frozen) ? frozen === 'existing' : derived.existing,
-    railExisting: isFrozen(frozenRail) ? frozenRail === 'existing' : derived.railExisting
+    railExisting: isFrozen(frozenRail) ? frozenRail === 'existing' : derived.railExisting,
+    newMessagesExisting: isFrozen(frozenNewMessages)
+      ? frozenNewMessages === 'existing'
+      : derived.newMessagesExisting
   }
-  // Rail first: this build writes v1 only after the rail marker, so v1 alone means an earlier release wrote it.
+  // Newest cohort first: each older marker is written only after newer ones, so an older marker alone means an earlier release wrote it.
   const kept =
+    (isFrozen(frozenNewMessages) ||
+      freezeCohort(WEB_NEW_MESSAGES_COHORT_STORAGE_KEY, cohorts.newMessagesExisting)) &&
     (isFrozen(frozenRail) || freezeCohort(WEB_APP_RAIL_COHORT_STORAGE_KEY, cohorts.railExisting)) &&
     (isFrozen(frozen) || freezeCohort(WEB_DEFAULTS_COHORT_STORAGE_KEY, cohorts.existing))
   unsavedCohorts = kept ? null : cohorts
@@ -84,7 +102,10 @@ export function seedBrowserCohortDefaults(
   if (typeof settings.nativeChatComposerDetails !== 'boolean') {
     settings.nativeChatComposerDetails = true
   }
-  const { existing, railExisting } = readWebCohorts(rawStoredSettings)
+  const { existing, railExisting, newMessagesExisting } = readWebCohorts(rawStoredSettings)
+  if (typeof settings.nativeChatMarkNewMessages !== 'boolean') {
+    settings.nativeChatMarkNewMessages = newMessagesExisting
+  }
   // A browser created before v2 may still belong to the frozen 'new' cohort.
   if (existing || rawStoredSettings !== null) {
     if (typeof settings.experimentalWorktreeCardV2 !== 'boolean') {

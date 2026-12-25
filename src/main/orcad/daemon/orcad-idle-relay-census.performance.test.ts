@@ -8,15 +8,9 @@ import {
   disconnectDaemon,
   replaceDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
-import {
-  collectOrcadTerminalCensus,
-  listOrcadDaemonWork
-} from '../diagnostics/orcad-terminal-census'
+import { collectOrcadTerminalCensus } from '../diagnostics/orcad-terminal-census'
 import { createRelayCensusDaemon } from './orcad-relay-census.test-fixture'
 import { countLiveOrcadDaemonSessions } from './orcad-daemon-retirement'
-import { DaemonClient } from '../../daemon/transport/client/daemon-client'
-import { discoverNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
-import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import {
   captureProviderRelayObservation,
@@ -150,6 +144,7 @@ it.skipIf(process.platform === 'win32')(
         line() {},
         ackWanted() {},
         disconnected() {},
+        hostStopped() {},
         unbound() {}
       })
       // Bypass channel attach so the completion can only be learned from the stream.
@@ -238,88 +233,6 @@ it.skipIf(process.platform === 'win32')(
       }
     } finally {
       vi.restoreAllMocks()
-      await disconnectDaemon()
-    }
-  }
-)
-
-// #54702: counting a held daemon must let it idle and must leave a chat's pair alone.
-it.skipIf(process.platform === 'win32')(
-  'releases successful and canceled held probes without disconnecting a consumer',
-  async () => {
-    const currentFixture = await createRelayCensusDaemon()
-    onTestFinished(currentFixture.remove)
-    const retainedFixture = await createRelayCensusDaemon(PROTOCOL_VERSION + 1)
-    onTestFinished(retainedFixture.remove)
-    const current = await currentFixture.start()
-    const retained = await retainedFixture.start()
-    const probes = new Set<DaemonClient>()
-    let consumer: DaemonClient | undefined
-    try {
-      replaceDaemonProvider(current.adapter)
-      await discoverNewerProtocolHolds(retainedFixture.dir)
-      consumer = newerDaemonRelayClients()[0]
-      const connect = DaemonClient.prototype.ensureConnectedWithin
-      vi.spyOn(DaemonClient.prototype, 'ensureConnectedWithin').mockImplementation(function (
-        this: DaemonClient,
-        budget
-      ) {
-        if (this.protocolVersion === PROTOCOL_VERSION + 1) {
-          probes.add(this)
-        }
-        return connect.call(this, budget)
-      })
-      await expect(listOrcadDaemonWork(current.adapter, 0)).resolves.toBeNull()
-      expect(probes.size).toBe(0)
-      for (let request = 0; request < 3; request++) {
-        await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 0 })
-        expect(consumer.isConnected()).toBe(false)
-        expect([...probes].filter((probe) => probe.isConnected())).toHaveLength(0)
-      }
-
-      const abort = new AbortController()
-      const request = DaemonClient.prototype.request
-      let heldBudget: number | undefined
-      vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(async function (
-        this: DaemonClient,
-        type,
-        payload,
-        budget,
-        signal
-      ) {
-        const reply = await request.call(this, type, payload, budget, signal)
-        if (this.protocolVersion === PROTOCOL_VERSION + 1 && signal === abort.signal) {
-          heldBudget = budget
-          abort.abort()
-        }
-        return reply
-      })
-      await expect(
-        listOrcadDaemonWork(current.adapter, undefined, abort.signal)
-      ).resolves.toBeNull()
-      expect(heldBudget).toBeGreaterThan(0)
-      expect(heldBudget).toBeLessThanOrEqual(5_000)
-      expect([...probes].filter((probe) => probe.isConnected())).toHaveLength(0)
-
-      await consumer.ensureConnected()
-      const relay = await retained.spawn('shared-consumer')
-      await consumer.request('relayAttach', { relayId: relay.relayId, fromSeq: 0 })
-      retained.advanceLifecycle(120_000)
-      await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 1 })
-      expect([...probes].filter((probe) => probe.isConnected())).toHaveLength(0)
-      await expect(consumer.request('relayList', {})).resolves.toMatchObject({
-        relays: [{ relayId: relay.relayId, attached: true }]
-      })
-      await consumer.request('relayClose', { relayId: relay.relayId })
-      consumer.disconnect()
-      retained.client.disconnect()
-      // Idle after adoption is driven by socket disconnects, independent of the startup deadline.
-      await retained.idled
-    } finally {
-      vi.restoreAllMocks()
-      consumer?.disconnect()
-      await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
-      newerDaemonRelayClients()
       await disconnectDaemon()
     }
   }

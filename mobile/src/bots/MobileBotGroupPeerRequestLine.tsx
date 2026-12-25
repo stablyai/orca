@@ -4,10 +4,11 @@ import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
 import {
   botGroupPeerLine,
   type BotGroupPeerLine
-} from '../../../src/shared/bots/bot-group-peer-line'
+} from '../../../src/shared/bots/groups/bot-group-peer-line'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
@@ -75,7 +76,7 @@ export function MobileBotGroupPeerRequestLine({
   return (
     <View style={messageStyles.row}>
       <MobileNativeChatEventRow
-        icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+        icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
         label={parts.join('')}
         fontScale={fontScale}
         wordsLines={2}

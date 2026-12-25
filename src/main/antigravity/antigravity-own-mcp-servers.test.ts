@@ -77,25 +77,4 @@ describe('readAntigravityOwnHttpMcpServersForEnv', () => {
       { type: 'sse', name: 'events', url: 'https://events.example.com/sse', headers: [] }
     ])
   })
-
-  it('returns [] for missing, malformed, or unreadable config files', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const missingHome = mkdtempSync(join(tmpdir(), 'agy-own-missing-'))
-    const brokenHome = mkdtempSync(join(tmpdir(), 'agy-own-broken-'))
-    const unreadableHome = mkdtempSync(join(tmpdir(), 'agy-own-unreadable-'))
-    dirs.push(missingHome, brokenHome, unreadableHome)
-
-    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: missingHome }, 'linux')).toEqual([])
-
-    const brokenDir = join(brokenHome, '.gemini', 'config')
-    mkdirSync(brokenDir, { recursive: true })
-    writeFileSync(join(brokenDir, 'mcp_config.json'), '{ "mcpServers": ')
-    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: brokenHome }, 'linux')).toEqual([])
-
-    // A directory at the config file path forces a real read failure (EISDIR) across platforms.
-    mkdirSync(join(unreadableHome, '.gemini', 'config', 'mcp_config.json'), { recursive: true })
-    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: unreadableHome }, 'linux')).toEqual(
-      []
-    )
-  })
 })

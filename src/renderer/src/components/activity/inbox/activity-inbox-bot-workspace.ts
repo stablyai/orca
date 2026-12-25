@@ -6,12 +6,12 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import {
   botOfFolders,
   selectFolderAncestors,
   selectFolderAncestorsByIdentity
-} from '@/components/bots/use-worktree-bot'
+} from '@/components/bots/workspaces/use-worktree-bot'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'

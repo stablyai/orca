@@ -1,10 +1,10 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { attemptStructuredAgentSessionSend } from './structured-agent-session-send-attempt'
+import { attemptStructuredAgentSessionSend } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import {
   findStructuredAgentSessionPendingSend,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   beginSend,
   finish,
@@ -41,7 +41,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     handBack(current, outcome.parts)
   } else if (outcome.kind === 'held') {
     // Its chat draws it from the shared host's held messages until the host records it.
-    finish(current, 'recorded')
+    finish(current, 'recorded', undefined, 'dispatched')
   } else if (outcome.evidence.kind === 'recorded') {
     settleRecorded(current, outcome.submission, 'reply', outcome.cursor)
   } else if (outcome.evidence.kind === 'not-recorded') {

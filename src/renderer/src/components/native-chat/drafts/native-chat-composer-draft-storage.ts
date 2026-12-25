@@ -1,14 +1,19 @@
 // Use IndexedDB so drafts do not compete with settings for localStorage quota.
 
 import type { JSONContent } from '@tiptap/react'
+import type { PendingPaneEdit } from './native-chat-pane-draft-edits'
 import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+  parseDraftOwner,
+  parseLaunchMoveTarget,
+  type LaunchMoveTarget
+} from './native-chat-draft-scope'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -22,6 +27,8 @@ export type NativeChatComposerDraftImage = {
 /** Another agent picked in the chat, which the next accepted send switches to. */
 export type NativeChatComposerTargetSelection = StructuredAgentSessionTargetSelection & {
   readonly modelLabel?: string
+  /** The chat's running agent when this pick was made; stale picks stop applying once the chat moves. */
+  readonly pickedFromAgent?: string
 }
 
 export type NativeChatComposerDraft = {
@@ -29,6 +36,8 @@ export type NativeChatComposerDraft = {
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
+  /** Command-position skill token picked from the slash menu; kept across restarts while valid. */
+  readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
 }
@@ -37,23 +46,49 @@ export type NativeChatComposerDraft = {
 export type NativeChatComposerDraftOwner = {
   readonly workspaceId: string
   readonly executionHostId: ExecutionHostId
+  /** Lets a window that missed a live move find the same terminal when it next connects. */
+  readonly panePtyId?: string
 }
 
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
+  readonly launchMoveTarget?: LaunchMoveTarget
+  readonly launchReceipt?: string
+  readonly paneTransferId?: string
+  readonly paneTransferSpan?: readonly number[]
+}
+
+export type CopiedPaneDraft = {
+  readonly sourceAt: number
+  readonly origin: { scope: string; sourceAt: number; pending?: PendingPaneEdit }
+  readonly installed: StoredNativeChatComposerDraft
+  readonly destination?: StoredNativeChatComposerDraft
+  readonly pendingDestination?: PendingPaneEdit
+}
+
+export type DeferredDraftRemoval = {
+  destinationScope: string
+  savedAt: number
+  pane?: CopiedPaneDraft
 }
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
 export type NativeChatComposerDraftStorage = {
-  loadAll(): Promise<ReadonlyMap<string, unknown>>
+  loadAll(receipts?: Map<string, number>): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
-  write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
-  remove(scopeKeys: readonly string[]): Promise<void>
-  /** Reads the stored record and writes what `apply` makes of it, as one change. */
+  write(scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string): Promise<void>
+  remove(scopeKeys: readonly string[], receipts?: readonly string[]): Promise<void>
+  /** Read all involved drafts, write the result and retire its sources in one transaction. */
   update(
     scopeKey: string,
-    apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+    apply: (
+      stored: unknown,
+      sources: ReadonlyMap<string, unknown>,
+      committed: ReadonlySet<string>
+    ) => StoredNativeChatComposerDraft | null | undefined,
+    retire?: Iterable<string>,
+    receipts?: readonly string[]
   ): Promise<void>
 }
 
@@ -63,19 +98,33 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
   refuseWrites: boolean
 } {
   const drafts = new Map<string, StoredNativeChatComposerDraft>()
+  const committed = new Map<string, number>()
   const storage = {
     drafts,
     refuseWrites: false,
-    loadAll: async () => new Map(drafts),
+    loadAll: async (receipts?: Map<string, number>) => {
+      if (receipts) {
+        for (const [id, at] of committed) {
+          receipts.set(id, at)
+        }
+      }
+      return new Map(drafts)
+    },
     read: async (scopeKey: string) => drafts.get(scopeKey),
-    write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
+    write: (scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
+      }
+      if (receipt) {
+        committed.set(receipt, Date.now())
       }
       drafts.set(scopeKey, draft)
       return Promise.resolve()
     },
-    remove: (scopeKeys: readonly string[]) => {
+    remove: (scopeKeys: readonly string[], receipts: readonly string[] = []) => {
+      for (const id of receipts) {
+        committed.delete(id)
+      }
       for (const scopeKey of scopeKeys) {
         drafts.delete(scopeKey)
       }
@@ -83,12 +132,35 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     },
     update: (
       scopeKey: string,
-      apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+      apply: (
+        stored: unknown,
+        sources: ReadonlyMap<string, unknown>,
+        committed: ReadonlySet<string>
+      ) => StoredNativeChatComposerDraft | null | undefined,
+      retire?: Iterable<string>,
+      receipts: readonly string[] = []
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
       }
-      const next = apply(drafts.get(scopeKey))
+      const sources = new Map<string, unknown>()
+      for (const key of retire ?? []) {
+        sources.set(key, drafts.get(key))
+      }
+      const next = apply(
+        drafts.get(scopeKey),
+        sources,
+        new Set(receipts.filter((id) => committed.has(id) || committed.has(id.split(':', 1)[0]!)))
+      )
+      if (next === undefined) {
+        return Promise.resolve()
+      }
+      for (const id of receipts) {
+        committed.set(id, Date.now())
+      }
+      for (const key of sources.keys()) {
+        drafts.delete(key)
+      }
       if (next) {
         drafts.set(scopeKey, next)
       } else {
@@ -116,17 +188,13 @@ export function setNativeChatComposerDraftStorageForTests(
   storage = next
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Only the editor's own root node is restored; anything else falls back to the plain text. */
 function isEditorDocument(value: unknown): value is JSONContent {
-  return isRecord(value) && value.type === 'doc'
+  return isPlainRecord(value) && value.type === 'doc'
 }
 
 function parseImage(value: unknown): NativeChatComposerDraftImage | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { id, path, connectionId, unavailableName } = value
@@ -143,7 +211,7 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
 }
 
 function parseStringRecord(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const entries = Object.entries(value).filter(
@@ -153,7 +221,7 @@ function parseStringRecord(value: unknown): Record<string, string> | undefined {
 }
 
 function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection | undefined {
-  if (!isRecord(value) || !isStructuredAgentId(value.agent)) {
+  if (!isPlainRecord(value) || !isStructuredAgentId(value.agent)) {
     return undefined
   }
   const options = parseStringRecord(value.options)
@@ -161,33 +229,23 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
     agent: value.agent,
     ...(options ? { options } : {}),
     ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
-    ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {})
+    ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {}),
+    ...(typeof value.pickedFromAgent === 'string' ? { pickedFromAgent: value.pickedFromAgent } : {})
   }
-}
-
-function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
-  if (!isRecord(value)) {
-    return undefined
-  }
-  const { workspaceId, executionHostId } = value
-  const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
-  return typeof workspaceId === 'string' && host
-    ? { workspaceId, executionHostId: host.id }
-    : undefined
 }
 
 /** A stored value as a draft, or null when it isn't one (a newer or damaged record). */
 export function parseStoredNativeChatComposerDraft(
   value: unknown
 ): StoredNativeChatComposerDraft | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { text, document, images, savedAt } = value
   if (typeof text !== 'string' || typeof savedAt !== 'number' || !Array.isArray(images)) {
     return null
   }
-  const pastedTextFiles = isRecord(value.pastedTextFiles)
+  const pastedTextFiles = isPlainRecord(value.pastedTextFiles)
     ? Object.fromEntries(
         Object.entries(value.pastedTextFiles).flatMap(([id, path]): [string, string][] =>
           /^[0-9a-f-]{36}$/.test(id) &&
@@ -199,7 +257,18 @@ export function parseStoredNativeChatComposerDraft(
         )
       )
     : undefined
-  const owner = parseOwner(value.owner)
+  const owner = parseDraftOwner(value.owner)
+  const launchMoveTarget = parseLaunchMoveTarget(value.launchMoveTarget)
+  const span = value.paneTransferSpan
+  const parsedDocument = isEditorDocument(document) ? document : undefined
+  const rawSkillOrigin =
+    typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
+      ? value.skillOrigin
+      : undefined
+  const skillOrigin =
+    rawSkillOrigin && isNativeChatDocumentPickedSkill(rawSkillOrigin, text, parsedDocument)
+      ? rawSkillOrigin
+      : undefined
   // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
   const targetSelection = isAgentSessionProviderSwitchReleased()
     ? parseTargetSelection(value.targetSelection)
@@ -207,10 +276,19 @@ export function parseStoredNativeChatComposerDraft(
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
-    ...(isEditorDocument(document) ? { document } : {}),
+    ...(parsedDocument ? { document: parsedDocument } : {}),
+    ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
+    ...(Array.isArray(span) && span.length === 3 && span.every(Number.isSafeInteger)
+      ? { paneTransferSpan: span }
+      : {}),
+    ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
+    ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
+      ? { launchReceipt: value.launchReceipt }
+      : {}),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -236,10 +314,13 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 }
 
 export type NativeChatComposerDraftChange = {
+  launchReceipt?: string
   text?: string
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent
+  /** Present, even as undefined, to replace the picked command-position skill origin. */
+  skillOrigin?: string
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection

@@ -28,8 +28,10 @@ const LOCAL_HOST_AGENT_RUNTIME: LocalAgentRuntime = {
   label: ''
 }
 
-export function getHostRuntimeLabel(): string {
-  return navigator.userAgent.includes('Windows') ? 'Windows' : 'This device'
+export function getHostRuntimeLabel(t: Translate = translate): string {
+  return navigator.userAgent.includes('Windows')
+    ? 'Windows'
+    : t('settings.browser.clientHostedRemote.optionDevice', 'This device')
 }
 
 export function getSelectedAgentRuntime(
@@ -55,7 +57,7 @@ export function getSelectedAgentRuntime(
         : t('auto.components.settings.CliSkillRuntimeSetup.c47127f222', 'WSL default')
     }
   }
-  return { runtime: 'host', label: getHostRuntimeLabel() }
+  return { runtime: 'host', label: getHostRuntimeLabel(t) }
 }
 
 function encodeWslLoginShellScript(command: string): string {
@@ -203,7 +205,7 @@ function isRemoteRuntimeEnvironmentFocused(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
 }
 
-function getSkillCommandPlatform(): NodeJS.Platform {
+export function getSkillCommandPlatform(): NodeJS.Platform {
   const platform =
     typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.platform
   if (platform) {

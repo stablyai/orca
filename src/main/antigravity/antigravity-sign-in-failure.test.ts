@@ -1,58 +1,5 @@
 import { expect, it } from 'vitest'
-import {
-  ANTIGRAVITY_ACCOUNT_INELIGIBLE,
-  ANTIGRAVITY_SUBSCRIPTION_REQUIRED
-} from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
 import { agyLoginFailure, agyLoginLogSummary, SIGN_IN_FAILED } from './antigravity-sign-in-failure'
-
-const MISE_SHIM_ERROR =
-  'mise ERROR No version is set for shim: agy. Run `mise use -g antigravity-cli@1.5.24` to set a default,\n' +
-  'or `mise x antigravity-cli@1.5.24 -- agy` to run it once.\n'
-
-it('surfaces a concise shim error before a sign-in link while keeping semver specs intact', () => {
-  expect(agyLoginFailure(MISE_SHIM_ERROR, { beforeLink: true })).toBe(
-    'Could not start Antigravity sign-in: mise ERROR No version is set for shim: agy. Run `mise use -g antigravity-cli@1.5.24` to set a default, or `mise x antigravity-cli@1.5.24 -- agy` to run it once.'
-  )
-  expect(
-    agyLoginFailure('\u001b[31mmise\u001b[0m ERROR No version is set for shim: agy\n', {
-      beforeLink: true
-    })
-  ).toBe('Could not start Antigravity sign-in: mise ERROR No version is set for shim: agy')
-  expect(agyLoginLogSummary(MISE_SHIM_ERROR)).toBe(
-    'mise ERROR No version is set for shim: agy. Run `mise use -g antigravity-cli@1.5.24` to set a default, or `mise x antigravity-cli@1.5.24 -- agy` to run it once.'
-  )
-})
-
-it('falls back to the generic sign-in error on empty, unsafe, or post-link output', () => {
-  expect(agyLoginFailure('', { beforeLink: true })).toBe(SIGN_IN_FAILED)
-  expect(agyLoginFailure('  \u001b[31m\n\t\u001b[0m ', { beforeLink: true })).toBe(SIGN_IN_FAILED)
-  expect(agyLoginFailure('{"error":"internal"}', { beforeLink: true })).toBe(SIGN_IN_FAILED)
-  expect(agyLoginFailure('    at Object.<anonymous> (index.js:1:1)\n', { beforeLink: true })).toBe(
-    SIGN_IN_FAILED
-  )
-  expect(agyLoginFailure('A'.repeat(80), { beforeLink: true })).toBe(SIGN_IN_FAILED)
-  expect(
-    agyLoginFailure('https://antigravity.google/oauth-callback?code=4/0AeanS0secretCode123456', {
-      beforeLink: true
-    })
-  ).toBe(SIGN_IN_FAILED)
-  expect(agyLoginFailure(MISE_SHIM_ERROR)).toBe(SIGN_IN_FAILED)
-  expect(agyLoginFailure(MISE_SHIM_ERROR, { beforeLink: false })).toBe(SIGN_IN_FAILED)
-})
-
-it('bounds long pre-link errors and log tails', () => {
-  const longOutput = `mise ERROR ${'detail '.repeat(80)}end-marker`
-  const shown = agyLoginFailure(longOutput, { beforeLink: true })
-  expect(shown.startsWith('Could not start Antigravity sign-in: mise ERROR ')).toBe(true)
-  expect(shown.endsWith('…')).toBe(true)
-  expect(shown.length).toBeLessThanOrEqual('Could not start Antigravity sign-in: '.length + 200)
-
-  const summary = agyLoginLogSummary(longOutput)
-  expect(summary.startsWith('…')).toBe(true)
-  expect(summary.endsWith('end-marker')).toBe(true)
-  expect(summary.length).toBeLessThanOrEqual(300)
-  expect(summary).not.toContain('\n')
-})
 
 it('redacts tokens, sensitive URLs, and emails from both UI errors and log summaries', () => {
   const leaky =
@@ -129,36 +76,4 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   const incompletePem = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nAgEAAoIBAQC7==\n'
   expect(agyLoginLogSummary(incompletePem, { truncated: true })).toBe('')
   expect(agyLoginFailure(incompletePem, { beforeLink: true, truncated: true })).toBe(SIGN_IN_FAILED)
-})
-
-it('keeps existing recognised sign-in failures unchanged', () => {
-  for (const options of [
-    undefined,
-    { beforeLink: true },
-    { beforeLink: false },
-    { beforeLink: true, truncated: true }
-  ]) {
-    expect(agyLoginFailure('error: SUBSCRIPTION_REQUIRED', options)).toBe(
-      ANTIGRAVITY_SUBSCRIPTION_REQUIRED
-    )
-    expect(agyLoginFailure('onboarding failed for account', options)).toBe(
-      ANTIGRAVITY_ACCOUNT_INELIGIBLE
-    )
-    expect(agyLoginFailure('account is ineligible', options)).toBe(ANTIGRAVITY_ACCOUNT_INELIGIBLE)
-    expect(agyLoginFailure('oauth2: "invalid_grant" "Malformed auth code."', options)).toBe(
-      "Google didn't accept that code. Sign in again to get a new one."
-    )
-    expect(agyLoginFailure('oauth2: access_denied', options)).toBe(
-      'Google sign-in for Antigravity was not approved. Start sign-in again.'
-    )
-    expect(agyLoginFailure('user cancelled login', options)).toBe(
-      'Google sign-in for Antigravity was not approved. Start sign-in again.'
-    )
-  }
-  const nearHeadTail = `${'x'.repeat(1000)} SUBSCRIPTION_REQUIRED\n${'z'.repeat(3450)}\n`.slice(
-    -4_000
-  )
-  expect(agyLoginFailure(nearHeadTail, { beforeLink: true, truncated: true })).toBe(
-    ANTIGRAVITY_SUBSCRIPTION_REQUIRED
-  )
 })

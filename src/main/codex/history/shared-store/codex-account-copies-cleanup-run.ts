@@ -4,6 +4,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
+import { canFindOpenFiles } from '../../../filesystem/open-file-check'
 import {
   startCodexAccountCopiesWorker,
   stopCopiesWorker,
@@ -11,6 +12,7 @@ import {
 } from './codex-account-copies-worker'
 import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
+import { notifyCodexHistorySizeChanged } from '../disk-usage/codex-history-size-events'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 // Once per run, a while after the launch's passes settle, and only while no pass runs.
@@ -20,6 +22,9 @@ const MAX_RETRIES = 10
 // A stopped move answers at once and its helper is killed; this bounds the rest of the run.
 const STOP_WAIT_MS = 12_000
 const inRootContext = AsyncLocalStorage.snapshot()
+
+const warnFailed = (error: unknown): void =>
+  console.warn('[codex-account-history] Old copies cleanup failed:', error)
 
 /** The run's one cleanup of old account copies; a pass stops it before touching a home. */
 export class CodexAccountCopiesCleanupRun {
@@ -80,11 +85,18 @@ export class CodexAccountCopiesCleanupRun {
       return
     }
     const homes = this.deps.homes().filter((home) => this.deps.moveOutcome(home) === 'moved')
-    // Only macOS and Windows can tell open files: elsewhere no worker starts.
-    if (homes.length === 0 || (process.platform !== 'darwin' && process.platform !== 'win32')) {
+    // Where open files can't be told, no worker starts.
+    if (homes.length === 0 || !canFindOpenFiles()) {
       return
     }
-    const worker = startCodexAccountCopiesWorker()
+    let worker: CodexAccountCopiesWorker
+    try {
+      worker = startCodexAccountCopiesWorker()
+    } catch (error) {
+      // The scheduled run is never awaited, so nothing else would handle this.
+      warnFailed(error)
+      return
+    }
     this.worker = worker
     const stopRun = new AbortController()
     this.stopRun = stopRun
@@ -112,15 +124,19 @@ export class CodexAccountCopiesCleanupRun {
         await reportCodexHistoryCopiesCleanup(this.deps.markerPath(), tally)
       }
     } catch (error) {
-      console.warn('[codex-account-history] Old copies cleanup failed:', error)
+      warnFailed(error)
     } finally {
-      // Also when stopped midway: whatever was deleted no longer counts toward disk usage.
+      const ended = worker.stop().catch(() => {})
+      // Also when stopped midway, once the worker's last delete is done; a launch never waits for it.
       if (deletedAny) {
-        forgetCodexHistoryDiskUsage()
+        void ended.then(() => {
+          forgetCodexHistoryDiskUsage()
+          notifyCodexHistorySizeChanged()
+        })
       }
       if (this.worker === worker) {
         this.worker = null
-        await worker.stop()
+        await ended
       }
     }
   }

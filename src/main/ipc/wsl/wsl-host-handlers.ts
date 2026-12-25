@@ -26,8 +26,10 @@ import { hasOrcadTemplate } from '../../orcad/artifact-slots/orcad-artifact-mate
 import { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
+import { lookForLegacyWslAuthLater } from './wsl-legacy-auth-look-wiring'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { wslHostCapability } from './wsl-host-capability'
 import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
@@ -96,6 +98,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       pushHostAccounts(args.getUserDataPath, environmentId, distro)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
+      lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))
     },
     removed: (environmentId) => {
       automationWake?.forget(environmentId)
@@ -123,7 +126,8 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         onChange,
         hasUserVisibleWork: async (distro) => await created.hasUserVisibleWork(distro),
         isKnownDistro,
-        runtime
+        runtime,
+        isEnabled: runGate.isEnabled
       })
   created.attach(connector)
   setWslHostPhoneGate(
@@ -139,6 +143,8 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         await created.ensureForRuntimeCall(environmentId, () => true, true)
         return true
       },
+      reconnectRequested: (environmentId, evenIdleStopped) =>
+        created.reconnectRequested(environmentId, evenIdleStopped),
       ...runGate
     })
   )
@@ -167,7 +173,11 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
         pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
-    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
+    if (
+      'nativeChatAutoName' in updates ||
+      'antigravityChatNaming' in updates ||
+      'sourceControlAi' in updates
+    ) {
       for (const status of ready()) {
         pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
       }
@@ -230,7 +240,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     'wslHosts:add',
     async (
       _event,
-      request: { distro: string; startIfStopped?: boolean }
+      request: { distro: string; startIfStopped?: boolean; setAsideLeftovers?: boolean }
     ): Promise<WslHostAddResult> => {
       // Serve-only, or a block learned this run, keeps saved hosts working but admits none.
       if (!wslHostsAcceptNewWork()) {
@@ -264,13 +274,12 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
         intent?: unknown
         pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
+        acceptReplacedDistro?: unknown
+        setAsideLeftovers?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
   )
-  const capability = (): WslHostCapability => ({
-    serverFiles: wsl.hasServerFiles(),
-    acceptsNewWork: wslHostsAcceptNewWork()
-  })
+  const capability = (): WslHostCapability => wslHostCapability(wsl, args.store)
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
   handle('wslHosts:getStatuses', () => wsl.getStatuses())
@@ -290,7 +299,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     }
     wsl.setVisibleWork(visibleWork.report(windowId, ids))
   })
-  // The user switched to a workspace on this host: connects a running distro, never boots it (E9).
+  // The user switched to a workspace on this host: connects a running distro, never boots it.
   handle('wslHosts:focusHost', async (_event, request: { environmentId: string | null }) => {
     // null: the user is on a workspace that isn't on a WSL host.
     await wsl.focusHost(typeof request?.environmentId === 'string' ? request.environmentId : null)

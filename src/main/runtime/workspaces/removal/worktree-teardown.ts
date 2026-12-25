@@ -1,4 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isUnstoppedPtyRemovalError,
@@ -8,7 +9,9 @@ import {
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
 } from '../../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
   sweepProviderByPrefix,
@@ -30,7 +33,6 @@ import {
   type WorktreeSweepTracker
 } from './forced-sweep-settlement'
 import {
-  describeError,
   describeFailedPtySweep,
   describeUnstoppedPtys,
   resolveUnstoppedPtyVerdict
@@ -41,6 +43,7 @@ export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
+  stopPty?: WorktreeTerminalStopOptions['stopPty']
   /** Authoritative id for callers whose selector no longer resolves (orphaned workspace). */
   resolvedWorktreeId?: string
   /** SSH connection owning `resolvedWorktreeId`; prevents same-id cross-host graph matches. */
@@ -84,6 +87,14 @@ export async function killAllProcessesForWorktree(
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
+  const notebookSweep = sweepNotebookKernelsForWorktree(
+    worktreeId,
+    deps,
+    deadline,
+    deadlineError,
+    sweeps
+  )
+  void notebookSweep.catch(() => undefined)
   const stopAttempts = new Map<string, Promise<boolean>>()
   const stopPty = (
     ptyId: string,
@@ -94,6 +105,9 @@ export async function killAllProcessesForWorktree(
       .then(async (stopped) => {
         if (stopped) {
           return { stopped: true, owner: false }
+        }
+        if (deps.stopPty) {
+          return deps.stopPty(ptyId, stop)
         }
         const didStop = await stop()
         return { stopped: didStop, owner: didStop }
@@ -115,12 +129,13 @@ export async function killAllProcessesForWorktree(
             deadline,
             stopPty,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
-            ...(deps.resolvedConnectionId
-              ? { resolvedConnectionId: deps.resolvedConnectionId }
-              : {}),
+            // A resolved local workspace must not match same-id terminals on other hosts.
             ...(deps.resolvedRuntimeEnvironmentId
               ? { resolvedRuntimeEnvironmentId: deps.resolvedRuntimeEnvironmentId }
-              : {})
+              : {
+                  resolvedConnectionId:
+                    deps.resolvedConnectionId ?? (deps.resolvedWorktreeId ? null : undefined)
+                })
           })
         ),
         { stopped: 0 },
@@ -173,6 +188,7 @@ export async function killAllProcessesForWorktree(
     void sweep.catch(() => undefined)
   }
   const structured = await structuredSweep
+  await notebookSweep
   const structuredStopped = structured.closed
   let runtimeResult: { stopped: number }
   let providerStopped: number
@@ -206,7 +222,7 @@ export async function killAllProcessesForWorktree(
         await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       }
       // Wrap provider wording so the desktop can offer Force Delete; preserve the original cause (#11960).
-      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(describeError(error))
+      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(errorMessage(error))
         ? new Error(
             `${describeFailedPtySweep(worktreeId, error)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
             { cause: error }

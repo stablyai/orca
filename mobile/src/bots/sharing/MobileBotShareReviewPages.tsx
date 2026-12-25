@@ -1,7 +1,10 @@
 // A received link's review pages: each part's items, and each item's exact text as Create writes it.
 // The desktop's BotShareReviewPages.
-import { BOT_SHARE_MEMORY_INDEX } from '../../../../src/shared/bots/bot-share-received'
-import { reviewPartFiles, toolHost } from '../../../../src/shared/bots/bot-share-review-files'
+import { BOT_SHARE_MEMORY_INDEX } from '../../../../src/shared/bots/sharing/bot-share-received'
+import {
+  reviewPartFiles,
+  toolHost
+} from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -49,7 +52,8 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
                   flag
                     ? undefined
                     : t('bots.share.review.files', '{{count}} files', {
-                        count: reviewPartFiles(review, `skill:${name}`).length
+                        count: reviewPartFiles(review, `skill:${name}`).length,
+                        defaultValue_one: '{{count}} file'
                       })
                 }
                 detail={

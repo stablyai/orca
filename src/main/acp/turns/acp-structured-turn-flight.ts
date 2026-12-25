@@ -1,61 +1,80 @@
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
-import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import { AcpAgentError, AcpConnectionClosedError } from '../transport/acp-errors'
-import { AcpSteerReadPoint } from './acp-steer-read-point'
+import { AcpSteerReadPoint, type AcpSteerReadRequest } from './acp-steer-read-point'
+import { AcpWaitingSteers } from './acp-waiting-steers'
+import { createAcpBusyWaitObserver } from './acp-busy-wait-activity'
+import {
+  acceptAcpSteersInto,
+  failAcpTurnKeepingSend,
+  refuseAcpSteer,
+  reissueAcpStopCancel,
+  releaseAcpSteerGroup,
+  settleAcpStoppedSteers
+} from './acp-steer-group'
 import {
   openAcpPromptTurn,
-  rejectAcpPreOpenSend,
   sendAcpTurnPrompt,
   settleAcpActiveAgentFailure,
-  settleAcpUnexpectedError,
   type AcpEarlierPromptAnswer,
   type AcpInFlightTurn
 } from './acp-structured-turn-settlement'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 import {
+  acpFlightKeepsReplying,
+  acpFlightTakesSteer,
+  finishEndedAcpFlight,
+  openAdoptedAcpPrompt,
   pickAcpCancel,
+  requestAcpSteerCancel,
   settleAcpAnsweredPrompt,
   type AcpTurnFlightContext
 } from './acp-turn-flight-context'
+import { AcpQueueBoundary } from './acp-queue-boundary'
 
-/** Owns the active prompt and at most one overlapping steer on the wire. */
+/** Owns the active prompt and the steers sent behind it, oldest first. The agent reads waiting
+ *  steers together, so they share one turn: the first's, ended by the last one's answer. */
 export class AcpTurnFlight {
   active: AcpInFlightTurn | null = null
-  steering: AcpInFlightTurn | null = null
   cancelPromoted: AcpPromptCancel | null = null
+  /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
+  joined: readonly AcpInFlightTurn[] = []
   private readonly readPoint = new AcpSteerReadPoint()
+  readonly waiting = new AcpWaitingSteers(this.readPoint)
+  readonly queueBoundary: AcpQueueBoundary
 
-  constructor(private readonly ctx: AcpTurnFlightContext) {}
+  constructor(private readonly ctx: AcpTurnFlightContext) {
+    this.queueBoundary = new AcpQueueBoundary(ctx, this.readPoint, this)
+  }
 
-  /** Runs before the update joins a turn, so the output answering a steer joins the steer's. */
-  observeUpdate(update: SessionUpdate | undefined): void {
-    if (update && this.readPoint.observe(update)) {
+  /** Runs before an update or a card joins a turn, so the output answering a steer joins the
+   *  steer's turn. Under a Stop it still ends a held answer, so the Stop's cancel goes again. */
+  observe(event: SessionUpdate | AcpSteerReadRequest | undefined, sync = true): void {
+    if (!event) {
+      return
+    }
+    if (this.readPoint.observe(event)) {
       this.releaseHeldAnswer()
+    }
+    if (sync) {
+      this.queueBoundary.sync()
+    } else if (!this.readPoint.atQueueBoundary) {
+      this.queueBoundary.clear()
     }
   }
 
   get running(): boolean {
-    return this.active !== null || this.steering !== null
+    return this.active !== null || this.steering.length > 0
   }
 
-  private get promptSteers(): boolean {
-    return this.ctx.deps.dialect?.promptSteers === true
+  /** The steers sent behind the active prompt, oldest first. */
+  get steering(): readonly AcpInFlightTurn[] {
+    return this.waiting.list
   }
 
   canPromptSteer(): boolean {
-    return (
-      this.promptSteers &&
-      this.active !== null &&
-      this.active.sent &&
-      !this.active.send.adopted &&
-      this.steering === null &&
-      this.ctx.stopCancel() === null &&
-      !this.ctx.steerCancel.isCancelled(this.active.send) &&
-      !this.ctx.isPreparingSteers() &&
-      !this.ctx.isEnded()
-    )
+    return acpFlightTakesSteer(this.ctx, this)
   }
 
   start(send: AcpTurnSend): void {
@@ -65,81 +84,71 @@ export class AcpTurnFlight {
     this.advanceActive(entry)
   }
 
-  startCompact(send: AcpTurnSend, promptId: string): void {
+  startCompact(send: AcpTurnSend, promptId: string, answered?: AcpEarlierPromptAnswer): void {
     const entry = this.begin(send)
-    this.send(entry, promptId)
+    this.send(entry, promptId, answered)
     this.advanceActive(entry)
   }
 
   private begin(send: AcpTurnSend): AcpInFlightTurn {
     this.ctx.clearStop()
+    this.queueBoundary.clear()
     this.cancelPromoted = null
+    this.joined = []
     this.readPoint.promptStarted()
     this.active = { send, sent: false }
     return this.active
   }
 
   canAdoptSteer(): boolean {
-    return this.promptSteers && this.active !== null && this.steering === null
+    return this.ctx.deps.dialect?.promptSteers === true && this.active !== null
   }
 
   adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening): void {
+    this.queueBoundary.clear()
     const at = this.ctx.deps.now()
     const entry: AcpInFlightTurn = {
       send: { clientMessageId: id, prompt: [], requestedAt: at, adopted: true },
       sent: true
     }
     if (this.active !== null) {
-      this.steering = entry
+      this.waiting.add(entry)
       this.send(entry, acpPromptTurnId(id), answered)
       return
     }
-    const opened = this.ctx.deps.lane.translator.openPrompt(id, at, ...opening)
-    this.ctx.deps.lane.apply(opened.events)
-    adoptSavedAcpPromptTurn(this.ctx.deps.lane, id, at, opening)
     this.active = entry
-    this.send(entry, opened.promptId, answered)
+    this.send(entry, openAdoptedAcpPrompt(this.ctx, id, at, opening), answered)
     this.advanceActive(entry)
   }
 
   launchSteer(send: AcpTurnSend): void {
+    this.queueBoundary.clear()
     const entry: AcpInFlightTurn = { send, sent: false }
-    this.steering = entry
-    this.readPoint.steerSent()
+    this.waiting.add(entry)
+    this.readPoint.steerSent(this.steering.length === 1)
     this.send(entry, acpPromptTurnId(send.clientMessageId))
+    // Ends the running prompt's held answer if the agent reads this steer at once.
+    this.releaseHeldAnswer()
   }
 
   interruptActive(reason: AcpPromptCancel): void {
-    if (this.steering !== null) {
+    this.queueBoundary.clear()
+    if (this.steering.length > 0) {
       this.cancelPromoted = pickAcpCancel(this.cancelPromoted, reason)
     }
     this.cancelForSteer(reason)
   }
 
   cancelForSteer(reason: AcpPromptCancel = 'steer'): void {
-    const send = this.active?.send
-    if (!send) {
-      return
-    }
-    this.ctx.deps.withdrawRequests()
-    this.ctx.steerCancel.request(
-      send,
-      reason,
-      () => !this.ctx.isEnded() && this.active?.send === send && this.ctx.holdsSteers()
-    )
+    requestAcpSteerCancel(this.ctx, this, reason)
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {
-    sendAcpTurnPrompt(
-      this.ctx.deps,
-      entry,
-      promptId,
-      {
-        onResult: (result) => this.onResult(entry, result),
-        onError: (error) => this.onError(entry, error)
-      },
-      earlier
-    )
+    const onResult = (result: PromptResponse): void => this.onResult(entry, result)
+    const onError = (error: unknown): void => this.onError(entry, error)
+    const isActive = (): boolean => this.active === entry && !this.ctx.isEnded()
+    const busyObserver = createAcpBusyWaitObserver(this.ctx.deps, isActive, promptId)
+    sendAcpTurnPrompt(this.ctx.deps, entry, promptId, { onResult, onError, busyObserver }, earlier)
   }
 
   private advanceActive(entry: AcpInFlightTurn): void {
@@ -153,63 +162,70 @@ export class AcpTurnFlight {
     }
   }
 
-  private advanceQueued(): void {
+  private advanceQueued(promptsDone = false): void {
     if (!this.ctx.steerCancel.is('recycling')) {
       this.ctx.advanceSteers()
     }
-    this.ctx.notifyIdle()
+    this.ctx.notifyIdle(promptsDone)
   }
 
-  private promote(entry: AcpInFlightTurn): void {
-    this.active = entry
-    openAcpPromptTurn(this.ctx.deps.lane, entry.send)
+  /** Opens one turn for the first steer. The agent read the rest with it, so they join that turn,
+   *  unless a cancel came first; the last one's answer ends it. Never runs under a Stop. */
+  private promote(): void {
+    const group = this.waiting.take()
+    const last = group.at(-1)!
+    this.active = group[0]!
+    this.joined = group.slice(1)
     const interrupted = this.cancelPromoted
     this.cancelPromoted = null
-    if (entry.settled) {
-      const settled = entry.settled
-      entry.settled = undefined
-      if (settled.ok) {
-        this.onResult(entry, settled.result, interrupted ?? undefined)
+    const answer = releaseAcpSteerGroup(this.ctx, group, interrupted !== null)
+    if (answer) {
+      if (answer.ok) {
+        this.answerActive(answer.result, interrupted ?? undefined)
       } else {
-        this.onError(entry, settled.error)
+        this.onError(last, answer.error)
       }
       return
     }
-    const stopCancel = this.ctx.stopCancel()
-    if (
-      interrupted === 'stop' ||
-      (stopCancel === null && (interrupted !== null || this.ctx.isPreparingSteers()))
-    ) {
+    if (interrupted !== null || this.ctx.isPreparingSteers()) {
       this.cancelForSteer(interrupted ?? 'steer')
       return
     }
-    if (stopCancel !== null) {
-      // Re-issue cancel in case the first notification landed before the agent picked up this prompt.
-      this.ctx.deps.withdrawRequests()
-      void this.ctx.deps.connection.cancel().catch(() => undefined)
-      return
-    }
     this.advanceQueued()
+    this.queueBoundary.sync()
   }
 
-  private onResult(
-    entry: AcpInFlightTurn,
-    result: PromptResponse,
-    forcedCancel?: AcpPromptCancel
-  ): void {
-    if (this.steering === entry) {
-      this.onSteerResult(entry, result)
-      return
+  /** True under a Stop or a close: every waiting steer then settles once, not answered, and the
+   *  active turn ends with the Stop still set (see settleAcpStoppedSteers); the tail clears it. */
+  private settleStopped(): boolean {
+    const end = this.ctx.stopCancel() === null ? null : settleAcpStoppedSteers(this.ctx, this)
+    if (end === 'idle') {
+      this.tail()
+    } else if (end !== null && end !== 'waiting') {
+      this.answerActive(end)
     }
-    if (this.active !== entry) {
-      return
+    return end !== null
+  }
+
+  private onResult(entry: AcpInFlightTurn, result: PromptResponse): void {
+    if (this.waiting.has(entry)) {
+      this.onSteerAnswer(entry, { ok: true, result })
+    } else if (this.active && entry === (this.joined.at(-1) ?? this.active)) {
+      this.answerActive(result)
     }
+    // Otherwise a steer already released into the active turn, or one Stop settled: no-op.
+  }
+
+  private answerActive(result: PromptResponse, forcedCancel?: AcpPromptCancel): void {
+    const entry = this.active!
     if (this.keepsReplying(result)) {
       entry.settled = { ok: true, result }
       return
     }
     const lost = this.ctx.deps.lane.translator.failures.takeSessionLoss()
-    settleAcpAnsweredPrompt(this.ctx, entry.send, result, this.steering?.send, lost, forcedCancel)
+    // Under a Stop no waiting steer opens a turn, so none takes over this one's background work.
+    const next = this.ctx.stopCancel() === null ? this.steering[0]?.send : undefined
+    settleAcpAnsweredPrompt(this.ctx, entry.send, result, next, lost, forcedCancel)
     this.finish(entry, lost)
   }
 
@@ -218,55 +234,47 @@ export class AcpTurnFlight {
       // Connection teardown owns unknown-send settlement.
       return
     }
-    if (this.steering === entry) {
+    if (this.waiting.has(entry)) {
       this.onSteerError(entry, error)
       return
     }
-    if (this.active !== entry) {
+    const { active } = this
+    // Only the answer that ends the active turn counts: the last steer released into it, if any.
+    if (!active || entry !== (this.joined.at(-1) ?? active)) {
       return
     }
-    if (!(error instanceof AcpAgentError)) {
-      // Unreadable replies fail the turn but allow the next send.
-      settleAcpUnexpectedError(this.ctx.deps, entry.send.clientMessageId, error)
-      this.ctx.sink.accept(entry.send.clientMessageId)
-      this.finish(entry)
-      return
-    }
-    const loss = settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, entry.send, error)
-    this.finish(entry, loss)
+    const loss =
+      error instanceof AcpAgentError && entry === active
+        ? settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, active.send, error)
+        : failAcpTurnKeepingSend(this.ctx, active, error)
+    this.finish(active, loss)
   }
 
   private onSteerError(entry: AcpInFlightTurn, error: unknown): void {
     if (!(error instanceof AcpAgentError)) {
-      entry.settled = { ok: false, error }
-      this.releaseHeldAnswer()
+      this.onSteerAnswer(entry, { ok: false, error })
       return
     }
-    this.steering = null
-    rejectAcpPreOpenSend(this.ctx.deps, this.ctx.sink, entry.send.clientMessageId, error)
-    if (
-      this.ctx.deps.lane.translator.sessionLost(error) &&
-      !this.ctx.deps.keepSessionAfterLoss?.(error)
-    ) {
-      this.ctx.markEnded()
-      this.ctx.notifyIdle()
-      this.ctx.deps.sessionLost(error)
+    this.waiting.remove(entry)
+    if (refuseAcpSteer(this.ctx, entry, error) || this.settleStopped()) {
+      return
+    }
+    const { newest } = this.waiting
+    if (newest) {
+      // The steer before the refused one is now the last; an answer it holds counts as the last's.
+      if (newest.settled) {
+        this.onSteerAnswer(newest, newest.settled)
+      }
       return
     }
     this.releaseHeldAnswer()
+    this.readPoint.restoreBoundaryAfterRefusal()
     this.advanceQueued()
+    this.queueBoundary.sync()
   }
 
-  /** The agent answers a prompt a steer overlaps at once, while its reply goes on streaming. */
   private keepsReplying(result: PromptResponse): boolean {
-    return (
-      result.stopReason === 'end_turn' &&
-      this.steering !== null &&
-      !this.steering.settled &&
-      !this.readPoint.reached &&
-      this.ctx.stopCancel() === null &&
-      this.cancelPromoted === null
-    )
+    return acpFlightKeepsReplying(this.ctx, this, this.readPoint.reached, result)
   }
 
   private releaseHeldAnswer(): void {
@@ -274,60 +282,62 @@ export class AcpTurnFlight {
     const held = active?.settled
     if (active && held?.ok && !this.ctx.isEnded() && !this.keepsReplying(held.result)) {
       active.settled = undefined
-      this.onResult(active, held.result)
+      this.answerActive(held.result)
     }
   }
 
-  /** Answered before its own reply began: the running turn took the steer in. */
-  private onSteerResult(entry: AcpInFlightTurn, result: PromptResponse): void {
-    const { active } = this
-    if (!active?.settled && result.stopReason !== 'end_turn') {
-      entry.settled = { ok: true, result }
+  /** An earlier steer's answer waits for the last one's. The last one answered before its own
+   *  reply began: the running turn took every waiting steer in. */
+  private onSteerAnswer(
+    entry: AcpInFlightTurn,
+    answer: NonNullable<AcpInFlightTurn['settled']>
+  ): void {
+    entry.settled = answer
+    if (this.settleStopped()) {
       return
     }
-    this.steering = null
-    const { clientMessageId } = entry.send
-    // A Stop may come before the agent reads the steer.
-    const read = result.stopReason === 'end_turn' && this.ctx.stopCancel() === null
-    const turn =
-      read && active && this.ctx.deps.lane.promptTurnIdentity(active.send.clientMessageId)
-    this.ctx.sink.accept(clientMessageId, turn || undefined)
+    const { active } = this
+    const ended = answer.ok && (active?.settled || answer.result.stopReason === 'end_turn')
+    if (entry !== this.waiting.newest || !ended) {
+      this.releaseHeldAnswer()
+      return
+    }
+    acceptAcpSteersInto(this.ctx, this.waiting.take(), active, answer.result)
     if (active?.settled) {
       // Both prompts end here; the later answer says how, such as a Stop's.
       active.settled = undefined
-      this.onResult(active, result)
+      this.answerActive(answer.result)
       return
     }
     this.advanceQueued()
+    this.queueBoundary.sync()
   }
 
   private finish(entry: AcpInFlightTurn, sessionLoss?: Error): void {
-    const retire = sessionLoss && !this.ctx.deps.keepSessionAfterLoss?.(sessionLoss)
-    if (retire) {
-      // Held steers must not reach the dead session.
-      this.ctx.markEnded()
-    }
+    this.queueBoundary.reset()
     if (this.active === entry) {
       this.active = null
+      this.joined = []
     }
     this.ctx.steerCancel.clear(entry.send)
-    if (this.ctx.isEnded()) {
-      this.ctx.clearStop()
-      this.cancelPromoted = null
-      this.ctx.notifyIdle()
-      if (retire) {
-        this.ctx.deps.sessionLost(sessionLoss)
-      }
+    if (
+      finishEndedAcpFlight(this.ctx, sessionLoss, () => {
+        this.cancelPromoted = null
+      })
+    ) {
       return
     }
-    if (this.steering) {
-      const promoted = this.steering
-      this.steering = null
-      this.promote(promoted)
-      return
+    reissueAcpStopCancel(this.ctx, this.waiting)
+    if (this.steering.length === 0) {
+      this.tail()
+    } else if (!this.settleStopped()) {
+      this.promote()
     }
+  }
+
+  private tail(): void {
     this.ctx.clearStop()
     this.cancelPromoted = null
-    this.advanceQueued()
+    this.advanceQueued(true)
   }
 }

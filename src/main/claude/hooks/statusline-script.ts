@@ -4,6 +4,8 @@ import {
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import {
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   WINDOWS_HOOK_STDIN_READER
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -31,9 +33,9 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      // Endpoint refresh never sets the pane key, so this guard precedes background checks and stdin capture.
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
-      // Endpoint refresh never sets the pane key, so this guard can precede stdin capture.
-      'if "%ORCA_PANE_KEY%"=="" exit /b 0',
       // UUID suffixes and sanitized legacy delimiters keep filenames safe.
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_PANE_KEY:~-36%"',
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_STATUSLINE_PANE_ID::=_%"',
@@ -72,7 +74,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       [
         '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
         `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%${CLAUDE_STATUSLINE_PATHNAME}"`,
-        '--connect-timeout 0.5 --max-time 1.5',
+        '--connect-timeout 0.5 --max-time 1.5 --noproxy "127.0.0.1"',
         '-H "Content-Type: application/x-www-form-urlencoded"',
         '-K "%ORCA_HOOK_CURL_CFG%"',
         '--data-urlencode "paneKey=%ORCA_PANE_KEY%"',
@@ -86,7 +88,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       [
         '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
         `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%${CLAUDE_STATUSLINE_PATHNAME}"`,
-        '--connect-timeout 0.5 --max-time 1.5',
+        '--connect-timeout 0.5 --max-time 1.5 --noproxy "127.0.0.1"',
         '-H "Content-Type: application/x-www-form-urlencoded"',
         '-H "X-Orca-Agent-Hook-Token: %ORCA_AGENT_HOOK_TOKEN%"',
         '--data-urlencode "paneKey=%ORCA_PANE_KEY%"',
@@ -106,6 +108,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
 
   return [
     '#!/bin/sh',
+    buildPosixPaneEarlyExitCommand(),
     // Builtin capture avoids per-tick cat spawns.
     'payload=',
     'while IFS= read -r orca_statusline_line || [ -n "$orca_statusline_line" ]; do',

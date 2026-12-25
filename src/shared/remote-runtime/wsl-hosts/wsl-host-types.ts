@@ -1,5 +1,6 @@
-/** Desktop-only WSL host IPC; never part of the wire protocol (C7). */
+/** Desktop-only WSL host IPC; never part of the wire protocol. */
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
+import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
 export const WSL_HOST_STATUS_CHANNEL = 'wslHosts:statusChanged'
 /** Main's capability changed mid-run, such as a live policy block stopping new work. */
@@ -50,6 +51,8 @@ export type WslHostStatus = {
   detailParams?: WslHostCopyParams
   /** An app update the running server waits to take (e.g. live terminals); Update/Force retry it. */
   deferredUpdate?: WslHostDeferredUpdate | null
+  /** Failed because Orca couldn't tell whether an earlier server stopped: offer to set its files aside. */
+  leftoverServerFiles?: boolean
   /** A Remove that could not prove the server stopped; `detail` says why. Remove retries it. */
   removalPending?: boolean
 }
@@ -68,11 +71,21 @@ export type WslHostUpdateIntent = 'update' | 'force'
 export const ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE = 'orcad_not_started_as_wsl_host'
 
 /**
- * Update past live terminals with Update's admission (so a newer Orca's host still refuses),
- * pinned to the build the deferral was decided over. Counted terminals survive on their daemon;
- * `uncounted` is the confirmed Update anyway, where terminals the server runs itself end.
+ * A WSL host started the server without the distro's registry id (Windows did not answer in time),
+ * or with an earlier distro's, and terminals keep it from restarting. It refuses every move.
  */
-export type WslHostPastLiveTerminals = { incumbentVersion: string | null; uncounted?: true }
+export const ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE = 'orcad_distro_id_unproven'
+
+/** Deferrals whose host row offers Restart as WSL host; an update would not help. */
+export function isWslHostRestartDeferral(code: string | undefined): boolean {
+  return (
+    code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE ||
+    code === ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE
+  )
+}
+
+/** WSL and SSH use the same build pin and scope for an explicit update. */
+export type WslHostPastLiveTerminals = OrcadManagedPastLiveTerminals
 
 /** A host a newer Orca runs refused this build: only Force (or updating Orca) changes that. */
 export const ORCAD_HOST_NEWER_DEFERRAL_CODE = 'orcad_host_newer'
@@ -89,7 +102,8 @@ export type WslHostDeferredUpdate = {
   forceable: boolean
   /** The build the deferral was decided over; Update anyway is pinned to it. Absent from older mains. */
   incumbentVersion?: string | null
-  /** Its census counted zero running chats, so passing live terminals ends no chat turn. */
+  firstBlockingChatTitle?: string
+  /** Its census ruled out chat interruptions when passing live terminals. */
   countedNoChats?: true
   /** The incumbent server is proven stopped and could not restart; only a kept daemon may hold terminals (#52171). */
   incumbentStopped?: true
@@ -100,11 +114,15 @@ export type WslHostCapability = {
   serverFiles: boolean
   /** False in serve-only or after a live policy block: saved hosts work, but nothing is added or moved. Absent from older mains. */
   acceptsNewWork?: boolean
+  /** Stage 2 (the code's rollout, or a cached policy): bridge projects move on their own. Absent from older mains, so off. */
+  autoMovesBridgeProjects?: boolean
+  /** The bridge's end state (the code's rollout, or a cached policy): local `\\wsl.localhost` projects are offline. Absent from older mains, so off. */
+  bridgeOffline?: boolean
 }
 
 /**
  * What removing a host left behind in its distro, in the census vocabulary: `live` when something
- * is proven still running, `unverifiable` when Orca could not tell. `kept` (E11): the host stays
+ * is proven still running, `unverifiable` when Orca could not tell. `kept`: the host stays
  * listed with its stop pending, so Remove can retry; older mains removed it anyway.
  */
 export type WslHostServerStop =
@@ -143,6 +161,8 @@ export type WslHostAddResult =
       /** `message`'s WSL_HOST_ADD_REFUSAL_COPY code; absent when `message` is verbatim error text. */
       errorCode?: string
       errorParams?: WslHostCopyParams
+      /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
+      leftoverServerFiles?: boolean
     }
 
 export function wslHostEnvironmentLabel(distro: string): string {

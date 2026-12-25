@@ -37,7 +37,26 @@ export function parseRelayedWslHostEnvironmentId(
   }
 }
 
+/** The local pairing and transport used to reach this host. */
+export function pairingEnvironmentId(environmentId: string): string {
+  return parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? environmentId
+}
+
 /** The envelope's executionHost the paired machine relays on: its own id for the WSL host. */
 export function relayedWslExecutionHost(target: RelayedWslHostTarget): `runtime:${string}` {
   return `runtime:${encodeURIComponent(target.hostEnvironmentId)}`
+}
+
+/** A relayed WSL host's OS before its own status arrives: Linux, as only WSL rows mint its id. */
+export function relayedWslHostPlatform(environmentId: string): 'linux' | null {
+  return parseRelayedWslHostEnvironmentId(environmentId) ? 'linux' : null
+}
+
+/** Whether this id names a WSL host relayed through one of these machines. */
+export function isRelayedThroughAny(
+  environmentId: string,
+  machineIds: ReadonlySet<string>
+): boolean {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  return target !== null && machineIds.has(target.pairedEnvironmentId)
 }
