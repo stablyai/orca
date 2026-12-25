@@ -3891,9 +3891,9 @@
         "pasteTooLarge": "붙여넣기 내용이 너무 큽니다."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS에서 파일 접근 확인 창이 방금 표시되었습니다",
+        "fileAccessTitle": "macOS가 파일 접근 권한을 요청했습니다",
         "titleMany": "macOS에서 파일 접근 확인 창이 {{count}}번 표시되었습니다",
-        "subtitle": "전체 디스크 접근 권한을 허용하면 이 창이 표시되지 않습니다.",
+        "subtitle": "전체 디스크 접근 권한으로 이러한 요청을 줄일 수 있습니다.",
         "enable": "전체 디스크 접근 권한 켜기",
         "close": "닫기",
         "dismiss": "다시 표시하지 않기"
