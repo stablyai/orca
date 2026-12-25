@@ -1,0 +1,156 @@
+diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
+index a71b12e..3065781 100644
+--- a/src/common/InputHandler.ts
++++ b/src/common/InputHandler.ts
+@@ -2469,7 +2469,6 @@ export class InputHandler extends Disposable implements IInputHandler {
+       case 58:
+         attr.extended = attr.extended.clone();
+         attr.extended.underlineColor = this._updateAttrColor(attr.extended.underlineColor, accu[1], accu[3], accu[4], accu[5]);
+-        attr.updateExtended();
+     }
+ 
+     return advance;
+diff --git a/src/common/SortedList.ts b/src/common/SortedList.ts
+index c6dcf18..8a10076 100644
+--- a/src/common/SortedList.ts
++++ b/src/common/SortedList.ts
+@@ -22,8 +22,7 @@ export class SortedList<T> {
+   private readonly _flushInsertedTask: InstanceType<typeof IdleTaskQueue>;
+   private _isFlushingInserted = false;
+ 
+-  private readonly _deletedIndices = new Set<number>();
+-  private readonly _indicesByValue = new Map<T, number | number[]>();
++  private readonly _deletedIndices: number[] = [];
+   private readonly _flushDeletedTask: InstanceType<typeof IdleTaskQueue>;
+   private _isFlushingDeleted = false;
+ 
+@@ -37,11 +36,10 @@ export class SortedList<T> {
+ 
+   public clear(): void {
+     this._array.length = 0;
+-    this._indicesByValue.clear();
+     this._insertedValues.length = 0;
+     this._flushInsertedTask.clear();
+     this._isFlushingInserted = false;
+-    this._deletedIndices.clear();
++    this._deletedIndices.length = 0;
+     this._flushDeletedTask.clear();
+     this._isFlushingDeleted = false;
+   }
+@@ -71,7 +69,6 @@ export class SortedList<T> {
+     }
+ 
+     this._array = newArray;
+-    this._rebuildIdentityIndex();
+     this._insertedValues.length = 0;
+   }
+ 
+@@ -81,60 +78,54 @@ export class SortedList<T> {
+     }
+   }
+ 
+-  private _rebuildIdentityIndex(): void {
+-    this._indicesByValue.clear();
+-    // Reverse indices let duplicate identities remove their first occurrence in O(1).
+-    for (let index = this._array.length - 1; index >= 0; index--) {
+-      const value = this._array[index];
+-      const indices = this._indicesByValue.get(value);
+-      if (indices === undefined) {
+-        this._indicesByValue.set(value, index);
+-      } else if (typeof indices === 'number') {
+-        this._indicesByValue.set(value, [indices, index]);
+-      } else {
+-        indices.push(index);
+-      }
+-    }
+-  }
+-
+   public delete(value: T): boolean {
+     this._flushCleanupInserted();
+-    // Marker disposal mutates the sort key before removal; identity stays stable.
+-    const indices = this._indicesByValue.get(value);
+-    if (indices === undefined) {
++    if (this._array.length === 0) {
+       return false;
+     }
+-    const index = typeof indices === 'number' ? indices : indices.pop();
+-    if (index === undefined) {
++    const key = this._getKey(value);
++    if (key === undefined) {
+       return false;
+     }
+-    if (typeof indices === 'number' || indices.length === 0) {
+-      this._indicesByValue.delete(value);
++    i = this._search(key);
++    if (i === -1) {
++      return false;
+     }
+-    if (this._deletedIndices.size === 0) {
+-      this._flushDeletedTask.enqueue(() => this._flushDeleted());
++    if (this._getKey(this._array[i]) !== key) {
++      return false;
+     }
+-    this._deletedIndices.add(index);
+-    return true;
++    do {
++      if (this._array[i] === value) {
++        if (this._deletedIndices.length === 0) {
++          this._flushDeletedTask.enqueue(() => this._flushDeleted());
++        }
++        this._deletedIndices.push(i);
++        return true;
++      }
++    } while (++i < this._array.length && this._getKey(this._array[i]) === key);
++    return false;
+   }
+ 
+   private _flushDeleted(): void {
+     this._isFlushingDeleted = true;
+-    const newArray = new Array(this._array.length - this._deletedIndices.size);
++    const sortedDeletedIndices = this._deletedIndices.sort((a, b) => a - b);
++    let sortedDeletedIndicesIndex = 0;
++    const newArray = new Array(this._array.length - sortedDeletedIndices.length);
+     let newArrayIndex = 0;
+     for (let i = 0; i < this._array.length; i++) {
+-      if (!this._deletedIndices.has(i)) {
++      if (sortedDeletedIndices[sortedDeletedIndicesIndex] === i) {
++        sortedDeletedIndicesIndex++;
++      } else {
+         newArray[newArrayIndex++] = this._array[i];
+       }
+     }
+     this._array = newArray;
+-    this._rebuildIdentityIndex();
+-    this._deletedIndices.clear();
++    this._deletedIndices.length = 0;
+     this._isFlushingDeleted = false;
+   }
+ 
+   private _flushCleanupDeleted(): void {
+-    if (!this._isFlushingDeleted && this._deletedIndices.size > 0) {
++    if (!this._isFlushingDeleted && this._deletedIndices.length > 0) {
+       this._flushDeletedTask.flush();
+     }
+   }
+diff --git a/src/common/buffer/AttributeData.ts b/src/common/buffer/AttributeData.ts
+index 9569755..b37c155 100644
+--- a/src/common/buffer/AttributeData.ts
++++ b/src/common/buffer/AttributeData.ts
+@@ -168,7 +168,7 @@ export class ExtendedAttrs implements IExtendedAttrs {
+   }
+   public set underlineColor(value: number) {
+     this._ext &= ~(Attributes.CM_MASK | Attributes.RGB_MASK);
+-    this._ext |= (value === -1 ? 0 : value) & (Attributes.CM_MASK | Attributes.RGB_MASK);
++    this._ext |= value & (Attributes.CM_MASK | Attributes.RGB_MASK);
+   }
+ 
+   private _urlId: number = 0;
+@@ -208,7 +208,6 @@ export class ExtendedAttrs implements IExtendedAttrs {
+    * that needs to be persistant in the buffer.
+    */
+   public isEmpty(): boolean {
+-    return this.underlineStyle === UnderlineStyle.NONE && this._urlId === 0 && this.payload === undefined
+-      && (this.underlineColor & Attributes.CM_MASK) === 0;
++    return this.underlineStyle === UnderlineStyle.NONE && this._urlId === 0 && this.payload === undefined;
+   }
+ }
