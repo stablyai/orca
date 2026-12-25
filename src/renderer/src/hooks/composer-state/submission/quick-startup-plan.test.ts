@@ -10,7 +10,6 @@ function input(overrides: Partial<QuickComposerStartupInput>): QuickComposerStar
     draftPrompt: null,
     settings: { ...getDefaultSettings('/tmp'), agentDefaultArgs: { claude: '--model haiku' } },
     launchHost: { kind: 'known', platform: 'linux', hostKind: 'local' },
-    shell: null,
     isRemote: false,
     telemetrySource: 'sidebar',
     ...overrides
