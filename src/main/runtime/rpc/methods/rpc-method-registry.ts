@@ -42,6 +42,7 @@ import { PLUGIN_DEV_EMIT_METHODS } from './plugins/plugin-dev-emit'
 import { PLUGIN_DEV_REQUEST_METHODS } from './plugins/plugin-dev-request'
 import { PLUGIN_INSTALL_METHODS } from './plugins/plugin-install-methods'
 import { UPDATER_METHODS } from './updater/updater'
+import { CLIENT_WRITE_METHODS } from './client-writes/client-write-methods'
 import { PREFLIGHT_METHODS } from './preflight/preflight'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports/workspace-ports'
 import { NETWORK_PORT_FORWARD_METHODS } from './workspace-ports/network-port-forward'
@@ -165,6 +166,7 @@ const SERVICE_RPC_METHODS = [
   ...PLUGIN_DEV_REQUEST_METHODS,
   ...PLUGIN_INSTALL_METHODS,
   ...UPDATER_METHODS,
+  ...CLIENT_WRITE_METHODS,
   ...PREFLIGHT_METHODS,
   ...WORKSPACE_PORT_METHODS,
   ...NETWORK_PORT_FORWARD_METHODS,

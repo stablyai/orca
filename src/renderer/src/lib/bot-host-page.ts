@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
-import { resolveNativeChatHttpLinkSourceOwner } from '@/components/native-chat/links/actions/native-chat-http-link-source-owner'
+import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/native-chat-http-link-source-owner'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   isExpectedSshBrowserRoute
@@ -24,7 +24,7 @@ import {
 } from './browser/navigation/http-link-routing'
 import { readBotHostListed, readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
 import { useHostBots } from './bot-catalog'
-import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
+import { botHostNeedsBotMessage } from '@/lib/host-copy/bot-host-copy'
 import { isSameBot, type BotRef } from './bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,

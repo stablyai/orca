@@ -31,10 +31,9 @@ export function requestMobileSessionTerminalCreate(args: {
   agent?: MobileNewTabAgentOption['agent']
   options?: MobileQuickCommandLaunch['options']
   shell?: string
-  sourceChatFork?: { sessionId: string; throughEntryId?: string }
+  /** name: the fork's session name, for CLIs that take one. */
+  sourceChatFork?: { sessionId: string; throughEntryId?: string; name?: string }
   viewMode?: 'chat'
-  /** A fork's session name, for CLIs that take one. */
-  forkName?: string
 }) {
   const {
     client,
@@ -45,8 +44,7 @@ export function requestMobileSessionTerminalCreate(args: {
     options,
     shell,
     sourceChatFork,
-    viewMode,
-    forkName
+    viewMode
   } = args
   const params = {
     worktree: `id:${worktreeId}`,
@@ -61,7 +59,7 @@ export function requestMobileSessionTerminalCreate(args: {
     ...(shell ? { shell } : {}),
     ...(sourceChatFork ? { sourceChatFork: chatForkRequestSource(sourceChatFork) } : {}),
     ...(viewMode ? { viewMode } : {}),
-    ...(sourceChatFork && forkName ? { forkName } : {}),
+    ...(sourceChatFork?.name ? { forkName: sourceChatFork.name } : {}),
     activate: false,
     select: true,
     navigation: 'caller' as const

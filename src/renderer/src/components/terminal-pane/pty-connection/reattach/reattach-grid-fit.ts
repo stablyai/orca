@@ -7,6 +7,24 @@ import { resolvePositiveTerminalDimensions } from '../../snapshots/terminal-snap
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
+/** Takes the replay's capture grid without forwarding that resize to the PTY. */
+export function resizePaneForReplay(
+  session: ReattachPayloadSession,
+  cols: number,
+  rows: number
+): void {
+  const { terminal } = session.pane
+  if (terminal.cols === cols && terminal.rows === rows) {
+    return
+  }
+  session.suppressStructuralReplayPtyResize = true
+  try {
+    terminal.resize(cols, rows)
+  } finally {
+    session.suppressStructuralReplayPtyResize = false
+  }
+}
+
 /** Records a too-wide alt frame the reattach replay omitted, keyed by its capture width. */
 export function noteReattachAltFrameSkip(
   ctx: ReattachPayloadContext,

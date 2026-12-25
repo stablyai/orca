@@ -130,10 +130,6 @@ export function verifyManagedTunnelServing(environment: KnownRuntimeEnvironment)
   return managedTunnels.verifyServing(environment)
 }
 
-export function disposeOrcadManagedTunnels(): void {
-  managedTunnels.dispose()
-}
-
 // System SSH forwards have independent processes and can outlive Orca.
 export function shutdownOrcadManagedTunnels(): Promise<void> {
   return managedTunnels.shutdown()

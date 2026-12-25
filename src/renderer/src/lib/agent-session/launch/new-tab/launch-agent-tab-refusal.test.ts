@@ -1,5 +1,5 @@
 // An agent launch on a relayed WSL host its machine stopped idle is refused without waking it (an
-// automatic launch reaches this too, E9); the refusal offers the person a Wake that does.
+// automatic launch reaches this too); the refusal offers the person a Wake that does.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'

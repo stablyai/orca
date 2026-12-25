@@ -23,6 +23,7 @@ import {
   decodeTrimmedUtf8Buffer,
   joinLeafPath
 } from '../../../ipc/worktrees/creation/packed-refs-parser'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
@@ -37,16 +38,21 @@ const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
+// Allow one primary row in addition to the linked worktrees.
+export function skipsOversizedAdminProbe(previous?: WorktreeCatalogObservation): boolean {
+  return (
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  )
+}
+
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>,
   previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
-  // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
-  const skipProbe =
-    previous?.adminFingerprint === null &&
-    previous.outcome.kind === 'rows' &&
-    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  const skipProbe = skipsOversizedAdminProbe(previous)
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)
@@ -265,7 +271,7 @@ async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
     return names.sort()
   } catch (err) {
     // A repo with no linked worktrees has no admin dir at all; anything else is a real read failure.
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return []
     }
     throw err
@@ -277,7 +283,7 @@ async function readTrimmedFile(filePath: string): Promise<string | null> {
     const trimmed = decodeTrimmedUtf8Buffer(await readFile(filePath))
     return trimmed.length > 0 ? trimmed : null
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return null
     }
     throw err
@@ -289,7 +295,7 @@ async function readFileStamp(filePath: string): Promise<string> {
     const stats = await stat(filePath)
     return `${stats.mtimeMs}:${stats.size}`
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return MISSING
     }
     throw err
@@ -301,14 +307,9 @@ async function readExistenceStamp(targetPath: string): Promise<string> {
     await stat(targetPath)
     return 'y'
   } catch (err) {
-    if (isMissingEntryError(err)) {
+    if (isDefinitiveAbsence(err)) {
       return 'n'
     }
     throw err
   }
-}
-
-function isMissingEntryError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

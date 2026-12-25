@@ -39,9 +39,10 @@ type JournalDomainQueueSelection = {
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
-  mailJoinsTurn?: boolean
+  mailJoinsTurn?: boolean | 'urgent'
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
-   *  a person's queued non-command follow-ups in order; `'hold'` keeps later mail behind them. */
+   *  a person's queued non-command follow-ups and turn-sharing automation runs in order;
+   *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
@@ -167,10 +168,11 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
-      // Only a person's queued follow-up drains mid-turn; tasks and automation turns wait for turn end.
+      // Tasks, other unattended turns and runs whose result posts elsewhere wait for turn end.
       const boundaryEligible =
-        journalDomainAdmittedPersonal(card) &&
-        card.body.origin !== 'automation-run' &&
+        (card.body.origin === 'automation-run'
+          ? card.body.automationRun?.sharesTurn === true && card.body.from === undefined
+          : journalDomainAdmittedPersonal(card)) &&
         !selection.mailOnly &&
         !card.body.command &&
         !pastQueueBarrier &&
@@ -180,7 +182,10 @@ export function nextJournalDomainQueueCard(
       const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
       const joins =
         card.deliveryMode === 'steer' ||
-        (mail && selection.mailJoinsTurn !== false && !pastBoundaryQueuedCard) ||
+        (mail &&
+          selection.mailJoinsTurn !== false &&
+          (selection.mailJoinsTurn !== 'urgent' || mail.messages.some(({ urgent }) => urgent)) &&
+          !pastBoundaryQueuedCard) ||
         joinsByBoundary
       if (steer && (card.body.command || !joins)) {
         pastQueueBarrier = true
