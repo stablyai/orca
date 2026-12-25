@@ -1,10 +1,14 @@
-// Captures in-flight turn completions that finish while `openAnchorThread` is awaiting network I/O
-// and enqueues their final reply into the durable local connector reply journal.
+// Captures in-flight turn completions that finish while `openAnchorThread` is awaiting network I/O,
+// enqueues their turn-scoped final reply into the durable local connector reply journal, and retains
+// failed captures in a bounded-backoff retry queue until persistence succeeds.
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { deriveNativeChatRowContent } from '../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
+import { HOST_CLOCK } from '../external-conversations/external-conversation-host'
+import { endedChatTurnRow } from '../external-conversations/external-conversation-turn-opener'
 import {
   localReplyAccount,
   localTurnReplyDeliveryId
@@ -13,7 +17,140 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import type { CapturedTurnCompletion } from './continue-in-connector-contract'
 import { enqueueLocalFilledReply } from './disconnect-replies'
 
+const RETRY_BASE_MS = 1_000
+const RETRY_MAX_MS = 30_000
+
 let completionSubSeq = 0
+
+type PendingCaptureRetry = {
+  key: string
+  externalId: string
+  persist: () => Promise<boolean | void>
+  onSaved?: () => void | Promise<void>
+  signal: AbortSignal
+  onAbort: () => void
+}
+
+const pendingRetries = new Map<string, PendingCaptureRetry>()
+let retryTimer: { cancel: () => void } | null = null
+let retryAttempt = 0
+let flushing: Promise<void> | null = null
+let flushAgain = false
+
+function clearRetryTimer(): void {
+  retryTimer?.cancel()
+  retryTimer = null
+}
+
+function removePendingRetry(key: string): void {
+  const entry = pendingRetries.get(key)
+  if (!entry) {
+    return
+  }
+  entry.signal.removeEventListener('abort', entry.onAbort)
+  pendingRetries.delete(key)
+  if (pendingRetries.size === 0) {
+    clearRetryTimer()
+    retryAttempt = 0
+  }
+}
+
+function scheduleRetry(): void {
+  if (retryTimer || pendingRetries.size === 0) {
+    return
+  }
+  const delayMs = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** retryAttempt)
+  retryAttempt += 1
+  retryTimer = HOST_CLOCK.setTimer(() => {
+    retryTimer = null
+    void flushCapturedTurnRetries()
+  }, delayMs)
+}
+
+export function enqueueCapturedTurnRetry(input: {
+  link: ExternalConversationLink
+  completion: CapturedTurnCompletion
+  persist: () => Promise<boolean | void>
+  onSaved?: () => void | Promise<void>
+  signal: AbortSignal
+}): void {
+  if (input.signal.aborted) {
+    return
+  }
+  const key = `${input.link.externalId}\0${input.completion.turnId}`
+  if (pendingRetries.has(key)) {
+    return
+  }
+  const onAbort = (): void => {
+    removePendingRetry(key)
+  }
+  input.signal.addEventListener('abort', onAbort, { once: true })
+  pendingRetries.set(key, {
+    key,
+    externalId: input.link.externalId,
+    persist: input.persist,
+    onSaved: input.onSaved,
+    signal: input.signal,
+    onAbort
+  })
+  scheduleRetry()
+}
+
+export function flushCapturedTurnRetries(externalId?: string): Promise<void> {
+  if (pendingRetries.size === 0) {
+    return Promise.resolve()
+  }
+  if (flushing) {
+    flushAgain = true
+    return flushing
+  }
+  clearRetryTimer()
+  const run = drainPendingRetries(externalId).finally(() => {
+    if (flushing === run) {
+      flushing = null
+    }
+    if (flushAgain && !retryTimer && pendingRetries.size > 0) {
+      flushAgain = false
+      return flushCapturedTurnRetries()
+    }
+    return undefined
+  })
+  flushing = run
+  return run
+}
+
+async function drainPendingRetries(externalId?: string): Promise<void> {
+  const targets = [...pendingRetries.values()].filter(
+    (entry) => externalId === undefined || entry.externalId === externalId
+  )
+  let anyFailed = false
+  for (const entry of targets) {
+    if (entry.signal.aborted) {
+      removePendingRetry(entry.key)
+      continue
+    }
+    let settled = false
+    try {
+      settled = (await entry.persist()) !== false
+    } catch (error) {
+      console.warn('[continue-in-connector] captured turn reply retry failed; will retry', error)
+    }
+    if (!settled) {
+      anyFailed = true
+      continue
+    }
+    removePendingRetry(entry.key)
+    retryAttempt = 0
+    try {
+      await entry.onSaved?.()
+    } catch (error) {
+      console.warn('[continue-in-connector] afterLinked wake after retry failed', error)
+    }
+  }
+  if (anyFailed || pendingRetries.size > 0) {
+    scheduleRetry()
+  }
+}
 
 export function watchSessionTurnCompletion(
   sessionIds: readonly string[],
@@ -39,38 +176,49 @@ export function watchSessionTurnCompletion(
   })
 }
 
+/** Reads only the completed turn's own rows and persists its reply; throws or returns false when retry is needed. */
 export async function enqueueCapturedSessionTurnReply(
   link: ExternalConversationLink,
   completion: CapturedTurnCompletion
-): Promise<void> {
+): Promise<boolean> {
+  const account = localReplyAccount(link)
+  if (!account) {
+    return true
+  }
   const chatHost = getStructuredAgentSessionHost()
   const journal = chatHost?.deps.store.connectorReplies?.()
-  const account = localReplyAccount(link)
-  if (!chatHost || !journal || !account) {
-    return
+  if (!chatHost || !journal) {
+    return false
   }
-  const reads = await chatHost.journalReads(completion.sessionId).catch(() => null)
-  const win = await reads?.operationWindow({ turnIds: [completion.turnId] }).catch(() => null)
-  const items = win?.snapshot.items ?? []
-  const parts: string[] = []
-  let turnStartedAt: number | null = null
-  for (const item of items) {
-    const body = item.body
-    if (body.kind === 'status' && body.turnLifecycle?.turnId === completion.turnId) {
-      turnStartedAt = body.turnLifecycle.startedAt ?? turnStartedAt
-    } else if (body.kind === 'message' && body.role === 'assistant') {
-      const md = deriveNativeChatRowContent(body.blocks).markdown.trim()
-      if (md) {
-        parts.push(md)
-      }
-    }
+  if (journal.readOnly) {
+    return true
   }
-  const rawProse = parts.join('\n\n').trim()
-  const prose = rawProse ? connectorReplyWords(rawProse, { bot: Boolean(link.bot) }) : null
+  const reads = await chatHost.journalReads(completion.sessionId)
+  if (!reads) {
+    return false
+  }
+  // Bound the read start to this turn (`withoutTurnAhead: true`) and filter to `turnRow.itemId` below
+  // so neither earlier nor later turns can bleed into the captured reply.
+  const win = await reads.operationWindow({
+    turnIds: [completion.turnId],
+    itemIds: [completion.turnId],
+    anchorsOnly: true,
+    withoutTurnAhead: true,
+    withoutToolOutput: true
+  })
+  const items = win.snapshot.items
+  const turnRow = endedChatTurnRow(items, completion.turnId)
+  if (!turnRow) {
+    return false
+  }
+  const turnStartedAt = readAgentJournalTurn(turnRow.body)?.startedAt ?? null
+  const { prose: rawProse, botProse } = structuredAgentSessionTurnReply(items, turnRow.itemId)
+  const candidate = (link.bot ? botProse : rawProse).trim()
+  const prose = candidate ? connectorReplyWords(candidate, { bot: Boolean(link.bot) }) : null
   if (!prose) {
-    return
+    return true
   }
-  await enqueueLocalFilledReply(journal, {
+  return enqueueLocalFilledReply(journal, {
     account,
     deliveryId: localTurnReplyDeliveryId(
       link.externalId,

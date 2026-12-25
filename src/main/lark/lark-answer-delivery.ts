@@ -28,6 +28,7 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
+    onRefused?: () => void
   }
 ): Promise<string | undefined> {
   const textOptions = { ...options, handlesTextRefusal: true }
@@ -86,6 +87,7 @@ export async function deliverLarkAnswer(
     const line = larkCardText((words) => fillLarkWords(words.refusedAnswer, { app }))
     const lineOptions = { ...textOptions, updateStatusCard: undefined }
     await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+    options.onRefused?.()
   } else if (sent.fileKey) {
     const content = { file_key: sent.fileKey }
     await deliverLarkMessage(client, target, 'file', content, partOptions('file'))

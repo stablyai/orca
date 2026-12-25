@@ -51,11 +51,11 @@ export type ContinueInConnectorRuntime = {
     sessionIds: readonly string[],
     onCompleted: (completion: CapturedTurnCompletion) => void
   ) => () => void
-  /** Enqueues a captured mid-handoff turn reply into the connector reply outbox (deduped by turnId). */
+  /** Enqueues a captured mid-handoff turn reply into the connector reply outbox (returns false when transient unavailability requires retry). */
   enqueueCapturedTurnReply?: (
     link: ExternalConversationLink,
     completion: CapturedTurnCompletion
-  ) => Promise<void>
+  ) => Promise<boolean | void>
   notifyConversationLinked?: () => void
   now?: () => number
 }

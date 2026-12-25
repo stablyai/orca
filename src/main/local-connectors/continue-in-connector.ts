@@ -11,6 +11,7 @@ import {
   type ExternalConversationLinkStore
 } from '../external-conversations/external-conversation-links'
 import { adoptSessionWorkersForConnector } from '../runtime/orchestration/db/connector-workers/adopt-session-workers-for-connector'
+import { enqueueCapturedTurnRetry, flushCapturedTurnRetries } from './continue-in-connector-capture'
 import { buildNativeChatSummary } from './continue-in-connector-summary'
 import {
   ContinueInConnectorError,
@@ -142,6 +143,7 @@ export async function continueNativeChatInConnector(
   const lineageIds = [...new Set([sessionId, ...(input.lineageSessionIds ?? [])])]
   const existing = findExistingLink(runtime.store, lineageIds)
   if (existing) {
+    await flushCapturedTurnRetries(existing.externalId)
     return alreadyLinkedResult(bot, existing)
   }
 
@@ -178,6 +180,7 @@ export async function continueNativeChatInConnector(
 
     const raced = findExistingLink(runtime.store, lineageIds)
     if (raced) {
+      await flushCapturedTurnRetries(raced.externalId)
       return alreadyLinkedResult(bot, raced)
     }
 
@@ -214,11 +217,29 @@ export async function continueNativeChatInConnector(
     stopWatchingCompletions = undefined
     seam.attachExistingLink(workspace, link, { adoptInFlightTurn: true })
     if (capturedCompletions.length > 0 && runtime.enqueueCapturedTurnReply) {
+      const enqueue = runtime.enqueueCapturedTurnReply
       const seenTurns = new Set<string>()
       for (const completion of capturedCompletions) {
         if (!seenTurns.has(completion.turnId)) {
           seenTurns.add(completion.turnId)
-          await runtime.enqueueCapturedTurnReply(link, completion).catch(() => undefined)
+          let settled = false
+          try {
+            settled = (await enqueue(link, completion)) !== false
+          } catch (error) {
+            console.warn(
+              '[continue-in-connector] could not persist captured turn reply; queued for retry',
+              error
+            )
+          }
+          if (!settled) {
+            enqueueCapturedTurnRetry({
+              link,
+              completion,
+              persist: () => enqueue(link, completion),
+              onSaved: () => adapter.afterLinked?.({ bot, anchor, link, runtime }),
+              signal: seam.signal
+            })
+          }
         }
       }
     }
