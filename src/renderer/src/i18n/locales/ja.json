@@ -23049,6 +23049,22 @@
         "set": "目標",
         "checks_one": "{{count}} 件のチェック"
       },
+      "piGoal": {
+        "label": "目標",
+        "statusLabel": "状態",
+        "objectiveLabel": "目標",
+        "usageLabel": "使用量",
+        "tokenUsage": "{{used}} / {{budget}} トークン",
+        "status": {
+          "active": "アクティブ",
+          "continuation": "継続中",
+          "paused": "一時停止中",
+          "resumed": "再開",
+          "cleared": "削除済み",
+          "budgetLimited": "予算に到達",
+          "complete": "達成"
+        }
+      },
       "fileLinks": {
         "notFound": "ファイルが見つかりません: {{value0}}",
         "unverifiable": "{{value0}} を確認できませんでした: {{value1}}",

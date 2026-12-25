@@ -1108,6 +1108,22 @@
       "checks_other": "{{count}} vérifications",
       "last-check": "Dernière vérification de l'objectif"
     },
+    "piGoal": {
+      "label": "Objectif",
+      "statusLabel": "Statut",
+      "objectiveLabel": "Objectif",
+      "usageLabel": "Utilisation",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "actif",
+        "continuation": "se poursuit",
+        "paused": "suspendu",
+        "resumed": "repris",
+        "cleared": "effacé",
+        "budgetLimited": "budget atteint",
+        "complete": "atteint"
+      }
+    },
     "rewind": {
       "title": "Revenir ici ?",
       "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
