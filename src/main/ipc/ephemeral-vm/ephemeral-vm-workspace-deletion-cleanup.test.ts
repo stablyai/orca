@@ -1,4 +1,6 @@
-import { existsSync, mkdtempSync } from 'node:fs'
+import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -12,6 +14,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -27,10 +30,21 @@ import {
 } from '../../persistence/persistence-test-harness'
 import type { IpcHandleListener } from '../lazy-ipc-handle-group'
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { PROJECT_RUNTIME_METHODS } from '../../runtime/rpc/methods/projects/project-runtime-rpc-methods'
+import { WORKTREE_CATALOG_METHODS } from '../../runtime/rpc/methods/workspaces/worktree-catalog-methods'
 
 const environment = vi.hoisted(() => ({
   userDataPath: '',
-  list: vi.fn<() => Promise<RuntimeRpcResponse<unknown>>>()
+  list: vi.fn<
+    (
+      registry: unknown,
+      selector: string,
+      method: string,
+      params: unknown
+    ) => Promise<RuntimeRpcResponse<unknown>>
+  >()
 }))
 
 vi.mock('electron', () => ({
@@ -74,11 +88,12 @@ function seedVm(
   },
   options: Pick<EphemeralVmRuntimeRecord, 'fromVmShortcut'> & {
     status?: EphemeralVmRuntimeRecord['status']
-  } = {}
+  } = {},
+  projectRoot = '/workspace/a'
 ): void {
   const connection = {
     type: 'ssh' as const,
-    projectRoot: checkout === 'provisioned-root' ? '/workspace/a' : '/workspace',
+    projectRoot: checkout === 'provisioned-root' ? projectRoot : '/workspace',
     target: { label: 'VM', host: 'vm.example.invalid', port: 22, username: 'dev' }
   }
   upsertEphemeralVmRuntime(environment.userDataPath, {
@@ -92,7 +107,7 @@ function seedVm(
       destroy: 'echo destroyed > destroyed.txt',
       ...(checkout === 'provisioned-root' ? { checkoutMode: checkout } : {})
     },
-    workspaceId: A,
+    workspaceId: checkout === 'provisioned-root' ? `repo::${projectRoot}` : A,
     ...server,
     status: 'running',
     ...options,
@@ -135,10 +150,9 @@ it('destroys a VM only when its last workspace is deleted, whichever created it'
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
 })
 
-it('asks the managed server of a VM recorded only by its SSH target', async () => {
-  seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
+async function seedManagedEnvironment(id: string): Promise<void> {
   await addManagedOrcadEnvironment(environment.userDataPath, {
-    id: 'managed',
+    id,
     name: 'VM',
     pairingCode: encodePairingOffer({
       v: 2,
@@ -153,6 +167,11 @@ it('asks the managed server of a VM recorded only by its SSH target', async () =
       remotePort: 6768
     }
   })
+}
+
+it('asks the managed server of a VM recorded only by its SSH target', async () => {
+  seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
+  await seedManagedEnvironment('managed')
   vmLists([B])
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   expect(listEphemeralVmRuntimes(environment.userDataPath)[0]?.runtimeEnvironmentId).toBe('managed')
@@ -206,11 +225,18 @@ const pairedOwner = { workspaceId: A, pairingRevision: 1 }
 function shortcutInventory(
   worktrees: { id: string; isMainWorktree?: boolean }[],
   authoritative = true,
-  sourceRepoIds = ['repo']
+  sourceRepoIds = ['repo'],
+  verifiedNow = true
 ): void {
   for (const result of [
     { projects: [{ sourceRepoIds }] },
-    { repoId: 'repo', authoritative, source: 'git', worktrees }
+    {
+      repoId: 'repo',
+      authoritative,
+      ...(verifiedNow ? { verifiedNow: true } : {}),
+      source: 'git',
+      worktrees
+    }
   ]) {
     environment.list.mockResolvedValueOnce({
       id: '1',
@@ -232,11 +258,70 @@ it('keeps a shortcut VM with a second checkout missing from the desktop and perm
   expect(await cleanup(shortcutRoot, pairedOwner)).toEqual({ destroyed: true, owner: A })
 })
 
+it('keeps a dirty checkout added out of band after the guest cached its worktree list', async () => {
+  const guestRepo = join(realpathSync(root), 'guest')
+  mkdirSync(guestRepo)
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: guestRepo })
+  git('init', '-q')
+  git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'init'
+  )
+  const guestStore = createSqliteTestStore(Store, {
+    dataFile: join(root, 'guest-profile', 'data.json')
+  })
+  guestStore.addRepo(makeRepo({ id: 'repo', path: guestRepo, executionHostId: 'local' }))
+  const dispatcher = new RpcDispatcher({
+    runtime: new OrcaRuntimeService(guestStore),
+    methods: [...PROJECT_RUNTIME_METHODS, ...WORKTREE_CATALOG_METHODS]
+  })
+  const guestCall = (method: string, params: unknown) =>
+    dispatcher.dispatch({ id: 'guest', authToken: 'test', method, params })
+  const workspaceId = `repo::${guestRepo}`
+  expect(await guestCall('worktree.detectedList', { repo: 'id:repo' })).toMatchObject({
+    ok: true,
+    result: { authoritative: true, worktrees: [{ id: workspaceId }] }
+  })
+
+  const extra = join(root, 'extra')
+  git('worktree', 'add', '-qb', 'out-of-band', extra)
+  const dirtyFile = join(extra, 'unsaved.txt')
+  writeFileSync(dirtyFile, 'local work')
+  seedVm('provisioned-root', undefined, { fromVmShortcut: true }, guestRepo)
+  await seedManagedEnvironment('env')
+  environment.list.mockImplementation(async (_registry, selector, method, params) => {
+    await resolveEnvironment(environment.userDataPath, selector)
+    return guestCall(method, params)
+  })
+  await expect(
+    cleanup({ workspaceId, shortcutRoot: true }, { workspaceId, pairingRevision: 1 })
+  ).rejects.toThrow('checkout inventory changed')
+  expect(existsSync(dirtyFile)).toBe(true)
+  expect(existsSync(join(root, 'destroyed.txt'))).toBe(false)
+
+  git('worktree', 'remove', '--force', extra)
+  expect(
+    await cleanup({ workspaceId, shortcutRoot: true }, { workspaceId, pairingRevision: 1 })
+  ).toEqual({ destroyed: true, owner: workspaceId })
+})
+
 it.each([
   {
     name: 'a non-authoritative checkout scan',
     options: { fromVmShortcut: true } as const,
     inventory: () => shortcutInventory([{ id: A, isMainWorktree: true }], false),
+    error: 'couldn’t verify the VM’s workspaces'
+  },
+  {
+    name: 'an older guest that does not confirm a fresh scan',
+    options: { fromVmShortcut: true } as const,
+    inventory: () => shortcutInventory([{ id: A, isMainWorktree: true }], true, ['repo'], false),
     error: 'couldn’t verify the VM’s workspaces'
   },
   {

@@ -15,6 +15,19 @@ import {
 } from './runtime-worktree-catalog-read'
 import { isCurrentWorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { claimWorktreeCatalogHygiene } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { listRegisteredWorktreeGraph } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import { isWslMovedGitProject } from '../../../workspaces/catalog/wsl-moved-project-worktrees'
+import {
+  snapshotPendingWorktreeRemovals,
+  withUnregisteredRemovalCheckouts
+} from '../../../workspaces/removal/worktree-removal-listing'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 
 export type WitnessedRuntimeWorktreeScan = RuntimeWorktreeScanResult & {
   /** A concurrent worktree change made these scan rows stale. */
@@ -102,4 +115,60 @@ export function scanRuntimeWorktreesUntilNotOvertaken(
     () => scanRuntimeWorktreesWithMutationWitness(store, repo, scanRepo),
     () => true
   )
+}
+
+/** Uncached inventory for VM deletion; never hide in-flight or leftover checkouts. */
+export async function verifyRuntimeWorktreeInventory(
+  store: RuntimeStore,
+  repo: Repo
+): Promise<DetectedWorktreeListResult> {
+  const unavailable = new Error('Could not verify the current local Git worktree inventory.')
+  const canVerify = () => {
+    const repos = store.getRepos()
+    return (
+      repos.length === 1 &&
+      repos[0].id === repo.id &&
+      repos[0].path === repo.path &&
+      getRepoExecutionHostId(repos[0]) === LOCAL_EXECUTION_HOST_ID &&
+      ![...snapshotPendingWorktreeRemovals().values()].some((record) => record.repoId === repo.id)
+    )
+  }
+  if (isFolderRepo(repo) || isWslMovedGitProject(repo) || !canVerify()) {
+    throw unavailable
+  }
+  const { worktrees, superseded } = await scanUntilNotOvertaken(
+    repo.id,
+    async () => {
+      const generation = getLocalWorktreeScanGeneration(repo.id)
+      const gitWorktrees = await listRegisteredWorktreeGraph(
+        repo.path,
+        { includeCreatePreparations: true },
+        true
+      )
+      if (gitWorktrees.length === 0) {
+        throw unavailable
+      }
+      return {
+        worktrees: await withUnregisteredRemovalCheckouts(repo.id, gitWorktrees),
+        superseded: !isLocalWorktreeScanGenerationCurrent(repo.id, generation)
+      }
+    },
+    canVerify
+  )
+  if (superseded || !canVerify()) {
+    throw unavailable
+  }
+  return {
+    repoId: repo.id,
+    repoKind: 'git',
+    authoritative: true,
+    verifiedNow: true,
+    source: 'git',
+    worktrees: worktrees.map((worktree) => ({
+      ...mergeWorktree(repo.id, worktree, undefined, repo.displayName),
+      ownership: 'unknown-legacy',
+      selectedCheckout: false,
+      visible: true
+    }))
+  }
 }

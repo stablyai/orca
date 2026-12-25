@@ -46,6 +46,7 @@ const DetectedWorktrees = lazyZodSchema(() =>
   Worktrees.extend({
     repoId: z.string(),
     authoritative: z.literal(true),
+    verifiedNow: z.literal(true),
     source: z.literal('git')
   })
 )
@@ -84,9 +85,10 @@ async function requireOnlyShortcutRoot(
       'The VM’s project inventory changed. Only a VM with its original project can be deleted here.'
     )
   }
-  // Unlike worktree.list, the detected catalog scans Git and includes hidden checkouts.
+  // The guest must acknowledge an uncached scan of its only registered repository.
   const detected = await call(environmentId, 'worktree.detectedList', {
-    repo: `id:${repoId}`
+    repo: `id:${repoId}`,
+    verifyNow: true
   }).catch(() => undefined)
   const scan = detected?.ok ? DetectedWorktrees.safeParse(detected.result).data : undefined
   if (!scan || scan.repoId !== repoId || scan.truncated === true) {
