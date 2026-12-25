@@ -64,7 +64,8 @@ async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolea
 
 export function readWorkerAutoClose(
   target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject
+  subject: WorkerAutoCloseSubject,
+  options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
   return hostKeepsWorkersOpen(target)
     .then((supported) =>
@@ -73,7 +74,7 @@ export function readWorkerAutoClose(
             target,
             'orchestration.workerAutoClose',
             hostWorkerSubject(target, subject),
-            RPC_OPTIONS
+            { ...RPC_OPTIONS, background: options.background }
           )
         : null
     )
@@ -182,7 +183,8 @@ export function useWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readWorkerAutoClose(target, subject),
+      // A worker pane left open is no use of an idle WSL host.
+      () => readWorkerAutoClose(target, subject, { background: true }),
       (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.

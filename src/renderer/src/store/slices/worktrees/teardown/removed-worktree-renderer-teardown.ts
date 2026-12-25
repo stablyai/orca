@@ -41,7 +41,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
-  /** Skip bare-ID VM cleanup when forgetting an unstamped orphan with no confirmed host or route. */
+  /** Skip VM cleanup when forgetting records without deleting files. */
   skipEphemeralVmCleanup?: boolean
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
@@ -49,6 +49,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     args.skipEphemeralVmCleanup
       ? Promise.resolve({ destroyedSshTargetIds: [] })
       : cleanupEphemeralVmRuntimesForDeleted({
+          deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
           paired: args.paired,
           ...(scope
             ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }

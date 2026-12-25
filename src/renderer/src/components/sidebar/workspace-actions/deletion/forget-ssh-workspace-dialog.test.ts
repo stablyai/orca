@@ -24,7 +24,7 @@ describe('orphaned SSH main forget flow and retained replacement callback', () =
       removedSshTargetLabels: new Map(),
       sshConnectionStates: new Map(),
       activeModal: 'none',
-      modalData: null
+      modalData: {}
     })
   })
 

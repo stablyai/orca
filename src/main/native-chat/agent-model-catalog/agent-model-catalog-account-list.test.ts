@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { readClaudeCatalogObservation } from '../../claude/model-catalog/claude-model-catalog-observation'
 import { seedAccountList } from './agent-model-catalog-account-list'
 import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
@@ -31,8 +32,9 @@ function seed(store: AgentModelCatalogStore): void {
   )
 }
 
-it('does not seed the account list from a listing kept through an unavailable probe', () => {
+it('seeds the account list from what a signed-out probe reported, never from a listing it only kept', () => {
   const store = new AgentModelCatalogStore({ now: () => 1000 })
+  store.observeInputs('exact', 'setup')
   recordProbe(store, signedIn)
   recordProbe(store, signedOut)
 
@@ -43,6 +45,42 @@ it('does not seed the account list from a listing kept through an unavailable pr
   ])
   seed(store)
   expect(store.get('base')).toBeNull()
+
+  recordProbe(store, { ...signedOut, models: models(['claude-sonnet', 'newer-model']) })
+  seed(store)
+  expect(store.get('base')?.models.map((model) => model.id)).toEqual([
+    'claude-sonnet',
+    'newer-model'
+  ])
+})
+
+it.each([
+  ['the sign-in reply', 'orca-signin-discovery'],
+  ['the settings reply', 'orca-model-settings']
+])('keeps an outdated Claude list outdated when a probe ends without %s', async (_name, lost) => {
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  store.observeInputs('exact', 'setup')
+  recordProbe(store, signedIn)
+  store.observeInputs('exact', 'changed')
+  const replies = new Map<string, unknown>([
+    ['orca-model-discovery', { models: [{ value: 'claude-sonnet' }] }],
+    ['orca-model-settings', { applied: {}, effective: {} }],
+    ['orca-signin-discovery', { account: { tokenSource: 'none' } }]
+  ])
+  replies.delete(lost)
+  await store.refresh('exact', 'claude', async () =>
+    readClaudeCatalogObservation(replies, {}, 'system')
+  )
+
+  const kept = store.get('exact')!
+  expect(kept.models.map((model) => model.id)).toEqual(['claude-sonnet', 'gateway-model'])
+  expect(store.verified(kept)).toBe(false)
+  seed(store)
+  expect(store.get('base')).toBeNull()
+  expect(store.probeDue('exact')).toBe(false)
+  now += 15 * 60_000
+  expect(store.probeDue('exact')).toBe(true)
 })
 
 it('keeps the unavailable verdict until a probe reads the account, even in an incomplete listing', async () => {
