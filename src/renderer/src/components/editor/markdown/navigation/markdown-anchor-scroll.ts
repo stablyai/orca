@@ -6,7 +6,8 @@ import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 // Match preview suffixes for duplicate headings so anchors resolve to the same heading.
 export function scrollToAnchorInEditor(
   root: HTMLElement | null,
-  anchor: string
+  anchor: string,
+  recordJump = true
 ): HTMLElement | null {
   if (!root || !anchor) {
     return null
@@ -22,10 +23,14 @@ export function scrollToAnchorInEditor(
   for (const heading of headings) {
     if (slugger.slug(heading.textContent ?? '') === decoded) {
       revealMarkdownNavigationDetails(heading)
-      scrollRichMarkdownElementIntoView(heading, {
-        behavior: motionSafeScrollBehavior(),
-        block: 'start'
-      })
+      scrollRichMarkdownElementIntoView(
+        heading,
+        {
+          behavior: motionSafeScrollBehavior(),
+          block: 'start'
+        },
+        recordJump
+      )
       return heading
     }
   }

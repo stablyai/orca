@@ -8,7 +8,7 @@ import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { useLinkBubble } from '../links/useLinkBubble'
 import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
-import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
+import { useRichMarkdownLink, useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
@@ -69,7 +69,7 @@ export default function RichMarkdownEditor({
   )
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
   const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
-  const activateMarkdownLink = appStoreActions.activateMarkdownLink
+  const activateMarkdownLink = useRichMarkdownLink(fileId, viewStateId)
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const noteSource = { runtimeEnvironmentId, externalSshTargetId, operationProvenance }
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
@@ -216,6 +216,7 @@ export default function RichMarkdownEditor({
   const { bindRoot, bindContainer } = useRichMarkdownViewport(
     editor,
     scrollCacheKey,
+    viewStateId,
     rootRef,
     scrollContainerRef
   )

@@ -25,7 +25,11 @@ export function useRichMarkdownPendingAnchor({
     const reveal = (): void => {
       // Why: consume found or not so the anchor cannot scroll a later open.
       onPendingAnchorSettled?.()
-      const heading = scrollToAnchorInEditor(rootRef.current, pendingAnchor.anchor)
+      const heading = scrollToAnchorInEditor(
+        rootRef.current,
+        pendingAnchor.anchor,
+        pendingAnchor.recordOnReveal ?? false
+      )
       if (heading && editor.view.dom.contains(heading)) {
         // Why: replace the start-of-document autofocus so typing edits at the heading instead of jumping to the top.
         cancelAutoFocusRef.current?.()

@@ -34,11 +34,11 @@ import {
 } from '../../../../shared/keybindings/window-shortcut-policy'
 import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
+import { navigateWorktreeHistoryFromShortcut } from './worktree-history-navigation'
 import { createBareOrShiftOnlyKeybindingMatcher } from './global-keybinding-fast-path'
 import {
   jumpToTabIndexFromShortcut,
   jumpToWorktreeIndexFromShortcut,
-  navigateWorktreeHistoryFromShortcut,
   openTasksFromShortcut,
   openWorkspaceBoardFromShortcut,
   toggleAgentDashboardFromWindowShortcut,

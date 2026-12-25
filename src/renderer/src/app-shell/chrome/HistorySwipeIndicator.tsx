@@ -1,5 +1,10 @@
+import {
+  hoveredRichMarkdownHistory,
+  subscribeRichMarkdownHistory
+} from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { cn } from '@/lib/class-names'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '@/store'
@@ -43,9 +48,10 @@ function getAppHistoryAvailability(state = useAppStore.getState()): HistorySwipe
   if (selectWorktreeCreationSurfaceShown(state) || !canNavigateWorktreeHistory(state)) {
     return { back: false, forward: false }
   }
+  const history = hoveredRichMarkdownHistory()
   return {
-    back: canGoBackWorktreeHistory(state),
-    forward: canGoForwardWorktreeHistory(state)
+    back: canGoBackWorktreeHistory(state) || !!history?.canNavigate('back'),
+    forward: canGoForwardWorktreeHistory(state) || !!history?.canNavigate('forward')
   }
 }
 
@@ -55,6 +61,7 @@ function didAvailabilityInputsChange(
 ): boolean {
   return (
     next.activeView !== prev.activeView ||
+    next.unifiedTabsByWorktree !== prev.unifiedTabsByWorktree ||
     next.activeModal !== prev.activeModal ||
     next.activePendingCreationId !== prev.activePendingCreationId ||
     next.pendingWorktreeCreations !== prev.pendingWorktreeCreations ||
@@ -69,29 +76,28 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
   const [shown, setShown] = useState<Shown | null>(null)
   const reducedMotion = usePrefersReducedMotion()
 
+  const trackingSwipe = shown?.tracking
   useEffect(() => {
-    let hideTimer: number | null = null
+    if (trackingSwipe !== false) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setShown((current) => (current && !current.tracking ? null : current))
+    }, HIDE_MS)
+    return () => window.clearTimeout(timer)
+  }, [trackingSwipe])
+
+  useEffect(() => {
     let isTracking = false
     let appDirection: HistorySwipeDirection | null = null
     let last: HistorySwipeAvailability | null = null
-    const clearHideTimer = (): void => {
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer)
-        hideTimer = null
-      }
-    }
     const hide = (): void => {
       if (!isTracking) {
         return
       }
       isTracking = false
       appDirection = null
-      clearHideTimer()
       setShown((current) => (current ? { ...current, tracking: false } : null))
-      hideTimer = window.setTimeout(() => {
-        hideTimer = null
-        setShown((current) => (current && !current.tracking ? null : current))
-      }, HIDE_MS)
     }
     const sync = (state = useAppStore.getState()): void => {
       const next = getAppHistoryAvailability(state)
@@ -106,6 +112,7 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       window.api.ui.setHistorySwipeAvailability(next)
     }
     sync()
+    const unsubscribeHistory = subscribeRichMarkdownHistory(sync)
     const unsubscribeStore = useAppStore.subscribe((state, prev) => {
       if (didAvailabilityInputsChange(state, prev)) {
         sync(state)
@@ -115,12 +122,12 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       // Why: main checks page history; Orca's own history lives here, so an arrow never promises a no-op.
       if (
         !indicator ||
-        (indicator.browserPageId === null && !getAppHistoryAvailability()[indicator.direction])
+        (indicator.browserPageId === null &&
+          (isModalBackdropShown() || !getAppHistoryAvailability()[indicator.direction]))
       ) {
         hide()
         return
       }
-      clearHideTimer()
       isTracking = true
       appDirection = indicator.browserPageId === null ? indicator.direction : null
       setShown((current) => ({
@@ -133,7 +140,7 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       }))
     })
     return () => {
-      clearHideTimer()
+      unsubscribeHistory()
       unsubscribeStore()
       unsubscribe()
     }
