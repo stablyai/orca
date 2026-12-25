@@ -1,10 +1,13 @@
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
-import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
-import { isOpenCodeAgent } from '../../../../shared/program-status/opencode-program-status'
-import type { EnrichedAgentHookEventPayload } from '../server-types'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { isPiCompatibleAgentType } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
+import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
 export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
@@ -205,4 +208,20 @@ export function programStatusHookYieldEndsAt(
     return undefined
   }
   return previous.receivedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
+}
+
+/** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */
+export function keepProgramBlock(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  event: AgentHookEventPayload,
+  origin: AgentStatusObservationOrigin,
+  facet: ProgramStatusFacet | undefined
+): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
+  const payload =
+    origin === 'hook' && previous && sameAgentStatusTerminalOwner(previous, event)
+      ? programBlockKeptByHook(previous, event.payload, facet)
+      : undefined
+  return payload
+    ? { effectivePayload: { ...event, hookEventName: undefined, payload }, rowOrigin: 'osc' }
+    : { effectivePayload: event, rowOrigin: origin }
 }

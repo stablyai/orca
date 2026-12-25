@@ -7,14 +7,14 @@
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
-8 src/main/bots/bot-items-edits.ts
-2 src/main/bots/bot-items-linked-worker-print-reads.ts
-2 src/main/bots/bot-items-linked-worker-prints.ts
 26 src/main/bots/bot-items-reads.ts
-2 src/main/bots/bot-launch-sync.ts
-17 src/main/bots/bot-replaced-home-requests.ts
-13 src/main/bots/bot-side-chat-active-runs.ts
-2 src/main/bots/bot-work-server-owned-worker-rows.ts
+2 src/main/bots/chats/bot-launch-sync.ts
+8 src/main/bots/items/bot-items-edits.ts
+2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
+2 src/main/bots/items/bot-items-linked-worker-prints.ts
+17 src/main/bots/requests/bot-replaced-home-requests.ts
+13 src/main/bots/runs/bot-side-chat-active-runs.ts
+2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
 1 src/main/browser/cookies/chromium/prepare-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
@@ -160,7 +160,7 @@
 7 src/main/runtime/orchestration/db/messages/unread-worker-report-dispatches-schema.ts # one-shot schema and trigger installation when orchestration.sqlite opens; later updates run inside existing synchronous message writes
 7 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 34 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-2 src/main/runtime/orchestration/db/orchestration-db.ts # -4 moved to ensure-runtime-schema-indexes.ts
+2 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 6 src/main/runtime/orchestration/db/orchestration-state-probe.ts
 4 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
@@ -186,9 +186,8 @@
 10 src/main/runtime/orchestration/db/runs/run-binding.ts
 7 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
 13 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
-5 src/main/runtime/orchestration/db/runs/run-create.ts
 6 src/main/runtime/orchestration/db/runs/run-delivery.ts
-24 src/main/runtime/orchestration/db/runs/run-lookup.ts
+29 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
 18 src/main/runtime/orchestration/db/schema/adopt-legacy-run.ts
 10 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts
 15 src/main/runtime/orchestration/db/schema/create-tables.ts
@@ -292,6 +291,7 @@
 6 src/main/runtime/orchestration/legacy-remote-home/federated-worker-release.ts
 2 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 3 src/main/runtime/orchestration/legacy-remote-home/federation-relay-import.ts
+19 src/main/runtime/orchestration/legacy-remote/dead-remote-attachment-release.ts # moved from remote-dispatch-attachment-release.ts
 4 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
 20 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts
 4 src/main/runtime/orchestration/legacy-remote/federation-relay-item.ts
@@ -299,7 +299,7 @@
 4 src/main/runtime/orchestration/legacy-remote/federation-relay.ts
 12 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-authority.ts
 15 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
-34 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-release.ts
+15 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-release.ts
 14 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-stop.ts
 12 src/main/runtime/orchestration/legacy-remote/remote-question-store.ts
 2 src/main/runtime/orchestration/mailbox/notifications/run-coordinator-bind-redrive.ts

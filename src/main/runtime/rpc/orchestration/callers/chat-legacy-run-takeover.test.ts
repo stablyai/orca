@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
+import { adoptLegacyRunIfNeeded } from '../../../orchestration/db/schema/adopt-legacy-run'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -82,13 +83,13 @@ function seedAdoptedLegacyRun(
     )
     .run(LEGACY_MSG_ID, ORCHESTRATION_LEGACY_RUN_ID, WORKER_HANDLE, LEGACY_COORD_HANDLE, FIXED_TIME)
 
-  h.db.adoptLegacyRunIfNeeded()
-  const adoption = h.db.getLegacyAdoption()
+  adoptLegacyRunIfNeeded(h.db.db)
+  const adoption = h.db.legacyPrincipals.getLegacyAdoption()
   if (!adoption) {
     throw new Error('Expected adopted legacy run')
   }
   if (options.commitCoordinatorPrincipal) {
-    h.db.commitLegacyCompatibilityPrincipal({
+    h.db.legacyPrincipals.commitLegacyCompatibilityPrincipal({
       runId: adoption.adopted_run_id,
       role: 'coordinator',
       hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
@@ -144,17 +145,19 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       result: { run: { id: adoptedRunId, coordinator_handle: null } }
     })
 
-    const bound = h.db.getRun(adoptedRunId)
+    const bound = h.db.runs.getRun(adoptedRunId)
     expect(bound?.coordinator_handle).toBeNull()
     expect(bound?.coordinator_pane_key).toBeNull()
     expect(bound?.coordinator_orca_session_id).toBe(SESSION_X)
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('revoked')
-    expect(h.db.getDispatchContextById(LEGACY_DISPATCH_ID)).toMatchObject({
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'revoked'
+    )
+    expect(h.db.dispatches.getDispatchContextById(LEGACY_DISPATCH_ID)).toMatchObject({
       run_id: adoptedRunId,
       status: 'dispatched',
       assignee_handle: WORKER_HANDLE
     })
-    expect(h.db.getMessageById(LEGACY_MSG_ID)).toMatchObject({
+    expect(h.db.inbox.getMessageById(LEGACY_MSG_ID)).toMatchObject({
       to_handle: `run:${adoptedRunId}`,
       delivery_contract: 'current_delivery',
       read: 0
@@ -169,7 +172,7 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       )
     )
     expect(retry).toMatchObject({ ok: true })
-    expect(h.db.getRun(adoptedRunId)?.consumer_generation).toBe(generationAfterTakeover)
+    expect(h.db.runs.getRun(adoptedRunId)?.consumer_generation).toBe(generationAfterTakeover)
 
     const verifySpy = vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller')
     verifySpy.mockImplementation((evidence) => {
@@ -272,7 +275,9 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
 
   it('fences an uncommitted former legacy terminal coordinator after a live chat takeover', async () => {
     const adoptedRunId = seedAdoptedLegacyRun(h, { commitCoordinatorPrincipal: false })
-    expect(h.db.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBe(LEGACY_COORD_HANDLE)
+    expect(h.db.legacyCoordinatorMail.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBe(
+      LEGACY_COORD_HANDLE
+    )
 
     expect(
       await h.dispatch(
@@ -327,8 +332,10 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       ok: false,
       error: { code: 'legacy_read_only', data: { effectsApplied: false } }
     })
-    expect(h.db.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('committed')
+    expect(h.db.runs.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'committed'
+    )
 
     h.records.set(SESSION_X, sessionRecord(SESSION_X, { lease: { handoffStage: 'recovering' } }))
     const recovering = await h.dispatch(
@@ -410,8 +417,10 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       )
     )
     expect(unattested).toMatchObject({ ok: false, error: { code: 'legacy_read_only' } })
-    expect(h.db.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('committed')
+    expect(h.db.runs.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'committed'
+    )
   })
 
   it('rejects structured-worker sessions working an active Dispatch in the adopted Run or another Run', async () => {
@@ -445,7 +454,7 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       error: { code: 'worker_cannot_coordinate_own_run', data: { effectsApplied: false } }
     })
 
-    const otherRun = h.db.createRun({
+    const otherRun = h.db.runs.createRun({
       objective: 'Other run',
       coordinatorHandle: 'term_other_coord',
       coordinatorPaneKey: 'tab_other:22222222-2222-4222-8222-222222222222'
@@ -486,11 +495,13 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       ok: false,
       error: { code: 'worker_cannot_take_over_run', data: { effectsApplied: false } }
     })
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('committed')
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'committed'
+    )
   })
 
   it('rejects --takeover-legacy on an ordinary non-adopted Run from a live chat coordinator', async () => {
-    const ordinaryRun = h.db.createRun({
+    const ordinaryRun = h.db.runs.createRun({
       objective: 'Ordinary run',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -514,7 +525,9 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
 
   it('preserves mail-only retained coordinator handles across chat takeover so legacy ask and worker_done route to the Run while the handle stays fenced', async () => {
     const adoptedRunId = seedAdoptedLegacyRun(h, { mailOnlyCoordinator: true })
-    expect(h.db.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBe(LEGACY_COORD_HANDLE)
+    expect(h.db.legacyCoordinatorMail.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBe(
+      LEGACY_COORD_HANDLE
+    )
 
     expect(
       await h.dispatch(
@@ -525,12 +538,12 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
         )
       )
     ).toMatchObject({ ok: true })
-    expect(h.db.getMessageById(LEGACY_MSG_ID)).toMatchObject({
+    expect(h.db.inbox.getMessageById(LEGACY_MSG_ID)).toMatchObject({
       to_handle: `run:${adoptedRunId}`,
       delivery_contract: 'current_delivery',
       read: 0
     })
-    expect(h.db.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBeNull()
+    expect(h.db.legacyCoordinatorMail.getUniqueLegacyCoordinatorHandle(adoptedRunId)).toBeNull()
 
     vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller').mockImplementation((evidence) => {
       if (evidence?.terminalHandle === WORKER_HANDLE) {
@@ -578,7 +591,7 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       typeof ask.result.messageId === 'string'
         ? ask.result.messageId
         : ''
-    expect(h.db.getMessageById(questionMessageId)).toMatchObject({
+    expect(h.db.inbox.getMessageById(questionMessageId)).toMatchObject({
       to_handle: `run:${adoptedRunId}`,
       delivery_contract: 'current_delivery',
       type: 'question'
@@ -614,7 +627,7 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
     })
 
     expect(
-      h.db.resolveLegacyCoordinatorCandidate({
+      h.db.legacyCandidates.resolveLegacyCoordinatorCandidate({
         runId: adoptedRunId,
         terminalHandle: LEGACY_COORD_HANDLE,
         paneKey: LEGACY_COORD_PANE
@@ -635,7 +648,7 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       )
     ).toMatchObject({ ok: true })
 
-    const otherRun = h.db.createRun({
+    const otherRun = h.db.runs.createRun({
       objective: 'Other run',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -646,22 +659,24 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       )
     ).toMatchObject({ ok: true })
 
-    const unbound = h.db.getRun(adoptedRunId)
+    const unbound = h.db.runs.getRun(adoptedRunId)
     expect(unbound?.coordinator_handle).toBeNull()
     expect(unbound?.coordinator_pane_key).toBeNull()
     expect(unbound?.coordinator_orca_session_id).toBeNull()
     expect(unbound?.consumer_generation).toBeGreaterThan(0)
 
     expect(
-      h.db.resolveLegacyCoordinatorCandidate({
+      h.db.legacyCandidates.resolveLegacyCoordinatorCandidate({
         runId: adoptedRunId,
         terminalHandle: LEGACY_COORD_HANDLE,
         paneKey: LEGACY_COORD_PANE
       })
     ).toBeUndefined()
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('revoked')
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'revoked'
+    )
     expect(() =>
-      h.db.commitLegacyCompatibilityPrincipal({
+      h.db.legacyPrincipals.commitLegacyCompatibilityPrincipal({
         runId: adoptedRunId,
         role: 'coordinator',
         hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
@@ -672,7 +687,9 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
       })
     ).toThrow(/has been revoked/)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, LEGACY_COORD_HANDLE)).toBe(true)
+    expect(
+      h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, LEGACY_COORD_HANDLE)
+    ).toBe(true)
     vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue({
       hostScope: { kind: 'local', hostId: 'local' },
       terminalHandle: WORKER_HANDLE,
@@ -769,7 +786,9 @@ describe('native-chat coordinator legacy Run takeover (#29997)', () => {
         error: { code: 'legacy_read_only', data: { effectsApplied: false } }
       })
     }
-    expect(h.db.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('committed')
+    expect(h.db.runs.getRun(adoptedRunId)?.coordinator_orca_session_id).toBeNull()
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'committed'
+    )
   })
 })

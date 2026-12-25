@@ -1,3 +1,4 @@
+import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -20,31 +21,28 @@ export function updateDispatchProgressNoteInTransaction(
   return updated.changes === 1
 }
 
-export function recordWorkerProgress(
-  this: OrchestrationDb,
-  params: { dispatchId: string; note: string; at?: string }
-): DispatchContextRow {
-  if (!updateDispatchProgressNoteInTransaction(this, params)) {
-    throw new OrchestrationError(
-      'dispatch_inactive',
-      `Dispatch ${params.dispatchId} is not active.`
-    )
+export class WorkerProgressStore extends OrchestrationStore {
+  recordWorkerProgress(params: {
+    dispatchId: string
+    note: string
+    at?: string
+  }): DispatchContextRow {
+    return this.notifyCrewAfter('recordWorkerProgress', params, () => {
+      if (!updateDispatchProgressNoteInTransaction(this.orchestration, params)) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          `Dispatch ${params.dispatchId} is not active.`
+        )
+      }
+      this.orchestration.workerDockSources?.changedDispatchProgress(params.dispatchId)
+      const reloaded = this.orchestration.dispatches.getDispatchContextById(params.dispatchId)
+      if (!reloaded) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Dispatch ${params.dispatchId} was not found.`
+        )
+      }
+      return reloaded
+    })
   }
-  this.workerDockSources?.changedDispatchProgress(params.dispatchId)
-  const reloaded = this.getDispatchContextById(params.dispatchId)
-  if (!reloaded) {
-    throw new OrchestrationError(
-      'dispatch_not_found',
-      `Dispatch ${params.dispatchId} was not found.`
-    )
-  }
-  return reloaded
-}
-
-export type DispatchProgressMethods = {
-  recordWorkerProgress: typeof recordWorkerProgress
-}
-
-export function attachDispatchProgress(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { recordWorkerProgress })
 }

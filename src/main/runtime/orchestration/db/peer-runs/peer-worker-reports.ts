@@ -83,5 +83,7 @@ export function settleReadPeerWorkerReports(
   peer: string,
   reports: PeerWorkerReport[]
 ) {
-  db.markAsReadAndDelivered(() => confirmedWorkerReportIds(db, peer, reports), { kind: 'orca' })
+  db.inbox.markAsReadAndDelivered(() => confirmedWorkerReportIds(db, peer, reports), {
+    kind: 'orca'
+  })
 }

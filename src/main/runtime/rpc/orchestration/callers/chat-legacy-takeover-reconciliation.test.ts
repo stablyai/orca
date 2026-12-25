@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deriveAgentSessionCallerToken } from '../../../agent-session/environment/session-caller-token'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
+import { adoptLegacyRunIfNeeded } from '../../../orchestration/db/schema/adopt-legacy-run'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import {
   ADDRESS_X,
@@ -91,13 +92,13 @@ function seedAdoptedRun(
       'inc_worker_1',
       FIXED_TIME
     )
-  db.adoptLegacyRunIfNeeded()
-  const adoption = db.getLegacyAdoption()
+  adoptLegacyRunIfNeeded(db.db)
+  const adoption = db.legacyPrincipals.getLegacyAdoption()
   if (!adoption) {
     throw new Error('Expected adopted legacy run')
   }
   if (options.commitCoordinatorPrincipal !== false) {
-    db.commitLegacyCompatibilityPrincipal({
+    db.legacyPrincipals.commitLegacyCompatibilityPrincipal({
       runId: adoption.adopted_run_id,
       role: 'coordinator',
       hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
@@ -143,8 +144,8 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
     try {
       firstDb = new OrchestrationDb(dbPath)
       const adoptedRunId = seedAdoptedRun(firstDb)
-      const coordPrincipal = firstDb.getLegacyCoordinatorPrincipal(adoptedRunId)
-      const workerPrincipal = firstDb.commitLegacyCompatibilityPrincipal({
+      const coordPrincipal = firstDb.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)
+      const workerPrincipal = firstDb.legacyPrincipals.commitLegacyCompatibilityPrincipal({
         runId: adoptedRunId,
         dispatchId: LEGACY_DISPATCH_ID,
         role: 'worker',
@@ -154,22 +155,26 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
         launchTokenHash: 'worker-token',
         processIncarnation: 'inc_worker_1'
       })
-      firstDb.bindRun({
+      firstDb.runBindings.bindRun({
         runId: adoptedRunId,
         coordinatorHandle: null,
         coordinatorPaneKey: null,
         coordinatorOrcaSessionId: SESSION_X,
         takeoverLegacy: true
       })
-      expect(firstDb.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('revoked')
-      expect(firstDb.getLegacyCoordinatorPrincipal(adoptedRunId)?.id).toBe(coordPrincipal?.id)
+      expect(firstDb.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+        'revoked'
+      )
+      expect(firstDb.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.id).toBe(
+        coordPrincipal?.id
+      )
 
       // Simulate a downgraded runtime writing legacy_direct mail to the revoked retained handle.
       seedStrandedLegacyMail(firstDb, adoptedRunId, 'msg_downgraded_ask', 'msg_downgraded_done')
       firstDb.db
         .prepare(`UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?`)
         .run(LEGACY_DISPATCH_ID)
-      firstDb.insertLegacyOperationReceipt({
+      firstDb.legacyReplies.insertLegacyOperationReceipt({
         principalId: workerPrincipal.principal.id,
         operationKey: 'op-downgraded-done',
         method: 'orchestration.report',
@@ -182,14 +187,14 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
 
       reopenedDb = new OrchestrationDb(dbPath)
       for (const id of ['msg_downgraded_ask', 'msg_downgraded_done']) {
-        expect(reopenedDb.getMessageById(id)).toMatchObject({
+        expect(reopenedDb.inbox.getMessageById(id)).toMatchObject({
           to_handle: `run:${adoptedRunId}`,
           delivery_contract: 'current_delivery',
           read: 0,
           delivered_at: null
         })
       }
-      const inbox = reopenedDb.getUnreadMessages(`run:${adoptedRunId}`)
+      const inbox = reopenedDb.inbox.getUnreadMessages(`run:${adoptedRunId}`)
       expect(inbox.map((msg) => msg.id)).toEqual(
         expect.arrayContaining(['msg_downgraded_ask', 'msg_downgraded_done'])
       )
@@ -210,7 +215,7 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(initialTakeover).toMatchObject({ ok: true })
-    const generationAfterTakeover = h.db.getRun(adoptedRunId)?.consumer_generation
+    const generationAfterTakeover = h.db.runs.getRun(adoptedRunId)?.consumer_generation
 
     seedStrandedLegacyMail(h.db, adoptedRunId, 'msg_retry_ask', 'msg_retry_done')
 
@@ -222,9 +227,9 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(retry).toMatchObject({ ok: true })
-    expect(h.db.getRun(adoptedRunId)?.consumer_generation).toBe(generationAfterTakeover)
+    expect(h.db.runs.getRun(adoptedRunId)?.consumer_generation).toBe(generationAfterTakeover)
     for (const id of ['msg_retry_ask', 'msg_retry_done']) {
-      expect(h.db.getMessageById(id)).toMatchObject({
+      expect(h.db.inbox.getMessageById(id)).toMatchObject({
         to_handle: `run:${adoptedRunId}`,
         delivery_contract: 'current_delivery',
         read: 0,
@@ -245,22 +250,24 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(takeover).toMatchObject({ ok: true })
-    expect(h.db.getMessageById('msg_read_active_takeover')).toMatchObject({
+    expect(h.db.inbox.getMessageById('msg_read_active_takeover')).toMatchObject({
       to_handle: `run:${adoptedRunId}`,
       delivery_contract: 'current_delivery',
       read: 0,
       delivered_at: null
     })
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject({
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject({
       status: 'revoked',
       terminal_handle: LEGACY_COORD_HANDLE,
       pane_key: '',
       launch_token_hash: '',
       host_scope: ''
     })
-    expect(h.db.isLegacyCoordinatorHandle(adoptedRunId, LEGACY_COORD_HANDLE)).toBe(true)
+    expect(h.db.legacyCandidates.isLegacyCoordinatorHandle(adoptedRunId, LEGACY_COORD_HANDLE)).toBe(
+      true
+    )
     expect(
-      h.db.resolveLegacyCoordinatorCandidate({
+      h.db.legacyCandidates.resolveLegacyCoordinatorCandidate({
         runId: adoptedRunId,
         terminalHandle: LEGACY_COORD_HANDLE,
         paneKey: LEGACY_COORD_PANE
@@ -282,7 +289,9 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(checkResult).toMatchObject({ ok: false, error: { code: 'legacy_read_only' } })
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe('revoked')
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)?.status).toBe(
+      'revoked'
+    )
   })
 
   it('backfills a revoked coordinator tombstone on reopen after promoting read active mail', () => {
@@ -306,16 +315,18 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       firstDb = null
 
       reopenedDb = new OrchestrationDb(dbPath)
-      expect(reopenedDb.getMessageById('msg_read_active_reopen')).toMatchObject({
+      expect(reopenedDb.inbox.getMessageById('msg_read_active_reopen')).toMatchObject({
         to_handle: `run:${adoptedRunId}`,
         delivery_contract: 'current_delivery',
         read: 0,
         delivered_at: null
       })
-      expect(reopenedDb.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject({
-        status: 'revoked',
-        terminal_handle: LEGACY_COORD_HANDLE
-      })
+      expect(reopenedDb.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject(
+        {
+          status: 'revoked',
+          terminal_handle: LEGACY_COORD_HANDLE
+        }
+      )
     } finally {
       reopenedDb?.close()
       firstDb?.close()
@@ -357,9 +368,11 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
       .run(adoptedRunId, WORKER_HANDLE, reassignedHandle)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, reassignedHandle)).toBe(false)
-    expect(h.db.reconcileTakenOverLegacyCoordinatorMail(adoptedRunId)).toBe(0)
-    expect(h.db.getMessageById('msg_reassigned_owner')).toMatchObject({
+    expect(
+      h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, reassignedHandle)
+    ).toBe(false)
+    expect(h.db.legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail(adoptedRunId)).toBe(0)
+    expect(h.db.inbox.getMessageById('msg_reassigned_owner')).toMatchObject({
       to_handle: reassignedHandle,
       delivery_contract: 'legacy_direct',
       read: 0
@@ -399,9 +412,11 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
       .run(adoptedRunId, WORKER_HANDLE, LEGACY_COORD_HANDLE)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, LEGACY_COORD_HANDLE)).toBe(false)
-    expect(h.db.reconcileTakenOverLegacyCoordinatorMail(adoptedRunId)).toBe(0)
-    expect(h.db.getMessageById('msg_reused_coord_owner')).toMatchObject({
+    expect(
+      h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, LEGACY_COORD_HANDLE)
+    ).toBe(false)
+    expect(h.db.legacyCoordinatorMail.reconcileTakenOverLegacyCoordinatorMail(adoptedRunId)).toBe(0)
+    expect(h.db.inbox.getMessageById('msg_reused_coord_owner')).toMatchObject({
       to_handle: LEGACY_COORD_HANDLE,
       delivery_contract: 'legacy_direct',
       read: 0
@@ -432,8 +447,8 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
         WORKER_PANE,
         FIXED_TIME
       )
-    h.db.adoptLegacyRunIfNeeded()
-    const adoptedRunId = h.db.getLegacyAdoption()?.adopted_run_id
+    adoptLegacyRunIfNeeded(h.db.db)
+    const adoptedRunId = h.db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id
     if (!adoptedRunId) {
       throw new Error('Expected adopted legacy run')
     }
@@ -454,13 +469,13 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(takeover).toMatchObject({ ok: true })
-    expect(h.db.getMessageById('msg_only_evidence')).toMatchObject({
+    expect(h.db.inbox.getMessageById('msg_only_evidence')).toMatchObject({
       to_handle: `run:${adoptedRunId}`,
       delivery_contract: 'current_delivery',
       read: 0,
       delivered_at: null
     })
-    expect(h.db.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject({
+    expect(h.db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoptedRunId)).toMatchObject({
       status: 'revoked',
       terminal_handle: mailOnlyHandle,
       pane_key: '',
@@ -532,7 +547,7 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
     const selfCoordHandle = 'term_self_coord'
     const selfCoordPane = 'tab_self:33333333-3333-4333-8333-333333333333'
     const delegatedWorkerHandle = 'term_delegated_worker'
-    h.db.bindRun({
+    h.db.runBindings.bindRun({
       runId: adoptedRunId,
       coordinatorHandle: selfCoordHandle,
       coordinatorPaneKey: selfCoordPane,
@@ -563,8 +578,12 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
       .run(adoptedRunId, LEGACY_CONTRACT_VERSION, delegatedWorkerHandle, selfCoordHandle)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, selfCoordHandle)).toBe(true)
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, delegatedWorkerHandle)).toBe(false)
+    expect(
+      h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, selfCoordHandle)
+    ).toBe(true)
+    expect(
+      h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, delegatedWorkerHandle)
+    ).toBe(false)
 
     vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue({
       hostScope: { kind: 'local', hostId: 'local' },
@@ -632,7 +651,9 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(takeover).toMatchObject({ ok: true })
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(true)
+    expect(h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(
+      true
+    )
 
     h.db.db
       .prepare(
@@ -659,8 +680,12 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
       .run(adoptedRunId, LEGACY_CONTRACT_VERSION, SESSION_Y, ADDRESS_X)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(true)
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_Y)).toBe(false)
+    expect(h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(
+      true
+    )
+    expect(h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_Y)).toBe(
+      false
+    )
 
     h.db.db
       .prepare(
@@ -671,7 +696,9 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
       .run(adoptedRunId, LEGACY_CONTRACT_VERSION, SESSION_X, LEGACY_COORD_HANDLE)
 
-    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(false)
+    expect(h.db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(
+      false
+    )
 
     vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue({
       hostScope: { kind: 'local', hostId: 'local' },
