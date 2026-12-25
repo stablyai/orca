@@ -116,13 +116,10 @@ export function sendGuestCdpCommand(
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
     if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
-      // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
-      if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
-        return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
-          readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
-        })
-      }
-      invalidateWheelRouteCache(guest)
+      // Page-level CDP mouse input misses cross-site frames on both offscreen and visible tabs (#48525, #67013, #81461).
+      return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+        readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+      })
     }
     return sendRaw(method, inputParams, sessionId)
   }
