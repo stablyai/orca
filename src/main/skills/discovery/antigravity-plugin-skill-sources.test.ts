@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildSkillDeleteRootSet } from '../skill-delete/skill-delete-roots'
 import { discoverSkills } from './skill-native-discovery'
 
 const route = vi.hoisted(() => ({ runsInOrcaHome: false }))
@@ -147,5 +148,21 @@ describe('Antigravity plugin skill discovery', () => {
     const result = await discoverWorkspaceSkills()
 
     expect(result.skills.filter((skill) => skill.sourceKind === 'plugin')).toEqual([])
+  })
+
+  it('guards every enabled plugin against skill delete, past the listing cap and chat route', async () => {
+    const folders = Array.from({ length: 65 }, (_, index) => `plugin-${index}`)
+    await Promise.all(folders.map((folder) => writePlugin(folder, ['plugin.json'])))
+    route.runsInOrcaHome = true
+
+    const { roots } = await buildSkillDeleteRootSet({
+      target: { kind: 'native-host', cwd: undefined },
+      repos: [],
+      homeDir: join(directory, 'home')
+    })
+
+    expect(
+      roots.filter((root) => root.sourceKind === 'plugin' && root.owner === 'antigravity')
+    ).toHaveLength(65)
   })
 })
