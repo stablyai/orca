@@ -51,7 +51,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     this.dirtyInstallPtys.reset()
     this.provisionalRetainedLeafKeys.clear()
     this.lastInstalledAuthoritativeWindowId = this.authoritativeWindowId
-    this.hadDispatchContextsOnLastInstall = Boolean(this._orchestrationDb?.hasAnyDispatchContexts())
+    const lookup = this._orchestrationDb?.dispatchLookup
+    this.hadDispatchContextsOnLastInstall = Boolean(lookup?.hasAnyDispatchContexts())
   }
 
   protected finishInstalledWindowGraph(
@@ -111,7 +112,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       previousLeaves: args.previousLeaves,
       graphWasReady: args.graphWasReady,
       hasOrchestrationDb: Boolean(this._orchestrationDb),
-      hasDispatchContexts: Boolean(this._orchestrationDb?.hasAnyDispatchContexts()),
+      hasDispatchContexts: Boolean(this._orchestrationDb?.dispatchLookup.hasAnyDispatchContexts()),
       adoptPreAllocatedHandle: (leaf) => this.terminalHandles.adoptPreAllocated(leaf),
       issueHandle: (leaf) => this.issueHandle(leaf),
       deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
@@ -151,7 +152,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     }
     this.ensureDirtyInstallPtySubscription()
     const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
-    const hasDispatchContexts = Boolean(this._orchestrationDb?.hasAnyDispatchContexts())
+    const lookup = this._orchestrationDb?.dispatchLookup
+    const hasDispatchContexts = Boolean(lookup?.hasAnyDispatchContexts())
     const takenDirtyPtyIds = this.dirtyInstallPtys.take()
     const dirtyPtyIds =
       this.lastInstalledAuthoritativeWindowId !== this.authoritativeWindowId
