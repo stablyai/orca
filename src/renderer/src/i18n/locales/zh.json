@@ -7875,7 +7875,7 @@
           "folder": "文件夹",
           "projectType": "项目类型",
           "gitRequiredForGitRepo": "创建 Git 存储库需要 Git。选择“文件夹”可在不使用 Git 的情况下创建。",
-          "insideGitRepo": "此位置位于 Git 仓库 {{repo}} 中。该项目将作为嵌套在其中的独立仓库。若不想创建独立仓库，请选择“文件夹”",
+          "insideGitRepo": "此位置位于 Git 存储库 {{repo}} 中。该项目将作为嵌套在其中的独立存储库。若不想创建独立存储库，请选择“文件夹”",
           "5e97f0c4b9": "项目已创建",
           "2c12db1511": "项目已添加",
           "875dda0995": "输入服务器父路径",
@@ -30395,8 +30395,8 @@
       "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
       "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
-      "outsideWorkspaceTabsMore": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}} 等另外 {{more}} 个）。请在 WSL 中挂载对应驱动器，或关闭这些工作区中的终端、文件和浏览器标签页，然后再次检查。聊天可以保持打开",
-      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后再次检查。聊天可以保持打开"
+      "outsideWorkspaceTabsMore": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}，以及另外 {{more}} 个）。请在 WSL 中挂载对应驱动器，或关闭这些工作区中的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
+      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -34075,8 +34075,8 @@
         "cancelRunning": "取消生成",
         "tryAgain": "重试",
         "discard": "丢弃",
-        "unsaved": "新图片，尚未保存：{{description}}",
-        "readyFor": "{{name}} 的新图片已就绪",
+        "unsaved": "新头像，尚未保存：{{description}}",
+        "readyFor": "{{name}} 的新头像已就绪",
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
         "signIn": "登录",
         "signInAgent": "登录 {{agent}}",
