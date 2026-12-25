@@ -6,12 +6,12 @@ export const MAX_WINDOWS_PATH_ROOT_LENGTH = 64
 const CHAR = '(?:[^\\s\\\\/:*?"<>|`[\\]&]|&(?!#?\\w+;))'
 // A name can also start with a glob, a `[slug]` or a `<user>` placeholder.
 const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?${CHAR}*`
-// A doubled backslash is one the author already escaped.
-const SEPARATOR = '(?:\\\\(?!\\\\)|/)'
+// A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell.
+const SEPARATOR = '(?:\\\\(?![\\\\|])|/)'
 const WORD = `(?![_~])${CHAR}+`
 // `C:\Users\Ann Lee\.codex`: a space stays inside when the few words after it lead to another separator.
 const SPACE = `(?<![_~*]) (?=${WORD}(?: ${WORD}){0,3}\\\\[A-Za-z0-9.])`
-const NAMES = `\\\\(?=[^\\s\\\\])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
+const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
 
 const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`)
 const ROOTED = [

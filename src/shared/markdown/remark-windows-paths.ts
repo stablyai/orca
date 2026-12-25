@@ -8,6 +8,7 @@ import {
 } from './windows-path-text'
 
 const BACKSLASH = 92
+const SPACE = 32
 const LAST_LINE_ENDING = -3
 
 /** The word right before the backslash; the parser can have cut it into several tokens. */
@@ -44,6 +45,7 @@ const windowsPath: Construct = {
             code <= LAST_LINE_ENDING ||
             line.length === MAX_WINDOWS_PATH_LENGTH ||
             (!isRooted && line === '\\' && code !== BACKSLASH) ||
+            (line === '\\' && (code < 0 || code === SPACE)) ||
             // No path goes on past a doubled backslash; only a share starts with one.
             (line.endsWith('\\\\') && line.length > (isRooted ? 1 : 2))
           ) {
