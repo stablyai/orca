@@ -1,5 +1,13 @@
 import React from 'react'
-import { Globe, Loader2, LogIn, LogOut, MessageSquareText, Settings } from 'lucide-react'
+import {
+  CircleHelp,
+  Globe,
+  Loader2,
+  LogIn,
+  LogOut,
+  MessageSquareText,
+  Settings
+} from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -20,6 +28,7 @@ import type {
 } from '@/components/sidebar/chrome/help-menu-controller'
 import {
   HelpExternalMenuItems,
+  HelpMenuItems,
   MilestonesMenuItemContent
 } from '@/components/sidebar/chrome/HelpMenuItems'
 import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
@@ -100,8 +109,8 @@ export function AppRailAccountMenuContent({
       sideOffset={8}
       className={canCancelSignIn ? 'w-max min-w-52' : 'w-52'}
       onCloseAutoFocus={(event) => {
-        // Why: Settings and Orca Account open the settings page, which focuses its search (or the deep-linked
-        // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
+        // Why: Settings, Orca Account and Keyboard Shortcuts open the settings page, which focuses its search (or
+        // the deep-linked pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
         // focus; yielding lets the page keep it.
         if (
           useAppStore.getState().activeView === 'settings' &&
@@ -161,6 +170,15 @@ export function AppRailAccountMenuContent({
         <MessageSquareText className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
       </DropdownMenuItem>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <CircleHelp className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c', 'Help')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent scrollable className="min-w-44 whitespace-nowrap">
+          <HelpMenuItems {...help.itemProps} />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <Globe className="size-3.5" />
