@@ -5,6 +5,7 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import { structuredTaskOwed } from './structured-task-owed'
 import { structuredMailWasDeliveredWhole } from './structured-mail-whole'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
@@ -125,6 +126,9 @@ export class StructuredMailAuthority {
     db: OrchestrationDb | null,
     claimedDeliveryId?: string
   ): QueuedMessageOwed {
+    if (from.orchestration?.message === 'task') {
+      return structuredTaskOwed(from.orchestration.dispatchId, db)
+    }
     const mail = orchestrationMailNotice(from)
     if (!mail) {
       return 'owed'

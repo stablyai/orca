@@ -11,6 +11,15 @@ const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
   parseBotMemoryFacts(text).map(({ text: fact, source }) => [fact, source])
 
+const turn = (turnId: string, userItemId: string, at: number) => ({
+  kind: 'turn' as const,
+  turnId,
+  userItemId,
+  state: 'completed' as const,
+  requestedAt: at,
+  completedAt: at + 5
+})
+
 describe('where memories came from', () => {
   it('a Slack fact stays tagged when an owner turn in the same window prints the file', async () => {
     const { conversation, read, write } = bot('')
@@ -178,6 +187,97 @@ describe('where memories came from', () => {
     expect(sources(read())).toEqual([
       ['a', null],
       ['x', DANA]
+    ])
+  })
+
+  // #74213: after a restart, every chat's whole history was named on each line of a rewrite.
+  it("names no sender a chat's last turn end before the restart already read", async () => {
+    const { conversation, forget, read, write } = bot(
+      '- kept · from: Webhook GitHub\n- old · from: Webhook GitHub\n'
+    )
+    for (const name of ['A', 'B']) {
+      conversation(`idle-${name}`, false, [said('run', { memorySource: `Automation ${name}` })], {
+        readThrough: 'epoch:1'
+      })
+    }
+    const earlier = [said('earlier', asker('Dana')), turn('c1', 'chat-0', 20)]
+    const chat = conversation('chat', false, earlier, { readThrough: 'epoch:2' })
+    await chat.started()
+    await forget('old', 'chat')
+    write('- kept\n- old\n- new\n')
+    await chat.ended(said('tidy your memory'), edits('- new'), turn('c2', 'chat-2', 100))
+    expect(sources(read())).toEqual([
+      ['kept', 'Webhook GitHub'],
+      ['old', null],
+      ['new', null]
+    ])
+  })
+
+  it.each([
+    ['only senders after the saved position', 'epoch:1', DANA],
+    ['every sender when the position is from another journal', 'other:2', `Automation A; ${DANA}`],
+    ['every sender when the position is malformed', 'epoch', `Automation A; ${DANA}`]
+  ])('names %s', async (_name, readThrough, source) => {
+    const { conversation, read, write } = bot('- a\n')
+    const earlier = [
+      said('earlier', { memorySource: 'Automation A' }),
+      said('remember X', asker('Dana'))
+    ]
+    const chat = conversation('chat', false, earlier, { readThrough })
+    await chat.started()
+    write('- a\n- X\n')
+    await chat.ended(said('go on'), edits('- X'), turn('c1', 'chat-2', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', source]
+    ])
+  })
+
+  it("names a completed turn's sender when no turn end read it before the restart", async () => {
+    const earlier = [said('remember X', asker('Dana')), turn('d1', 'dana-0', 20)]
+    const woke = bot('- a\n')
+    const own = woke.conversation('dana', false, earlier)
+    own.woke()
+    woke.write('- a\n- X\n')
+    await own.ended(edits('- X'), turn('d2', 'no-row', 100))
+    expect(sources(woke.read())[1]).toEqual(['X', DANA])
+
+    const background = bot('- a\n')
+    background.conversation('dana', false, earlier)
+    const chat = background.conversation('chat')
+    await chat.started()
+    background.write('- a\n- X\n')
+    await chat.ended(said('hi'), turn('c1', 'chat-0', 100))
+    expect(sources(background.read())[1]).toEqual(['X', DANA])
+  })
+
+  it('saves where a turn end read through only once it marked its facts', async () => {
+    const { conversation, failReplaces, saved, write } = bot('- a\n')
+    const chat = conversation('chat')
+    await chat.started()
+    write('- a\n- X\n')
+    failReplaces(3)
+    await chat.ended(said('remember X', asker('Dana')), turn('c1', 'chat-0', 10))
+    expect(saved).toEqual([])
+    await chat.ended(said('thanks'), turn('c2', 'chat-2', 20))
+    expect(saved).toEqual([['chat', 'epoch:4']])
+  })
+
+  it('names a chat that ended earlier when its own turn end could not mark its facts', async () => {
+    const { conversation, failReplaces, read, write } = bot('- a\n')
+    const slack = conversation('slack')
+    await slack.started()
+    write('- a\n- X\n')
+    failReplaces(3)
+    await slack.ended(said('remember X', asker('Dana')), edits('- X'), turn('s1', 'slack-0', 10))
+    expect(read()).toBe('- a\n- X\n')
+
+    const chat = conversation('chat')
+    await chat.started()
+    await chat.ended(said('hi'), turn('c1', 'chat-0', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', DANA]
     ])
   })
 })

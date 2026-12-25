@@ -37,6 +37,23 @@ export type WorktreeSleepResumeRecorder = {
   ): Promise<void>
 }
 
+/** What resumes a pane's agent after its terminal stops; null when nothing would. */
+export function paneSleepResumeTarget(
+  identity: ReturnType<typeof paneAgentIdentity>,
+  previous?: PreviousHookStatus
+) {
+  if (!identity || identity.ended || identity.executionHost === 'shared') {
+    return null
+  }
+  const row = identity.status
+  const agent = row.agentType
+  const report = resumeStatusFromHookRow(row, previous)
+  const providerSession = report?.providerSession
+  return isResumableTuiAgent(agent) && providerSession && report.executionHost !== 'shared'
+    ? { row, agent, report, providerSession }
+    : null
+}
+
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
 export async function captureWorktreeSleepResumeRecords(args: {
   worktreeId: string
@@ -81,26 +98,18 @@ export async function captureWorktreeSleepResumeRecords(args: {
             worktreeId: args.worktreeId,
             ended: presence === 'exited'
           })
-      if (
-        identity?.ended ||
-        identity?.executionHost === 'shared' ||
-        (presence === 'exited' && !identity?.status.paneSleep)
-      ) {
-        retiredPaneKeys.push(paneKey)
+      const exited = presence === 'exited' && !identity?.status.paneSleep
+      const target = exited
+        ? null
+        : paneSleepResumeTarget(identity, args.previousStatusOf?.(paneKey))
+      if (!target) {
+        if (identity || exited) {
+          retiredPaneKeys.push(paneKey)
+        }
         continue
       }
-      const row = identity?.status
-      const agent = row?.agentType
-      if (!row) {
-        continue
-      }
-      const report = resumeStatusFromHookRow(row, args.previousStatusOf?.(paneKey))
-      const providerSession = report?.providerSession
-      if (!isResumableTuiAgent(agent) || !providerSession || report.executionHost === 'shared') {
-        retiredPaneKeys.push(paneKey)
-        continue
-      }
-      const statement = identity.fromSavedRecord
+      const { row, agent, report, providerSession } = target
+      const statement = identity?.fromSavedRecord
         ? undefined
         : conversationLaunchStatement(launch, report)
       const launchConfig =
