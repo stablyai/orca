@@ -67,15 +67,6 @@ export function TaskPageJiraBoardView({
     []
   )
 
-  const targetKey = target ? runtimeTargetEnvironmentId(target) : null
-  // A move started on one host must not be submitted against another.
-  useEffect(() => {
-    requestRef.current += 1
-    lockedIssueRef.current = null
-    setPrompt(null)
-    setPending(false)
-  }, [scopeKey, targetKey])
-
   function close(): void {
     if (pending) {
       return

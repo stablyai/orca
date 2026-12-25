@@ -3,7 +3,6 @@ import { LoaderCircle } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { jiraSearchUsers } from '@/runtime/jira/runtime-jira-user-fields-client'
 import type { RowLessSource as RuntimeJiraSettings } from '@/runtime/hosts/selection/default-creation-host'
 import { useTranslate } from '@/i18n/use-translate'
@@ -76,8 +75,6 @@ export function JiraUserPicker({
   const [query, setQuery] = useState('')
   const [users, setUsers] = useState<JiraUser[]>([])
   const [loading, setLoading] = useState(false)
-  const [searchError, setSearchError] = useState<string | null>(null)
-  const [retryNonce, setRetryNonce] = useState(0)
   const knownUserId = query.trim()
 
   useEffect(() => {
@@ -86,7 +83,6 @@ export function JiraUserPicker({
     }
     let cancelled = false
     setLoading(true)
-    setSearchError(null)
     const timer = setTimeout(() => {
       void (searchUsers ? searchUsers(query) : jiraSearchUsers(providerSettings, query, siteId))
         .then((found) => {
@@ -94,11 +90,9 @@ export function JiraUserPicker({
             setUsers(found)
           }
         })
-        .catch((error: unknown) => {
+        .catch(() => {
           if (!cancelled) {
             setUsers([])
-            // An empty detail falls back to a generic message where it is shown.
-            setSearchError(readIpcErrorDetail(error) ?? '')
           }
         })
         .finally(() => {
@@ -111,7 +105,7 @@ export function JiraUserPicker({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [open, providerSettings, query, retryNonce, searchUsers, siteId])
+  }, [open, providerSettings, query, searchUsers, siteId])
 
   const triggerLabel = useMemo(() => {
     if (selectedUser?.displayName) {
@@ -164,21 +158,7 @@ export function JiraUserPicker({
             {option.label}
           </button>
         ))}
-        {searchError !== null && !loading ? (
-          <div className="px-2 py-1.5 text-[12px]" role="alert">
-            <p className="text-destructive">
-              {searchError ||
-                t('components.jiraUserPicker.searchFailed', 'Could not search users.')}
-            </p>
-            <button
-              type="button"
-              onClick={() => setRetryNonce((nonce) => nonce + 1)}
-              className="mt-1 rounded-sm px-1.5 py-0.5 hover:bg-accent"
-            >
-              {t('jira.transitions.retry', 'Retry')}
-            </button>
-          </div>
-        ) : users.length === 0 && !loading ? (
+        {users.length === 0 && !loading ? (
           <p className="px-2 py-1.5 text-[12px] text-muted-foreground">
             {t('components.jiraUserPicker.empty', 'No users found')}
           </p>

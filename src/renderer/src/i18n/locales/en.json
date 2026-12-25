@@ -23251,8 +23251,7 @@
       "select": "Select {{value0}}",
       "search": "Search users",
       "empty": "No users found",
-      "useKnownId": "Use known user ID \"{{value0}}\"",
-      "searchFailed": "Could not search users."
+      "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
       "install": {
@@ -27279,10 +27278,6 @@
         "moreFailures": "…and {{count}} more",
         "addedCount_other": "Added {{count}} files"
       }
-    },
-    "jiraIssueWorkspace": {
-      "saveTitle": "Save title",
-      "saveLabels": "Save labels"
     }
   },
   "dashboardPopout": {
