@@ -162,26 +162,35 @@ export function parseParentTranscriptEntry(
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
     const { sender, body } = parseSystemMessageEnvelope(content)
-    if (sender && sender.toLowerCase() !== 'system') {
-      directives.push({ kind: 'child-message', id: sender })
-    } else {
-      const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
-      if (idleId) {
-        directives.push({ kind: 'idle', id: idleId })
-      } else if (
-        body.includes('All your subagents and background tasks have been stopped') ||
-        body.includes('stopped due to user force cancellation') ||
-        body.includes('stopped due to server restart')
-      ) {
-        directives.push(stopAllDirective(lineEndOffset))
-      } else if (sender?.toLowerCase() === 'system') {
-        const failed = SUBAGENT_ERROR_NOTICE.exec(body)
-        if (failed) {
-          const error = failed[2]?.trim() || undefined
-          directives.push({ kind: 'failed', id: failed[1], ...(error ? { error } : {}) })
-        }
-      }
-    }
+    const directive = parseParentMessage(sender, body, lineEndOffset)
+    return directive ? [directive] : []
   }
   return directives
+}
+
+export function parseParentMessage(
+  sender: string | undefined,
+  body: string,
+  lineEndOffset?: number
+): ParentTranscriptDirective | undefined {
+  if (sender && sender.toLowerCase() !== 'system') {
+    return { kind: 'child-message', id: sender }
+  }
+  const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
+  if (idleId) {
+    return { kind: 'idle', id: idleId }
+  }
+  if (
+    body.includes('All your subagents and background tasks have been stopped') ||
+    body.includes('stopped due to user force cancellation') ||
+    body.includes('stopped due to server restart')
+  ) {
+    return stopAllDirective(lineEndOffset)
+  }
+  const failed = sender?.toLowerCase() === 'system' && SUBAGENT_ERROR_NOTICE.exec(body)
+  if (failed) {
+    const error = failed[2]?.trim()
+    return { kind: 'failed', id: failed[1], ...(error ? { error } : {}) }
+  }
+  return undefined
 }

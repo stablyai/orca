@@ -41,7 +41,7 @@ function ensureChildTranscript(
   return logPath
 }
 
-function setupObserver(brainDir: string, rootId: string) {
+function setupObserver(brainDir: string, rootId: string, isParentTurnOpen?: () => boolean) {
   const parentLogDir = join(brainDir, rootId, '.system_generated', 'logs')
   mkdirSync(parentLogDir, { recursive: true })
   const parentTranscript = join(parentLogDir, 'transcript.jsonl')
@@ -57,6 +57,7 @@ function setupObserver(brainDir: string, rootId: string) {
     {
       launch: { args: ['acp'], env: {} },
       providerSessionId: rootId,
+      isParentTurnOpen,
       emit: (method, params) => {
         translator.notification(method, params, 2_000)
         evidence.push(...translator.subagents.drainEvidence())
@@ -76,6 +77,45 @@ afterEach(() => {
 })
 
 describe('Antigravity subagent system error notices', () => {
+  it('settles only undelivered failures after the parent stops without another turn', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'parent'
+    let open = true
+    const { parentTranscript, translator, evidence, observer } = setupObserver(
+      brainDir,
+      rootId,
+      () => open
+    )
+    await observer.readyForTest
+    const messages = join(brainDir, rootId, '.system_generated', 'messages')
+    mkdirSync(join(messages, 'undelivered'), { recursive: true })
+    for (const id of ['live', 'failed']) {
+      appendJsonLines(parentTranscript, [
+        { type: 'GENERIC', content: `Created the following subagent:\n{"conversationId":"${id}"}` }
+      ])
+      writeFileSync(
+        join(messages, `${id}.json`),
+        JSON.stringify({
+          id,
+          recipient: rootId,
+          sender: 'system',
+          timestamp: '2026-12-25T01:18:24.178245348Z',
+          content: failureNotice('Probe', id, 'RESOURCE_EXHAUSTED')
+        })
+      )
+    }
+    writeFileSync(join(messages, 'undelivered', 'failed'), '')
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual(['live', 'failed'])
+    open = false
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual(['live'])
+    expect(evidence.filter((ev) => ev.type === 'ended')).toMatchObject([
+      { handle: { id: 'failed' }, outcome: 'failed', lastMessage: 'RESOURCE_EXHAUSTED' }
+    ])
+    observer.dispose()
+  })
+
   it('settles a working subagent as failed with cleaned error details even without a child transcript', async () => {
     const brainDir = makeTempBrain()
     const rootId = '11111111-2222-4333-8444-555555555551'

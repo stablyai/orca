@@ -103,7 +103,7 @@ export async function applyAntigravityParentDirective(
   }
   if (directive.kind === 'idle') {
     const child = ctx.roster.get(directive.id)
-    if (child?.kind === 'subagent') {
+    if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
       const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
         ctx.roster.markCompleted(child, drained)
@@ -260,7 +260,8 @@ export async function runAntigravityChildPollTick(
   parentTranscriptPath: string,
   parentTail: FileTail,
   parentDirectiveQueue: ParentDirectiveQueue,
-  flushAllPending: () => boolean
+  flushAllPending: () => boolean,
+  reconcileInbox: () => Promise<void>
 ): Promise<void> {
   if (!flushAllPending()) {
     return
@@ -272,6 +273,9 @@ export async function runAntigravityChildPollTick(
   await pollAntigravityParentTranscript(ctx, parentTranscriptPath, parentTail, parentDirectiveQueue)
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
+  }
+  if (parentTail.offset >= parentTail.size && !parentTail.remainder.length) {
+    await reconcileInbox()
   }
   for (const child of ctx.roster.values()) {
     if (ctx.isDisposed() || ctx.isPaused()) {

@@ -208,9 +208,9 @@ export class AntigravityChildRoster {
     return false
   }
 
-  hasIdleSwarm(): boolean {
+  hasChildInState(kind: TrackedAntigravityChild['kind'], state: NativeChatSubagentState): boolean {
     for (const child of this.children.values()) {
-      if (child.kind === 'swarm' && child.state === 'idle') {
+      if (child.kind === kind && child.state === state) {
         return true
       }
     }
