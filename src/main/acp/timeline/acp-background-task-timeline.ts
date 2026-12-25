@@ -166,7 +166,8 @@ export class AcpBackgroundTaskTimeline {
     block: NativeChatBackgroundTaskBlock,
     thread: string,
     wakePinned = false,
-    at = Date.now()
+    at = Date.now(),
+    liveInTurn = wakePinned
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId)) {
       return null
@@ -190,7 +191,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, wakePinned, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at)
     return this.event(block, { thread })
   }
 

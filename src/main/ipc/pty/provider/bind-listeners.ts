@@ -140,12 +140,14 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; forward non-WSL host loss so mounted panes arm reveal recovery without auto-booting stopped WSL distros.
+        // Exit cause belongs to runtime records; forward host loss so mounted panes arm reveal recovery, but not into a stopped WSL distro or a host going down.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
-          ...(payload.hostLost && !wasWslBridgePty ? { hostLost: true } : {})
+          ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
+            ? { hostLost: true }
+            : {})
         })
       } finally {
         settleRestartStop?.(true)
