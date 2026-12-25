@@ -1,10 +1,15 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
   POST_REPLAY_LIVE_SNAPSHOT_RESET,
+  POST_REPLAY_LIVE_TUI_RESET,
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
@@ -28,9 +33,18 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
+import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
-export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession): void {
+export type HiddenOutputRestoreSnapshot = {
+  pendingHiddenSnapshotFit: SafeFitContinuationHandle | null
+  writeAbandonedRestoreGap: () => void
+  writeRestoreUnavailableWarning: () => void
+  ackHiddenOutputRestoreApplied: (ptyId: string, hiddenDropEpisode: number | null) => void
+  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<void>
+}
+
+export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
   // Abandonment discards bytes the mirror already scanned; restore its Kitty flags into xterm after grounding.
   session.writeAbandonedRestoreGap = function (): void {
     // The CAN-led reset moves xterm's parser off the stream.
@@ -173,15 +187,19 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
-          // Match reattach’s live-pane fallback when alternateScreen is absent; even same-buffer ?1049l runs cursor restore.
+          // Match reattach’s fallback when alternateScreen is absent: xterm's buffer predates the queued replay, while the mirror has scanned the gap and this snapshot.
+          const alternateScreen =
+            snapshot.alternateScreen ?? session.kittyKeyboardModes.isAlternateScreen
           const postReplayReset =
             snapshot.terminalOwner === 'shell'
-              ? (snapshot.alternateScreen ?? session.isPaneOnAlternateScreen())
+              ? alternateScreen
                 ? POST_REPLAY_DEAD_TUI_RESET
                 : POST_REPLAY_REATTACH_RESET
               : hasLiveAgent
                 ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
-                : POST_REPLAY_LIVE_SNAPSHOT_RESET
+                : alternateScreen
+                  ? POST_REPLAY_LIVE_TUI_RESET
+                  : POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)

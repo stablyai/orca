@@ -1,6 +1,7 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
@@ -16,8 +17,10 @@ import {
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
 } from '../../../../../shared/quick-open/quick-open-query-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -51,7 +54,7 @@ function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Eleme
 }
 
 export default function QuickOpen(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'quick-open')
+  const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
   const [lingering, setLingering] = useState(visible)
   useEffect(() => {
     if (visible) {
@@ -72,8 +75,8 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = appStoreActions.closeModal
-  const modalData = useAppStore((s) => s.modalData)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const modalData = useAppStoreKey('modalData')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorktree = useActiveWorktree()
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -89,7 +92,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [openError, setOpenError] = useState<string | null>(null)
   const { opening, invalidate, begin } = useQuickOpenInteraction(activeWorktreeId)
   const [selectedPath, setSelectedPath] = useState('')
-  const worktreePath = activeWorktree?.path ?? null
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
   const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
     enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
@@ -105,7 +108,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
+  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
+    preferCapturedElement: 'if-takes-typing'
+  })
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
   const [previousVisible, setPreviousVisible] = useState(visible)
@@ -120,13 +125,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(() => {
-    const trimmed = deferredQuery.trim()
-    if (parsedTarget.pathQuery === trimmed) {
-      return parsedTarget
-    }
-    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
-  }, [files, deferredQuery, parsedTarget])
+  const effectiveTarget = useMemo(
+    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
+    [files, deferredQuery, parsedTarget]
+  )
   const filtered = useMemo(() => {
     if (isSymbolMode) {
       return []
@@ -169,7 +171,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         closeModal()
       } catch (error) {
         if (interaction.isCurrent()) {
-          setOpenError(error instanceof Error ? error.message : String(error))
+          setOpenError(errorMessage(error))
         }
       } finally {
         interaction.finish()

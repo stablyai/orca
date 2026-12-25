@@ -1,5 +1,5 @@
-// Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
-// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft (L310).
+// Hand desktop-only editors and browser tabs to server main before gating frame drawing; server-only frames would otherwise drop them.
+// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft.
 
 import {
   desktopOnlyBrowserHandovers,
@@ -9,6 +9,7 @@ import { readBrowserClientHostId } from '../../browser/client-hosting/browser-cl
 import type { AppState } from '@/store/types'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isRowlessEditorView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
@@ -48,7 +49,6 @@ function closeServerTab(environmentId: string, key: string, tab: HandedOver): Pr
       reason: 'user'
     }).then((outcome) => outcome !== 'failed')
   }
-  // A desktop's own browser tab is a layout tab there, with no session row to close.
   return new Promise((resolve) =>
     sendToServerMain(environmentId, key, { type: 'closeTabs', tabIds: [tab.tabId] }, (reply) =>
       resolve(reply?.ok === true || reply?.code === 'tab_not_found')
@@ -66,7 +66,8 @@ function desktopOnlyHandovers(
     ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
-      commands: [serverEditorOpen(key, open)]
+      commands: [serverEditorOpen(key, open)],
+      closesByLayout: isRowlessEditorView(open.contentType, open.view)
     })),
     ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId())
   ]

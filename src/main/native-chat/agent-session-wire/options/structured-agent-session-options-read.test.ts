@@ -23,7 +23,7 @@ import {
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-session-options'
+import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-fallback-models'
 import {
   hostTestCatalogReadOperation,
   hostTestOptionsReadStore,
@@ -32,8 +32,8 @@ import {
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { openJournalDomainDatabase } from '../../agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../agent-session-journal/database/journal-database'
-import { writeJournalDomainCurrentItem } from '../../agent-session-journal/journal-domain-current-item'
-import { readJournalDomainItems } from '../../agent-session-journal/journal-sql-item-reads'
+import { writeJournalDomainCurrentItem } from '../../agent-session-journal/items/journal-domain-current-item'
+import { readJournalDomainItems } from '../../agent-session-journal/history/journal-sql-item-reads'
 import { readStructuredAgentSessionOptions } from './structured-agent-session-options-read'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -585,12 +585,15 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
         ...baseJournal,
         reads: {
           ...baseJournal.reads,
-          threadGoalSource: async () => {
-            const result = readJournalDomainItems(db, target, { kind: 'thread-goal-source' })
-            if (result.kind !== 'thread-goal-source') {
+          optionsContext: async (includeUsage: boolean) => {
+            const result = readJournalDomainItems(db, target, {
+              kind: 'options-context',
+              includeUsage
+            })
+            if (result.kind !== 'options-context') {
               throw new Error('unexpected read result')
             }
-            return result.source
+            return result.context
           }
         }
       }

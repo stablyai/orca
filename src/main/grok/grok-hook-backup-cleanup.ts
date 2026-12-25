@@ -1,11 +1,14 @@
-import { lstatSync, rmSync, writeFileSync } from 'node:fs'
-import { lstat, rm, writeFile } from 'node:fs/promises'
-import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { chmod, lstat, rm } from 'node:fs/promises'
+import {
+  durableWriteTempPath,
+  renameDurable,
+  writeTempFileDurable
+} from '../filesystem/durable-file-write'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
 import { readGrokHookConfigSnapshot } from './grok-hook-config-file'
 import { getGrokManagedScriptFileName } from './grok-hook-script'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 type BackupAction = { kind: 'delete' } | { kind: 'rewrite'; contents: string } | null
 
@@ -25,34 +28,32 @@ function backupAction(config: HooksConfig | null, raw: string | null): BackupAct
 }
 
 function warnUnlessMissing(error: unknown): void {
-  if (!hasErrorCode(error, 'ENOENT')) {
+  if (!isFileMissing(error)) {
     console.warn('[grok] could not clean the hook backup:', error)
   }
 }
 
-export function removeGrokHookBackupEntries(configPath: string): void {
-  const backup = `${configPath}.bak`
+/** Swap in a complete copy, so a failed write keeps the previous recoverable backup.
+ * Not the editor-save writer: this module is CLI-reachable, and that writer's graph would ship
+ * in the shared CLI chunk that budgeted workers load. */
+async function replaceBackup(backup: string, contents: string, mode: number): Promise<void> {
+  const tempPath = durableWriteTempPath(backup)
   try {
-    if (lstatSync(backup).isSymbolicLink()) {
-      return
-    }
-    const snapshot = readHooksJsonWithRaw(backup)
-    const action = backupAction(snapshot.config, snapshot.raw)
-    if (action?.kind === 'delete') {
-      rmSync(backup, { force: true })
-    } else if (action?.kind === 'rewrite') {
-      writeFileSync(backup, action.contents)
-    }
-  } catch (error) {
-    warnUnlessMissing(error)
+    await writeTempFileDurable(tempPath, contents, mode)
+    // The creation mode is filtered by the umask; keep the backup's own permissions.
+    await chmod(tempPath, mode)
+    await renameDurable(tempPath, backup)
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => undefined)
   }
 }
 
-/** The quit path's variant: no synchronous fs calls. */
+/** Shared by both removal paths: no synchronous fs calls. */
 export async function removeGrokHookBackupEntriesAsync(configPath: string): Promise<void> {
   const backup = `${configPath}.bak`
   try {
-    if ((await lstat(backup)).isSymbolicLink()) {
+    const backupStats = await lstat(backup)
+    if (backupStats.isSymbolicLink()) {
       return
     }
     const snapshot = await readGrokHookConfigSnapshot(backup)
@@ -60,7 +61,7 @@ export async function removeGrokHookBackupEntriesAsync(configPath: string): Prom
     if (action?.kind === 'delete') {
       await rm(backup, { force: true })
     } else if (action?.kind === 'rewrite') {
-      await writeFile(backup, action.contents)
+      await replaceBackup(backup, action.contents, backupStats.mode & 0o7777)
     }
   } catch (error) {
     warnUnlessMissing(error)

@@ -11,6 +11,8 @@ import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import { botGroupRoomTimeline } from '../../../src/shared/bots/bot-group-room-order'
+import type { BotGroupTurn } from '../../../src/shared/bots/bot-group-schema'
+import { isBotGroupPersonPost } from '../../../src/shared/bots/bot-group-turn-takeovers'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
@@ -22,10 +24,10 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupRead } from './bot-group-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import type { PhoneBot } from './host-bots-operations'
-import { startHostBotRefresh } from './host-bot-refresh'
+import type { PhoneBot } from './core/host-bots-operations'
+import { startHostBotRefresh } from './core/host-bot-refresh'
 import {
   botChangeBotIds,
   botChangeConcerns,
@@ -99,6 +101,13 @@ function reduceRoomTranscript(
 
 /** One room's transcript, the original room's or a thread's; `group` is the last group read in
  *  any room, so the room's name and threads stay while another room loads. */
+/** A member session the room reads its turns from. */
+export type MobileBotGroupReaderTurn = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+  operationIds: readonly string[]
+  /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
+  personOperationIds?: ReadonlySet<string>
+}
+
 export function useMobileBotGroupTranscript(
   client: RpcClient,
   place: BotGroupRoomPlace,
@@ -276,6 +285,16 @@ export function useMobileBotGroupTranscript(
       ),
     [timeline]
   )
+  // The room's person posts: one that joined a turn a person's post opened takes its reply.
+  const personOperationIds = useMemo(
+    () =>
+      new Set(
+        timeline.flatMap((row) =>
+          isBotGroupPersonPost(row) ? row.turns.map((turn) => turn.operationId) : []
+        )
+      ),
+    [timeline]
+  )
   const readers = useMemo(
     () =>
       data?.group.members.flatMap((member) => {
@@ -285,12 +304,13 @@ export function useMobileBotGroupTranscript(
               {
                 sessionId: member.sessionId,
                 agent: bot.agent,
-                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? []
+                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? [],
+                personOperationIds
               }
             ]
           : []
       }) ?? [],
-    [data?.group.members, bots, turns]
+    [data?.group.members, bots, turns, personOperationIds]
   )
   return {
     data,

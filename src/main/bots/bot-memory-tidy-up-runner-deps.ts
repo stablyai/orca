@@ -3,7 +3,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotTidyUpNote } from '../../shared/bots/bot-tidy-up'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
-import type { BackgroundRunPower, BackgroundRunStop } from './bot-background-run'
+import type { BackgroundRunPower, BackgroundRunStop } from './automations/bot-background-run'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
@@ -37,8 +37,9 @@ export type BotTidyUpRunnerDeps = {
   turnRunning: (sessionId: string) => boolean
   /** A line in the bot's Home Chat: this tidy-up changed something. */
   noteTidied: (bot: Bot, note: BotTidyUpNote) => void
-  /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why. */
-  turnOff: (bot: Bot, lastError: string) => Promise<void>
+  /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why.
+   *  `stillNeeded` rechecks inside the bot update queue so a later owner edit wins. */
+  turnOff: (bot: Bot, lastError: string, stillNeeded: (bot: Bot) => boolean) => Promise<void>
   power: BackgroundRunPower
   /** The bot's Tidy now began waiting for a slot, or its run ended, so its view reads again. */
   changed?: (botId: string) => void

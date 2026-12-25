@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockState = vi.hoisted(() => {
@@ -26,14 +27,13 @@ vi.mock('@orca/process-host', () => ({
     const fail = mockState.failNextShellProbe
     mockState.failNextShellProbe = false
     const child = Object.assign(new EventEmitter(), {
-      stdout: new EventEmitter(),
+      stdout: new PassThrough(),
       kill: vi.fn(),
       pid: 42_000 + mockState.spawnProcessCalls
     })
     queueMicrotask(() => {
       if (!fail) {
-        child.stdout.emit(
-          'data',
+        child.stdout.end(
           Buffer.from(`__ORCA_PATH_START__${process.env.PATH ?? ''}__ORCA_PATH_END__`)
         )
       }
@@ -100,7 +100,7 @@ vi.mock('../runtime/agent-session/environment/structured-agent-shell-environment
   })
 }))
 
-vi.mock('../ipc/command-path/command-path-directory-worker-client', () => ({
+vi.mock('../command-path/command-path-directory-worker-client', () => ({
   readDetectionDirectoryViaWorker: vi.fn(async () => null)
 }))
 

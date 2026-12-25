@@ -17,10 +17,10 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ListedBot, PhoneBot } from '../host-bots-operations'
+import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { MobileBotSharePasteLink } from './MobileBotSharePasteLink'
 import {
@@ -166,7 +166,10 @@ export function MobileBotShareReceiveSheet(props: {
         <MobileBotSharePasteLink
           reachable={client !== null}
           value={link}
-          setValue={setLink}
+          setValue={(link) => {
+            setError(null)
+            setLink(link)
+          }}
           error={error}
           onBack={props.onBack}
           onLink={(shareId) => {

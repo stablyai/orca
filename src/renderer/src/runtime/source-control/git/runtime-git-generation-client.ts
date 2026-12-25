@@ -5,14 +5,15 @@ import { antigravityGenerationCompatibilityError } from './antigravity-generatio
 import {
   getRuntimeCommitMessageSettings,
   resolveLocalWorktreePath,
-  type RuntimeDiscoverCommitMessageModelsResult,
   type RuntimeGenerateCommitMessageOverrides,
-  type RuntimeGenerateCommitMessageResult,
   type RuntimeGeneratePullRequestFieldsOverrides,
-  type RuntimeGeneratePullRequestFieldsResult,
   type RuntimeGitContext,
   type RuntimePullRequestGenerationInput
 } from './runtime-git-client-context'
+import type {
+  RuntimeGenerateCommitMessageResult,
+  RuntimeGeneratePullRequestFieldsResult
+} from '../../../../../shared/rpc-contract/source-control/git-rpc-results'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -58,35 +59,11 @@ export async function generateRuntimeCommitMessage(
     target,
     'git.generateCommitMessage',
     rpcParams,
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+    {
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
-}
-
-export async function discoverRuntimeCommitMessageModels(
-  context: RuntimeGitContext,
-  agentId: string
-): Promise<RuntimeDiscoverCommitMessageModelsResult> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.discoverCommitMessageModels({
-      agentId,
-      worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
-    }) as Promise<RuntimeDiscoverCommitMessageModelsResult>
-  }
-  return callRuntimeRpc<RuntimeDiscoverCommitMessageModelsResult>(
-    target,
-    'git.discoverCommitMessageModels',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      agentId,
-      ...(context.prefs?.agentCmdOverrides
-        ? { agentCmdOverrides: context.prefs.agentCmdOverrides }
-        : {})
-    },
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
-  )
 }
 
 export async function cancelRuntimeGenerateCommitMessage(
@@ -153,7 +130,9 @@ export async function generateRuntimePullRequestFields(
     target,
     'git.generatePullRequestFields',
     rpcParams,
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+    {
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
 }

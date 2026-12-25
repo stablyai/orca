@@ -54,7 +54,8 @@ function landedBranch(lockfileLines: number, smallCommits: number) {
       return { stdout: listing }
     }
     if (args.includes('--cherry-mark')) {
-      return { stdout: [...target, ...branch].map((commit) => `=${commit}`).join('\n') }
+      const side = args.includes('--right-only') ? branch : target
+      return { stdout: side.map((commit) => `=${commit}`).join('\n') }
     }
     return { stdout: branch.join('\n') }
   }

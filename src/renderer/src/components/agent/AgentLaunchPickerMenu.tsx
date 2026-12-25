@@ -1,10 +1,6 @@
-import {
-  selectWorktreesByRepo,
-  selectFolderWorkspaces
-} from '@/store/workspaces/catalog/workspace-record-fields'
-import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
 import { Terminal } from 'lucide-react'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
@@ -44,40 +40,10 @@ export function useRetiredAgentPickerDrafts(
     if (setupDisabled) {
       return
     }
-    const state = useAppStore.getState()
-    // Built only for drafts that name a workspace or repo; a new bot's picker names neither.
-    let workspaces: Set<string> | undefined
-    let repos: Set<string> | undefined
-    const hasWorkspace = (id: string) => {
-      if (workspaces == null) {
-        workspaces = new Set([
-          ...Object.values(selectWorktreesByRepo(state) ?? {})
-            .flat()
-            .map((row) => row.id),
-          ...(selectFolderWorkspaces(state) ?? []).map((row) => `folder:${row.id}`)
-        ])
-      }
-      return workspaces.has(id)
-    }
-    const hasRepo = (id: string) => {
-      if (repos == null) {
-        repos = new Set((state.repos ?? []).map((repo) => repo.id))
-      }
-      return repos.has(id)
-    }
     retireAgentPickerDrafts(
       entries,
       draftScope,
-      (target) => {
-        const host = parseExecutionHostId(target.executionHostId)
-        return (
-          !(
-            host?.kind === 'runtime' && state.removedRuntimeEnvironmentIds?.has(host.environmentId)
-          ) &&
-          (!target.worktreeId || hasWorkspace(target.worktreeId)) &&
-          (!target.repoId || hasRepo(target.repoId))
-        )
-      },
+      agentPickerDraftTargetAlive(useAppStore.getState()),
       mode
     )
   }, [entries, draftScope, mode, setupDisabled])
@@ -94,6 +60,7 @@ export function AgentLaunchPickerMenu({
   draftForEntry,
   runLaunch,
   entries,
+  agent,
   hideSearch,
   initialQuery = '',
   searchInputRef,
@@ -113,6 +80,8 @@ export function AgentLaunchPickerMenu({
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   runLaunch: AgentPickerMenuLaunch
   entries: AgentPickerEntry[]
+  /** The form's current agent, kept visible even when not installed on the host. */
+  agent?: AgentPickerEntry['agent'] | null
   hideSearch?: boolean
   /** Seeds the search field; read once when the menu mounts. */
   initialQuery?: string
@@ -140,9 +109,16 @@ export function AgentLaunchPickerMenu({
   } | null>(null)
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
-  const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
+  const focusSearch = useCallback(() => {
+    root.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+  }, [])
+  const matchingSetups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent])
+  const matchingEntries = zeroReady
+    ? []
+    : listAgentPickerEntries(entries, query, [value?.agent, agent])
+  const setups = [...matchingSetups]
+  const visible = [...matchingEntries]
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -178,9 +154,11 @@ export function AgentLaunchPickerMenu({
   const enabled = (entry: AgentPickerEntry) => !disabled && entry.surfaces.length > 0
   const showBlankTerminal = !!onSelectBlankTerminal && agentPickerBlankTerminalMatches(query)
   // Why: a query naming an agent ("codex") should surface that agent before other agents' model setups.
-  const firstEntry = showBlankTerminal ? undefined : visible.find(enabled)
+  const firstEntry = showBlankTerminal ? undefined : matchingEntries.find(enabled)
   const firstSetup =
-    showBlankTerminal || firstEntry ? undefined : setups.find((setup) => enabled(setup.entry))
+    showBlankTerminal || firstEntry
+      ? undefined
+      : matchingSetups.find((setup) => enabled(setup.entry))
   const showSearchDefault = searchFocused && query.trim().length > 0
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
@@ -224,12 +202,10 @@ export function AgentLaunchPickerMenu({
               event.stopPropagation()
               if (event.key === 'Enter' || event.key === 'ArrowDown') {
                 event.preventDefault()
-                const results =
-                  event.key === 'Enter'
-                    ? '[data-agent-picker-agent-results]'
-                    : '[data-agent-picker-results]'
                 const first = root.current?.querySelector<HTMLElement>(
-                  `${results} [role="menuitem"]:not([data-disabled])`
+                  event.key === 'Enter'
+                    ? '[data-agent-picker-agent-results] [role="menuitem"]:not([data-disabled], [data-search-excluded])'
+                    : '[data-agent-picker-results] [role="menuitem"]:not([data-disabled])'
                 )
                 if (event.key === 'Enter') {
                   first?.click()
@@ -278,11 +254,13 @@ export function AgentLaunchPickerMenu({
                     entry={entry}
                     mode={mode}
                     searchDefault={showSearchDefault && entry === firstEntry}
+                    searchExcluded={!matchingEntries.includes(entry)}
                     source={source}
                     selected={value?.agent === entry.agent ? value : undefined}
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     disabled={disabled}
                     terminalBlocked={terminalBlocked}
                     runLaunch={runLaunch}
@@ -307,8 +285,10 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     label={setup.label}
                     searchDefault={showSearchDefault && setup === firstSetup}
+                    searchExcluded={!matchingSetups.includes(setup)}
                     source={source}
                     selected={value?.agent === setup.entry.agent ? value : undefined}
                     onSelectAgent={onSelectAgent}
@@ -328,8 +308,8 @@ export function AgentLaunchPickerMenu({
           ))}
           {!zeroReady &&
           !showBlankTerminal &&
-          !visible.length &&
-          !setups.length &&
+          !matchingEntries.length &&
+          !matchingSetups.length &&
           !shownChoices.length ? (
             <DropdownMenuItem disabled>
               {t('auto.components.agent.AgentCombobox.579c768bde', 'No agents match your search.')}

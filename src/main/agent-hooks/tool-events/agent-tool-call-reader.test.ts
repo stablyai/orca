@@ -230,6 +230,18 @@ describe('readAgentToolCall', () => {
     })
   })
 
+  it('reads the error as output only on PostToolUseFailure', () => {
+    const output = (eventName: string, response: Record<string, unknown>): unknown =>
+      readAgentToolCall(
+        'claude',
+        { payload: { tool_name: 'Bash', error: 'exit 1', ...response } },
+        owner(eventName)
+      )?.payload.output
+
+    expect(output('PostToolUseFailure', {})).toBe('exit 1')
+    expect(output('PostToolUse', { tool_response: null })).toBeNull()
+  })
+
   it('reads Antigravity toolCall fields, callId, and output', () => {
     expect(
       readAgentToolCall(
@@ -252,6 +264,36 @@ describe('readAgentToolCall', () => {
         input: { Path: 'src/a.ts' },
         output: 'permission denied'
       }
+    })
+  })
+
+  it('parses Jcode JSON-string tool_input and reports the error of a failed post_tool', () => {
+    const readJcode = (eventName: string, fields: Record<string, unknown>): unknown =>
+      readAgentToolCall('jcode', { payload: { tool_name: 'bash', ...fields } }, owner(eventName))
+        ?.payload
+
+    expect(readJcode('pre_tool', { tool_input: '{"command":"git status"}' })).toMatchObject({
+      input: { command: 'git status' }
+    })
+    expect(readJcode('post_tool', { status: 'error', error: 'exit 1' })).toMatchObject({
+      output: 'exit 1'
+    })
+  })
+
+  it.each([
+    ['grok', 'PostToolUse', { toolName: 'bash', toolOutput: 'README.md' }, { output: 'README.md' }],
+    ['codex', 'PreToolUse', { name: 'bash', arguments: { a: 1 } }, { input: { a: 1 } }],
+    [
+      'command-code',
+      'PreToolUse',
+      { tool_display_name: 'bash', tool_input: 'ls' },
+      { input: 'ls' }
+    ],
+    ['copilot', 'preToolUse', { toolName: 'bash', arguments: '{"a":1}' }, { input: { a: 1 } }]
+  ] as const)('reads the %s field aliases on %s', (source, eventName, payload, expected) => {
+    expect(readAgentToolCall(source, { payload }, owner(eventName))?.payload).toMatchObject({
+      tool: 'bash',
+      ...expected
     })
   })
 

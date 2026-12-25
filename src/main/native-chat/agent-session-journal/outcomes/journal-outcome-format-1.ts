@@ -1,4 +1,4 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
@@ -277,7 +277,7 @@ type StoredIn<F> = F extends 'items'
         string,
         Omit<
           Cards extends JournalKeyedMap<string, infer V> ? V : never,
-          'recovers' | 'deliveryMode' | 'unattended'
+          'recovers' | 'deliveryMode' | 'unattended' | 'steerIntoTurnItemId'
         >
       ]
     : F extends keyof State

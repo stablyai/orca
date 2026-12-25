@@ -19,8 +19,9 @@ function makeCreateSupportCtx(
     runtime: {
       getStructuredAgentSessionCreateSupport,
       assertStructuredAdoptionTerminalWritersExited: assertWriters,
-      assertStructuredAdoptionFolder: assertFolder,
-      structuredAgentSessionLaunchSeedOptions: vi.fn(seedOptions)
+      structuredResumeCheck: { assertFolder },
+      structuredAgentSessionLaunchSeedOptions: vi.fn(seedOptions),
+      openAgentSessionRecordStore: vi.fn(async () => ({}))
     }
   } as unknown as RpcContext
   return {

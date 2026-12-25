@@ -1,3 +1,13 @@
+import {
+  buildAgentLaunchRouteInput,
+  type AgentLaunchRouteArgs,
+  type AgentLaunchRouteStore
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  resolveAgentLaunchRoute,
+  structuredAgentLaunchSupported,
+  type AgentLaunchRoute
+} from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -7,8 +17,33 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+
+export function quickLaunchRoutes(
+  store: AgentLaunchRouteStore,
+  {
+    agent,
+    choice,
+    ...args
+  }: Omit<AgentLaunchRouteArgs, 'agent'> & {
+    agent: TuiAgent | null
+    choice?: AgentLaunchChoice
+  }
+): Pick<AgentLaunchChoice, 'requestedSurface'> & {
+  agentLaunchRoute: AgentLaunchRoute
+  canSwitchToChat?: boolean
+} {
+  if (!agent) {
+    return { agentLaunchRoute: 'terminal-tui' }
+  }
+  const input = buildAgentLaunchRouteInput(store, { ...args, agent })
+  const agentLaunchRoute = choice?.route ?? resolveAgentLaunchRoute(input)
+  return {
+    agentLaunchRoute,
+    requestedSurface: choice?.requestedSurface,
+    canSwitchToChat: agentLaunchRoute === 'terminal-tui' && structuredAgentLaunchSupported(input)
+  }
+}
 
 export type QuickCreationRequestInput = {
   repoId: string
@@ -24,6 +59,7 @@ export type QuickCreationRequestInput = {
   selectedRepoIsGit: boolean
   baseBranch: string | undefined
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
@@ -34,6 +70,8 @@ export type QuickCreationRequestInput = {
   pushTarget: GitPushTarget | undefined
   agent: TuiAgent | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
+  requestedSurface?: WorktreeCreationRequest['requestedSurface']
+  canSwitchToChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
   linkedLinearIssue: string | undefined
@@ -72,6 +110,13 @@ export type QuickSubmitOptions = {
 export function buildQuickCreationRequest(
   input: QuickCreationRequestInput
 ): WorktreeCreationRequest {
+  const selection = input.selectedGitMemberIds && new Set(input.selectedGitMemberIds)
+  const memberBaseBranches =
+    selection && input.memberBaseBranches
+      ? Object.fromEntries(
+          Object.entries(input.memberBaseBranches).filter(([id]) => selection.has(id))
+        )
+      : input.memberBaseBranches
   return {
     repoId: input.repoId,
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
@@ -85,8 +130,9 @@ export function buildQuickCreationRequest(
     ...(input.displayName ? { displayName: input.displayName } : {}),
     ...(input.displayNameKind ? { displayNameKind: input.displayNameKind } : {}),
     ...(input.selectedRepoIsGit && input.baseBranch ? { baseBranch: input.baseBranch } : {}),
-    ...(input.memberBaseBranches && Object.keys(input.memberBaseBranches).length > 0
-      ? { memberBaseBranches: input.memberBaseBranches }
+    ...(input.selectedGitMemberIds ? { selectedGitMemberIds: input.selectedGitMemberIds } : {}),
+    ...(memberBaseBranches && Object.keys(memberBaseBranches).length > 0
+      ? { memberBaseBranches }
       : {}),
     ...(input.selectedRepoIsGit && input.compareBaseRef
       ? { compareBaseRef: input.compareBaseRef }
@@ -106,6 +152,8 @@ export function buildQuickCreationRequest(
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
+    ...(input.requestedSurface ? { requestedSurface: input.requestedSurface } : {}),
+    ...(input.canSwitchToChat && !input.ephemeralVmRecipe ? { canSwitchToChat: true } : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),
     ...(input.creationStartup ? { creationStartup: input.creationStartup } : {}),
@@ -126,7 +174,9 @@ export function buildQuickCreationRequest(
     ...(input.includeGitLabLinks && input.linkedGitLabIssue != null
       ? { linkedGitLabIssue: input.linkedGitLabIssue }
       : {}),
-    ...(input.startup ? { startup: input.startup } : {}),
+    ...(input.startup && input.agentLaunchRoute !== 'structured-native-chat'
+      ? { startup: input.startup }
+      : {}),
     ...(input.hookPreparation ? { hookPreparation: input.hookPreparation } : {}),
     ...(input.issueCommand ? { issueCommand: input.issueCommand } : {}),
     pendingFirstAgentMessageRename: input.pendingFirstAgentMessageRename,

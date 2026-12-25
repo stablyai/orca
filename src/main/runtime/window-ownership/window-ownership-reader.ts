@@ -1,24 +1,11 @@
-import type {
-  WindowOwnershipSnapshot,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipReader } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
 
-/** Read slice of the §9 WindowOwnership service used by routing. */
-export type WindowOwnershipReader = {
-  ownerOf(ws: WorkspaceIdentity): string
-  claimsSnapshot(): WindowOwnershipSnapshot
-  hasNonMainOwners?(): boolean
-  /** Stage 2: a split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
-  readonly groups?: {
-    ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
-    ownerOfPty(ptyId: string): string | undefined
-    ownerOfBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string
-  }
-}
+export type { WindowOwnershipReader }
 
 let activeReader: WindowOwnershipReader | null = null
 
-/** Wire the live §9 ownership service when installed; pass null on dispose. */
+/** Wire the live ownership service when installed; pass null on dispose. */
 export function setWindowOwnershipReader(reader: WindowOwnershipReader | null): void {
   activeReader = reader
 }
@@ -38,7 +25,7 @@ export function ownerOfWorkspace(ws: WorkspaceIdentity): string {
   return requireWindowOwnershipReader().ownerOf(ws)
 }
 
-/** R4: the window drawing a tab, when the caller knows the tab; else the workspace's owner. */
+/** The window drawing a tab, when the caller knows the tab; else the workspace's owner. */
 export function ownerOfWorkspaceTab(
   ws: WorkspaceIdentity,
   tabId: string | null | undefined

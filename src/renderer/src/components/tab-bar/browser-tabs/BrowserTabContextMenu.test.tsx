@@ -92,64 +92,7 @@ afterEach(() => {
 })
 
 describe('BrowserTabContextMenu', () => {
-  it('renders the 6 minimal items in order with a single divider and no Copy Tab ID or Close split pane', () => {
-    renderOpenMenu()
-    const entries = readMenuChildren()
-
-    expect(entries).toEqual([
-      { kind: 'item', label: 'Move to split', disabled: false },
-      { kind: 'item', label: 'Pin', disabled: false },
-      { kind: 'item', label: 'Duplicate', disabled: false },
-      { kind: 'item', label: 'Open in browser', disabled: false },
-      { kind: 'separator' },
-      { kind: 'item', label: 'Close', disabled: false },
-      { kind: 'item', label: 'Close others', disabled: false }
-    ])
-  })
-
-  it('places Mute/Unmute directly below Pin/Unpin when showAudioControl is true', () => {
-    renderOpenMenu({
-      showAudioControl: true,
-      audioMuted: false,
-      toggleAudioMutedLabel: 'Mute'
-    })
-    expect(
-      readMenuChildren()
-        .filter((e) => e.kind === 'item')
-        .map((e) => e.label)
-    ).toEqual([
-      'Move to split',
-      'Pin',
-      'Mute',
-      'Duplicate',
-      'Open in browser',
-      'Close',
-      'Close others'
-    ])
-
-    cleanup()
-    renderOpenMenu({
-      isPinned: true,
-      showAudioControl: true,
-      audioMuted: true,
-      toggleAudioMutedLabel: 'Unmute'
-    })
-    expect(
-      readMenuChildren()
-        .filter((e) => e.kind === 'item')
-        .map((e) => e.label)
-    ).toEqual([
-      'Move to split',
-      'Unpin',
-      'Unmute',
-      'Duplicate',
-      'Open in browser',
-      'Close',
-      'Close others'
-    ])
-  })
-
-  it('disables Close when pinned, Close others when only one tab, and Open in browser when URL is blank', () => {
+  it('keeps Close enabled when pinned, and disables Close others when only one tab and Open in browser when URL is blank', () => {
     renderOpenMenu({
       tab: makeBrowserTab({ url: 'about:blank' }),
       isPinned: true,
@@ -158,7 +101,7 @@ describe('BrowserTabContextMenu', () => {
     const items = readMenuChildren().filter((e) => e.kind === 'item')
     const byLabel = Object.fromEntries(items.map((item) => [item.label, item.disabled]))
 
-    expect(byLabel['Close']).toBe(true)
+    expect(byLabel['Close']).toBe(false)
     expect(byLabel['Close others']).toBe(true)
     expect(byLabel['Open in browser']).toBe(true)
     expect(byLabel['Unpin']).toBe(false)

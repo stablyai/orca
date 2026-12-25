@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredOptions } from './acp-structured-options'
 
@@ -40,6 +41,27 @@ describe('Antigravity backend-changed model restoration', () => {
       }
     ]
   })
+
+  const gatewayCatalog = (choices: { value: string; name: string }[]) => {
+    const catalog = apiKeyCatalog()
+    return {
+      models: {
+        ...catalog.models,
+        availableModels: [
+          ...catalog.models.availableModels,
+          { modelId: 'gw/model-x:medium', name: 'Model X (Medium)' },
+          { modelId: 'gw/model-x:high', name: 'Model X (High)' }
+        ]
+      },
+      configOptions: catalog.configOptions.map((opt) => ({
+        ...opt,
+        options:
+          opt.id === 'model'
+            ? [...opt.options, ...choices]
+            : [...opt.options, { value: 'medium', name: 'Medium' }]
+      }))
+    }
+  }
 
   async function runSignInReplacement(input: {
     cursor?: string
@@ -208,7 +230,8 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(unpinnedFailure.retry).toBe('never')
     expect(unpinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon-high', audience: 'log' }
+      detail: { text: 'gemini-4-neon-high', audience: 'log' },
+      modelConfirmedGone: true
     })
 
     const pinnedFailure = await runSignInReplacement({
@@ -221,7 +244,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(pinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon', audience: 'log' }
+      detail: { text: 'gemini-4-neon', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -233,14 +257,35 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3.1-pro', effort: 'high' })
   })
 
-  it('does not gate when the new session reports an empty model listing', async () => {
-    const { opened, writes } = await runSignInReplacement({
+  it('fails closed with startFailed when the new session reports an empty model listing', async () => {
+    const pinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
       intendedOptions: { model: 'gemini-4-neon', effort: 'high' },
       emptyCatalog: true
+    }).catch((error: unknown) => error)
+    expect(pinnedFailure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(pinnedFailure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(pinnedFailure.retry).toBe('never')
+    expect(pinnedFailure.fact).toEqual({
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
-    expect(writes).toEqual([])
-    expect(opened.link?.handle.nativeId).toBe('replacement-session')
+
+    const unpinnedFailure = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}',
+      emptyCatalog: true
+    }).catch((error: unknown) => error)
+    expect(unpinnedFailure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(unpinnedFailure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(unpinnedFailure.retry).toBe('never')
+    expect(unpinnedFailure.fact).toEqual({
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+    })
   })
 
   it('lets an explicit saved effort override a retired cursor level while still rejecting when no effort is saved', async () => {
@@ -299,7 +344,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(withoutEffort.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' }
+      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -344,6 +390,43 @@ describe('Antigravity backend-changed model restoration', () => {
     const refused = await run(['low', 'high']).catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(AgentSessionStartFailure)
   })
+
+  it.each([
+    [{ model: 'gw/model-x', effort: 'high' }, 'gw/model-x', 'high'],
+    [{ model: 'gw/model-x' }, 'gw/model-x:medium', 'medium'],
+    [{ model: 'gw/model-x:medium' }, 'gw/model-x', 'medium'],
+    [{ model: 'gw/model-x:medium', effort: 'high' }, 'gw/model-x', 'high'],
+    [undefined, 'gw/model-x:medium', 'medium'],
+    [undefined, 'gw/model-x', 'high']
+  ])(
+    'restores saved %j (last ran %s) on the selector that now groups it',
+    async (intendedOptions, ran, effort) => {
+      const { opened, writes } = await runSignInReplacement({
+        cursor: `{"v":1,"auth":"agy-login","model":"${ran}","mcp":[]}`,
+        ...(intendedOptions ? { intendedOptions } : {}),
+        response: gatewayCatalog([{ value: 'model-x-slug', name: 'Model X' }])
+      })
+      expect(writes[0]).toEqual(['model', 'model-x-slug'])
+      expect(opened.reportedOptions).toMatchObject({ model: 'model-x-slug', effort })
+      expect(opened.link?.handle.resumeCursor).toBe(
+        `{"v":1,"auth":"gemini-api-key","model":"gw/model-x:${effort}","mcp":[]}`
+      )
+    }
+  )
+
+  it.each(['gw/model-x', 'gw/model-x:medium'])(
+    'still fails for saved %s when two selectors share its name',
+    async (model) => {
+      const failure = await runSignInReplacement({
+        cursor: `{"v":1,"auth":"agy-login","model":"${model}","mcp":[]}`,
+        response: gatewayCatalog([
+          { value: 'model-x-slug', name: 'Model X' },
+          { value: 'model-x-twin', name: 'Model X' }
+        ])
+      }).catch((error: unknown) => error)
+      expect(failure).toMatchObject({ fact: { kind: 'modelUnavailable' } })
+    }
+  )
 
   it('fails with modelUnavailable when the effort write switches the session to a different model', async () => {
     const failure = await runSignInReplacement({
