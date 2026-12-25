@@ -1,4 +1,4 @@
-import { isRecord } from './rust-pty-wire'
+import { isRecord } from '#shared/validation/record'
 
 const TRANSIENT_CONNECT_ERROR_CODES = new Set([
   'ENOENT',
