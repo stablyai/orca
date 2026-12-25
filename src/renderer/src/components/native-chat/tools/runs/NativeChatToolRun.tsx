@@ -55,46 +55,6 @@ const WORK_ROWS_CLASS = 'flex flex-col gap-2'
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
 const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
 
-/** A run header's words: one cut line while live or naming its one call; the tool detail carries the full command. */
-function NativeChatToolRunLabel({
-  ownWords,
-  found,
-  sentence,
-  live,
-  running,
-  besideCall
-}: {
-  ownWords: string | null
-  /** The words Find matched, shown uncut. */
-  found: string | null
-  sentence: string
-  live: boolean
-  running: boolean
-  /** The newest call is drawn after the words. */
-  besideCall: boolean
-}): React.JSX.Element {
-  const oneLine = ownWords ? found === null : live
-  return (
-    <span
-      ref={running ? observeOffscreenAnimation : undefined}
-      dir={ownWords ? 'auto' : undefined}
-      onAnimationStart={running ? handleShimmerAnimationStart : undefined}
-      className={cn(
-        'min-w-0 text-sm leading-relaxed transition-colors',
-        oneLine ? 'truncate' : 'whitespace-normal break-words',
-        !ownWords && !live && 'line-clamp-2',
-        // Leaves the call, failure count and clock their room; the count gives way first.
-        live && besideCall && 'max-w-[max(3rem,100%-10rem)] shrink-0',
-        running
-          ? NATIVE_CHAT_LIVE_SHIMMER
-          : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
-      )}
-    >
-      {(ownWords && found) || ownWords || sentence}
-    </span>
-  )
-}
-
 export function NativeChatToolRun({
   blocks,
   previousTodoWrite,
@@ -185,10 +145,7 @@ export function NativeChatToolRun({
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   // One reading of the live turn finds its running call; a run without that call has none.
   const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
-  const runningCall =
-    liveCall && (liveCall === header.activeCall || headerBlocks.includes(liveCall))
-      ? liveCall
-      : undefined
+  const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
   const { ownWords, callLabel, callCommand } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)
@@ -267,14 +224,24 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            <NativeChatToolRunLabel
-              ownWords={ownWords}
-              found={found}
-              sentence={runSentence ?? fallbackLabel}
-              live={live}
-              running={running}
-              besideCall={callLabel !== null}
-            />
+            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
+            <span
+              ref={running ? observeOffscreenAnimation : undefined}
+              dir={ownWords ? 'auto' : undefined}
+              onAnimationStart={running ? handleShimmerAnimationStart : undefined}
+              className={cn(
+                'min-w-0 text-sm leading-relaxed transition-colors',
+                (ownWords ? found === null : live) ? 'truncate' : 'whitespace-normal break-words',
+                !ownWords && !live && 'line-clamp-2',
+                // Leaves the call, failure count and clock their room; the count gives way first.
+                live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0',
+                running
+                  ? NATIVE_CHAT_LIVE_SHIMMER
+                  : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
+              )}
+            >
+              {(ownWords && found) || ownWords || (runSentence ?? fallbackLabel)}
+            </span>
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
               interrupted={interruptedCallCount}
