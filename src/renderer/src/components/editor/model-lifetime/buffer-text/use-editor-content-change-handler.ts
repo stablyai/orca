@@ -4,6 +4,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
+import { isDirtyModelAwaitingRestamp } from '../../save/queue/editor-save-disk-precondition'
 import { appStoreActions } from '@/store/actions'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
@@ -34,6 +35,10 @@ export function useEditorContentChangeHandler({
       }
       setEditorDraft(file.id, content)
       applyEditorBufferText(useAppStore.getState(), file, content)
+      // Undo can reach the loaded text while Keep My Edits reads the disk; the draft is the text to keep.
+      if (isDirtyModelAwaitingRestamp(useAppStore.getState(), file)) {
+        return
+      }
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
         const loaded = fileContentsRef.current[file.id]
