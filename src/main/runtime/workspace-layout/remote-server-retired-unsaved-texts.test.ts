@@ -2,13 +2,15 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { registerSessionHandlers } from '../../ipc/session'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 import { forgetServersExcept } from './remote-server-removed-servers'
 
@@ -51,11 +53,11 @@ const draft = (text: string, filePath = FILE) => ({
   }
 })
 
-const settle = (): boolean =>
+const settle = (tabs: PublishedWorkspaceLayout['tabs'] = []): boolean =>
   layouts.partitions.setHandoverSettled(
     ENV,
     true,
-    { [WS]: { worktreeId: WS, groups: [], tabs: [], editorFiles: [], browserTabs: [] } },
+    { [WS]: { worktreeId: WS, groups: [], tabs, editorFiles: [], browserTabs: [] } },
     saved
   )
 
@@ -122,6 +124,83 @@ describe.each([
 
     await restart()
     expect(storedTexts()).toEqual(['typed'])
+  })
+})
+
+it('keeps the text over a Connect that fails between two disconnects', () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  connection(1).dispose()
+  layouts.partitions.onPureClientActivated(ENV)
+  connection(1).dispose()
+  expect(storedTexts()).toEqual(['typed'])
+})
+
+describe('on a server that went back to an older Orca, whose tabs could not be handed back', () => {
+  const saveToSession = (...drafts: ReturnType<typeof draft>[]): void => {
+    saved = {
+      ...saved,
+      unifiedTabs: { [WS]: [] },
+      openFilesByWorktree: { [WS]: drafts.flatMap((files) => Object.values(files)) }
+    }
+  }
+  const downgrade = (): void => {
+    settle([
+      {
+        id: 'future',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a tab kind only a newer server knows.
+        kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
+        entityId: 'future',
+        executionHostId: 'local',
+        createdAt: 1,
+        customTitle: null,
+        color: null
+      }
+    ])
+    layouts.partitions.onPureClientDowngraded(ENV)
+  }
+  const unsavedFiles = (): Promise<string[]> => layouts.partitions.overlay.listUnsavedFiles(ENV)
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed before') })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['Disconnect', () => connection(1).dispose()],
+    [
+      'pairing again and then a renewed pairing',
+      () => {
+        connection(1).dispose()
+        connection(2).activate()
+        connection(2).dispose()
+        connection(3).activate()
+      }
+    ]
+  ])('keeps the texts typed since over %s', async (_, retire) => {
+    downgrade()
+    saveToSession(draft('typed since'), draft('other file', '/ws/b.txt'))
+    expect(await unsavedFiles()).toHaveLength(2)
+    retire()
+    expect(storedTexts()).toEqual(['typed since', 'other file'])
+    expect(await unsavedFiles()).toHaveLength(2)
+
+    await restart()
+    expect(storedTexts()).toEqual(['typed since', 'other file'])
+  })
+
+  it('counts no text that was discarded since', async () => {
+    downgrade()
+    saveToSession()
+    expect(await unsavedFiles()).toEqual([])
+  })
+
+  it('keeps a text no window of this run took over beside the newer one', async () => {
+    await restart()
+    downgrade()
+    saveToSession(draft('typed since'))
+    connection(1).dispose()
+    expect(storedTexts()).toEqual(['typed since', 'typed before'])
   })
 })
 
@@ -195,6 +274,40 @@ it('forgets a kept text that a window saved and then discarded before it settled
   settle()
   expect(storedTexts()).toEqual([])
 })
+
+it.each(['session:set', 'session:patch'])(
+  'forgets a kept text that a window saved and discarded through %s',
+  async (channel) => {
+    const typed = Object.values(draft('typed'))[0]!
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+    await restart()
+    connection(1).dispose()
+    const handlers = new Map<string, (...args: never[]) => unknown>()
+    const write = (next: Partial<WorkspaceSessionState>): void => {
+      saved = { ...saved, ...next }
+    }
+    registerSessionHandlers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store parts a window's save reaches.
+      {
+        getWorkspaceSession: () => saved,
+        getSshTargets: () => [],
+        getDesktopRelayVersion: () => 0,
+        parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
+      { remoteServerLayouts: layouts } as never,
+      { handle: (name, handler) => void handlers.set(name, handler) }
+    )
+    for (const files of [[typed], []]) {
+      const next = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      await handlers.get(channel)!(...([{}, next, toRuntimeExecutionHostId(ENV)] as never[]))
+    }
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    expect(storedTexts()).toEqual([])
+  }
+)
 
 it('keeps only the newer text when a second window typed on', () => {
   windows = ['main', 'w2']

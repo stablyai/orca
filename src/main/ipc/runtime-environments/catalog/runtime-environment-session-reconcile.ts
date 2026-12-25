@@ -8,7 +8,7 @@ import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/sa
 
 type SessionHostStore = {
   getWorkspaceSessionHostIds: () => ExecutionHostId[]
-  removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void
+  parts: { sessions: { removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void } }
 }
 
 /** Drop orphaned runtime hosts while preserving local and SSH sessions; `known` comes from
@@ -30,7 +30,7 @@ export function reconcileOrphanedRuntimeSessions(
     )
   })
   for (const hostId of dropped) {
-    store.removeWorkspaceSessionHost(hostId)
+    store.parts.sessions.removeWorkspaceSessionHost(hostId)
 
     forgetSavedPartitionLayout(store, hostId)
   }

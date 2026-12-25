@@ -35,8 +35,8 @@ afterEach(() => {
 })
 
 function readyStructuredWorker(handle: string, sessionId: string, runId: string): string {
-  const task = db.createTask({ runId, spec: 'Tidy the release notes' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'Tidy the release notes' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -65,7 +65,7 @@ const runtime = {
 
 describe('worker dock activity verdict', () => {
   it('says a blocked worker waits on its coordinator only while its question is open', async () => {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Review the release',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab-0:33333333-3333-4333-8333-333333333333'
@@ -101,14 +101,14 @@ describe('worker dock activity verdict', () => {
       true,
       true
     )
-    const { question } = db.createQuestion({
+    const { question } = db.questions.createQuestion({
       runId: run.id,
       dispatchId,
       askerHandle: 'structworker_blocked',
       question: 'Ship it?'
     })
     await Promise.resolve()
-    db.answerQuestion({
+    db.questions.answerQuestion({
       messageId: question.message_id,
       runId: run.id,
       body: 'Yes',

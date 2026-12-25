@@ -5,14 +5,14 @@ import { selectUndeliveredMailOwnership } from './undelivered-inbox-query'
 
 function busyMailbox() {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'busy coordinator',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
   const mailbox = `run:${run.id}`
   const send = (subject: string, priority: 'normal' | 'high' | 'urgent' = 'normal') =>
-    db.insertMessage({ runId: run.id, from: 'term_peer', to: mailbox, subject, priority })
+    db.messages.insertMessage({ runId: run.id, from: 'term_peer', to: mailbox, subject, priority })
   return { db, run, mailbox, send }
 }
 
@@ -30,11 +30,13 @@ it('hands over urgent and high mail from behind a full page of older mail, oldes
   const chronological = ['normal 1', 'normal 2', 'high 1', 'urgent 1', 'high 2', 'urgent 2']
   const subjects = (rows: { subject: string }[]) => rows.map(({ subject }) => subject)
 
-  expect(subjects(db.getUndeliveredUnreadMessages(mailbox, undefined, { limit: 6 }))).toEqual(first)
-  expect(subjects(db.getUnreadRunMailbox(run.id, 6))).toEqual(chronological)
-  expect(db.getUndeliveredUnreadSequence(mailbox, {})).toBe(newest.sequence)
+  expect(subjects(db.inbox.getUndeliveredUnreadMessages(mailbox, undefined, { limit: 6 }))).toEqual(
+    first
+  )
+  expect(subjects(db.runDeliveries.getUnreadRunMailbox(run.id, 6))).toEqual(chronological)
+  expect(db.inbox.getUndeliveredUnreadSequence(mailbox, {})).toBe(newest.sequence)
 
-  const batch = db.takeMailboxDelivery({
+  const batch = db.mailboxDeliveries.takeMailboxDelivery({
     runId: run.id,
     mailboxHandle: mailbox,
     consumerGeneration: run.consumer_generation,
@@ -42,7 +44,10 @@ it('hands over urgent and high mail from behind a full page of older mail, oldes
     taker: { kind: 'terminal', handle: 'term_coordinator' }
   })
   expect(subjects(batch?.messages ?? [])).toEqual(chronological)
-  expect(subjects(db.getUnreadRunMailbox(run.id, 2))).toEqual(['normal 3', 'normal 4'])
+  expect(subjects(db.runDeliveries.getUnreadRunMailbox(run.id, 2))).toEqual([
+    'normal 3',
+    'normal 4'
+  ])
   db.close()
 })
 

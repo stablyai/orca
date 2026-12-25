@@ -34,9 +34,8 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { isRelayedThroughAny } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { forgetRemovedRuntimeEnvironments } from './catalog/runtime-environment-removal-hooks'
-import { isKeptRuntimeHost, readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
+import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
   clientHostRouteIdentities,
@@ -163,12 +162,8 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
 /** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
   const known = await readKnownRuntimeHostIds(getUserDataPath())
-  if (known) {
-    // First, so a connection retired later has no unsaved texts to hand back to a dropped session.
-    await forgetRemovedRuntimeEnvironments(
-      (id) => isKeptRuntimeHost(id, known) || isRelayedThroughAny(id, known)
-    )
-  }
+  // First, so a connection retired later has no unsaved texts to hand back to a dropped session.
+  await forgetRemovedRuntimeEnvironments(known)
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {
@@ -302,14 +297,19 @@ export async function registerRuntimeEnvironmentHandlers(
   })
   registerRuntimeEnvironmentPortForwardHandlers({
     getUserDataPath,
-    store,
+    savedForwards: store.parts.pairedPortForwards,
     getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
   })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
     (environment, method, response) =>
-      recordHostRepoCatalogAnswer(store, environment, method, response),
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      ),
     store
   )
   registerLazyRuntimeEnvironmentHandlers({
@@ -328,7 +328,7 @@ export async function registerRuntimeEnvironmentHandlers(
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store, environmentId, method, response)
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
   await startSavedRuntimeEnvironments(store, hostInitialization)

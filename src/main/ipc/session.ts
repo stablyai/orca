@@ -148,7 +148,7 @@ export function registerSessionHandlers(
         ? { ...stored, ...unsavedTextOnly(stored, full) }
         : full
       runWithDraftWriteWindow(senderWindowKey, () => {
-        store.setWorkspaceSession(next, hostId)
+        store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
       noteSaved(hostId)
       recordSessionWriteTrace({
@@ -192,7 +192,7 @@ export function registerSessionHandlers(
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
-      store.patchWorkspaceSession(save, hostId, written)
+      store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
     noteSaved(hostId)
     if (partitionAdvance) {
