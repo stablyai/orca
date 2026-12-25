@@ -4954,7 +4954,7 @@
         "94a5afe910": "SSH Hosts",
         "40d80bad8a": "Beta",
         "de0c2907a1": "Remote Orca Servers",
-        "b351014180": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+        "b351014180": "Orca stats plus Claude, Codex, OpenCode, Muse, Copilot CLI token analytics and Grok subscription usage.",
         "d72a58b5b9": "Stats & Usage",
         "dcd0d9b74f": "Keyboard shortcuts for common actions.",
         "94295ebfb3": "Shortcuts",
@@ -8377,6 +8377,7 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
+          "copilotUsageTab": "Copilot",
           "trackingSince": "Tracking since {{value0}}"
         },
         "UsageOverviewPane": {
@@ -8429,14 +8430,15 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse, Copilot CLI token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -8503,6 +8505,17 @@
           "emptyMessage": "No local Muse usage found yet for this scope.",
           "noCostNote": "Muse session logs record tokens but not cost, so no cost estimate is shown.",
           "recentSessionsDescription": "Most recent local Muse sessions in this scope."
+        },
+        "CopilotUsagePane": {
+          "title": "Copilot CLI Usage Tracking",
+          "enableLabel": "Enable Copilot CLI usage analytics",
+          "disabledDescription": "Reads local GitHub Copilot CLI session logs to show token, model, and session stats.",
+          "scopeAll": "All local Copilot CLI usage",
+          "optionsLabel": "Copilot CLI usage options",
+          "refreshAriaLabel": "Refresh Copilot CLI usage",
+          "emptyMessage": "No local Copilot CLI usage found yet for this scope.",
+          "noCostNote": "Copilot bills in premium requests, not tokens, so no cost estimate is shown. Remaining AI credits are in the status bar.",
+          "recentSessionsDescription": "Most recent local Copilot CLI sessions in this scope."
         },
         "usageFormatters": {
           "notScannedYet": "Not scanned yet",
@@ -12105,7 +12118,7 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
-          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse, Copilot CLI token analytics and Grok subscription usage.",
           "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
