@@ -9,7 +9,7 @@ import {
   agentJournalSubmissionKey
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
+import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import {
   codexNonMessageIdentity,
   isCodexMessageItemType,

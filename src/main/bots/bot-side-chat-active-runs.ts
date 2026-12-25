@@ -26,6 +26,8 @@ export type SideChatNoticeWork = {
   itemNumbers: readonly number[]
   automationIds: readonly string[]
   questionMessageIds: readonly string[]
+  /** Requests the replaced Home Chat read and never answered, which its successor owes now. */
+  incomingRequestIds: readonly string[]
 }
 
 const LIMIT = 10
@@ -134,6 +136,17 @@ export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]
   const extra = questions.length > shown.length ? ` (+${questions.length - shown.length} more)` : ''
   return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
 }
+
+const fmtWorker = (w: SideChatRuns['workers'][number]) =>
+  w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
+
+/** Handover notice line for the Runs that moved. */
+export const sideChatRunsLine = ({ runIds, workers }: SideChatRuns) =>
+  workers.length
+    ? `Active workers: ${workers.map(fmtWorker).join(', ')}.`
+    : runIds.length
+      ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+      : ''
 
 const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
   EXCEPT

@@ -61,11 +61,9 @@ function Row({
     const actions: BaseRebaseActions = {
       state: paused,
       isAbortingRebase: false,
-      isContinuingRebase: busy === 'continue',
       isRetryingRebaseInspect: false,
       hasGitOwner: true,
       onAbortRebase: () => {},
-      onContinueRebase: () => {},
       onRetryRebaseInspect: () => {}
     }
     return (

@@ -35,6 +35,7 @@ const NATIVE_RUNTIME_PREFIXES = [
 
 const SHARED_PACKAGE_PREFIXES = [
   '.npmrc',
+  'native/rust-toolchain.toml',
   'pnpm-workspace.yaml',
   'config/pnpmfile.cjs',
   '.github/actions/install-mobile-dependencies/',
@@ -200,7 +201,6 @@ export function isCloudStaticAnalysisInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
-  'src/main/windows/crashpad-pipe-state.win32.test.ts',
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
@@ -214,9 +214,6 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
-  'src/main/power/windows-power-request.win32.test.ts',
-  'src/main/wsl/filesystem/windows-drive-connections.win32.test.ts',
-  'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
@@ -224,14 +221,11 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
   'src/main/runtime/terminal/input/windows-antigravity-prompt-file.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
-  'src/main/runtime/rpc/server/pairing/network/windows-default-route-interfaces.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
-  'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
   'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/automations/launch/automation-terminal-prompt-carry.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',

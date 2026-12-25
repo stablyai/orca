@@ -21,10 +21,10 @@ export async function switchRuntimeGitBranch(
   try {
     const params = { worktree: toRuntimeWorktreeSelector(context.worktreeId ?? ''), target }
     return await (beforeSend
-      ? callRuntimeRpc<RuntimeGitSwitchResult>(context.target, 'git.switchBranch', params, {
+      ? callRuntimeRpc(context.target, 'git.switchBranch', params, {
           beforeSend
         })
-      : callRuntimeRpc<RuntimeGitSwitchResult>(context.target, 'git.switchBranch', params))
+      : callRuntimeRpc(context.target, 'git.switchBranch', params))
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
       throw new Error(
@@ -42,7 +42,7 @@ export function listRuntimeGitBranches(
   context: RuntimeGitContext
 ): Promise<RuntimeGitLocalBranches> {
   // Only opening the branch picker asks, a user act.
-  return callRuntimeRpc<RuntimeGitLocalBranches>(context.target, 'git.localBranches', {
+  return callRuntimeRpc(context.target, 'git.localBranches', {
     worktree: toRuntimeWorktreeSelector(context.worktreeId ?? ''),
     wakeWslDistro: true
   })
