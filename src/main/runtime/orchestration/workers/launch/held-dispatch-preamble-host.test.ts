@@ -48,7 +48,7 @@ it('reads the chat journal for the send its agent took and any compaction after 
   rig = chat
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'worker follow-ups',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
@@ -70,8 +70,8 @@ it('reads the chat journal for the send its agent took and any compaction after 
   let previous: string | null = null
   /** A Dispatch into the chat; its agent takes the task and its turn ends, as after worker_done. */
   async function dispatch(spec: string): Promise<string> {
-    const task = orchestration.createTask({ runId: run.id, spec })
-    const context = orchestration.createDispatchContext({
+    const task = orchestration.tasks.createTask({ runId: run.id, spec })
+    const context = orchestration.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: WORKER,
       creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -155,7 +155,7 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   const started = await chat.workingSend()
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'worker follow-ups',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
@@ -177,7 +177,7 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   let previous: string | null = null
   const sends = new Map<string, { operationId: string; text: string }>()
   async function deliver(dispatchId: string) {
-    const dispatch = orchestration.getDispatchContextById(dispatchId)!
+    const dispatch = orchestration.dispatches.getDispatchContextById(dispatchId)!
     // The host is asked to send under the operation ID the chat task send derives from the Dispatch.
     const operationId = chatTaskOperationId(dispatch)
     sent.delete(operationId)
@@ -206,8 +206,8 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
         .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
         .run(previous)
     }
-    const task = orchestration.createTask({ runId: run.id, spec })
-    const context = orchestration.createDispatchContext({
+    const task = orchestration.tasks.createTask({ runId: run.id, spec })
+    const context = orchestration.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: assignee,
       creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -250,7 +250,9 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   /** Delivers it into the idle chat; the send waits until the agent takes it. */
   async function deliverTaken(dispatchId: string) {
     const delivering = deliver(dispatchId)
-    const operationId = chatTaskOperationId(orchestration.getDispatchContextById(dispatchId)!)
+    const operationId = chatTaskOperationId(
+      orchestration.dispatches.getDispatchContextById(dispatchId)!
+    )
     await eventually(async () => {
       expect((await chat.submission(operationId))?.handedOverAt).toBeDefined()
     })
@@ -261,7 +263,7 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   await finish(started)
 
   // A worker start: Orca's structured worker chat takes the first task through its own send.
-  const { dispatch: first } = orchestration.createStartingWorkerDispatch({
+  const { dispatch: first } = orchestration.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'terminal', handle: 'term_coordinator' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskSpec: 'first task',
@@ -329,14 +331,14 @@ it('refuses to deliver a chat follow-up abandoned while choosing its preamble', 
   await chat.store.setSessionTabVisibility(SESSION_ID, true)
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'abandon during preamble read',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   })
   const assignee = formatOrcaSessionAddress(SESSION_ID)
-  const task = orchestration.createTask({ runId: run.id, spec: 'abandoned follow-up' })
-  const dispatch = orchestration.createDispatchContext({
+  const task = orchestration.tasks.createTask({ runId: run.id, spec: 'abandoned follow-up' })
+  const dispatch = orchestration.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: assignee,
     creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -365,7 +367,11 @@ it('refuses to deliver a chat follow-up abandoned while choosing its preamble', 
           }
         })
         // Abandon commits while sendChatTask is awaiting the preamble chooser.
-        orchestration.abandonWorkerDispatch(dispatch.id, 'epoch-1', 'term_coordinator')
+        orchestration.workerAbandonment.abandonWorkerDispatch(
+          dispatch.id,
+          'epoch-1',
+          'term_coordinator'
+        )
         return text
       }
     })
@@ -382,24 +388,24 @@ it('refuses to deliver a chat follow-up when its worker begins stopping while ch
   await chat.store.setSessionTabVisibility(SESSION_ID, true)
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'worker stopping during preamble read',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   })
   const assignee = formatOrcaSessionAddress(SESSION_ID)
-  const { dispatch } = orchestration.createStartingWorkerDispatch({
+  const { dispatch } = orchestration.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'terminal', handle: 'term_coordinator' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskSpec: 'stopping worker follow-up',
     taskRunId: run.id,
     startOptions: { agent: 'codex' }
   })
-  orchestration.markWorkerDispatchReady(dispatch.id)
+  orchestration.workerDispatches.markWorkerDispatchReady(dispatch.id)
   orchestration.db
     .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
     .run(SESSION_ID, dispatch.id)
-  const loaded = orchestration.getDispatchContextById(dispatch.id)!
+  const loaded = orchestration.dispatches.getDispatchContextById(dispatch.id)!
 
   await expect(
     sendChatTask({
@@ -423,13 +429,13 @@ it('refuses to deliver a chat follow-up when its worker begins stopping while ch
           }
         })
         // Worker stop begins while sendChatTask is awaiting the preamble chooser; dispatch stays open.
-        orchestration.beginWorkerStop(loaded.id, 'epoch-1')
+        orchestration.workerStops.beginWorkerStop(loaded.id, 'epoch-1')
         return text
       }
     })
   ).rejects.toMatchObject({ code: 'dispatch_preamble_undelivered' })
 
-  expect(orchestration.getWorkerDispatch(loaded.id)?.state).toBe('stopping')
+  expect(orchestration.workerDispatches.getWorkerDispatch(loaded.id)?.state).toBe('stopping')
   expect(await chat.submission(chatTaskOperationId(loaded))).toBeUndefined()
 })
 
@@ -440,12 +446,12 @@ it('refuses to deliver a structured worker preamble abandoned while choosing its
   setStructuredAgentSessionHost(chat.host)
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'abandon structured worker during preamble read',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   })
-  const { dispatch } = orchestration.createStartingWorkerDispatch({
+  const { dispatch } = orchestration.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'terminal', handle: 'term_coordinator' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskSpec: 'abandoned structured start',
@@ -478,12 +484,16 @@ it('refuses to deliver a structured worker preamble abandoned while choosing its
           }
         })
         // Abandon commits while awaiting preamble selection; live process and fence remain intact.
-        orchestration.abandonWorkerDispatch(dispatch.id, 'epoch-1', 'term_coordinator')
+        orchestration.workerAbandonment.abandonWorkerDispatch(
+          dispatch.id,
+          'epoch-1',
+          'term_coordinator'
+        )
         return chosen
       },
       from: { kind: 'agent', senders: [], orchestration: null },
       admitting: () => {
-        if (orchestration.getWorkerDispatch(dispatch.id)?.state !== 'starting') {
+        if (orchestration.workerDispatches.getWorkerDispatch(dispatch.id)?.state !== 'starting') {
           throw new Error('request_aborted')
         }
       },
@@ -503,7 +513,7 @@ it('queues the full preamble if another turn starts between short selection and 
   await chat.store.setSessionTabVisibility(SESSION_ID, true)
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'queue fallback on concurrent turn',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
@@ -536,8 +546,8 @@ it('queues the full preamble if another turn starts between short selection and 
   }
 
   // First task lands in full and finishes cleanly so the follow-up qualifies for the short preamble.
-  const task1 = orchestration.createTask({ runId: run.id, spec: 'first task' })
-  const d1 = orchestration.createDispatchContext({
+  const task1 = orchestration.tasks.createTask({ runId: run.id, spec: 'first task' })
+  const d1 = orchestration.dispatches.createDispatchContext({
     taskId: task1.id,
     assigneeHandle: assignee,
     creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -573,8 +583,8 @@ it('queues the full preamble if another turn starts between short selection and 
     .run(d1.id)
 
   // Follow-up selects the short preamble while idle, then another send makes the chat busy before admission.
-  const task2 = orchestration.createTask({ runId: run.id, spec: 'second task' })
-  const d2 = orchestration.createDispatchContext({
+  const task2 = orchestration.tasks.createTask({ runId: run.id, spec: 'second task' })
+  const d2 = orchestration.dispatches.createDispatchContext({
     taskId: task2.id,
     assigneeHandle: assignee,
     creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -633,7 +643,7 @@ it('falls back to the full preamble when an idle chat has a staged switch to ano
   await chat.store.setSessionTabVisibility(SESSION_ID, true)
   const orchestration = new OrchestrationDb(':memory:')
   db = orchestration
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: 'provider switch fallback',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
@@ -641,8 +651,8 @@ it('falls back to the full preamble when an idle chat has a staged switch to ano
   const assignee = formatOrcaSessionAddress(SESSION_ID)
 
   // First task lands in full on Claude and finishes cleanly.
-  const task1 = orchestration.createTask({ runId: run.id, spec: 'first task' })
-  const d1 = orchestration.createDispatchContext({
+  const task1 = orchestration.tasks.createTask({ runId: run.id, spec: 'first task' })
+  const d1 = orchestration.dispatches.createDispatchContext({
     taskId: task1.id,
     assigneeHandle: assignee,
     creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -706,8 +716,8 @@ it('falls back to the full preamble when an idle chat has a staged switch to ano
     now: HOST_TEST_NOW + 2
   })
 
-  const task2 = orchestration.createTask({ runId: run.id, spec: 'second task' })
-  const d2 = orchestration.createDispatchContext({
+  const task2 = orchestration.tasks.createTask({ runId: run.id, spec: 'second task' })
+  const d2 = orchestration.dispatches.createDispatchContext({
     taskId: task2.id,
     assigneeHandle: assignee,
     creator: { kind: 'terminal', handle: 'term_coordinator' },

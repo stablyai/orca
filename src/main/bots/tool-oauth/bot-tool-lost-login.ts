@@ -9,10 +9,10 @@ import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphor
 import {
   botToolCredentialsTransaction,
   type BotToolCredentialsReader
-} from '../bot-tool-credentials'
-import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
-import { botToolUrlOf } from '../bot-tools-path'
-import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
+} from '../tools/bot-tool-credentials'
+import { commitBotToolOAuthAsync } from '../tools/bot-tool-credentials-async'
+import { botToolUrlOf } from '../tools/bot-tools-path'
+import { announceBotToolSignInChanged } from '../tools/bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now, requireSignInKeyring } from './bot-tool-oauth'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
@@ -208,7 +208,9 @@ export async function adoptLostBotToolSignIn(
     clientRefusalIsUnsupported: true
   })
   if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
+    throw need.kind === 'unavailable'
+      ? new BotToolSignInError('unavailable', need.privateOrigin)
+      : new BotToolSignInError('unsupported')
   }
   const adopted = await botToolCredentialsTransaction(folder, async () => {
     // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
@@ -229,9 +231,4 @@ export async function adoptLostBotToolSignIn(
 export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
   probeDeadlineMs = PROBE_DEADLINE_MS
-}
-
-/** Test-only: a shorter probe deadline, so a test can wait it out. */
-export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
-  probeDeadlineMs = ms
 }

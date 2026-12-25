@@ -173,7 +173,7 @@ export function ReviewNotesSendMenuContent({
     <>
       <DropdownMenuLabel>
         {mode === 'add-to-chat'
-          ? t('components.native-chat.addSelectionToChat', 'Add to chat')
+          ? t('components.native-chat.addSelectionToChat', 'Add to Chat')
           : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
       {placement ? (

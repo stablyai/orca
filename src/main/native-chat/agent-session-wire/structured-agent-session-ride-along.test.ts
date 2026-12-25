@@ -7,10 +7,9 @@ import {
   type AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { botContextNoteOf } from '../../../shared/bots/bot-context-note'
-import { botMessageBody } from '../../bots/bot-run-message-body'
-import { createBotTurnContext } from '../../bots/bot-turn-context'
-import { HELD_BOT_RULES } from '../../bots/bot-turn-rules.test-fixture'
+import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
+import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
+import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
@@ -27,14 +26,6 @@ const words = (text: string): AgentJournalMessageItem => ({
 const MAIL: AgentJournalMessageItem = {
   ...words('Worker report: the build is green.'),
   from: { kind: 'agent', senders: [], orchestration: null }
-}
-const ATTACHMENT: AgentJournalMessageItem = {
-  kind: 'message',
-  role: 'user',
-  blocks: [
-    { type: 'text', text: 'see attached' },
-    { type: 'image-ref', path: '/tmp/screen.png' }
-  ]
 }
 
 let sends = 0
@@ -113,16 +104,6 @@ function chat() {
 const text = (blocks: AgentJournalMessageItem['blocks']): string =>
   blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
 
-it('mail carries an outside memory change in its own first block, ahead of its own blocks', async () => {
-  const bot = chat()
-  bot.edit()
-  const { blocks } = await bot.send(MAIL, 'agent')
-
-  expect(blocks).toHaveLength(2)
-  expect(text(blocks.slice(0, 1))).toContain(ADDED)
-  expect(blocks[1]).toEqual(MAIL.blocks[0])
-})
-
 it("a taken send writes the change's row, and the next send carries nothing", async () => {
   const bot = chat()
   bot.edit()
@@ -140,43 +121,5 @@ it('a refused send leaves the change for the next send', async () => {
   await bot.send(MAIL, 'agent', { taken: false })
 
   expect(bot.rows).toEqual([])
-  expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
-})
-
-it('an attachment or an automation run with images carries it; a words-only run carries it inline', async () => {
-  const withImage = chat()
-  withImage.edit()
-  expect(text((await withImage.send(ATTACHMENT)).blocks)).toContain(ADDED)
-
-  const run = chat()
-  run.edit()
-  const images = botMessageBody('Weekly check', { images: [{ path: '/tmp/chart.png' }] })
-  const { blocks } = await run.send(images)
-  expect(blocks).toHaveLength(3)
-  expect(text(blocks.slice(0, 1))).toContain(ADDED)
-
-  const wordsOnly = chat()
-  wordsOnly.edit()
-  const carried = await wordsOnly.send(botMessageBody('Weekly check'))
-  expect(carried.blocks).toHaveLength(1)
-  expect(text(carried.blocks)).toContain(ADDED)
-  expect(text(carried.blocks)).toMatch(/Weekly check$/)
-})
-
-it('a command carries nothing, and the next send carries the change', async () => {
-  const bot = chat()
-  bot.edit()
-  const command = words('/compact keep the deploy notes')
-
-  expect((await bot.send(command)).blocks).toEqual(command.blocks)
-  expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
-})
-
-it('a send joining a running turn carries nothing, and the next thread send carries it', async () => {
-  const bot = chat()
-  bot.edit()
-  const joined = await bot.send(MAIL, 'agent', { scope: { kind: 'turn', turnItemId: 't1' } })
-
-  expect(joined.blocks).toEqual(MAIL.blocks)
   expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
 })

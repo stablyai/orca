@@ -50,7 +50,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
   function setup() {
     db = new OrchestrationDb(':memory:')
     opened.push(db)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'worker follow-ups',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
@@ -132,8 +132,8 @@ describe('follow-up dispatch preamble (#45461)', () => {
         fence?: number
       } = {}
     ) {
-      const task = db.createTask({ runId: run.id, spec })
-      const context = db.createDispatchContext({
+      const task = db.tasks.createTask({ runId: run.id, spec })
+      const context = db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: WORKER,
         creator: { kind: 'terminal', handle: 'term_coordinator' },

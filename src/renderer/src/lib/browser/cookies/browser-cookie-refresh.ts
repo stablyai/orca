@@ -131,7 +131,7 @@ export async function readBrowserCookieRefreshSource(
     if (desktop !== null || !fallbackEnvironmentId) {
       return desktop?.source ?? null
     }
-    const response = await callRuntimeRpc<{ source: BrowserCookieRefreshSource | null }>(
+    const response = await callRuntimeRpc(
       { kind: 'environment', environmentId: fallbackEnvironmentId },
       'browser.profileCookieRefreshSource',
       { profileId: route.profileId },
@@ -179,7 +179,7 @@ export async function runBrowserCookieRefresh(
       desktop !== null
         ? desktop
         : fallbackEnvironmentId
-          ? await callRuntimeRpc<BrowserCookieImportResult>(
+          ? await callRuntimeRpc(
               { kind: 'environment', environmentId: fallbackEnvironmentId },
               'browser.profileRefreshCookies',
               { profileId: route.profileId, includeChanged },

@@ -154,7 +154,7 @@ async function heldDispatchPreamble(args: {
   rules: string
 }): Promise<{ held: HeldPreamble; cursor: AgentJournalCursor } | null> {
   const { db, host, sessionId, fence } = args
-  const prior = db.getDispatchContextById(args.dispatchId)?.follow_up_of_dispatch_id
+  const prior = db.dispatches.getDispatchContextById(args.dispatchId)?.follow_up_of_dispatch_id
   const before = prior ? receipts(db).get(prior) : undefined
   const held = before?.sessionId === sessionId ? before.holds : undefined
   if (!held || held.rules !== args.rules || !sameRuntime(host, sessionId, fence, held)) {

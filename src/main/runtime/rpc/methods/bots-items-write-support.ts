@@ -7,20 +7,20 @@ import {
   botItemPrRefOfUrl,
   parseBotItemPrRef,
   type BotItem
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
-} from '../../../../shared/bots/bot-item-terminal-ref'
-import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
-import { botNotFound } from '../../../bots/bot-request-policy'
-import { BotItemError } from '../../../bots/bot-item-error'
+} from '../../../../shared/bots/items/bot-item-terminal-ref'
+import type { BotItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
+import { botNotFound } from '../../../bots/requests/bot-request-policy'
+import { BotItemError } from '../../../bots/items/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
-import { askingMove, notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
-import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
+import { askingMove, notifyBotItemQuestion } from '../../../bots/items/bot-item-question-notice'
+import { runtimeBotOwnerNotice } from '../../../bots/automations/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'

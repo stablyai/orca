@@ -1,4 +1,4 @@
-// WSL-runtime Windows-drive project -> Windows Git (D1c) or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
+// WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
@@ -28,8 +28,6 @@ import {
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
-
-export { WSL_DRIVE_PROJECT_HANDLER_CHANNELS }
 
 export function registerWslDriveProjectHandlers(
   store: Store,

@@ -6,6 +6,7 @@ import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { PARK_REVEAL_NO_HOST_IMAGE_WARNING } from './hidden-output-restore-limits'
 import type { HiddenOutputSnapshotResult } from './hidden-output-snapshot-serialize'
 
@@ -55,7 +56,20 @@ export type ParkRevealSnapshotVerdictMembers = {
   warnParkRevealNoHostImage: (ptyId: string, reason: ParkRevealNoHostImageReason) => boolean
 }
 
-export function bindParkRevealSnapshotVerdictActions(session: ConnectPanePtySession): void {
+type ParkRevealSnapshotVerdictSession = PaneSessionBase &
+  ParkRevealSnapshotVerdictMembers &
+  Pick<
+    ConnectPanePtySession,
+    | 'canUseHiddenOutputSnapshot'
+    | 'hiddenRestoreBudget'
+    | 'markHiddenOutputRestoreNeeded'
+    | 'beforeTerminalOutputWrite'
+    | 'requestRemoteProgramRedraw'
+  >
+
+export function bindParkRevealSnapshotVerdictActions(
+  session: ParkRevealSnapshotVerdictSession
+): void {
   // Reuse the restore loop’s budgets, repaint and loss disclosure; a second retry loop would double its bounds.
   session.retryUnverifiableParkRevealSnapshot = function (
     ptyId: string,
@@ -69,10 +83,8 @@ export function bindParkRevealSnapshotVerdictActions(session: ConnectPanePtySess
       return false
     }
     // Charge the reveal's own probe so the shared budget counts it: 1 + 6 = 7 host requests.
-    if (ledger === 'host') {
-      session.hiddenOutputRestoreRemoteOutcomeAttempts += 1
-    } else if (ledger === 'local') {
-      session.hiddenOutputRestoreLocalGateAttempts += 1
+    if (ledger !== null) {
+      session.hiddenRestoreBudget.chargeRefusal(ledger)
     }
     recordTerminalFreezeBreadcrumb('park-reveal-unverifiable', {
       id: redactPtyIdForDiagnostics(ptyId),

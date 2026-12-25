@@ -81,7 +81,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
     workerHandle:
       structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
@@ -91,7 +91,8 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+    unreadMail:
+      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   }
   const preamble = buildDispatchPreamble(preambleParams)
   // A follow-up into a chat that still holds an earlier full preamble gets the short form (#45461).
@@ -106,7 +107,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       params: preambleParams
     })
   if (chat) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
@@ -124,7 +125,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A stop or abandon mid-delivery hands the session/terminal back: nothing more goes in.
   const assertStarting = (): void => {
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+    if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
   }
@@ -169,7 +170,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
   if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
-    args.db.recordDispatchBriefContext(args.dispatchId, {
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, {
       runsInAntigravity: cliTarget.runsInAntigravity
     })
   }
@@ -191,7 +192,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       }
   const sent = await sendGuardedWorkerBrief(
     briefGuard,
-    () => mayWorkerTakeBrief(args.db.getWorkerDispatch(args.dispatchId)),
+    () => mayWorkerTakeBrief(args.db.workerDispatches.getWorkerDispatch(args.dispatchId)),
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
@@ -232,8 +233,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

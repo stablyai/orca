@@ -7,7 +7,7 @@ import {
   checkoutRegistrationAfterTrash,
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
-import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -28,7 +28,7 @@ import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
 import {
   runOrcaWorktreeMutation,
   WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
-} from '../listing/orca-worktree-mutation-echo'
+} from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError

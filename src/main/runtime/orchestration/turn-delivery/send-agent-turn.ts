@@ -47,6 +47,8 @@ export type StructuredSessionTurn = {
   /** Refuses fresh admission if the send would queue or the public cursor moved past this position. */
   immediateAtCursor?: AgentJournalCursor
   steerIntoTurnItemId?: string
+  /** No settings were chosen: a steer joins the running turn on that turn's own. */
+  steerWithRunningTurnOptions?: true
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -161,7 +163,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }
@@ -183,6 +186,7 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
+      ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

@@ -1,5 +1,5 @@
-import { ClientWriteAnswer } from '../../../../../shared/rpc-contract/client-writes/client-write-params'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../../shared/orchestration/orchestration-retry-request-id'
+import { ClientWriteAnswer } from '#shared/rpc-contract/client-writes/client-write-params'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import { defineMethod } from '../../core'
 import { readClientWriteAnswer } from './client-write-answers'
 

@@ -1,4 +1,4 @@
-import { journalReaderSharesMemory } from './journal-sql-reader-spawn'
+import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -6,11 +6,11 @@ import type {
   JournalInputAnswer,
   JournalInputRead,
   JournalInputReader
-} from './journal-input-reads'
+} from './input-order/journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
-import { withJournalSqlFindReads } from './journal-find-reads'
-import { collectJournalHistoryItems } from './journal-history-items'
+import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 

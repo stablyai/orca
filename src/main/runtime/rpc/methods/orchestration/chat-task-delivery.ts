@@ -63,8 +63,8 @@ export async function sendChatTask(args: {
       : await args.preamble(observed.session.sessionId, operationId, observed.session.currentFence)
   // Re-check inside the admission write so an abandon or worker stop during `await args.preamble(...)` refuses the send.
   const admitting = (): void => {
-    const current = args.db.getDispatchContextById(args.dispatch.id)
-    const worker = args.db.getWorkerDispatch(args.dispatch.id)
+    const current = args.db.dispatches.getDispatchContextById(args.dispatch.id)
+    const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatch.id)
     if (
       !current ||
       !['pending', 'dispatched'].includes(current.status) ||

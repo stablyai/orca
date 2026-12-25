@@ -27,7 +27,7 @@ import {
   getCompatibleSelectedCodexHomePath,
   shouldStripInheritedOrcaCodexHome
 } from '../host-env/codex-home'
-import type { GetSelectedCodexHomePath } from '../host-env/types'
+import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'

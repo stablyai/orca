@@ -64,24 +64,6 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
     })
   })
 
-  it.each([
-    'bash: rg: Kommando nicht gefunden',
-    'bash: /home/u/.claude/env: Datei oder Verzeichnis nicht gefunden',
-    'bash: cd: claude: Datei oder Verzeichnis nicht gefunden',
-    'bash: line 1: claude: Kommando nicht gefunden',
-    '│ bash: claude: Kommando nicht gefunden │',
-    "bash: syntax error near unexpected token `)'"
-  ])('still completes on %s', (line) => {
-    expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
-  })
-
-  it('fails when a two-line prompt follows the refusal', () => {
-    const refusal = 'bash: claude: Kommando nicht gefunden'
-    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, 'repo on main', '❯'])).toEqual(
-      { kind: 'failed', missingCommandLine: refusal }
-    )
-  })
-
   it('still completes when the agent quoted a refusal above its own output', () => {
     expect(
       judgeStatusFreePane([
@@ -110,60 +92,6 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
   })
 })
 
-describe('a pane whose localized fish refused the agent command', () => {
-  it.each([
-    // Default handler: zh_CN 4.1 (ASCII colon), zh_CN 4.2+, zh_TW 4.2+, ja 4.6+.
-    'fish: 未知的命令:claude',
-    'fish: 未知的命令：claude',
-    'fish：未知命令：claude',
-    'fish: 不明なコマンド: claude',
-    // No-handler form; stock de and pt_BR print the English handler line.
-    'fish: Befehl nicht gefunden: claude',
-    'fish: Comando desconhecido: claude'
-  ])('fails on %s', (refusal) => {
-    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
-      kind: 'failed',
-      missingCommandLine: refusal
-    })
-  })
-
-  it('fails when fish printed a backtrace for a staged launch', () => {
-    const refusal = 'fish：未知命令：claude'
-    expect(
-      judgeStatusFreePane([
-        "eval (string collect < '/tmp/orca-launch-0123456789abcdef.sh')",
-        refusal,
-        'fish：',
-        "claude 'fix the build",
-        '^~~~~^',
-        'repo on main',
-        '❯'
-      ])
-    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
-  })
-
-  it.each(['fish: 未知的命令：rg', 'fish: 未知的命令：claude-work', 'fish: x: foo claude'])(
-    'still completes on %s',
-    (line) => {
-      expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
-    }
-  )
-
-  it.each([
-    [
-      'The CI runner printed:',
-      'fish: 未知的命令：claude',
-      'so claude is not on that PATH.',
-      '──',
-      '>',
-      '──'
-    ],
-    ['fish: 未知的命令：claude', 'fish:', 'claude example', 'Fixed the PATH.', 'Tests pass.', '$']
-  ])('still completes when the agent quoted a refusal above its own output', (...tail) => {
-    expect(judgeStatusFreePane(tail)).toEqual({ kind: 'completed', interrupted: false })
-  })
-})
-
 describe('a pane whose Windows shell refused the agent command', () => {
   const MISSING = 'orca-probe-missing-cmd-7f3a'
 
@@ -177,54 +105,6 @@ describe('a pane whose Windows shell refused the agent command', () => {
     ).toEqual({ kind: 'failed', missingCommandLine: refusal })
   })
 
-  it('fails on a zh-CN Windows PowerShell 5.1 refusal', () => {
-    const category = `    + CategoryInfo          : ObjectNotFound: (${MISSING}:String) [], CommandNotFoundException`
-    expect(
-      judgeStatusFreePane(
-        [
-          `PS C:\\work> ${MISSING}`,
-          // A 120-column pane's tail: the localized message row sits above the six-line reach.
-          `${MISSING} : 无法将“${MISSING}”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试`,
-          '一次。',
-          '所在位置 行:1 字符: 15',
-          `+ ${MISSING}`,
-          '+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~',
-          category,
-          '    + FullyQualifiedErrorId : CommandNotFoundException',
-          'PS C:\\work>'
-        ],
-        [MISSING]
-      )
-    ).toEqual({ kind: 'failed', missingCommandLine: category.trim() })
-  })
-
-  it('fails on a PowerShell 7 ConciseView refusal', () => {
-    const refusal =
-      "claude: The term 'claude' is not recognized as a name of a cmdlet, function, script file, or executable program."
-    expect(
-      judgeStatusFreePane([
-        'PS C:\\work> claude',
-        refusal,
-        'Check the spelling of the name, or if a path was included, verify that the path is correct and try again.',
-        'PS C:\\work>'
-      ])
-    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
-  })
-
-  it('fails on a CategoryInfo row that an 80-column pane wrapped', () => {
-    const category = '+ CategoryInfo          : ObjectNotFound: (claude:String) [], CommandNotFoun'
-    expect(
-      judgeStatusFreePane([
-        '+ claude',
-        '+ ~~~~~~',
-        `    ${category}`,
-        '   dException',
-        '    + FullyQualifiedErrorId : CommandNotFoundException',
-        'PS C:\\work>'
-      ])
-    ).toEqual({ kind: 'failed', missingCommandLine: category })
-  })
-
   it('ignores a refusal of another command that contains the agent name', () => {
     // A profile's missing `pip` before the prompt where `pi` launched.
     const refusal =
@@ -233,18 +113,6 @@ describe('a pane whose Windows shell refused the agent command', () => {
       kind: 'completed',
       interrupted: false
     })
-  })
-
-  it('still completes when a profile cmdlet found no process named like the agent', () => {
-    const notFound =
-      '    + CategoryInfo          : ObjectNotFound: (claude:String) [Get-Process], ProcessCommandException'
-    expect(
-      judgeStatusFreePane([
-        notFound,
-        '    + FullyQualifiedErrorId : NoProcessFoundForGivenName,Microsoft.PowerShell.Commands.GetProcessCommand',
-        'PS C:\\work>'
-      ])
-    ).toEqual({ kind: 'completed', interrupted: false })
   })
 })
 

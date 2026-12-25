@@ -28,6 +28,30 @@ export function readTrackedSources(root, pathspecs, include = () => true) {
   return sources
 }
 
+// A cold cache makes each read a disk wait; overlapping them turned a minute of sequential waits into seconds.
+const CONCURRENT_READS = 64
+
+/** `readTrackedSources` for whole trees: same files, order and text, with overlapping reads. */
+export async function readTrackedSourcesConcurrently(root, pathspecs, include = () => true) {
+  const files = listTrackedFiles(root, pathspecs).filter(include)
+  const texts = Array.from({ length: files.length })
+  let next = 0
+  const readNext = async () => {
+    while (next < files.length) {
+      const index = next++
+      try {
+        texts[index] = await fs.promises.readFile(path.join(root, files[index]), 'utf8')
+      } catch {
+        // Deleted in the working tree but still tracked.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENT_READS }, readNext))
+  return new Map(
+    files.map((file, index) => [file, texts[index]]).filter(([, text]) => text !== undefined)
+  )
+}
+
 /** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
 export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
   const uniqueNeedles = [...new Set(needles)].filter(Boolean)
