@@ -246,7 +246,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
         await vi.advanceTimersByTimeAsync(afterMinute ? 60_000 : 100)
         await flushMicro()
         setTabs(keys.map((_, i) => `mt-${i}`))
-        await vi.advanceTimersByTimeAsync(1000)
+        await vi.advanceTimersByTimeAsync(1_500)
         await flushMicro()
         const rows = useAppStore.getState().agentStatusByPaneKey
         expect(keys.every((key) => rows.get(key)?.state === 'waiting')).toBe(true)
@@ -269,6 +269,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
       const first = Promise.withResolvers<AgentStatusIpcPayload[]>()
       env.getSnapshot.mockImplementationOnce(() => first.promise)
       setTabs(['mr-1', 'mr-2', 'mr-3'])
+      await vi.advanceTimersByTimeAsync(1_500)
       await flushMicro()
       env.push(makeRow(p1, 'done', T))
       env.clear({ paneKey: p2 })
@@ -289,6 +290,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
       const stale = Promise.withResolvers<AgentStatusIpcPayload[]>()
       env.getSnapshot.mockImplementationOnce(() => stale.promise)
       setTabs(['mr-1', 'mr-2', 'mr-3', 'mr-4'])
+      await vi.advanceTimersByTimeAsync(1_500)
       await flushMicro()
       env.owner.set(p4, makeRow(p4, 'done', T))
       env.ready('inc-restart')
@@ -297,6 +299,90 @@ describe('agent-status-ipc-bridge missed panes', () => {
       await flushMicro()
       expect(useAppStore.getState().agentStatusByPaneKey.get(p4)?.state).toBe('done')
     } finally {
+      env.done()
+    }
+  })
+
+  it('waits 1.5s before reading loaded missed panes, honors wait changes, and batches 1,000 panes', async () => {
+    const env = setupBridge()
+    try {
+      await flushMicro()
+      const [p1, p2, p3, p4, p5, p6] = [1, 2, 3, 4, 5, 6].map((n) =>
+        makePaneKey(`mw-${n}`, leaf(n))
+      )
+      const p4Moved = makePaneKey('mw-4b', leaf(4))
+      ;[p1, p2, p3, p4, p5, p6].forEach((key) => env.push(makeRow(key, 'working', T)))
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushMicro()
+      env.getSnapshot.mockClear()
+
+      setTabs(['mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5'])
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(env.getSnapshot).not.toHaveBeenCalled()
+
+      env.push(makeRow(p1, 'done', T + 21_000))
+      env.clear({ paneKey: p2 })
+      transferAgentPaneAuthorityAlias({ fromPaneKey: p4, toPaneKey: p4Moved })
+      setTabs(['mw-1', 'mw-2', 'mw-4b', 'mw-5'])
+      await vi.advanceTimersByTimeAsync(500)
+      await flushMicro()
+
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+      expect(env.getSnapshot.mock.calls[0]?.[0]).toEqual([p4, p4Moved, p5, p5])
+      const rows = useAppStore.getState().agentStatusByPaneKey
+      expect([
+        rows.get(p1)?.state,
+        rows.get(p2)?.state,
+        rows.get(p3)?.state,
+        rows.get(p4Moved)?.state,
+        rows.get(p5)?.state
+      ]).toEqual(['done', undefined, undefined, 'working', 'working'])
+
+      env.getSnapshot.mockClear()
+      setTabs(['mw-1', 'mw-2', 'mw-4b', 'mw-5', 'mw-6'])
+      await vi.advanceTimersByTimeAsync(500)
+      env.owner.set(p6, makeRow(p6, 'done', T + 22_000))
+      env.ready('inc-wait')
+      await vi.advanceTimersByTimeAsync(1_500)
+      await flushMicro()
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+      expect(env.getSnapshot.mock.calls[0]?.[0]).toBeUndefined()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(p6)?.state).toBe('done')
+
+      env.getSnapshot.mockClear()
+      const pLate = makePaneKey('mw-late', leaf(7))
+      const pDisp = makePaneKey('mw-disp', leaf(8))
+      ;[pLate, pDisp].forEach((key) => env.push(makeRow(key, 'working', T + 23_000)))
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushMicro()
+      setTabs(['mw-late'])
+      vi.setSystemTime(Date.now() + 60_000)
+      await vi.advanceTimersByTimeAsync(1_500)
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(pLate)?.state).toBe('working')
+
+      env.getSnapshot.mockClear()
+      const bulk = Array.from({ length: 1_000 }, (_, i) => makePaneKey(`mb-${i}`, leaf(100 + i)))
+      bulk.forEach((key) => env.push(makeRow(key, 'working', Date.now())))
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushMicro()
+      expect(env.getSnapshot).not.toHaveBeenCalled()
+      setTabs(bulk.map((_, i) => `mb-${i}`))
+      await vi.advanceTimersByTimeAsync(1_400)
+      expect(env.getSnapshot).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(100)
+      await flushMicro()
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+      expect(env.getSnapshot.mock.calls[0]?.[0]).toHaveLength(2_000)
+
+      env.getSnapshot.mockClear()
+      setTabs(['mw-disp'])
+      env.done()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await flushMicro()
+      expect(env.getSnapshot).not.toHaveBeenCalled()
+    } finally {
+      forgetAgentPaneAuthorityAliasesByTabIds(['mw-4', 'mw-4b'])
       env.done()
     }
   })

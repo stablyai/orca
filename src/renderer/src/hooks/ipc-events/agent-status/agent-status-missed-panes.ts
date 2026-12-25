@@ -18,6 +18,7 @@ import {
 } from './agent-status-pane-routing-index'
 
 const FIRST_SWEEP_SIZE = 1024
+const READ_DELAY_MS = 1_500
 
 const isStateEvent = (data: AgentStatusIpcPayload): boolean =>
   data.programStatusOnly !== true && data.providerSessionOnly !== true
@@ -30,34 +31,59 @@ export function createMissedAgentPanes(
 ) {
   /** Pane key to the restart id its dropped event carried, which the hook server sends only once. */
   const missed = new Map<string, string | undefined>()
-  const due = new Set<string>()
+  /** Insertion-ordered earliest read time per loaded pane; active agents settle by live push first. */
+  const due = new Map<string, number>()
   /** Panes that got a newer event or a clear while the read was open. */
   let changed: Set<string> | null = null
   let generation = 0
-  let scheduled = false
+  let timer: ReturnType<typeof setTimeout> | null = null
   let sweepSize = FIRST_SWEEP_SIZE
   let moves = agentPaneAuthorityMoves()
 
+  const markDue = (paneKey: string, now: number): void => {
+    if (!due.has(paneKey)) {
+      due.set(paneKey, now + READ_DELAY_MS)
+    }
+  }
+
+  const markLoaded = (tabs: AppState['tabsByWorktree'], keys: Iterable<string>): void => {
+    const now = Date.now()
+    const sweep = missed.size >= sweepSize
+    for (const paneKey of keys) {
+      const tabId = parsePaneKey(resolveAgentPaneAuthorityKey(paneKey))?.tabId
+      if (sweep || (tabId && getTerminalTabOwnerWorktreeId(tabs, tabId))) {
+        markDue(paneKey, now)
+      }
+    }
+  }
+
   const run = (): void => {
-    if (scheduled || changed || due.size === 0) {
+    const nextAt = due.values().next().value
+    if (timer !== null || changed || nextAt === undefined) {
       return
     }
-    scheduled = true
-    queueMicrotask(() => {
-      scheduled = false
-      void readDuePanes()
-    })
+    timer = globalThis.setTimeout(
+      () => {
+        timer = null
+        void readDuePanes()
+      },
+      Math.max(0, nextAt - Date.now())
+    )
   }
 
   const note = (events: readonly { data: AgentStatusIpcPayload }[]): void => {
+    const added: string[] = []
     for (const { data } of events) {
       if (isStateEvent(data)) {
         missed.set(data.paneKey, data.authorityRestartId ?? missed.get(data.paneKey))
-        due.add(data.paneKey)
         changed?.add(data.paneKey)
+        added.push(data.paneKey)
       }
     }
-    run()
+    if (added.length > 0) {
+      markLoaded(useAppStore.getState().tabsByWorktree, added)
+      run()
+    }
   }
 
   /** Main's own queues deliver these, alerts included. */
@@ -69,24 +95,34 @@ export function createMissedAgentPanes(
     )
 
   const takeDuePanes = (state: AppState): string[] => {
+    const now = Date.now()
     const sweep = missed.size >= sweepSize
     const queued = queuedPanes()
     const index = createAgentStatusPaneRoutingIndex(state)
     const taken: string[] = []
-    for (const paneKey of sweep ? missed.keys() : due) {
+    for (const paneKey of sweep ? missed.keys() : [...due.keys()]) {
+      if (!sweep && (due.get(paneKey) ?? 0) > now) {
+        break
+      }
       const owner = resolveAgentPaneAuthorityKey(paneKey)
-      if (queued.has(owner)) {
+      due.delete(paneKey)
+      if (
+        !missed.has(paneKey) ||
+        (!sweep && !resolvePaneKeyFromRoutingIndex(index, owner).exists)
+      ) {
         continue
       }
-      due.delete(paneKey)
-      if (missed.has(paneKey) && (sweep || resolvePaneKeyFromRoutingIndex(index, owner).exists)) {
-        taken.push(paneKey)
+      if (queued.has(owner)) {
+        due.set(paneKey, now + READ_DELAY_MS)
+        continue
       }
+      taken.push(paneKey)
     }
     return taken
   }
 
   const applyReply = (asked: readonly string[], rows: readonly AgentStatusIpcPayload[]): void => {
+    const now = Date.now()
     const seen = changed
     const newer = queuedPanes()
     seen?.forEach((paneKey) => newer.add(resolveAgentPaneAuthorityKey(paneKey)))
@@ -99,7 +135,7 @@ export function createMissedAgentPanes(
         restartIds.set(owner, taken.get(paneKey) ?? restartIds.get(owner))
         missed.delete(paneKey)
       } else {
-        due.add(paneKey)
+        markDue(paneKey, now)
       }
     }
     try {
@@ -116,7 +152,7 @@ export function createMissedAgentPanes(
     } catch (err) {
       taken.forEach((restartId, paneKey) => {
         missed.set(paneKey, missed.has(paneKey) ? missed.get(paneKey) : restartId)
-        due.add(paneKey)
+        markDue(paneKey, now)
       })
       throw err
     } finally {
@@ -128,13 +164,14 @@ export function createMissedAgentPanes(
   const voidRead = (): void => {
     generation += 1
     changed = null
-    missed.forEach((_restartId, paneKey) => due.add(paneKey))
+    markLoaded(useAppStore.getState().tabsByWorktree, missed.keys())
   }
 
   const readDuePanes = async (): Promise<void> => {
     const state = useAppStore.getState()
     const asked = !changed && state.workspaceSessionReady ? takeDuePanes(state) : []
     if (asked.length === 0) {
+      run()
       return
     }
     changed = new Set()
@@ -161,6 +198,7 @@ export function createMissedAgentPanes(
     settled: (paneKey: string): void => {
       changed?.add(paneKey)
       missed.delete(paneKey)
+      due.delete(paneKey)
       run()
     },
     voidRead,
@@ -174,17 +212,17 @@ export function createMissedAgentPanes(
       ) {
         return
       }
-      for (const paneKey of missed.keys()) {
-        const tabId = parsePaneKey(resolveAgentPaneAuthorityKey(paneKey))?.tabId
-        if (tabId && getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)) {
-          due.add(paneKey)
-        }
-      }
+      markLoaded(state.tabsByWorktree, missed.keys())
       run()
     },
     dispose: (): void => {
       generation += 1
+      if (timer !== null) {
+        globalThis.clearTimeout(timer)
+        timer = null
+      }
       missed.clear()
+      due.clear()
     }
   }
 }
