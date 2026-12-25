@@ -49,6 +49,10 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const offline = useBotHostOffline(bot.hostId)
+  const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
+  const agentsLabel = t('settings.chat.permissionsAgentsLink', 'Settings → Agents')
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
@@ -87,6 +91,26 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        <p className="text-xs leading-4 text-muted-foreground">
+          {renderWithLink(
+            t(
+              'settings.bots.workerModelDefaults',
+              'Workers use the defaults for their agent and computer unless a model is chosen for them. Change defaults for this bot’s computer in {{link}}.',
+              { link: LINK_SLOT }
+            ),
+            controlsOff || offline ? (
+              <span>{agentsLabel}</span>
+            ) : (
+              <button
+                type="button"
+                onClick={openAgents}
+                className="text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
+              >
+                {agentsLabel}
+              </button>
+            )
+          )}
+        </p>
       </div>
     </SettingsInsetGroup>
   )

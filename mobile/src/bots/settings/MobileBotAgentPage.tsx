@@ -177,7 +177,15 @@ export function MobileBotAgentPage(props: {
           onBack={props.onBack}
         />
         {props.banner}
-        <SettingsSection title={t('bots.settings.agent', 'Agent')} first radioGroup>
+        <SettingsSection
+          title={t('bots.settings.agent', 'Agent')}
+          first
+          radioGroup
+          footer={t(
+            'bots.settings.workerModelDefaults',
+            'Workers use the defaults for their agent and computer unless a model is chosen for them. Change these defaults in desktop Settings → Agents.'
+          )}
+        >
           {agents.map((agent) => (
             <CheckRow
               key={agent}

@@ -2197,6 +2197,7 @@
       "pictureCurrent": "Current picture",
       "agent": "Agent",
       "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats update on the next message.",
+      "workerModelDefaults": "Workers use the defaults for their agent and computer unless a model is chosen for them. Change defaults for this bot’s computer in {{link}}.",
       "permissions": "Permissions",
       "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",
