@@ -101,14 +101,37 @@ describe('resume sweep and a tab the user closed', () => {
     expect(launchedPaneKeys).toEqual([PANE_KEY])
   })
 
-  it('leaves a slept agent to the tab window that shows its tab, and reopens it once none does', () => {
+  it.each([
+    { hostId: 'local', connectionId: null },
+    { hostId: 'ssh:box', connectionId: 'box' }
+  ] as const)('leaves a slept agent on $hostId to the tab window that shows its tab', (host) => {
     useAppStore.setState({
+      folderWorkspaces: [
+        {
+          id: WORKSPACE.slice('folder:'.length),
+          projectGroupId: 'group',
+          name: 'closed-tab-resume',
+          folderPath: '/work/closed-tab-resume',
+          connectionId: host.connectionId,
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: NOW,
+          createdAt: NOW,
+          updatedAt: NOW
+        }
+      ],
       sleepingAgentSessionsByPaneKey: {
         [PANE_KEY]: { ...workingRecord(NOW), origin: 'worktree-sleep' }
       }
     })
     const splitByWorkspace = {
-      [workspaceIdentityForRenderer(WORKSPACE)]: [{ windowKey: 'win-tabs', tabIds: [TAB_ID] }]
+      [workspaceIdentityForRenderer(WORKSPACE, host.hostId)]: [
+        { windowKey: 'win-tabs', tabIds: [TAB_ID] }
+      ]
     }
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {}, splitByWorkspace })
 

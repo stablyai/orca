@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   captureWorkspaceSelection,
   restoreWorkspaceSelection
@@ -6,7 +7,10 @@ import {
 import type { WorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  clearPaneSleepingInView,
   clearWorktreeSleepIntent,
+  isPaneSleepingInView,
+  markPaneSleepingInView,
   markWorktreeSleepIntent,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -15,6 +19,8 @@ import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-positi
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
+import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
 import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 
@@ -24,6 +30,8 @@ type FollowedSleep = {
   teardown: Promise<Error | null>
   /** The selection to put back if the sleep fails and the user picked nothing meanwhile. */
   selectionBeforeSleep: WorkspaceSelection | null
+  /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
+  paneKeysInView: Map<string, string[]>
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -40,6 +48,48 @@ function watchReopenDuringSleep(worktreeId: string): () => void {
     }
   })
   return unsubscribe
+}
+
+/** Marks every pane of a tab the sleep stops, since the whole tab remounts once it ends. */
+function markRunningTabsSleepingInView(worktreeId: string): Map<string, string[]> {
+  const state = useAppStore.getState()
+  const paneKeysByTabId = new Map<string, string[]>()
+  for (const { id } of state.tabsByWorktree[worktreeId] ?? []) {
+    if (tabHasLivePty(state.ptyIdsByTabId, id)) {
+      const paneKeys = collectLeafIds(state.terminalLayoutsByTabId[id]?.root)
+        .map((leafId) => makePaneKey(id, leafId))
+        .filter((paneKey) => !isPaneSleepingInView(paneKey))
+      paneKeysByTabId.set(id, paneKeys)
+      paneKeys.forEach(markPaneSleepingInView)
+    }
+  }
+  forgetSleepOfLeavingTabs(worktreeId, paneKeysByTabId)
+  return paneKeysByTabId
+}
+
+/** A tab that leaves this window may wake elsewhere, so it must not come back still marked asleep. */
+function forgetSleepOfLeavingTabs(
+  worktreeId: string,
+  paneKeysByTabId: ReadonlyMap<string, readonly string[]>
+): void {
+  const watched = new Map(paneKeysByTabId)
+  if (watched.size === 0) {
+    return
+  }
+  const unsubscribe = subscribeAppStoreKeys(['tabsByWorktree'], () => {
+    const shown = new Set(useAppStore.getState().tabsByWorktree[worktreeId]?.map((tab) => tab.id))
+    for (const [tabId, paneKeys] of watched) {
+      if (!shown.has(tabId)) {
+        paneKeys.forEach(clearPaneSleepingInView)
+      }
+      if (!paneKeys.some(isPaneSleepingInView)) {
+        watched.delete(tabId)
+      }
+    }
+    if (watched.size === 0) {
+      unsubscribe()
+    }
+  })
 }
 
 /** On main’s started notice, guard panes before exits; on ended, commit teardown or restore failed sleeps. */
@@ -64,6 +114,9 @@ export function followWorkspaceSleep(
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
+    const paneKeysInView = staysShown
+      ? markRunningTabsSleepingInView(worktreeId)
+      : new Map<string, string[]>()
     if (wasActive) {
       const restoreSidebarPosition = preserveSidebarWorktreePosition(worktreeId)
       state.setActiveWorktree(null)
@@ -90,6 +143,7 @@ export function followWorkspaceSleep(
       settle,
       teardown,
       selectionBeforeSleep,
+      paneKeysInView,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
@@ -110,7 +164,9 @@ export function followWorkspaceSleep(
       // A tab window does so after a failed sleep too: no reselection revives the terminals that did stop.
       useAppStore.setState((current) => {
         const isWakeable = (tab: { id: string }): boolean =>
-          !tabHasLivePty(current.ptyIdsByTabId, tab.id)
+          !tabHasLivePty(current.ptyIdsByTabId, tab.id) &&
+          // Only a tab this sleep stopped: one that had ended before it must not start again.
+          (!staysShown || entry?.paneKeysInView.has(tab.id) === true)
         if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
           return current
         }
@@ -120,8 +176,12 @@ export function followWorkspaceSleep(
         })
       })
     }
+    if (!notice.slept) {
+      entry?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))
+    }
     // A failed sleep leaves the workspace awake and retryable; one the user reopened is theirs.
-    if (!notice.slept || reopened) {
+    // In a tab window only the panes it stopped stay asleep, so a terminal opened later starts.
+    if (!notice.slept || reopened || staysShown) {
       clearWorktreeSleepIntent(worktreeId)
     }
     if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {
