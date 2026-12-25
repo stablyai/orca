@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -16,12 +18,19 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
+import {
+  useFilterHiddenProjectReveal,
+  type FilterHiddenProjectSidebar
+} from './filter-hidden-project-reveal'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { readFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+function isHiddenByBotFilter(worktree: Worktree): boolean {
+  return readBotHiddenWorktreeIdentities(useAppStore.getState(), readRuntimeStatuses()).has(
+    getWorktreeHostIdentity(worktree)
+  )
+}
 
 function workspacePassesFilters(
   worktree: Worktree,
@@ -36,41 +45,32 @@ function workspacePassesFilters(
 }
 
 // Adjust grouping and filters before scheduling the requested workspace’s viewport reveal.
-export function useSidebarRevealRequests(args: {
-  groupBy: WorktreeGroupBy
-  sectionRows: readonly HostSectionRow[]
-  visibleWorktrees: readonly Worktree[]
-  botListedWorktreeIdentities: ReadonlySet<string>
-  visibleFolderWorkspacesForRows: readonly FolderWorkspace[]
-  currentSidebarWorktreeId: string | null
-  currentSidebarExecutionHostId: ExecutionHostId | null
-  worktreeMap: Map<string, Worktree>
-  repoMap: Map<string, Repo>
-  projectGrouping: ProjectGroupingModel
-  worktrees: readonly Worktree[]
-  folderWorkspaces: readonly FolderWorkspace[]
-  hasFilters: boolean
-  revealWorkspaceFilters: (worktree: Worktree) => void
-}): void {
+export function useSidebarRevealRequests(
+  args: FilterHiddenProjectSidebar & {
+    groupBy: WorktreeGroupBy
+    sectionRows: readonly HostSectionRow[]
+    visibleFolderWorkspaces: readonly FolderWorkspace[]
+    currentSidebarWorktreeId: string | null
+    currentSidebarExecutionHostId: ExecutionHostId | null
+    worktreeMap: Map<string, Worktree>
+    folderWorkspaces: readonly FolderWorkspace[]
+  }
+): void {
   const {
     groupBy,
     sectionRows,
     visibleWorktrees,
-    botListedWorktreeIdentities,
-    visibleFolderWorkspacesForRows,
+    visibleFolderWorkspaces,
     currentSidebarWorktreeId,
     currentSidebarExecutionHostId,
     worktreeMap,
-    repoMap,
-    projectGrouping,
     worktrees,
     folderWorkspaces,
     hasFilters,
     revealWorkspaceFilters
   } = args
-  const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar, clearPendingRevealSidebarRow } =
-    getAppStoreState()
-  const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
+  const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
+  const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const confirm = useConfirmationDialog()
   const confirmFilteredReveal = useCallback(
     (title: string, description: string) =>
@@ -84,11 +84,15 @@ export function useSidebarRevealRequests(args: {
     [confirm]
   )
   const confirmationPending = useRef(false)
-  const approvedProjectReveal = useRef<typeof pendingRevealSidebarRow>(null)
   const latestArgs = useRef(args)
   useLayoutEffect(() => {
     latestArgs.current = args
   })
+  const offerHiddenProjectReveal = useFilterHiddenProjectReveal(
+    latestArgs,
+    confirmationPending,
+    confirmFilteredReveal
+  )
 
   useEffect(() => {
     if (
@@ -106,64 +110,9 @@ export function useSidebarRevealRequests(args: {
       setGroupBy('repo')
       return
     }
-    if (hasFilters && !hasRenderedSidebarRowKey(sectionRows, rowKey)) {
+    if (!hasRenderedSidebarRowKey(sectionRows, rowKey)) {
       if (isProjectHeaderTarget) {
-        if (
-          confirmationPending.current ||
-          approvedProjectReveal.current === pendingRevealSidebarRow
-        ) {
-          return
-        }
-        if (
-          !readFilterHiddenProjectRevealWorkspace(rowKey, {
-            repoMap,
-            projectGrouping,
-            visibleWorktrees,
-            botListedWorktreeIdentities,
-            worktrees
-          })
-        ) {
-          return
-        }
-        // Stop the missing-row retries while the user decides whether to widen the filters.
-        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
-        confirmationPending.current = true
-        void runWithFinally(
-          async () => {
-            const confirmed = await confirmFilteredReveal(
-              translate('sidebar.revealFiltered.projectTitle', 'Reveal hidden project?'),
-              translate(
-                'sidebar.revealFiltered.projectDescription',
-                'This project is hidden in the sidebar. Revealing it will adjust only the filters hiding it.'
-              )
-            )
-            const state = getAppStoreState()
-            if (
-              !confirmed ||
-              state.sidebarBody !== 'workspaces' ||
-              state.pendingRevealSidebarRow ||
-              state.pendingRevealWorktree
-            ) {
-              return
-            }
-            const latest = latestArgs.current
-            // Filters or workspaces may have changed while the dialog was open; widen for the current target.
-            const latestHiddenProjectWorkspace = latest.hasFilters
-              ? readFilterHiddenProjectRevealWorkspace(rowKey, latest)
-              : null
-            if (latestHiddenProjectWorkspace) {
-              revealWorkspaceFilters(latestHiddenProjectWorkspace)
-            }
-            revealSidebarRow(rowKey, {
-              behavior: pendingRevealSidebarRow.behavior,
-              highlight: pendingRevealSidebarRow.highlight === true
-            })
-            approvedProjectReveal.current = getAppStoreState().pendingRevealSidebarRow
-          },
-          () => {
-            confirmationPending.current = false
-          }
-        )
+        offerHiddenProjectReveal(pendingRevealSidebarRow)
         return
       }
       const target = getKnownSidebarWorktreeById(
@@ -173,7 +122,7 @@ export function useSidebarRevealRequests(args: {
         worktrees,
         currentSidebarExecutionHostId
       )
-      if (target) {
+      if (target && (hasFilters || isHiddenByBotFilter(target))) {
         revealWorkspaceFilters(target)
       }
     }
@@ -182,17 +131,11 @@ export function useSidebarRevealRequests(args: {
     hasFilters,
     currentSidebarExecutionHostId,
     folderWorkspaces,
+    offerHiddenProjectReveal,
     pendingRevealSidebarRow,
-    clearPendingRevealSidebarRow,
-    confirmFilteredReveal,
-    revealSidebarRow,
     sectionRows,
     setGroupBy,
     worktreeMap,
-    repoMap,
-    projectGrouping,
-    visibleWorktrees,
-    botListedWorktreeIdentities,
     worktrees,
     revealWorkspaceFilters
   ])
@@ -234,8 +177,8 @@ export function useSidebarRevealRequests(args: {
       }
       // Collapsed groups hide rows without excluding their workspaces from the filter results.
       if (
-        hasFilters &&
-        !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspacesForRows)
+        (hasFilters || isHiddenByBotFilter(activeWorktree)) &&
+        !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspaces)
       ) {
         if (confirmationPending.current) {
           return
@@ -264,11 +207,11 @@ export function useSidebarRevealRequests(args: {
           return
         }
         if (
-          latest.hasFilters &&
+          (latest.hasFilters || isHiddenByBotFilter(activeWorktree)) &&
           !workspacePassesFilters(
             activeWorktree,
             latest.visibleWorktrees,
-            latest.visibleFolderWorkspacesForRows
+            latest.visibleFolderWorkspaces
           )
         ) {
           revealWorkspaceFilters(activeWorktree)
@@ -289,7 +232,7 @@ export function useSidebarRevealRequests(args: {
       folderWorkspaces,
       revealSidebarRow,
       visibleWorktrees,
-      visibleFolderWorkspacesForRows,
+      visibleFolderWorkspaces,
       revealWorktreeInSidebar,
       worktreeMap,
       worktrees,

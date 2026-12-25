@@ -1,4 +1,5 @@
 import { closeFinishedThenWakeBotChats } from '../../../bots/bot-chat-restart-wake'
+import { syncDefaultBotHomePermissions } from '../../../bots/bot-home-permission-sync'
 import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
@@ -7,7 +8,7 @@ import type { RuntimeStructuredAgentSessionHostBootstrapContext } from '../../ag
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** The chat host's start pass and daily quiet sweep that close finished bot chats; the start pass
- *  then wakes the bot chats a restart held. */
+ *  first puts Default bots' Home chats on the Settings default, then wakes the bot chats a restart held. */
 export function structuredHostBotChatSweeps(
   runtime: OrcaRuntimeService
 ): Pick<
@@ -16,7 +17,12 @@ export function structuredHostBotChatSweeps(
 > {
   const sweep = createDailyQuietBotChatSweep(runtime, QUIET_BOT_CHAT_SWEEP_INTERVAL_MS, Date.now())
   return {
-    closeFinishedBotChatsOnStart: () => closeFinishedThenWakeBotChats(runtime),
+    closeFinishedBotChatsOnStart: () =>
+      void syncDefaultBotHomePermissions(runtime)
+        .catch((error: unknown) =>
+          console.warn('[bots] could not put Home chats on the permission default', error)
+        )
+        .then(() => closeFinishedThenWakeBotChats(runtime)),
     onIdleSweepTick: async (now: number) => {
       await sweep(now)
     }

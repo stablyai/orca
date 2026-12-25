@@ -10,6 +10,10 @@ const FULL_DIFF_TEXT_LIMIT = 256 * 1024
 const FULL_DIFF_EDIT_LIMIT = 1024
 const SPAN_TEXT_LIMIT = 64 * 1024
 const SPAN_EDIT_LIMIT = 256
+// A few distant edits can span most of a large file. Bound the search more tightly for those spans.
+const WIDE_SPAN_TEXT_LIMIT = 512 * 1024
+const WIDE_SPAN_EDIT_LIMIT = 64
+const DIFF_TIMEOUT_MS = 25
 const SCAN_CHUNK = 4096
 
 /** Chunked compare: a char loop over a multi-MB file costs more than the diff it trims. */
@@ -52,7 +56,8 @@ export function boundedPatch(path: string, oldText: string | null, newText: stri
   if (oldText.length + newText.length <= FULL_DIFF_TEXT_LIMIT) {
     return (
       createPatch(path, oldText, newText, undefined, undefined, {
-        maxEditLength: FULL_DIFF_EDIT_LIMIT
+        maxEditLength: FULL_DIFF_EDIT_LIMIT,
+        timeout: DIFF_TIMEOUT_MS
       }) ?? replacementPatch(path, oldText, newText)
     )
   }
@@ -83,8 +88,9 @@ export function boundedPatch(path: string, oldText: string | null, newText: stri
     end = lineEnd(oldText, end)
   }
   const newEnd = newIndex(end)
+  const spanLength = end - start + (newEnd - start)
   const patch =
-    end - start + (newEnd - start) <= SPAN_TEXT_LIMIT
+    spanLength <= WIDE_SPAN_TEXT_LIMIT
       ? structuredPatch(
           path,
           path,
@@ -94,7 +100,8 @@ export function boundedPatch(path: string, oldText: string | null, newText: stri
           undefined,
           {
             context: PATCH_CONTEXT_LINES,
-            maxEditLength: SPAN_EDIT_LIMIT
+            maxEditLength: spanLength <= SPAN_TEXT_LIMIT ? SPAN_EDIT_LIMIT : WIDE_SPAN_EDIT_LIMIT,
+            timeout: DIFF_TIMEOUT_MS
           }
         )
       : undefined

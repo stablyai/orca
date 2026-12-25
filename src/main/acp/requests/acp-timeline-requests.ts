@@ -1,11 +1,18 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import {
+  formatToolInput,
+  truncateToolDetail
+} from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -14,12 +21,16 @@ import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-el
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  isAgentJournalPromptIntent
+  isAgentJournalPromptIntent,
+  type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
+/** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
   params: unknown,
-  description?: string
+  description?: string,
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
@@ -27,15 +38,27 @@ export function acpPermissionPresentation(
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { toolCall, options } = request
+  const plan = dialect?.planApproval?.(toolCall)
+  const untitled = !plan && !toolCall.title
+  const announced = untitled ? call?.() : undefined
+  const toolName = untitled
+    ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
+    : undefined
+  const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
+  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const about =
+    description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
     body: {
       kind: 'approval',
-      title: toolCall.title ?? 'Permission requested',
-      ...(description ? { description } : {}),
-      detail: null,
+      title: title || 'Permission requested',
+      ...(toolName ? { toolName } : {}),
+      ...(about ? { description: about } : {}),
+      ...(plan ? { subject: plan } : {}),
+      detail: toolInputDetail(input),
       options: options.map((option) => ({
         id: option.optionId,
-        label: option.name,
+        label: dialect?.permissionOptionLabel?.(option) ?? option.name,
         ...(isAgentJournalPromptIntent(option.kind) ? { intent: option.kind } : {})
       })),
       resolution: pendingAcpResolution
@@ -69,9 +92,9 @@ const requestToolSchema = lazyZodSchema(() =>
   })
 )
 
-/** What a card shows the steer read point: a question, or a permission for a tool call. Null for
- *  a card that is not this session's own agent's: another session's, a sessionless one, a child
- *  agent's. A question counts before any tool call id is looked at. */
+/** What a card shows the steer read point: a question (carrying its tool call id for form
+ *  elicitations), or a permission for a tool call. Null for another session's, a sessionless,
+ *  or a child agent's card. */
 export function acpSteerReadRequest(
   method: string,
   params: unknown,
@@ -92,11 +115,48 @@ export function acpSteerReadRequest(
     return null
   }
   if (presentation.body.kind === 'question') {
-    return { kind: 'question' }
+    return method === ACP_FORM_ELICITATION_METHOD && callId
+      ? { kind: 'question', toolCallId: callId }
+      : { kind: 'question' }
   }
   return method === 'session/request_permission' && callId
     ? { kind: 'permission', toolCallId: callId }
     : null
+}
+
+const REASON_MAX_CHARS = 512
+
+/** The request's text blocks, less any that repeat its title or arguments (a plan, the command). */
+function permissionReason({ title, rawInput, content }: ToolCallUpdate): string {
+  const shown = [title, ...(isPlainRecord(rawInput) ? Object.values(rawInput) : [rawInput])]
+  const reason = (content ?? [])
+    .map((block) =>
+      block.type === 'content' && block.content.type === 'text' ? block.content.text.trim() : ''
+    )
+    .filter(
+      (text) => text && !shown.some((said) => typeof said === 'string' && said.includes(text))
+    )
+    .join('\n')
+  return reason.length > REASON_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(reason, REASON_MAX_CHARS)}…`
+    : reason
+}
+
+function toolInputDetail(input: unknown): string | null {
+  const detail = truncateToolDetail(formatToolInput(input))
+  return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+}
+
+/** The running call a request names, with its whole input; undefined once it settled or its turn ended. */
+function runningCall(
+  tools: AcpToolTimeline,
+  callId: string | undefined
+): AgentJournalToolCallItem | undefined {
+  if (!callId) {
+    return undefined
+  }
+  const body = tools.callState(callId)?.body
+  return body ? tools.wholeCall(callId, body) : undefined
 }
 
 export function translateAcpRequest(
@@ -162,7 +222,14 @@ export function translateAcpRequest(
   }
   const presentation =
     options.dialect.request?.(method, params) ??
-    (method === 'session/request_permission' ? acpPermissionPresentation(params) : undefined) ??
+    (method === 'session/request_permission'
+      ? acpPermissionPresentation(
+          params,
+          undefined,
+          () => runningCall(options.tools, callId),
+          options.dialect
+        )
+      : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)
         ? acpUrlElicitationPresentation(params)

@@ -29,6 +29,8 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { getSolidStateTone } from '../presentation/state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { PullRequestStateActions } from '../actions/pull-request-state-actions'
+import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import { PRSubmitReviewPopover } from '../actions/submit-review-popover'
 
 const branchChip =
   'min-w-0 truncate rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px] text-foreground'
@@ -44,6 +46,7 @@ export function PullRequestPageHeader({
   localState,
   Icon,
   stateActions,
+  viewerReview,
   onOpenOrUsePR,
   onUseWorkItem
 }: {
@@ -57,6 +60,7 @@ export function PullRequestPageHeader({
   localState: GitHubWorkItem['state']
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
+  viewerReview: GitHubPRViewerReview | undefined
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
@@ -65,6 +69,7 @@ export function PullRequestPageHeader({
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const headBranch = workItem.branchName
   const baseBranch = workItem.baseRefName
+  const { additions, deletions } = displayWorkItem ?? workItem
   const stateBadgeItem = { ...workItem, state: localState }
   const workspaceLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.c9e7094a7b', 'Resume workspace')
@@ -113,8 +118,16 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
-        {/* Why: Orca cannot submit a review yet, so this opens the PR's review on GitHub. */}
-        {canReview ? (
+        {canReview && stateActions.canMergeWithRepoContext ? (
+          <PRSubmitReviewPopover
+            pending={stateActions.reviewPending}
+            verdictReady={stateActions.verdictReady}
+            viewerReview={viewerReview}
+            reviewUrl={reviewUrl}
+            onSubmit={stateActions.submitReview}
+          />
+        ) : canReview ? (
+          /* Why: with no repo or runtime to send the review through, GitHub's review page is the way in. */
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -247,7 +260,7 @@ export function PullRequestPageHeader({
               {t('auto.components.PullRequestPage.c44b70352b', 'base branch')}
             </span>
           )}
-          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
           {headBranch ? (
             <span className={branchChip} title={headBranch}>
               {headBranch}
@@ -258,7 +271,34 @@ export function PullRequestPageHeader({
             </span>
           )}
         </span>
-        <span className="min-w-0 flex-1" />
+        <span className="@container/totals min-w-0 flex-1">
+          <span className="hidden gap-1 font-medium tabular-nums @min-[30ch]/totals:inline-flex">
+            {typeof additions === 'number' && (
+              <span className="text-[color:var(--git-decoration-added)]">
+                <span aria-hidden="true">+{additions.toLocaleString(intlLocale)}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
+                    '{{value0}} lines added',
+                    { value0: additions }
+                  )}
+                </span>
+              </span>
+            )}
+            {typeof deletions === 'number' && (
+              <span className="text-[color:var(--git-decoration-deleted)]">
+                <span aria-hidden="true">-{deletions.toLocaleString(intlLocale)}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
+                    '{{value0}} lines deleted',
+                    { value0: deletions }
+                  )}
+                </span>
+              </span>
+            )}
+          </span>
+        </span>
         {attachedWorkspaceLabel ? (
           <span className="inline-flex min-w-0 shrink-[4] items-center gap-1.5 @max-2xl:hidden">
             <FolderKanban className="size-3.5 shrink-0" />

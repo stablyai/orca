@@ -1,9 +1,19 @@
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,
   'connections' | 'admission' | 'host' | 'relays' | 'lifecycle' | 'log'
 >
+
+/** True when `clientId` is the sole authenticated client and no extra transports are attached. */
+export function isSoleConnectedDaemonClient(
+  connections: ShutdownOptions['connections'],
+  clientId: string
+): boolean {
+  const client = connections.get(clientId)
+  return client !== undefined && connections.size === 1 && connections.hasOnlyTransportsFor(client)
+}
 
 /** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
 export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
@@ -11,9 +21,8 @@ export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: str
   return (
     client !== undefined &&
     client.streamSocket !== null &&
-    options.connections.size === 1 &&
+    isSoleConnectedDaemonClient(options.connections, clientId) &&
     options.admission.inFlight === 0 &&
-    options.connections.hasOnlyTransportsFor(client) &&
     options.relays.idle()
   )
 }
@@ -53,7 +62,7 @@ export async function answerShutdown(
     if (failure) {
       const error: unknown = failure.reason
       options.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { setBrowserPageAgentViewport } from '../host-guest/viewport/browser-page-agent-viewport'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -97,6 +98,10 @@ export function RemoteBrowserPageToolbar({
   const { id: browserPageId, url: pageUrl, loading } = page
   const currentProfileId = useServerBrowserPageProfileId(browserPageId)
   const viewportPresetId = page.viewportPresetId ?? null
+  // A streamed page's size is its host's; a mirror left from this desktop's guest must not show.
+  useEffect(() => {
+    setBrowserPageAgentViewport(browserPageId, null)
+  }, [browserPageId])
   // The stream reads the preset from the page and sizes the host's page to it.
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
     useAppStore.getState().setBrowserPageViewportPreset(browserPageId, nextId)

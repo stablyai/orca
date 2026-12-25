@@ -37,7 +37,7 @@ describe('useSidebarRevealRequests for a filter-hidden project header', () => {
           sectionRows: [],
           visibleWorktrees: [alphaWorkspace],
           botListedWorktreeIdentities: new Set(),
-          visibleFolderWorkspacesForRows: [],
+          visibleFolderWorkspaces: [],
           currentSidebarWorktreeId: null,
           currentSidebarExecutionHostId: null,
           worktreeMap: new Map(worktrees.map((worktree) => [worktree.id, worktree])),

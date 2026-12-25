@@ -9,13 +9,14 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import { nativeChatScratchFolderName } from '../conversation-files/native-chat-scratch-folder'
 import { createOrcaDataChatFileEntries } from './chat-file-cleanup-entries'
 
-export type ChatFileCleanupRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'lease'>
+export type ChatFileCleanupRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'lease'> &
+  Partial<Pick<AgentSessionRecord, 'accountHome' | 'launchedAccount' | 'location'>>
 
 export type ChatFileCleanupCandidate = {
   path: string
-  folderName: string
+  folderName?: string
   minAgeMs?: number
-  remove?: () => Promise<void>
+  remove?: () => Promise<boolean | void>
 }
 
 export type ChatFileCleanupEntry = {
@@ -23,7 +24,7 @@ export type ChatFileCleanupEntry = {
   appliesToStrip?: (record: ChatFileCleanupRecord) => boolean
   stripAtRest?: (record: ChatFileCleanupRecord) => Promise<boolean | void>
   removeForChat: (record: ChatFileCleanupRecord) => Promise<void>
-  listCandidates?: () => Promise<readonly ChatFileCleanupCandidate[]>
+  listCandidates?: (isStopped?: () => boolean) => Promise<readonly ChatFileCleanupCandidate[]>
 }
 
 export type ChatFileCleanupDeps = {
@@ -40,6 +41,7 @@ export type ChatFileCleanupDeps = {
   logger: StructuredAgentSessionLogger
   now?: () => number
   remove?: (path: string) => Promise<void>
+  extraEntries?: readonly ChatFileCleanupEntry[]
   entries?: readonly ChatFileCleanupEntry[]
 }
 
@@ -95,13 +97,10 @@ async function buildHeldFolderSet(
 }
 
 export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanup {
-  const entries =
-    deps.entries ??
-    createOrcaDataChatFileEntries({
-      stateDirectory: deps.stateDirectory,
-      deleteSessionCheckpoints: deps.deleteSessionCheckpoints,
-      remove: deps.remove
-    })
+  const entries = deps.entries ?? [
+    ...createOrcaDataChatFileEntries(deps),
+    ...(deps.extraEntries ?? [])
+  ]
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
   // Rotate starting offset per strip entry and starting stripper across sweeps for fairness.
@@ -171,7 +170,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
         continue
       }
       try {
-        const candidates = await entry.listCandidates()
+        const candidates = await entry.listCandidates(isStopped)
         if (candidates.length > 0) {
           listed.push({ entry, candidates })
         }
@@ -204,7 +203,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
           if (++visited % YIELD_EVERY === 0) {
             await yieldToEventLoop()
           }
-          if (heldFolders.has(candidate.folderName)) {
+          if (candidate.folderName !== undefined && heldFolders.has(candidate.folderName)) {
             continue
           }
           try {
@@ -216,9 +215,11 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
                 continue
               }
             }
-            await (candidate.remove ? candidate.remove() : remove(candidate.path))
-            result.removed += 1
-            ops += 1
+            const removed = await (candidate.remove ? candidate.remove() : remove(candidate.path))
+            if (removed !== false) {
+              result.removed += 1
+              ops += 1
+            }
           } catch (error) {
             result.failed += 1
             entryFailures += 1

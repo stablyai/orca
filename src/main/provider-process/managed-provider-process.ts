@@ -2,7 +2,8 @@ import {
   awaitProviderChildSpawn,
   directOwnerUnreaped,
   ignoreProviderTransportError,
-  type ProviderChild
+  type ProviderChild,
+  type ProviderInputAtExit
 } from './provider-child'
 import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
@@ -24,6 +25,7 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
+import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   acceptProviderWriterClose,
   closeProviderProcess,
@@ -36,12 +38,24 @@ import {
 
 export { STDERR_TAIL_MAX_CHARS }
 
+export type ProviderRelayStopReason =
+  | ProviderRelayFailure
+  | 'idle-stopped'
+  | 'cap-stopped'
+  | 'closed'
+
 export type ProviderProcessExit = {
   code: number | null
   signal: NodeJS.Signals | null
   processless: boolean
   /** Root absence is known independently of the missing CLI wait status. */
   outcomeLost?: true
+  /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
+  ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: ProviderInputAtExit
+  /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
+  relayStop?: ProviderRelayStopReason
 }
 
 type ManagedProviderProcessOptions = {
@@ -153,7 +167,9 @@ export function spawnManagedProviderProcess(
       code,
       signal,
       processless: false,
-      ...(child.outcomeLost ? { outcomeLost: true } : {})
+      // Only a native owner loses an outcome; Orca never signals it, and it ignores TERM, INT and HUP.
+      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {}),
+      ...(child.inputAtExit ? { inputAtExit: child.inputAtExit } : {})
     })
   const onChildError = (error: unknown): void => {
     spawnFailed ||= child.pid === undefined

@@ -12,6 +12,11 @@ import type { QueuedCommand } from '../command-queue/agent-browser-queued-comman
 import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
 import { assertAgentBrowserOperands } from '../protocol/agent-browser-operands'
 import { resolvePassthroughFrameScopeEffect } from '../observation/agent-browser-snapshot-dom-fallback'
+import {
+  toBrowserAuthNoticeProfile,
+  type BrowserAuthNoticeProfile
+} from '../observation/browser-auth-notice'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 
 export abstract class AgentBrowserBridgeState {
   // Routes hold page IDs, so a page freed while hidden stays the target and restores on use.
@@ -28,16 +33,12 @@ export abstract class AgentBrowserBridgeState {
   protected readonly watchedPopupWebContentsIds = new Set<number>()
   protected readonly sessions = new Map<string, SessionState>()
   protected readonly commandQueues = new Map<string, QueuedCommand[]>()
-  protected readonly processingQueues = new Set<string>()
+  protected readonly processingQueues = new Map<string, QueuedCommand>()
   protected readonly agentBrowserBin: string
   protected readonly agentBrowserEnv: NodeJS.ProcessEnv
   // Startup spawns await it; agent commands come long after it lands.
   protected readonly agentBrowserConfigReady: Promise<void>
   protected readonly ownsAgentBrowserSocketDirectory: boolean
-  // Null disables idle-replacement detection when daemon lifetime is unbounded.
-  protected readonly agentBrowserIdleTimeoutMs: number | null
-  // Restore routes after a process swap destroys the session.
-  protected readonly pendingInterceptRestore = new Map<string, string[]>()
   protected readonly pendingSessionCreation = new Map<string, Promise<void>>()
   // Await the old close before reusing its session name, or it can close the replacement.
   protected readonly pendingSessionDestruction = new Map<string, Promise<void>>()
@@ -62,8 +63,6 @@ export abstract class AgentBrowserBridgeState {
       userDataPath
     ).catch(() => {})
     this.ownsAgentBrowserSocketDirectory = processEnvironment.ownsSocketDirectory
-    const idleTimeoutMs = Number(this.agentBrowserEnv.AGENT_BROWSER_IDLE_TIMEOUT_MS)
-    this.agentBrowserIdleTimeoutMs = idleTimeoutMs > 0 ? idleTimeoutMs : null
   }
 
   protected recordRefPage(browserPageId: string): void {
@@ -111,8 +110,28 @@ export abstract class AgentBrowserBridgeState {
     }
   }
 
+  isListedServerPopupPage(browserPageId: string): boolean {
+    return this.browserManager.isListedServerPopupPage(browserPageId)
+  }
+
+  hasListedServerPopupPages(worktreeId?: string): boolean {
+    return this.browserManager.hasListedServerPopupPages(worktreeId)
+  }
+
+  closePopupPage(browserPageId: string): Promise<boolean> {
+    return this.browserManager.closePopupPage(browserPageId)
+  }
+
   protected isSessionScopedToChildFrame(sessionName: string): boolean {
     return this.sessions.get(sessionName)?.scopedToChildFrame === true
+  }
+
+  protected resolveAuthNoticeProfile(browserPageId: string): BrowserAuthNoticeProfile {
+    const rawProfileId = this.browserManager.getSessionProfileIdForTab(browserPageId)
+    const profile =
+      browserSessionRegistry.getProfile(rawProfileId ?? 'default') ??
+      browserSessionRegistry.getDefaultProfile()
+    return toBrowserAuthNoticeProfile(profile)
   }
 
   // Reject flag-like operands on typed commands and verify unpinned refs belong to the targeted page.
@@ -169,14 +188,6 @@ export abstract class AgentBrowserBridgeState {
     return this.browserManager
       .getPopupPages()
       .find((popup) => popup.webContentsId === webContentsId)
-  }
-
-  // The daemon exits after this much idle time, taking its routes and delta baseline.
-  protected isDaemonIdledOut(session: SessionState): boolean {
-    return (
-      this.agentBrowserIdleTimeoutMs !== null &&
-      Date.now() - session.lastCommandAt >= this.agentBrowserIdleTimeoutMs
-    )
   }
 
   protected getWebContents(webContentsId: number): Electron.WebContents | null {

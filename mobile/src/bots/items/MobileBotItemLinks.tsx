@@ -4,9 +4,9 @@ import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tre
 import {
   botItemLinkPreview,
   botItemLinksByImportance
-} from '../../../../src/shared/bots/bot-item-link-order'
-import type { BotItemLinkRow } from '../../../../src/shared/bots/bot-item-link-rows'
-import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-link-order'
+import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
+import type { BotItemLinkView } from '../../../../src/shared/bots/items/bot-items'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import {
@@ -133,6 +133,8 @@ function LinksPreview({
       ))}
       {rows.length > preview.length ? (
         <ListRow
+          emphasis="content"
+          compactText
           title={t('pullRequest.screens.allCount', 'All {{count}}', { count: rows.length })}
           leading={<View />}
           accent

@@ -18,6 +18,7 @@ export type TerminalLiveSpecialKeyDecisionInput = {
   readonly heldText: string
   readonly sentText: string
   readonly caretAtFieldEnd?: boolean
+  readonly fieldHidden?: boolean
 }
 
 export type TerminalLiveAccessoryLocalEdit = 'backspace' | 'delete'
@@ -36,7 +37,8 @@ export type TerminalLiveAccessoryBytesDecisionInput = {
   readonly sentText: string
 }
 
-const FIELD_LOCAL_KEYS = new Set(['Backspace', 'Delete', 'ArrowLeft', 'Home'])
+const FIELD_LOCAL_EDIT_KEYS = new Set(['Backspace', 'Delete'])
+const FIELD_LOCAL_CARET_KEYS = new Set(['ArrowLeft', 'Home'])
 // At the field end these still reach the PTY, where shells accept an autosuggestion.
 const FIELD_FORWARD_KEYS = new Set(['ArrowRight', 'End'])
 
@@ -44,23 +46,33 @@ export function getTerminalLiveSpecialKeyDecision({
   key,
   heldText,
   sentText,
-  caretAtFieldEnd = true
+  caretAtFieldEnd = true,
+  fieldHidden = false
 }: TerminalLiveSpecialKeyDecisionInput): TerminalLiveSpecialKeyDecision {
   const bytes = getTerminalLiveSpecialKeyBytes(key)
   if (bytes === null) {
     return { kind: 'ignore' }
   }
 
+  const hasFieldText = heldText.length > 0 || sentText.length > 0
   // The field edits and moves its own caret and the mirror diff keeps the PTY cursor at its end;
   // raw bytes here would erase twice or move the PTY cursor away from the mirror.
   if (
-    (heldText.length > 0 || sentText.length > 0) &&
-    (FIELD_LOCAL_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))
+    hasFieldText &&
+    (FIELD_LOCAL_EDIT_KEYS.has(key) ||
+      (!fieldHidden &&
+        (FIELD_LOCAL_CARET_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))))
   ) {
     return { kind: 'local-edit' }
   }
 
-  if (heldText.length > 0) {
+  // Hidden fields have no visible caret: forward cursor keys to the PTY and end the field session.
+  if (
+    heldText.length > 0 ||
+    (fieldHidden &&
+      hasFieldText &&
+      (FIELD_LOCAL_CARET_KEYS.has(key) || FIELD_FORWARD_KEYS.has(key)))
+  ) {
     return { kind: 'commit-held-then-send', bytes }
   }
 

@@ -41,7 +41,7 @@ export function NotificationOnboardingPreview({ active }: Props) {
   const second = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
-    if (!active || reduceMotion === null) {
+    if (!active) {
       first.setValue(0)
       second.setValue(0)
       return

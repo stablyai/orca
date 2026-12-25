@@ -1,12 +1,9 @@
 import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
-import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
+import * as claudeFresh from './service-claude-freshness'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
-import {
-  hasOpenCodeGoConfiguredCredential,
-  hasZcodeConfiguredCredential
-} from './provider-usage-gate'
+import * as gate from './provider-usage-gate'
 import * as fetchers from './service-full-cycle-fetchers'
 import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
@@ -14,7 +11,7 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: FullFetchOptions
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
@@ -24,23 +21,28 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const isBlocked = (p: GatedUsageProvider): boolean =>
       providerSignals[p].aborted || !this.isProviderUsageEnabled(p)
     const claudeDisabledAtStart = isBlocked('claude')
-    const opencodeGen0 = this.opencodeFetchGeneration
-    const miniMaxGen0 = this.minimaxFetchGeneration
-    const zcodeGen0 = this.zcodeFetchGeneration
+    const claudeFreshSkipped = claudeFresh.isFreshClaudeFullCycle(
+      options,
+      this.state.claude,
+      this.lastClaudeCheckCompletedAt
+    )
+    const opencodeGen0 = this.openCodeGoUsage.generation.current
+    const miniMaxGen0 = this.miniMaxUsage.generation.current
+    const zcodeGen0 = this.zcodeUsage.generation.current
     const claudeTarget = this.claudeFetchTarget
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = claudeDisabledAtStart
+    const skipClaudePrep = claudeDisabledAtStart || claudeFreshSkipped
+    const claudeAuthPreparation = skipClaudePrep
       ? undefined
       : await this.claudeAuthPreparationResolver?.(claudeTarget)
     if (signal.aborted) {
       return null
     }
-    if (!claudeDisabledAtStart && !isBlocked('claude')) {
+    if (!skipClaudePrep && !isBlocked('claude')) {
       this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
     }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
-    const codexTarget = this.codexFetchTarget
-    const codexGeneration = this.codexFetchGeneration
+    const { codexFetchTarget: codexTarget, codexFetchGeneration: codexGeneration } = this
     const codexDisabledBeforeProbe = isBlocked('codex')
     const codexHome = codexDisabledBeforeProbe
       ? { skip: true, homePath: null }
@@ -49,76 +51,82 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    const shouldSkipProbe = (provider: 'opencode-go' | 'zcode'): boolean =>
-      providerSignals[provider].aborted ||
+    const shouldSkipProbe = (p: 'opencode-go' | 'zcode'): boolean =>
+      providerSignals[p].aborted ||
       this.providerUsageGate.isConfiguredOnlyPreSkipped(
-        provider,
-        this.providerUsageGate.getPolicy(provider, this.usageViewers > 0),
+        p,
+        this.providerUsageGate.getPolicy(p, this.usageViewers > 0),
         force
       )
     const opencodeBlockedBeforeProbe = shouldSkipProbe('opencode-go')
     const openCodeGoConfig = opencodeBlockedBeforeProbe
       ? fetchers.EMPTY_OPENCODE_GO_CONFIG
-      : await this.resolveOpenCodeGoConfig()
+      : await this.openCodeGoUsage.resolveConfig()
     if (signal.aborted) {
       return null
     }
     const miniMaxConfigResult = isBlocked('minimax')
       ? fetchers.EMPTY_MINIMAX_CONFIG_RESULT
-      : await this.resolveMiniMaxConfig()
+      : await this.miniMaxUsage.resolveConfig()
     if (signal.aborted) {
       return null
     }
     const zcodeBlockedBeforeProbe = shouldSkipProbe('zcode')
     const zcodePlanConfigResult = zcodeBlockedBeforeProbe
       ? fetchers.EMPTY_ZCODE_PLAN_CONFIG_RESULT
-      : await this.resolveZcodePlanConfig()
+      : await this.zcodeUsage.resolveConfig()
     if (signal.aborted) {
       return null
     }
-    const generationChanged =
-      claudeGeneration !== this.claudeFetchGeneration ||
+    const claudeGenChanged = claudeGeneration !== this.claudeFetchGeneration
+    if (
+      claudeGenChanged ||
       codexGeneration !== this.codexFetchGeneration ||
-      opencodeGen0 !== this.opencodeFetchGeneration ||
-      miniMaxGen0 !== this.minimaxFetchGeneration ||
-      zcodeGen0 !== this.zcodeFetchGeneration
-    if (generationChanged) {
-      this.fullFetchQueued ??= { force: options?.force ?? false }
+      opencodeGen0 !== this.openCodeGoUsage.generation.current ||
+      miniMaxGen0 !== this.miniMaxUsage.generation.current ||
+      zcodeGen0 !== this.zcodeUsage.generation.current
+    ) {
+      this.fullFetchQueued = claudeFresh.requeueFullFetchOnGenerationChange(
+        this.fullFetchQueued,
+        options,
+        this.claudeScope(),
+        claudeGenChanged
+      )
       return null
     }
-    const settleCredentialProbe = (
-      provider: 'opencode-go' | 'zcode',
-      skipped: boolean,
-      hasCredential: boolean
-    ): boolean =>
+    const settleProbe = (p: 'opencode-go' | 'zcode', skipped: boolean, hasCred: boolean): boolean =>
       !skipped &&
-      !isBlocked(provider) &&
-      this.providerUsageGate.settleConfiguredOnlySkip(
-        provider,
-        this.usageViewers > 0,
-        hasCredential
-      )
-    const opencodeMissingCredential = settleCredentialProbe(
+      !isBlocked(p) &&
+      this.providerUsageGate.settleConfiguredOnlySkip(p, this.usageViewers > 0, hasCred)
+    const opencodeMissingCredential = settleProbe(
       'opencode-go',
       opencodeBlockedBeforeProbe,
-      hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
+      gate.hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
     )
-    const zcodeMissingCredential = settleCredentialProbe(
+    const zcodeMissingCredential = settleProbe(
       'zcode',
       zcodeBlockedBeforeProbe,
-      hasZcodeConfiguredCredential(zcodePlanConfigResult)
+      gate.hasZcodeConfiguredCredential(zcodePlanConfigResult)
     )
     const claudeDisabled = claudeDisabledAtStart || isBlocked('claude')
     const codexDisabled = isBlocked('codex')
     const opencodeSkipped =
       opencodeBlockedBeforeProbe || opencodeMissingCredential || isBlocked('opencode-go')
-    const kimiDisabled = isBlocked('kimi')
-    const miniMaxDisabled = isBlocked('minimax')
+
     const grokDisabled = isBlocked('grok')
-    const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
-    const geminiDisabled = isBlocked('gemini')
-    const cursorDisabled = isBlocked('cursor')
+
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
+    const siblingGates = {
+      kimiDisabled: isBlocked('kimi'),
+      miniMaxDisabled: isBlocked('minimax'),
+      grokDisabled,
+      geminiDisabled: isBlocked('gemini'),
+      cursorDisabled: isBlocked('cursor'),
+      zcodeSkipped,
+      mistralVibeSkipped:
+        isBlocked('mistral-vibe') ||
+        (!force && this.shouldSkipAutomatedFetch('mistral-vibe', this.state.mistralVibe))
+    }
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
@@ -127,35 +135,35 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const previousState = this.state
     const codexStateBeforeFetch =
       previousState.codex?.status === 'fetching' ? null : previousState.codex
-    if (grokAuthReadResult) {
-      this.grokAuthConfigured = grokAuthReadResult.status === 'ok'
-    }
-    const opencodeConfigChanged = this.advanceConfigHash(
-      'lastOpencodeConfigHash',
-      'opencodeFetchGeneration',
-      opencodeSkipped,
-      () => fetchers.hashOpenCodeGoConfig(openCodeGoConfig)
-    )
-    const miniMaxConfigChanged = this.advanceConfigHash(
-      'lastMiniMaxConfigHash',
-      'minimaxFetchGeneration',
-      miniMaxDisabled,
-      () => fetchers.hashMiniMaxConfig(miniMaxConfigResult)
-    )
-    const zcodeConfigChanged = this.advanceConfigHash(
-      'lastZcodeConfigHash',
-      'zcodeFetchGeneration',
-      zcodeSkipped,
-      () => fetchers.hashZcodePlanConfig(zcodePlanConfigResult)
-    )
-    const opencodeGeneration = this.opencodeFetchGeneration
-    const miniMaxGeneration = this.minimaxFetchGeneration
-    const zcodeGeneration = this.zcodeFetchGeneration
+    const opencodeConfigChanged =
+      !opencodeSkipped &&
+      this.openCodeGoUsage.generation.advance(fetchers.hashOpenCodeGoConfig(openCodeGoConfig))
+    const miniMaxConfigChanged =
+      !siblingGates.miniMaxDisabled &&
+      this.miniMaxUsage.generation.advance(fetchers.hashMiniMaxConfig(miniMaxConfigResult))
+    const zcodeConfigChanged =
+      !zcodeSkipped &&
+      this.zcodeUsage.generation.advance(fetchers.hashZcodePlanConfig(zcodePlanConfigResult))
+    const opencodeGeneration = this.openCodeGoUsage.generation.current
+    const miniMaxGeneration = this.miniMaxUsage.generation.current
+    const zcodeGeneration = this.zcodeUsage.generation.current
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
+    // Live display does not waive automated Retry-After or 5-min freshness gates.
+    const cp = claudeFresh.resolveFullCycleClaudePlan(
+      options,
+      { k: this.claudeTargetKey(claudeTarget), g: claudeGeneration },
+      claudeDisabled,
+      this.isClaudeOAuthUsageEnabled(),
+      claudeFreshSkipped ||
+        claudeGeneration !== this.claudeFetchGeneration ||
+        (!force && this.shouldSkipAutomatedFetch('claude', previousState.claude))
+    )
+    const claudeFetchGated = cp.gated
     this.updateState(
       buildFullCycleStartState({
         previousState,
-        claude: claudeDisabled
+        ...siblingGates,
+        claude: cp.keepStartState
           ? previousState.claude
           : this.claudeStateAtCycleStart(previousState.claude),
         codexDisabled,
@@ -167,13 +175,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           (this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0) &&
             !(previousState.opencodeGo && hasUsageData(previousState.opencodeGo))),
         opencodeConfigChanged,
-        kimiDisabled,
-        miniMaxDisabled,
         miniMaxConfigChanged,
-        grokDisabled,
-        geminiDisabled,
-        cursorDisabled,
-        zcodeSkipped,
         zcodeMissingCredential,
         zcodeConfigChanged,
         withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
@@ -181,16 +183,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     )
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
-    // Live display does not waive automated Retry-After gates.
-    const claudeFetchGated =
-      claudeDisabled ||
-      !this.isClaudeOAuthUsageEnabled() ||
-      claudeGeneration !== this.claudeFetchGeneration ||
-      (!options?.force && this.shouldSkipAutomatedFetch('claude', previousState.claude))
     // A Retry-After hold can expire during preparation, so pace the read from here.
     if (
       !claudeFetchGated &&
-      !options?.force &&
+      !force &&
       previousState.claude?.usageMetadata?.retryAtMs !== undefined
     ) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
@@ -198,7 +194,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const claudeWatch = {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
-      configDir: this.lastClaudeAuthSnapshot?.configDir,
+      configDir: this.claudeWatchConfigDir(claudeAuthPreparation),
       signal: providerSignals.claude
     }
     const codexWatch = {
@@ -212,7 +208,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
+      explicit: cp.explicit,
+      requestedAt: cp.requestedAt,
       previousState,
+      ...siblingGates,
       cycleSignal: signal,
       providerSignals,
       claudeFetchSignal: AbortSignal.any([
@@ -226,6 +225,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeAuthPreparation,
       allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
       allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      bindClaudeOutcome: () => this.bindClaudeOutcome(cp.explicit, claudeTarget, claudeGeneration),
       codexDisabled,
       codexFetchGated,
       codexHomePath,
@@ -235,33 +235,19 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       openCodeGoApiKey: openCodeGoConfig.apiKey,
       openCodeGoCookie: openCodeGoConfig.sessionCookie,
       openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
-      onOpenCodeGoApiKeyResolved: (resolution) => {
-        // A credential change invalidates stale in-flight presence results.
+      onOpenCodeGoApiKeyResolved: (r) => {
         if (
-          opencodeGeneration !== this.opencodeFetchGeneration ||
-          providerSignals['opencode-go'].aborted
+          opencodeGeneration === this.openCodeGoUsage.generation.current &&
+          !providerSignals['opencode-go'].aborted
         ) {
-          return
+          this.openCodeGoUsage.noteApiKeyResolution(r, openCodeGoConfig)
         }
-        // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
-        this.openCodeGoApiKeyConfigured =
-          resolution.status === 'found' ||
-          openCodeGoConfig.apiKeyError !== null ||
-          openCodeGoConfig.apiKeyReadSkipped
       },
-      kimiDisabled,
-      fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
-      miniMaxDisabled,
+      fetchKimi: (kimiSignal) => this.kimiUsage.fetch(kimiSignal),
       miniMaxConfigResult,
-      grokDisabled,
-      grokAuthReadResult,
-      geminiDisabled,
+      fetchGrok: (grokSignal) => this.grokUsage.fetch(grokSignal),
       geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
-      cursorDisabled,
-      onCursorAuthConfigured: (configured) => {
-        this.cursorAuthConfigured = configured
-      },
-      zcodeSkipped,
+      onCursorAuthConfigured: (configured) => void (this.cursorUsage.authConfigured = configured),
       zcodePlanConfigResult,
       zcodePlanCredential
     })
@@ -277,6 +263,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeProvenance,
       codexTarget,
       previousState,
+      ...siblingGates,
       codexFetchGated,
       codexGateAt,
       codexStateBeforeFetch,
@@ -286,16 +273,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeConfigChanged,
       opencodeGeneration,
       opencodeSkipped,
-      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
-      miniMaxDisabled,
-      grokDisabled,
-      geminiDisabled,
-      cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
-      zcodeSkipped,
       claudeFetchGated,
       providerSignals,
       results,

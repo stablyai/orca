@@ -8,7 +8,7 @@ export function worktreeHostFoldsUnicodeSpellings(
   worktreeId: string | null,
   root: string | null
 ): boolean {
-  if (!worktreeId) {
+  if (!worktreeId || worktreeId.startsWith('github-pr:')) {
     return false
   }
   const host = resolveWorktreeExecutionHostPlatform(
@@ -18,4 +18,10 @@ export function worktreeHostFoldsUnicodeSpellings(
     root
   )
   return host.kind === 'known' && host.platform === 'darwin'
+}
+
+/** Asks the host at most once, and only when a caller finds an NFC/NFD twin. */
+export function lazyWorktreeHostFoldsUnicodeSpellings(worktreeId: string | null): () => boolean {
+  let folds: boolean | undefined
+  return () => (folds ??= worktreeHostFoldsUnicodeSpellings(worktreeId, null))
 }

@@ -1,7 +1,7 @@
 import { ZodError } from 'zod'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
-import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -82,9 +82,37 @@ export function collectRemoteAnswers(
   const db = groups.runtime.getOrchestrationDb()
   const updated = new Map<string, BotGroupMessage>()
   const read: string[] = []
+  // Keep the precheck and the merge on one snapshot, retaining mail for only one post at a time.
   groups.store.transaction(() => {
-    for (const { id } of open) {
-      const current = groups.store.message(id)
+    for (const candidate of open) {
+      if (!candidate.remoteAsks) {
+        continue
+      }
+      const askCache = new Map<string, { rows: MessageRow[]; answer: MessageRow | undefined }>()
+      const lookupAsk = (address: string, environmentId: string, requestId: string) => {
+        const key = JSON.stringify([address, environmentId, requestId])
+        let entry = askCache.get(key)
+        if (!entry) {
+          const rows = db.botGroups.mail.listBotGroupRemoteAnswerMessages(
+            address,
+            environmentId,
+            requestId
+          )
+          entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
+          askCache.set(key, entry)
+        }
+        return entry
+      }
+      const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
+      const mayHaveRows = candidate.remoteAsks.some(
+        (ask) =>
+          ask.reply?.kind !== 'answer' &&
+          lookupAsk(candidateAddress, ask.environmentId, ask.requestId).rows.length > 0
+      )
+      if (!mayHaveRows) {
+        continue
+      }
+      const current = groups.store.message(candidate.id)
       if (!current?.remoteAsks) {
         continue
       }
@@ -94,9 +122,12 @@ export function collectRemoteAnswers(
         if (ask.reply?.kind === 'answer') {
           return ask
         }
-        const rows = db.listBotGroupRemoteAnswerMessages(address, ask.environmentId, ask.requestId)
-        read.push(...rows.filter((row) => row.read === 0).map((row) => row.id))
-        const answer = rows.find((row) => isBotAnswer(row, ask.requestId))
+        const { rows, answer } = lookupAsk(address, ask.environmentId, ask.requestId)
+        for (const row of rows) {
+          if (row.read === 0) {
+            read.push(row.id)
+          }
+        }
         if (answer) {
           changed = true
           return {
@@ -118,7 +149,7 @@ export function collectRemoteAnswers(
       if (changed) {
         const next = { ...current, remoteAsks }
         groups.store.update(next)
-        updated.set(id, next)
+        updated.set(candidate.id, next)
       }
     }
   })
@@ -177,12 +208,12 @@ function placeMail(groups: BotGroupRuntime, groupId: string, threadId: unknown):
 export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string): void {
   try {
     const db = groups.runtime.getOrchestrationDb()
-    const rows = db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
+    const rows = db.botGroups.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
     if (rows.length === 0) {
       groups.changed(groupId)
       return
     }
-    if (!db.botGroupExists(groupId)) {
+    if (!db.botGroups.records.botGroupExists(groupId)) {
       db.markAsRead(
         rows.map((row) => row.id),
         { kind: 'orca' }
@@ -224,7 +255,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
 export function settleStoredRoomMail(groups: BotGroupRuntime): void {
   try {
     const db = groups.runtime.getOrchestrationDb()
-    for (const groupId of db.listBotGroupIdsWithUnreadRoomMail()) {
+    for (const groupId of db.botGroups.mail.listBotGroupIdsWithUnreadRoomMail()) {
       remoteRoomMailArrived(groups, groupId)
     }
   } catch (error) {

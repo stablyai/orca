@@ -10,6 +10,7 @@ type ChecksPanelConflictRefreshInput = Pick<
   | 'branch'
   | 'conflictSummaryRefreshKeyRef'
   | 'fetchPRForBranch'
+  | 'isPanelVisible'
   | 'repo'
   | 'setConflictDetailsRefreshing'
 > &
@@ -26,6 +27,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
     fallbackGitHubPRNumber,
     fetchPRForBranch,
     isFolder,
+    isPanelVisible,
     linkedPR,
     pr,
     prCacheKey,
@@ -34,6 +36,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
   } = model
   useEffect(() => {
     if (
+      !isPanelVisible ||
       !repo ||
       isFolder ||
       !branch ||
@@ -69,6 +72,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
       }
     })
   }, [
+    isPanelVisible,
     repo,
     isFolder,
     branch,

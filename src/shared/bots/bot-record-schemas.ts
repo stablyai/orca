@@ -1,16 +1,16 @@
 import * as z from 'zod'
-import { BotImportedFromSchema } from './bot-import'
-import { BotSharedFromSchema } from './bot-shared-from'
+import { BotImportedFromSchema } from './create/bot-import'
+import { BotSharedFromSchema } from './sharing/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { BotLookAroundSchema } from './bot-look-around'
-import { BotLaunchSchema } from './bot-launch'
-import { BotTidyUpSchema } from './bot-tidy-up'
-import { BotOfferAnswerSchema } from './bot-offer-answers'
-import { BotCancelledWaitSchema } from './bot-cancelled-waits'
-import { BotAvatarColorSchema } from './bot-avatar-color'
-import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import { BotLookAroundSchema } from './look-around/bot-look-around'
+import { BotLaunchSchema } from './chats/bot-launch'
+import { BotTidyUpSchema } from './soul-memory/bot-tidy-up'
+import { BotOfferAnswerSchema } from './requests/bot-offer-answers'
+import { BotCancelledWaitSchema } from './automations/bot-cancelled-waits'
+import { BotAvatarColorSchema } from './avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from './avatars/bot-avatar-outfit'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -60,8 +60,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).optional(),
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
-    /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.enum(['app', 'role']).optional().catch(undefined)
+    /** `app`: another Slack app's bot user; `role`: a Discord role; `group`: a Feishu/Lark group. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
+    kind: z.enum(['app', 'role', 'group']).optional().catch(undefined)
   })
 )
 
@@ -177,6 +177,14 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
+     *  Settings default, or `picked` once it was found on another mode, picked in that chat, which it
+     *  keeps until a reset to Default. A Home with no entry takes the default once; a seat with no
+     *  entry follows only if already on the default, else it is `picked`. Older hosts drop it. */
+    homePermissionFollowed: z
+      .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
+      .optional()
+      .catch(undefined),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
@@ -187,6 +195,8 @@ export const BotSchema = lazyZodSchema(() =>
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
     slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+    /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
+    slackPending: z.string().min(1).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
@@ -203,8 +213,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
@@ -233,6 +241,8 @@ export const BotSchema = lazyZodSchema(() =>
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
+    /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
+    chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
@@ -255,6 +265,9 @@ export const BotSchema = lazyZodSchema(() =>
     itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
+    /** The one-time "you can ask me to do code work myself" line, `due` or `shown`; absent until the
+     *  bot's next worker start decides it. Older hosts drop it. */
+    codeWorkTip: z.enum(['due', 'shown']).optional().catch(undefined),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */

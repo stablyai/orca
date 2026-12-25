@@ -16,6 +16,10 @@ export type SystemSshBuildArgsOptions = {
   loopbackRoute?: SystemSshLoopbackRouteArgs
   /** Server-alive probes for a long-lived unmultiplexed process, which no ControlMaster watches. */
   keepAlive?: boolean
+  /** Override the resolved system ssh binary for this connection (e.g. an `-sk`-capable OpenSSH). */
+  sshPath?: string
+  /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
+  env?: NodeJS.ProcessEnv
 }
 
 export type SystemSshLoopbackRouteArgs = {
@@ -93,7 +97,7 @@ export function appendSshTargetDestinationArgs(
   }
 
   if (!useConfigHost && target.identityFile) {
-    args.push('-i', target.identityFile)
+    args.push(...targetIdentityFiles(target).flatMap((file) => ['-i', file]))
   } else if (!useConfigHost && target.identityFileNone) {
     args.push('-o', 'IdentityFile=none')
   }
@@ -181,7 +185,33 @@ export function getSystemSshBuildArgsFromOperationOptions(
   if (options?.loopbackRoute !== undefined) {
     buildArgsOptions.loopbackRoute = options.loopbackRoute
   }
+  if (options?.sshPath !== undefined) {
+    buildArgsOptions.sshPath = options.sshPath
+  }
+  if (options?.env !== undefined) {
+    buildArgsOptions.env = options.env
+  }
   return Object.keys(buildArgsOptions).length === 0 ? undefined : buildArgsOptions
+}
+
+export function hasPersistentUserConfiguredControlMaster(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions
+): boolean {
+  if (
+    options?.disableControlMaster === true ||
+    target.systemSshConnectionReuse === false ||
+    options?.gssapiOnly === true
+  ) {
+    return false
+  }
+  const controlMaster = options?.resolvedConfig?.controlMaster?.trim().toLowerCase()
+  // Only ControlMaster=auto|autoask reuse an existing master; yes/ask spawn unmultiplexed one-shots when busy.
+  return (
+    (controlMaster === 'auto' || controlMaster === 'autoask') &&
+    hasEnabledControlPath(options?.resolvedConfig?.controlPath) &&
+    hasEnabledControlPersist(options?.resolvedConfig?.controlPersist)
+  )
 }
 
 function shouldDisableOrcaControlMaster(
@@ -229,6 +259,17 @@ function hasEnabledControlPath(value: string | undefined): boolean {
   return normalized != null && normalized !== '' && normalized !== 'none'
 }
 
+function hasEnabledControlPersist(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase()
+  return (
+    normalized != null &&
+    normalized !== '' &&
+    normalized !== 'no' &&
+    normalized !== 'false' &&
+    !/^0+[smhdw]?$/.test(normalized)
+  )
+}
+
 /** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */
 function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
   const alias = target.configHost
@@ -253,6 +294,18 @@ function shouldUseOpenSshConfigHost(target: SshTarget): boolean {
     return false
   }
   return isOpenSshConfigBackedTarget(target)
+}
+
+/** The saved keys in order. An older Orca can edit identityFile alone, so a list it no longer heads is stale. */
+export function targetIdentityFiles(
+  target: Pick<SshTarget, 'identityFile' | 'identityFiles'>
+): string[] {
+  if (!target.identityFile) {
+    return []
+  }
+  return target.identityFiles?.[0] === target.identityFile
+    ? target.identityFiles
+    : [target.identityFile]
 }
 
 export function isOpenSshConfigBackedTarget(

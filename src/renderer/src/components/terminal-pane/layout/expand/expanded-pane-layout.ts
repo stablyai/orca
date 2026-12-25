@@ -182,6 +182,17 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     applyExpandedLayoutTo(paneId, state)
   }
 
+  // Promotion copies the parent's flex, so zoom's override must be lifted while the tree reshapes,
+  // then re-applied before teardown fits the survivors; onLayoutChanged clears a zoom that lost its pane.
+  const restructureWhileUnzoomed = (restructure: () => void): void => {
+    restoreExpandedLayout()
+    restructure()
+    const paneId = state.expandedPaneIdRef.current
+    if (paneId !== null) {
+      applyExpandedLayoutTo(paneId, state)
+    }
+  }
+
   const toggleExpandPane = (paneId: number): void => {
     const manager = state.managerRef.current
     if (!manager) {
@@ -218,6 +229,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

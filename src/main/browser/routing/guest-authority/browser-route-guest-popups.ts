@@ -1,5 +1,4 @@
 import type { Session, WebContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
@@ -221,13 +220,15 @@ export function createBrowserRouteGuestPopupController(input: {
         url: details?.url ?? normalized ?? '',
         frameName: details?.frameName ?? '',
         disposition: details?.disposition ?? '',
-        postBody: details?.postBody
+        postBody: details?.postBody,
+        features: details?.features
       }
       const noOpener = resolveGuestNoOpenerPopup({
         source,
         gesture,
         ...request,
-        features: details?.features
+        features: details?.features,
+        referrer: details?.referrer
       })
       const allowTab = !noOpener.preserveSandbox
       const openTab = (opener?: Electron.WebFrameMain | null) =>
@@ -269,11 +270,10 @@ export function createBrowserRouteGuestPopupController(input: {
               ? reportBlockedPopup(targetUrl)
               : openPopup(o, targetUrl))
           ),
-        nativeOpensAsTab: false,
         tryOpenAsTabWithoutOpener: (childOpener) =>
           routePermits(normalized) && openTab(childOpener),
         createChildWindow: (o) => {
-          if (!o.nativeWindow && popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
+          if (popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
             reportBlockedPopup(request.url)
             return discardPopupChildWindow(o, request.url)
           }

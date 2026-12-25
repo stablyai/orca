@@ -31,6 +31,14 @@ export type WorktreeDeleteWithToastOptions = {
   assertBeforeDispatch?: () => void
 }
 
+/** False only on proof of a replacement: rows can gain an instance id after discovery or migration. */
+export function isSameWorktreeInstance(
+  current: string | undefined,
+  expected: string | undefined
+): boolean {
+  return !current || !expected || current === expected
+}
+
 export function toWorktreeDeleteIdentities(
   worktrees: readonly Pick<Worktree, 'id' | 'instanceId' | 'hostId'>[]
 ): WorktreeDeleteIdentity[] {

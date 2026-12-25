@@ -1,6 +1,8 @@
+import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import { DATA_ACCOUNT_METHODS } from './data-account-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
@@ -8,9 +10,8 @@ import { HostAccountSignInFlows } from '../../../agent-session/environment/host-
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
-  AddDataAccountParams,
-  SelectDataAccountParams,
-  RemoveDataAccountParams,
+  UsageLimitedAgentsParams,
+  ContinueLimitedAgentsParams,
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
@@ -33,6 +34,7 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
+const EXPLICIT_CLAUDE_RPC_BUDGET_MS = 25_000
 
 const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
@@ -61,19 +63,29 @@ async function refreshExplicitProviderUsage(
   if (!rateLimits) {
     return
   }
-  if (provider === 'claude' || provider === 'codex') {
+  if (provider === 'claude') {
+    const startedAt = Date.now()
     const state = await rateLimits.getState()
-    await Promise.all(
-      provider === 'claude'
-        ? [
-            rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
-            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
-          ]
-        : [
-            rateLimits.refreshCodexForUser(state.codexTarget),
-            rateLimits.fetchInactiveCodexAccountsOnOpen()
-          ]
+    await rateLimits.refreshClaudeForTarget(state.claudeTarget, true)
+    // Keep remote explicit refreshes within the 30s RPC timeout while paced inactive reads stream.
+    const remaining = Math.min(
+      STALE_USAGE_WAIT_MS,
+      Math.max(0, EXPLICIT_CLAUDE_RPC_BUDGET_MS - (Date.now() - startedAt))
     )
+    const inactive = rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+    if (remaining > 0) {
+      await withTimeout(inactive, remaining, undefined)
+    } else {
+      void inactive.catch(() => {})
+    }
+    return
+  }
+  if (provider === 'codex') {
+    const state = await rateLimits.getState()
+    await Promise.all([
+      rateLimits.refreshCodexForUser(state.codexTarget),
+      rateLimits.fetchInactiveCodexAccountsOnOpen()
+    ])
     return
   }
   const byProvider: Record<
@@ -96,6 +108,18 @@ async function refreshExplicitProviderUsage(
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
+  defineMethod({
+    name: 'accounts.usageLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: UsageLimitedAgentsParams,
+    handler: (params, { runtime }) => usageLimitedAgents(runtime, params)
+  }),
+  defineMethod({
+    name: 'accounts.continueLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: ContinueLimitedAgentsParams,
+    handler: (params, { runtime }) => usageLimitedAgents(runtime, params, params)
+  }),
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
@@ -144,37 +168,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       return {}
     }
   }),
-  defineMethod({
-    name: 'accounts.listData',
-    ...notShared('workspace'),
-    params: null,
-    handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
-  }),
-  defineMethod({
-    name: 'accounts.addDataFromHome',
-    ...notShared('accounts-admin'),
-    params: AddDataAccountParams,
-    handler: async (params, { runtime, clientKind }) => {
-      if (clientKind !== undefined) {
-        throw new Error('Adding accounts is only available on the Orca host runtime.')
-      }
-      return runtime.addDataAccountFromHome(params.provider, params.sourceDataHome, params.label)
-    }
-  }),
-  defineMethod({
-    name: 'accounts.selectData',
-    ...notShared('accounts-admin'),
-    params: SelectDataAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.selectDataAccount(params.provider, params.accountId)
-  }),
-  defineMethod({
-    name: 'accounts.removeData',
-    ...notShared('accounts-admin'),
-    params: RemoveDataAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.removeDataAccount(params.provider, params.accountId)
-  }),
+  ...DATA_ACCOUNT_METHODS,
   defineMethod({
     name: 'accounts.list',
     ...notShared('workspace'),

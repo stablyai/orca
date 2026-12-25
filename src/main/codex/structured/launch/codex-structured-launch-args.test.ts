@@ -2,22 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 
 describe('codexStructuredLaunchArgs', () => {
-  it('opens a chat with a terminal-only --remote in saved Arguments, dropping its address', () => {
-    expect(
-      codexStructuredLaunchArgs(['--remote', 'unix:///tmp/codex.sock', '-m', 'gpt-5'])
-    ).toEqual(['-m', 'gpt-5'])
-    expect(codexStructuredLaunchArgs(['--remote=unix:///tmp/x.sock', '--no-alt-screen'])).toEqual([
-      '--no-alt-screen'
-    ])
-  })
-
-  it('drops a --remote-auth-token-env and sees past its value to the next option', () => {
-    expect(
-      codexStructuredLaunchArgs(['--remote-auth-token-env', 'ORCA_CODEX_TOKEN', '--search'])
-    ).toEqual(['--search'])
-    expect(
-      codexStructuredLaunchArgs(['--remote-auth-token-env=ORCA_CODEX_TOKEN', '-m', 'o3'])
-    ).toEqual(['-m', 'o3'])
+  it('drops --full-auto alongside other permission switches so native chat opens', () => {
+    expect(codexStructuredLaunchArgs(['--full-auto', '-m', 'gpt-5'])).toEqual(['-m', 'gpt-5'])
+    expect(codexStructuredLaunchArgs(['--full-auto', '--yolo', '--search'])).toEqual(['--search'])
   })
 
   it('drops a permission override in every spelling Codex accepts for -c/--config', () => {

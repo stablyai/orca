@@ -26,7 +26,7 @@ export function MobileNativeChatFloatingControls({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(showJumpToTail ? 1 : 0)).current
   // Stays mounted so a scroll that flips it mid-fade turns the fade around instead of popping.
   useEffect(() => {

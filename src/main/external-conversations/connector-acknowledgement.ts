@@ -8,7 +8,11 @@ import type {
 import type { EndedTurnReplies } from './external-conversation-reply-fill'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { readThreadMute } from './external-conversation-link-writes'
-import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
+import {
+  slackPlaceOfConversation,
+  slackThreadRefOfLink,
+  type SlackPlace
+} from '../../shared/connectors/slack-mirror-state'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import type { ConnectorCallObserver } from '../connector-cloud/connector-transport'
 import type {
@@ -58,7 +62,10 @@ function postsToSlackConversation(target: ReplyTarget | null | undefined, ref?: 
   if (!ref) {
     return true
   }
-  const place = slackPlaceOf(target.key.externalId)
+  const place = slackPlaceOfConversation({
+    ...target.key,
+    ...(target.slackPlace ? { slackPlace: target.slackPlace } : {})
+  })
   if (!place) {
     return false
   }
@@ -160,7 +167,7 @@ export function savedSlackLeave(
   return typeof thread === 'object' && thread?.muted === true && thread.leaveLine === started
 }
 
-function directedSlackRequest(delivery: RequestDelivery) {
+function directedSlackRequest(delivery: RequestDelivery, slackPlace?: SlackPlace | null) {
   const { asker, conversation, deliveryId } = delivery
   if (
     conversation.source !== 'slack' ||
@@ -171,7 +178,10 @@ function directedSlackRequest(delivery: RequestDelivery) {
   ) {
     return []
   }
-  const place = slackPlaceOf(conversation.externalId)
+  const place = slackPlaceOfConversation({
+    ...conversation,
+    ...(slackPlace ? { slackPlace } : {})
+  })
   if (!place || place.channelId !== asker.place.id) {
     return []
   }
@@ -189,12 +199,21 @@ function directedSlackRequest(delivery: RequestDelivery) {
 export function connectorDeliveryReply(
   account: string | null,
   delivery: ThreadDelivery,
-  later: readonly SendDelivery[]
+  later: readonly SendDelivery[],
+  slackPlace?: SlackPlace | null
 ): Pick<ConnectorMessage, 'reply'> {
-  if (!account || (delivery.kind !== 'start' && delivery.kind !== 'send')) {
+  if (!account) {
     return {}
   }
-  const directedSlack = [delivery, ...later].flatMap(directedSlackRequest)
+  if (delivery.kind === 'answer') {
+    return { reply: { account } }
+  }
+  if (delivery.kind !== 'start' && delivery.kind !== 'send') {
+    return {}
+  }
+  const directedSlack = [delivery, ...later].flatMap((entry) =>
+    directedSlackRequest(entry, slackPlace)
+  )
   return {
     reply: {
       account,

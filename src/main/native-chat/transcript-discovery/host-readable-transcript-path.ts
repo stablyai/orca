@@ -172,8 +172,16 @@ async function guestSymlinkTarget(
 ): Promise<string | null> {
   const dir = posix.dirname(guestPath)
   const key = `${distro}\0${dir}`
+  const now = Date.now()
   let entry = guestRealDirs.get(key)
-  if (!entry || Date.now() >= entry.expiresAt) {
+  if (!entry || now >= entry.expiresAt) {
+    // Equal TTLs put expired entries first. Keep recent promises shared across polls.
+    for (const [cachedKey, cached] of guestRealDirs) {
+      if (cached.expiresAt > now) {
+        break
+      }
+      guestRealDirs.delete(cachedKey)
+    }
     const resolve = deps.resolveGuestRealDir ?? resolveGuestRealDirUnlessStopped
     entry = {
       realDir: resolve(distro, dir).catch(() => null),

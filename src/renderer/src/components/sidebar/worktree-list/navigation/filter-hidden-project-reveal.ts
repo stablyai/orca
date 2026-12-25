@@ -1,3 +1,9 @@
+import { useCallback, useRef, type RefObject } from 'react'
+import { translate } from '@/i18n/i18n'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import type { PendingSidebarRowReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -9,23 +15,31 @@ import {
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { useAppStore } from '@/store'
+import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import {
   computeVisibleWorktrees,
   getStructurallyListedProjectWorktrees
 } from '../listing/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
 
+type SidebarProjects = {
+  repoMap: Map<string, Repo>
+  projectGrouping: ProjectGroupingModel
+  visibleWorktrees: readonly Worktree[]
+  botListedWorktreeIdentities: ReadonlySet<string>
+  worktrees: readonly Worktree[]
+}
+
+export type FilterHiddenProjectSidebar = SidebarProjects & {
+  hasFilters: boolean
+  projectWindowScope?: ProjectWindowScope
+  revealWorkspaceFilters: (worktree: Worktree) => void
+}
+
 /** Prefer a workspace hidden only by project or host filters; fall back to a listable row. */
 export function readFilterHiddenProjectRevealWorkspace(
   rowKey: string,
-  sidebar: {
-    repoMap: Map<string, Repo>
-    projectGrouping: ProjectGroupingModel
-    visibleWorktrees: readonly Worktree[]
-    botListedWorktreeIdentities: ReadonlySet<string>
-    worktrees: readonly Worktree[]
-  }
+  sidebar: SidebarProjects
 ): Worktree | null {
   const { repoMap, projectGrouping, visibleWorktrees, worktrees, botListedWorktreeIdentities } =
     sidebar
@@ -62,5 +76,70 @@ export function readFilterHiddenProjectRevealWorkspace(
   return (
     eligible.find((candidate) => scopeWidenedIdentities.has(getWorktreeHostIdentity(candidate))) ??
     eligible[0]
+  )
+}
+
+/** Handles a requested project header the sidebar does not show. When filters hide the project, the
+ *  user chooses whether to widen them, instead of being told that it no longer exists. */
+export function useFilterHiddenProjectReveal(
+  sidebarRef: RefObject<FilterHiddenProjectSidebar>,
+  confirmationPendingRef: RefObject<boolean>,
+  confirmFilteredReveal: (title: string, description: string) => Promise<boolean>
+): (request: PendingSidebarRowReveal) => void {
+  const approvedRequest = useRef<PendingSidebarRowReveal | null>(null)
+  return useCallback(
+    (request) => {
+      const readHiddenWorkspace = (): Worktree | null => {
+        const sidebar = sidebarRef.current
+        // A window scoped to one project cannot list the others, whatever its filters are.
+        return sidebar.hasFilters && !sidebar.projectWindowScope
+          ? readFilterHiddenProjectRevealWorkspace(request.rowKey, sidebar)
+          : null
+      }
+      if (
+        confirmationPendingRef.current ||
+        approvedRequest.current === request ||
+        !readHiddenWorkspace()
+      ) {
+        return
+      }
+      // Stop the missing-row retries while the user decides whether to widen the filters.
+      appStoreActions.clearPendingRevealSidebarRow(request)
+      confirmationPendingRef.current = true
+      void runWithFinally(
+        async () => {
+          const confirmed = await confirmFilteredReveal(
+            translate('sidebar.revealFiltered.projectTitle', 'Reveal hidden project?'),
+            translate(
+              'sidebar.revealFiltered.projectDescription',
+              'This project is hidden in the sidebar. Revealing it will adjust only the filters hiding it.'
+            )
+          )
+          const state = useAppStore.getState()
+          if (
+            !confirmed ||
+            state.sidebarBody !== 'workspaces' ||
+            state.pendingRevealSidebarRow ||
+            state.pendingRevealWorktree
+          ) {
+            return
+          }
+          // Filters or workspaces may have changed while the dialog was open.
+          const hiddenWorkspace = readHiddenWorkspace()
+          if (hiddenWorkspace) {
+            sidebarRef.current.revealWorkspaceFilters(hiddenWorkspace)
+          }
+          appStoreActions.revealSidebarRow(request.rowKey, {
+            behavior: request.behavior,
+            highlight: request.highlight === true
+          })
+          approvedRequest.current = useAppStore.getState().pendingRevealSidebarRow
+        },
+        () => {
+          confirmationPendingRef.current = false
+        }
+      )
+    },
+    [confirmFilteredReveal, confirmationPendingRef, sidebarRef]
   )
 }

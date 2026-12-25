@@ -15,7 +15,7 @@ function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   return setupSeparator === -1 ? withoutPrefix : withoutPrefix.slice(0, setupSeparator)
 }
 
-export function getRepoIdsFromHeaderRowKey(
+function getRepoIdsFromHeaderRowKey(
   rowKey: string,
   repoMap: Map<string, Repo>,
   projectGrouping?: ProjectGroupingModel

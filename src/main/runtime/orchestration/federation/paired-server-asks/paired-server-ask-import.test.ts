@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  botChat,
+  receiveBotHomeMail
+} from '../../../rpc/methods/orchestration/federation/sending-bot-turn.test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { importPairedServerItem } from './paired-server-ask-import'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
@@ -13,6 +19,7 @@ describe('importPairedServerItem', () => {
   let db: OrchestrationDb | null = null
 
   afterEach(() => {
+    setStructuredAgentSessionHost(null)
     db?.close()
     db = null
     if (dir) {
@@ -69,10 +76,74 @@ describe('importPairedServerItem', () => {
     await flushPairedServerReturns(runtime, asks)
 
     expect(imported).toEqual({ card: false })
-    expect(db.getPeerMailConversation(workerDispatchId)).toBeUndefined()
+    expect(db.peerMail.getPeerMailConversation(workerDispatchId)).toBeUndefined()
     expect(callServer).not.toHaveBeenCalled()
     expect(db.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
       { dispatch_id: workerDispatchId, message_id: 'msg_worker_report' }
     ])
+  })
+
+  it("drops only a reply for a missing Run: the next reply arrives, and a closed chat's reply is kept", async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
+    const computer = new OrchestrationDb(join(dir, 'computer.db'))
+    db = computer
+    const runtime = new OrcaRuntimeService(null)
+    runtime.setOrchestrationDb(computer)
+    const home = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+    const closed = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
+    const others = [botChat('Docs', closed).record]
+    receiveBotHomeMail(runtime, botChat('Docs', home), { others, retired: closed })
+    const conversationId = 'peerconv_000000000001'
+    for (const chat of [home, closed]) {
+      computer.peerMail.insertPeerMailMessage({
+        conversationId,
+        peerFingerprint: 'fingerprint_a',
+        environmentId: 'env_s',
+        remoteParty: null,
+        message: {
+          id: `msg_ask_${chat}`,
+          from: 'Ranger',
+          to: `orca_session_id:${chat}`,
+          subject: 'Status check'
+        }
+      })
+    }
+    const asks: PairedServerAsks = {
+      environmentId: 'env_s',
+      serverName: 'Build Box',
+      serverKey: 'fingerprint_s',
+      pairing: 'fingerprint_a',
+      wire: { session: 'session_1', installationId: 'install_a', name: "Alice's Mac" }
+    }
+    const reply = (messageId: string, to: string) =>
+      importPairedServerItem(runtime, computer, asks, {
+        conversationId,
+        messageId,
+        kind: 'client_reply',
+        payload: JSON.stringify({
+          senderLabel: 'Ranger',
+          to,
+          subject: 'Re: Status check',
+          body: 'Still on it.',
+          threadId: null
+        })
+      })
+
+    await expect(reply('msg_missing_run', 'run:run_000000000000')).resolves.toEqual({ card: false })
+    expect(computer.getMessageById('msg_missing_run')).toBeUndefined()
+    await reply('msg_behind_it', `orca_session_id:${home}`)
+    expect(computer.getMessageById('msg_behind_it')).toMatchObject({
+      to_handle: `orca_session_id:${home}`
+    })
+
+    // A throw keeps the item unacknowledged on the server, so it is pulled again.
+    await expect(reply('msg_closed_chat', `orca_session_id:${closed}`)).rejects.toMatchObject({
+      code: 'session_caller_not_live'
+    })
+    receiveBotHomeMail(runtime, botChat('Docs', home), { others })
+    await reply('msg_closed_chat', `orca_session_id:${closed}`)
+    expect(computer.getMessageById('msg_closed_chat')).toMatchObject({
+      to_handle: `orca_session_id:${closed}`
+    })
   })
 })

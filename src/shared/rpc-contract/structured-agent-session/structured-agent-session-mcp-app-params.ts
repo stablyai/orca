@@ -27,8 +27,22 @@ export const AgentSessionMcpAppReadResourceParams = lazyZodSchema(() =>
   z.object({ ...AppRow, uri: z.string().min(1).max(4096) }).strict()
 )
 
+// The app's own words for its agent: MCP text blocks, or one object read as JSON.
+export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
+  z
+    .object({
+      ...AppRow,
+      content: z
+        .array(z.object({ type: z.literal('text'), text: z.string() }).passthrough())
+        .max(64)
+        .optional(),
+      structuredContent: z.record(z.string(), z.unknown()).optional()
+    })
+    .strict()
+)
+
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot }
+  | { ok: true; snapshot: McpAppSnapshot; version?: string }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 
@@ -41,3 +55,4 @@ export type AgentSessionMcpAppCallToolResult =
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
   | { ok: false; message: string; confirm: { tool: string } }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
+export type AgentSessionMcpAppModelContextResult = AgentSessionMcpAppRequestResult<null>

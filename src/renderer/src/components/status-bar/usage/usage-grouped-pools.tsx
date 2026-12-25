@@ -6,30 +6,17 @@ import {
   formatPoolGroupLabel,
   type GroupedUsagePool
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { compareUsageWindows } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPoolWindowLabel } from './usage-pool-label'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
-
-// Shortest window first; an unknown window (0) sorts last. Stable, so ties keep agy's order.
-function compareWindows(a: RateLimitBucket, b: RateLimitBucket): number {
-  if (a.windowMinutes === b.windowMinutes) {
-    return 0
-  }
-  if (a.windowMinutes === 0) {
-    return 1
-  }
-  if (b.windowMinutes === 0) {
-    return -1
-  }
-  return a.windowMinutes - b.windowMinutes
-}
 
 // Why not `name`: it repeats when agy omits bucket names, so key by length and its occurrence count.
 function keyedWindows(
   buckets: readonly RateLimitBucket[]
 ): { bucket: RateLimitBucket; key: string }[] {
   const seen = new Map<number, number>()
-  return [...buckets].sort(compareWindows).map((bucket) => {
+  return [...buckets].sort(compareUsageWindows).map((bucket) => {
     const occurrence = seen.get(bucket.windowMinutes) ?? 0
     seen.set(bucket.windowMinutes, occurrence + 1)
     return { bucket, key: `${bucket.windowMinutes}:${occurrence}` }

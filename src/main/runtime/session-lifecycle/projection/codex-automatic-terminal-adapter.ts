@@ -1,5 +1,8 @@
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
@@ -7,8 +10,9 @@ import {
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
+import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -16,13 +20,14 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
+import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
+import { liveSnapshotGuards, type AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () => CooldownStore<CodexSettings> | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -37,15 +42,13 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
 const GOAL_STATUS_READ_TIMEOUT_MS = 2_000
 const SCREEN_LINES_READ_TIMEOUT_MS = 500
 
-const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
-  Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
-
 function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): boolean {
   return Boolean(lines?.some((line) => line.includes('Resume paused goal?')))
 }
 
 export function createCodexAutomaticTerminalAdapter(
-  rt: CodexAutomaticTerminalRuntime
+  rt: CodexAutomaticTerminalRuntime,
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   const codexPaneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey
@@ -72,27 +75,26 @@ export function createCodexAutomaticTerminalAdapter(
     get resumes() {
       return isCodexHistorySharedAcrossAccounts(settings())
     },
-    limit: (row, now) => {
-      const failure = row.mainAgent?.failure
-      if (failure?.error !== 'usage_limit_exceeded') {
-        return null
-      }
-      const resetsAt =
-        usageLimitResetsAt(failure.resetsAt, now) ??
-        codexUsageLimitResetFromText(failure.message ?? '', row.mainAgent?.stateStartedAt ?? now)
-      return resetsAt !== undefined ? { resetsAt } : {}
-    },
+    limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex', hasRecoveredAfter),
     hostAccount: () => hostSelectionId('codex', settings()),
-    get paneForKey() {
-      return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
-        ? undefined
-        : (paneKey: string) => {
-            const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-            return pty ? codexPaneOf(pty) : null
-          }
+    paneForKey: (paneKey: string) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      return pty ? codexPaneOf(pty) : null
     },
+    warm: async () => {
+      const [, ready] = await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        rt.persistedPaneAccounts ? warmTerminalPaneAccounts() : true
+      ])
+      return ready && (rt.isCodexPaneAccountsWarm?.() ?? true)
+    },
+    ...liveSnapshotGuards(rt, 'codex', isRemoteRuntimePtyId),
     panes: async () => {
-      await rt.warmCodexPaneAccounts?.()
+      await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+      ])
       return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
     },
     continueBeforePaste: async (pane, ptyId) => {
@@ -124,6 +126,14 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexResumePausedGoalPickerVisible(lines) ? '\x1b' : undefined
     },
     paneAccount: (pane) => {
+      const persisted = rt.persistedPaneAccounts?.match('codex', pane)
+      if (persisted?.matched) {
+        return persisted.accountId
+      }
+      if (persisted?.hasRecord) {
+        // CODEX_HOME is fixed when the terminal starts, so /new keeps its account.
+        return persisted.sameTerminal?.accountId
+      }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },

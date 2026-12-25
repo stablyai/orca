@@ -7,6 +7,7 @@ import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
 } from '../../../../shared/browser/identity/browser-user-agent-mode'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   BROWSER_IDENTITY_MODE_VERSION,
   browserIdentityModeRecordPath,
@@ -24,8 +25,6 @@ type BrowserIdentityModeStore = {
 
 let modeStore: BrowserIdentityModeStore | null = null
 const snapshotListeners = new Set<(snapshot: BrowserIdentityModeSnapshot) => void>()
-let migrationNoticeDegraded = false
-let launchMigrationNoticePending = false
 
 function snapshotForRead(result: BrowserIdentityModeReadResult): BrowserIdentityModeSnapshot {
   return { ...result, restartRequired: false }
@@ -78,17 +77,9 @@ export function getBrowserIdentityModeSnapshot(): BrowserIdentityModeSnapshot {
   return requireModeStore().snapshot
 }
 
-export function getBrowserIdentityMigrationNotice(): { degraded: boolean } | null {
-  const snapshot = requireModeStore().snapshot
-  return launchMigrationNoticePending || snapshot.migrationNoticePending === true
-    ? { degraded: migrationNoticeDegraded }
-    : null
-}
-
 export function getBrowserIdentityModeStatus(): BrowserIdentityModeStatus {
   return {
-    identity: getBrowserIdentityModeSnapshot(),
-    migrationNotice: getBrowserIdentityMigrationNotice()
+    identity: getBrowserIdentityModeSnapshot()
   }
 }
 
@@ -131,7 +122,7 @@ export async function setBrowserIdentityMode(
         ok: false,
         error: {
           code: 'browser_identity_backup_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         },
         identity: current
       }
@@ -141,6 +132,7 @@ export async function setBrowserIdentityMode(
     version: BROWSER_IDENTITY_MODE_VERSION,
     mode,
     explicitSelection: true,
+    // Kept for older builds that parse records without migrationNoticePending as corrupt.
     migrationNoticePending: false
   }
   try {
@@ -151,7 +143,7 @@ export async function setBrowserIdentityMode(
       ok: false,
       error: {
         code: 'browser_identity_write_failed',
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       },
       identity: current
     }
@@ -161,59 +153,9 @@ export async function setBrowserIdentityMode(
     appliedMode: current.appliedMode,
     configuredMode: mode,
     explicitSelection: true,
-    migrationNoticePending: false,
     restartRequired: mode !== current.appliedMode
   }
   store.snapshot = identity
-  launchMigrationNoticePending = false
-  migrationNoticeDegraded = false
   notifySnapshotListeners(identity)
   return { ok: true, identity }
-}
-
-/** Notice persistence is best-effort and must not block session startup. */
-export async function markBrowserIdentityMigrationNoticePending(
-  userDataPath: string,
-  degraded: boolean
-): Promise<boolean> {
-  if (!modeStore) {
-    initializeBrowserIdentityModeStore(userDataPath)
-  }
-  const store = requireModeStore()
-  if (store.userDataPath !== userDataPath) {
-    throw new Error('Browser identity mode store userData path changed')
-  }
-  const current = store.snapshot
-  // Retained per-profile records recur every launch; an explicit choice retires the notice.
-  if (current.explicitSelection === true) {
-    return false
-  }
-  // Show the notice even if the record cannot be updated.
-  launchMigrationNoticePending = true
-  migrationNoticeDegraded ||= degraded
-  if (current.configuredMode === null) {
-    return false
-  }
-  const record: BrowserIdentityModeRecord = {
-    version: BROWSER_IDENTITY_MODE_VERSION,
-    mode: current.configuredMode,
-    explicitSelection: current.explicitSelection,
-    migrationNoticePending: true
-  }
-  try {
-    writeRecord(userDataPath, record)
-  } catch (error) {
-    console.error('[browser-identity] Could not persist retired profile notice:', error)
-    return false
-  }
-  store.snapshot = {
-    state: 'valid',
-    appliedMode: current.appliedMode,
-    configuredMode: current.configuredMode,
-    explicitSelection: current.explicitSelection,
-    migrationNoticePending: true,
-    restartRequired: current.restartRequired
-  }
-  notifySnapshotListeners(store.snapshot)
-  return true
 }

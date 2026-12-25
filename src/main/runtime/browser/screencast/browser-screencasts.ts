@@ -92,6 +92,7 @@ export class RuntimeBrowserScreencasts {
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      isBotShare?: boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -162,7 +163,7 @@ export class RuntimeBrowserScreencasts {
           }
         },
         onError: failStream,
-        noFrameMessage: windowHost.noFrameMessage
+        ...windowHost.captureOptions
       })
       pendingRecord.lanes.push(
         createScreencastLane(

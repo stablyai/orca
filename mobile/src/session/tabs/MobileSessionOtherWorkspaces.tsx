@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Text } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
@@ -21,7 +21,11 @@ import {
   type StackNavigation
 } from '../agent-launch/launched-agent-opener'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
+import {
+  nextPaneIntent,
+  replaceBotRequest,
+  SESSION_PANE_INTENT_PARAM
+} from '../session-pane-intent'
 import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
@@ -31,7 +35,8 @@ import {
   SidebarRow,
   SidebarRowAsk,
   SidebarRowMark,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 
 /** Three other workspaces at the sidebar's foot, a waiting one first; a tap lands on the waiting tab. */
@@ -47,7 +52,7 @@ export function MobileSessionOtherWorkspaces({
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const navigation = useNavigation<
@@ -97,17 +102,18 @@ export function MobileSessionOtherWorkspaces({
                   )
             const entry = host.stack[below]
             if (entry?.key && here?.key && host.key) {
-              if (row.paneKey) {
+              const held = stringParams(entry).expectedBotRuntimeId
+              if (row.paneKey || held) {
                 navigation.dispatch({
                   type: 'SET_PARAMS',
                   target: host.key,
                   source: entry.key,
                   payload: {
-                    params: {
-                      paneKey: row.paneKey,
+                    params: replaceBotRequest(held, {
+                      paneKey: row.paneKey ?? '',
                       botItem: '',
                       [SESSION_PANE_INTENT_PARAM]: nextPaneIntent()
-                    }
+                    })
                   }
                 })
               }
@@ -139,31 +145,22 @@ export function MobileSessionOtherWorkspaces({
           <SidebarRowText title={row.name} unread={row.needsYou > 0}>
             {row.needsYou > 0 ? (
               <SidebarRowAsk
-                row={{ stateWord: row.stateWord, content: row.ask, dotState: undefined }}
+                row={{
+                  stateWord: row.stateWord,
+                  askWord: row.askWord,
+                  content: row.ask,
+                  dotState: undefined
+                }}
               />
             ) : null}
           </SidebarRowText>
           {row.needsYou > 0 ? (
-            <NavBarBadge
-              count={row.needsYou}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
+            <CountBadge count={row.needsYou} />
           ) : row.activityAt !== null ? (
-            <Text style={styles.time}>{formatTimeAgo(row.activityAt, now, t)}</Text>
+            <Text style={rowStyles.trailingMeta}>{formatTimeAgo(row.activityAt, now, t)}</Text>
           ) : null}
         </SidebarRow>
       ))}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  badge: { position: 'relative', top: 0, right: 0 },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
-}))

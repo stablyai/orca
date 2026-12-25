@@ -9,13 +9,13 @@ import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 type PdfFindProps = {
   isOpen: boolean
   onClose: () => void
-  eventBusRef: React.RefObject<InstanceType<typeof EventBus> | null>
+  eventBus: InstanceType<typeof EventBus> | null
 }
 
 export default function PdfFind({
   isOpen,
   onClose,
-  eventBusRef
+  eventBus
 }: PdfFindProps): React.JSX.Element | null {
   const t = useTranslate()
   const [query, setQuery] = useState('')
@@ -25,7 +25,6 @@ export default function PdfFind({
 
   const dispatchFind = useCallback(
     (type: string, findPrevious = false): void => {
-      const eventBus = eventBusRef.current
       if (!eventBus || !requestQuery) {
         return
       }
@@ -39,7 +38,7 @@ export default function PdfFind({
         findPrevious
       })
     },
-    [eventBusRef, requestQuery]
+    [eventBus, requestQuery]
   )
 
   const findNext = useCallback(() => {
@@ -64,7 +63,6 @@ export default function PdfFind({
 
   // Subscribe before dispatching: PDF.js can report cached counts synchronously.
   useEffect(() => {
-    const eventBus = eventBusRef.current
     if (!eventBus || !isOpen) {
       return
     }
@@ -81,21 +79,20 @@ export default function PdfFind({
       eventBus.off('updatefindmatchescount', handleMatchesCount)
       eventBus.off('updatefindcontrolstate', handleMatchesCount)
     }
-  }, [eventBusRef, isOpen])
+  }, [eventBus, isOpen])
 
   useEffect(() => {
     if (!isOpen) {
       return
     }
     if (!requestQuery) {
-      const eventBus = eventBusRef.current
       if (eventBus) {
         eventBus.dispatch('findbarclose', { source: null })
       }
       return
     }
     dispatchFind('')
-  }, [requestQuery, isOpen, dispatchFind, eventBusRef])
+  }, [requestQuery, isOpen, dispatchFind, eventBus])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -134,8 +131,8 @@ export default function PdfFind({
 
   return (
     <div
-      className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800/95 px-2 py-1 shadow-lg backdrop-blur-sm"
-      style={{ width: 300 }}
+      className="absolute top-2 right-2 z-50 flex items-center justify-end gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
+      style={{ width: 300, maxWidth: 'calc(100% - 16px)' }}
       onKeyDown={handleKeyDown}
     >
       <ImeInput
@@ -145,10 +142,10 @@ export default function PdfFind({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('auto.components.editor.PdfFind.2fc3ba0ea8', 'Find in page...')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
+        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
       />
       {query ? (
-        <span className="shrink-0 text-xs text-zinc-400">
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
           {totalMatches > 0
             ? t('auto.components.editor.PdfFind.db56fcd6d2', '{{value0}} of {{value1}}', {
                 value0: activeMatch,
@@ -157,13 +154,13 @@ export default function PdfFind({
             : t('auto.components.editor.PdfFind.d080ab37d6', 'No matches')}
         </span>
       ) : null}
-      <div className="mx-0.5 h-4 w-px bg-zinc-700" />
+      <div className="mx-0.5 h-4 w-px bg-border" />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={findPrevious}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.editor.PdfFind.30de726ad0', 'Previous match')}
       >
         <ChevronUp size={14} />
@@ -173,18 +170,18 @@ export default function PdfFind({
         variant="ghost"
         size="icon-xs"
         onClick={findNext}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.editor.PdfFind.eeba2547a1', 'Next match')}
       >
         <ChevronDown size={14} />
       </Button>
-      <div className="mx-0.5 h-4 w-px bg-zinc-700" />
+      <div className="mx-0.5 h-4 w-px bg-border" />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={onClose}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.editor.PdfFind.cd65b1d6b0', 'Close')}
       >
         <X size={14} />

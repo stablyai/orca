@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
@@ -23,26 +24,20 @@ import {
 } from '@/components/ui/command'
 import { getJiraProjectSelectionKey } from '@/components/task-page/jira/task-page-jira-project-selection'
 import { cn } from '@/lib/class-names'
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem
-} from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
-import {
-  getJiraCreateAllowedValueLabel,
-  isJiraScalarUserCreateField
-} from '@/components/task-page/jira/creation/task-page-jira-create-fields'
+import { isJiraScalarUserCreateField } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { TaskPageJiraIssueAssigneeField } from './IssueAssigneeField'
 import { TaskPageJiraIssueUserField } from './IssueUserField'
+import { JiraIssueCreateField } from './JiraIssueCreateField'
+import { JiraIssueTypeSelect } from './JiraIssueTypeSelect'
 export function TaskPageJiraIssueDialog({
   model
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const issueTypeLabelId = useId()
+  const descriptionFieldId = useId()
+  const customFieldIdPrefix = useId()
   const {
     submitShortcutLabel,
     newJiraIssueOpen,
@@ -195,43 +190,32 @@ export function TaskPageJiraIssueDialog({
               </Popover>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                id={issueTypeLabelId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.ae592fee62', 'Issue type')}
               </label>
-              <Select
+              <JiraIssueTypeSelect
+                issueTypes={availableJiraIssueTypes}
                 value={newJiraIssueTypeId ?? newJiraIssueTargetType?.id ?? undefined}
-                onValueChange={(v) => setNewJiraIssueTypeId(v)}
-                disabled={
-                  newJiraIssueSubmitting ||
-                  jiraIssueTypesLoading ||
-                  availableJiraIssueTypes.length === 0
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      jiraIssueTypesLoading
-                        ? t('auto.components.TaskPage.7d63e2626e', 'Loading...')
-                        : t('auto.components.TaskPage.ae592fee62', 'Issue type')
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableJiraIssueTypes.map((issueType) => (
-                    <SelectItem key={issueType.id} value={issueType.id}>
-                      {issueType.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={setNewJiraIssueTypeId}
+                labelId={issueTypeLabelId}
+                loading={jiraIssueTypesLoading}
+                disabled={newJiraIssueSubmitting}
+              />
             </div>
           </div>
           <TaskPageJiraIssueTitleField model={model} />
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label
+              htmlFor={descriptionFieldId}
+              className="text-[11px] font-medium text-muted-foreground"
+            >
               {t('auto.components.TaskPage.f161bf9ede', 'Description (optional)')}
             </label>
             <textarea
+              id={descriptionFieldId}
               value={newJiraIssueBody}
               onChange={(e) => setNewJiraIssueBody(e.target.value)}
               placeholder={t('auto.components.TaskPage.34d97ca682', "What's going on?")}
@@ -256,9 +240,15 @@ export function TaskPageJiraIssueDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               {visibleJiraCreateFields.map((field) => {
                 const fieldValue = newJiraIssueCustomFieldValues[field.key] ?? ''
+                const fieldLabelId = `${customFieldIdPrefix}-${field.key}`
+                const setFieldValue = (value: string): void =>
+                  setNewJiraIssueCustomFieldValues((prev) => ({ ...prev, [field.key]: value }))
                 return (
                   <div key={field.key} className="flex min-w-0 flex-col gap-1">
-                    <label className="text-[11px] font-medium text-muted-foreground">
+                    <label
+                      id={fieldLabelId}
+                      className="text-[11px] font-medium text-muted-foreground"
+                    >
                       {field.name}
                     </label>
                     {isJiraScalarUserCreateField(field) && !field.allowedValues?.length ? (
@@ -272,66 +262,17 @@ export function TaskPageJiraIssueDialog({
                           providerSettings={model.jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
                           value={fieldValue}
-                          onChange={(id) =>
-                            setNewJiraIssueCustomFieldValues((prev) => ({
-                              ...prev,
-                              [field.key]: id
-                            }))
-                          }
+                          onChange={setFieldValue}
                           disabled={newJiraIssueSubmitting}
                           label={field.name}
                         />
                       ) : null
-                    ) : field.allowedValues?.length && field.schema?.type !== 'array' ? (
-                      <Select
-                        value={fieldValue}
-                        onValueChange={(value) =>
-                          setNewJiraIssueCustomFieldValues((prev) => ({
-                            ...prev,
-                            [field.key]: value
-                          }))
-                        }
-                        disabled={newJiraIssueSubmitting}
-                      >
-                        <SelectTrigger>
-                          <SelectValue
-                            placeholder={t(
-                              'auto.components.TaskPage.1f0fce91e3',
-                              'Select {{value0}}',
-                              {
-                                value0: field.name
-                              }
-                            )}
-                          />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {field.allowedValues.map((value) => {
-                            const optionValue = value.id ?? value.value ?? value.name ?? ''
-                            return optionValue ? (
-                              <SelectItem key={optionValue} value={optionValue}>
-                                {getJiraCreateAllowedValueLabel(value)}
-                              </SelectItem>
-                            ) : null
-                          })}
-                        </SelectContent>
-                      </Select>
                     ) : (
-                      <Input
+                      <JiraIssueCreateField
+                        field={field}
                         value={fieldValue}
-                        onChange={(event) =>
-                          setNewJiraIssueCustomFieldValues((prev) => ({
-                            ...prev,
-                            [field.key]: event.target.value
-                          }))
-                        }
-                        type={field.schema?.type === 'number' ? 'number' : 'text'}
-                        placeholder={
-                          field.schema?.type === 'array'
-                            ? t('auto.components.TaskPage.56cdb413a2', 'Comma-separated values')
-                            : t('auto.components.TaskPage.919a20dd5b', 'Enter {{value0}}', {
-                                value0: field.name
-                              })
-                        }
+                        onChange={setFieldValue}
+                        labelId={fieldLabelId}
                         disabled={newJiraIssueSubmitting}
                       />
                     )}

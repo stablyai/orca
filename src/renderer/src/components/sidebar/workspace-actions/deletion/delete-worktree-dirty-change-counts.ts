@@ -8,7 +8,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
 import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export type DeleteWorktreeChangeCheckState = 'checking' | 'complete' | 'unavailable'
 
@@ -28,7 +28,11 @@ export function getTrustedStoreGitStatus<Entries>(
   }
 ): Entries | undefined {
   // Why: after a failed refresh the store keeps the last known entries, which may be stale.
-  if (item.hostId || store.gitStatusReadErrorByWorktree[item.id] !== undefined) {
+  if (
+    item.taskFolderRoot ||
+    item.hostId ||
+    store.gitStatusReadErrorByWorktree[item.id] !== undefined
+  ) {
     return undefined
   }
   return store.gitStatusByWorktree[item.id]

@@ -1,7 +1,7 @@
+import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { LazyWorkerThreadHost } from '../../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
-import type { WorktreeStatQueries } from './worktree-stat-queries'
 import {
   WORKTREE_STAT_CAPACITY,
   type WorktreeStatQuery,
@@ -149,7 +149,9 @@ let nextOwner = 0
 let localRevision = 0
 let hasLocalCheckpoints = false
 let localClearGen = 0
-let localQueries: Promise<WorktreeStatQueries> | undefined
+const loadLocalQueries = memoizeSuccessfulLoad(() =>
+  import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
+)
 
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
@@ -157,7 +159,7 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
   const forget = (): void => {
     statOwners.delete(owner)
     client?.postControl({ owner, type: 'forget' })
-    void localQueries?.then((q) => q.forget(owner))
+    void loadLocalQueries.peek()?.then((q) => q.forget(owner))
   }
   return { owner, forget }
 }
@@ -192,7 +194,7 @@ export async function readWorktreeStats(
     if (hasLocalCheckpoints) {
       hasLocalCheckpoints = false
       localClearGen++
-      void localQueries?.then((q) => q.clear())
+      void loadLocalQueries.peek()?.then((q) => q.clear())
     }
     if (!response.ok) {
       throw new Error(response.error)
@@ -200,8 +202,7 @@ export async function readWorktreeStats(
     return response.result
   }
   const gen = localClearGen
-  localQueries ??= import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
-  const queries = await localQueries
+  const queries = await loadLocalQueries()
   hasLocalCheckpoints = true
   return queries.run(query, --localRevision, signal, true).finally(() => {
     if (localClearGen === gen) {

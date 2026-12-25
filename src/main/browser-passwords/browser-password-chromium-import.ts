@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../sqlite/sync-database'
 import {
   decryptChromiumEncryptedValue,
   cookieEncryptionVersion
@@ -14,6 +14,7 @@ import {
 import { getEncryptionKey } from '../browser/cookies/sources/browser-cookie-key'
 import type { EncryptionKeyResult } from '../browser/cookies/sources/chromium-encryption-key-contract'
 import { createChromiumCookieSnapshot } from '../browser/cookies/chromium/chromium-cookie-snapshot'
+import { translateMain } from '../i18n/main-i18n'
 import type { BrowserPasswordImportRow } from './browser-password-import-merge'
 
 /** The local and the account (Google-synced) password stores; a profile may have either or both. */
@@ -58,7 +59,11 @@ function toEpochMs(chromeTime: unknown): number | undefined {
 
 function readLoginRows(databasePath: string): RawLogin[] {
   // Why readBigInts: Chrome timestamps can exceed Number.MAX_SAFE_INTEGER.
-  const database = new DatabaseSync(databasePath, { readOnly: true, readBigInts: true })
+  const database = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    readBigInts: true,
+    timeout: 250
+  })
   try {
     const columns = new Set(
       database
@@ -178,18 +183,37 @@ export async function readChromiumBrowserPasswords(input: {
     return {
       ok: false,
       reason: 'unsupported-browser',
-      message: 'This browser is not supported on this platform.'
+      message: translateMain(
+        'browser.passwords.import.unsupportedBrowser',
+        'This browser is not supported on this platform.'
+      )
     }
   }
   if (!isSafeBrowserProfileDirectory(input.profileDirectory)) {
-    return { ok: false, reason: 'invalid-profile', message: `Invalid ${def.label} profile.` }
+    return {
+      ok: false,
+      reason: 'invalid-profile',
+      message: translateMain(
+        'browser.passwords.import.invalidProfile',
+        'Invalid {{browser}} profile.',
+        { browser: def.label }
+      )
+    }
   }
   const sources = LOGIN_DATABASE_FILES.map((fileName) => ({
     fileName,
     path: join(root, input.profileDirectory, fileName)
   })).filter((source) => existsSync(source.path))
   if (sources.length === 0) {
-    return { ok: false, reason: 'not-found', message: `No saved passwords found in ${def.label}.` }
+    return {
+      ok: false,
+      reason: 'not-found',
+      message: translateMain(
+        'browser.passwords.import.notFound',
+        'No saved passwords found in {{browser}}.',
+        { browser: def.label }
+      )
+    }
   }
 
   const logins: RawLogin[] = []
@@ -201,8 +225,16 @@ export async function readChromiumBrowserPasswords(input: {
         reason: read.reason,
         message:
           read.reason === 'copy-failed'
-            ? `Could not copy ${def.label} saved passwords. Try closing ${def.label} first.`
-            : `Could not read ${def.label} saved passwords.`
+            ? translateMain(
+                'browser.passwords.import.copyFailed',
+                'Could not copy {{browser}} saved passwords. Try closing {{browser}} first.',
+                { browser: def.label }
+              )
+            : translateMain(
+                'browser.passwords.import.readFailed',
+                'Could not read {{browser}} saved passwords.',
+                { browser: def.label }
+              )
       }
     }
     logins.push(...read.logins)
@@ -218,7 +250,11 @@ export async function readChromiumBrowserPasswords(input: {
     return {
       ok: false,
       reason: 'key-unavailable',
-      message: `Could not access ${def.label} encryption key. The OS may have denied access.`
+      message: translateMain(
+        'browser.cookieImport.errors.encryptionKeyDenied',
+        'Could not access {{browser}} encryption key. The OS may have denied access.',
+        { browser: def.label }
+      )
     }
   }
   return { ok: true, ...decryptLogins(logins, key) }

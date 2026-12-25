@@ -35,9 +35,9 @@ export function liveCookieScopeKey(cookie: Cookie): string | null {
 
 export function groupByScope<T>(
   cookies: readonly T[],
-  scopeKey: (cookie: T) => string | null
+  scopeKey: (cookie: T) => string | null,
+  groups = new Map<string, T[]>()
 ): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
   for (const cookie of cookies) {
     const key = scopeKey(cookie)
     if (!key) {

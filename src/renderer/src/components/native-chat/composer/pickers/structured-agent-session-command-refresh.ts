@@ -29,11 +29,14 @@ async function readMenuCommands(
 export function useStructuredAgentSessionCommandMenu(
   target: RuntimeClientTarget,
   sessionId: string,
-  enabled: boolean
+  enabled: boolean,
+  agent?: string
 ) {
   const [open, setOpen] = useState(false)
   // The host answers after any rescan it started, so a slow read means the list may still grow.
   const [checking, setChecking] = useState(false)
+  // The host answers past its read budget while its scan runs; a settled read or the query giving up clears it.
+  const [scanPending, setScanPending] = useState(false)
   const query = useRef<ReturnType<typeof startAgentSessionCommandMenuQuery> | null>(null)
   useEffect(() => {
     if (!enabled || !open) {
@@ -45,6 +48,13 @@ export function useStructuredAgentSessionCommandMenu(
     const show = (next: boolean): void => {
       visible = next
       setChecking(next)
+    }
+    let pending = false
+    const markPending = (next: boolean): void => {
+      if (next !== pending) {
+        pending = next
+        setScanPending(next)
+      }
     }
     const owned = startAgentSessionCommandMenuQuery(
       () =>
@@ -66,7 +76,8 @@ export function useStructuredAgentSessionCommandMenu(
             }
           }
         ),
-      () => {}
+      (result) => markPending(result.commandsPending === true),
+      () => markPending(false)
     )
     query.current = owned
     const stop = getStructuredAgentSessionReadOwner(sessionId, target).subscribeCommandsChanged(
@@ -79,13 +90,14 @@ export function useStructuredAgentSessionCommandMenu(
       clearTimeout(shown)
       clearTimeout(hidden)
       show(false)
+      markPending(false)
     }
-  }, [enabled, open, sessionId, target])
+  }, [agent, enabled, open, sessionId, target])
   const refresh = useCallback(() => query.current?.invalidate(), [])
   // Named as the session controller exposes them.
   return {
     setCommandsMenuOpen: setOpen,
     refreshCommands: refresh,
-    commandsChecking: enabled && open && checking
+    commandsChecking: enabled && open && (checking || scanPending)
   }
 }

@@ -69,7 +69,7 @@ export function useTerminalPredictiveEchoSettingsUi(
       title={t('app.terminalSettings.typingHeading', 'Typing')}
       footer={t(
         'app.terminalSettings.predictiveEchoFooter',
-        'Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.'
+        'Shows typing before the host replies.'
       )}
     >
       <ListRow

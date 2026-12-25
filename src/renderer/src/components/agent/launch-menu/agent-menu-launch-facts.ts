@@ -4,7 +4,7 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import {
   hostCapabilitiesFrom,
@@ -153,7 +153,8 @@ const OWNERSHIP_INPUTS = Object.values({
   activeWorkspaceExecutionHostId: (state) => state.activeWorkspaceExecutionHostId,
   runtimeEnvironments: (state) => state.runtimeEnvironments,
   runtimeEnvironmentCatalogHydrated: (state) => state.runtimeEnvironmentCatalogHydrated,
-  removedRuntimeEnvironmentIds: (state) => state.removedRuntimeEnvironmentIds
+  removedRuntimeEnvironmentIds: (state) => state.removedRuntimeEnvironmentIds,
+  wslMovedProjects: (state) => state.wslMovedProjects
 } satisfies Record<
   Exclude<keyof WorktreeRuntimeOwnerState, 'settings'>,
   (state: AppState) => unknown

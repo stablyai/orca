@@ -1,3 +1,5 @@
+import { workerStartOptions } from './worker-launch-observation'
+import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
@@ -63,28 +65,6 @@ export function buildWindowsDispatchBriefPointerForTarget(
   return buildWindowsDispatchBriefPointerWithHint(dispatchId, cli, sandboxHint)
 }
 
-function readWorkerStartAgent(db: OrchestrationDb, dispatchId: string): string | null {
-  const raw = db.getWorkerDispatch(dispatchId)?.start_options
-  if (!raw) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'agent' in parsed &&
-      typeof parsed.agent === 'string' &&
-      parsed.agent.trim()
-    ) {
-      return parsed.agent.trim()
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
 /** Build the exact preamble + task text for `orchestration.brief` from persisted orchestration state. */
 export function buildStoredDispatchBriefPreamble(args: {
   runtime: Pick<OrcaRuntimeService, 'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'>
@@ -108,7 +88,11 @@ export function buildStoredDispatchBriefPreamble(args: {
         briefContext?.coordinatorHandle ?? dispatch.creator_handle ?? 'coordinator',
         db
       )
-  const fallbackAgent = args.fallbackAgent ?? readWorkerStartAgent(db, dispatch.id)
+  const raw =
+    args.fallbackAgent == null ? db.getWorkerDispatch(dispatch.id)?.start_options : undefined
+  const options = raw ? workerStartOptions(raw) : undefined
+  const fallbackAgent =
+    args.fallbackAgent ?? (typeof options?.agent === 'string' ? options.agent.trim() || null : null)
   const resolvedCliTarget = resolveDispatchCliTarget(
     runtime.getTerminalOrchestrationCliTarget(workerHandle),
     null,
@@ -120,12 +104,13 @@ export function buildStoredDispatchBriefPreamble(args: {
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
+    configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,
     coordinatorHandle,
-    coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
+    coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
     devMode: args.devMode,
     ...cliTarget,

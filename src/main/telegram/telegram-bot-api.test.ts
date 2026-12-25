@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { TelegramApiError } from './telegram-api-types'
 import {
-  buildTelegramReplyParameters,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
   TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES,
   TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES,
@@ -36,6 +36,7 @@ describe('TelegramBotApiClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     while (closers.length > 0) {
       await closers.pop()!()
     }
@@ -43,8 +44,14 @@ describe('TelegramBotApiClient', () => {
 
   it('calls getMe and classifies 429 retry_after, 409 conflict, and 401 unauthorized without leaking token', async () => {
     let mode: 'ok' | '429' | '409' | '401' = 'ok'
-    const server = await startMockServer((req, _body, res) => {
+    let lastSettingsBody: unknown
+    const server = await startMockServer((req, body, res) => {
       res.setHeader('content-type', 'application/json')
+      if (mode === 'ok' && req.url?.endsWith('/setMySettings')) {
+        lastSettingsBody = JSON.parse(body.toString('utf8'))
+        res.end(JSON.stringify({ ok: true, result: true }))
+        return
+      }
       if (mode === 'ok') {
         res.end(
           JSON.stringify({
@@ -94,6 +101,24 @@ describe('TelegramBotApiClient', () => {
     expect(me.username).toBe('scout_a8f29c_bot')
     expect(me.can_read_all_group_messages).toBe(false)
 
+    expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
+    expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
+
+    expect(
+      await client.setMySettings({
+        canReadAllGroupMessages: true,
+        hasTopicsEnabled: true,
+        allowsUsersToCreateTopics: true,
+        hasTopicSidebar: true
+      })
+    ).toBe(true)
+    expect(lastSettingsBody).toEqual({
+      can_read_all_group_messages: true,
+      has_topics_enabled: true,
+      allows_users_to_create_topics: true,
+      has_topic_sidebar: true
+    })
+
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)
     expect(err429).toBeInstanceOf(TelegramApiError)
@@ -116,49 +141,6 @@ describe('TelegramBotApiClient', () => {
     if (err401 instanceof TelegramApiError) {
       expect(err401.kind).toBe('unauthorized')
     }
-  })
-
-  it('retries sendMessageWithHtmlFallback as plain text on 400 entity parse error', async () => {
-    const seenBodies: Record<string, unknown>[] = []
-    const server = await startMockServer((_req, body, res) => {
-      const parsed: unknown = JSON.parse(body.toString('utf8'))
-      const record =
-        typeof parsed === 'object' && parsed !== null
-          ? Object.fromEntries(Object.entries(parsed))
-          : {}
-      seenBodies.push(record)
-      res.setHeader('content-type', 'application/json')
-      if (record.parse_mode === 'HTML') {
-        res.statusCode = 400
-        res.end(
-          JSON.stringify({
-            ok: false,
-            error_code: 400,
-            description: "Bad Request: can't parse entities: Can't find end tag"
-          })
-        )
-        return
-      }
-      res.end(
-        JSON.stringify({
-          ok: true,
-          result: { message_id: 42, chat: { id: 99, type: 'private' }, date: 1700000000 }
-        })
-      )
-    })
-    closers.push(server.close)
-    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
-
-    const msg = await client.sendMessageWithHtmlFallback({
-      chatId: 99,
-      html: '<b>unclosed',
-      plainFallback: 'plain fallback'
-    })
-    expect(msg.message_id).toBe(42)
-    expect(seenBodies).toHaveLength(2)
-    expect(seenBodies[0]?.parse_mode).toBe('HTML')
-    expect(seenBodies[1]?.parse_mode).toBeUndefined()
-    expect(seenBodies[1]?.text).toBe('plain fallback')
   })
 
   it('enforces 10 MB photo, 50 MB document, and 20 MB download size boundaries and rejects traversal', async () => {
@@ -269,102 +251,5 @@ describe('TelegramBotApiClient', () => {
       expect(timeoutErr.kind).toBe('network')
       expect(inspect(timeoutErr)).not.toContain(FAKE_TOKEN)
     }
-  })
-
-  it('omits reply_parameters in private chats and keeps them in groups across JSON and multipart sends', async () => {
-    expect(buildTelegramReplyParameters({ chatId: 500001, replyToMessageId: 42 })).toBeUndefined()
-    expect(buildTelegramReplyParameters({ chatId: '500001', replyToMessageId: 42 })).toBeUndefined()
-    expect(
-      buildTelegramReplyParameters({ chatId: -100500, chatType: 'private', replyToMessageId: 42 })
-    ).toBeUndefined()
-    expect(buildTelegramReplyParameters({ chatId: -100500 })).toBeUndefined()
-    expect(buildTelegramReplyParameters({ chatId: -500, replyToMessageId: 42 })).toEqual({
-      message_id: 42,
-      allow_sending_without_reply: true
-    })
-    expect(
-      buildTelegramReplyParameters({
-        chatId: -100500,
-        chatType: 'supergroup',
-        replyToMessageId: 42
-      })
-    ).toEqual({ message_id: 42, allow_sending_without_reply: true })
-    expect(buildTelegramReplyParameters({ chatId: '-100500', replyToMessageId: 42 })).toEqual({
-      message_id: 42,
-      allow_sending_without_reply: true
-    })
-    expect(buildTelegramReplyParameters({ chatId: '@ops_channel', replyToMessageId: 42 })).toEqual({
-      message_id: 42,
-      allow_sending_without_reply: true
-    })
-
-    const recorded: { method: string; raw: string }[] = []
-    const server = await startMockServer((req, body, res) => {
-      const method = req.url?.split('/').pop() ?? ''
-      const raw = body.toString('utf8')
-      recorded.push({ method, raw })
-      res.setHeader('content-type', 'application/json')
-      if (method === 'sendMessage' && raw.includes('"parse_mode":"HTML"')) {
-        res.statusCode = 400
-        res.end(
-          JSON.stringify({
-            ok: false,
-            error_code: 400,
-            description: "Bad Request: can't parse entities"
-          })
-        )
-        return
-      }
-      res.end(
-        JSON.stringify({
-          ok: true,
-          result: { message_id: 99, chat: { id: 1, type: 'private' }, date: 1700000000 }
-        })
-      )
-    })
-    closers.push(server.close)
-    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
-
-    for (const chatId of [500001, -100500]) {
-      await client.sendMessage({ chatId, text: 'hello', replyToMessageId: 77 })
-      await client.sendMessageWithHtmlFallback({
-        chatId,
-        html: '<b>broken',
-        plainFallback: 'broken',
-        replyToMessageId: 77
-      })
-      await client.sendPhoto({
-        chatId,
-        photo: Buffer.from('img'),
-        filename: 'shot.png',
-        replyToMessageId: 77
-      })
-      await client.sendDocument({
-        chatId,
-        document: Buffer.from('# doc'),
-        filename: 'reply.md',
-        replyToMessageId: 77
-      })
-    }
-
-    const dmCalls = recorded.slice(0, 5)
-    const groupCalls = recorded.slice(5)
-    expect(dmCalls.map((c) => c.method)).toEqual([
-      'sendMessage',
-      'sendMessage',
-      'sendMessage',
-      'sendPhoto',
-      'sendDocument'
-    ])
-    expect(dmCalls.every((c) => !c.raw.includes('reply_parameters'))).toBe(true)
-    expect(groupCalls).toHaveLength(5)
-    expect(
-      groupCalls.every(
-        (c) =>
-          c.raw.includes('reply_parameters') &&
-          c.raw.includes('"message_id":77') &&
-          c.raw.includes('"allow_sending_without_reply":true')
-      )
-    ).toBe(true)
   })
 })

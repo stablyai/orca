@@ -1,4 +1,4 @@
-import { isWorkerStoppable } from './worker-awaiting-agent-stage'
+import { isStopStrandedByAnotherRuntime, isWorkerStoppable } from './worker-awaiting-agent-stage'
 import type { DispatchContextRow, WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -8,6 +8,8 @@ import {
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { OrchestrationDb } from '../orchestration-db'
+import type { StoppedAgentEnd } from './worker-stop-turn-proof'
+import { TURN_UNPROVEN_STAGE, isFencedByStop, isStopTurnUnproven } from './worker-stop-turn-proof'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
@@ -36,19 +38,11 @@ export function isDispatchProcessCurrent(
   )
 }
 
-/** A `stopping` row whose stop belongs to a runtime that can no longer report its outcome. */
-export function isStopStrandedByAnotherRuntime(
-  worker: WorkerDispatchRow,
-  runtimeEpoch: string
-): boolean {
-  return worker.state === 'stopping' && worker.runtime_epoch !== runtimeEpoch
-}
-
 /** worker-stop fenced this Dispatch: it starts no helper, and a helper it was starting stops when that start ends. */
 export function isWorkerStopRequested(this: OrchestrationDb, dispatchId: string): boolean {
-  const state =
-    this.getWorkerDispatch(dispatchId)?.state ?? this.getRemoteDispatchAttachment(dispatchId)?.state
-  return state === 'stopping' || state === 'stop_unknown' || state === 'stopped'
+  return isFencedByStop(
+    this.getWorkerDispatch(dispatchId) ?? this.getRemoteDispatchAttachment(dispatchId)
+  )
 }
 
 /** Every Dispatch this one started as its helper, oldest first. */
@@ -128,20 +122,25 @@ export function beginWorkerStop(
   }
 }
 
-export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): WorkerDispatchRow {
+/** Settles a stop whose agent is proven gone; one whose turn may run on is abandoned, never stopped. */
+export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, end?: StoppedAgentEnd) {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || worker.state !== 'stopping') {
+    const unproven = worker !== undefined && isStopTurnUnproven(worker)
+    if (!worker || !dispatch || (worker.state !== 'stopping' && !unproven)) {
       throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
     }
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
       id: dispatchId,
-      from: 'stopping',
-      to: 'stopped',
-      projection: { stage: 'process_stopped', updated_at: new Date().toISOString() }
+      from: worker.state,
+      to: unproven ? 'abandoned' : 'stopped',
+      projection: {
+        ...(unproven ? { last_error: end?.error ?? null } : { stage: 'process_stopped' }),
+        updated_at: new Date().toISOString()
+      }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {
@@ -157,8 +156,10 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
     markUnreadFollowUpMail(this, dispatchId)
-    // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
-    releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    // An exited process no longer pins the Run; an agent that quit left its pane open.
+    if (end?.processExited !== false) {
+      releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    }
     this.db.exec('COMMIT')
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
@@ -169,7 +170,8 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
 
 export function reconcileFederatedWorkerStop(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  unprovenTurn?: { reason: string | null }
 ): WorkerDispatchRow {
   const transaction = beginLifecycleWriteTransaction(this.db, 'federated_worker_stop_reconcile')
   try {
@@ -195,10 +197,10 @@ export function reconcileFederatedWorkerStop(
       entity: 'worker',
       id: dispatchId,
       from: worker.state,
-      to: 'stopped',
+      to: unprovenTurn ? 'abandoned' : 'stopped',
       projection: {
-        stage: 'process_stopped',
-        last_error: null,
+        stage: unprovenTurn ? TURN_UNPROVEN_STAGE : 'process_stopped',
+        last_error: unprovenTurn?.reason ?? null,
         updated_at: new Date().toISOString()
       }
     })
@@ -276,7 +278,7 @@ export function markWorkerStopUnknown(
       from: 'stopping',
       to: 'stop_unknown',
       projection: {
-        stage: 'stop_outcome_unknown',
+        stage: isStopTurnUnproven(worker) ? worker.stage : 'stop_outcome_unknown',
         last_error: reason,
         updated_at: new Date().toISOString()
       }

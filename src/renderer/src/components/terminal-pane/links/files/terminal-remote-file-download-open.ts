@@ -7,7 +7,10 @@ import {
   isClientLocalRuntimeFile,
   openRuntimeFileWithDefaultApp
 } from '@/runtime/files/reads/runtime-file-default-app-open'
-import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import {
+  showWslHostFileOpenFailedToast,
+  wslHostDefaultAppOwner
+} from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { hostStreamsGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
@@ -106,7 +109,12 @@ export async function downloadAndOpenRemoteTerminalFile(
       )
     }
   } catch (error) {
-    if (isCurrent()) {
+    if (!isCurrent()) {
+      return true
+    }
+    if (wslHostDefaultAppOwner(fileContext)) {
+      showWslHostFileOpenFailedToast(error, linkName(filePath))
+    } else {
       showDownloadFailedToast(error, linkName(filePath))
     }
   }

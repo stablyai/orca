@@ -6,8 +6,8 @@ type TokenColorRule = {
   settings: { foreground?: string; fontStyle?: string }
 }
 
-// Why: the markdown grammar namespaces its tokens so its rules never recolor another language's.
-export const MARKDOWN_TOKEN_PREFIX = 'md.'
+// Pierre shares the Markdown fence palette without colliding with Monaco's own token names.
+export const PIERRE_TOKEN_PREFIX = 'md.'
 
 // Markdown scopes Dark+ / Light+ leave to the scope they sit in, so themes can style them; each
 // falls back to that scope's style (`# Title` text is `entity.name.section` in `markup.heading`).
@@ -18,9 +18,6 @@ const MARKDOWN_NESTED_SCOPES: Record<string, readonly string[]> = {
   'markup.quote': [],
   'meta.separator': []
 }
-
-/** Scopes the markdown tokenizer emits for themes even where the built-in colors leave them plain. */
-export const MARKDOWN_THEMABLE_SCOPES = Object.keys(MARKDOWN_NESTED_SCOPES)
 
 // Monaco's languages and the plugin-syntax legend emit Monaco token names, not TextMate scopes, so
 // each name reads the scope a VS Code theme would color it by. Longest Monaco prefix wins; a name
@@ -182,7 +179,7 @@ export function scopeTokenRules(
   )
 }
 
-/** Rules for the markdown grammar's `md.`-prefixed tokens. */
+/** Rules for Pierre's namespaced TextMate scopes. */
 export function markdownTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null,
@@ -191,11 +188,11 @@ export function markdownTokenRules(
   return [
     ...scopeRules.map((scopeRule) => ({
       ...scopeRule,
-      token: `${MARKDOWN_TOKEN_PREFIX}${scopeRule.token}`
+      token: `${PIERRE_TOKEN_PREFIX}${scopeRule.token}`
     })),
     ...Object.entries(MARKDOWN_NESTED_SCOPES).flatMap(([scope, parents]) =>
       rule(
-        `${MARKDOWN_TOKEN_PREFIX}${scope}`,
+        `${PIERRE_TOKEN_PREFIX}${scope}`,
         [scope, ...parents],
         [...tokenColors, ...nestedSelectorRules(tokenColors, scope, parents)],
         color
