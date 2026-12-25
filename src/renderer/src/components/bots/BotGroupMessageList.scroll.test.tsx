@@ -89,9 +89,11 @@ function topOf(id: string): number {
     if (child.hasAttribute('data-index') && rowId(child) === id) {
       return top
     }
-    top += child.hasAttribute('data-index')
-      ? heightOf(child)
-      : Number.parseFloat((child as HTMLElement).style.height)
+    if (child.hasAttribute('data-index')) {
+      top += heightOf(child)
+    } else if (child instanceof HTMLElement) {
+      top += Number.parseFloat(child.style.height)
+    }
   }
   throw new Error(`${id} is not drawn`)
 }
