@@ -76,8 +76,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   private readonly interruptedRemovals = new InterruptedWorktreeRemovals({
     getStore: () => this.store,
     endUnsharedTeammateWorkspaces: (opts) => this.teammateWorkspaceEnding.endUnshared(opts),
-    stopPtys: (worktreeId, options) =>
-      this.stopPtysForDestructiveWorktreeRemoval(worktreeId, options),
+    stopPtys: (worktreeId, options) => this.removalPtys.stop(worktreeId, options),
     getJobPorts: () => ({
       acquireWatcherRemoval: this.acquireFileWatcherRemoval,
       closeWatchers: (path) => this.closeFileWatchersForRemoval(path),

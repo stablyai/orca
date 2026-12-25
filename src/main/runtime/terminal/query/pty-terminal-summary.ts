@@ -145,7 +145,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     if (
       !leaf ||
       ((leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-        !this.isSleptLeafBinding(handle, leaf))
+        !this.sleptLeafHandles.isSleptBinding(handle, leaf))
     ) {
       throw new Error('terminal_handle_stale')
     }
@@ -317,7 +317,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       return this.issuePtyHandle(panePty, context)
     }
     // A slept pane keeps its own name: the stopped process's synthetic handle cannot wake it.
-    const slept = leaf && !leaf.ptyId ? this.sleptLeafHandle(leaf) : null
+    const slept = leaf && !leaf.ptyId ? this.sleptLeafHandles.handleOf(leaf) : null
     if (slept) {
       return slept
     }

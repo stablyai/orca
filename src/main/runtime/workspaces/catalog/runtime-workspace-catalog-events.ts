@@ -9,9 +9,9 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { PullRequestChange } from '../../../github/pull-requests/refresh/pull-request-changed-events'
-import { OrcaRuntimeWithGetStatus } from '../../hosts/runtime-status'
+import { RuntimeWorkspaceChangeEvents } from './runtime-workspace-change-events'
 
-export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetStatus {
+export abstract class RuntimeWorkspaceCatalogEvents extends RuntimeWorkspaceChangeEvents {
   protected readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
     getNotifier: () => this.notifier,
     emitClientEvent: (event) => this.emitClientEvent(event)

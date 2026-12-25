@@ -1,4 +1,3 @@
-import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
 import { CrewDatabaseWatch } from '../orchestration/crew/crew-database-watch'
@@ -30,6 +29,8 @@ import { readLocalPtyForegroundCommandLine } from '../terminal/lifecycle/local-p
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { RuntimeTerminalAgentStatusQuery } from '../terminal/query/runtime-terminal-agent-status-query'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import type { SleptAgentPanes } from '../orchestration/mailbox/routing/slept-agent-panes'
+import type { SleptLeafHandles } from '../session-graph/slept-leaf-handles'
 import { OrchestrationMailboxOwner } from '../orchestration/mailbox/routing/mailbox-owner'
 import { OrchestrationMailboxDeliveryTarget } from '../orchestration/mailbox/routing/mailbox-delivery-target'
 import { OrchestrationMailboxPointerDelivery } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery'
@@ -46,11 +47,8 @@ import { structuredMailboxCustody } from '../orchestration/mailbox/routing/struc
 import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
-  protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
-  protected abstract unmountedSleptAgents(
-    worktreeId?: string,
-    handles?: readonly string[]
-  ): Iterable<RuntimeLeafRecord>
+  abstract readonly sleptAgents: SleptAgentPanes
+  protected abstract readonly sleptLeafHandles: SleptLeafHandles
   protected readonly stopRequestedPtyIds = new Set<string>()
 
   protected readonly terminalAgentPresence = new LazyTerminalIo.LazyRuntimeTerminalAgentPresence({
@@ -76,7 +74,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   protected readonly nativeChatDraftResolutions = new RuntimeNativeChatDraftResolutions({
-    resolveOwner: (handle) => this.resolveNativeChatLaunchDraftOwner(handle),
+    resolveOwner: (handle) => this.nativeChatLaunchDraftOwner.resolve(handle),
     listMobileSnapshots: () => this.mobileSessionTabsByWorktree,
     setMobileSnapshot: (worktreeId, snapshot) =>
       this.storeMobileSessionSnapshot(worktreeId, snapshot),
@@ -135,8 +133,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (targetWorktreeId, terminals, worktrees, queriedHostIds) =>
       this.terminalHostScope.build(targetWorktreeId, terminals, worktrees, queriedHostIds),
-    isSleptAgentLeaf: (leaf) => this.isSleptAgentLeaf(leaf),
-    unmountedSleptAgents: (worktreeId, handles) => this.unmountedSleptAgents(worktreeId, handles),
+    isSleptAgentLeaf: (leaf) => this.sleptAgents.isSlept(leaf),
+    unmountedSleptAgents: (worktreeId, handles) =>
+      this.sleptAgents.listUnmounted(worktreeId, handles),
     listsEveryPane: (id) => mainListsEveryPane(this, id)
   })
 

@@ -1,3 +1,4 @@
+import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import * as host from '../host-runtime-capabilities'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
@@ -43,11 +44,7 @@ import {
   USAGE_POLLER_REQUIRED_CAPABILITIES
 } from '../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { hostAccountSignInRunsOn } from '../agent-session/environment/host-account-sign-in-flows'
-import {
-  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-  RUNTIME_CAPABILITIES,
-  RUNTIME_PROTOCOL_VERSION
-} from '../../../shared/remote-runtime/protocol/protocol-version'
+import { RUNTIME_CAPABILITIES } from '../../../shared/remote-runtime/protocol/protocol-version'
 
 import {
   MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY,
@@ -62,10 +59,7 @@ import {
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../shared/mobile-web-bundle/mobile-web-bundle-capability'
 import { hasValidBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
-import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
-import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
 
-import { MACHINE_NAME_PUBLISH_WAIT_MS } from './platform-probe/runtime-machine-name'
 import { getManagedServerActions } from './management/managed-server-actions-registry'
 import { isRemoteServerUpdaterConfigured } from './management/remote-server-updater'
 import * as update from '../../../shared/remote-runtime/host-catalog/remote-server-update'
@@ -85,36 +79,28 @@ import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-
 import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
-import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
-import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
-import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
-import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
 
-export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
-  private cachedCapabilitiesMask = -1
-  private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
-  private headlessServer = false
+type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
-  /** Set once at startup by a host with no desktop app. */
-  markHeadlessServer(): void {
-    this.headlessServer = true
-  }
+/** What only the runtime knows of itself; the rest of a capability answer comes from installed slots. */
+export type AdvertisedCapabilityFacts = {
+  hasRenderer: boolean
+  hasOffscreen: boolean
+  hasUsageRateLimits: boolean
+  floatingWorkspaceEnabled: boolean
+  /** Whether this host asks before touching agent CLIs. */
+  consent: boolean
+}
 
-  /** Sharing refusals name a headless server; null keeps a desktop's device wording. */
-  publishingServerName(): string | null {
-    return this.headlessServer ? this.readMachineName() : null
-  }
+/** The capability list this host advertises, rebuilt only when an input it depends on changes. */
+export class AdvertisedRuntimeCapabilities {
+  private mask = -1
+  private capabilities: Capabilities | null = null
 
-  /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
-  getGraphStatus(): RuntimeStatus['graphStatus'] {
-    return this.graphStatus
-  }
-
-  getStatus(): RuntimeStatus {
-    // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
-    const hasRenderer = Boolean(this.hasAuthoritativeWindow())
-    const hasOffscreen = !hasRenderer && Boolean(this.browserHostBindings.offscreenBackend)
+  read(facts: AdvertisedCapabilityFacts): Capabilities {
+    const { hasRenderer, hasOffscreen, hasUsageRateLimits, floatingWorkspaceEnabled, consent } =
+      facts
     const hasHeadlessCommands = runtimeBrowserCommandsFactoryIsHeadless()
     const canBrowse = hasRenderer || hasOffscreen
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
@@ -131,7 +117,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       process.env.ORCA_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY === '1'
     const durablePromptDelivery = supportsDurableTerminalPromptDelivery()
     const remoteUpdater = isRemoteServerUpdaterConfigured()
-    const hasUsageRateLimits = this.getUsageRateLimits() !== null
     const hostAccountSignIn = hostAccountSignInRunsOn(process.platform)
     const hasBrowserIdentity =
       isBrowserIdentityModeStoreInitialized() || Boolean(runtimeBrowserEngineIdentity())
@@ -148,13 +133,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const mobileWebBundle = hasValidBundledMobileWebBundle()
     const linkLanes = sharedHostOneLinkOn()
 
-    const settings = this.store?.getSettings?.()
-    const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
     // Renderer-backed floating browser tabs mount only while the floating panel setting is enabled.
     const supportsFloatingWorkspaceBrowser = hasRenderer
       ? floatingWorkspaceEnabled
       : hasOffscreen || hasHeadlessCommands || canHostClientPages
-    const consent = host.agentCliConsentOwner(this) !== undefined
     const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
       host.cliCapabilityMask(consent, autoUpdate) |
@@ -189,8 +171,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (linkLanes ? 1 << 30 : 0) |
       (reconnectsWslHosts ? 1 << 31 : 0)
 
-    let capabilities = this.cachedCapabilities
-    if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
+    let capabilities = this.capabilities
+    if (capabilities === null || capabilitiesMask !== this.mask) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
@@ -253,70 +235,38 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
       )
       Object.freeze(capabilities)
-      this.cachedCapabilitiesMask = capabilitiesMask
-      this.cachedCapabilities = capabilities
+      this.mask = capabilitiesMask
+      this.capabilities = capabilities
     }
-
-    // TEMPORARY compatibility field: older clients otherwise re-probe WSL capabilities indefinitely.
-    const windowsProcessStartTimeAvailable =
-      process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
-    // Report the actual failure so operators are not told to fix already-correct configuration.
-    const rawCause = canBrowse || hasHeadlessCommands ? null : runtimeBrowserUnavailableCause()
-    const leases =
-      rawCause?.reason === 'unconfigured' ? peekBrowserHostLeaseRegistry(this) : undefined
-    const hasPairedDesktopBrowser =
-      rawCause?.reason === 'unconfigured' &&
-      (Boolean(peekBrowserHostRequestRegistry(this)?.hasVolunteer()) ||
-        (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
-        (desktopBrowserBridge && Boolean(peekDesktopBrowserBridgeRegistry(this)?.hasAttachment())))
-    const cause = hasPairedDesktopBrowser ? null : rawCause
-    const degradations = buildRuntimeStatusDegradations(
-      this,
-      cause,
-      this.canRecoverPersistentLocalPtysFn
-    )
-    const gitBashAvailable =
-      process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
-    const configuredShell = settings?.terminalWindowsShell ?? null
-    const terminalWindowsShell =
-      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
-    const peerFingerprint = this.agentProjections.readPeerFingerprint()
-    return {
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      graphStatus: this.graphStatus,
-      authoritativeWindowId: this.authoritativeWindowId,
-      desktopWindowStatus: hasRenderer ? 'available' : this.getDesktopWindowStatusFn(),
-      liveTabCount: this.tabs.size,
-      liveLeafCount: this.leaves.size,
-      runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-      minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-      capabilities,
-      ...(degradations ? { degradations } : {}),
-      worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
-      ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),
-      hostPlatform: process.platform,
-      machineName: this.readMachineName(),
-      ...(this.headlessServer ? { headlessServer: true as const } : {}),
-      ...(peerFingerprint ? { peerFingerprint } : {}),
-      terminalWindowsShell,
-      ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),
-      floatingWorkspaceEnabled,
-      protocolVersion: RUNTIME_PROTOCOL_VERSION,
-      minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
-    }
+    return capabilities
   }
+}
 
-  readMachineName(): string {
-    return this.machineName.read()
-  }
+/** Why this host has no browser; null while it has one, or while a paired desktop hosts its pages. */
+export function hostBrowserUnavailableCause(
+  runtime: { getRuntimeId(): string },
+  canBrowse: boolean
+): ReturnType<typeof runtimeBrowserUnavailableCause> | null {
+  // Report the actual failure so operators are not told to fix already-correct configuration.
+  const rawCause =
+    canBrowse || runtimeBrowserCommandsFactoryIsHeadless() ? null : runtimeBrowserUnavailableCause()
+  const leases =
+    rawCause?.reason === 'unconfigured' ? peekBrowserHostLeaseRegistry(runtime) : undefined
+  const hasPairedDesktopBrowser =
+    rawCause?.reason === 'unconfigured' &&
+    (Boolean(peekBrowserHostRequestRegistry(runtime)?.hasVolunteer()) ||
+      (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
+      (isDesktopBrowserBridgeHostEnabled() &&
+        Boolean(peekDesktopBrowserBridgeRegistry(runtime)?.hasAttachment())))
+  return hasPairedDesktopBrowser ? null : rawCause
+}
 
-  readPairedDeviceName(deviceId: string): string | null {
-    return this.getPairedDeviceNameFn(deviceId)
-  }
-
-  /** Bound machine-name lookup; slow lookups temporarily publish hostname, then their result on the next read. */
-  machineNameReady(): Promise<void> {
-    return this.machineName.readyWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
-  }
+/** TEMPORARY compatibility field: older clients otherwise re-probe WSL capabilities indefinitely. */
+export function windowsProcessStartTimeStatus(): Pick<
+  RuntimeStatus,
+  'windowsProcessStartTimeAvailable'
+> {
+  const windowsProcessStartTimeAvailable =
+    process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
+  return windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}
 }

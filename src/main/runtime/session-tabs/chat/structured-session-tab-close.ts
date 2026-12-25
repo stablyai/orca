@@ -35,7 +35,7 @@ import {
   windowlessStructuredSessionTabSaveEligible
 } from './structured-session-tab-presentation'
 import type { StructuredSessionTabPublicationInput as ChatPublication } from './structured-session-tab-publication'
-import type { WindowTarget } from '../../client/events/runtime-notifier-binding'
+import type { WindowTarget } from '../../client/runtime-client-state'
 
 export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends OrcaRuntimeWithCloseMobileSessionTab {
   protected abstract getMobileTerminalLeafPtyIds(

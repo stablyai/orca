@@ -28,7 +28,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
     getRecord: (handle) => this.handles.get(handle),
     getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
     repairHandle: (handle, context) => void this.getLivePtyForHandle(handle, context),
-    isSleptLeafBinding: (handle, leaf) => this.isSleptLeafBinding(handle, leaf)
+    isSleptLeafBinding: (handle, leaf) => this.sleptLeafHandles.isSleptBinding(handle, leaf)
   })
 
   resolveLeafForHandle(handle: string): { ptyId: string | null } | null {

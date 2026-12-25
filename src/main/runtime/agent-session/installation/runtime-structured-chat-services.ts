@@ -6,7 +6,6 @@ import { structuredAgentCreateSupportAt } from '../launch/structured-agent-creat
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from '../../session-tabs/chat/structured-workspace-authority'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -27,14 +26,6 @@ import { RuntimeStructuredAgentHost } from './runtime-structured-agent-host'
 
 /** What the structured-chat host borrows from this runtime's accounts, terminals and Runs. */
 export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAgentHost {
-  protected abstract resolveFolderWorkspaceSelector(
-    ...args: Parameters<
-      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
-  >
-
   protected abstract buildResolvedWorktreeForHost(
     ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
   ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
@@ -53,9 +44,9 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     {
       resolveFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
       targetOf: (worktree) => this.runtimeFileTargets.forWorktree(worktree),
-      resolveFolder: (selector) => this.resolveFolderWorkspaceSelector(selector),
+      resolveFolder: (selector) => this.workspaceSelection.resolveFolder(selector),
       folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
-      folderConnectionId: (folder) => this.resolveFolderWorkspaceConnectionId(folder),
+      folderConnectionId: (folder) => this.workspaceSelection.folderConnectionId(folder),
       explicitWorktreeId: (selector) => this.getValidatedExplicitWorktreeIdSelector(selector),
       selectRepos: (selector) => this.selectReposBySelector(selector),
       buildWorktree: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId)

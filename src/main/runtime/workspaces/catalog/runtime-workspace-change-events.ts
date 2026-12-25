@@ -8,7 +8,7 @@ import { wakeFolderRepoGitUpgradeWatch } from '../../../ipc/worktrees/listing/fo
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
-import { RuntimeNotifierBinding } from '../../client/events/runtime-notifier-binding'
+import { RuntimeClientState } from '../../client/runtime-client-state'
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
@@ -19,7 +19,7 @@ type CatalogDesktopSink = Pick<
   | 'codexHistorySizeChanged'
 >
 
-export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBinding {
+export abstract class RuntimeWorkspaceChangeEvents extends RuntimeClientState {
   protected abstract pruneUnregisteredWorktreeScans(): void
 
   notifyWorktreesChanged(

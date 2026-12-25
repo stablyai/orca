@@ -1,3 +1,4 @@
+import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import type { StructuredAgentSessionHostRequest as ChatHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { RuntimeServiceCommandSurface } from '../../construction/runtime-service-command-surface'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -94,7 +95,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     browserPageId: string,
     options?: { skipSavedClose?: boolean }
   ): boolean
-  protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
+  protected abstract readonly workspaceSelection: RuntimeWorkspaceSelection
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
     return null
@@ -234,7 +235,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     emulatorHost: createRuntimeEmulatorCommandHost({
       getEmulatorBridge: () => this.emulatorBinding.get(),
       ensureEmulatorBridge: () => this.emulatorBinding.ensure(),
-      resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
+      resolveEmulatorWorkspaceId: (selector) => this.workspaceSelection.resolveEmulatorId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),

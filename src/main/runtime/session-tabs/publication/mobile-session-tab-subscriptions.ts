@@ -10,7 +10,6 @@ import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-ses
 import { MobileMarkdownTabs } from '../../files/paths/runtime-markdown-tab-operations'
 import { RuntimeHeadlessTabProperties } from '../layout/headless-tab-properties'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -32,14 +31,6 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
     OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
   >
 
-  protected abstract resolveFolderWorkspaceLaunchScope(
-    ...args: Parameters<
-      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
-  >
-
   protected abstract resolveMobileMarkdownWorktreeId(
     ...args: Parameters<
       OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']
@@ -50,7 +41,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
     getStore: () => this.store,
     requireStore: () => this.requireStore(),
     resolveFolderScope: (selector, options) =>
-      this.resolveFolderWorkspaceLaunchScope(selector, options),
+      this.workspaceSelection.folderLaunchScope(selector, options),
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
     floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),

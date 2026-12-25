@@ -3,9 +3,13 @@ import type { OrcaRuntimeWithInvalidateAllHandlesForPty } from '../lifecycle/pty
 import { randomUUID } from 'node:crypto'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
+import { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
+import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
 import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
+
 export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
   protected abstract deliverPendingMessagesForPty(ptyId: string): void
+  protected abstract sleepingMailRecord(paneKey: string): SleptMailRecord | null
 
   protected abstract invalidatePtyIncarnationHandle(
     ...args: Parameters<OrcaRuntimeWithBindPtyIncarnationHandle['invalidatePtyIncarnationHandle']>
@@ -29,6 +33,22 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     OrcaRuntimeWithInvalidateAllHandlesForPty['replaceSyntheticTerminalHandlesForRestoredPty']
   >
 
+  protected readonly sleptLeafHandles = new SleptLeafHandles({
+    identity: this.terminalIdentity,
+    runtimeId: this.runtimeId,
+    statusRowsOf: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? [],
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    savedPaneOf: (paneKey) => this.sleptAgents.savedPaneOf(paneKey),
+    latestDispatchOf: (paneKey) => this._orchestrationDb?.getLatestDispatchForTerminal('', paneKey),
+    adoptFirstPty: (leafKey, ptyId, generation) =>
+      this.adoptFirstPtyForLeafHandle(leafKey, ptyId, generation),
+    lineCursors: {
+      continueHandle: (handle, ptyId) => this.continueHandleLineCursors(handle, ptyId),
+      continueSavedPane: (ptyId, tabId, leafId) =>
+        this.continueSavedPaneLineCursors(ptyId, tabId, leafId)
+    }
+  })
+
   // Allocate before spawn so ORCA_TERMINAL_HANDLE lets agents self-identify; lazy RPC allocation reuses it.
   preAllocateHandleForPty(ptyId: string): string {
     const existing = this.handleByPtyId.get(ptyId)
@@ -42,7 +62,7 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
 
   /** A spawn into a pane takes the handle an Agent-slept pane already answers to, else a new one. */
   protected handleForPaneSpawn(paneKey: string): string {
-    return this.sleptPaneHandleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
+    return this.sleptAgents.handleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
   }
 
   createPreAllocatedTerminalHandle(): string {
@@ -76,6 +96,7 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
   }
 
   registerPreAllocatedHandleForPty(ptyId: string, handle: string): void {
+    this.sleptAgents.releaseStoppedName(ptyId, handle)
     if (this.pendingPtyHandleReplacementFences.get(ptyId)?.staleHandles.has(handle)) {
       // The provider can replay the old env handle after announcing a new
       // incarnation. Never let that predecessor alias be reintroduced.

@@ -7,9 +7,8 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiable } from '../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as StopTerminalsForWorktree } from '../terminal/stop/worktree-terminal-stop'
 import type { OrcaRuntimeWithStopTerminalsForProject as StopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
-import type { RuntimeFederationOperations } from '../orchestration/federation/runtime-federation-operations'
-import type { TerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/terminal-surface-identity'
 import type { RuntimeRestartRecovery } from '../orchestration/terminal-authority/runtime-restart-recovery'
+import type { TerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/terminal-surface-identity'
 import type { OrcaRuntimeWithOnPtyExit as OnPtyExit } from '../terminal/lifecycle/pty-exit-lifecycle'
 import type { OrcaRuntimeWithResolveWorktreeRemovalTarget as ResolveWorktreeRemovalTarget } from '../workspaces/workspace-removal-target'
 import type { SessionPtyOwnership } from '../session-lifecycle/projection/session-pty-ownership'
@@ -35,22 +34,22 @@ export type StopTerminalsForProjectResult = ReturnType<
   StopTerminalsForProject['stopTerminalsForProject']
 >
 export type ResolveOrchestrationWorkerServerArgs = Parameters<
-  RuntimeFederationOperations['resolveOrchestrationWorkerServer']
+  RuntimeRestartRecovery['resolveOrchestrationWorkerServer']
 >
 export type ResolveOrchestrationWorkerServerResult = ReturnType<
-  RuntimeFederationOperations['resolveOrchestrationWorkerServer']
+  RuntimeRestartRecovery['resolveOrchestrationWorkerServer']
 >
 export type CallOrchestrationWorkerServerArgs = Parameters<
-  RuntimeFederationOperations['callOrchestrationWorkerServer']
+  RuntimeRestartRecovery['callOrchestrationWorkerServer']
 >
 export type CallOrchestrationWorkerServerResult = ReturnType<
-  RuntimeFederationOperations['callOrchestrationWorkerServer']
+  RuntimeRestartRecovery['callOrchestrationWorkerServer']
 >
 export type SyncOrchestrationFederatedDispatchArgs = Parameters<
-  RuntimeFederationOperations['syncOrchestrationFederatedDispatch']
+  RuntimeRestartRecovery['syncOrchestrationFederatedDispatch']
 >
 export type SyncOrchestrationFederatedDispatchResult = ReturnType<
-  RuntimeFederationOperations['syncOrchestrationFederatedDispatch']
+  RuntimeRestartRecovery['syncOrchestrationFederatedDispatch']
 >
 export type HasExactPersistedTerminalSurfaceIdentityArgs = Parameters<
   TerminalSurfaceIdentity['matchesPersisted']

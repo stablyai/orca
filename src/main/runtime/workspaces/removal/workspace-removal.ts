@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         this.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, cleanupHostId)
-        const stopPtys = this.removalPtyStop(removalTarget.id, options)
+        const stopPtys = this.removalPtys.stopFor(removalTarget.id, options)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
           runtime: this,
           store,
@@ -234,7 +234,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
           stopPtys: options.requireMissingCheckout
-            ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
+            ? this.removalPtys.stopFor(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
           retirePreservedBranch: cleanup?.retire,
           rememberPreservedBranch: (result) => remember(result, registeredWorktree.head),

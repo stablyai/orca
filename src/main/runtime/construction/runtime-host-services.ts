@@ -51,7 +51,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected abstract updateLegacyWorkerTerminalRecoveryRetry(
     ...args: Calls.UpdateLegacyWorkerTerminalRecoveryRetryArgs
   ): Calls.UpdateLegacyWorkerTerminalRecoveryRetryResult
-  protected abstract resolveFolderWorkspaceConnectionId(workspace: FolderWorkspace): string | null
 
   protected abstract runWorktreeTerminalMutation<T>(
     worktreeId: string,
@@ -243,7 +242,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     getStore: () => this.store,
     resolveRepo: (...args) => this.managedWorktreeQueries.resolveRepoForConnection(...args),
     notifyReposChanged: () => this.notifyReposChanged(),
-    resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
+    resolveFolderConnectionId: (workspace) => this.workspaceSelection.folderConnectionId(workspace),
     acquireFileWatcherRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
     teardownFolderWorkspacePtys: (...target) =>
       teardownFolderWorkspacePtys(

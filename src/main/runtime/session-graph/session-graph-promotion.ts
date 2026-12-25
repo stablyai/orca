@@ -1,6 +1,6 @@
 import type { OrcaRuntimeWithResolveExitWaiters as ResolveExitWaitersMethods } from '../terminal/wait/terminal-wait-settlements'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { OrcaRuntimeWithHasTerminalsForWorktree as HasTerminalsForWorktreeMethods } from './session-graph-reload-lifecycle'
+import type { OrcaRuntimeWithSessionGraphReload as SessionGraphReloadMethods } from './session-graph-reload-lifecycle'
 import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey as GetPtyRecordForPaneKeyMethods } from '../orchestration/mailbox/routing/terminal-pane-mail-routing'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiableMethods } from '../terminal/layout/terminal-input-floor'
@@ -141,8 +141,8 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   }
 
   protected abstract beginGraphReload(
-    ...args: Parameters<HasTerminalsForWorktreeMethods['beginGraphReload']>
-  ): ReturnType<HasTerminalsForWorktreeMethods['beginGraphReload']>
+    ...args: Parameters<SessionGraphReloadMethods['beginGraphReload']>
+  ): ReturnType<SessionGraphReloadMethods['beginGraphReload']>
 
   protected abstract adoptFirstPtyForLeafHandle(
     ...args: Parameters<BindPtyIncarnationHandleMethods['adoptFirstPtyForLeafHandle']>
@@ -169,8 +169,8 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   ): ReturnType<RecordPtyWorktreeMethods['makeRuntimePaneKey']>
 
   abstract markGraphReady(
-    ...args: Parameters<HasTerminalsForWorktreeMethods['markGraphReady']>
-  ): ReturnType<HasTerminalsForWorktreeMethods['markGraphReady']>
+    ...args: Parameters<SessionGraphReloadMethods['markGraphReady']>
+  ): ReturnType<SessionGraphReloadMethods['markGraphReady']>
 
   protected abstract nextTitleObservationSequence(
     ...args: Parameters<GetPtyRecordForPaneKeyMethods['nextTitleObservationSequence']>

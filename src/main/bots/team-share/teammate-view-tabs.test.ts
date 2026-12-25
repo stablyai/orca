@@ -208,7 +208,7 @@ it('marks the host’s unread chats only on an owner’s phone reading its own l
   const ownersStream = await r.subscribe('owner-phone', false, undefined, 'mobile')
   const matesStream = await r.subscribe('mate-phone', false, undefined, 'mobile')
   // The owner's desktop Agents list holds O unread.
-  r.runtime.setAgentListPublication({
+  r.runtime.agentList.set({
     publishedAt: 1,
     verdicts: {
       [paneKey!]: {
