@@ -29,6 +29,7 @@ type NodeActions = {
   onRequestDelete: (node: TreeNode) => void
   onCollapseFolderSubtree: (node: TreeNode) => void
   onFindInFolder: (node: TreeNode) => void
+  onUploadFiles?: (node: TreeNode) => void
 }
 
 type FileExplorerVirtualRowsProps = NodeActions & {
@@ -161,6 +162,9 @@ const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
       onRequestDelete={() => props.onRequestDelete(node)}
       onCollapseFolderSubtree={() => props.onCollapseFolderSubtree(node)}
       onFindInFolder={() => props.onFindInFolder(node)}
+      onUploadFiles={
+        props.onUploadFiles && node.isDirectory ? () => props.onUploadFiles?.(node) : undefined
+      }
     />
   )
 })
@@ -202,6 +206,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onRequestDelete,
     onCollapseFolderSubtree,
     onFindInFolder,
+    onUploadFiles,
     onMoveDrop,
     onDragTargetChange,
     onDragSourceChange,
@@ -326,6 +331,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onRequestDelete={requestDelete}
               onCollapseFolderSubtree={onCollapseFolderSubtree}
               onFindInFolder={onFindInFolder}
+              onUploadFiles={onUploadFiles}
               onMoveDrop={moveDrop}
               onDragTargetChange={onDragTargetChange}
               onDragSourceChange={onDragSourceChange}

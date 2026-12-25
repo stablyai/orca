@@ -3806,6 +3806,9 @@
         "unauthorizedLinkUsedOrExpired": "Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Orca and open it."
       },
       "preloadApi": {
+        "downloadPickAgain": "Choose where to save '{{value0}}'",
+        "downloadPickAgainAction": "Save…",
+        "downloadPickAgainCancel": "Cancel",
         "attachFileAgain": "Attach the file again.",
         "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
         "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
@@ -17168,7 +17171,9 @@
             "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
             "revealInFinder": "Reveal in Finder",
             "openContainingFolder": "Open Containing Folder",
-            "revealInFileExplorer": "Reveal in File Explorer"
+            "revealInFileExplorer": "Reveal in File Explorer",
+            "uploadFiles": "Upload Files…",
+            "downloadHandedToBrowser": "Sent '{{value0}}' to your browser"
           },
           "FileExplorerToolbar": {
             "d238264654": "Show Git Ignored Files",

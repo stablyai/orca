@@ -1,3 +1,5 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
@@ -40,6 +42,7 @@ export async function downloadRuntimeFileToClient(
  * Opens a file with this client's default app, on the route it was read from. The OS can only
  * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first;
  * a WSL host's file on this Windows desktop opens in place.
+ * In a browser tab the file is downloaded instead.
  * False when no app opened it; a cancelled save dialog counts as handled.
  */
 export async function openRuntimeFileWithDefaultApp(
@@ -49,6 +52,10 @@ export async function openRuntimeFileWithDefaultApp(
   const openedInPlace = await openWslHostFileInPlace(source)
   if (openedInPlace !== null) {
     return openedInPlace
+  }
+  // A browser tab has no default app; handing the file to the browser is the nearest it can do.
+  if (isWebClientLocation()) {
+    return downloadToBrowser(source, isCurrent)
   }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {
@@ -61,6 +68,20 @@ export async function openRuntimeFileWithDefaultApp(
     return true
   }
   return window.api.shell.openFilePath(download.destinationPath, LOCAL_EXECUTION_HOST_ID)
+}
+
+async function downloadToBrowser(
+  source: RuntimeFileReadArgs,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const download = await downloadRuntimeFileToClient(source)
+  if (!download) {
+    return false
+  }
+  if (!download.canceled && isCurrent()) {
+    showDownloadedFileToast(download.destinationPath)
+  }
+  return true
 }
 
 async function downloadPairedHostFile(
