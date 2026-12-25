@@ -12,7 +12,7 @@ import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folde
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
-import { readBotProtection, withKeptProtection } from '#shared/bots/bot-protection-store'
+import { readBotProtection, withKeptProtection } from '#shared/bots/core/bot-protection-store'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
@@ -21,7 +21,7 @@ import {
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/core/bot-lookup-index'
 import { withBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,

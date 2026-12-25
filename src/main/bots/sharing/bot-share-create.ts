@@ -5,7 +5,7 @@ import { mascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/sharing/bot-package'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
-import type { BotController } from '../bot-controller'
+import type { BotController } from '../core/bot-controller'
 import {
   applyBotPackage,
   type BotPackageApplyDeps,

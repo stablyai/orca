@@ -103,14 +103,7 @@ export function wslMoveOrchestratorLine(
   switch (state.reason) {
     case 'stuck':
       // Never "failed": the projects moved; only an earlier move's settling did not finish.
-      return {
-        kind: 'stuck',
-        text: t(
-          'wslMove.orchestrator.stuck',
-          "An earlier move to the {{distro}} host hasn't finished settling.",
-          { distro: record.distro }
-        )
-      }
+      return { kind: 'stuck', text: earlierMoveSettlingText(record.distro, t) }
     case 'declined':
       // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
       // again" is a choice the user just made, and the row's own Move still offers the move.
@@ -218,6 +211,9 @@ function waitingLine(
       ...(detail ? { detail } : {})
     }
   }
+  if (connected && state.kind === 'backoff' && state.reason === 'wsl_move_already_in_flight') {
+    return { kind: 'waiting', text: earlierMoveSettlingText(distro, t) }
+  }
   if (
     connected ||
     host.connectOnLaunch ||
@@ -234,6 +230,13 @@ function waitingLine(
     )
   }
 }
+
+const earlierMoveSettlingText = (distro: string, t: Translate): string =>
+  t(
+    'wslMove.orchestrator.stuck',
+    "An earlier move to the {{distro}} host hasn't finished settling.",
+    { distro }
+  )
 
 /** A long path keeps its end, which names the project. */
 function shortPath(path: string): string {

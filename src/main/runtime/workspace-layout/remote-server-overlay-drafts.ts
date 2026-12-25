@@ -281,6 +281,7 @@ export function applyRemoteDesktopOverlayPatch(
     browserTab: hasBrowserRemoval ? createDesktopOnlyHeldOutsideWindowCheck(...window) : undefined,
     draft: patch.draftsRemove?.length
       ? createDraftHeldOutsideWindowCheck(...window, isMovedText)
-      : undefined
+      : undefined,
+    layoutOf: (key) => layouts.cacheFor(envId)?.get(key)
   })
 }

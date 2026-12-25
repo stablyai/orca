@@ -1,5 +1,5 @@
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotHomeTab } from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab } from '../../../../../shared/bots/chats/bot-home-tab'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabBarItem } from './tab-bar-item-model'

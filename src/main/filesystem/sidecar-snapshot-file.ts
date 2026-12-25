@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
-  writeFileDurable
+  writeFileDurableIfCurrent
 } from './durable-file-write'
 
 const queues = new Map<string, Promise<unknown>>()
@@ -40,7 +40,12 @@ export async function readSidecarSnapshot(file: string): Promise<unknown> {
   }
 }
 
-export async function writeSidecarSnapshot(file: string, payload: unknown): Promise<void> {
+/** `beforePublish` runs once the new snapshot is durable, and again if publishing is retried; throwing keeps the old file. */
+export async function writeSidecarSnapshot(
+  file: string,
+  payload: unknown,
+  beforePublish?: () => Promise<void>
+): Promise<void> {
   let cleanup = staleTempCleanups.get(file)
   if (!cleanup) {
     cleanup = removeStaleDurableWriteTempFiles(file, { minimumAgeMs: STALE_TEMP_AGE_MS })
@@ -52,5 +57,13 @@ export async function writeSidecarSnapshot(file: string, payload: unknown): Prom
     })
   }
   await cleanup
-  await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify(payload))
+  await writeFileDurableIfCurrent(
+    durableWriteTempPath(file),
+    file,
+    JSON.stringify(payload),
+    async () => {
+      await beforePublish?.()
+      return true
+    }
+  )
 }

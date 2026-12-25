@@ -3,7 +3,7 @@ import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { HostlessChatsAreLocal } from '../../../../../shared/bots/bot-home-tab'
+import type { HostlessChatsAreLocal } from '../../../../../shared/bots/chats/bot-home-tab'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findBotByWorkspace, findBotForChatTab } from '../workspaces/bot-workspace'
 import {

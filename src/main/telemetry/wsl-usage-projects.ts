@@ -13,20 +13,21 @@ import {
   resolveLocalLaunchScopeRuntime,
   resolveLocalWorkspaceRuntime
 } from '../workspaces/execution-host/local-project-runtime-resolution'
-import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import {
   classifyLocalWslProject,
   classifyWslHostProject,
-  isUnmovedOnUnknownDrive,
+  isMovedWslRow,
   type WslUsageProject
 } from './wsl-usage-snapshot'
 
 export type WslUsageStore = Pick<
   Store,
-  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups'
+  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
 > &
   StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
-    getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
+    getSettings: () => Partial<
+      Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
+    >
   }
 
 export function collectWslProjects(
@@ -101,27 +102,23 @@ export function collectWslProjects(
   return projects
 }
 
-/** Local projects on a drive letter whose target Windows never gave; 0 where no WSL can be behind it. */
-export function countProjectsOnUnknownDrives(store: WslUsageStore): number {
-  if (noWslForMappedDrives()) {
-    return 0
-  }
+/** This computer's unmoved repos and folder workspaces. */
+export function unmovedLocalRows(store: WslUsageStore): (Pick<Repo, 'path'> & { repo?: Repo })[] {
   const repos = store.getRepos()
   const folderWorkspaces = store.getFolderWorkspaces()
   const catalog = { folderWorkspaces, projectGroups: store.getProjectGroups(), repos }
-  return (
-    repos.filter(
-      (repo) =>
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        isUnmovedOnUnknownDrive(repo, { repoId: repo.id })
-    ).length +
-    folderWorkspaces.filter(
-      (folder) =>
-        resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
-        isUnmovedOnUnknownDrive(
-          { path: folder.folderPath, orcadRetained: folder.orcadRetained },
-          { folderWorkspaceId: folder.id }
-        )
-    ).length
-  )
+  return [
+    ...repos.flatMap((repo) =>
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+      !isMovedWslRow(repo, { repoId: repo.id })
+        ? [{ path: repo.path, repo }]
+        : []
+    ),
+    ...folderWorkspaces.flatMap((folder) =>
+      resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
+      !isMovedWslRow(folder, { folderWorkspaceId: folder.id })
+        ? [{ path: folder.folderPath }]
+        : []
+    )
+  ]
 }
