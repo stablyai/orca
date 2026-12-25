@@ -82,6 +82,27 @@ export function getRemoteRuntimeTerminalMultiplexer(
   return multiplexer
 }
 
+export function prewarmRemoteRuntimeTerminalMultiplexer(environmentId: string) {
+  const warm = getRemoteRuntimeTerminalMultiplexer(environmentId)
+  let claimed = false
+  return {
+    release: warm.prewarm(),
+    take(target: string) {
+      // Only the creating pane may claim its isolated channel, and only while still registered.
+      if (
+        !claimed &&
+        target === environmentId &&
+        soleTerminalMultiplexers.has(warm) &&
+        warm.matchesCurrentEnvironmentRevision()
+      ) {
+        claimed = true
+        return warm
+      }
+      return getRemoteRuntimeTerminalMultiplexer(target)
+    }
+  }
+}
+
 export function resetRemoteRuntimeTerminalMultiplexersForTests(): void {
   multiplexers.clear()
   hostsCuttingSharedStreams.clear()

@@ -1,6 +1,7 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getClaudeResetOffers } from '../../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   isCodexUsageSignInRequired,
@@ -105,10 +106,11 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
   return hasStaleWindow || isRetryableUsageError(p, now)
 }
 
-/** True when a row can offer a provider's reset action (derived, nothing stored). */
+/** True when a row can offer a provider's reset action (derived, nothing stored). With `now`, for
+ *  drawing the button, limits whose reset passed don't count. */
 export function canOfferReset(
   p: ProviderRateLimits,
-  options: { canRedeemReset: boolean; isSelectedAccount?: boolean }
+  options: { canRedeemReset: boolean; isSelectedAccount?: boolean; now?: number }
 ): boolean {
   if (options.isSelectedAccount === false || !options.canRedeemReset) {
     return false
@@ -117,11 +119,11 @@ export function canOfferReset(
     return (
       !(p.status === 'error' && isCodexUsageSignInRequired(p)) &&
       (p.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
-      hasExhaustedUsageWindow(p)
+      hasExhaustedUsageWindow(options.now === undefined ? p : withoutResetWindows(p, options.now))
     )
   }
   if (p.provider === 'claude') {
-    return p.status !== 'unavailable' && getClaudeResetOffers(p).length > 0
+    return p.status !== 'unavailable' && getClaudeResetOffers(p, options.now).length > 0
   }
   return false
 }

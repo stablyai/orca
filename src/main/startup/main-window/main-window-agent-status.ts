@@ -89,7 +89,7 @@ export function sendAgentStatusToFullWindows(
   }
   let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
-  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire (D10 / F4).
+  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire.
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
@@ -176,7 +176,7 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator.
     if (structuredHost) {
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)

@@ -16,10 +16,10 @@ import {
   type BotItemFilter,
   type BotItemGroupId
 } from '../../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/bot-item-walk'
-import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
+import { mergeBotItemsByUid } from '../../../../src/shared/bots/items/bot-item-merge'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/items/bot-item-walk'
+import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -35,9 +35,9 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
-import type { PhoneBot } from '../host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'

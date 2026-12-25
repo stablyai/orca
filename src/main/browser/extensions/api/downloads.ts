@@ -181,11 +181,11 @@ function startDownload(
       }
       clearTimeout(timer)
       caller.session.off('will-download', onWillDownload)
-      browserManager.markExtensionDownload(item)
+      browserManager.downloadClaims.markExtensionDownload(item)
       if (place.savePath !== undefined) {
-        browserManager.requestDownloadSavePath(item, place.savePath)
+        browserManager.downloadIntake.requestSavePath(item, place.savePath)
       } else if (place.filename !== undefined) {
-        browserManager.requestDownloadFilename(item, place.filename)
+        browserManager.downloadIntake.requestFilename(item, place.filename)
       }
       track(caller, id, item)
       resolve(id)

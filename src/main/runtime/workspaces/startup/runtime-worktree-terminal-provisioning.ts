@@ -4,6 +4,7 @@ import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/c
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 type TerminalResult = { handle: string }
@@ -40,6 +41,8 @@ export type WorktreeTerminalProvisioningHost = {
     worktreeId: string,
     tabs: DefaultTerminalTab[]
   ) => Promise<readonly { tabId: string }[] | null>
+  /** Setup opens before the agent its caller will add; that agent's tab still goes first. */
+  expectAgentTab?: (worktreeId: string) => void
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
 }
@@ -261,6 +264,14 @@ export async function provisionWorktreeTerminals(
           args.setup.shell
         )
       const env = { ...args.setup.envVars, ...observed?.env }
+      if (
+        args.callerProvidesSurface &&
+        !args.hasStartupTerminal &&
+        !args.startupNeedsTerminal &&
+        primaryHandle === null
+      ) {
+        host.expectAgentTab?.(args.worktreeId)
+      }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
         title: host.getSetupTerminalTitle?.() ?? 'Setup',
@@ -279,7 +290,7 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`
     )

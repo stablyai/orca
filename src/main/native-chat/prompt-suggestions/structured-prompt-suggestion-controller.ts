@@ -3,8 +3,8 @@ import {
   isEligibleSidecarSuggestionTurn,
   providerUsesSidecarPromptSuggestions
 } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-eligibility'
-import type { JournalWriterCommit } from '../agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { readAndCompilePromptSuggestionContext } from './prompt-suggestion-context-compiler'
 import { runSidecarPromptSuggestion } from './prompt-suggestion-sidecar-runner'
 import {
