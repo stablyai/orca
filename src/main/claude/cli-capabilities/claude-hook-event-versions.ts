@@ -99,7 +99,6 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
   return claudeVersionReaches(version, CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION)
 }
 
-// Unknown versions stay synchronous, which every Claude accepts.
 export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
 }

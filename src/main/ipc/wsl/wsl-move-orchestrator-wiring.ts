@@ -1,5 +1,5 @@
 /**
- * The move orchestrator's production ports and IPC (D3a). Dark: with the internal WSL hosts gate
+ * The move orchestrator's production ports and IPC. Dark: with the internal WSL hosts gate
  * closed, or until a WSL host service exists, nothing is constructed and the IPC answers empty.
  * Automatic starts also stop when ORCA_WSL_MOVE_AUTO=0; explicit user actions still run.
  */
@@ -73,7 +73,7 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-// The R38 Restore is retired: an older window's `restore` is refused like any unknown action.
+// Restore after a replaced distro is retired: an older window's `restore` is refused like any unknown action.
 const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'retry',
   'not-now',
@@ -182,7 +182,7 @@ export function registerWslMoveOrchestrator(
     const orchestrator = currentWslMoveOrchestrator()
     return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
   })
-  // T2: the window opened a bridge project of this distro; the orchestrator checks it is running.
+  // The window opened a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
     (event: { sender?: WebContents }, distro: unknown): void => {

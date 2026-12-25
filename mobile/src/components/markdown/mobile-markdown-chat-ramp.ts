@@ -51,11 +51,13 @@ export const chatStylesSheet = themedStyles((colors, scheme) => {
     },
     tableFade: { backgroundColor: colors.chatCanvas },
     table: { ...base.table, backgroundColor: 'transparent' },
-    tableCell: {
-      ...base.tableCell,
+    tableCellText: {
       fontSize: CHAT_BODY - 1,
       lineHeight: chatText.lineHeight - 2,
-      color: colors.chatForegroundStrong,
+      color: colors.chatForegroundStrong
+    },
+    tableCell: {
+      ...base.tableCell,
       borderRightWidth: 0,
       borderBottomWidth: StyleSheet.hairlineWidth,
       paddingLeft: 0,
@@ -63,11 +65,13 @@ export const chatStylesSheet = themedStyles((colors, scheme) => {
       paddingVertical: 9
     },
     tableCellLastColumn: { borderRightWidth: 0, paddingRight: 0 },
-    tableHeader: {
+    tableHeaderText: {
       fontWeight: '600' as const,
       fontSize: reading.row,
       lineHeight: reading.rowLeading,
-      color: colors.textSecondary,
+      color: colors.textSecondary
+    },
+    tableHeader: {
       backgroundColor: 'transparent',
       borderBottomWidth: 1,
       borderColor: colors.markdownRule,

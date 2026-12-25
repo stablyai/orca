@@ -12,7 +12,6 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 export const TERMINAL_WORKTREE_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 4
-export const TERMINAL_WORKTREE_PARK_DELAY_MS = TERMINAL_WORKTREE_COLD_PARK_DELAY_MS
 export const TERMINAL_TAB_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_TAB_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
@@ -82,13 +81,11 @@ export function isSnapshotBackedTerminalPty(ptyId: string | null, worktreeId: st
 }
 
 export type TerminalParkRestorePolicy = {
-  /** settings.terminalSshViewParking !== false — the C1 SSH-parking kill switch. */
+  /** settings.terminalSshViewParking !== false — the SSH-parking kill switch. */
   sshParkingEnabled?: boolean
   /** Exact paired environments whose host advertises bounded snapshot restore. */
   pairedRuntimeParkingEnvironmentIds?: ReadonlySet<string>
 }
-
-import './paired-runtime-parking-capabilities'
 
 // SSH uses local main’s model; paired PTYs require their exact host’s bounded-restore capability.
 export function isParkRestorableTerminalPty(
@@ -240,43 +237,6 @@ export function selectIdsBeyondHotRetain(
     coldParkedIds.add(candidate.id)
   }
   return coldParkedIds
-}
-
-export function selectColdParkedTerminalWorktrees(
-  args: {
-    worktrees: readonly TerminalWorktreeColdParkCandidate[]
-    pendingStartupByTabId: Readonly<Record<string, unknown>>
-    parkingEnabled: boolean
-    nowMs: number
-    restorePolicy?: TerminalParkRestorePolicy
-  } & TerminalColdParkPolicyOverrides
-): Set<string> {
-  if (!args.parkingEnabled) {
-    return new Set()
-  }
-  const coldParkDelayMs = args.coldParkDelayMs ?? TERMINAL_WORKTREE_COLD_PARK_DELAY_MS
-  const candidates: ColdParkRetainCandidate[] = []
-  for (const worktree of args.worktrees) {
-    if (
-      worktree.hiddenSinceMs === null ||
-      !canParkTerminalWorktreeRenderers({
-        ...worktree,
-        pendingStartupByTabId: args.pendingStartupByTabId,
-        parkingEnabled: args.parkingEnabled,
-        nowMs: args.nowMs,
-        coldParkDelayMs,
-        ...(args.restorePolicy ? { restorePolicy: args.restorePolicy } : {})
-      })
-    ) {
-      continue
-    }
-    candidates.push({ id: worktree.worktreeId, hiddenSinceMs: worktree.hiddenSinceMs })
-  }
-  return selectIdsBeyondHotRetain(candidates, {
-    nowMs: args.nowMs,
-    hotRetainMs: args.hotRetainMs ?? TERMINAL_WORKTREE_HOT_RETAIN_MS,
-    hotRetainLimit: args.hotRetainLimit ?? TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
-  })
 }
 
 export function selectColdParkedTerminalTabs(

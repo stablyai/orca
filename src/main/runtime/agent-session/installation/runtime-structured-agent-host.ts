@@ -1,3 +1,4 @@
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
@@ -46,7 +47,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
-import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { createUnsentTextPaneMover } from '../../session-lifecycle/projection/unsent-text-pane-mover'
 import {
   isCodexPaneAccountsWarm,
   peekCodexPaneAccount,
@@ -98,7 +99,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: (workspaceId) => this.resolveRuntimeWorkspacePath(workspaceId),
+      // A moved project's chat keeps its folder once its row is gone or its drive letter is reused.
+      resolveWorkspacePath: async (workspaceId) =>
+        wslMovedChatFolder(this.store, workspaceId) ??
+        this.resolveRuntimeWorkspacePath(workspaceId),
       createWorkspacePathResolver: () => this.createRuntimeWorkspacePathResolver(),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', getSettings(), options),
@@ -158,7 +162,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     )
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
       `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
-    const paneMover = new AutomaticPaneMover({
+    const paneMover = createUnsentTextPaneMover(this, () => this.notifier, {
       paneRestartDispatchId: (key) => this.paneRestartDispatchId(key),
       capturePaneRestartWorker: (pane) => this.capturePaneRestartWorker(pane),
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
