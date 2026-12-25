@@ -236,7 +236,8 @@ export class WindowGroupOwnership {
    */
   routeLayoutCommand(
     command: GroupLayoutCommand,
-    visibility?: LayoutClientVisibility
+    visibility?: LayoutClientVisibility,
+    remoteFolded = false
   ): Promise<LayoutApplyReply> | null {
     if (this.state.appliedGroups.size === 0) {
       return null
@@ -267,7 +268,7 @@ export class WindowGroupOwnership {
     const anchor = splitAnchorOf(command)
     return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
       ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
-      : routeFoldedRemoteMoveTab(this.ctx(), ws, layout, command, visibility)
+      : routeFoldedRemoteMoveTab(this.ctx(), ws, layout, command, visibility, remoteFolded)
   }
 
   /**

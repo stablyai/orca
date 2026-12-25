@@ -247,7 +247,10 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+    handler: async (
+      params,
+      { runtime, clientCapabilities, pairedDeviceId, windowKey, connectionId }
+    ) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -262,7 +265,9 @@ export const LAYOUT_APPLY_METHODS = [
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
         visibility,
-        params.durable === true
+        params.durable === true,
+        // Matches layout.subscribe: only windowless RPC connections receive folded remote projections.
+        windowKey === undefined && connectionId !== undefined
       )
     }
   }),

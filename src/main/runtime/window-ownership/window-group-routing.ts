@@ -76,9 +76,10 @@ export function routeFoldedRemoteMoveTab(
   ws: WorkspaceIdentity,
   layout: Pick<WorkspaceLayout, 'groups' | 'tabs'>,
   command: GroupLayoutCommand,
-  visibility: LayoutClientVisibility | undefined
+  visibility: LayoutClientVisibility | undefined,
+  remoteFolded = false
 ): Promise<LayoutApplyReply> | null {
-  if (visibility?.group !== undefined || command.type !== 'moveTab') {
+  if (!remoteFolded || visibility?.group !== undefined || command.type !== 'moveTab') {
     return null
   }
   const foldedMove = rewriteFoldedRemoteMoveTab(

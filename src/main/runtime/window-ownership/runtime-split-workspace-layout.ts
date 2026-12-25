@@ -208,7 +208,8 @@ export async function applyClientLayoutCommand(
   command: WindowLayoutCommand,
   windowKey: string | undefined,
   base: LayoutClientVisibility | undefined,
-  durable = false
+  durable = false,
+  remoteFolded = false
 ): Promise<LayoutApplyReply> {
   const attribution = writerAttributionForWindow(windowKey)
   let gatedCommand: WindowLayoutCommand = command
@@ -277,18 +278,17 @@ export async function applyClientLayoutCommand(
   const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
   const run = { ...(visibility ? { visibility } : {}), ...(durable ? { durable: true } : {}) }
   const reply = await runWithWindowWriteAttribution(attribution, () =>
-    deps.apply(gatedCommand, visibility || durable ? run : undefined)
+    remoteFolded && gatedCommand.type === 'moveTab'
+      ? (deps.ownership.groups.routeLayoutCommand(gatedCommand, visibility, true) ??
+        deps.apply(gatedCommand, visibility || durable ? run : undefined))
+      : deps.apply(gatedCommand, visibility || durable ? run : undefined)
   )
-  if (refusedRenames && reply.ok) {
-    return {
-      ...reply,
-      result: {
-        ...reply.result,
-        untitled: [...(reply.result.untitled ?? []), ...refusedRenames]
+  return refusedRenames && reply.ok
+    ? {
+        ...reply,
+        result: { ...reply.result, untitled: [...(reply.result.untitled ?? []), ...refusedRenames] }
       }
-    }
-  }
-  return reply
+    : reply
 }
 
 /** Main's side of split workspaces for the runtime, over its own layout stream and apply. */
@@ -304,9 +304,10 @@ export class RuntimeSplitWorkspaces {
     command: WindowLayoutCommand,
     windowKey: string | undefined,
     base: LayoutClientVisibility | undefined,
-    durable = false
+    durable = false,
+    remoteFolded = false
   ): Promise<LayoutApplyReply> {
-    return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
+    return applyClientLayoutCommand(this.deps, command, windowKey, base, durable, remoteFolded)
   }
 
   /** Routes commands across owners for every sender; the ownership commit's own apply (`onApplied`) is already routed. */
