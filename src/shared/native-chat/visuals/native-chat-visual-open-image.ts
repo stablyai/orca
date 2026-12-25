@@ -1,5 +1,6 @@
 import { decodeBase64Prefix } from '../../file-preview/raster-image-base64-preview'
-import { hasValidSvgRoot, hasValidVisualRasterDimensions } from './native-chat-visual-image-bounds'
+import { hasValidVisualRasterDimensions } from './native-chat-visual-image-bounds'
+import { hasValidSvgRoot } from './native-chat-visual-svg-bounds'
 import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-images'
 
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'

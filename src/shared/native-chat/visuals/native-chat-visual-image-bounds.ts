@@ -13,7 +13,6 @@ import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-images'
 // Bound ISOBMFF traversal so malformed nested containers cannot spin the host renderer.
 const AVIF_MAX_BOXES = 512
 const AVIF_INITIAL_PROBE_BYTES = 4096
-const SVG_PROLOG = /^(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^\]]*\][^>]*)?>)*/i
 
 function readUint32Be(bytes: Uint8Array, offset: number): number {
   return (
@@ -237,49 +236,4 @@ export function hasValidVisualRasterDimensions(
       NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES
     )
   }
-}
-
-const SVG_UNIT_TO_PX: Record<string, number> = {
-  '': 1,
-  px: 1,
-  in: 96,
-  cm: 96 / 2.54,
-  mm: 96 / 25.4,
-  pt: 96 / 72,
-  pc: 16,
-  q: 96 / 101.6
-}
-
-function parseSvgPixelLength(value: string): number | null {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(px|in|cm|mm|pt|pc|q)?\s*$/i.exec(value)
-  if (!match) {
-    return null
-  }
-  const parsed = Number(match[1]) * (SVG_UNIT_TO_PX[(match[2] ?? '').toLowerCase()] ?? 1)
-  return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : null
-}
-
-/** Confirm an SVG payload starts with `<svg` and any explicit pixel width/height stays within preview limits. */
-export function hasValidSvgRoot(svgText: string): boolean {
-  const head = svgText.slice(0, 4096)
-  const root = SVG_PROLOG.exec(head)?.[0].length ?? 0
-  if (!/^<svg[ \t\r\n/>]/.test(head.slice(root, root + 5))) {
-    return false
-  }
-  const tagEnd = head.indexOf('>', root)
-  if (tagEnd === -1) {
-    return false
-  }
-  const openTag = head.slice(root, tagEnd + 1)
-  const widthMatch = /\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(openTag)
-  const heightMatch = /\bheight\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(openTag)
-  const width = widthMatch ? parseSvgPixelLength(widthMatch[1] ?? widthMatch[2] ?? '') : null
-  const height = heightMatch ? parseSvgPixelLength(heightMatch[1] ?? heightMatch[2] ?? '') : null
-  if (width !== null && !isRasterImagePreviewDimensions({ width, height: height ?? 1 })) {
-    return false
-  }
-  if (height !== null && !isRasterImagePreviewDimensions({ width: width ?? 1, height })) {
-    return false
-  }
-  return true
 }

@@ -25,6 +25,8 @@ export type NativeChatMediaViewerProps = {
   fallback?: React.ReactNode
   annotatable?: boolean
   annotateHidden?: boolean
+  /** Hide native Download (e.g. untrusted inline visual SVGs must not export raw SVG documents). */
+  downloadHidden?: boolean
   startAnnotating?: boolean
   onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
   copySrc?: string

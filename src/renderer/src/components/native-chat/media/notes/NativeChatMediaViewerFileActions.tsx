@@ -29,7 +29,7 @@ export function NativeChatMediaViewerFileActions({
   onOpenInEditor,
   noteCount = 0
 }: {
-  downloadName: string
+  downloadName: string | null
   src: string | null
   onOpenInEditor?: () => void
   /** Notes in the viewer: Open in editor adds them to the message first, as Close does. */
@@ -54,23 +54,25 @@ export function NativeChatMediaViewerFileActions({
   return (
     <>
       <CopyImageButton key={src} src={src} />
-      <Button
-        asChild
-        variant="media-dock-ghost"
-        size="icon-toolbar"
-        aria-disabled={!src}
-        className={cn(!src && 'pointer-events-none')}
-      >
-        <a
-          href={src ?? undefined}
-          download={downloadName}
-          onClick={(event) => downloadRemoteNativeChatImageOnClick(event, src, downloadName)}
-          aria-label={t('components.native-chat.notes.download', 'Download')}
-          title={t('components.native-chat.notes.download', 'Download')}
+      {downloadName !== null ? (
+        <Button
+          asChild
+          variant="media-dock-ghost"
+          size="icon-toolbar"
+          aria-disabled={!src}
+          className={cn(!src && 'pointer-events-none')}
         >
-          <Download className="size-3.5" />
-        </a>
-      </Button>
+          <a
+            href={src ?? undefined}
+            download={downloadName}
+            onClick={(event) => downloadRemoteNativeChatImageOnClick(event, src, downloadName)}
+            aria-label={t('components.native-chat.notes.download', 'Download')}
+            title={t('components.native-chat.notes.download', 'Download')}
+          >
+            <Download className="size-3.5" />
+          </a>
+        </Button>
+      ) : null}
     </>
   )
 }

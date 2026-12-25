@@ -80,6 +80,8 @@ function focusHostContainerAfterClose(
   }
 }
 
+const SVG_DATA_URI = /^data:image\/svg\+xml(?:[;,]|$)/i
+
 function VisualImageZoomDialog({
   image,
   fallbackTitle,
@@ -91,6 +93,7 @@ function VisualImageZoomDialog({
   opener: RefObject<Element | null>
   onClose: () => void
 }): React.JSX.Element {
+  const isSvg = Boolean(image && SVG_DATA_URI.test(image.src))
   return (
     <NativeChatMediaViewer
       open={image !== null}
@@ -102,9 +105,10 @@ function VisualImageZoomDialog({
       src={image?.src ?? null}
       imageKey={image ? String(image.key) : undefined}
       title={image?.alt || fallbackTitle}
-      source={image ? { url: image.src } : {}}
+      source={image && !isSvg ? { url: image.src } : {}}
       opener={opener}
       annotatable={Boolean(image)}
+      downloadHidden={isSvg}
       copySrc={copyableNativeChatImageSrc(image?.src)}
       onInteractOutside={keepPreviewOpenForChatMenu}
     />

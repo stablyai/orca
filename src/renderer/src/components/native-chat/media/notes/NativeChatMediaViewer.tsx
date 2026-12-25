@@ -109,6 +109,7 @@ function ViewerBody({
   fallback,
   annotatable = true,
   annotateHidden = false,
+  downloadHidden = false,
   startAnnotating = false,
   onPrevious,
   onNext,
@@ -380,7 +381,7 @@ function ViewerBody({
           />
         </div>
         <NativeChatMediaViewerDock
-          downloadName={imageDownloadName(title, source)}
+          downloadName={downloadHidden ? null : imageDownloadName(title, source)}
           src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
           inVideoTab={!!videoTab}

@@ -241,6 +241,10 @@ describe('native chat visual open-image protocol', () => {
   it('accepts supported formats with valid bounds, decodes mixed-percent SVGs, and bounds alt without splitting emoji', () => {
     const mixedPercentSvg = 'data:image/svg+xml,%3Csvg width="100%" height="100%"></svg>'
     const malformedPercentSvg = 'data:image/svg+xml,%3Csvg%20width%3D%22100%25%22%3E%ZZ%3C/svg%3E'
+    const dataAttrSvg =
+      'data:image/svg+xml;charset=utf-8,<svg data-width="40000" data-height="40000" width="100" height="100"></svg>'
+    const quotedAttrSvg =
+      'data:image/svg+xml;charset=utf-8,<svg aria-label=\'width="40000" >\' width="100" height="100"></svg>'
     const avifWithMdat = buildAvifDataUri([ispeBox(64, 32)], [isoBox('mdat', new Uint8Array(8192))])
     const validSources = [
       [`DATA:IMAGE/PNG;BASE64, ${TINY_PNG_BASE64}\n`, TINY_PNG_DATA_URI],
@@ -254,7 +258,9 @@ describe('native chat visual open-image protocol', () => {
       ['data:image/svg+xml;charset=utf-8;base64,PHN2Zy8+', 'data:image/svg+xml;base64,PHN2Zy8+'],
       [SVG_UTF8_DATA_URI, SVG_UTF8_DATA_URI],
       [mixedPercentSvg, mixedPercentSvg],
-      [malformedPercentSvg, malformedPercentSvg]
+      [malformedPercentSvg, malformedPercentSvg],
+      [dataAttrSvg, dataAttrSvg],
+      [quotedAttrSvg, quotedAttrSvg]
     ] as const
 
     for (const [input, expected] of validSources) {
@@ -385,6 +391,8 @@ describe('native chat visual open-image protocol', () => {
       'data:image/svg+xml;charset=utf-8,<html><script>alert(1)</script></html>',
       'data:image/svg+xml;base64,PGh0bWw+PC9odG1sPg==',
       'data:image/svg+xml;charset=utf-8,<svg width="40000" height="40000"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg aria-label=">" width="40000" height="100"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="100" height="40000"></svg>',
       'data:image/svg+xml;charset=utf-8,<svg width="1000in" height="1000in"></svg>',
       OVERSIZED_PNG_DATA_URI,
       OVERSIZED_AVIF_DATA_URI,

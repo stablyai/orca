@@ -47,7 +47,7 @@ export function NativeChatMediaViewerDock({
   notice,
   onControlsWidthChange
 }: {
-  downloadName: string
+  downloadName: string | null
   src: string | null
   inVideoTab?: boolean
   panZoom: PanZoomViewport
