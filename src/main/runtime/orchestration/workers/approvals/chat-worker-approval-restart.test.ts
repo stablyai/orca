@@ -53,6 +53,7 @@ let db: OrchestrationDb | undefined
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   db?.close()
@@ -80,13 +81,8 @@ async function answerThenAdopt(
     creator: { kind: 'system' },
     maxDepth: 10
   })
-  // The rig attaches with ids minted at its own fixed time; the answer mints a real one.
-  let now = () => HOST_TEST_NOW
-  const current = await createQueuedMessageTestRig({
-    sessionId: SESSION,
-    restartable: true,
-    now: () => now()
-  })
+  vi.useFakeTimers({ toFake: ['Date'], now: HOST_TEST_NOW })
+  const current = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
   rig = current
   setStructuredAgentSessionHost(current.host)
   await vi.waitFor(() =>
@@ -119,16 +115,12 @@ async function answerThenAdopt(
     approvalReportId(dispatch.id, PROMPT_ID, 'open'),
     { getDb: () => database, isWaitingForMail: () => false, notify }
   )
-  now = Date.now
   expect(await answer(dispatch.id)).toMatchObject({ ok: true })
-  const answered = Date.now()
 
   await current.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(current.host)
-  if (answeredBeforeThisStart) {
-    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(answered))
-    vi.spyOn(process, 'uptime').mockReturnValue(0)
-  }
+  vi.setSystemTime(HOST_TEST_NOW + 60_000)
+  vi.spyOn(process, 'uptime').mockReturnValue(answeredBeforeThisStart ? 5 : 3_600)
   await new ChatWorkerApprovalWatch({
     getDb: () => database,
     notify,
