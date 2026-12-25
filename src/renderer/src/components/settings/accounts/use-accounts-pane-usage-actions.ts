@@ -31,7 +31,7 @@ async function requestRemoteProviderUsage(
   provider: 'claude' | 'codex'
 ): Promise<ProviderAccountsSnapshot> {
   const send = (withProvider: boolean) =>
-    callRuntimeRpc<ProviderAccountsSnapshot>(
+    callRuntimeRpc(
       { kind: 'environment', environmentId },
       'accounts.list',
       {
