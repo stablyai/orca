@@ -6,12 +6,12 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { botChatListView } from '../../../../shared/bots/bot-chat-tree-view'
 import { BotChatRows } from './BotChatRows'
 
-// "x" is any other chat between the runs.
+// "x…" is any other chat between the runs.
 const run = (chatId: string): BotChatTreeChat => ({
   chatId,
   title: chatId,
   origin: 'automation',
-  foldableRunOf: chatId === 'x' ? undefined : 'a',
+  foldableRunOf: chatId.startsWith('x') ? undefined : 'a',
   live: 'idle',
   lastActiveAt: 1,
   unread: false,
@@ -31,6 +31,8 @@ function list(ids: string[]) {
     rendered = []
     return (
       <BotChatRows
+        pinned={[]}
+        searching={false}
         hits={botChatListView(chatIds.map(run), { steps: 0, query: '', search: null }).found}
         renderChat={(chat) => {
           rendered.push(chat.chatId)
@@ -60,6 +62,38 @@ it('moves the focus to the line when the focused row folds away', () => {
   screen.getByText('a3').focus()
   show(['a4', 'a3', 'a2', 'a1'])
   expect(document.activeElement).toBe(line())
+})
+
+it('moves the focus to the row in its place when the focused row leaves the list', () => {
+  const { show } = list(['x1', 'x2', 'x3'])
+  screen.getByText('x2').focus()
+  show(['x1', 'x3'])
+  expect(document.activeElement).toBe(screen.getByText('x3'))
+  show(['x1'])
+  expect(document.activeElement).toBe(screen.getByText('x1'))
+})
+
+it('keeps the focus on a row that moves down, and on its row when the focused control goes', () => {
+  const view = (pinned: string[], rest: string[], menu: boolean) => (
+    <BotChatRows
+      pinned={pinned.map((id) => ({ chat: run(id), matches: null }))}
+      hits={rest.map((id) => ({ chat: run(id), matches: null }))}
+      searching={false}
+      renderChat={({ chatId }) => (
+        <>
+          <button>{chatId}</button>
+          {menu ? <button>{`${chatId} menu`}</button> : null}
+        </>
+      )}
+    />
+  )
+  const { rerender } = render(view(['x2'], ['x1', 'x3'], true))
+  const menu = screen.getByText('x2 menu')
+  menu.focus()
+  rerender(view([], ['x1', 'x2', 'x3'], true))
+  expect(document.activeElement).toBe(menu)
+  rerender(view([], ['x1', 'x2', 'x3'], false))
+  expect(document.activeElement).toBe(screen.getByText('x2'))
 })
 
 it('never takes the focus back once it has left the line', () => {

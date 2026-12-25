@@ -1,8 +1,15 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botOwnChatTree,
+  type BotChatOrigin,
+  type BotChatTreeChat
+} from '../../../../shared/bots/bot-chat-tree'
+import { botChatPinChange, withBotChatPins } from '../../../../shared/bots/bot-chat-pins'
+import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   BotChatAdoptContinuedHome,
+  BotChatPin,
   BotChatSearch,
   BotChatsOwn,
   BotChatTreeRead
@@ -15,8 +22,9 @@ import {
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { defineMethod, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import {
+  actingTeammateOf,
   botChatsOfPerson,
   botShareScopeOf,
   withBotChatPeople
@@ -59,6 +67,23 @@ function chatTreeViewerOf(
   return share.viewsOwnerList
     ? { person: 'owner', ownerName: hostOwnerName(), teammateReads: true }
     : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
+}
+
+/** Whose pins a call reads and moves: the person who acts, whichever list they view. */
+function pinPersonOf(context: Pick<RpcContext, 'callerScope'>): BotHomeOf {
+  const teammate = actingTeammateOf(context)
+  return teammate ? { accountId: teammate.accountId } : 'owner'
+}
+
+/** Whether the list the caller reads offers Pin on this chat. */
+async function offersPin(context: RpcContext, botId: string, chatId: string): Promise<boolean> {
+  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const { tree } = await readSharedBotChatTreeParts(context.runtime, { botId })
+  const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
+  const listed = botOwnChatTree(botChatTreeForViewer(tree, viewer, { page: false }))
+  return withBotChatPins(listed, bot, pinPersonOf(context)).chats.some(
+    (chat) => chat.chatId === chatId && chat.pinned !== undefined
+  )
 }
 
 const LEGACY_CHAT_ORIGINS = new Set<BotChatOrigin>([
@@ -117,7 +142,11 @@ export const BOT_CHAT_TREE_METHODS = [
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
       return botChatOriginsForClient(
-        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        withBotChatPins(
+          withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+          bot,
+          pinPersonOf(context)
+        ),
         context
       )
     }
@@ -156,21 +185,35 @@ export const BOT_CHAT_TREE_METHODS = [
         .treeParts(params.botId)
         .then(hostWorkOf)
         .catch(() => undefined)
-      return botChatOriginsForClient(
-        withBotChatPeople(
-          context.runtime,
-          bot,
-          await searchBotChats(
-            host,
-            params,
-            viewer,
-            botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
-          ),
-          viewer.person,
-          work
+      const found = withBotChatPeople(
+        context.runtime,
+        bot,
+        await searchBotChats(
+          host,
+          params,
+          viewer,
+          botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
         ),
-        context
+        viewer.person,
+        work
       )
+      return botChatOriginsForClient(withBotChatPins(found, bot, pinPersonOf(context)), context)
+    }
+  }),
+  defineMethod({
+    name: 'bots.chats.pin',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    params: BotChatPin,
+    handler: async ({ botId, chatId, pinned }, context) => {
+      const { bots } = context.runtime
+      bots.assertEnabled()
+      // Unpinning needs no chat, so a pin left by one that is gone can always go.
+      if (pinned && !(await offersPin(context, botId, chatId))) {
+        throw new InvalidArgumentError('No such chat.')
+      }
+      await bots.update(botId, (bot) => botChatPinChange(bot, pinPersonOf(context), chatId, pinned))
+      return { pinned }
     }
   }),
   defineMethod({

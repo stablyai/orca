@@ -70,11 +70,16 @@ export function createBotChatSearchHook({
       if (answer?.result === 'failed') {
         return { hits: [], more: 0, pending, failed: !pending, retry }
       }
+      // A pin changes no answer, so the list's own rows say what is pinned now.
+      const pinned = new Map(chats.map((chat) => [chat.chatId, chat.pinned]))
+      const found = answer?.result.chats.map((chat) =>
+        pinned.has(chat.chatId) ? { ...chat, pinned: pinned.get(chat.chatId) } : chat
+      )
       // The last answer stays up while the next is asked, so rows don't blank between keys.
       return {
         hits: answer
           ? botChatSearchHits(
-              answer.result,
+              { ...answer.result, chats: found ?? [] },
               chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
             )
           : [],

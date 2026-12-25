@@ -11,6 +11,7 @@ export const PHONE_CHAT_METHODS: ReadonlySet<string> = new Set([
   'bots.list',
   'bots.avatar.read',
   'bots.chatTree',
+  'bots.chats.pin',
   'bots.chat.open',
   'bots.session.start',
   // Reading a chat.

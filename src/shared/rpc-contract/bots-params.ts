@@ -63,6 +63,15 @@ export const BotChatsSeen = lazyZodSchema(() =>
   z.object({ sessionIds: z.array(z.string().min(1)).max(100) })
 )
 
+/** Pins or unpins a chat for the person who asks. */
+export const BotChatPin = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    chatId: requiredString('Missing chat id'),
+    pinned: z.boolean()
+  })
+)
+
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
@@ -187,6 +196,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemsSeen'
     | 'itemsCleared'
     | 'itemActivityMarks'
+    | 'chatPins'
     | 'shares'
     | 'slackPending'
   > & {

@@ -37,7 +37,7 @@ import {
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
-import { MobileBotChatRunRows } from './MobileBotChatRunRows'
+import { MobileBotChatRunRows, MobileBotPinnedChats } from './MobileBotChatRunRows'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -53,6 +53,8 @@ export type BotChatTreeActions = {
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
   openWorker: (worker: BotChatTreeWorker) => void
+  /** Pins or unpins the chat; absent where the host can't be asked. */
+  pinChat?: (chat: BotChatTreeChat) => void
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }
@@ -157,8 +159,8 @@ const ChatGroup = memo(function ChatGroup({
   const openRow = () => openChat(chat, actions)
   return (
     <>
-      <MobileBotChatMenu chat={chat} onOpen={openRow} onDelete={actions.deleteChat}>
-        {(onLongPress) => (
+      <MobileBotChatMenu chat={chat} onOpen={openRow} actions={actions}>
+        {(rowActions) => (
           <ListRow
             title={title}
             wrapTitle
@@ -202,7 +204,7 @@ const ChatGroup = memo(function ChatGroup({
             }
             onPress={unopenable || !opens ? undefined : openRow}
             disabled={!opens}
-            onLongPress={onLongPress}
+            {...rowActions}
             accessibilityLabel={
               chat.unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label
             }
@@ -353,6 +355,7 @@ export function MobileBotChatTree({
   }
   return (
     <View>
+      <MobileBotPinnedChats hits={view.pinned} counted={!heading} renderHit={row} />
       <SectionHeader
         title={heading ?? t('bots.chats.title', 'Chats')}
         count={
@@ -360,7 +363,7 @@ export function MobileBotChatTree({
             ? undefined
             : searchState
               ? view.found.length + view.moreMatches
-              : chats.length
+              : chats.length - view.pinned.length
         }
       />
       <MobileBotChatRunRows hits={view.found} renderHit={row} />

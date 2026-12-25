@@ -21,7 +21,7 @@ import {
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { openBotSession } from './bot-session-open'
-import { BotChatRows } from './BotChatRows'
+import { BotChatRows, BotChatsHeading } from './BotChatRows'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -50,7 +50,6 @@ import {
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
 const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
-const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Activity's header, for a bot whose server is down: it says why the tab's actions are off. */
 function OfflineHeader({ bot }: { bot: Bot }): React.JSX.Element {
@@ -177,8 +176,17 @@ export function BotChatsTab({
   const heldSends = useSharedBotHosts().flatMap((host) => host.held)
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
-  const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+  const {
+    found,
+    pinned,
+    older,
+    lastStep,
+    onlyHome,
+    noMatch,
+    searchFailed,
+    moreMatches,
+    noneFromPick
+  } = botChatListView(chats, { steps, query, search, pick, held })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -298,24 +306,16 @@ export function BotChatsTab({
             {!searching && chats.length > 0 && tree.refreshFailed && !offline ? (
               <ChatsReadNote retry={tree.retry} />
             ) : null}
-            {searching && chatHits.length > 0 ? (
-              <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>
-            ) : null}
-            {noneFromPick && tree.state === 'ready' ? (
-              <p className={NOTE}>
-                {pickName
-                  ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', { name: pickName })
-                  : t('bots.chats.noneFromYou', 'No chats from you.')}
-              </p>
-            ) : null}
             <BotChatRows
+              pinned={pinned}
               hits={chatHits}
+              searching={searching}
               renderChat={(chat, underNewerRun) => (
                 <BotChatTreeGroup
                   bot={bot}
                   workspaceId={workspaceId}
                   chat={chat}
-                  hidePerson={!entries || pick.kind !== 'everyone'}
+                  hidePerson={!entries || (pick.kind !== 'everyone' && (searching || !chat.pinned))}
                   unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
                   limit={workers.get(chat.chatId)?.limit}
                   onFold={(open, limit) => fold(chat.chatId, open, limit)}
@@ -324,9 +324,16 @@ export function BotChatsTab({
                 />
               )}
             />
+            {noneFromPick && tree.state === 'ready' ? (
+              <p className={NOTE}>
+                {pickName
+                  ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', { name: pickName })
+                  : t('bots.chats.noneFromYou', 'No chats from you.')}
+              </p>
+            ) : null}
             {workerHits.length > 0 ? (
               <>
-                <div className={HEADING}>{t('bots.chats.workers', 'Workers')}</div>
+                <BotChatsHeading title={t('bots.chats.workers', 'Workers')} />
                 {workerHits.map(({ chat, worker }) => (
                   <BotChatTreeWorkerRow
                     key={`${chat.chatId}:${worker.key}`}

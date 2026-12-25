@@ -142,6 +142,9 @@ export function botChatIsOpen(
 export type BotChatListView = {
   /** The rows to draw: the first pages of chats in order, or a search's hits. */
   found: BotChatSearchHit[]
+  /** Every chat the reader pinned, in the list's order and outside its pages; none in a search. Their
+   *  own pins, so a picked person hides none. */
+  pinned: BotChatSearchHit[]
   /** Chats past the pages shown; closed ones come last, so they fold into these. */
   older: number
   /** The next step shows all of them. */
@@ -256,6 +259,12 @@ export function botChatListView(
 ): BotChatListView {
   const searching = query.trim() !== ''
   const picked = pick.kind !== 'everyone'
+  const pinned = searching
+    ? []
+    : chats.filter((chat) => chat.pinned).map((chat) => ({ chat, matches: null }))
+  if (pinned.length > 0) {
+    chats = chats.filter((chat) => !chat.pinned)
+  }
   if (picked) {
     chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
   }
@@ -269,14 +278,23 @@ export function botChatListView(
     : rows.slice(0, shown)
   return {
     found,
+    pinned,
     older: rows.slice(shown).reduce((sum, row) => sum + 1 + (row.olderRuns?.chats.length ?? 0), 0),
     lastStep: !botChatTreeStepIsPartial(rows.length - shown),
-    onlyHome: chats.length === 1 && chats[0].origin === 'home' && chats[0].finishedTotal === 0,
+    onlyHome:
+      pinned.length === 0 &&
+      chats.length === 1 &&
+      chats[0].origin === 'home' &&
+      chats[0].finishedTotal === 0,
     noMatch:
       searching && search !== null && !search.pending && !search.failed && found.length === 0,
     searchFailed: searching && search?.failed === true,
     moreMatches: searching ? (search?.more ?? 0) : 0,
-    noneFromPick: picked && !searching && chats.length === 0
+    noneFromPick:
+      picked &&
+      !searching &&
+      chats.length === 0 &&
+      !pinned.some(({ chat }) => botChatOfPick(pick, chat))
   }
 }
 

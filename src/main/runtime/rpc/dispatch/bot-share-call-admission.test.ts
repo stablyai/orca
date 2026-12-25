@@ -816,6 +816,7 @@ describe('the share guard', () => {
         'bots.chatTree',
         'bots.chats',
         'bots.chats.own',
+        'bots.chats.pin',
         'bots.chats.search',
         'bots.items.owner.comment',
         'bots.items.owner.list',

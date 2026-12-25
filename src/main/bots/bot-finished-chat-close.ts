@@ -6,6 +6,7 @@ import {
 } from '../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botChatPinnedByAnyone } from '../../shared/bots/bot-chat-pins'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
@@ -92,7 +93,7 @@ export type CloseableBotChat = {
 }
 
 /** The tabless side chat running `chatId` in the bot's home on this host, unless it is a
- *  Home Chat, group member, protected background run or
+ *  Home Chat, group member, protected background run, pinned or
  *  thread-linked chat. */
 export function closeableBotChat(
   runtime: OrcaRuntimeService,
@@ -121,6 +122,7 @@ export function closeableBotChat(
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
+    botChatPinnedByAnyone(bot, matchIds) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
     isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
@@ -264,6 +266,11 @@ export async function closeIdleFinishedChat(
         !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
+      // A pin made during the reads above keeps it.
+      !botChatPinnedByAnyone(
+        runtime.bots.list().find((entry) => entry.id === bot.id),
+        matchIds
+      ) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )
   }

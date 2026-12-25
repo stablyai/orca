@@ -10,11 +10,28 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { BotFoldChevron } from './BotFoldChevron'
 
+export function BotChatsHeading({ title }: { title: string }): React.JSX.Element {
+  return (
+    <div
+      role="heading"
+      aria-level={3}
+      className="px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
+    >
+      {title}
+    </div>
+  )
+}
+
 export function BotChatRows({
+  pinned,
   hits,
+  searching,
   renderChat
 }: {
+  /** Listed above the rest, each group then under its heading. */
+  pinned: readonly BotChatSearchHit[]
   hits: readonly BotChatSearchHit[]
+  searching: boolean
   renderChat: (chat: BotChatTreeChat, underNewerRun: boolean) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -23,20 +40,32 @@ export function BotChatRows({
   const keys = keysOf(hits)
   const focusedChat = useRef<string | null>(null)
   const lines = useRef(new Map<string, HTMLButtonElement | null>())
-  // A focused row that just folded away leaves the focus to the line that stands for it.
+  const rows = useRef(new Map<string, HTMLDivElement | null>())
+  const listed = useRef<string[]>([])
+  // A focused row that just folded away leaves the focus to the line that stands for it, and any
+  // other focus lost with a row goes to that row, or to the one now in its place.
   useLayoutEffect(() => {
+    const before = listed.current
+    listed.current = [...pinned, ...hits].map(({ chat }) => chat.chatId)
+    const lost = before.indexOf(focusedChat.current ?? '')
     const behind = hits.find(({ olderRuns }) =>
       olderRuns?.chats.some((chat) => chat.chatId === focusedChat.current)
     )
     if (behind?.olderRuns && document.activeElement === document.body) {
       lines.current.get(behind.chat.chatId)?.focus({ preventScroll: true })
       focusedChat.current = null
+    } else if (lost !== -1 && document.activeElement === document.body) {
+      const next = before.slice(lost).find((id) => listed.current.includes(id))
+      const row = rows.current.get(next ?? listed.current.at(-1) ?? '')
+      row?.querySelector('button')?.focus({ preventScroll: true })
     }
-  }, [hits])
-  // Every row is a sibling under its chat's key, so a run moving behind a newer one keeps its element.
+  }, [pinned, hits])
+  // Every row is a sibling under its chat's key, so a run moving behind a newer one, or a chat into
+  // Pinned, keeps its element (and the focus).
   const row = (chat: BotChatTreeChat, older: boolean): React.JSX.Element => (
     <div
       key={chat.chatId}
+      ref={(element) => void rows.current.set(chat.chatId, element)}
       data-older-run={older || undefined}
       className="data-older-run:pl-2.5 [&[data-older-run]:not(:has(+[data-older-run]))]:mb-2"
       onFocus={() => (focusedChat.current = chat.chatId)}
@@ -47,16 +76,22 @@ export function BotChatRows({
   )
   return (
     <>
-      {hits.flatMap(({ chat, olderRuns }) => {
+      {[...pinned, ...hits].flatMap(({ chat, olderRuns }, index) => {
+        const first = [row(chat, false)]
+        if (index === pinned.length && (searching || pinned.length > 0)) {
+          first.unshift(<BotChatsHeading key="chats" title={t('bots.chats.title', 'Chats')} />)
+        } else if (index === 0 && pinned.length > 0) {
+          first.unshift(<BotChatsHeading key="pinned" title={t('bots.chats.pinned', 'Pinned')} />)
+        }
         if (!olderRuns) {
-          return [row(chat, false)]
+          return first
         }
         const key = keys.get(chat.chatId) ?? chat.chatId
         const open = openRuns.has(key)
         const label = botChatOlderRunsLabel(t, olderRuns.chats.length)
         const unread = !open && olderRuns.unread
         return [
-          row(chat, false),
+          ...first,
           <button
             key={key}
             ref={(button) => void lines.current.set(chat.chatId, button)}

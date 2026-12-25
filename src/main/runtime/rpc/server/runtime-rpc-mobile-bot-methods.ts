@@ -14,6 +14,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.chatTree',
   'bots.chats',
   'bots.chats.own',
+  'bots.chats.pin',
   'bots.chats.search',
   'bots.chats.seen',
   'bots.chats.unseen',

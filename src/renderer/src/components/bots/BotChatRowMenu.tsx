@@ -1,8 +1,9 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
-// Home, where the agent's mail and connectors land, has no Delete.
+// Open, Pin (saved on the bot's host for whoever asks), then Delete chat (stopping it when it runs), off
+// with the reason while it can't go. The live Home, where the agent's mail and connectors land, has neither.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Pin, PinOff, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -20,6 +21,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostOffline } from '@/lib/bot-host-views'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import {
   useDeleteOrcaChat,
@@ -46,13 +49,39 @@ function BotChatMenuItems({
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
+  const offline = useBotHostOffline(bot.hostId)
+  const pinLabel = chat.pinned ? t('bots.chats.unpin', 'Unpin') : t('bots.chats.pin', 'Pin')
   const label = t('bots.chats.delete', 'Delete chat')
+  const setPinned = (pinned: boolean): Promise<unknown> =>
+    callBotRpc(bot, 'bots.chats.pin', { botId: bot.id, chatId: chat.chatId, pinned }).catch(
+      (error: unknown) => {
+        console.error('Failed to change a bot chat pin:', error)
+        toast.error(t('bots.chats.pinFailed', "Couldn't change the pin"))
+      }
+    )
   return (
     <>
       <Item onSelect={onOpen}>
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {chat.pinned === undefined ? null : (
+        <MenuItemBlockedReason
+          reason={
+            offline
+              ? t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', { bot: bot.name })
+              : null
+          }
+          label={pinLabel}
+          side={kind === 'context' ? 'right' : 'left'}
+          render={(blocked) => (
+            <Item {...blocked} onSelect={() => void setPinned(!chat.pinned)}>
+              {chat.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+              {pinLabel}
+            </Item>
+          )}
+        />
+      )}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />

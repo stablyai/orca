@@ -92,6 +92,7 @@ const chatSchema = lazyZodSchema(() =>
     closedAt: salvagedOptional('closedAt', z.number()),
     tab: salvagedOptional('tab', z.boolean()),
     unseen: salvagedOptional('unseen', z.boolean()),
+    pinned: salvagedOptional('pinned', z.boolean()),
     run: salvagedOptional(
       'run',
       z.looseObject({
