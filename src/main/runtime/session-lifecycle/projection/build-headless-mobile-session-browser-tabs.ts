@@ -1,3 +1,4 @@
+import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installation/runtime-browser-commands-factory'
 import { SessionPtyRecordsRefresh } from '../../session-tabs/restoration/session-pty-records-refresh'
 import type { SessionRowTerminals } from '../../session-tabs/terminal-retirement/session-row-terminals'
 import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
@@ -294,5 +295,39 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   ): Promise<Set<string> | null> {
     const inventory = await this.sessionPtyRecordsRefresh.refresh(targetWorktreeId)
     return inventory ? new Set(inventory.livePtyIds) : null
+  }
+
+  async listMobileSessionTabs(
+    worktreeSelector: string,
+    clientNavigationId?: string,
+    options?: { includeInitialSurfaceLaunch?: true; includeAgentSenders?: boolean }
+  ): Promise<RuntimeMobileSessionTabsResult> {
+    const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
+    if (explicitWorktreeId) {
+      withRuntimeBrowserEngineSessionTabsPass(() => {
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(explicitWorktreeId, {
+          allowAttachedWindow: true,
+          onlyRuntimeOwnedTerminals: true
+        })
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(explicitWorktreeId)
+      })
+      await this.refreshMobileSessionPtyRecords(explicitWorktreeId)
+      // Refresh may find surviving PTYs under the host's original path spelling.
+      const resolvedId =
+        this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? explicitWorktreeId
+      this.pairedRendererTerminals.restoreLive(resolvedId)
+      return await this.getMobileSessionTabsForWorktree(resolvedId, clientNavigationId, options)
+    }
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
+    withRuntimeBrowserEngineSessionTabsPass(() => {
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id, {
+        allowAttachedWindow: true,
+        onlyRuntimeOwnedTerminals: true
+      })
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id)
+    })
+    await this.refreshMobileSessionPtyRecords()
+    this.pairedRendererTerminals.restoreLive(worktree.id)
+    return await this.getMobileSessionTabsForWorktree(worktree.id, clientNavigationId, options)
   }
 }

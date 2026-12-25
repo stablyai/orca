@@ -832,7 +832,7 @@ describe('sliced session-tabs frame collection', () => {
     })
 
     try {
-      const reply = await runtime.listAllMobileSessionTabsInventory()
+      const reply = await runtime.sessionTabsInventory.listInventory()
       expect(reply.authoritative).toBeUndefined()
       expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(
         Array.from({ length: count - 1 }, (_, i) => `repo::/wt-${i}`)

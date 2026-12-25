@@ -443,10 +443,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
     // Part 1: census captures v1 while v2 (second chat) arrives before census completes.
     let releaseCensus: (() => void) | undefined
     const censusCaptured = new Promise<void>((resolve) => {
-      const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+      const original = runtime.sessionTabsInventory.listInventoryWithChangeSequence.bind(
+        runtime.sessionTabsInventory
+      )
       vi.spyOn(
-        runtime,
-        'listAllMobileSessionTabsInventoryWithChangeSequence'
+        runtime.sessionTabsInventory,
+        'listInventoryWithChangeSequence'
       ).mockImplementationOnce(async (pairedDeviceId, signal) => {
         const captured = await original(pairedDeviceId, signal)
         resolve()
@@ -624,10 +626,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
       let releaseCensus: (() => void) | undefined
       const censusCaptured = new Promise<void>((resolve) => {
-        const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+        const original = runtime.sessionTabsInventory.listInventoryWithChangeSequence.bind(
+          runtime.sessionTabsInventory
+        )
         vi.spyOn(
-          runtime,
-          'listAllMobileSessionTabsInventoryWithChangeSequence'
+          runtime.sessionTabsInventory,
+          'listInventoryWithChangeSequence'
         ).mockImplementationOnce(async (pairedDeviceId, signal) => {
           const captured = await original(pairedDeviceId, signal)
           resolve()

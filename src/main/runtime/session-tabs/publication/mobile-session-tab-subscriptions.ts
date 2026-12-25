@@ -1,3 +1,4 @@
+import { toWireTabList } from '../person/person-workspace-target'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type {
   ClientHostedPageObservation,
@@ -283,5 +284,37 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
       snapshotVersion,
       scope
     )
+  }
+
+  /** The RPC server owns the pairing key clients authenticate this host by. */
+  setAgentSenderPeerKey(read: () => string | null): void {
+    this.agentProjections.setPeerKey(read)
+  }
+
+  /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
+  async refreshAgentSenderAssociations(): Promise<void> {
+    const listeners = this.selectMobileSessionTabsListeners()
+    if (listeners.length === 0) {
+      return
+    }
+    await this.agentProjections.senders.withPreparedPublication(() => {
+      const changed = this.agentProjections.senders.changedScopes(
+        this.mobileSessionTabsByWorktree.keys()
+      )
+      for (const worktreeId of changed) {
+        // A teammate's own workspace is listened to as their Home, by their devices.
+        const wire = toWireTabList({ worktree: worktreeId })
+        const heard = this.selectMobileSessionTabsListeners(
+          wire.frame.worktree,
+          undefined,
+          listeners,
+          wire.list
+        )
+        if (heard.length > 0) {
+          // Sender scope is carried by the host's snapshot frames alone.
+          this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
+        }
+      }
+    })
   }
 }

@@ -5,7 +5,7 @@ import { buildRuntimeClientBrowserTabs } from '../session-lifecycle/projection/b
 import { HeadlessBrowserTabRows } from '../session-lifecycle/projection/headless-browser-tab-rows'
 import { HeadlessBrowserTabReconciliation } from '../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
 import { SshRelayRecovery } from './ssh-relay-recovery'
-import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession } from '../session-tabs/restoration/mobile-session-hydration'
+import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/publication/session-tabs-change-publication'
 import type { RuntimeWorkspaceRepoScanRefresh } from './catalog/workspace-repo-scan-refresh'
@@ -19,10 +19,10 @@ import { RuntimeWorkspaceCatalogEvents } from './catalog/runtime-workspace-catal
 export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorkspaceCatalogEvents {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
     ...args: Parameters<
-      OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
+      OrcaRuntimeWithTouchMobileSessionTabsForWorktree['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
     >
   ): ReturnType<
-    OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
+    OrcaRuntimeWithTouchMobileSessionTabsForWorktree['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
   >
 
   protected abstract refreshMobileSessionPtyRecords(

@@ -168,7 +168,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       const frameOptions = { includeAgentSenders: false }
       const frames = targetWorktreeId
         ? [await this.getMobileSessionTabsForWorktree(targetWorktreeId, undefined, frameOptions)]
-        : await this.listAllMobileSessionTabs(undefined, frameOptions)
+        : await this.sessionTabsInventory.listAll(undefined, frameOptions)
       for (const scope of scopes) {
         const shown = frames
           .filter((frame) => inSearchScope(frame.worktree, scope))

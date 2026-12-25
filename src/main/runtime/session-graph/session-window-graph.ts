@@ -1,3 +1,4 @@
+import { visibleGraphChangedWorktrees } from './visible-graph-changed-worktrees'
 import { OrcaRuntimeWithIncrementalWindowGraph } from './session-window-graph-incremental'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
@@ -268,7 +269,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
         if (this.tabs !== previousTabs || leavesChanged) {
           windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
-            this.collectMobileVisibleGraphChangedWorktrees(previousTabs, previousLeaves),
+            visibleGraphChangedWorktrees(previousTabs, previousLeaves, this.tabs, this.leaves),
             changedMobileWorktrees,
             this.mobileSessionTabsByWorktree,
             (worktreeId, stored) => this.bumpMobileSessionSnapshotVersion(worktreeId, stored)
