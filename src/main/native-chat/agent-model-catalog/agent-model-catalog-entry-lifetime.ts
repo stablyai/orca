@@ -100,6 +100,19 @@ export function createAgentModelCatalogEntryFactory(
 const liveListWins = ({ discovered, live }: AgentModelCatalogEntry): boolean =>
   newestModelList(discovered, live) === live
 
+/** Signed out, Claude lists only what needs no login: no reason to drop a list whose stamp shows its
+ *  signed-in check still stands. */
+function signedOutClaudeAddsNothing(
+  previous: AgentModelCatalogEntry,
+  success: AgentModelCatalogSuccess
+): boolean {
+  if (!success.unavailable || previous.inputStamp === undefined) {
+    return false
+  }
+  const listed = new Set(previous.discovered?.models.map(({ id }) => id))
+  return success.models.every(({ id }) => listed.has(id))
+}
+
 function writeAgentModelCatalogSuccess(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
@@ -163,6 +176,9 @@ function writeAgentModelCatalogSuccess(
   }
   const observed =
     (unchanged ? previous : undefined) ??
+    (previous && claudeDiscovery && signedOutClaudeAddsNothing(previous, success)
+      ? { ...previous, unavailable: true as const }
+      : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!observed) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {

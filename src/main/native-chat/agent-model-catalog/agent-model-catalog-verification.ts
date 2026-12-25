@@ -3,7 +3,7 @@ import {
   expiresAgentModelListing,
   independentAgentModelCatalog
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogEntry, AgentModelCatalogSuccess } from './agent-model-catalog-entry'
+import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import {
   AgentModelCatalogListingDeferredError,
   type AgentModelCatalogFailures
@@ -111,25 +111,12 @@ export function invalidateAgentModelCatalogVerification(
   }
 }
 
-/** Signed out, Claude lists only what needs no login, which is no reason to drop the rest. */
-export function signedOutClaudeAddsNothing(
-  previous: AgentModelCatalogEntry,
-  success: AgentModelCatalogSuccess
-): boolean {
-  if (previous.agent !== 'claude' || !success.unavailable || previous.inputStamp === undefined) {
-    return false
-  }
-  const listed = new Set(previous.discovered?.models.map(({ id }) => id))
-  return success.models.every(({ id }) => listed.has(id))
-}
-
 /** The next Claude check may be another account's, so it replaces these lists even signed out. */
 export function forgetSignedInClaudeLists(
-  state: Parameters<typeof invalidateAgentModelCatalogVerification>[0],
-  retired: string
+  state: Parameters<typeof invalidateAgentModelCatalogVerification>[0]
 ): void {
   for (const { agent, fingerprint } of state.entries.values()) {
-    if (agent === 'claude' && agent === retired) {
+    if (agent === 'claude') {
       invalidateAgentModelCatalogVerification(state, fingerprint)
     }
   }
@@ -142,13 +129,12 @@ export function claudePartialAttemptHeld(
   now: number
 ): boolean {
   const attempt = attempts.get(fingerprint)
-  if (attempt?.agent !== 'claude') {
-    return false
-  }
-  const age = now - attempt.at
-  const held = age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS
-  if (!held) {
+  if (attempt?.agent === 'claude') {
+    const age = now - attempt.at
+    if (age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS) {
+      return true
+    }
     attempts.delete(fingerprint)
   }
-  return held
+  return false
 }

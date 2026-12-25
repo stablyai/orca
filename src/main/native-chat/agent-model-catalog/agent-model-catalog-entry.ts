@@ -16,7 +16,6 @@ export {
   type AgentModelCatalogConfiguredDefault
 } from './agent-model-catalog-configured-row'
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
-import { signedOutClaudeAddsNothing } from './agent-model-catalog-verification'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
@@ -101,8 +100,7 @@ export type AgentModelCatalogEntry = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   fetchedAt: number
-  /** Launch/config stamp observed when this entry's discovery ran. A Claude list has one only while
-   *  its last signed-in check still stands. */
+  /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
   verifiedAt?: number
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
@@ -213,10 +211,7 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (
-      previous?.discovered?.complete === true &&
-      (success.complete !== true || signedOutClaudeAddsNothing(previous, success))
-    ) {
+    if (success.complete !== true && previous?.discovered?.complete === true) {
       return previous
     }
     const choice = configuredCatalogChoice(

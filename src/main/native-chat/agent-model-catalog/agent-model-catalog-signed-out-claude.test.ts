@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { FOLDERS, HOME, harness, listing } from './agent-model-catalog-account-list-test-support'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
@@ -85,8 +85,10 @@ it.each(['expireScopes', 'expireAgent'] as const)(
 it('leaves a doubted Claude list doubted after a half-finished check, retried 15 minutes later', async () => {
   const { check, clock, ids, store } = await catalog()
   await check(listing(['opus', 'gateway']))
-  await check(signedOut(['opus']))
   store().observeInputs('list', 'changed')
+  await check(halfFinished(['opus']))
+  expect(store().verified(store().get('list')!)).toBe(false)
+  await check(signedOut(['opus']))
   await check(halfFinished(['opus']))
   expect(ids()).toEqual(['opus', 'gateway'])
   expect(store().failure('list')?.unavailable?.reason).toBe('notSignedIn')
@@ -97,10 +99,15 @@ it('leaves a doubted Claude list doubted after a half-finished check, retried 15
   expect(store().probeDue('list')).toBe(true)
 })
 
-it('never seeds the account-wide list from a half-finished Claude check', async () => {
+it.each([
+  ['a half-finished check', async () => halfFinished(['opus'])],
+  ['a crash', () => Promise.reject(new Error('claude exited'))],
+  ['a signed-out check', async () => signedOut(['opus'])],
+  ['a signed-out check with a new model', async () => signedOut(['opus', 'newer'])]
+])('fills the account-wide list only from a good check, not after %s', async (_how, badCheck) => {
   const clock = { now: 1_000_000 }
-  let answer = listing(['opus', 'gateway'])
-  const run = async () => answer
+  const goodCheck = async () => listing(['opus', 'gateway'])
+  const run = vi.fn<() => Promise<AgentModelCatalogSuccess>>(goodCheck)
   const resolve = async () => ({ identity: 'claude', inputStamp: 'setup', run })
   const { service, store } = harness('claude', {
     store: new AgentModelCatalogStore({ now: () => clock.now }),
@@ -113,11 +120,15 @@ it('never seeds the account-wide list from a half-finished Claude check', async 
   })
   await service.read({ agent: 'claude', workspacePath: FOLDERS.a, waitForListing: true })
   clock.now += 15 * MINUTE
-  answer = halfFinished(['opus'])
-  await service.demand({ agent: 'claude' })
-  expect(store.get(accountWide)).toBeNull()
+  run.mockImplementation(badCheck)
+  for (let request = 0; request < 2; request += 1) {
+    await service.demand({ agent: 'claude' })
+    expect(store.get(accountWide)).toBeNull()
+  }
+  // The second request started no check of its own.
+  expect(run).toHaveBeenCalledTimes(2)
   clock.now += 15 * MINUTE
-  answer = listing(['opus', 'gateway'])
+  run.mockImplementation(goodCheck)
   await service.demand({ agent: 'claude' })
   expect(store.get(accountWide)?.models.map(({ id }) => id)).toEqual(['opus', 'gateway'])
 })

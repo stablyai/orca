@@ -22,6 +22,10 @@ export function seedAccountList(
   if (!entry || entry.discovered?.complete !== true) {
     return
   }
+  // Asking again starts no check while one is held off, so the list itself must still be current.
+  if (agent === 'claude' && (!deps.store.verified(entry) || deps.store.isStale(entry))) {
+    return
+  }
   const listing = entry.discovered
   // Configured effort may already be folded into rows; only the folder can declare its default.
   const models = listing.models.map(

@@ -178,7 +178,9 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
-    forgetSignedInClaudeLists(this.lifetimeState(), agent)
+    if (agent === 'claude') {
+      forgetSignedInClaudeLists(this.lifetimeState())
+    }
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -330,15 +332,11 @@ export class AgentModelCatalogStore {
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
-
   probeDue(fingerprint: string): boolean {
     return (
       !claudePartialAttemptHeld(this.partialAttempts, fingerprint, this.now()) &&
       (this.shouldRefresh(fingerprint) ||
-        (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint)))
+        (!this.isListing(fingerprint) && this.failures.unavailableDue(fingerprint)))
     )
   }
 
