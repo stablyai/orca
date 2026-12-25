@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
 import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { applyWindowPaneMove } from './runtime-layout-pane-move'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -67,17 +68,13 @@ export async function applyWindowLayoutCommand(
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
   followUps: WindowLayoutCommandFollowUps = {},
-  /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  /** Main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
     return renameTabs(store, hostIdsFor, command)
   }
-  if (
-    isWslMoveWorkspaceSessionFrozen(command.workspace) ||
-    // Refuse a dropped target write before source gives up its tab.
-    (command.type === 'moveTabToWorkspace' && isWslMoveWorkspaceSessionFrozen(command.toWorkspace))
-  ) {
+  if (isWslMoveLayoutCommandRefused(command, store)) {
     return { ok: false, code: 'wsl_move_in_progress' }
   }
   if (command.type === 'moveTabToWorkspace') {
@@ -162,8 +159,24 @@ export async function applyWindowLayoutCommand(
     return reply
   }
   const { workspace, tabId, leafId } = command
-  // Cancel pending launches in user-closed panes, as legacy close did.
-  markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  // Cancel pending launches in user-closed panes, as legacy close did; a close that may be refused cancels none until admitted.
+  const cancelLaunches = (): void =>
+    markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  const admit = run?.admit
+  if (admit) {
+    run = {
+      ...run,
+      admit: (partitions) => {
+        const admitted = admit(partitions)
+        if (admitted) {
+          cancelLaunches()
+        }
+        return admitted
+      }
+    }
+  } else {
+    cancelLaunches()
+  }
   const closeCommand = {
     type: 'closePane' as const,
     workspace,

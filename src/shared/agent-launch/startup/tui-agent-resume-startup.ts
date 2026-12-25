@@ -33,6 +33,7 @@ import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
 import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-resume-command'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
+import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
 import {
@@ -54,6 +55,7 @@ export function buildAgentResumeStartupPlan(requested: {
   agentCommand?: string | null
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean
   /** Session options replace the recorded command's and the session's own choices (worker follow-up); cold restores leave it unset so picker changes keep the saved launch. */
   sessionOptionsOverrideRecordedCommand?: boolean
@@ -105,17 +107,18 @@ export function buildAgentResumeStartupPlan(requested: {
   ) {
     return null
   }
-  // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
-  // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
-  // While the team blocks full access that change could be to it, so the recorded choice stays.
-  const recorded =
-    args.agent === 'codex' && !args.fork && !isAgentFullAccessBlocked()
-      ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
-      : args
-  const resolvedAgentCommand = recorded.agentCommand?.trim()
   const overridesSession = Boolean(
     args.sessionOptionsOverrideRecordedCommand && args.sessionOptions
   )
+  // A recorded Auto flag would suppress an explicit Ask on both resume and fork.
+  const explicitlyAsks =
+    overridesSession && readLaunchPermissionChoice(args.sessionOptions) === 'ask'
+  // Only ungoverned resumes can defer to the thread, which may have saved full access.
+  const recorded =
+    args.agent === 'codex' && (explicitlyAsks || (!args.fork && !isAgentFullAccessBlocked()))
+      ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
+      : args
+  const resolvedAgentCommand = recorded.agentCommand?.trim()
   const peeled =
     resolvedAgentCommand && overridesSession
       ? peelRecordedAgentCommand(resolvedAgentCommand, recorded.agentArgs, shell)
@@ -169,6 +172,7 @@ export function buildAgentResumeStartupPlan(requested: {
           shell,
           agentArgs: overrideAgentArgs,
           sessionOptions: args.sessionOptions,
+          listedEfforts: args.listedEfforts,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
           agentHostPlatform: args.agentHostPlatform

@@ -57,7 +57,7 @@ export function slackMirrorMayPost(link: SlackMirrorGate): boolean {
 }
 
 /** Whether a message posts now: a default-on chat waits until the thread is known not to be
- *  Slack Connect (Q3), so an unread status never posts outside the workspace. */
+ *  Slack Connect, so an unread status never posts outside the workspace. */
 export function slackMirrorPosts(link: SlackMirrorGate): boolean {
   return slackMirrorMayPost(link) && (link.mirrorChosen === true || link.mirrorExternal === false)
 }

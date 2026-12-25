@@ -3,12 +3,11 @@ import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeade
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
-import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
@@ -234,7 +233,7 @@ export function renderWorktreeSectionHeaderRow(
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                  <RepoForkIndicator upstream={row.repo?.upstream} />
+                  <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
                     group={folderBackedProjectGroup}

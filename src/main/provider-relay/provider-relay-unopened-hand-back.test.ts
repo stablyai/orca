@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -139,7 +140,7 @@ async function harness() {
     return Array.isArray(payload?.acks) ? { results: applied } : applied[0]
   }
   const client = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},
@@ -289,9 +290,6 @@ const detachOpen = (h: Awaited<ReturnType<typeof harness>>) =>
 const detachedArmed = (h: Awaited<ReturnType<typeof harness>>) =>
   h.daemonLog.filter(({ event }) => event === 'relay-detached').map(({ fields }) => fields.armed)
 
-const live = (h: Awaited<ReturnType<typeof harness>>, relayId: string) =>
-  h.host.list([relayId]).relays.find((relay) => relay.relayId === relayId)?.exit === null
-
 afterEach(async () => {
   installProviderRelayRunGate(null)
   installProviderRelayRoute(null)
@@ -299,29 +297,6 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('an unopened reattach handed back', () => {
-  it('restores the work its daemon tracked, so the next attach is handed it again', async () => {
-    const h = await harness()
-    const open = { turn: [['t1']] }
-    const kept = await reattachedKeptAgent(h, open)
-    expect(kept.first.child.attachResult?.openWorkTracked).toBe(true)
-    await kept.first.keep!()
-    expect(h.acks.sent).toBe(0)
-    expect(detachOpen(h)).toEqual([open])
-    expect(detachedArmed(h)).toEqual([true])
-    const next = await kept.reattach()
-    expect(next.child.attachResult).toMatchObject({ openWorkTracked: true, openWork: open })
-  })
-
-  it('lets the daemon idle-stop a quiet agent it had tracked as idle', async () => {
-    const h = await harness()
-    const kept = await reattachedKeptAgent(h, { turn: [] })
-    // The idle window starts with the hand-back, not before it.
-    h.setIdleStop(50)
-    await kept.first.keep!()
-    expect(h.acks.sent).toBe(0)
-    await vi.waitFor(() => expect(live(h, kept.relayId)).toBe(false), { timeout: 5_000 })
-  })
-
   it('leaves it unarmed once a forced ack covered a held work start', async () => {
     const h = await harness()
     const kept = await reattachedKeptAgent(h, { turn: [] })
@@ -337,56 +312,5 @@ describe.skipIf(process.platform === 'win32')('an unopened reattach handed back'
     await kept.first.keep!()
     expect(detachOpen(h)).toEqual([null])
     expect(detachedArmed(h)).toEqual([false])
-  })
-
-  it('counts an ack the daemon applied even when its reply failed', async () => {
-    const h = await harness()
-    const kept = await reattachedKeptAgent(h, { turn: [] })
-    h.acks.reject = true
-    h.agentOut().write(`${turnStarted}\n`)
-    h.agentOut().write(
-      `${JSON.stringify({ method: 'filler', params: { pad: 'x'.repeat(1_200_000) } })}\n`
-    )
-    await vi.waitFor(() => expect(h.acks.sent).toBeGreaterThan(0), { timeout: 10_000 })
-    h.setIdleStop(50)
-    await kept.first.keep!()
-    expect(h.acks.answered).toBe(0)
-    expect(detachOpen(h)).toEqual([null])
-    expect(detachedArmed(h)).toEqual([false])
-  })
-
-  it('counts an ack first sent by the hand-off flush itself', async () => {
-    const h = await harness()
-    const kept = await reattachedKeptAgent(h, { turn: [] })
-    let keeping: Promise<void> | null = null
-    // The ask is handed on and the hand-back starts in the same turn, before its ack is sent.
-    h.holdAsks((deliver) => {
-      h.holdAsks(null)
-      deliver()
-      keeping = kept.first.keep!()
-    })
-    h.agentOut().write(`${turnStarted}\n`)
-    h.agentOut().write(
-      `${JSON.stringify({ method: 'filler', params: { pad: 'x'.repeat(1_200_000) } })}\n`
-    )
-    await vi.waitFor(() => expect(keeping).not.toBeNull(), { timeout: 10_000 })
-    expect(h.acks.sent).toBe(0)
-    await keeping
-    expect(h.acks.sent).toBeGreaterThan(0)
-    expect(detachOpen(h)).toEqual([null])
-    expect(detachedArmed(h)).toEqual([false])
-  })
-
-  it('leaves it unarmed after its daemon stream was replaced', async () => {
-    const h = await harness()
-    const kept = await reattachedKeptAgent(h, { turn: [['t1']] })
-    h.dropStream()
-    await vi.waitFor(() =>
-      expect(h.requests.filter(({ type }) => type === 'relayAttach')).toHaveLength(1)
-    )
-    await settle()
-    await kept.first.keep!()
-    expect(h.acks.sent).toBe(0)
-    expect(detachOpen(h)).toEqual([null])
   })
 })

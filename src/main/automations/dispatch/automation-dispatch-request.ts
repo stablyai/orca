@@ -22,6 +22,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
   describeScheduledRefusal,
@@ -232,7 +233,13 @@ export async function requestAutomationDispatch(
             'The automation destination changed before this run could launch.'
           )
         }
-        return dispatcher({ ...request, target: latestTarget })
+        const prompt = withAutomationRerunContext(automation.prompt, run)
+        return dispatcher({
+          ...request,
+          // A bot's launcher adds this itself, after the run's event.
+          ...('bot' in launchTarget ? {} : { automation: { ...automation, prompt } }),
+          target: latestTarget
+        })
       }
     })
   if ('bot' in target) {

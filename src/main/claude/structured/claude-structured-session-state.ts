@@ -39,6 +39,7 @@ import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
 import type {
   ClaudeDispatchWaiter,
+  ClaudeHeldSendState,
   ClaudeLateDispatchOutcome
 } from './claude-structured-dispatch-state'
 
@@ -67,6 +68,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
   onUserRenamed?: (sessionId: string, name: string) => void
   /** Direct settlement path for provider-proven late dispatch outcomes. */
   onDispatchSettledLate?: (input: { sessionId: string } & ClaudeLateDispatchOutcome) => void
+  /** The sends the child holds changed; told after the frame that changed them. */
+  onHeldSendsChanged?: (input: { sessionId: string }) => void
   /** Delivered after journaling; producer writes corrections to the reporting child's rows. */
   onChildWorkEvidence?: (
     sessionId: string,
@@ -97,7 +100,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   }) => Promise<void>
 }
 
-export type ClaudeSession = {
+export type ClaudeSession = ClaudeHeldSendState & {
   historyCatchUp?: AbortController
   connection: ClaudeStreamJsonConnection
   providerSessionId: string
@@ -108,9 +111,6 @@ export type ClaudeSession = {
   fence: number
   acquisitionGeneration: string
   prompts: ClaudePromptRegistry
-  dispatchWaiters: ClaudeDispatchWaiter[]
-  /** Sends the frame being handled settled, until their settlements reach the host. */
-  unreportedSettlements?: ReadonlySet<string>
   /** Bounded identities for dispatches settled without an echo; a late replay still accepts one. */
   retiredDispatchWaiters: ClaudeDispatchWaiter[]
   /** Once a retired waiter is evicted, legacy content-only replay matching is unsafe. */

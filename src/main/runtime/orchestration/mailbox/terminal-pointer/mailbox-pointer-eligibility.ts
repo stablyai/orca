@@ -1,12 +1,10 @@
-import '../../db/contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import {
   selectUndeliveredMailOwnership,
   selectUndeliveredUnreadMessageIds,
   type MailOwnershipRow
 } from '../../db/messages/undelivered-inbox-query'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
+import type { MailQueuePosition } from '../../db/messages/message-priority-order'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -98,14 +96,14 @@ export function selectOrchestrationPointerMessageIds(
 }
 
 export function selectOrchestrationPointerBatch(
-  input: PointerSelection
+  input: PointerSelection & { types?: MessageType[] }
 ): OrchestrationPointerBatch {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return { messages: [], heldDeliveryId: undefined }
   }
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   return {
-    messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, undefined, {
+    messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
       ...pointerExclusions(input, held?.messageIds),
       limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
     }),
@@ -119,8 +117,8 @@ export function selectOrchestrationPointerOwnership(
     /** Only these types, by the typed inbox index. */
     types?: MessageType[]
     urgentOnly?: boolean
-    /** The previous page's last sequence. */
-    afterSequence?: number
+    /** The previous page's last message. */
+    after?: MailQueuePosition
   }
 ): MailOwnershipRow[] {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
@@ -130,7 +128,7 @@ export function selectOrchestrationPointerOwnership(
   return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
     ...pointerExclusions(input, held?.messageIds),
     urgentOnly: input.urgentOnly,
-    afterSequence: input.afterSequence,
+    after: input.after,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }

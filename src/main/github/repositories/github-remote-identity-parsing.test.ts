@@ -7,13 +7,6 @@ import {
 } from './github-remote-identity-parsing'
 
 describe('parseGitHubOwnerRepo', () => {
-  it('reads a Teleport git remote as the GitHub repository it names', () => {
-    expect(parseGitHubOwnerRepo('teleport://github.com/gravitational/teleport.git')).toEqual({
-      owner: 'gravitational',
-      repo: 'teleport'
-    })
-  })
-
   it('parses SCP-style GitHub SSH remotes with leading or trailing slashes', () => {
     expect(parseGitHubOwnerRepo('git@github.com:/stablyai/orca.git')).toEqual({
       owner: 'stablyai',

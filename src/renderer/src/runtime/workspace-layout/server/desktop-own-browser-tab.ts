@@ -1,4 +1,4 @@
-// A desktop's own browser tab in a server workspace: every page in this desktop's webview (L315).
+// A desktop's own browser tab in a server workspace: every page in this desktop's webview.
 
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { AppState } from '@/store/types'

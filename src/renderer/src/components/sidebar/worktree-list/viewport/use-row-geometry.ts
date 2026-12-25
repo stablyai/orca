@@ -5,7 +5,7 @@ import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeDragUnitGroups, type WorktreeDragUnitGroup } from '../drag/worktree-drag-units'
-import { getWorktreeDragIndexes } from '../drag/groups'
+import { getWorktreeDragGroupKeys } from '../drag/groups'
 import type { WorktreeSidebarDragRect } from '../drag/worktree-sidebar-drag-autoscroll'
 import {
   isReorderInsideParentBounds,
@@ -64,7 +64,7 @@ function getCachedWorktreeDragUnitGroups(
 function computeDragRanges(
   rows: readonly RenderRow[],
   projection: LineageRowProjection,
-  indexes: ReturnType<typeof getWorktreeDragIndexes>,
+  groupKeyByRowKey: ReadonlyMap<string, string>,
   units: readonly WorktreeDragUnitGroup[]
 ): DragUnitRowRanges {
   const rowByGroupIdentity = new Map<string, Map<string, number>>()
@@ -72,7 +72,7 @@ function computeDragRanges(
     if (row.type !== 'item') {
       return
     }
-    const group = indexes.groupKeyByRowKey.get(row.rowKey)
+    const group = groupKeyByRowKey.get(row.rowKey)
     if (!group) {
       return
     }
@@ -126,7 +126,7 @@ function computeDragRanges(
 function getCachedDragRanges(
   rows: readonly RenderRow[],
   projection: LineageRowProjection,
-  indexes: ReturnType<typeof getWorktreeDragIndexes>,
+  groupKeyByRowKey: ReadonlyMap<string, string>,
   draggingWorktreeId: string | null
 ): DragUnitRowRanges {
   const byProjection = getOrCreate(dragRangesCache, rows, () => new WeakMap())
@@ -137,7 +137,7 @@ function getCachedDragRanges(
       computeDragRanges(
         rows,
         projection,
-        indexes,
+        groupKeyByRowKey,
         getCachedWorktreeDragUnitGroups(rows, draggingWorktreeId)
       )
   )
@@ -152,7 +152,7 @@ export function useWorktreeRowGeometry(args: {
   scrollRef: React.RefObject<HTMLDivElement | null>
 }) {
   const { rows, projection, virtualization, scrollRef } = args
-  const indexes = useMemo(() => getWorktreeDragIndexes(rows), [rows])
+  const groupKeyByRowKey = useMemo(() => getWorktreeDragGroupKeys(rows), [rows])
   const getUnits = useCallback(
     (draggingWorktreeId: string | null) =>
       getCachedWorktreeDragUnitGroups(rows, draggingWorktreeId),
@@ -160,8 +160,8 @@ export function useWorktreeRowGeometry(args: {
   )
   const getRanges = useCallback(
     (draggingWorktreeId: string | null) =>
-      getCachedDragRanges(rows, projection, indexes, draggingWorktreeId),
-    [indexes, projection, rows]
+      getCachedDragRanges(rows, projection, groupKeyByRowKey, draggingWorktreeId),
+    [groupKeyByRowKey, projection, rows]
   )
   const getRects = useCallback(
     (
@@ -169,7 +169,7 @@ export function useWorktreeRowGeometry(args: {
       retained: readonly string[],
       draggingWorktreeId: string | null
     ): WorktreeSidebarDragRect[] => {
-      const ranges = getCachedDragRanges(rows, projection, indexes, draggingWorktreeId)
+      const ranges = getCachedDragRanges(rows, projection, groupKeyByRowKey, draggingWorktreeId)
       const selected = new Map<string, DragUnitRowRange>()
       for (const item of virtualization.virtualizer.getVirtualItems()) {
         const range = ranges.byRow.get(item.index)
@@ -212,7 +212,7 @@ export function useWorktreeRowGeometry(args: {
         })
         .sort((a, b) => a.top - b.top)
     },
-    [indexes, projection, rows, virtualization.virtualizer]
+    [groupKeyByRowKey, projection, rows, virtualization.virtualizer]
   )
   const keepsParent = useCallback(
     (identity: string, point: WorktreeReorderDropPoint | undefined, contentRect?: DOMRect) => {
@@ -281,5 +281,5 @@ export function useWorktreeRowGeometry(args: {
     },
     [keepsParent, scrollRef]
   )
-  return { getUnits, getRanges, indexes, getRects, keepsParent, captureParentRetention }
+  return { getUnits, getRanges, groupKeyByRowKey, getRects, keepsParent, captureParentRetention }
 }

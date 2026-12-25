@@ -27,13 +27,12 @@ function apiUrl(
   return url
 }
 
-export async function requestJsonAtBase<T>(
+async function requestJsonResponseAtBase<T>(
   baseUrl: string,
   path: string,
-  options: GiteaRequestOptions = {},
-  // Creation needs transport/auth failures distinguished from confirmed absence.
-  throwOnFailure = false
-): Promise<T | null> {
+  options: GiteaRequestOptions,
+  throwOnFailure: boolean
+): Promise<{ data: T; headers: Headers } | null> {
   const config = options.authConfig ?? (await getGiteaAuthConfig())
   try {
     const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
@@ -63,14 +62,44 @@ export async function requestJsonAtBase<T>(
       return null
     }
     const data: T | null = await response.json()
-    if (data === null && throwOnFailure) {
-      throw new Error('Gitea returned an empty response')
+    if (data === null) {
+      if (throwOnFailure) {
+        throw new Error('Gitea returned an empty response')
+      }
+      return null
     }
-    return data
+    return { data, headers: response.headers }
   } catch (error) {
     if (throwOnFailure) {
       throw error
     }
     return null
   }
+}
+
+export async function requestJsonAtBase<T>(
+  baseUrl: string,
+  path: string,
+  options: GiteaRequestOptions = {},
+  // Creation needs transport/auth failures distinguished from confirmed absence.
+  throwOnFailure = false
+): Promise<T | null> {
+  const response = await requestJsonResponseAtBase<T>(baseUrl, path, options, throwOnFailure)
+  return response ? response.data : null
+}
+
+/** `hasMore` is undefined when the server sent no Link header. */
+export async function requestJsonPageAtBase<T>(
+  baseUrl: string,
+  path: string,
+  options: GiteaRequestOptions = {},
+  throwOnFailure = false
+): Promise<{ list: T[]; hasMore?: boolean } | null> {
+  const response = await requestJsonResponseAtBase<T[]>(baseUrl, path, options, throwOnFailure)
+  return (
+    response && {
+      list: response.data,
+      hasMore: response.headers.get('link')?.includes('rel="next"')
+    }
+  )
 }
