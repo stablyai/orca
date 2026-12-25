@@ -24,6 +24,7 @@ import {
   commandGroupVariants,
   commandInputVariants,
   commandItemVariants,
+  commandListVariants,
   commandSeparatorVariants,
   commandVariants
 } from './command-list-variants'
@@ -187,8 +188,7 @@ export function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
-        variant === 'pill' && 'h-full py-0 text-[13px]',
-        variant === 'picker' && 'h-full py-0 text-[13px]',
+        (variant === 'pill' || variant === 'picker') && 'h-full py-0 text-[13px]',
         variant === 'switcher' &&
           'h-9 min-w-0 flex-1 rounded-none py-0 text-[13px] leading-[18.57px]',
         className
@@ -223,7 +223,8 @@ export function CommandInput({
           variant === 'menu' && 'hidden',
           variant === 'pill' && 'mr-2 size-3.5 text-muted-foreground opacity-70',
           variant === 'switcher' && 'mr-0 size-3.5 opacity-50',
-          variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
+          variant === 'palette' &&
+            'mr-3 text-muted-foreground opacity-60 forced-colors:opacity-100',
           variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
           iconClassName
         )}
@@ -256,11 +257,11 @@ export function CommandList({
   label,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & {
-  /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
-  animateHeight?: boolean
-  variant?: 'default' | 'palette'
-}) {
+}: React.ComponentProps<typeof CommandPrimitive.List> &
+  VariantProps<typeof commandListVariants> & {
+    /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
+    animateHeight?: boolean
+  }) {
   const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
 
@@ -305,9 +306,7 @@ export function CommandList({
       data-slot="command-list"
       label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
-        'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
-        variant === 'palette' &&
-          'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
+        commandListVariants({ variant }),
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className

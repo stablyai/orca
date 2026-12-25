@@ -9,12 +9,12 @@ import {
 } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
+import type { AppStoreGet } from '../../../types'
 
 export function getUnfinishedWorktreeRemovalError(): string {
   return translate(
@@ -85,7 +85,7 @@ function waitForHostWorktreeRemoval(args: {
 
 /** A lost reply for a delete of `worktreeId`, settled from its repo's listing on `hostId`. */
 export function settleLostWorktreeRemovalReply(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   args: { worktreeId: string; hostId: ExecutionHostId | undefined; replyError: unknown }
 ): Promise<void> {
   const repoId = getRepoIdFromWorktreeId(args.worktreeId)

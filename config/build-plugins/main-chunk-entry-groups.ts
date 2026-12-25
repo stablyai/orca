@@ -63,6 +63,7 @@ export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
 
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
+  'page-metadata-worker-entry',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
@@ -116,6 +117,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
@@ -198,6 +200,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`, priority: 7 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`, priority: 5.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }

@@ -278,12 +278,15 @@ export async function importTerminalHostHandover(
     console.warn('[daemon] Failed to commit detached terminal host ownership after claim:', error)
   })
   // Enroll after ownership commits (still before retiring daemon releases its job) so rollback never kills the host.
-  if (process.platform === 'win32' && rustClient.hostPid !== null && rustClient.hostPid > 0) {
-    if (!assignProcessToHostKillOnCloseJob(rustClient.hostPid)) {
-      access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
-        hostPid: rustClient.hostPid
-      })
-    }
+  if (
+    process.platform === 'win32' &&
+    rustClient.hostPid !== null &&
+    rustClient.hostPid > 0 &&
+    !assignProcessToHostKillOnCloseJob(rustClient.hostPid)
+  ) {
+    access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
+      hostPid: rustClient.hostPid
+    })
   }
   await removeExportedBundle(bundlePath)
   return { importedCount, failedCount }
