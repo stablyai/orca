@@ -24819,7 +24819,7 @@
         "statusCanContinueNow": "{{agent}} can continue now.",
         "titleCanContinueNow": "{{agent}} can continue now",
         "turnOnAutoContinue": "Auto-continue on reset",
-        "titleLimitHit": "{{agent}} limit hit",
+        "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
         "titleIsBack": "{{agent}} is back",

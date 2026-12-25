@@ -7,6 +7,7 @@ import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { ptyPathFlavor } from './terminal-cwd-tracker'
 import { release } from 'node:os'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
@@ -46,7 +47,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     dims: { cols: number; rows: number }
   ): RuntimeHeadlessTerminal {
     let state: RuntimeHeadlessTerminal | null = null
-    const pathFlavor = this.pathFlavorForPty(this.ptysById.get(ptyId))
+    const pathFlavor = ptyPathFlavor(this.ptysById.get(ptyId))
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
@@ -145,7 +146,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
         if (this.headlessTerminals.get(ptyId) !== state) {
           return
         }
-        const { snapshot, late } = await this.awaitProviderTerminalBuffer(ptyId)
+        const { snapshot, late } = await this.providerBuffers.await(ptyId)
         if (this.headlessTerminals.get(ptyId) !== state) {
           return
         }
@@ -174,8 +175,8 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
         const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
         // Why: a newer live OSC 7 can arrive while the snapshot is in flight;
         // only seed metadata while no post-correction CWD has won the race.
-        if (!this.terminalCwdByPtyId.has(ptyId)) {
-          this.recordOsc7MetadataForPty(ptyId, data)
+        if (this.terminalCwds.cwdOf(ptyId) === undefined) {
+          this.terminalCwds.recordOutput(ptyId, data)
         }
         await state.emulator.write(data)
         if (this.headlessTerminals.get(ptyId) !== state) {
@@ -183,9 +184,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
         }
         if (snapshot.cwd !== undefined) {
           state.emulator.setCwd(snapshot.cwd)
-          if (!this.terminalCwdByPtyId.has(ptyId) && snapshot.cwd?.trim()) {
-            this.terminalCwdByPtyId.set(ptyId, snapshot.cwd)
-          }
+          this.terminalCwds.seedCwd(ptyId, snapshot.cwd)
         }
         if (snapshot.oscLinks !== undefined) {
           state.emulator.setRestoredOscLinks(snapshot.oscLinks)

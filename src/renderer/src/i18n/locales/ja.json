@@ -23504,7 +23504,7 @@
         "statusCanContinueNow": "{{agent}} は今すぐ続行できます。",
         "titleCanContinueNow": "{{agent}} は今すぐ続行できます",
         "turnOnAutoContinue": "リセット時に自動続行",
-        "titleLimitHit": "{{agent}} が上限に達しました",
+        "titleLimitHit": "アカウントの上限に達しました",
         "titleModelLimitHit": "{{model}} の上限に達しました",
         "titleUnnamedModelLimitHit": "モデルの上限に達しました",
         "titleIsBack": "{{agent}} の利用枠が回復しました",

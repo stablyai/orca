@@ -51,7 +51,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 import type { AutomationChatSupport } from '../integrations/automations/runtime-automation-default-surface'
-import { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
+import * as Automations from '../integrations/automations/runtime-automation-command-surface'
 import { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import { configureRuntimeAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
@@ -115,7 +115,6 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     worktreeId: string | null | undefined
   ): ProjectExecutionRuntimeResolution | undefined
   protected abstract ensureNativeWindowsConptyDa1Override(ptyId: string): void
-  protected abstract onAgentStatusRowChanged(paneKey: string): void
 
   readonly getSetupTerminalTitle: () => string
 
@@ -236,7 +235,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       },
       () => this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
-    this.automation = new RuntimeAutomationController(store, this)
+    this.automation = Automations.installRuntimeAutomations(this, store)
     this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
@@ -324,4 +323,5 @@ export interface OrcaRuntimeWithStateFields
     RuntimeReviewCommandSurface,
     RuntimeServiceCommandSurface,
     RuntimeSkillCommandSurface,
+    Automations.RuntimeAutomationCommandSurface,
     RuntimeEdgeCommandSurface {}
