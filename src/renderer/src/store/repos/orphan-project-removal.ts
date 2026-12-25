@@ -64,11 +64,7 @@ async function forgetOrphanProject(
     }
   }
   await forgetHostWorktrees()
-  try {
-    await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
-  } catch (error) {
-    console.warn('[repos] failed to drop orphaned project residue', error)
-  }
+  await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
   await forgetHostWorktrees()
   set((s) => {
     const nextWorktrees = { ...selectWorktreesByRepo(s) }
