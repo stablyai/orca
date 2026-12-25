@@ -1,39 +1,54 @@
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
-import {
-  collectDescendantsFromIndex,
-  getProcessTableIndex
-} from '../../../../shared/process-observation/tables/process-table-index'
+import { getProcessTableIndex } from '../../../../shared/process-observation/tables/process-table-index'
 import { getFreshProcessTableSnapshot } from '../../../../shared/process-observation/tables/process-table-snapshot-reader'
 import { readExecutablePath } from '../../../../shared/terminal/pty/native-process/shell-process-readiness'
 import { CODEX_NATIVE_BASENAME } from './codex-cli-static-wrappers'
 
-const identify = (path: string): Promise<string | null> =>
+export type CodexProgramWatch = { ready: Promise<void>; isGone: () => Promise<boolean> }
+
+const isGone = (path: string): Promise<boolean> =>
   stat(path).then(
-    ({ ino, size, mtimeMs }) => [ino, size, mtimeMs].join(':'),
-    (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? 'gone' : null)
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === 'ENOENT'
   )
 
-/** Finds the native Codex at or below `pid`; the returned check tells whether its file was replaced. */
-export async function watchCodexProgram(
-  pid: number
-): Promise<(() => Promise<boolean>) | undefined> {
-  const snapshot = await getFreshProcessTableSnapshot().catch(() => null)
-  if (!snapshot) {
+/** Watches the native Codex app-server at or below `pid` in the background; `isGone` never waits. */
+export function watchCodexProgram(pid: number | undefined): CodexProgramWatch | undefined {
+  if (pid === undefined || process.platform === 'win32') {
     return undefined
   }
-  const index = getProcessTableIndex(snapshot)
-  const below = collectDescendantsFromIndex(index, pid).sort((a, b) => a.depth - b.depth)
-  for (const candidate of [{ pid }, ...below]) {
-    const link = await readExecutablePath(candidate.pid).catch(() => null)
-    const path = link?.replace(/ \(deleted\)$/, '')
-    if (path && CODEX_NATIVE_BASENAME.test(basename(path))) {
-      const launched = path === link ? await identify(path) : 'deleted'
-      // Missing without Linux's mark: the path belongs to a container.
-      return launched === null || launched === 'gone'
-        ? undefined
-        : async () => ![null, launched].includes(await identify(path))
-    }
-  }
-  return undefined
+  let check: (() => Promise<boolean>) | undefined
+  const ready = getFreshProcessTableSnapshot().then(
+    async (rows) => {
+      const index = getProcessTableIndex(rows)
+      const seen = new Set([pid])
+      const root = index.byPid.get(pid)
+      for (let level = root ? [root] : []; level.length > 0;) {
+        const found: (readonly [string, boolean])[] = []
+        for (const row of level.filter((r) => /\sapp-server(?:\s|$)/.test(r.command.trim()))) {
+          const link = await readExecutablePath(row.pid).catch(() => null)
+          const path = process.platform === 'linux' ? link?.replace(/ \(deleted\)$/, '') : link
+          if (path && CODEX_NATIVE_BASENAME.test(basename(path))) {
+            found.push([path, path !== link])
+          }
+        }
+        if (found.length > 0) {
+          const [path, deleted] = found.length === 1 ? found[0] : []
+          // Missing without Linux's mark: the path belongs to a container.
+          if (path && (deleted || (await stat(path).catch(() => null)))) {
+            check = deleted ? async () => true : () => isGone(path)
+          }
+          return
+        }
+        level = level.flatMap((r) =>
+          (index.childrenByPpid.get(r.pid) ?? []).filter(
+            (c) => !seen.has(c.pid) && Boolean(seen.add(c.pid))
+          )
+        )
+      }
+    },
+    () => undefined
+  )
+  return { ready, isGone: () => check?.() ?? Promise.resolve(false) }
 }

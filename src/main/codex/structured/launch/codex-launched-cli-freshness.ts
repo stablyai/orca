@@ -17,12 +17,13 @@ import {
 import { CodexObservedVersionIndex } from './codex-observed-cli-versions'
 import type { readCodexCliVersion } from './codex-cli-installation-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import type {
   CodexSession,
   CodexStructuredLaunch
 } from '../session-lifecycle/codex-structured-session-state'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { watchCodexProgram } from './codex-running-program'
+import { watchCodexProgram, type CodexProgramWatch } from './codex-running-program'
 
 const MAX_UPDATE_RECHECK_FAILURES = 2
 
@@ -44,7 +45,7 @@ export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
   updateEpoch: number
   retry: { epoch: number; at: number; count: number }
   versionRecheckDue: boolean
-  programReplaced?: () => Promise<boolean>
+  readonly programWatch?: CodexProgramWatch
 }
 
 export class CodexCliFreshnessTracker {
@@ -125,7 +126,7 @@ export class CodexCliFreshnessTracker {
     const initVer = parseCodexInitializeVersion(initializeResult)
     const diskVer = launch.codexVersion ?? managedVersion
     const runningVersion = rawReattached ? initVer : (initVer ?? diskVer)
-    const launched: CodexLaunchedCli = {
+    return {
       ...target,
       ...managedMeta,
       stamp,
@@ -137,13 +138,9 @@ export class CodexCliFreshnessTracker {
       observedSequenceAtLaunch,
       updateEpoch,
       retry: { epoch: updateEpoch, at: 0, count: 0 },
-      versionRecheckDue: false
+      versionRecheckDue: false,
+      programWatch: stuckSameRelay ? undefined : watchCodexProgram(options.pid)
     }
-    if (options.pid !== undefined && !stuckSameRelay && process.platform !== 'win32') {
-      // Nothing waits for this lookup; until it ends the program counts as current.
-      void watchCodexProgram(options.pid).then((check) => (launched.programReplaced = check))
-    }
-    return launched
   }
 
   async isOutdated(l: CodexLaunchedCli): Promise<boolean> {
@@ -163,8 +160,8 @@ export class CodexCliFreshnessTracker {
       }
       stampUnchanged = currentStamp === l.stamp
     }
-    // A launcher can stay the same while an update replaces the program it started.
-    if (await l.programReplaced?.()) {
+    // A launcher can stay the same while an update removes the program it started.
+    if (await l.programWatch?.isGone()) {
       return confirm()
     }
     const consumeFailure = (bucket: number): boolean => {
@@ -261,7 +258,11 @@ export const captureCodexLaunchedCli = (
       sessionId,
       reattached: connection.relay?.reattached === true || connection.relay?.rebuilt === true,
       relayId: connection.relay?.relayId,
-      pid: connection.pid,
+      // Only a server owned by one session gets a lookup; shared servers stop when idle.
+      pid:
+        connection instanceof CodexSharedServerLease || connection.relay?.ownServer === false
+          ? undefined
+          : connection.pid,
       snapshot
     })
     .catch(() => undefined)
