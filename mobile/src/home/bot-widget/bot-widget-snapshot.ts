@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeBots } from '../bots/home-bot-rows'
@@ -13,6 +14,8 @@ const botWidgetBotSchema = z.object({
   pairedHostId: z.string(),
   /** The computer the bot runs on: the paired one, or a server reached through it. */
   computerKey: z.string(),
+  /** That computer's own id, the same by every route to it; absent from an older Orca. */
+  installationId: z.string().optional(),
   name: z.string(),
   /** What Edit Widget stores and shows for this bot, so it stays the same when the bot is renamed. */
   pick: z.string(),
@@ -47,6 +50,14 @@ function provenAt(info: HostWorktreeInfo | undefined, listReadAt: number): numbe
     : null
 }
 
+function agentsUnread(info: HostWorktreeInfo | undefined, executionHost: string): boolean {
+  const unread = info?.unreadRelayedHosts
+  return (
+    executionHost !== LOCAL_EXECUTION_HOST_ID &&
+    (unread === 'all' || unread?.includes(executionHost) === true)
+  )
+}
+
 function pickFor(name: string, hostLabel: string, used: ReadonlySet<string>): string {
   const options = [name, `${name} (${hostLabel})`]
   const free = options.find((option) => option !== '' && !used.has(option))
@@ -76,7 +87,6 @@ export function buildBotWidgetSnapshot(
   { bots: { rows, computers }, worktreeInfo }: BotWidgetSource,
   previous: BotWidgetSnapshot
 ): BotWidgetSnapshot {
-  const before = new Map(previous.bots.map((bot) => [bot.key, bot]))
   const live = new Map(
     computers.flatMap((entry) =>
       // A failed read with nothing kept is "live" too, but it answered nothing.
@@ -87,18 +97,35 @@ export function buildBotWidgetSnapshot(
     )
   )
   const listed = new Set(computers.map((entry) => entry.key))
+  const installs = new Map(computers.map((entry) => [entry.key, entry.installationId]))
+  const liveInstalls = new Set([...live.keys()].map((key) => installs.get(key)))
+  // One computer reached another way (paired directly, then through a relay) lists its bots under new keys.
+  const continued = new Set<BotWidgetBot>()
   const next = new Map<string, BotWidgetBot>()
   const used = new Set([BOT_WIDGET_AUTOMATIC, ...previous.bots.map((bot) => bot.pick)])
   for (const row of rows) {
     if (row.kind !== 'bot') {
       continue
     }
-    const last = before.get(row.key)
+    const installationId = installs.get(row.computerKey)
+    const same = previous.bots.filter(
+      (bot) =>
+        bot.key === row.key ||
+        (installationId !== undefined &&
+          bot.installationId === installationId &&
+          bot.botId === row.bot.id)
+    )
+    same.forEach((bot) => continued.add(bot))
+    const last = same.find((bot) => bot.key === row.key) ?? same[0]
     const readAt = live.get(row.computerKey)
+    const info = worktreeInfo[row.pairedHostId]
+    // The bot list alone can prove Needs you; Working and Idle need the agents.
     const seenAt =
-      readAt === undefined || row.dot === null
+      readAt === undefined ||
+      row.dot === null ||
+      (row.needsYou === 0 && agentsUnread(info, row.executionHost))
         ? null
-        : provenAt(worktreeInfo[row.pairedHostId], readAt)
+        : provenAt(info, readAt)
     if (seenAt === null && !last && !row.offline) {
       continue
     }
@@ -109,6 +136,7 @@ export function buildBotWidgetSnapshot(
       botId: row.bot.id,
       pairedHostId: row.pairedHostId,
       computerKey: row.computerKey,
+      ...(installationId === undefined ? {} : { installationId }),
       name: row.title,
       pick,
       offline: row.offline === true,
@@ -130,7 +158,9 @@ export function buildBotWidgetSnapshot(
     // A computer that answered without this bot no longer has it; one still connecting may. A server
     // its paired computer no longer lists will never answer.
     const gone =
+      continued.has(bot) ||
       live.has(bot.computerKey) ||
+      (bot.installationId !== undefined && liveInstalls.has(bot.installationId)) ||
       (live.has(hostBotsKey(bot.pairedHostId)) && !listed.has(bot.computerKey))
     if (!next.has(bot.key) && !gone) {
       next.set(bot.key, bot)

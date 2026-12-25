@@ -56,6 +56,8 @@ export type HostWorktreeInfo = {
   catalogUnavailable?: boolean
   /** Its relayed hosts whose rows can't be sent in one reply: their agents aren't listed. */
   tooLargeHosts?: readonly { hostId: string; label: string }[]
+  /** Its relayed hosts whose agents aren't read, so `agents` can't speak for them; 'all' until they are listed. */
+  unreadRelayedHosts?: 'all' | readonly string[]
   // The counts are the last proven ones, kept across a failed refresh.
   staleCounts?: boolean
   // Epoch ms of the last proven counts.

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { HomeBotRow } from '../bots/home-bot-rows'
+import { homeWslHosts, pickHomeWslHosts, withUnreadRelayedHosts } from '../home-wsl-host-agents'
 import {
   botWidgetSnapshotChanged,
   buildBotWidgetSnapshot,
@@ -192,6 +193,92 @@ describe('bot widget snapshot', () => {
     expect(after({ mac: { mode: 'live' }, [server]: { mode: 'pending' } })).toHaveLength(1)
     expect(after({ mac: { mode: 'pending' }, [server]: { mode: 'live' } })).toHaveLength(0)
     expect(after({ mac: { mode: 'live' } })).toHaveLength(0)
+  })
+
+  it("does not call a relayed bot idle before its server's agents are read", () => {
+    const key = 'mac\nruntime:server'
+    const relayed = (dot: 'working' | 'active', needsYou = 0) =>
+      ({
+        ...row('a', { dot, needsYou }),
+        computerKey: key,
+        executionHost: 'runtime:server'
+      }) as const
+    const hosts = (readAt: number) =>
+      ({ mac: { mode: 'live', readAt }, [key]: { mode: 'live', readAt } }) as const
+    const before = build(source([relayed('working')], hosts(NOON)))
+    const later = NOON + MINUTE
+    const next = source([relayed('active')], hosts(later))
+    const servers = homeWslHosts(
+      [
+        {
+          hostId: 'runtime:server',
+          label: 'Server',
+          health: 'available',
+          relay: 'ready',
+          rowChanges: true
+        }
+      ],
+      true
+    )
+    const after = (reads: Record<string, typeof servers>, rows: [] | undefined) =>
+      states(
+        build(
+          {
+            ...next,
+            worktreeInfo: withUnreadRelayedHosts(
+              next.worktreeInfo,
+              reads,
+              pickHomeWslHosts(['mac'], reads),
+              [rows]
+            )
+          },
+          before
+        )
+      )
+    expect(after({}, undefined)).toEqual([['a', 'working', false, NOON]])
+    expect(after({ mac: servers }, undefined)).toEqual([['a', 'working', false, NOON]])
+    expect(after({ mac: servers }, [])).toEqual([['a', 'idle', false, later]])
+    next.bots.rows = [relayed('active', 1)]
+    expect(after({ mac: servers }, undefined)).toEqual([['a', 'needsYou', false, later]])
+  })
+
+  it('keeps one entry and its pick when a computer is reached another way', () => {
+    const onInstall = (input: BotWidgetSource, key: string): BotWidgetSource => ({
+      ...input,
+      bots: {
+        ...input.bots,
+        computers: input.bots.computers.map((entry) =>
+          entry.key === key ? { ...entry, installationId: 'install-1' } : entry
+        )
+      }
+    })
+    const direct = onInstall(
+      source([row('a', { name: 'Builder' }), row('b')], { mac: { mode: 'live' } }),
+      'mac\nlocal'
+    )
+    const before = build(direct)
+    const relay = 'pc\nserver'
+    const viaRelay = {
+      ...row('a', { name: 'Builder', host: 'pc' }),
+      key: 'install:install-1\nbot:a',
+      computerKey: relay
+    }
+    const other = row('a', { name: 'Builder', host: 'pc' })
+    const hosts = (mode: 'live' | 'pending') =>
+      ({ pc: { mode: 'live' }, [relay]: { mode } }) as const
+    const picks = (snapshot: ReturnType<typeof build>) =>
+      snapshot.bots.map((bot) => [bot.key, bot.pick])
+    const live = build(onInstall(source([viaRelay, other], hosts('live')), relay), before)
+    // Another computer's bot with the same id stays apart; `b` is gone, as its computer answered without it.
+    expect(picks(live)).toEqual([
+      ['install:install-1\nbot:a', 'Builder'],
+      ['pc\nlocal\nbot:a', 'Builder (pc label)']
+    ])
+    const kept = build(onInstall(source([viaRelay], hosts('pending')), relay), before)
+    expect(picks(kept).sort()).toEqual([
+      ['install:install-1\nbot:a', 'Builder'],
+      ['mac\nlocal\nbot:b', 'b']
+    ])
   })
 
   it('gives each bot its own pick and keeps it through a rename', () => {
