@@ -60,6 +60,7 @@ export type JournalSqlQueueWrite =
         optionsAgent?: string
         targetSelection?: StructuredAgentSessionTargetSelection
         steerIntoTurnItemId?: string
+        steerWithRunningTurnOptions?: true
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }

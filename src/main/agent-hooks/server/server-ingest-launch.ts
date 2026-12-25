@@ -11,7 +11,7 @@ import { AgentHookServerIngestNormalization } from './server-ingest-normalizatio
 export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestNormalization {
   /** Seed resume identity before the first hook; Codex SessionStart waits for the first turn (#10923). */
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
-    const paneKey = this.resolvePaneKeyAlias(event.paneKey.trim())
+    const paneKey = this.paneKeyAliases.resolve(event.paneKey.trim())
     const parsedPaneKey = parsePaneKey(paneKey)
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
       return
@@ -78,12 +78,12 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestN
         evidenceObservedAt: Date.now(),
         payload: pickParsedAgentStatusPayload(status)
       }
-      recovered.observation = this.stampObservation(recovered, 'launch', Date.now())
+      recovered.observation = this.rowTiming.stamp(recovered, 'launch', Date.now())
       if (this.writeLegacyStatusRow(recovered)) {
         this.commitStatusRowMutation(undefined, recovered)
-        this.scheduleStatusPersist()
+        this.statusPersistence.schedule()
         this.notifyStatusChangeListeners()
-        this.onAgentStatus?.({ ...recovered, isReplay: true })
+        this.subscribers.agentStatus?.({ ...recovered, isReplay: true })
       }
       return
     }

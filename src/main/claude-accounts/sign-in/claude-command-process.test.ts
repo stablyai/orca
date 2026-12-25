@@ -3,7 +3,10 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import {
+  CLAUDE_CLI_NOT_FOUND_MESSAGE,
+  CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
+} from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { readClaudeFolderLoginAsync } from './claude-account-folder'
 
 const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
@@ -121,4 +124,32 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       }
     }
   )
+})
+
+describe('runClaudeCommandProcess macOS and Linux start failure', () => {
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+  })
+
+  it('says the CLI was not found when bare claude cannot be spawned', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    resolveClaudeCommand.mockReturnValue('claude')
+    spawnProcess.mockImplementationOnce(() => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter()
+      })
+      const error = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' })
+      queueMicrotask(() => child.emit('error', error))
+      return child
+    })
+
+    await expect(
+      runClaudeCommandProcess(
+        ['auth', 'login', '--claudeai'],
+        { windowsPath: '/config', linuxPath: null, wslDistro: null },
+        60_000
+      )
+    ).rejects.toThrow(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+  })
 })

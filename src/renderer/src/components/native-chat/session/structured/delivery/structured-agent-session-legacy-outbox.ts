@@ -9,7 +9,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { readStructuredAgentSessionConversationOutline } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
-import { setStructuredAgentSessionSendNotice } from './structured-agent-session-pending-sends'
+import { setStructuredAgentSessionSendNotice } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { isRecord } from '#shared/validation/record'
 // Return legacy unsent copies to the composer only if the host holds neither message nor card; delete only after durable hand-back.
 // On the first release on/after 2027-04-01, replace legacy recovery with one-time prefix-key removal.

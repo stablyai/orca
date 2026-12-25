@@ -4,7 +4,7 @@ import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-h
 import { useHostBots } from '@/lib/bot-catalog'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotHostSignInControl } from '../../../bots/connectors/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../../../bots/use-bot-host-label'
+import { useBotHostLabel } from '../../../bots/hosts/use-bot-host-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcaAccountServerStatus } from '../../../../../../shared/orca-account-server-sign-in'
