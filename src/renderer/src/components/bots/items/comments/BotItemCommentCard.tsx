@@ -288,7 +288,9 @@ export function BotItemCommentCard({
               text={words}
               clampClassName="max-h-[57px]"
               variant="underlined"
-              hasDeferredInlineImages={inlineMatches.hasInlineImages}
+              hasDeferredInlineImages={
+                inlineMatches.hasInlineImages || inlineMatches.hasRemoteImages
+              }
               renderImage={renderClampedImage}
             />
           ) : (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import type { NativeChatMediaViewerProps } from '../notes/native-chat-media-viewer-props'
 import type { NativeChatMediaLoaded } from '../notes/native-chat-notes-handoff'
@@ -134,7 +134,8 @@ export function useNativeChatImagePreviews(tiles: readonly ImageTile[]) {
       })
     }
   }, [])
-  const [viewing, setViewing] = useNativeChatFollowedImage(tiles.map(({ block }) => block))
+  const imageBlocks = useMemo(() => tiles.map(({ block }) => block), [tiles])
+  const [viewing, setViewing] = useNativeChatFollowedImage(imageBlocks)
   const selected = viewing === null ? undefined : tiles[viewing]
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set())
   const [direction, setDirection] = useState(1)
