@@ -1,11 +1,12 @@
 // google.*: this host's Google client, the accounts signed in on it, and which bots may use them.
 // Tokens stay on this host; clients see emails and per-service states only.
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { readGoogleStatus } from './google-status-read'
-import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/bot-google-access'
-import { botOfToken } from '../../../bots/bot-of-caller'
+import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/connectors/bot-google-access'
+import { botOfToken } from '../../../bots/access/bot-of-caller'
 import type { GoogleConnect } from '../../../google/google-connect'
+import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
 import {
@@ -135,9 +136,20 @@ export const GOOGLE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GoogleClientImportParams,
-    handler: async ({ botToken, file }, ctx) => {
+    handler: async ({ botToken, file, setup }, ctx) => {
       refuseFromBot(botToken, ctx)
-      return { client: await (await google()).importClient(file) }
+      const connect = await google()
+      if (setup) {
+        await googleSetupRuns().load(setup.botId)
+        if (!ctx.runtime.bots.list().some((bot) => bot.id === setup.botId)) {
+          throw new InvalidArgumentError('No such bot.')
+        }
+        const run = googleSetupRuns().get(setup.botId)
+        if (run?.id !== setup.runId || run.state === 'cancelled' || run.state === 'done') {
+          throw new InvalidArgumentError('This Google setup changed. Use the latest card in Home.')
+        }
+      }
+      return { client: await connect.importClient(file) }
     }
   }),
   defineMethod({

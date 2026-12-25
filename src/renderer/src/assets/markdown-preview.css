@@ -764,8 +764,15 @@
 }
 
 .markdown-body img {
+  /* Why: preflight blocks images; GitHub keeps README badges, logos and icons on their line. */
+  display: inline;
   max-width: 100%;
   border-radius: 6px;
+}
+
+/* Why: preflight's height: auto ignores a lone height attribute; a cap keeps aspect when narrow. */
+.markdown-body img[height]:not([width]) {
+  max-height: attr(height px, none);
 }
 
 .markdown-light .orca-hl {

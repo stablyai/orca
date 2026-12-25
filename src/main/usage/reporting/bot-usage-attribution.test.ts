@@ -8,7 +8,7 @@ import { serializeClaudeUsageReport } from '../../claude-usage/persisted-usage-r
 import { codexUsageAggregation } from '../../codex-usage/codex-usage-aggregation'
 import { ClaudeUsageStore } from '../../claude-usage/store'
 import { CodexUsageStore } from '../../codex-usage/store'
-import { createTestUsageStoreHost } from '../usage-store-host-test-fixture'
+import type { UsageStoreHost } from '../usage-store-host'
 import { queryBotUsage } from './bot-usage-query'
 import { BotUsageQuery } from '../../../shared/agent-usage/analytics/bot-usage'
 import { SessionDailyBuilder } from './session-daily-builder'
@@ -85,7 +85,7 @@ it('keeps session/day ownership through amended Claude records, persistence and 
       }
     })
     await writeFile(reportPath, serialized)
-    store = new ClaudeUsageStore(createTestUsageStoreHost({ userDataPath: directory }))
+    store = new ClaudeUsageStore(usageStoreHost(directory))
     const query = BotUsageQuery.parse({
       from: '2026-12-07',
       to: '2026-12-07',
@@ -190,7 +190,7 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
         }
       })
     )
-    store = new CodexUsageStore(createTestUsageStoreHost({ userDataPath: directory }))
+    store = new CodexUsageStore(usageStoreHost(directory))
     const query = BotUsageQuery.parse({
       from: '2026-12-07',
       to: '2026-12-07',
@@ -242,3 +242,14 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+function usageStoreHost(userDataPath: string): UsageStoreHost {
+  return {
+    userDataPath,
+    signal: new AbortController().signal,
+    readCatalog: async () => ({ repoIds: [], worktreesByRepo: [] }),
+    claudeProfileDirs: async () => [],
+    openCodeAccountDataDirs: async () => [],
+    telemetry: { isEnabled: async () => false, capture: async () => true }
+  }
+}

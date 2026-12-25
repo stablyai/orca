@@ -18,6 +18,7 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Provider-local ordering shares one worker; LazyWorkerThreadHost owns its lifetime.
 
@@ -49,7 +50,9 @@ export class UsageScanWorkerClient {
       createUnavailableError: (message) => new UsageScanWorkerUnavailableError(message),
       // Missing/resource-starved workers must fail closed; main-thread scanning would reintroduce event-loop blocking.
       onUnavailable: (err) =>
-        log(`[usage-scan] worker unavailable; usage scans will report an error. ${message(err)}`)
+        log(
+          `[usage-scan] worker unavailable; usage scans will report an error. ${errorMessage(err)}`
+        )
     })
   }
 
@@ -85,10 +88,6 @@ export class UsageScanWorkerClient {
     }
     return response.value
   }
-}
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** A response for the wrong provider means the worker and client disagree on the protocol. */

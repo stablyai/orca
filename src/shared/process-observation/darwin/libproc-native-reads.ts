@@ -5,6 +5,7 @@ import {
   type Settled
 } from '../../concurrency/deadline-settle-notifier'
 import type { LibprocAddon, LibprocProcessRow, LibprocQuery } from './libproc-addon'
+import { isProcessQueryStalledError } from './process-query-protocol'
 
 type NativeRead = {
   /** Creation order; once submitted, a read serves only callers registered before it was created. */
@@ -30,9 +31,12 @@ let poolStalled = false
 const REJECTION_BACKOFF_MS = 1_000
 let consecutiveRejections = 0
 
-function noteSettled(ok: boolean): void {
+function noteSettled(ok: boolean, helperStalled = false): void {
   if (ok) {
     consecutiveRejections = 0
+    return
+  }
+  if (helperStalled) {
     return
   }
   const backoff = Math.min(
@@ -94,8 +98,8 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
       noteSettled(true)
       release()
     },
-    () => {
-      noteSettled(false)
+    (error) => {
+      noteSettled(false, isProcessQueryStalledError(error))
       release()
     }
   )
@@ -119,14 +123,14 @@ function waitForSlot(deadline: number): Promise<boolean> {
   })
 }
 
-/** Rows from a read submitted after `registeredSequence` (null: -t named no terminal); 'stalled' sends the caller to ps.
- * Rejects when the addon does, which also backs the reader off. */
+/** Rows from a read submitted after `registeredSequence` (null: -t named no terminal); 'stalled' sends the caller to ps,
+ * while 'helper-stalled' means the out-of-process helper timed out on a hung mount (do NOT fall back to ps). */
 export async function readFreshNativeTable(
   addon: LibprocAddon,
   query: LibprocQuery,
   registeredSequence: number,
   deadline: number
-): Promise<LibprocProcessRow[] | null | typeof DEADLINE_PASSED | 'stalled'> {
+): Promise<LibprocProcessRow[] | null | typeof DEADLINE_PASSED | 'stalled' | 'helper-stalled'> {
   const key = JSON.stringify(query)
   for (;;) {
     const shared = sharedReads.get(key)
@@ -136,6 +140,9 @@ export async function readFreshNativeTable(
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
     } else if (poolStalled) {
+      if (addon.isOutOfProcessHelper) {
+        return 'helper-stalled'
+      }
       // Cool-down over but the stalled reads still hold the cap: no caller should wait its timeout to learn that.
       unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
       return 'stalled'
@@ -143,6 +150,9 @@ export async function readFreshNativeTable(
       // Queue behind the cap (a startup-restore burst) instead of bursting ps.
       if (!(await waitForSlot(deadline))) {
         if (outstandingReads >= MAX_OUTSTANDING_READS) {
+          if (addon.isOutOfProcessHelper) {
+            return 'helper-stalled'
+          }
           poolStalled = true
           unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
           console.warn('[process-table] libuv pool stalled; using ps for 30s')
@@ -157,6 +167,9 @@ export async function readFreshNativeTable(
       return DEADLINE_PASSED
     }
     if (!settled.ok) {
+      if (isProcessQueryStalledError(settled.error)) {
+        return 'helper-stalled'
+      }
       throw settled.error
     }
     return settled.value

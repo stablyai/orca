@@ -10,11 +10,11 @@ import type {
   AgentJournalRenderItem,
   AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   JournalRewindCut,
   JournalRewindSelection
-} from '../../agent-session-journal/journal-domain-rewind-cut'
+} from '../../agent-session-journal/rewind/journal-domain-rewind-cut'
 
 export type StructuredRewindCut = JournalRewindCut
 

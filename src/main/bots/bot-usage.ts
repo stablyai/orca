@@ -12,8 +12,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { getPublishedHostDescriptor } from '../runtime/hosts/platform-probe/host-descriptor'
 import { addBotUsageCounts } from '../usage/reporting/bot-usage-query'
-import { isBotBackgroundRun } from './bot-background-run-records'
-import { readBotChatBase, runtimeBotChatTreeHost } from './bot-chat-tree-host'
+import { isBotBackgroundRun } from './automations/bot-background-run-records'
+import { readBotChatBase, runtimeBotChatTreeHost } from './chat-tree/bot-chat-tree-host'
 import {
   nativeUsageAliases,
   readBotUsageOwnership,
