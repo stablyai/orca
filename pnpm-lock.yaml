@@ -209,7 +209,7 @@ patchedDependencies:
   '@tiptap/extension-list@3.31.3': 2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
-  '@vscode/windows-process-tree@0.8.0': 911ac740df0f2a7995eac1150764f3ca2f2a4f159d33010a6caf113fc82b80b3
+  '@vscode/windows-process-tree@0.8.0': 057ecd73c79eead31ab1d2f09bb4a84bf938f5c27d5c000ed1eef2bd5ed921fd
   '@xterm/addon-image@0.10.0-beta.335': 54a986dd08a42852bd1de21e08ba99322ff64d4bf260908e41e9bbca02201381
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': 47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21
@@ -760,7 +760,7 @@ importers:
         version: 0.6.0
       '@vscode/windows-process-tree':
         specifier: 0.8.0
-        version: 0.8.0(patch_hash=911ac740df0f2a7995eac1150764f3ca2f2a4f159d33010a6caf113fc82b80b3)
+        version: 0.8.0(patch_hash=057ecd73c79eead31ab1d2f09bb4a84bf938f5c27d5c000ed1eef2bd5ed921fd)
       transcribe-cpp:
         specifier: 0.6.0
         version: 0.6.0
@@ -10992,7 +10992,7 @@ snapshots:
 
   '@vscode/tree-sitter-wasm@0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)': {}
 
-  '@vscode/windows-process-tree@0.8.0(patch_hash=911ac740df0f2a7995eac1150764f3ca2f2a4f159d33010a6caf113fc82b80b3)':
+  '@vscode/windows-process-tree@0.8.0(patch_hash=057ecd73c79eead31ab1d2f09bb4a84bf938f5c27d5c000ed1eef2bd5ed921fd)':
     dependencies:
       node-addon-api: 7.1.0
     optional: true
