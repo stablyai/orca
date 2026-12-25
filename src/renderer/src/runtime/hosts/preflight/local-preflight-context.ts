@@ -18,24 +18,19 @@ import { getActiveWorkspaceOwnerTarget } from '../../../lib/workspace/ownership/
 import { getEnvironmentRuntimeContextKey } from '../observations/provider-runtime-context'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
 import {
+  cacheLocalPreflight,
   getProjectRuntimePreflightContext,
   getCachedLocalProjectRuntimeWslContext,
   getWslPreflightContext
 } from './local-preflight-context-cache'
 import type {
+  LocalProjectRuntimeState,
   LocalProjectRuntimeWslContext,
   LocalPreflightContext
 } from './local-preflight-context-cache'
-import './local-preflight-context-key'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-
-type LocalProjectRuntimeState = Pick<
-  AppState,
-  'activeRepoId' | 'activeWorktreeId' | 'projects' | 'repos' | 'settings' | 'worktreesByRepo'
-> &
-  Partial<Pick<AppState, 'folderWorkspaces' | 'projectGroups'>>
 
 // Reuse fallback identities so WeakMap slice indexes hit instead of rebuilding on every read.
 const EMPTY_REPOS: AppState['repos'] = []
@@ -124,7 +119,8 @@ export function getGlobalWindowsExecutionRuntimeContext(
 }
 
 export function getLocalRepoProjectExecutionRuntimeContext(
-  state: LocalProjectRuntimeState,
+  state: Partial<LocalProjectRuntimeState> &
+    Pick<LocalProjectRuntimeState, 'projects' | 'repos' | 'settings'>,
   repoId: string | null | undefined,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = {}
@@ -166,6 +162,10 @@ export function getLocalPreflightContext(
   if (host.kind === 'environment') {
     return { runtimeContextKey: getEnvironmentRuntimeContextKey(host.environmentId) }
   }
+  return readLocalPreflight(state, appPlatform, wslContext)
+}
+
+const readLocalPreflight = cacheLocalPreflight((state, appPlatform, wslContext) => {
   const projectRuntime = getLocalProjectExecutionRuntimeContext(
     state,
     undefined,
@@ -177,7 +177,7 @@ export function getLocalPreflightContext(
   }
   const wslDistro = getLocalPreflightWslDistro(state)
   return wslDistro ? getWslPreflightContext(wslDistro) : undefined
-}
+})
 
 export function getLocalAgentPreflightContext(
   state: AppState,
@@ -304,7 +304,7 @@ function isLocalRuntimeWorktree(worktree?: Pick<Worktree, 'hostId'> | null): boo
 }
 
 function getLocalRuntimeProject(
-  state: LocalProjectRuntimeState,
+  state: Pick<LocalProjectRuntimeState, 'projects'>,
   projectId: string,
   repoId: string
 ) {

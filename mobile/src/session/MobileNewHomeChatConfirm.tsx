@@ -2,14 +2,16 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
+export type MobileNewHomeChatConfirmController = Pick<
+  MobileSessionController,
+  'routeBot' | 'confirmingHomeChat' | 'setConfirmingHomeChat' | 'startNewHomeChat'
+>
+
 /** The desktop's confirm before New Home Chat replaces the conversation the bot carries. */
 export function MobileNewHomeChatConfirm({
   controller
 }: {
-  controller: Pick<
-    MobileSessionController,
-    'routeBot' | 'confirmingHomeChat' | 'setConfirmingHomeChat' | 'startNewHomeChat'
-  >
+  controller: MobileNewHomeChatConfirmController
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const bot = controller.routeBot?.bot

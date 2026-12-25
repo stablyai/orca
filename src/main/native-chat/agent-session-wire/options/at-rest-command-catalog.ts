@@ -2,6 +2,7 @@ import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { ChatFolderAsleepError } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
@@ -284,11 +285,15 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           if (!owns()) {
             return
           }
-          entry.failures += 1
+          // A stopped distro is no failure: its folder reads as soon as it runs.
+          const asleep = error instanceof ChatFolderAsleepError
+          entry.failures += asleep ? 0 : 1
           entry.scannedAt = this.canRetry(entry)
             ? this.now() - AT_REST_COMMANDS_TTL_MS + FAILED_SCAN_RETRY_MS
             : this.now()
-          console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          if (!asleep) {
+            console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          }
         }
       )
       .finally(() => {

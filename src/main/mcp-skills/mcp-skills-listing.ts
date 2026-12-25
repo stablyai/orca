@@ -14,6 +14,7 @@ import {
   type McpSkillsConnection,
   type McpSkillsServer
 } from './mcp-skills-client'
+import { errorMessage } from '../../shared/errors/error-message'
 
 import {
   McpSkillsProbeQueue,
@@ -233,7 +234,8 @@ export class McpSkillsListings {
       ...(cached?.listing ? { listing: cached.listing } : {})
     }
     const pending = new Promise<McpSkillsListing>((resolve) => {
-      entry.queuedTask = this.queue.enqueue({
+      let started = false
+      const handle = this.queue.enqueue({
         priority,
         signal,
         onWithdraw: () => {
@@ -248,6 +250,7 @@ export class McpSkillsListings {
           resolve(cached?.listing ?? { status: 'none' })
         },
         run: async () => {
+          started = true
           entry.queuedTask = undefined
           const probeSignal = timeoutSignal(undefined, MCP_SKILLS_LIST_TIMEOUT_MS)
           const { listing, ttlMs, transientFailure } = await withConnection(
@@ -266,7 +269,7 @@ export class McpSkillsListings {
                   transientFailure: false
                 }
               }
-              const reason = error instanceof Error ? error.message : String(error)
+              const reason = errorMessage(error)
               console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
               const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
               // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
@@ -290,6 +293,9 @@ export class McpSkillsListings {
           resolve(listing)
         }
       })
+      if (!started) {
+        entry.queuedTask = handle
+      }
     })
     entry.pending = pending
     this.writeCache(key, entry)

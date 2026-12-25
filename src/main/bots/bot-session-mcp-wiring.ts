@@ -10,8 +10,11 @@ import {
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
-import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
-import { getBotMcpWorkspaceKey, resolveBotAtRestHostMcpAccess } from './bot-project-session-context'
+import type { BotProjectRuntimeEnvStore } from './workspaces/bot-project-runtime-env'
+import {
+  getBotMcpWorkspaceKey,
+  resolveBotAtRestHostMcpAccess
+} from './workspaces/bot-project-session-context'
 
 export function createBotSessionMcpWiring(deps: {
   botById: (botId: string) => Bot | undefined

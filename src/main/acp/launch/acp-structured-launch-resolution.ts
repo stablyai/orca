@@ -3,7 +3,7 @@ import {
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
-import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
+import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
@@ -78,9 +78,10 @@ async function readAcpLaunchInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
+  const launchEnv = deps.resolveLaunchEnv?.(baseSpec.agent)
   const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
+    overlayEnvironmentVariables(base, launchEnv, process.platform)
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
@@ -93,7 +94,8 @@ async function readAcpLaunchInvocation(
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const scrubbed =
+    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, launchEnv) ?? []
   const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
@@ -199,12 +201,13 @@ export function acpStructuredLaunchPart(
     })
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
+    const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
       {
         sessionId: identity.sessionId,
+        fullAccess,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
@@ -218,7 +221,8 @@ export function acpStructuredLaunchPart(
     const withInstructions = overlayLaunchEnvironment(
       afterSkill,
       process.platform,
-      instructions?.env
+      instructions?.env,
+      fullAccess ? spec.fullAccessEnv : undefined
     )
     const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,

@@ -2,7 +2,7 @@ import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { restoreStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 import { StructuredAgentSessionOwnerUnresolvedError } from './structured-agent-session-launch-errors'

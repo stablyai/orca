@@ -8,12 +8,10 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
-import {
-  botToolCredentialsReader,
-  type BotToolCredentialsReader
-} from '../../bots/bot-tool-credentials'
-import { botToolsPath } from '../../bots/bot-tools-path'
-import { botToolsEpoch } from '../../bots/bot-tools-revision'
+import type { BotToolCredentialsReader } from '../../bots/tools/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../../bots/tools/bot-tool-credentials-async'
+import { botToolsPath } from '../../bots/tools/bot-tools-path'
+import { botToolsEpoch } from '../../bots/tools/bot-tools-revision'
 import { botToolSignInStatusOf } from '../../bots/tool-oauth/bot-tool-oauth-tokens'
 import { isSecureOAuthEndpoint } from '../../bots/tool-oauth/secure-oauth-fetch'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
@@ -22,6 +20,7 @@ import { claudeGlobalConfigFile } from '../../mcp-servers/agent-configs/agent-mc
 import {
   parseAgentMcpConfigText,
   readAgentMcpServers,
+  type AgentMcpConfigName,
   type AgentMcpConfigServer
 } from '../../mcp-servers/agent-configs/agent-mcp-config-read'
 import { agentOwnMcpConfig } from '../../mcp-servers/agent-own-mcp-server-names'
@@ -49,15 +48,20 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
     : null
 
 const addStringNames = (target: Set<string>, value: unknown): void => {
-  if (!Array.isArray(value)) {
-    return
-  }
-  for (const item of value) {
+  for (const item of Array.isArray(value) ? value : []) {
     if (typeof item === 'string') {
       target.add(item)
     }
   }
 }
+
+type ClaudeMcpScope = { scope: 'user' | 'project'; projectPath?: string }
+
+const claudeScopePriority = (source: ClaudeMcpScope): number =>
+  source.scope === 'user' && source.projectPath ? 3 : source.scope === 'project' ? 2 : 1
+
+const claudeScopeKey = (name: string, source: ClaudeMcpScope): string =>
+  JSON.stringify([name, source.scope, source.projectPath ?? null])
 
 function isHttpOrHttpsUrl(rawUrl: string): boolean {
   try {
@@ -74,13 +78,6 @@ function isAtRestCredentialTransportSafe(rawUrl: string): boolean {
   } catch {
     return false
   }
-}
-
-function claudeScopePriority(entry: AgentMcpConfigServer): number {
-  if (entry.source.scope === 'user' && entry.source.projectPath) {
-    return 3
-  }
-  return entry.source.scope === 'project' ? 2 : 1
 }
 
 async function resolveClaudeGlobalConfigFilePath(env: NodeJS.ProcessEnv): Promise<string> {
@@ -162,19 +159,27 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
       )
     ])
     ownTaken = new Set([...ownConfig.names, ...ownConfig.folderDisabled])
-    const winningOwn = new Map<string, AgentMcpConfigServer>()
-    for (const entry of ownEntries) {
-      if (!inFolder(entry.source.projectPath)) {
+    // Pick the winning scope before filtering to Orca-representable entries so an unrepresentable
+    // higher-priority entry (e.g. `${ENV}` substitution or SSE) still shadows lower scopes.
+    const winningScope = new Map<string, AgentMcpConfigName>()
+    for (const entry of ownConfig.entries) {
+      if (!inFolder(entry.projectPath)) {
         continue
       }
-      const existing = winningOwn.get(entry.configName)
+      const existing = winningScope.get(entry.name)
       if (!existing || claudeScopePriority(entry) >= claudeScopePriority(existing)) {
-        winningOwn.set(entry.configName, entry)
+        winningScope.set(entry.name, entry)
       }
     }
-    const needsProjectApproval = [...winningOwn.values()].some(
-      (entry) => entry.source.scope === 'project'
+    const parsedOwn = new Map(
+      ownEntries
+        .filter((entry) => inFolder(entry.source.projectPath))
+        .map((entry) => [claudeScopeKey(entry.configName, entry.source), entry] as const)
     )
+    const winningOwn = [...winningScope.values()]
+      .map((winner) => parsedOwn.get(claudeScopeKey(winner.name, winner)))
+      .filter((entry): entry is AgentMcpConfigServer => entry !== undefined)
+    const needsProjectApproval = winningOwn.some((entry) => entry.source.scope === 'project')
     const isProjectApproved = needsProjectApproval
       ? await readClaudeProjectMcpJsonApproval(
           await resolveClaudeGlobalConfigFilePath(env),
@@ -182,7 +187,7 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
           input.settings
         )
       : () => false
-    for (const entry of winningOwn.values()) {
+    for (const entry of winningOwn) {
       if (
         entry.source.disabled ||
         ownConfig.folderDisabled.has(entry.configName) ||
@@ -244,7 +249,7 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
       continue
     }
     try {
-      creds ??= botToolCredentialsReader(folder)
+      creds ??= await readBotToolCredentialsReader(folder)
       const oauth = creds.oauth(server.credential)
       if (oauth) {
         if (botToolSignInStatusOf(oauth)?.state !== 'signed-in') {

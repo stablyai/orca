@@ -1,3 +1,10 @@
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  hasReplayAccountIdentity,
+  replayLaunchDirectoryMatches
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
@@ -168,7 +175,11 @@ async function resolveCodexAccountHomePath(
     resolveLaunchHome:
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
-  if (purpose === 'launch' && workspacePath) {
+  if (purpose === 'launch' && workspacePath && hasReplayAccountIdentity(request.accountFence)) {
+    if (!(await replayLaunchDirectoryMatches(request.accountFence!, await workspacePath()))) {
+      throw launchAccountFencedError()
+    }
+  } else if (purpose === 'launch' && workspacePath) {
     await applyStructuredChatWorkspaceTrust('codex', {
       workspacePath: await workspacePath(),
       launchEnv,
@@ -250,4 +261,15 @@ export function supportedStructuredSeedOptions(
   return Object.fromEntries(
     Object.entries(options ?? {}).filter(([key]) => definition?.restingOptions.acceptsKey(key))
   )
+}
+
+/** Use the registered definition to pin account home; reads/create must not install the host just to inspect it. */
+export function requireRegisteredStructuredAgent(agent: StructuredAgentId) {
+  const definition = structuredAgentRuntimeMetadata(agent)?.definition
+  if (!definition) {
+    throw agentSessionRefusalError('structured_agent_session_unsupported', {
+      reason: 'hostUnsupported'
+    })
+  }
+  return definition
 }

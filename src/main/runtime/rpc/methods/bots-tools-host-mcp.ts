@@ -1,12 +1,12 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // bots.tools.setHostMcpServers: whether a bot's sessions also take its host's MCP server list. The
 // choice lives on the bot's record, which the bot can't write (its home folder it can), and only a
 // person sets it from Orca or a phone: the transport names the caller, and any agent's `orca` CLI
 // is refused whatever it claims, so a bot never grants itself the user's servers and sign-ins.
 import { BotToolsSetHostMcpServers } from '../../../../shared/rpc-contract/bots-tools-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { retireAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { defineMethod, InvalidArgumentError } from '../core'

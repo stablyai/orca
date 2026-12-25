@@ -1,9 +1,10 @@
-import { stat } from 'node:fs/promises'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import {
+  chatPassiveReadFolder,
+  isChatFolder
+} from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import { atRestCommandContextReady } from './at-rest-command-context'
 import type { AtRestCommandStamped } from './at-rest-command-stamp'
 import type {
@@ -80,19 +81,12 @@ export async function prepareAtRestScanContext(
 ): Promise<{ cwd: string; chat: AgentSessionRecord } | null> {
   const wait = <T>(work: Promise<T>): Promise<T> => waitForPromiseWithSignal(work, signal)
   await wait(Promise.resolve(atRestCommandContextReady()))
-  const cwd =
-    agentSessionPinnedLaunchDirectory(record) ??
-    (await wait(source.resolveWorkspacePath(record.location.workspaceId)))
-  const directory = await wait(stat(cwd)).catch((error: unknown) => {
-    if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
-      return undefined
-    }
-    throw error
-  })
+  const cwd = await wait(chatPassiveReadFolder(record, source.resolveWorkspacePath))
+  const exists = await wait(isChatFolder(cwd))
   const accountHome =
     (await wait(Promise.resolve(source.resolveAccountHome?.()))) ?? record.accountHome
   signal.throwIfAborted()
-  if (!directory?.isDirectory()) {
+  if (!exists) {
     if (source.missingWorkspaceIsFailure) {
       throw new Error('Command discovery workspace unavailable')
     }

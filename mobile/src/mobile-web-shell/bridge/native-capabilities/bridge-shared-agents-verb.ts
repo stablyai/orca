@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { SHARED_BOT_HELD_STATES } from '../../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HELD_STATES } from '../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 
 // The agents shared with the page's computer's account, as this phone reaches them. The shell serves
 // the watch itself, as it serves their calls: their link and held messages now and on each change. The
@@ -37,5 +37,3 @@ export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })
 
 /** Each event of the watch. */
 export const sharedAgentsWatchEventSchema = z.object({ hosts: z.array(sharedAgentViewSchema) })
-
-export type BridgeSharedAgentView = z.infer<typeof sharedAgentViewSchema>

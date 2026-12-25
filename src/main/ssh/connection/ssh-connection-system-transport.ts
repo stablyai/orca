@@ -7,6 +7,7 @@ import {
 import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
+  isClosedProxyProbeError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure
 } from './reconnect/ssh-reconnect-error-classification'
@@ -23,7 +24,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     kind: SshCredentialKind,
     detail: string,
     connectGeneration: number,
-    echo?: boolean
+    echo?: boolean,
+    abandoned?: AbortSignal
   ): Promise<string | null | undefined> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       return undefined
@@ -35,7 +37,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         kind,
         detail,
         echo,
-        this.credentialAbortController.signal
+        this.credentialAbortController.signal,
+        abandoned
       )
     } finally {
       this.openCredentialPrompts -= 1
@@ -53,6 +56,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.systemSshAskpassBridge
+    // Without askpass (Windows), OpenSSH cannot tell Orca that it asked for a security key touch.
+    const mayHideTouch = !askpassBridge && this.systemSshPath !== null
     askpassBridge?.beginProbe({
       onInteractionStart: () => {
         interacted = true
@@ -99,6 +104,9 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.systemSshResolvedConfig = null
         this.systemSshPath = null
       }
+      if ((interacted || mayHideTouch) && err instanceof Error) {
+        Object.assign(err, { promptedUser: true })
+      }
       throw err
     }
   }
@@ -123,8 +131,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       !gssapiOnly && this.callbacks.onCredentialRequest
         ? await createSystemSshAskpassBridge({
             fallbackHostDetail: this.target.host || this.target.label,
-            requestCredential: (kind, detail, echo) =>
-              this.requestCredential(kind, detail, connectGeneration, echo)
+            requestCredential: (kind, detail, echo, abandoned) =>
+              this.requestCredential(kind, detail, connectGeneration, echo, abandoned)
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null
@@ -157,6 +165,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
       if (
         isDefiniteSystemSshHostFailure(err) ||
+        isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
         clearFailedAskpass()

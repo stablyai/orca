@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { MCP_SKILL_NOTICES } from '../../../shared/native-chat/input/composer/native-chat-reported-skill'
-import * as botToolCredentials from '../../bots/bot-tool-credentials'
+import * as botToolCredentials from '../../bots/tools/bot-tool-credentials'
+import * as botToolCredentialsAsync from '../../bots/tools/bot-tool-credentials-async'
 import * as mcpHostListLaunch from '../../mcp-servers/mcp-host-list-launch'
 import * as E from '../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../mcp-skills/mcp-skills-client'
@@ -60,6 +61,23 @@ function controlFrame(requestId: string, response: unknown): string {
     response: { subtype: 'success', request_id: requestId, response }
   })
 }
+
+const writeJson = (file: string, data: unknown) => writeFile(file, JSON.stringify(data))
+const writeProjectMcp = (mcpServers: Record<string, unknown>) =>
+  writeJson(join(workspace, '.mcp.json'), { mcpServers })
+const writeHostTools = (servers: Record<string, unknown>[]) =>
+  writeJson(join(hostFolder, '.orca', 'bot-tools.json'), { version: 1, servers })
+const baseProbe =
+  (settings: unknown = APPROVE_ALL_PROJECT_MCP) =>
+  async () => ({
+    commands: [{ name: 'clear', kind: 'command' as const }],
+    mcpPolicy: {
+      version: '2.1.248',
+      account: PRO,
+      settings,
+      env: { CLAUDE_CONFIG_DIR: accountHome }
+    }
+  })
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-claude-at-rest-mcp-'))
@@ -198,19 +216,10 @@ describe('Claude at-rest MCP skills discovery', () => {
   })
 
   it('fails closed on old/unknown CLI versions, missing/denied policy, strictPluginOnly, and read-only/refused host servers', async () => {
-    await writeFile(
-      join(workspace, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: { 'project-srv': { type: 'http', url: 'http://127.0.0.1/project' } }
-      })
-    )
-    await writeFile(
-      join(hostFolder, '.orca', 'bot-tools.json'),
-      JSON.stringify({
-        version: 1,
-        servers: [{ name: 'host-srv', url: 'http://127.0.0.1/host' }]
-      })
-    )
+    await writeProjectMcp({
+      'project-srv': { type: 'http', url: 'http://127.0.0.1/project' }
+    })
+    await writeHostTools([{ name: 'host-srv', url: 'http://127.0.0.1/host' }])
 
     let listCalls = 0
     const runWith = (
@@ -342,15 +351,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     const changes: number[] = []
     const catalog = new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: async () => workspace,
-      probe: async () => ({
-        commands: [{ name: 'clear', kind: 'command' }],
-        mcpPolicy: {
-          version: '2.1.248',
-          account: PRO,
-          settings: APPROVE_ALL_PROJECT_MCP,
-          env: { CLAUDE_CONFIG_DIR: accountHome }
-        }
-      }),
+      probe: baseProbe(),
       mcpSkills: {
         hostListFolder: () => hostFolder,
         readPlanType: async () => 'pro',
@@ -418,15 +419,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       resolveWorkspacePath: async () => workspace,
       probe: async () => {
         probeCalls += 1
-        return {
-          commands: [{ name: 'clear', kind: 'command' }],
-          mcpPolicy: {
-            version: '2.1.248',
-            account: PRO,
-            settings: APPROVE_ALL_PROJECT_MCP,
-            env: { CLAUDE_CONFIG_DIR: accountHome }
-          }
-        }
+        return baseProbe()()
       },
       mcpSkills: {
         hostListFolder: () => hostFolder,
@@ -491,24 +484,13 @@ describe('Claude at-rest MCP skills discovery', () => {
   })
 
   it('skips MCP contact on passive reads and rescans once an explicit menu open arrives', async () => {
-    await writeFile(
-      join(workspace, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: { 'lazy-srv': { type: 'http', url: 'http://127.0.0.1/lazy' } }
-      })
-    )
+    await writeProjectMcp({
+      'lazy-srv': { type: 'http', url: 'http://127.0.0.1/lazy' }
+    })
     let listCalls = 0
     const catalog = new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: async () => workspace,
-      probe: async () => ({
-        commands: [{ name: 'clear', kind: 'command' }],
-        mcpPolicy: {
-          version: '2.1.248',
-          account: PRO,
-          settings: APPROVE_ALL_PROJECT_MCP,
-          env: { CLAUDE_CONFIG_DIR: accountHome }
-        }
-      }),
+      probe: baseProbe(),
       mcpSkills: {
         hostListFolder: () => hostFolder,
         readPlanType: async () => 'pro',
@@ -532,32 +514,15 @@ describe('Claude at-rest MCP skills discovery', () => {
   })
 
   it('separates cache entries by read-only scope in the same workspace', async () => {
-    await writeFile(
-      join(workspace, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: { 'project-srv': { type: 'http', url: 'http://127.0.0.1/project' } }
-      })
-    )
-    await writeFile(
-      join(hostFolder, '.orca', 'bot-tools.json'),
-      JSON.stringify({
-        version: 1,
-        servers: [{ name: 'host-srv', url: 'http://127.0.0.1/host' }]
-      })
-    )
+    await writeProjectMcp({
+      'project-srv': { type: 'http', url: 'http://127.0.0.1/project' }
+    })
+    await writeHostTools([{ name: 'host-srv', url: 'http://127.0.0.1/host' }])
     const normal = claudeRecord('ws-1', 'normal-session')
     const readOnly = claudeRecord('ws-1', 'read-only-session')
     const catalog = new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: async () => workspace,
-      probe: async () => ({
-        commands: [{ name: 'clear', kind: 'command' }],
-        mcpPolicy: {
-          version: '2.1.248',
-          account: PRO,
-          settings: APPROVE_ALL_PROJECT_MCP,
-          env: { CLAUDE_CONFIG_DIR: accountHome }
-        }
-      }),
+      probe: baseProbe(),
       mcpSkills: {
         hostListFolder: () => hostFolder,
         readPlanType: async () => 'pro',
@@ -581,15 +546,10 @@ describe('Claude at-rest MCP skills discovery', () => {
   })
 
   it('requires trusted approval for .mcp.json servers and respects disabledMcpjsonServers', async () => {
-    await writeFile(
-      join(workspace, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: {
-          'proj-a': { type: 'http', url: 'https://a.example/mcp' },
-          'proj-b': { type: 'http', url: 'https://b.example/mcp' }
-        }
-      })
-    )
+    await writeProjectMcp({
+      'proj-a': { type: 'http', url: 'https://a.example/mcp' },
+      'proj-b': { type: 'http', url: 'https://b.example/mcp' }
+    })
     const resolve = (settings: unknown) =>
       resolveClaudeAtRestHttpMcpServers({
         record: claudeRecord(),
@@ -679,7 +639,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       sharedProcesses: new Map(),
       digestOf: () => ''
     })
-    vi.spyOn(botToolCredentials, 'botToolCredentialsReader').mockReturnValue({
+    vi.spyOn(botToolCredentialsAsync, 'readBotToolCredentialsReader').mockResolvedValue({
       oauth: () => null,
       unreadable: () => false,
       has: () => true,
@@ -734,15 +694,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     const probed: string[] = []
     const catalog = new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: async () => workspace,
-      probe: async () => ({
-        commands: [{ name: 'clear', kind: 'command' }],
-        mcpPolicy: {
-          version: '2.1.248',
-          account: PRO,
-          settings: ALLOW_SETTINGS,
-          env: { CLAUDE_CONFIG_DIR: accountHome }
-        }
-      }),
+      probe: baseProbe(ALLOW_SETTINGS),
       mcpSkills: {
         hostListFolder: () => hostFolder,
         readOAuthMetadata: async () => ({
@@ -837,5 +789,55 @@ describe('Claude at-rest MCP skills discovery', () => {
       expect(listCalls).toEqual([])
       expect(result.rows).toEqual([])
     }
+  })
+
+  it('applies config precedence before filtering out unrepresentable own entries', async () => {
+    await writeJson(join(accountHome, '.claude.json'), {
+      mcpServers: {
+        tools: { type: 'http', url: 'https://user.example/mcp' },
+        'proj-shadow': { type: 'http', url: 'https://user-proj.example/mcp' },
+        'sse-shadow': { type: 'http', url: 'https://user-sse.example/mcp' },
+        'local-wins': { type: 'http', url: 'https://user-local.example/mcp' }
+      },
+      projects: {
+        [workspace]: {
+          mcpServers: {
+            tools: {
+              type: 'http',
+              url: 'https://local.example/mcp',
+              headers: { Authorization: 'Bearer ${LOCAL_TOKEN}' }
+            },
+            'local-wins': { type: 'http', url: 'https://local-wins.example/mcp' }
+          }
+        }
+      }
+    })
+    await writeProjectMcp({
+      'proj-shadow': {
+        type: 'http',
+        url: 'https://proj.example/mcp',
+        headers: { Authorization: 'Bearer ${PROJ_TOKEN}' }
+      },
+      'sse-shadow': { type: 'sse', url: 'https://proj-sse.example/sse' },
+      'local-wins': {
+        type: 'http',
+        url: 'https://proj-local.example/mcp',
+        headers: { Authorization: 'Bearer ${PROJ_TOKEN}' }
+      }
+    })
+    await writeHostTools([{ name: 'tools', url: 'https://host.example/mcp' }])
+    const targets = await resolveClaudeAtRestHttpMcpServers({
+      record: claudeRecord(),
+      cwd: workspace,
+      accountHomePath: accountHome,
+      env: { CLAUDE_CONFIG_DIR: accountHome },
+      settings: APPROVE_ALL_PROJECT_MCP,
+      mcpConfigRefused: false,
+      readOnly: false,
+      hostListFolder: () => hostFolder
+    })
+    expect(
+      targets.map((t) => (t.kind === 'http' ? [t.server.name, t.server.url] : [t.name]))
+    ).toEqual([['local-wins', 'https://local-wins.example/mcp']])
   })
 })
