@@ -216,9 +216,7 @@ const frozenOverlayFlushes = new Set<() => void>()
 
 /** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along. */
 export function flushPureClientDesktopOverlays(): void {
-  for (const flush of frozenOverlayFlushes) {
-    flush()
-  }
+  frozenOverlayFlushes.forEach((flush) => flush())
 }
 
 export function createPureClientFreezeController(
