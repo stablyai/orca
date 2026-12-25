@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
 import { leavesOlderCodexLogin } from './older-codex-login'
 
-const login = (accountId: string, expiresAt?: number): string =>
+const login = (accountId: string, expiresAt?: number, token = 'fake'): string =>
   JSON.stringify({
     tokens: {
       account_id: accountId,
       access_token: 'fake',
-      refresh_token: 'fake',
+      refresh_token: token,
       id_token: 'fake',
       expires_at: expiresAt
     }
@@ -26,6 +26,8 @@ it('finds an older or incomparable copy of the old login in any home the drain d
   expect(leaves(login('a', 100), '/other')).toBe(true)
   expect(leaves(login('a'), '/system')).toBe(true)
   expect(leaves(login('a', 100), '/system')).toBe(false)
+  expect(leaves(login('a', 200), '/system')).toBe(false)
+  expect(leaves(login('a', 200, 'other'), '/system')).toBe(true)
   expect(leaves(login('a', 300))).toBe(false)
   expect(leaves(JSON.stringify({ OPENAI_API_KEY: 'fake' }))).toBe(false)
 })

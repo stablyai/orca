@@ -9,13 +9,16 @@ export type CodexHomeLogin = { linuxPath: string; read: WslCodexAuthRead }
 
 /**
  * Whether a home would still hold an older copy of the old home's login after `updatedHome` gets
- * it. A copy that can't be compared counts as older.
+ * it. A copy that can't be told apart by age counts as older, as does replacing one with half a login.
  */
 export function leavesOlderCodexLogin(
   oldHomeLogin: string,
   updatedHome: string | undefined,
   homes: readonly CodexHomeLogin[]
 ): boolean {
+  if (updatedHome && !hasStoredCodexSubscription(oldHomeLogin)) {
+    return true
+  }
   const account = readCodexAuthIdentity(oldHomeLogin)?.providerAccountId
   return homes.some(({ linuxPath, read }) => {
     if (read.kind !== 'present' || !hasStoredCodexSubscription(read.contents)) {
@@ -26,6 +29,8 @@ export function leavesOlderCodexLogin(
       return false
     }
     const freshness = compareCodexAuthFreshness(oldHomeLogin, read.contents)
-    return freshness === null || (freshness === 1 && linuxPath !== updatedHome)
+    return freshness === 1
+      ? linuxPath !== updatedHome
+      : freshness === null || (freshness === 0 && read.contents !== oldHomeLogin)
   })
 }

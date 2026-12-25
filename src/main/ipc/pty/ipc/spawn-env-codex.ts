@@ -31,7 +31,8 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
     emptySessionIdSkipsHostEnv: false,
     wslPassiveRestore: args.wslPassiveRestore === true,
-    slowWslStartPaneKey: ctx.reservationPaneKey ?? undefined,
+    // A restart that replaces a running terminal has callers that stop waiting.
+    slowWslStartPaneKey: args.replacesPtyId ? undefined : (ctx.reservationPaneKey ?? undefined),
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps: ctx.deps,

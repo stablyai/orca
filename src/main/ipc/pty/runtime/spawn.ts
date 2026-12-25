@@ -13,6 +13,7 @@ import {
   takeRuntimeWindowsFallbackSpawn
 } from '../host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds } from '../host-env/spawn-pane-env'
+import { refuseClosedPaneSpawn } from '../ipc/closed-pane-spawn-refusal'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
@@ -76,6 +77,9 @@ export async function spawnPtyFromRuntimeController(
             throw new Error('pane_restart_resume_unavailable')
           }
           args.assertManualResume()
+        }
+        if (args.waitsForSlowWsl) {
+          refuseClosedPaneSpawn(deps.store, args.tabId, args.leafId)
         }
         args.onBeforeProviderSpawn?.()
         markRuntimeSpawnHiddenBeforeSpawn(ctx)
