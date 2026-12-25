@@ -153,6 +153,40 @@ it('watchRefusedWslRead re-asks refused watches on restart, survives backend_una
   expect([running.size, ready.size]).toEqual([0, 0])
 })
 
+it('watchRefusedWslRead keeps a paired host refusal quiet when a re-check fails with backend_unavailable', async () => {
+  type Result = { refusedWslDistro?: string; value?: string }
+  const calls: ReturnType<typeof deferred<Result>>[] = []
+  const errors: unknown[] = []
+  const results: Result[] = []
+  const stop = watchRefusedWslRead({
+    hostId: 'runtime:paired-host',
+    read: () => {
+      const next = deferred<Result>()
+      calls.push(next)
+      return next.promise
+    },
+    refusedDistro: (r) => r.refusedWslDistro,
+    onResult: (r) => results.push(r),
+    onError: (e) => errors.push(e)
+  })
+
+  calls[0].resolve({ refusedWslDistro: 'orca-qa-f4' })
+  await flush()
+
+  window.dispatchEvent(new Event('focus'))
+  expect(calls).toHaveLength(2)
+  calls[1].reject(IPC_UNAVAILABLE('hooks:readIssueCommand'))
+  await flush()
+  expect(errors).toEqual([])
+
+  window.dispatchEvent(new Event('focus'))
+  expect(calls).toHaveLength(3)
+  calls[2].resolve({ value: 'ok' })
+  await flush()
+  expect(results).toEqual([{ refusedWslDistro: 'orca-qa-f4' }, { value: 'ok' }])
+  stop()
+})
+
 it('re-asks refused explorer roots and preflight on restart without wakeWslDistro', async () => {
   const mount = (rootError: string | null, root: string) => {
     const resetAndLoad = vi.fn()

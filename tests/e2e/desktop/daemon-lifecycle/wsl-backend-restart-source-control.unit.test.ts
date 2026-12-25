@@ -339,6 +339,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })

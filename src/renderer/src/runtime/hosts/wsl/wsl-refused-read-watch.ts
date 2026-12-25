@@ -70,8 +70,8 @@ export function watchRefusedWslRead<T>(args: {
         if (cancelled) {
           return
         }
-        if (hearsHostSignal && isBackendUnavailableError(error)) {
-          awaitingBackendReady = true
+        if ((refused || hearsHostSignal) && isBackendUnavailableError(error)) {
+          awaitingBackendReady = hearsHostSignal
           replayIfNeeded()
         } else {
           awaitingBackendReady = false
