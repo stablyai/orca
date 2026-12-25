@@ -1,5 +1,5 @@
 // The entry point wires a paired machine's contact, as the store sees it, to its WSL hosts: a drop
-// stops following them and a reconnect reads the machine's list again (E9).
+// stops following them and a reconnect reads the machine's list again.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
