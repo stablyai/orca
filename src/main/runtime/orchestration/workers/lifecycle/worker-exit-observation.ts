@@ -120,11 +120,11 @@ export function observeWorkerEnd(
 ): void {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited && isWorkerStopTurnUnproven(state)) {
-      db.markWorkerStopUnknown(dispatch.id, end.error)
-    } else if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
+  // An unproven turn keeps its stop's outcome whenever the exit arrives.
+  if (stopInFlight || (state && isWorkerStopTurnUnproven(state))) {
+    if (end.processExited) {
+      db.settleWorkerStop(dispatch.id, end.error)
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)

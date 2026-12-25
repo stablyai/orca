@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
 import { hermesWorkerTurn } from '../workers/lifecycle/hermes-worker-turn'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
@@ -53,6 +54,20 @@ export async function stopRemoteAttachment(
   }
   const turn = hermesWorkerTurn(runtime, observation.terminal)
   const turnEnded = !turn || turn.ended() || (await turn.interrupt())
+  // The user may have kept the pane open during that wait.
+  if (isUserKeptWorkerTerminalOwner(db, params.dispatchId)) {
+    const attachment = db.markRemoteAttachmentStopUnknown(
+      params.dispatchId,
+      'The worker terminal is retained; no terminal was closed.'
+    )
+    return {
+      dispatchId: params.dispatchId,
+      state: attachment.state,
+      alreadySettled: false,
+      processAction: 'none',
+      lastError: attachment.last_error
+    }
+  }
   archiveWorkerOutputBeforeStop({
     runtime,
     db,

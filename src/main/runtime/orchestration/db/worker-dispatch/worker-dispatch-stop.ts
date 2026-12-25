@@ -1,4 +1,4 @@
-import { isWorkerStoppable } from './worker-awaiting-agent-stage'
+import { isStopStrandedByAnotherRuntime, isWorkerStoppable } from './worker-awaiting-agent-stage'
 import type { DispatchContextRow, WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -35,14 +35,6 @@ export function isDispatchProcessCurrent(
     dispatch.process_incarnation &&
     params.processIncarnation === dispatch.process_incarnation
   )
-}
-
-/** A `stopping` row whose stop belongs to a runtime that can no longer report its outcome. */
-export function isStopStrandedByAnotherRuntime(
-  worker: WorkerDispatchRow,
-  runtimeEpoch: string
-): boolean {
-  return worker.state === 'stopping' && worker.runtime_epoch !== runtimeEpoch
 }
 
 /** worker-stop fenced this Dispatch: it starts no helper, and a helper it was starting stops when that start ends. */
@@ -129,20 +121,29 @@ export function beginWorkerStop(
   }
 }
 
-export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): WorkerDispatchRow {
+/** Settles a stop whose process is proven gone; while its agent's turn may run on, the worker stays stop_unknown. */
+export function settleWorkerStop(
+  this: OrchestrationDb,
+  dispatchId: string,
+  reason?: string
+): WorkerDispatchRow {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || worker.state !== 'stopping') {
+    const unproven = worker !== undefined && isWorkerStopTurnUnproven(worker)
+    if (!worker || !dispatch || (worker.state !== 'stopping' && !unproven)) {
       throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
     }
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
       id: dispatchId,
-      from: 'stopping',
-      to: 'stopped',
-      projection: { stage: 'process_stopped', updated_at: new Date().toISOString() }
+      from: worker.state,
+      to: unproven ? 'stop_unknown' : 'stopped',
+      projection: {
+        ...(unproven ? { last_error: reason ?? worker.last_error } : { stage: 'process_stopped' }),
+        updated_at: new Date().toISOString()
+      }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {

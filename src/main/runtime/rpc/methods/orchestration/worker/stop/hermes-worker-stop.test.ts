@@ -135,3 +135,58 @@ it.each(['during the interrupt', 'during the close'])(
     await expect(stopping).resolves.toMatchObject({ state: 'stop_unknown' })
   }
 )
+
+it('leaves the pane alone when the user keeps it open during the interrupt', async () => {
+  const stopping = stop()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(fixture.db.keepWorkerTerminalOpen(workerPaneKey)).toBe(1)
+  await vi.advanceTimersByTimeAsync(8_000)
+
+  await expect(stopping).resolves.toMatchObject({ state: 'stop_unknown', processAction: 'none' })
+  expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
+  expect(fixture.db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    ownership_state: 'owned',
+    release_state: 'retained',
+    retained_reason: 'user_kept'
+  })
+})
+
+it.each(['during', 'after'])(
+  'settles an unproven stop the same way when the pane exits %s the close',
+  async (when) => {
+    const { db, runtime } = fixture
+    db.insertMessage({
+      from: 'term_coord',
+      to: `dispatch:${dispatchId}`,
+      subject: 'never read',
+      type: 'status',
+      deliveryContract: 'current_delivery'
+    })
+    report('waiting')
+    vi.mocked(runtime.closeTerminal).mockImplementation(async (handle) => {
+      if (when === 'during') {
+        paneExits()
+      }
+      return { handle, tabId: 'tab-worker', ptyKilled: true }
+    })
+    await expect(stop()).resolves.toMatchObject({ state: 'stop_unknown' })
+    if (when === 'after') {
+      paneExits()
+    }
+
+    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+      state: 'stop_unknown',
+      stage: 'agent_turn_unproven'
+    })
+    expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+      status: 'failed',
+      last_failure: 'stopped',
+      failure_count: 0,
+      completed_at: expect.any(String)
+    })
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+    expect(
+      db.db.prepare("SELECT 1 FROM messages WHERE id LIKE 'msg_undelivered_%'").all()
+    ).toHaveLength(1)
+  }
+)

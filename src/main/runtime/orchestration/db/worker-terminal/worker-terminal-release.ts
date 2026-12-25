@@ -13,6 +13,8 @@ import { OrchestrationError } from '../../orchestration-error'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import type { WorkerDispatchRow } from '../orchestration-records'
+import { isWorkerStopTurnUnproven } from '../worker-dispatch/worker-stop-turn-proof'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 import { requestWorkerTerminalRelease } from './worker-terminal-release-request'
 import {
@@ -141,8 +143,12 @@ export function releaseDeadWorkerTerminalInTransaction(
     priorOwners?.includes(params.requestingDispatchId) === true
   const requester = database.getWorkerDispatch(params.requestingDispatchId)
   const owner = database.getWorkerDispatch(resource.owner_dispatch_id)
-  const requesterSettled = Boolean(requester && WORKER_SETTLED_STATES.includes(requester.state))
-  const ownerSettled = Boolean(owner && WORKER_SETTLED_STATES.includes(owner.state))
+  // An unproven stop never settles its worker, yet its exited process needs no terminal.
+  const isDone = (worker: WorkerDispatchRow | undefined): boolean =>
+    worker !== undefined &&
+    (WORKER_SETTLED_STATES.includes(worker.state) || isWorkerStopTurnUnproven(worker))
+  const requesterSettled = isDone(requester)
+  const ownerSettled = isDone(owner)
   // Exit proves process death, not a recorded output location; require one whenever recording is reachable.
   // Capture runs only while requested; an unrequested or retained owner settles unavailable instead.
   // Identity only: the saved output can be large and is never needed here.
