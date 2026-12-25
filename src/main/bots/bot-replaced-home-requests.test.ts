@@ -73,8 +73,10 @@ beforeEach(() => {
     getOrchestrationDb: () => db,
     listAutomations: () => [],
     notifyMessageArrived: (to: string) => void delivery.deliverForHandle(to),
-    settleMovedChatMail: async (mailboxes: readonly string[]) => {
-      await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
+    structuredSessionMail: {
+      settleMoved: async (mailboxes: readonly string[]) => {
+        await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
+      }
     }
   } as unknown as OrcaRuntimeService
 })

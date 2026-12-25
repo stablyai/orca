@@ -151,7 +151,7 @@ export async function deliverCarriedRequests(
   { heldIn, unread }: CarriedBotRequests
 ): Promise<void> {
   if (heldIn.length > 0) {
-    await runtime.settleMovedChatMail(heldIn)
+    await runtime.structuredSessionMail.settleMoved(heldIn)
   }
   for (const { mailbox, type } of unread) {
     runtime.notifyMessageArrived(mailbox, type)

@@ -1,4 +1,9 @@
-import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
+import {
+  getExtensionField,
+  mergeAttributes,
+  type PasteRuleFinder,
+  type PasteRuleMatch
+} from '@tiptap/core'
 import Link from '@tiptap/extension-link'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
@@ -7,6 +12,8 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { typedLinkStaysText } from './rich-markdown-typed-link'
+import { correctMarkInputRule } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -107,6 +114,19 @@ export const RichMarkdownLink = Link.extend({
         }
       })
     ]
+  },
+  addInputRules() {
+    // Tiptap's `markdownLinks` option would also convert pasted text.
+    const markdownRules = getExtensionField<NonNullable<typeof Link.config.addInputRules>>(
+      Link,
+      'addInputRules',
+      { ...this, options: { ...this.options, markdownLinks: true } }
+    )
+    return markdownRules().map((rule) => {
+      const { handler } = rule
+      rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
+      return correctMarkInputRule(rule, this.type)
+    })
   },
   addPasteRules() {
     const rules = this.parent?.() ?? []
