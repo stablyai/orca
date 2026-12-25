@@ -80,11 +80,9 @@ export function useNativeChatComposerHandle(
     ...pasteArgs,
     insertTypedText: insertPastedTextOrFile
   })
-  const editorInput = useCallback(() => textareaRef.current, [textareaRef])
   const attachGeneratedImage = useNativeChatGeneratedImageAttach(
     pasteParts,
-    args.resolveAttachmentOwner,
-    editorInput
+    args.resolveAttachmentOwner
   )
 
   useImperativeHandle(
