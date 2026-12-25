@@ -1,2 +1,2 @@
 import { run } from '../../edits.mjs'
-await run(['firstmount'])
+await run(['firstmount', 'editor', 3])
