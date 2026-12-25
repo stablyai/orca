@@ -84,6 +84,8 @@ export class EmulatorBridge {
     this.sessionRegistry.registerActive(worktreeId, info, options)
   }
 
+  attachedWorktrees = (): string[] => this.sessionRegistry.attachedWorktrees()
+
   unregisterActiveEmulator(worktreeId: string): void {
     this.sessionRegistry.unregisterWorktree(worktreeId)
   }
