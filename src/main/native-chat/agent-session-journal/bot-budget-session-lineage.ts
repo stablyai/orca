@@ -22,24 +22,31 @@ function decode(sessionId: string, json: string) {
   }
 }
 
+function lineageStatements(db: Database.Database) {
+  return {
+    read: db.prepare('SELECT record_json FROM agent_session_records WHERE session_id=?'),
+    cached: db.prepare('SELECT signature FROM bot_budget_lineage_records WHERE session_id=?'),
+    save: db.prepare(
+      'INSERT OR REPLACE INTO bot_budget_lineage_records(session_id,signature) VALUES(?,?)'
+    ),
+    edge: db.prepare(
+      'INSERT OR IGNORE INTO bot_budget_lineage_edges(parent_id,child_id) VALUES(?,?)'
+    ),
+    source: db.prepare(
+      'INSERT OR IGNORE INTO bot_budget_lineage_sources(source_id,session_id) VALUES(?,?)'
+    ),
+    seed: db.prepare(
+      'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) VALUES(?,?)'
+    )
+  }
+}
+
 export function recordBotBudgetSessionLineage(
   db: Database.Database,
   rows: AgentSessionStoreRowWrites['records']['upsert']
 ): void {
-  const read = db.prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
-  const cached = db.prepare('SELECT signature FROM bot_budget_lineage_records WHERE session_id=?')
-  const save = db.prepare(
-    'INSERT OR REPLACE INTO bot_budget_lineage_records(session_id,signature) VALUES(?,?)'
-  )
-  const edge = db.prepare(
-    'INSERT OR IGNORE INTO bot_budget_lineage_edges(parent_id,child_id) VALUES(?,?)'
-  )
-  const source = db.prepare(
-    'INSERT OR IGNORE INTO bot_budget_lineage_sources(source_id,session_id) VALUES(?,?)'
-  )
-  const seed = db.prepare(
-    'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) VALUES(?,?)'
-  )
+  let prepared: ReturnType<typeof lineageStatements> | undefined
+  const sql = () => (prepared ??= lineageStatements(db))
   const seen = new Set<string>()
   const pending: [string, string | undefined][] = [...rows]
   for (const [sessionId, json] of pending) {
@@ -47,7 +54,7 @@ export function recordBotBudgetSessionLineage(
       continue
     }
     seen.add(sessionId)
-    const saved = json ?? read.get(sessionId)?.record_json
+    const saved = json ?? sql().read.get(sessionId)?.record_json
     const record = typeof saved === 'string' ? decode(sessionId, saved) : null
     if (!record) {
       continue
@@ -64,6 +71,10 @@ export function recordBotBudgetSessionLineage(
       physicalExit && death?.kind === 'exit-observed' && death.ownerFence !== undefined
         ? death
         : null
+    // An ordinary chat has no lineage to record, so renewing its lease must cost no extra SQL.
+    if (!fork && !successor && !proof) {
+      continue
+    }
     const signature = JSON.stringify([
       fork?.sessionId,
       successor,
@@ -71,19 +82,19 @@ export function recordBotBudgetSessionLineage(
       proof?.ownerFence,
       proof?.observedAt
     ])
-    if (cached.get(sessionId)?.signature === signature) {
+    if (sql().cached.get(sessionId)?.signature === signature) {
       continue
     }
-    save.run(sessionId, signature)
+    sql().save.run(sessionId, signature)
     if (proof && proof.ownerFence !== undefined) {
       settleBotBudgetGoneAdmissions(db, { sessionId }, proof.ownerFence, proof.observedAt)
       settleBotBudgetSourceGeneration(db, sessionId, proof.ownerFence, proof.observedAt)
     }
     if (fork) {
-      edge.run(fork.sessionId, sessionId)
+      sql().edge.run(fork.sessionId, sessionId)
       pending.push([fork.sessionId, undefined])
       if (owner?.kind === 'bot') {
-        seed.run(owner.botId, sessionId)
+        sql().seed.run(owner.botId, sessionId)
       }
       if (owner && owner.kind !== 'none') {
         const sources = [
@@ -91,20 +102,20 @@ export function recordBotBudgetSessionLineage(
           ...(owner.dispatchId ? [`dispatch:${owner.dispatchId}`] : [])
         ]
         for (const id of sources) {
-          source.run(id, sessionId)
+          sql().source.run(id, sessionId)
           if (id.startsWith('structured-session:')) {
-            edge.run(id.slice('structured-session:'.length), sessionId)
+            sql().edge.run(id.slice('structured-session:'.length), sessionId)
           } else if (id.startsWith('bot-owner:')) {
-            seed.run(id.slice('bot-owner:'.length), sessionId)
+            sql().seed.run(id.slice('bot-owner:'.length), sessionId)
           }
         }
         for (const botId of unmeteredBotBudgetOwners(db, undefined, owner)) {
-          seed.run(botId, sessionId)
+          sql().seed.run(botId, sessionId)
         }
       }
     }
     if (successor) {
-      edge.run(sessionId, successor)
+      sql().edge.run(sessionId, successor)
     }
   }
 }

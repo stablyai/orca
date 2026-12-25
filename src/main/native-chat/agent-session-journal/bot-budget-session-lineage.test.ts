@@ -4,6 +4,7 @@ import { createAgentSessionRecordTablesSql } from './database/journal-database-s
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
 import { recordBotBudgetSessionLineage } from './bot-budget-session-lineage'
 import { writeAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
+import { ensureAgentSessionPastConversationsTable } from '../../runtime/agent-session/records/agent-session-past-conversation-rows'
 import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-row-changes'
 import {
   agentSessionLeaseFixture,
@@ -15,6 +16,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 it('materializes readable lineage once and propagates late evidence after ancestors are removed', () => {
   const db = new Database(':memory:')
   db.exec(createAgentSessionRecordTablesSql())
+  ensureAgentSessionPastConversationsTable(db)
   ensureJournalBotBudgetSchema(db, 0)
   const row = (id: string, overrides: Partial<AgentSessionRecord> = {}): [string, string] => [
     id,
