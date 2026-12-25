@@ -43,4 +43,7 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'https://example.com/a',
     'https://example.com/a'
   ])
+  expect(drawn('Keep *.log in C:\\logs\\* now')).toEqual(['Keep *.log in C:\\logs\\* now'])
+  expect(drawn('Run del C:\\temp\\*.* now')).toEqual(['Run del C:\\temp\\*.* now'])
+  expect(drawn('**C:\\Users\\dana\\**')).toEqual(['C:\\Users\\dana\\'])
 })

@@ -17,8 +17,8 @@ const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
 const SPACE = `(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+(?=${WORD}(?:${BREAK}+${WORD}){0,3}\\\\(?:[A-Za-z0-9]|\\.[A-Za-z_]))`
 const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
 
-// The last name has no backslash left to keep, so only the marks it starts with are the path's.
-const KEPT = /^.*\\(?:[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
+// The last name has no backslash left to keep, so only the marks it starts with are the path's; `**` after a folder closes bold.
+const KEPT = /^.*\\(?:\*(?!\*(?!\*))|[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 
 const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`, 'u')
 const ROOTED = [
