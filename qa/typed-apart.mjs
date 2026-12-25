@@ -1,4 +1,5 @@
 // #82365: two windows show the same unsaved text of a host file and each types on. how: back (the second window's tab moves back) | stored (then the main tab, with the other text stored beside it, moves out) | early (after a restart the tab moves out before the stored text was recovered)
+import { readFileSync } from 'node:fs'
 import * as q from './lib.mjs'
 import { openIt, saved } from './drafts.mjs'
 const { step, log, js } = q
@@ -17,6 +18,8 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
     for (const [k, x] of r) log(`TEXTS ${t}: ${String(k).slice(0, 8)} ${JSON.stringify(x)}`)
     await q.shot(`${tag}-${t.replace(/\W+/g, '-')}`); return JSON.stringify(r)
   }
+  // the saved entries of this file, by window, as they are on disk
+  const kept = (t) => { for (const f of q.stateFiles(tag).filter((f) => /remote-server-desktop-overlay\.json$/.test(f))) { const o = []; const walk = (v, at) => { if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) { if (/a( \(recovered\))?\.txt|ntitled/.test(k) && k.includes(w)) o.push([[...at, k].join(' > '), y]); else walk(y, [...at, k]) } }; try { walk(JSON.parse(readFileSync(f, 'utf8')), []) } catch (e) { o.push(String(e)) } log(`KEPT ${t}: ${o.length} entries`); for (const x of o) log(`KEPT ${t}: ${JSON.stringify(x).slice(0, 900)}`) } }
   const count = (r, x) => r.split(x).length - 1
   const verdict = (t, r, ...words) => log(`RESULT ${how}, ${t}: ${words.map((x) => `${x} shown ${count(r, x)} times`).join(', ')}, recovered tabs ${count(r, '(recovered')}`)
   const end = async (t) => { await q.sleep(9000); log('end by force ' + (await q.killApp()).slice(0, 40)); await q.sleep(1500); log(`SAVED ${t}\n` + saved(tag, ['/' + w + '/'])); q.hold('qarun') }
@@ -41,10 +44,17 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
   const same = await texts('same text in both'); if (count(same, 'DRAFT-cw') < 2) log('NOTE: the main window did not take the same unsaved text; it starts from what it shows')
   await typeIn('main', 'MAINTEXT '); await typeIn('*', 'SECOND '); await q.sleep(3000)
   const b = await texts('typed on apart'); if (!/SECOND/.test(b) || !/MAINTEXT/.test(b)) { log('SETUP: a text is missing before the tab moves, case not run'); return kill() }
-  await home(); verdict('tab moved back', await texts('tab moved back'), 'SECOND', 'MAINTEXT')
+  kept('before the tab moves back'); await home(); kept('after the tab moved back'); verdict('tab moved back', await texts('tab moved back'), 'SECOND', 'MAINTEXT')
   if (how === 'back') for (const t of ['after a restart', 'after a second restart']) { await restart(t); verdict(t, await texts(t), 'SECOND', 'MAINTEXT') }
   if (how === 'stored') {
+    await openIt(cw); await out(); kept('after the main tab moved out'); verdict('main tab moved out', await texts('main tab moved out'), 'SECOND', 'MAINTEXT'); await typeIn('*', 'MORE '); await q.sleep(4000); kept('after MORE')
+  }
+  if (how === 'savetwo') {
     await openIt(cw); await out(); verdict('main tab moved out', await texts('main tab moved out'), 'SECOND', 'MAINTEXT'); await typeIn('*', 'MORE ')
+    const X = await q.win('*'); for (const type of ['rawKeyDown', 'keyUp']) await X.send('Input.dispatchKeyEvent', { type, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, modifiers: 2 }); X.close(); await q.sleep(5000); kept('after saving in window 2'); log(`RESULT savetwo, on disk after saving ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))}`); verdict('saved', await texts('saved'), 'SECOND', 'MAINTEXT', 'MORE')
+    for (const t of ['after a restart', 'after a second restart']) { await restart(t); kept(t); verdict(t + ' (MAINTEXT and MORE must be 0)', await texts(t), 'SECOND', 'MAINTEXT', 'MORE') }
+  }
+  if (how === 'stored') {
     await restart('after the move out'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
   }
   if (how === 'early') {
