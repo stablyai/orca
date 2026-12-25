@@ -143,9 +143,11 @@ export function useNativeChatTranscriptTail(
   const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
   const { turnStatuses, liveTurnKey, inSubagent } = input
   const unanswered = tail.tailRow === 'activity' && !inSubagent && !liveTurnAnswered
-  // A turn the agent began itself has no message to wait behind, and at first no row.
-  const rowless = unanswered && liveTurnKey !== undefined && !turnKeys.includes(liveTurnKey)
-  const waitingFor = tail.waitingFor ?? (rowless ? structuredAgentLabel(input.agent) : null)
+  const opens = (row: NativeChatMessage, at: number): boolean =>
+    row.role === 'user' && turnKeys[at] === liveTurnKey
+  // A turn the agent began itself has no message to wait behind; a notice in it is no output.
+  const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
+  const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
   const lineAlone = waitingFor !== null && turnStatuses.active?.workedSeconds == null
   const turnBars = useMemo(
     () => (lineAlone ? { ...turnStatuses, active: WAITING_BAR } : turnStatuses),
