@@ -82,7 +82,7 @@ export async function getRuntimeGitUpstreamStatus(
       ...(options?.divergedProbeMode ? { divergedProbeMode: options.divergedProbeMode } : {})
     })
   }
-  return callRuntimeRpc<GitUpstreamStatus>(
+  return callRuntimeRpc(
     target,
     'git.upstreamStatus',
     {
@@ -136,7 +136,7 @@ export async function syncRuntimeGitForkDefaultBranch(
       ...(background ? { background } : {})
     })
   }
-  return callRuntimeRpc<GitForkSyncResult>(
+  return callRuntimeRpc(
     target,
     'git.forkSync',
     {
@@ -163,7 +163,7 @@ export async function pullRuntimeGit(
       ...(pushTarget ? { pushTarget } : {})
     })
   }
-  return callRuntimeRpc<GitPullResult>(
+  return callRuntimeRpc(
     target,
     'git.pull',
     {
@@ -188,7 +188,7 @@ export async function fastForwardRuntimeGit(
       ...(pushTarget ? { pushTarget } : {})
     })
   }
-  return callRuntimeRpc<GitPullResult>(
+  return callRuntimeRpc(
     target,
     'git.fastForward',
     {
@@ -212,7 +212,7 @@ export async function rebaseRuntimeGitFromBase(
     })
   }
   // Older hosts answer { ok: true } only, which reads as no autostash conflict.
-  return callRuntimeRpc<RebaseFromBaseResult>(
+  return callRuntimeRpc(
     target,
     'git.rebaseFromBase',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), baseRef },
@@ -261,7 +261,7 @@ export async function commitRuntimeGit(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitOutcome>(
+  return callRuntimeRpc(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
@@ -280,7 +280,7 @@ export async function completeRuntimeGitMerge(
     })
   }
   try {
-    return await callRuntimeRpc<GitCommitOutcome>(
+    return await callRuntimeRpc(
       target,
       'git.completeMerge',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId) },

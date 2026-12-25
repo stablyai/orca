@@ -186,7 +186,11 @@ export function createOpenFileMutations(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft
