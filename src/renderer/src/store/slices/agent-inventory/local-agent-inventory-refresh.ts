@@ -1,35 +1,47 @@
-import type { StoreApi } from 'zustand'
-import type { AppState } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { getLocalAgentPreflightContext } from '@/lib/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/lib/local-preflight-context-key'
+import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  localAgentInventoryContextKey,
+  localAgentInventoryHostScopeKey
+} from '@/runtime/hosts/preflight/local-preflight-context-key'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-legacy-loading'
-import type { LocalAgentRefreshOptions } from './local-detected-agent-store-state'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  isWslDistroStoppedRefusal
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type {
+  LocalAgentInventoryLifecycle,
+  LocalAgentRefreshOptions
+} from './local-detected-agent-store-state'
 
-export type LocalAgentInventoryLifecycle = {
-  detectPromises: Map<string, Promise<TuiAgent[]>>
-  refreshPromises: Map<string, Promise<TuiAgent[]>>
-  /** Refreshes sent as a user act; a background one may be refused for a stopped WSL distro. */
-  wakeRefreshes: WeakSet<Promise<TuiAgent[]>>
-  wakeDetects: WeakSet<Promise<TuiAgent[]>>
-  /** Contexts whose last probe the E9 gate refused (distro not running), not a real failure. */
-  refusedContextKeys: Set<string>
-  keptThroughFailure: WeakSet<TuiAgent[]>
-  failedDetectContextKeys: Set<string>
-  detectedContextKey: string | null
-  legacyDetectContextKey: string | null
-  legacyRefreshContextKey: string | null
-  localDetectionGeneration: number
+export type { LocalAgentInventoryLifecycle }
+
+export const publishedLocalAgents = (
+  typed: TuiAgent[],
+  includeDisabled: boolean,
+  disabledTuiAgents: readonly TuiAgent[] | undefined
+): TuiAgent[] => (includeDisabled ? filterEnabledTuiAgents(typed, disabledTuiAgents) : typed)
+
+export const sameAgentList = (
+  existing: readonly TuiAgent[] | null | undefined,
+  next: readonly TuiAgent[]
+): boolean => {
+  if (existing == null || existing.length !== next.length) {
+    return false
+  }
+  const existingSet = new Set(existing)
+  return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
 }
 
 export function refreshLocalAgentInventory(
-  set: StoreApi<AppState>['setState'],
-  get: StoreApi<AppState>['getState'],
+  set: AppStoreSet,
+  get: AppStoreGet,
   lifecycle: LocalAgentInventoryLifecycle,
   worktreeId?: string | null,
   includeDisabled = false,
@@ -42,6 +54,8 @@ export function refreshLocalAgentInventory(
     : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
   const contextKey = localAgentInventoryContextKey(context, includeDisabled)
   const publishedContextKey = localAgentInventoryContextKey(context)
+  const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
+  const publishedHostScopeKey = localAgentInventoryHostScopeKey(context)
   const refreshContextKeys = new Set([contextKey, publishedContextKey])
   const cached = get().localDetectedAgentIdsByContext[contextKey]
   const hadUsableCache = cached != null && !lifecycle.failedDetectContextKeys.has(contextKey)
@@ -68,17 +82,24 @@ export function refreshLocalAgentInventory(
   }
   const inflight = lifecycle.refreshPromises.get(contextKey)
   // A refresh click must reach main as a wake, not ride a background refresh it would refuse.
-  if (inflight && (!options.wakeWslDistro || lifecycle.wakeRefreshes.has(inflight))) {
+  if (
+    inflight &&
+    (!options.wakeWslDistro || lifecycle.wakeRefreshes.has(inflight)) &&
+    (!options.userInitiated || lifecycle.explicitRefreshes.has(inflight))
+  ) {
     exposeInflightToLegacy()
     return inflight
   }
   if (!isolatedInventory) {
     lifecycle.legacyRefreshContextKey = contextKey
   }
+  const refreshSeq = ++lifecycle.probeSequence
   lifecycle.detectPromises.delete(contextKey)
+  lifecycle.contextProbeSeq.set(contextKey, refreshSeq)
   if (includeDisabled) {
     lifecycle.detectPromises.delete(publishedContextKey)
     lifecycle.refreshPromises.delete(publishedContextKey)
+    lifecycle.contextProbeSeq.set(publishedContextKey, refreshSeq)
   }
   const clearsLegacyDetect =
     lifecycle.legacyDetectContextKey !== null &&
@@ -103,7 +124,7 @@ export function refreshLocalAgentInventory(
   }))
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
   const pending = window.api.preflight
-    .refreshAgents(options.wakeWslDistro ? { ...refreshArgs, wakeWslDistro: true } : refreshArgs)
+    .refreshAgents({ ...refreshArgs, ...options })
     .then((result) => {
       const typed = result.agents.filter(isTuiAgent)
       const published = includeDisabled
@@ -113,35 +134,78 @@ export function refreshLocalAgentInventory(
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.refreshPromises.get(contextKey) === pending
       ) {
+        const ownsPublished = ownsPublishedRefresh()
+        const settledKeys = ownsPublished ? refreshContextKeys : new Set([contextKey])
+        const settledAt = Date.now()
+        lifecycle.lastFreshAtByContext.set(contextKey, settledAt)
+        lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
         lifecycle.failedDetectContextKeys.delete(contextKey)
         lifecycle.refusedContextKeys.delete(contextKey)
-        lifecycle.failedDetectContextKeys.delete(publishedContextKey)
+        lifecycle.stoppedContextKeys.delete(contextKey)
+        if (ownsPublished) {
+          lifecycle.lastFreshAtByContext.set(publishedContextKey, settledAt)
+          lifecycle.hostScopeByContextKey.set(publishedContextKey, publishedHostScopeKey)
+          lifecycle.failedDetectContextKeys.delete(publishedContextKey)
+          lifecycle.refusedContextKeys.delete(publishedContextKey)
+          lifecycle.stoppedContextKeys.delete(publishedContextKey)
+        }
         const exposeToLegacy =
           lifecycle.legacyRefreshContextKey !== null &&
-          refreshContextKeys.has(lifecycle.legacyRefreshContextKey)
+          settledKeys.has(lifecycle.legacyRefreshContextKey)
         if (exposeToLegacy) {
           lifecycle.legacyRefreshContextKey = null
           lifecycle.detectedContextKey = publishedContextKey
         }
-        set((state) => ({
-          ...(exposeToLegacy
-            ? {
-                detectedAgentIds: published,
-                isRefreshingAgents: false,
-                pathSource: result.pathSource,
-                pathFailureReason: result.pathFailureReason
-              }
-            : {}),
-          localDetectedAgentIdsByContext: {
-            ...state.localDetectedAgentIdsByContext,
-            [contextKey]: typed,
-            [publishedContextKey]: published
-          },
-          isRefreshingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntries(
-            state.isRefreshingLocalAgentsByContext,
-            refreshContextKeys
+        const reuseIfSame = (
+          existing: TuiAgent[] | null | undefined,
+          next: TuiAgent[]
+        ): TuiAgent[] =>
+          existing && !lifecycle.keptThroughFailure.has(existing) && sameAgentList(existing, next)
+            ? existing
+            : next
+        set((state) => {
+          const nextContextIds = reuseIfSame(
+            state.localDetectedAgentIdsByContext[contextKey],
+            typed
           )
-        }))
+          const nextPublishedIds = ownsPublished
+            ? reuseIfSame(state.localDetectedAgentIdsByContext[publishedContextKey], published)
+            : undefined
+          const nextByContext =
+            state.localDetectedAgentIdsByContext[contextKey] === nextContextIds &&
+            (!ownsPublished ||
+              state.localDetectedAgentIdsByContext[publishedContextKey] === nextPublishedIds)
+              ? state.localDetectedAgentIdsByContext
+              : {
+                  ...state.localDetectedAgentIdsByContext,
+                  ...(ownsPublished && nextPublishedIds !== undefined
+                    ? { [publishedContextKey]: nextPublishedIds }
+                    : {}),
+                  [contextKey]: nextContextIds
+                }
+          return {
+            ...(exposeToLegacy
+              ? {
+                  detectedAgentIds: reuseIfSame(state.detectedAgentIds, published),
+                  isRefreshingAgents: false,
+                  pathSource: result.pathSource,
+                  pathFailureReason: result.pathFailureReason
+                }
+              : {}),
+            localDetectedAgentIdsByContext: nextByContext,
+            isRefreshingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntries(
+              state.isRefreshingLocalAgentsByContext,
+              settledKeys
+            )
+          }
+        })
+        const isWslContext =
+          Boolean(context?.wslDistro || context?.wslDefault) ||
+          (context?.projectRuntime?.status === 'resolved' &&
+            context.projectRuntime.runtime.kind === 'wsl')
+        if (options.userInitiated && !isWslContext && result.modelCatalogsExpired !== false) {
+          emitAgentInventoryRefreshed({ kind: 'local' })
+        }
       }
       return typed
     })
@@ -151,35 +215,49 @@ export function refreshLocalAgentInventory(
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.refreshPromises.get(contextKey) === pending
       ) {
+        const ownsPublished = ownsPublishedRefresh()
+        const settledKeys = ownsPublished ? refreshContextKeys : new Set([contextKey])
+        const settledAt = Date.now()
         markLocalAgentRefusal(lifecycle, contextKey, error)
         lifecycle.keptThroughFailure.add(fallback)
         const publishedFallback = get().localDetectedAgentIdsByContext[publishedContextKey] ?? []
-        lifecycle.keptThroughFailure.add(publishedFallback)
-        if (!publishedHadUsableCache) {
-          lifecycle.failedDetectContextKeys.add(publishedContextKey)
+        if (ownsPublished) {
+          lifecycle.keptThroughFailure.add(publishedFallback)
+          if (publishedHadUsableCache) {
+            lifecycle.lastFreshAtByContext.set(publishedContextKey, settledAt)
+          } else {
+            lifecycle.failedDetectContextKeys.add(publishedContextKey)
+          }
         }
-        if (!hadUsableCache) {
+        if (hadUsableCache) {
+          lifecycle.lastFreshAtByContext.set(contextKey, settledAt)
+        } else {
           lifecycle.failedDetectContextKeys.add(contextKey)
         }
         const exposeToLegacy =
           lifecycle.legacyRefreshContextKey !== null &&
-          refreshContextKeys.has(lifecycle.legacyRefreshContextKey)
+          settledKeys.has(lifecycle.legacyRefreshContextKey)
         if (exposeToLegacy) {
           lifecycle.legacyRefreshContextKey = null
-          lifecycle.detectedContextKey = publishedContextKey
+          if (ownsPublished) {
+            lifecycle.detectedContextKey = publishedContextKey
+          }
         }
         set((state) => ({
           ...(exposeToLegacy
-            ? { detectedAgentIds: publishedFallback, isRefreshingAgents: false }
+            ? {
+                ...(ownsPublished ? { detectedAgentIds: publishedFallback } : {}),
+                isRefreshingAgents: false
+              }
             : {}),
           localDetectedAgentIdsByContext: {
             ...state.localDetectedAgentIdsByContext,
-            [contextKey]: fallback,
-            [publishedContextKey]: publishedFallback
+            ...(ownsPublished ? { [publishedContextKey]: publishedFallback } : {}),
+            [contextKey]: fallback
           },
           isRefreshingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntries(
             state.isRefreshingLocalAgentsByContext,
-            refreshContextKeys
+            settledKeys
           )
         }))
       }
@@ -193,6 +271,9 @@ export function refreshLocalAgentInventory(
   const publishedPending = includeDisabled
     ? pending.then(() => get().localDetectedAgentIdsByContext[publishedContextKey] ?? [])
     : pending
+  // A dropped or superseded enabled half belongs to someone else; this refresh must not write it.
+  const ownsPublishedRefresh = (): boolean =>
+    lifecycle.refreshPromises.get(publishedContextKey) === publishedPending
   if (includeDisabled) {
     lifecycle.refreshPromises.set(publishedContextKey, publishedPending)
     void publishedPending.finally(() => {
@@ -205,19 +286,22 @@ export function refreshLocalAgentInventory(
     lifecycle.wakeRefreshes.add(pending)
     lifecycle.wakeRefreshes.add(publishedPending)
   }
+  if (options.userInitiated) {
+    lifecycle.explicitRefreshes.add(pending)
+    lifecycle.explicitRefreshes.add(publishedPending)
+  }
   lifecycle.refreshPromises.set(contextKey, pending)
   return pending
 }
 
-/** Records whether a context's failed probe was an E9 refusal, which a picker opening may retry. */
+/** Records whether a context's failed probe was refused because its distro is stopped, not a missing agent. */
 export function markLocalAgentRefusal(
-  lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys'>,
+  lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys' | 'stoppedContextKeys'>,
   contextKey: string,
   error: unknown
 ): void {
-  if (isWslDistroNotRunningRefusal(error)) {
-    lifecycle.refusedContextKeys.add(contextKey)
-  } else {
-    lifecycle.refusedContextKeys.delete(contextKey)
-  }
+  const toggle = (keys: Set<string>, active: boolean) =>
+    active ? keys.add(contextKey) : keys.delete(contextKey)
+  toggle(lifecycle.refusedContextKeys, isWslDistroNotRunningRefusal(error))
+  toggle(lifecycle.stoppedContextKeys, isWslDistroStoppedRefusal(error))
 }

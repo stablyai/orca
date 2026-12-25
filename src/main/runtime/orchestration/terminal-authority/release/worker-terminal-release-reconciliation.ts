@@ -1,6 +1,8 @@
 import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
-import { inspectRemoteAttachment, releaseRemoteAttachment } from '../../legacy-remote/legacy-remote'
-import { completeWorkerTerminalRelease } from '../../../rpc/methods/orchestration/worker/worker-release-completion'
+import { inspectRemoteAttachment } from '../../legacy-remote/federation-attachment-observation'
+import { releaseRemoteAttachment } from '../../legacy-remote/federated-worker-release-host'
+import { completeWorkerTerminalRelease } from '../../../rpc/methods/orchestration/worker/release/worker-release-completion'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type WorkerTerminalReleaseReconciliationResult = {
   attempted: number
@@ -64,12 +66,18 @@ async function runReconciliationPasses(
 async function reconcileRequestedWorkerTerminalReleasesOnce(
   runtime: WorkerTerminalReleaseRuntime
 ): Promise<WorkerTerminalReleaseReconciliationResult> {
-  const db = runtime.getOrchestrationDb()
-  const backlog = db.listWorkerTerminalReleaseBacklog()
+  // Startup reconciles for everyone; a profile without a database has nothing to release.
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return emptyResult()
+  }
+  const backlog = db.terminalListing.listWorkerTerminalReleaseBacklog()
   const result = { ...emptyResult(), attempted: backlog.length }
   for (const resource of backlog) {
     try {
-      const attachment = db.getRemoteDispatchAttachment(resource.owner_dispatch_id)
+      const attachment = db.remoteAttachments.getRemoteDispatchAttachment(
+        resource.owner_dispatch_id
+      )
       const receipt = attachment
         ? await releaseRemoteAttachment({
             runtime,
@@ -98,7 +106,7 @@ async function reconcileRequestedWorkerTerminalReleasesOnce(
       console.warn('[orchestration] worker terminal release retry failed', {
         resourceId: resource.id,
         dispatchId: resource.owner_dispatch_id,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
       result.pending += 1
     }

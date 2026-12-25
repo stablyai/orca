@@ -1,39 +1,27 @@
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
-import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 import { useSyncExternalStore } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredLaunchFailure } from './structured-agent-session-launch-failure'
 import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
-} from '../../../../../shared/agent-session/structured-agent-session-create'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../../shared/execution-host'
-import { hasStructuredAgentLaunchCancellationTombstonePersisted } from './structured-agent-session-launch-persistence'
+} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
-  resetStructuredAgentLaunchCancellationForTests,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  hasStructuredAgentLaunchCancellationTombstonePersisted,
+  readStructuredAgentLaunchRecord
+} from './structured-agent-session-launch-persistence'
+import {
   retireAbsentStructuredAgentLaunchCancellations,
   retireStructuredAgentLaunchCancellation
-} from '../../launch-cancel-tombstones-compat/structured-agent-session-launch-cancellation'
-import { resetStructuredAgentLocalLaunchCancelsForTests } from './structured-agent-session-local-launch-cancel'
+} from './structured-agent-session-launch-cancellation'
 import {
-  clearStructuredLaunchStateStoreForTests,
-  getPersistedStructuredAgentLaunchRecord,
   getStructuredLaunchStateBySessionId,
   notifyStructuredLaunchListeners,
-  structuredLaunchSessionIds,
   subscribeStructuredAgentLaunchStatus
-} from './structured-agent-session-launch-state-store'
-
-export {
-  deleteStructuredLaunchStateIfCurrent,
-  getPersistedStructuredAgentLaunchRecord,
-  getStructuredLaunchStateBySessionId,
-  notifyStructuredLaunchListeners,
-  publishStructuredLaunchChange,
-  setStructuredLaunchState,
-  structuredLaunchStates,
-  subscribeStructuredAgentLaunchStatus,
-  type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
 
 export type StructuredAgentLaunchStatus = 'idle' | 'pending' | 'unknown'
@@ -43,15 +31,6 @@ export type StructuredAgentSessionLaunchLifecycle =
   | 'failed'
   | 'published'
   | 'cancelled'
-
-export function resetStructuredAgentLaunchRegistryForTests(): void {
-  for (const sessionId of structuredLaunchSessionIds()) {
-    forgetStructuredSessionSelection(sessionId)
-  }
-  clearStructuredLaunchStateStoreForTests()
-  resetStructuredAgentLaunchCancellationForTests()
-  resetStructuredAgentLocalLaunchCancelsForTests()
-}
 
 // Key by agent for concurrent Claude/Codex starts, and conversation so resumes never join unrelated blank launches.
 export function structuredLaunchIdentity(
@@ -84,14 +63,8 @@ export function getStructuredAgentSessionLaunchLifecycle(
   if (state?.intent.worktreeId === worktreeId) {
     return launchStateLifecycle(state)
   }
-  return getPersistedStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? null
+  return readStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? null
 }
-
-export {
-  getStructuredAgentSessionLaunchResumes,
-  structuredAgentSessionLaunchHasRetainedInput,
-  settleStructuredLaunchFirstMessageFromJournal
-} from './structured-agent-session-launch-input'
 
 /** The host a launch still owed an outcome was sent to, in memory or persisted across a reload. */
 export function getStructuredAgentSessionLaunchOwner(
@@ -99,11 +72,11 @@ export function getStructuredAgentSessionLaunchOwner(
 ): ExecutionHostId | undefined {
   return (
     getStructuredLaunchStateBySessionId(sessionId)?.intent.executionHostId ??
-    getPersistedStructuredAgentLaunchRecord(sessionId)?.executionHostId
+    readStructuredAgentLaunchRecord(sessionId)?.executionHostId
   )
 }
 
-export function getStructuredAgentSessionLaunchFailure(
+function getStructuredAgentSessionLaunchFailure(
   worktreeId: string,
   sessionId: string
 ): StructuredLaunchFailure | null {

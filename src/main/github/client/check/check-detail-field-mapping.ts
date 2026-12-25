@@ -1,4 +1,4 @@
-import type { PRCheckRunDetails } from '../../../../shared/github/check-types'
+import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
 export function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
@@ -79,5 +79,14 @@ export function parseActionsRunId(url: string | null | undefined): number | unde
     return undefined
   }
   const id = Number(match[1])
+  return Number.isSafeInteger(id) ? id : undefined
+}
+
+export function parseActionsJobId(url: string | null, workflowRunId: number): number | undefined {
+  const match = url ? /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/.exec(url) : null
+  if (!match || Number(match[1]) !== workflowRunId) {
+    return undefined
+  }
+  const id = Number(match[2])
   return Number.isSafeInteger(id) ? id : undefined
 }

@@ -1,25 +1,30 @@
 import { readCurrentReviewHead } from '../../../source-control/review-current-head'
 import { shouldHideMergedImplicitReview } from '../../../source-control/branch-review-selection'
 import type {
-  GitHubOwnerRepo,
+  GitHubRepositoryIdentity as GitHubOwnerRepo,
+  GitHubRepositoryIdentity as OwnerRepo
+} from '../../../../shared/github/repositories/repository-identity'
+import type {
   GitHubPRMergeMethodSettings,
   GitHubPRStack,
   PRMergeableState,
   PRReviewDecision
-} from '../../../../shared/github/pull-request-types'
-import { gitExecFileAsync, type OwnerRepo } from '../../gh-utils'
-import type { GitAdmissionTier } from '../../../git/command-runner/git-exec-options'
+} from '../../../../shared/github/pull-requests/pull-request-types'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+
+import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { mapPRState } from '../../mappers'
-import type { MergedPRCommitMembership } from '../../merged-pr-commit-membership'
+import { mapPRState } from '../../api/github-read-response'
+import type { MergedReviewCommitMembership as MergedPRCommitMembership } from '../../../source-control/merged-review-membership-memo'
 import {
   normalizePRMergeable,
   normalizeReviewDecision,
   isAutoMergeEnabled
 } from './../map/work-item-field-coercion'
 import { ownerRepoFromPullRequestUrl, sameOwnerRepo } from '../github-exec-scope'
-import { githubRepositoryWebHost } from '../../github-repository-host'
+import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
 export type PullRequestLookupData = {
+  id?: string
   number: number
   title: string
   state: string
@@ -34,6 +39,7 @@ export type PullRequestLookupData = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   baseRefName?: string
@@ -51,10 +57,13 @@ export type PullRequestLookupData = {
 export type PullRequestLookupPolicy = {
   accepts: (data: PullRequestLookupData, prRepo: OwnerRepo | null) => Promise<boolean>
   isRejected: (prRepo: OwnerRepo, number: number) => boolean
+  /** Records a PR refused outside `accepts`, so a remembered number cannot bring it back. */
+  reject: (data: PullRequestLookupData, prRepo: OwnerRepo) => void
   rejectedPRUrls: ReadonlySet<string>
 }
 
 export type RestPullRequest = {
+  node_id?: string
   number: number
   title: string
   state: string
@@ -88,7 +97,10 @@ export const PR_BRANCH_LIST_JSON_FIELDS =
   'number,title,state,url,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
 
 export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
+  resetQuietBackoff?: boolean
   userRefresh?: boolean
+  /** CI watches need provider status, without local conflict or stack enrichment. */
+  includeDerivedData?: boolean
   acceptMergedFallbackPR?: boolean
   // Supply the actual worktree head without probing a different main-repo checkout.
   currentHeadOid?: string | null
@@ -96,6 +108,8 @@ export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   checkPageLimit?: number
   /** A CI-line watch's own PR repository: lookups read only it, never another remote by number. */
   exactRepository?: GitHubOwnerRepo
+  /** Saved URL of the linked PR; its repository is read even when no git remote names it. */
+  linkedPRUrl?: string
 }
 
 export function mapRestPRMergeable(pr: RestPullRequest): PRMergeableState {
@@ -132,6 +146,7 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
         }
       : undefined
   return {
+    ...(typeof pr.node_id === 'string' && pr.node_id ? { id: pr.node_id } : {}),
     number: pr.number,
     title: pr.title,
     state: pr.merged_at ? 'MERGED' : pr.state,

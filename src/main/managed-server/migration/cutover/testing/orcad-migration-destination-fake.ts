@@ -4,8 +4,8 @@ import type {
   OrcadMigrationManifest
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { advertisedOrcadMigrationDestinationCapabilities } from '../../../../orcad/orcad-migration-destination-capabilities'
-import { assertOrcadMigrationManifestDigest } from '../../../../orcad/orcad-migration-manifest-digest'
+import { advertisedOrcadMigrationDestinationCapabilities } from '../../../../orcad/migration/orcad-migration-destination-capabilities'
+import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { Store } from '../../../../persistence/loading-store/store'
 import type { OrcadMigrationDestinationCatalog } from '../orcad-migration-cutover-coordinator'
 
@@ -95,17 +95,24 @@ export function storeBackedOrcadMigrationDestination(server: Store): Catalog {
     return parseOrcadMigrationManifest(raw)
   }
   return {
-    readState: async (manifest) => server.getOrcadMigrationCatalogState(sent(manifest)),
-    stage: async (manifest) => server.stageOrcadMigrationCatalog(sent(manifest)),
-    commit: async (manifest) => server.commitStagedOrcadMigrationCatalog(sent(manifest)),
+    readState: async (manifest) =>
+      server.parts.orcadCatalogImports.getOrcadMigrationCatalogState(sent(manifest)),
+    stage: async (manifest) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationCatalog(sent(manifest)),
+    commit: async (manifest) =>
+      server.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(sent(manifest)),
     abort: async (manifest) => {
-      const result = server.abortStagedOrcadMigrationCatalog(sent(manifest))
+      const result = server.parts.orcadCatalogImports.abortStagedOrcadMigrationCatalog(
+        sent(manifest)
+      )
       return result.aborted ? result : { ...result, durableAbsent: true as const }
     },
     abortByReference: async (reference) =>
-      server.abortStagedOrcadMigrationCatalogByReference(reference),
-    stageChunk: async (request) => server.stageOrcadMigrationSnapshotChunk(request),
+      server.parts.orcadCatalogImports.abortStagedOrcadMigrationCatalogByReference(reference),
+    stageChunk: async (request) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationSnapshotChunk(request),
     readCapabilities: async () => advertisedOrcadMigrationDestinationCapabilities(),
-    stageBlobChunk: async (request) => server.stageOrcadMigrationBlobChunk(request)
+    stageBlobChunk: async (request) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationBlobChunk(request)
   }
 }

@@ -1,4 +1,3 @@
-import type { AgentLaunchRequestId } from '@/lib/agent-session/launch/routing/agent-launch-request-id'
 import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { useAppStore } from '@/store/index'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
@@ -16,7 +15,7 @@ import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/struct
 /** The user action this launch serves: minted where that action is handled, or carried by the
  *  route the caller already planned for it. */
 export type LaunchAgentInNewTabRequest =
-  | { requestId: AgentLaunchRequestId; agentSessionLaunchPlan?: undefined }
+  | { requestId: string; agentSessionLaunchPlan?: undefined }
   | {
       /** Keeps a preflighted route authoritative across workspace creation. */
       agentSessionLaunchPlan: AgentSessionLaunchPlan
@@ -46,12 +45,6 @@ export type AgentTabLaunchOutcome =
       /** What to do instead, when the caller's visible surface presents the refusal itself. */
       recovery?: string
     }
-
-export function shouldQueueTerminalFocusAfterMenuClose(
-  result: NonNullable<LaunchAgentInNewTabResult>
-): boolean {
-  return result.surface.kind === 'host-published'
-}
 
 /** Bound host-fact waiting to the same deadline as local chat admission. */
 export const HOST_ANSWER_WAIT_MS = 3_000

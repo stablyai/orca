@@ -11,8 +11,8 @@ import {
   resolveAgentStartupTabId
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
-import { slugifyForWorkspaceName } from '../../../../../shared/workspace-name'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export const CLIENT_PLATFORM: NodeJS.Platform = navigator.userAgent.includes('Windows')
   ? 'win32'
@@ -33,9 +33,6 @@ export function canUseIssueCommandForLinkedItemProvider(
 ): boolean {
   return provider === 'github' || provider === 'gitlab'
 }
-
-// Linked work items without user prompt or issueCommand still need an actionable default task.
-export const DEFAULT_ISSUE_COMMAND_TEMPLATE = 'Complete {{artifact_url}}'
 
 /** Prefer artifact_url while retaining issue substitutions for unmigrated orca.yaml/.orca/issue-command templates. */
 export function renderIssueCommandTemplate(
@@ -149,7 +146,6 @@ async function deliverAgentStartupToTerminal(
     const delivered = await sendFollowupPromptWhenAgentReady({
       ptyId,
       agent: startup.agent,
-      expectedProcess: startup.expectedProcess,
       prompt: startup.followupPrompt
     })
     // Report dropped follow-ups so users know to open the workspace and paste manually.

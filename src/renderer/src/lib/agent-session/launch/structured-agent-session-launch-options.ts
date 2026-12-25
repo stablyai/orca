@@ -1,45 +1,42 @@
-import {
-  createLegacyPrerequisites,
-  type LegacyPrerequisites
-} from './structured-agent-session-launch-prerequisites'
-import { useSyncExternalStore } from 'react'
-import { acceptedStructuredSessionSelectionOutcome } from '../../../../../shared/agent-session/options/structured-agent-session-options-write-owner'
+import { createLegacyPrerequisites } from './structured-agent-session-launch-prerequisites'
+import type { LegacyPrerequisites } from './structured-agent-session-launch-prerequisites'
+import { acceptedStructuredSessionSelectionOutcome } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredSessionSelectionController } from '../options/structured-agent-session-selection-controller'
+import { structuredAgentSessionOptionPicks } from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import type { StructuredAgentSessionOptionState } from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import {
+  getStructuredLaunchStateBySessionId,
+  type StructuredLaunchState
+} from './structured-agent-session-launch-state-store'
+
+import {
+  agentSessionRefusalFailure,
+  agentSessionThrownFailure
+} from '../../../../../shared/agent-session/failures/agent-session-write-failure'
+import type { AgentSessionWriteFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type {
   SelectionOperation,
   SelectionOutcome
-} from '../../../../../shared/agent-session/options/structured-agent-session-selection-operations'
-import {
-  structuredAgentSessionOptionPicks,
-  type StructuredAgentSessionOptionState
-} from '../../../../../shared/agent-session/options/structured-agent-session-options'
+} from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import type {
   AgentSessionMutationResult,
   AgentSessionOptionResult
 } from '../../../../../shared/agent-session/agent-session-wire'
-import {
-  createStructuredAgentSessionOperationId,
-  structuredAgentSessionPayloadFingerprint
-} from '../../../../../shared/agent-session/lifecycle/structured-agent-session-mutation'
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
-import {
-  getStructuredLaunchStateBySessionId,
-  subscribeStructuredAgentLaunchStatus,
-  type StructuredLaunchState
-} from './structured-agent-session-launch-registry'
-import {
-  agentSessionRefusalFailure,
-  agentSessionThrownFailure,
-  type AgentSessionWriteFailure
-} from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import type { StructuredAgentSessionLaunchIntent } from '../../launch-structured-agent-session'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
 /** The options a launch starts with, replaced whole so readers can compare by identity. */
 export type StructuredLaunchSelection = {
+  /** Agent this launch seed belongs to; prevents applying an outgoing agent's seed after a harness switch. */
+  agent?: string
   /** The immutable create seed, until a queried host answer replaces it. */
   seed?: Readonly<Record<string, string>>
   /** Immutable action input, separate from later picker operations. */
@@ -55,13 +52,12 @@ export function initialStructuredLaunchSelection(
     return {}
   }
   return {
+    agent: intent.params.agent,
     seed: intent.seedOptions,
     ...(intent.explicitLaunchOptions ? { explicit: intent.explicitLaunchOptions } : {}),
     ...(intent.target.kind !== 'local' && !intent.seedOptions ? { seedPending: true } : {})
   }
 }
-
-export type StructuredLaunchOptionOutcome = SelectionOutcome
 
 const launchControllers = new WeakMap<
   StructuredLaunchState,
@@ -95,7 +91,7 @@ export function holdStructuredAgentSessionLaunchOption(
   encoded: string,
   /** The picker's list, under which a model pick keeps only the held values the model offers. */
   picker?: StructuredAgentSessionOptionState
-): Promise<StructuredLaunchOptionOutcome> | null {
+): Promise<SelectionOutcome> | null {
   const state = getStructuredLaunchStateBySessionId(sessionId)
   if (!state || state.cancelled || state.callers.outcome === 'published') {
     return null
@@ -134,7 +130,7 @@ export async function setStructuredSessionSelectionOption(
   key: string,
   value: string,
   options: { expectedEnvironmentPairingRevision?: number } = {}
-): Promise<StructuredLaunchOptionOutcome> {
+): Promise<SelectionOutcome> {
   const fields = { key, value }
   try {
     const result = await callStructuredAgentSession<
@@ -282,15 +278,4 @@ export function getStructuredAgentSessionLaunchSelection(
   sessionId: string
 ): StructuredLaunchSelection | null {
   return getStructuredLaunchStateBySessionId(sessionId)?.selection ?? null
-}
-
-/** The launch's selection while it is in the registry; null before and after. */
-export function useStructuredAgentSessionLaunchSelection(
-  sessionId: string
-): StructuredLaunchSelection | null {
-  return useSyncExternalStore(
-    subscribeStructuredAgentLaunchStatus,
-    () => getStructuredAgentSessionLaunchSelection(sessionId),
-    () => null
-  )
 }

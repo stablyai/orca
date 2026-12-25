@@ -1,5 +1,7 @@
-import { useAppStore } from '@/store'
-import type { Repo } from '../../../../../shared/repo-types'
+import { useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { AgentWorkspaceTrustDecision } from '../../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { agentWorkspaceTrustDecisionCopy as copy } from '../../agent-workspace-trust/agent-workspace-trust-decision-copy'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -26,11 +28,21 @@ export function RepositoryAgentTrustSection({
   ) => void | Promise<boolean>
   forceVisible?: boolean
 }): React.JSX.Element {
-  const globalTrustEnabled = useAppStore(
-    (state) => state.settings?.agentWorkspaceTrustEnabled !== false
+  const t = useTranslate()
+  const [saveFailed, setSaveFailed] = useState(false)
+  const globalTrustEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentWorkspaceTrustEnabled !== false
   )
   const entry = getRepositoryAgentTrustSearchEntry()
-  const value = repo.agentWorkspaceTrust ?? 'undecided'
+  const value = repo.agentWorkspaceTrust ?? 'pre-trust'
+  const saveDecision = async (next: AgentWorkspaceTrustDecision): Promise<void> => {
+    setSaveFailed(false)
+    const saved = await Promise.resolve(updateRepo(repo.id, { agentWorkspaceTrust: next })).catch(
+      () => false
+    )
+    setSaveFailed(saved === false)
+  }
   return (
     <SearchableSetting
       title={entry.title}
@@ -43,11 +55,11 @@ export function RepositoryAgentTrustSection({
         <div className="text-sm font-semibold">{entry.title}</div>
         <p className="text-xs text-muted-foreground">{entry.description}</p>
       </div>
-      <SettingsSegmentedControl<AgentWorkspaceTrustDecision | 'undecided'>
+      <SettingsSegmentedControl<AgentWorkspaceTrustDecision>
         value={value}
         onChange={(next) => {
-          if (next !== 'undecided' && next !== value) {
-            void updateRepo(repo.id, { agentWorkspaceTrust: next })
+          if (next !== value) {
+            void saveDecision(next)
           }
         }}
         ariaLabel={entry.title}
@@ -57,10 +69,13 @@ export function RepositoryAgentTrustSection({
           { value: 'agent-asks', label: copy.letAgentsAsk() }
         ]}
       />
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+        </p>
+      ) : null}
       {!globalTrustEnabled ? (
         <p className="text-xs text-muted-foreground">{copy.settingGlobalOff()}</p>
-      ) : value === 'undecided' ? (
-        <p className="text-xs text-muted-foreground">{copy.settingUndecided()}</p>
       ) : null}
     </SearchableSetting>
   )

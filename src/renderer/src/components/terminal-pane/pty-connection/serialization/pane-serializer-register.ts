@@ -1,18 +1,38 @@
 import { buildProcessBoundaryGround } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { serializeWithAbsoluteCursor } from '../../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-write-pipeline-health'
+import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import {
   registerPtySerializer,
   registerPtyTitleSource
 } from '../../snapshots/pty-buffer-serializer'
-import { discardTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-queue-registry'
-import { waitForTerminalOutputParsed } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { clearTerminalScrollbackAndFollowOutput } from '@/lib/pane-manager/terminal-scrollback-clear'
-import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-mouse-encoding-tracker'
+import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
+import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { clearTerminalScrollbackAndFollowOutput } from '@/lib/pane-manager/terminal-scroll/terminal-scrollback-clear'
+import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-protocol/terminal-mouse-encoding-tracker'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void {
+export type PaneSerializerRegister = {
+  registerPaneSerializerFor: (ptyId: string) => void
+  replayWriteQueue: Promise<void>
+}
+
+type PaneSerializerRegisterSession = PaneSessionBase &
+  PaneSerializerRegister &
+  Pick<
+    ConnectPanePtySession,
+    | 'rendererOrderedPtyId'
+    | 'rendererOrderedSeq'
+    | 'kittyKeyboardModes'
+    | 'clearHiddenOutputRestoreState'
+    | 'streamPosition'
+    | 'writeInputModeGround'
+    | 'isNativeWindowsConpty'
+    | 'onDataDisposable'
+  >
+
+export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSession): void {
   session.registerPaneSerializerFor = (ptyId: string): void => {
     // Ignore disposed StrictMode mounts whose spawn resolved late; stale serializer registration could shadow the live xterm’s owner token.
     if (session.disposed) {
@@ -63,14 +83,18 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
       },
       {
         clear: () => {
+          session.deps.invalidateRetainedInlineScrollback(session.pane.leafId)
           session.clearHiddenOutputRestoreState()
+          session.streamPosition.invalidate()
           discardTerminalOutput(session.pane.terminal)
           clearTerminalScrollbackAndFollowOutput(session.pane.terminal)
         },
-        resetInputModes: () =>
+        resetInputModes: () => {
+          session.streamPosition.invalidate({ grounded: true })
           session.writeInputModeGround(
             buildProcessBoundaryGround({ keepFocusReporting: session.isNativeWindowsConpty })
           )
+        }
       }
     )
     const unregisterTitleSource = registerPtyTitleSource(ptyId, (handler) =>

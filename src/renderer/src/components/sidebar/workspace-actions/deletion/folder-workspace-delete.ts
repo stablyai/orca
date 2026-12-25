@@ -1,50 +1,50 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspaceDeleteOptions } from '@/store/repos/repo-state'
+import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
-import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
-/** Mirrors deleteFolderWorkspace: its tabs close only when no same-id folder survives elsewhere. */
-export function folderWorkspaceDeleteClosesTabs(
-  state: AppState,
-  folderWorkspaceId: string,
-  executionHostId?: ExecutionHostId
-): boolean {
-  const ownerHostId = getExecutionHostIdForFolderWorkspace(
-    state,
-    folderWorkspaceId,
-    executionHostId
-  )
-  return !selectFolderWorkspaces(state).some(
-    (workspace) =>
-      workspace.id === folderWorkspaceId &&
-      getFolderWorkspaceHostId(workspace, state.projectGroups) !== ownerHostId
-  )
-}
+const pendingFolderDeletes = new Map<string, Promise<boolean | null>>()
 
-/** Refuse folder deletion that would discard unsaved editor text; return null when refused. */
+/** Refuse folder deletion that would discard unsaved editor text in any window; resolve null when refused. */
 export function deleteFolderWorkspaceUnlessUnsaved(
   getState: () => AppState,
   folderWorkspaceId: string,
-  executionHostId?: ExecutionHostId
-): Promise<boolean> | null {
+  executionHostId?: ExecutionHostId,
+  options?: Pick<FolderWorkspaceDeleteOptions, 'remove' | 'allowFailedArchiveHook'>
+): Promise<boolean | null> {
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
+  const ownerHostId = getExecutionHostIdForFolderWorkspace(
+    getState(),
+    folderWorkspaceId,
+    executionHostId
+  )
+  const pendingIdentity = composeWorktreeHostIdentity(ownerHostId, workspaceKey)
+  const pending = pendingFolderDeletes.get(pendingIdentity)
+  if (pending) {
+    return pending
+  }
   const name =
     selectFolderWorkspaces(getState()).find((workspace) => workspace.id === folderWorkspaceId)
       ?.name ?? folderWorkspaceId
   // Why block, not confirm: the files stay on disk, so the user saves or closes them first.
-  if (
-    folderWorkspaceDeleteClosesTabs(getState(), folderWorkspaceId, executionHostId) &&
-    blockRemovalForUnsavedFiles(getState, [{ id: workspaceKey, hostId: executionHostId }], name)
-  ) {
-    return null
-  }
-  return getState()
-    .deleteFolderWorkspace(folderWorkspaceId, executionHostId ? { executionHostId } : undefined)
-    .then((deleted) => {
+  const deletion = blockRemovalForUnsavedFilesInAnyWindow(
+    getState,
+    [{ id: workspaceKey, hostId: ownerHostId }],
+    name
+  )
+    .then(async (blocked) => {
+      if (blocked) {
+        return null
+      }
+      const deleted = await getState().deleteFolderWorkspace(folderWorkspaceId, {
+        executionHostId,
+        ...(options?.remove ? { remove: options.remove } : {}),
+        ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
+      })
       const current = getState()
       if (
         deleted &&
@@ -55,4 +55,7 @@ export function deleteFolderWorkspaceUnlessUnsaved(
       }
       return deleted
     })
+    .finally(() => pendingFolderDeletes.delete(pendingIdentity))
+  pendingFolderDeletes.set(pendingIdentity, deletion)
+  return deletion
 }

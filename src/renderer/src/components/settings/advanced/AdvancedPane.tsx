@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Info, Loader2, RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
@@ -11,20 +14,33 @@ import { Switch } from '@/components/ui/switch'
 import { getAdvancedSearchEntry } from './advanced-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { OrcaUninstallSection } from './uninstall/OrcaUninstallSection'
+import { DeleteAccountSection } from './account-deletion/DeleteAccountSection'
 
 type AdvancedPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
+// Leaving the page unmounts it; the restart notice must survive that.
+let http1CompatibilityAtFirstOpen: boolean | undefined
+
 export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const showAccountDeletion = !isWebClientLocation() && isOrcaAccountSelfDeleteAvailable(authStatus)
+  useOrcaProfileAuthStatusRefresh()
   const mountedRef = useMountedRef()
-  const http1CompatibilityInitialRef = useRef(Boolean(settings.electronHttp1CompatibilityMode))
   const [http1CompatibilityRelaunching, setHttp1CompatibilityRelaunching] = useState(false)
   const http1CompatibilityEnabled = Boolean(settings.electronHttp1CompatibilityMode)
-  const http1CompatibilityRestartRequired =
-    http1CompatibilityEnabled !== http1CompatibilityInitialRef.current
+  const [http1CompatibilityInitial] = useState(() => {
+    http1CompatibilityAtFirstOpen ??= http1CompatibilityEnabled
+    return http1CompatibilityAtFirstOpen
+  })
+  const http1CompatibilityRestartRequired = http1CompatibilityEnabled !== http1CompatibilityInitial
 
   const toggleHttp1CompatibilityMode = (): void => {
     updateSettings({ electronHttp1CompatibilityMode: !http1CompatibilityEnabled })
@@ -41,7 +57,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.AdvancedPane.8d8d8ac599', 'Compatibility')}
         description={t(
@@ -83,7 +99,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
                     >
                       {t(
                         'auto.components.settings.AdvancedPane.b3ad629640',
-                        'Use only when a corporate VPN or proxy breaks update downloads with HTTP/2 protocol errors. It affects all Electron networking after restart.'
+                        'Use for HTTP/2 download errors on a VPN or proxy. Applies to all Electron traffic after restart.'
                       )}
                     </TooltipContent>
                   </Tooltip>
@@ -138,6 +154,33 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
       >
         <AdvancedNetworkSettingsSection settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
+
+      {/* Hidden, not unmounted, so filtering mid-run keeps the run's progress. */}
+      <SettingsGroup
+        id="advanced-uninstall"
+        title={t('settings.uninstall.groupTitle', 'Uninstall')}
+        className={
+          matchesSettingsSearch(searchQuery, [getAdvancedSearchEntry().uninstall])
+            ? undefined
+            : 'hidden'
+        }
+      >
+        <OrcaUninstallSection />
+      </SettingsGroup>
+
+      {showAccountDeletion ? (
+        <SettingsGroup
+          id="advanced-orca-account"
+          title={t('settings.deleteAccount.groupTitle', 'Orca account')}
+          className={
+            matchesSettingsSearch(searchQuery, [getAdvancedSearchEntry().deleteAccount])
+              ? undefined
+              : 'hidden'
+          }
+        >
+          <DeleteAccountSection />
+        </SettingsGroup>
+      ) : null}
     </div>
   )
 }

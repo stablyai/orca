@@ -1,7 +1,7 @@
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
-import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace-sleep'
-import type { PtySpawnOutcome } from '../spawn-outcome'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnOperation } from './pane-spawn-operation'
 
 export type PaneSpawnReservation = {
@@ -27,7 +27,7 @@ export type PendingRuntimePaneCreate = {
   count: number
   promise: Promise<PaneSpawnReservationResult | undefined>
   resolve: () => void
-  /** The terminal the create started, for a view that waited on it (layout-owner build). */
+  /** The terminal the create started, for a view that waited on it. */
   result?: PaneSpawnReservationResult
   operation?: PaneSpawnOperation
 }

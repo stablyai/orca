@@ -1,4 +1,4 @@
-import type { EmulatorStreamInfo } from '@/components/emulator-pane/emulator-pane-types'
+import type { EmulatorStreamInfo } from '@/lib/simulator/runtime/emulator-pane-types'
 
 export const EMULATOR_MANUAL_LAUNCH_STARTED_EVENT = 'orca:emulator-launch-started'
 export const EMULATOR_MANUAL_LAUNCH_FAILED_EVENT = 'orca:emulator-launch-failed'
@@ -27,6 +27,21 @@ function prunePrelaunchedSimulatorSessions(now = performance.now()): void {
     }
     prelaunchedSessionsByWorktree.delete(oldest)
   }
+}
+
+const deviceChoicesByWorktree = new Set<string>()
+
+/** The next emulator pane here asks for a device instead of starting the default one. */
+export function requestSimulatorDeviceChoice(worktreeId: string): void {
+  deviceChoicesByWorktree.add(worktreeId)
+}
+
+export function isSimulatorDeviceChoiceRequested(worktreeId: string): boolean {
+  return deviceChoicesByWorktree.has(worktreeId)
+}
+
+export function clearSimulatorDeviceChoice(worktreeId: string): void {
+  deviceChoicesByWorktree.delete(worktreeId)
 }
 
 export function beginManualSimulatorLaunch(worktreeId: string): void {
@@ -63,11 +78,6 @@ export function consumePrelaunchedSimulatorSession(worktreeId: string): Emulator
   const info = prelaunchedSessionsByWorktree.get(worktreeId)?.info ?? null
   prelaunchedSessionsByWorktree.delete(worktreeId)
   return info
-}
-
-export function resetSimulatorLaunchCoordinationForTests(): void {
-  manualLaunchesByWorktree.clear()
-  prelaunchedSessionsByWorktree.clear()
 }
 
 export function dispatchManualSimulatorLaunchStarted(worktreeId: string): void {

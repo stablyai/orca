@@ -1,25 +1,26 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { useImmediateMutation } from '@/hooks/useIssueMetadata'
-import { useRepoAssignees } from '@/hooks/useGitHubRepoMetadata'
-import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
+import { useAppStore } from '@/store/index'
+import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import {
-  parseOwnerRepoFromItemUrl,
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../shared/github/work-items/work-item-target'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { ReviewerAvatar } from '@/components/github/work-item-state-presentation'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { appStoreActions } from '@/store/actions'
 
 export function PRAssigneesPanel({
   item,
@@ -44,8 +45,8 @@ export function PRAssigneesPanel({
     repoId: item.repoId,
     assignees: item.assignees
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -195,7 +196,7 @@ export function PRAssigneesPanel({
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
             {repoAssignees.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
+              <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
                 {repoAssignees.error}
               </div>
             ) : (

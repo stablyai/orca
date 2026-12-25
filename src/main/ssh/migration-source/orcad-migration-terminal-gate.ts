@@ -1,5 +1,9 @@
 /** Relay PTYs cannot move to orcad: prove host-wide exit or retain possible survivors in the legacy bridge. Lost contact and unaccounted leases never prove exit. */
-import { isLiveSshPtyLease, type SshRemotePtyLease } from '../../../shared/ssh-types'
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
+import {
+  isLiveSshPtyLease,
+  type SshRemotePtyLease
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { PtyExitProof } from '../../pty/process-retirement/pty-exit-proof'
 
@@ -84,7 +88,8 @@ export function terminalsRunElsewhere(proof: OrcadMigrationTerminalVerdict): boo
 
 /** Retire every lease covered by proven host-wide exit, including attached rows older builds never detached (#29083). */
 export function retireProvenExitedLeases(
-  store: Pick<Store, 'getSshRemotePtyLeases' | 'markSshRemotePtyLease'>,
+  store: Pick<Store, 'getSshRemotePtyLeases'> &
+    StorePartsPick<{ sshLeases: 'markSshRemotePtyLease' }>,
   targetId: string,
   proof: OrcadMigrationTerminalVerdict
 ): void {
@@ -95,7 +100,7 @@ export function retireProvenExitedLeases(
   const census = PtyExitProof.from('host-census', undefined)
   for (const lease of store.getSshRemotePtyLeases(targetId)) {
     if (lease.state !== 'terminated' && proven.has(lease.ptyId)) {
-      store.markSshRemotePtyLease(targetId, lease.ptyId, census)
+      store.parts.sshLeases.markSshRemotePtyLease(targetId, lease.ptyId, census)
     }
   }
 }

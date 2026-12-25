@@ -2,10 +2,7 @@ import {
   shouldPreserveTerminalScrollbackBuffers,
   type RepoConnection
 } from '../../../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import {
-  captureTerminalShutdownBuffersBestEffort,
-  shutdownBufferCaptures
-} from '../../snapshots/shutdown-buffer-captures'
+import { captureTerminalShutdownBuffersBestEffort } from '@/store/terminals/sleep/shutdown-buffer-captures'
 
 type ParkedTerminalCaptureArgs = {
   worktreeId: string
@@ -15,16 +12,7 @@ type ParkedTerminalCaptureArgs = {
   localOnly: boolean
 }
 
-function isThenable(value: unknown): value is Promise<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'then' in value &&
-    typeof value.then === 'function'
-  )
-}
-
-/** Capture every remote park: build capability does not prove retained host bytes, and unavailable snapshots are unverifiable, not empty. False coverage leaves the episode unmarked for retry. A Promise means at least one pane still has to yield (docs/reference/ssh-execution-boundary.md). */
+/** Capture every remote park: build capability does not prove retained host bytes, and unavailable snapshots are unverifiable, not empty. False coverage leaves the episode unmarked for retry (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function captureParkedTerminalBuffers({
   worktreeId,
   tabIds,

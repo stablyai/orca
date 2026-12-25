@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { IssueInfo } from '../../../../../../shared/github/pull-request-types'
+import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 
 export type WorktreeTaskState = {
   Icon: LucideIcon
@@ -23,7 +23,7 @@ const TONES: Record<TaskStateKind, string> = {
   backlog: 'text-muted-foreground/60',
   active: 'text-amber-500/85',
   done: 'text-purple-600/70 dark:text-purple-400/70',
-  cancelled: 'text-muted-foreground/60'
+  cancelled: 'text-muted-foreground opacity-60 forced-colors:opacity-100'
 }
 
 const ICONS: Record<TaskStateKind, LucideIcon> = {
@@ -48,7 +48,7 @@ function classifyLinearState(stateName: string, stateType?: string): TaskStateKi
   if (stateType) {
     return stateType === 'completed'
       ? 'done'
-      : stateType === 'canceled'
+      : stateType === 'canceled' || stateType === 'duplicate'
         ? 'cancelled'
         : stateType === 'started'
           ? 'active'

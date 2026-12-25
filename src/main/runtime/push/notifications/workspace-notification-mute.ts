@@ -1,27 +1,34 @@
 // Apply this host's persisted sidebar filters to phone pushes, never the shared unread dot or paired-client settings.
 // Main lacks renderer tab state, so sleeping stays renderer-owned; host-local rows need no paired-device ownership map.
 // Missing UI/workspace state and hidden parents with shown lineage children fail open.
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   isHiddenByWorkspaceKindSwitch,
   type WorkspaceKindSwitches
-} from '../../../../shared/worktree/workspace-kinds'
+} from '../../../../shared/worktree/visibility/workspace-kinds'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   isWorkspaceOwnedBySomeoneElse
-} from '../../../../shared/workspace-creator-visibility'
-import type { NotificationSettings } from '../../../../shared/notification-settings-types'
+} from '../../../../shared/workspace-view/workspace-creator-visibility'
+import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type WorkspaceNotificationMuteDeps = {
   store: Pick<
     RuntimeStore,
-    'getUI' | 'getRepo' | 'getWorktreeMeta' | 'getAllWorktreeLineage' | 'getFolderWorkspaces'
+    | 'getUI'
+    | 'getRepo'
+    | 'getRepoRegistrations'
+    | 'getWorktreeMeta'
+    | 'getAllWorktreeLineage'
+    | 'getFolderWorkspaces'
   > & { getSettings: () => { notifications?: NotificationSettings } }
-  /** Last resolved Git listing, possibly stale; branch and HEAD come only from here. */
   resolvedWorktrees: readonly Worktree[] | null
+  cachedGitRows: (repo: Repo) => readonly GitWorktreeInfo[] | undefined
 }
 
 /** `workspaceId` is the sidebar's id: a worktree id, or `folder:<id>` for a folder workspace. */
@@ -29,10 +36,31 @@ export function isWorkspaceNotificationMuted(
   deps: WorkspaceNotificationMuteDeps,
   workspaceId: string
 ): boolean {
+  // Why: host-originated phone pushes bypass the renderer, so the user's per-worktree mute is applied here too.
+  if (deps.store.getUI?.()?.notificationsMutedByWorktree?.[workspaceId] === true) {
+    return true
+  }
   return (
     deps.store.getSettings().notifications?.notifyHiddenWorkspaces === false &&
     isWorkspaceHiddenBySidebarFilters(deps, workspaceId)
   )
+}
+
+function cachedGitRow(
+  deps: WorkspaceNotificationMuteDeps,
+  repo: Repo,
+  id: string,
+  hostId: Worktree['hostId']
+): GitWorktreeInfo | undefined {
+  // A bare workspace id cannot select between registrations on different hosts.
+  if (
+    deps.store.getRepoRegistrations?.(repo.id).length !== 1 ||
+    (hostId && hostId !== getRepoExecutionHostId(repo))
+  ) {
+    return undefined
+  }
+  const path = splitWorktreeId(id)?.worktreePath
+  return deps.cachedGitRows(repo)?.find((row) => row.path === path)
 }
 
 export function isWorkspaceHiddenBySidebarFilters(
@@ -81,19 +109,24 @@ export function isWorkspaceHiddenBySidebarFilters(
     ) {
       return true
     }
-    // Without a Git listing, only provenance filters can apply; branch and HEAD are unknown.
+    const repo = deps.store.getRepo(getRepoIdFromWorktreeId(id))
+    // Sort stamps invalidate the resolved rows while leaving the Git observation current.
+    const git =
+      deps.resolvedWorktrees === null &&
+      repo &&
+      meta &&
+      (switches.hideDefaultBranchWorkspace || switches.hideDetachedHeadWorkspaces)
+        ? cachedGitRow(deps, repo, id, meta.hostId)
+        : undefined
     const kind = listed ?? {
-      isMainWorktree: false,
-      branch: '',
-      head: '',
+      isMainWorktree: git?.isMainWorktree ?? false,
+      branch: git?.branch ?? '',
+      head: git?.head ?? '',
+      ephemeralVmCheckoutMode: meta?.ephemeralVmCheckoutMode,
       automationProvenance: meta?.automationProvenance,
       cliProvenance: meta?.cliProvenance
     }
-    return isHiddenByWorkspaceKindSwitch(
-      kind,
-      deps.store.getRepo(getRepoIdFromWorktreeId(id)),
-      switches
-    )
+    return isHiddenByWorkspaceKindSwitch(kind, repo, switches)
   }
   const seen = new Set<string>()
   const isShown = (id: string): boolean => {

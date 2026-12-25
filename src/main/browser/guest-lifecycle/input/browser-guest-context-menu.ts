@@ -1,65 +1,38 @@
 import { screen } from 'electron'
-import {
-  normalizeBrowserNavigationUrl,
-  normalizeExternalBrowserUrl,
-  redactKagiSessionToken
-} from '../../../../shared/browser-url'
 import type { BrowserContextMenuRequestedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { readContextMenuSpelling } from '../../../window/editable-context-menu'
-import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
+import {
+  isContextMenuFromInjectedPress,
+  readGuestContextMenuTarget
+} from './browser-guest-context-menu-target'
+import type { BrowserExtensionContextMenuPayload } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { buildBrowserExtensionPageContextMenu } from '../../extensions/context-menus/browser-extension-context-menu-host'
+import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
+
+export type BuildExtensionPageContextMenu = (
+  guest: Electron.WebContents,
+  params: Electron.ContextMenuParams
+) => BrowserExtensionContextMenuPayload | null
 
 export function setupGuestContextMenu(args: {
   browserTabId: string
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
+  /** The items extensions add to the page's menu, or null for none. */
+  buildExtensionMenu: BuildExtensionPageContextMenu
 }): () => void {
-  const { browserTabId, guest, resolveRenderer } = args
+  const { browserTabId, guest, resolveRenderer, buildExtensionMenu } = args
   const handler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
     const renderer = resolveRenderer(browserTabId)
     if (!renderer) {
       return
     }
-    // The renderer may copy or open this URL externally; remove the Kagi token first.
-    const pageUrl = redactKagiSessionToken(guest.getURL())
-    // Normalizing an empty link creates a truthy blank-page URL and a spurious Open Link item.
-    const rawLinkUrl = params.linkURL || ''
-    const linkUrl =
-      rawLinkUrl.length > 0
-        ? (normalizeExternalBrowserUrl(rawLinkUrl) ?? normalizeBrowserNavigationUrl(rawLinkUrl))
-        : null
-    // Prefer screen coordinates to avoid viewport mismatches; retain guest coordinates as fallback.
-    const cursor = screen.getCursorScreenPoint()
-    const navigationState = readGuestNavigationState(guest)
+    const cursor = isCurrentLinuxWaylandSession() ? undefined : screen.getCursorScreenPoint()
     renderer.send('browser:context-menu-requested', {
+      ...readGuestContextMenuTarget(guest, params),
       browserPageId: browserTabId,
-      x: params.x,
-      y: params.y,
-      screenX: cursor.x,
-      screenY: cursor.y,
-      pageUrl,
-      linkUrl,
-      // Native selection lets Copy bypass page oncopy handlers.
-      selectionText: params.selectionText ?? '',
-      ...navigationState,
-      editable: params.isEditable
-        ? {
-            canUndo: params.editFlags.canUndo,
-            canRedo: params.editFlags.canRedo,
-            canCut: params.editFlags.canCut,
-            canCopy: params.editFlags.canCopy,
-            canPaste: params.editFlags.canPaste,
-            canSelectAll: params.editFlags.canSelectAll,
-            spelling: readContextMenuSpelling(params)
-          }
-        : null,
-      image:
-        params.mediaType === 'image' && params.srcURL
-          ? { url: params.srcURL, canCopy: params.hasImageContents }
-          : null,
-      extensionMenu: buildBrowserExtensionPageContextMenu(guest, params) ?? undefined
+      screenX: cursor?.x,
+      screenY: cursor?.y,
+      extensionMenu: buildExtensionMenu(guest, params) ?? undefined
     } satisfies BrowserContextMenuRequestedEvent)
   }
 
@@ -79,6 +52,10 @@ export function setupGuestContextMenu(args: {
   }
 
   const contextMenuHandler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
+    // An agent's or remote viewer's right-click must not open a menu over this desktop's user.
+    if (isContextMenuFromInjectedPress(guest)) {
+      return
+    }
     handler(_event, params)
 
     removeDismissListener()

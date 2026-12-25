@@ -8,55 +8,91 @@ import {
   type AiVaultPrepareSessionResumeResult,
   isPerAccountManagedCodexHome
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter
-} from '../backfill/codex-session-backfill-audit'
+} from '../rollouts/codex-session-ledger-stream'
 import {
-  copySessionFileWithoutOverwrite,
-  isAtomicNoReplaceUnsupportedError
-} from '../backfill/codex-session-backfill-copy'
-import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
+  AtomicNoReplaceUnsupportedError,
+  copyCodexRolloutWithoutOverwrite
+} from '../rollouts/codex-rollout-copy'
+import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/host-codex-managed-home-ownership'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
+import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
+import {
+  settleLegacySessionCopyName,
+  swapLegacySessionCopy
+} from '../bridges/codex-legacy-session-copy'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
+import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 
 const RETRYABLE_RESUME_ERROR =
   'Orca could not safely move this legacy Codex session into your system Codex home. Retry resume; if it still fails, check that both Codex session folders are readable and writable.'
 
 const materializations = new Map<string, Promise<void>>()
 
+/** A resume must not find a legacy copy's name missing just because a swap is moving it. */
+export async function settleLegacySessionCopyBeforeResume(
+  transcriptPath: string | undefined,
+  managedHome: string
+): Promise<void> {
+  if (!transcriptPath?.trim()) {
+    return
+  }
+  const relativePath = codexDatedRolloutRelativePath(
+    join(managedHome, 'sessions'),
+    resolve(transcriptPath)
+  )
+  if (relativePath) {
+    // A copy left moved aside keeps its bytes; resuming without its name would start a new chat.
+    await settleLegacySessionCopyName({ managedHome, relativePath }).catch((error: unknown) => {
+      throw new Error(RETRYABLE_RESUME_ERROR, { cause: error })
+    })
+  }
+}
+
 export async function prepareLegacySharedCodexSessionResume(
   args: AiVaultPrepareSessionResumeArgs,
   options: {
     isHostSystemDefaultRealHomeSelected: () => boolean
-    getSelectedHostAccountCodexHomePath?: () => string | null
+    getSelectedHostAccountCodexHomePath?: () => Promise<string | null>
     legacyCodexHomePath?: string
+    /** Where legacy sessions move to; the history-source setting can point it away from ~/.codex. */
     systemCodexHomePath?: string
+    /** An account restart follows, which swaps only when the account doesn't hold the rollout. */
+    leaveSwapToAccountRestart?: boolean
   }
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  const substituteCodexHome = await resolveSelectedAccountCodexHomeForResume(args, options)
-  if (substituteCodexHome) {
-    return { useRealCodexHome: false, substituteCodexHome }
+  if (args.agent !== 'codex' || args.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return { useRealCodexHome: false }
+  }
+  if (args.codexHome ? isPerAccountManagedCodexHome(args.codexHome) : args.followSelectedAccount) {
+    const selected = await resolveSelectedAccountCodexHomeForResume(args, options)
+    return selected ?? { useRealCodexHome: false }
   }
   const paths = resolveCodexSessionBackfillPaths(options.systemCodexHomePath)
   const legacyCodexHomePath = options.legacyCodexHomePath ?? dirname(paths.managedSessionsRoot)
-  const managedSessionsRoot = join(legacyCodexHomePath, 'sessions')
-  if (
-    args.agent !== 'codex' ||
-    args.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    !args.codexHome ||
-    !sameRuntimePath(args.codexHome, legacyCodexHomePath) ||
-    !options.isHostSystemDefaultRealHomeSelected()
-  ) {
+  if (!args.codexHome || !sameRuntimePath(args.codexHome, legacyCodexHomePath)) {
     return { useRealCodexHome: false }
   }
-
+  const managedSessionsRoot = join(legacyCodexHomePath, 'sessions')
   const sourcePath = resolve(args.filePath)
   // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
   const relativePath = codexDatedRolloutRelativePath(managedSessionsRoot, sourcePath)
+  if (relativePath && !options.leaveSwapToAccountRestart) {
+    // Before Codex starts, so this resume can't be writing the copy as it's swapped.
+    await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
+  }
+  if (!options.isHostSystemDefaultRealHomeSelected()) {
+    return { useRealCodexHome: false }
+  }
   if (!relativePath) {
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
@@ -89,11 +125,24 @@ export async function prepareLegacySharedCodexSessionResume(
   return { useRealCodexHome: true }
 }
 
+// The Codex about to start takes the coordination lock this swap's hold would otherwise keep.
+async function swapLegacySessionCopyBeforeCodex(args: {
+  managedHome: string
+  relativePath: string
+}): Promise<void> {
+  try {
+    await swapLegacySessionCopy(args)
+  } finally {
+    await legacyCopyLocks.releaseIfIdle()
+  }
+}
+
 /** Explicit account restarts must move the verified rollout before changing credentials. */
 export async function prepareCodexAccountRestartResume(args: {
   sourceHome: string
   transcriptPath: string
   targetHome: string
+  checkNamed?: () => Promise<void>
   systemCodexHomePath: string
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
@@ -107,50 +156,73 @@ export async function prepareCodexAccountRestartResume(args: {
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
   const paths = resolveCodexSessionBackfillPaths(args.systemCodexHomePath)
+  const legacyCodexHomePath = dirname(paths.managedSessionsRoot)
+  const targetPath = join(args.targetHome, 'sessions', relativePath)
+  // An account already holding this rollout is compared with the copy as it is, so the swap waits.
+  if (
+    sameRuntimePath(args.sourceHome, legacyCodexHomePath) &&
+    !(await lstat(targetPath).then(
+      () => true,
+      (error: unknown) => !isDefinitiveAbsence(error)
+    ))
+  ) {
+    if (args.checkNamed) {
+      await args.checkNamed()
+    }
+    await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
+  }
   await materializeLegacyRollout(
     args.transcriptPath,
-    join(args.targetHome, 'sessions', relativePath),
-    paths.auditLogPath
+    targetPath,
+    paths.auditLogPath,
+    args.checkNamed
   )
   return args.targetHome
 }
 
 /**
- * Vault dedup may choose any account's bridge alias; prefer selected credentials when its rollout exists.
+ * Vault dedup may choose any account's bridge alias; prefer selected credentials when it holds the same rollout.
  * Return null for unbridged/unsupported layouts; transient read failures must not switch credentials.
  */
 async function resolveSelectedAccountCodexHomeForResume(
   args: AiVaultPrepareSessionResumeArgs,
-  options: { getSelectedHostAccountCodexHomePath?: () => string | null }
-): Promise<string | null> {
-  if (
-    args.agent !== 'codex' ||
-    args.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    !args.codexHome ||
-    parseWslUncPath(args.codexHome) !== null ||
-    !isPerAccountManagedCodexHome(args.codexHome)
-  ) {
+  options: Parameters<typeof prepareLegacySharedCodexSessionResume>[1]
+): Promise<AiVaultPrepareSessionResumeResult | null> {
+  // Only Vault supplies a selector. Terminal restarts have their own credential and writer checks.
+  if (!options.getSelectedHostAccountCodexHomePath || isWslUncPath(args.filePath)) {
     return null
   }
-  const selectedCodexHome = options.getSelectedHostAccountCodexHomePath?.() ?? null
-  if (!selectedCodexHome || sameRuntimePath(selectedCodexHome, args.codexHome)) {
+  // Not options.systemCodexHomePath: a history-source folder carries no login.
+  const systemHome = getSystemCodexHomePath()
+  const sourceHome = args.codexHome ?? systemHome
+  if (isWslUncPath(sourceHome)) {
     return null
   }
   const relativePath = codexDatedRolloutRelativePath(
-    join(args.codexHome, 'sessions'),
+    join(sourceHome, 'sessions'),
     resolve(args.filePath)
   )
   if (!relativePath) {
     return null
   }
-  const candidatePath = join(selectedCodexHome, 'sessions', relativePath)
+  const selected = await options.getSelectedHostAccountCodexHomePath()
+  if (!selected && (!args.codexHome || !options.isHostSystemDefaultRealHomeSelected())) {
+    return null
+  }
+  const targetHome = selected ?? systemHome
+  if (isWslUncPath(targetHome) || sameRuntimePath(targetHome, sourceHome)) {
+    return null
+  }
   try {
-    const candidateStat = await lstat(candidatePath)
-    // The async bridge may not have populated this account yet.
-    return candidateStat.isFile() && !candidateStat.isSymbolicLink() ? selectedCodexHome : null
+    if (!(await isSameRollout(args.filePath, join(targetHome, 'sessions', relativePath)))) {
+      return null
+    }
+    return selected
+      ? { useRealCodexHome: false, substituteCodexHome: selected }
+      : { useRealCodexHome: true }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    // The async bridge may not have populated this account yet.
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     // STA-4607: only definitive absence permits fallback; transient errors must not switch accounts.
@@ -161,34 +233,20 @@ async function resolveSelectedAccountCodexHomeForResume(
 async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
-  auditLogPath: string
+  auditLogPath: string,
+  checkNamed?: () => Promise<void>
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
     throw new Error('Legacy rollout source is not a regular file.')
   }
-  await mkdir(dirname(targetPath), { recursive: true })
-  try {
-    await link(sourcePath, targetPath)
-  } catch (linkError) {
-    if (isExistsError(linkError)) {
-      await assertMatchingExistingTarget(sourcePath, targetPath)
-    } else {
-      try {
-        await copySessionFileWithoutOverwrite(sourcePath, targetPath)
-      } catch (copyError) {
-        if (isExistsError(copyError)) {
-          await assertMatchingExistingTarget(sourcePath, targetPath)
-        } else {
-          if (isAtomicNoReplaceUnsupportedError(copyError)) {
-            throw new Error('The target filesystem cannot safely install this rollout.', {
-              cause: copyError
-            })
-          }
-          throw copyError
-        }
-      }
-    }
+  // A cleanup deleting every name of this rollout would miss one installed meanwhile.
+  if (
+    (await linkCodexRolloutUnlessHeld(sourcePath, () =>
+      installRollout(sourcePath, targetPath, checkNamed)
+    )) === 'held'
+  ) {
+    throw new Error('This rollout is being deleted with its workspace.')
   }
 
   const summary = {
@@ -211,31 +269,66 @@ async function materializeLegacyRollout(
   )
 }
 
+async function installRollout(
+  sourcePath: string,
+  targetPath: string,
+  checkNamed?: () => Promise<void>
+): Promise<void> {
+  await mkdir(dirname(targetPath), { recursive: true })
+  if (checkNamed) {
+    await checkNamed()
+  }
+  try {
+    await link(sourcePath, targetPath)
+  } catch (linkError) {
+    if (errnoCodeOrUnknown(linkError) === 'EEXIST') {
+      await assertMatchingExistingTarget(sourcePath, targetPath)
+    } else {
+      try {
+        const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath, checkNamed)
+        if (outcome === 'existing') {
+          await assertMatchingExistingTarget(sourcePath, targetPath)
+        }
+      } catch (copyError) {
+        if (copyError instanceof AtomicNoReplaceUnsupportedError) {
+          throw new Error('The target filesystem cannot safely install this rollout.', {
+            cause: copyError
+          })
+        }
+        throw copyError
+      }
+    }
+  }
+}
+
 async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
+  if (!(await isSameRollout(sourcePath, targetPath))) {
     throw new Error('A different rollout already occupies the real-home target path.')
   }
+}
+
+async function isSameRollout(sourcePath: string, targetPath: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(sourcePath, { bigint: true }),
+    lstat(targetPath, { bigint: true })
+  ])
+  return (
+    source.isFile() &&
+    target.isFile() &&
+    (sameFile(source, target) ||
+      (source.size === target.size &&
+        (await fileDigest(sourcePath)) === (await fileDigest(targetPath))))
+  )
 }
 
 async function fileDigest(filePath: string): Promise<string> {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer)
+    hash.update(chunk)
   }
   return hash.digest('hex')
 }
 
 function sameRuntimePath(left: string, right: string): boolean {
   return normalizeRuntimePathForComparison(left) === normalizeRuntimePathForComparison(right)
-}
-
-function isExistsError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST'
 }

@@ -1,17 +1,20 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { accessSync, constants, existsSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
   addClaudeTeammateModeAuto,
   addClaudeTeammateModeInProcess,
   isDirectClaudeCommand,
   type ClaudeAgentTeamsMode
-} from '../../../../shared/claude-agent-teams-tmux-compat'
-import { getAppEnvironment, hasAppEnvironment } from '../../../../shared/app-environment'
-import { getOrcaCliCommandNameForPlatform } from '../../../../shared/orca-cli-command-name'
-import { getBundledLauncherPath } from '../../../cli/bundled-cli-launcher-path'
+} from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+import {
+  getAppEnvironment,
+  hasAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
+import { getOrcaCliCommandNameForPlatform } from '../../../../shared/cli/orca-cli-command-name'
+import { getBundledLauncherPath } from '../../../cli/packaged-assets/bundled-cli-launcher-path'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import { orcaUserDir } from '../../../credentials/orca-user-directory'
 
 export type ClaudeAgentTeamsLaunchPlan = {
   command: string
@@ -99,7 +102,7 @@ export function resolveClaudeAgentTeamsShimBin(
 }
 
 function defaultShimRoot(): string {
-  return join(homedir(), '.orca', 'claude-agent-teams-bin')
+  return join(orcaUserDir(), 'claude-agent-teams-bin')
 }
 
 function findExecutableOnPath(command: string, pathValue: string | undefined): string | null {
@@ -118,7 +121,7 @@ function findExecutableOnPath(command: string, pathValue: string | undefined): s
 
 function isExecutableFile(candidate: string): boolean {
   try {
-    if (!existsSync(candidate)) {
+    if (!statSync(candidate).isFile()) {
       return false
     }
     accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)

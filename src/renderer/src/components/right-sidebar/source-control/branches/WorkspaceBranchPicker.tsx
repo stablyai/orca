@@ -3,18 +3,17 @@ import { toast } from 'sonner'
 import { basename } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { worktreeGitCopyHostId } from '@/lib/worktree-git-copy'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   getExecutionHostLabel,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
-import type { BranchWorkspace } from './branch-picker-rows'
+} from '../../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
@@ -30,7 +29,7 @@ export type WorkspaceBranchPickerProps = {
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
   refreshOnOpen?: boolean
-  onCopyBranch?: () => void
+  showCopyBranch?: boolean
   /** Runs after every landed switch. */
   onLanded: () => void
 }
@@ -39,12 +38,12 @@ export type WorkspaceBranchPickerProps = {
 function createEnvironmentNameSelector(environmentId: string | null) {
   let source: AppState['runtimeEnvironments'] | undefined
   let name: string | undefined
-  return (state: AppState): string | undefined => {
+  return (environments: AppState['runtimeEnvironments']): string | undefined => {
     if (!environmentId) {
       return undefined
     }
-    if (state.runtimeEnvironments !== source) {
-      source = state.runtimeEnvironments
+    if (environments !== source) {
+      source = environments
       name = source.find((host) => host.id === environmentId)?.name
     }
     return name
@@ -62,7 +61,7 @@ export function WorkspaceBranchPicker({
   agentNotice,
   trigger,
   refreshOnOpen = false,
-  onCopyBranch,
+  showCopyBranch,
   onLanded
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
@@ -79,10 +78,8 @@ export function WorkspaceBranchPicker({
     () => createEnvironmentNameSelector(environmentId),
     [environmentId]
   )
-  const environmentName = useAppStore(selectEnvironmentName)
-  // Workspace rows need every worktree, not a folder section's owner-only map.
-  const worktreeMap = useAppStore((state) => getIndexedWorktreeMap(selectWorktreesByRepo(state)))
-  const agentWorking = useAppStore(
+  const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
+  const agentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
   const showDirtyBlocker =
@@ -90,11 +87,6 @@ export function WorkspaceBranchPicker({
   const changedCount = useMemo(
     () => (showDirtyBlocker ? new Set(entries.map((entry) => entry.path)).size : 0),
     [entries, showDirtyBlocker]
-  )
-  const onOpenWorkspace = useCallback(
-    (workspace: BranchWorkspace) =>
-      useAppStore.getState().setActiveWorktree(workspace.id, workspace.hostId),
-    []
   )
   const hostLabel = environmentName ?? getExecutionHostLabel(hostId)
   // Worktree ids repeat across hosts, so a remote copy is named with its host.
@@ -125,11 +117,7 @@ export function WorkspaceBranchPicker({
   )
   // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
   const blocker = agentWorking
-    ? (agentNotice ??
-      t(
-        'sourceControl.branchPicker.agentWorking',
-        'An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.'
-      ))
+    ? (agentNotice ?? t('sourceControl.branchPicker.agentWorking', 'Wait for the agent to finish.'))
     : statusReadError
       ? t(
           'sourceControl.branchPicker.statusFailed',
@@ -165,14 +153,11 @@ export function WorkspaceBranchPicker({
       dirtyOnlyBlocker={showDirtyBlocker && !agentWorking}
       trigger={trigger}
       onOpenChange={setOpen}
-      onCopyBranch={onCopyBranch}
+      showCopyBranch={showCopyBranch}
       context={{ target, worktreeId, worktreePath }}
       repoId={repoId}
-      hostId={hostId}
       hostLabel={hostLabel}
       workspaceLabel={workspaceLabel}
-      workspaces={worktreeMap}
-      onOpenWorkspace={onOpenWorkspace}
       onSwitched={onSwitched}
     />
   )

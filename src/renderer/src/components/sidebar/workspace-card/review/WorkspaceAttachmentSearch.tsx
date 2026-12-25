@@ -10,13 +10,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { isScreenSubmitShortcut } from '@/lib/screen-submit-shortcut'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import type { RowEntry } from '../../../new-workspace/smart-workspace-name-field-model'
+import type { RowEntry } from '../../../new-workspace/name-field/smart-workspace-name-field-model'
 import type { SmartNameMode } from '../../../../../../shared/new-workspace/smart-workspace-source-results'
-import { useWorkItemSourceSearch } from '../../../new-workspace/use-work-item-source-search'
-import { SmartWorkspaceSourceTabs } from '../../../new-workspace/SmartWorkspaceSourceTabs'
-import { SmartWorkspaceSourceResultList } from '../../../new-workspace/SmartWorkspaceSourceResultList'
+import { useWorkItemSourceSearch } from '../../../new-workspace/source-search/use-work-item-source-search'
+import { SmartWorkspaceSourceTabs } from '../../../new-workspace/source-search/SmartWorkspaceSourceTabs'
+import { SmartWorkspaceSourceResultList } from '../../../new-workspace/source-search/SmartWorkspaceSourceResultList'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import {
   ATTACHMENT_INPUT_KINDS,
@@ -260,6 +260,7 @@ export function WorkspaceAttachmentSearch({
         <div className="mt-2 flex max-h-60 min-h-0 shrink flex-col overflow-hidden">
           <SmartWorkspaceSourceResultList
             focusBehavior="page"
+            returnFocusRef={props.inputRef}
             // Jira URL status owns its message; a Linear read of that URL cannot diagnose it.
             model={
               taskUrlProvider === 'jira' ? { ...controller, linearReadError: null } : controller
@@ -311,8 +312,8 @@ export function WorkspaceAttachmentSearch({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="xs">
-                  <ChevronDown className="size-3" />
                   {t('workspace.links.referenceType', 'Reference type')}
+                  <ChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

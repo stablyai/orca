@@ -7,21 +7,22 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store'
 import { createPaneWindowsPtyModel } from './geometry/pane-windows-pty-model'
-import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-keyboard-protocol'
+import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyConnectionDeps } from './pty-connection-deps'
 import { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
-import { captureTabRecoveryGeneration } from '@/store/terminals/terminal-tab-recovery-ledger'
+import { captureTabRecoveryGeneration } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-reset'
 import { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
-import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-structural-replay-coordinator'
+import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 
 import { shouldWritePtyOutputForeground } from './output/foreground-output-visibility'
+import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -92,9 +93,8 @@ export function connectPanePty(
   session.tabGeneration = terminalTab?.generation ?? 0
   // Recovery belongs to this xterm instance; late requests cannot replace its already-remounted successor.
   session.terminalRecoveryGeneration = captureTabRecoveryGeneration(terminalTab)
-  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(session.deps.tabId)
+  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(deps.tabId, pane.leafId)
   session.mountFollowsTerminalPark = session.deps.mountFollowsTerminalPark
-  session.authoritativeReattachGeneration = 0
   exposeE2eTerminalPtyOutputDebug()
   session.disposed = false
   session.structuralReplayCoordinator = createTerminalStructuralReplayCoordinator(
@@ -109,9 +109,7 @@ export function connectPanePty(
   session.pendingHiddenSnapshotFit = null
   session.pendingReattachFit = null
   session.cancelFreshSpawnFollowReset = (): void => {}
-  session.cleanupHiddenOutputRestoreDeferredRetry = (): void => {}
-  session.cleanupHiddenOutputRestoreForegroundDeadline = (): void => {}
-  session.cleanupHiddenOutputRestoreFloodRepaint = (): void => {}
+  initializeHiddenOutputRestoreState(session)
   session.flushRemoteProgramRedraw = (): void => {}
   session.resetRendererOrderedSeqForPtyExit = () => {}
   session.cleanupStartupDraftPasteTimers = (): void => {}
@@ -137,6 +135,7 @@ export function connectPanePty(
   // Classify latency at frame open so ConPTY-split closing markers retain the fast drain after the keystroke window.
   session.synchronizedForegroundFrameInteractive = false
   session.synchronizedForegroundInteractivePresentPending = false
+  session.synchronizedForegroundFrameTogglesCursor = false
   session.suppressStructuralReplayPtyResize = false
   // Lifecycle can precede deferred output setup; initialize hidden-delivery callbacks as no-ops.
   session.syncHiddenRendererPtyDelivery = () => {}
@@ -219,7 +218,8 @@ export function connectPanePty(
   installTerminalBellCompletionArbitration(session)
   installAgentTaskCompleteNotify(session)
   installPaneAgentTitleLifecycle(session)
-  initializePaneConnectionContext(session)
+  const initialState = useAppStore.getState()
+  initializePaneConnectionContext(session, initialState)
   session.windowsPtyModel = createPaneWindowsPtyModel(() => ({
     terminal: session.pane.terminal,
     owner: session.ownerContext,
@@ -270,19 +270,18 @@ export function connectPanePty(
   // transient cursor-show (?25h) and leaves the cursor invisible. The execution
   // host is the authoritative signal: only a 'local' host is a local native PTY.
   session.executionHostId = session.ownerContext.executionHostId
-  installNativeWindowsPanePolicy(session)
-  bindPaneProjectRuntime(session)
+  installNativeWindowsPanePolicy(session, initialState)
+  bindPaneProjectRuntime(session, initialState)
   installRendererOwnedPaneStatus(session)
 
   // Choose one side-effect consumer at transport creation; main facts replace title/bell/agent byte parsers.
   session.mainSideEffectAuthority = isMainTerminalSideEffectAuthorityForPty({
-    settings: session.state.settings,
+    settings: initialState.settings,
     runtimeEnvironmentId: session.runtimeEnvironmentId
   })
   // Choose hidden gating once under main authority so 2031 subscription facts and byte scans never both own the record.
   session.hiddenDeliveryGateActive =
-    session.mainSideEffectAuthority &&
-    isRendererHiddenPtyDeliveryGateEnabled(session.state.settings)
+    session.mainSideEffectAuthority && isRendererHiddenPtyDeliveryGateEnabled(initialState.settings)
   // Share the structural gate predicate with subscription recording; a fact can outrun the hidden mark set by data delivery.
   session.isHiddenDeliveryGateManagedPty = (ptyId: string | null): ptyId is string =>
     session.hiddenDeliveryGateActive && Boolean(ptyId) && !isRemoteRuntimePtyId(ptyId)

@@ -1,23 +1,24 @@
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import type { AppState } from '@/store/types'
-import type { HostAuthority } from '../../../../../shared/host-authority'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
-import { captureDirectSshMutationExpectation } from '../../ssh-mutation-expectation'
+import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
 import {
   assertWorktreeOperationGenerationSnapshotCurrent,
-  captureWorktreeOperationGenerationSnapshot,
-  type WorktreeOperationGenerationSnapshot
+  captureWorktreeOperationGenerationSnapshot
 } from '../../workspace/ownership/worktree-operation-generation'
+import type { WorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import {
-  getFloatingWorkspaceOperationRoute,
   resolveWorktreeOperationRoute,
-  resolveWorktreeOperationRouteResultForHost,
-  type WorktreeOperationRoute,
-  type WorktreeOperationRouteResolution,
-  type WorktreeOperationRouteState
+  resolveWorktreeOperationRouteResultForHost
+} from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
+import type {
+  WorktreeOperationRoute,
+  WorktreeOperationRouteResolution,
+  WorktreeOperationRouteState
 } from '../../workspace/ownership/worktree-operation-route'
 import { resolveExplicitWorktreeOperationRouteResult } from '../../workspace/ownership/worktree-operation-catalog-route'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
@@ -26,6 +27,9 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { AppState } from '@/store/types'
+import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
+import { translate } from '@/i18n/i18n'
 
 export type EditorFileOperationProvenance = {
   generation: WorktreeOperationGenerationSnapshot
@@ -52,8 +56,12 @@ type EditorOwnerState = Pick<
   | 'sshStateByEnvironment'
 >
 
-export const OWNER_CHANGED_MESSAGE =
-  "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+export function getOwnerChangedMessage(): string {
+  return translate(
+    'auto.lib.editor.fileOperations.ownerChanged',
+    "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+  )
+}
 
 export function captureEditorFileOperationProvenance(
   state: EditorOwnerState,
@@ -86,7 +94,7 @@ export function captureEditorFileOperationProvenance(
           ? owner.route
           : null
   if (!route || (ownerHintProvided && (ownerHint?.trim() || null) !== route.runtimeEnvironmentId)) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   const authority = resolveEditorOperationAuthority(state, worktreeId, route)
   const expectedSshConnectionGeneration = getExpectedSshConnectionGeneration(
@@ -148,9 +156,9 @@ export function resolveEditorOwnerRoute(
 ): WorktreeOperationRouteResolution & {
   ownershipProjection: EditorFileOperationProvenance['ownershipProjection']
 } {
-  const floatingRoute = getFloatingWorkspaceOperationRoute(worktreeId)
-  if (floatingRoute) {
-    return { kind: 'resolved', route: floatingRoute, ownershipProjection: 'explicit' }
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId, state)
+  if (fixedRoute) {
+    return { kind: 'resolved', route: fixedRoute, ownershipProjection: 'explicit' }
   }
   const ownerState = focusFreeRouteStateOf(state)
   if (folderHostId && parseWorkspaceKey(worktreeId)?.type !== 'folder') {
@@ -206,6 +214,7 @@ export function focusFreeRouteStateOf(
       detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
       runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
       removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+      wslMovedProjects: state.wslMovedProjects,
       activeWorktreeId: null,
       activeWorkspaceExecutionHostId: null
     }
@@ -224,7 +233,7 @@ export function assertEditorFileOperationCurrent(
     () => state,
     worktreeId,
     provenance.generation,
-    () => new Error(OWNER_CHANGED_MESSAGE),
+    () => new Error(getOwnerChangedMessage()),
     () => resolveCurrentEditorRoute(state, worktreeId, provenance),
     () => resolveEditorOperationAuthority(state, worktreeId, provenance.generation.route)
   )
@@ -234,7 +243,7 @@ export function assertEditorFileOperationCurrent(
     provenance.generation.authority
   )
   if (currentGeneration !== provenance.expectedSshConnectionGeneration) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   return route
 }

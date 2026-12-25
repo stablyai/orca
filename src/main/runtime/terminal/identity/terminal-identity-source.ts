@@ -1,48 +1,80 @@
-import type { RuntimeSyncedTab } from '../../../../shared/runtime-session-contracts'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../records/runtime-terminal-state-records'
-import type { TerminalHandleRecord, PtyIncarnationHandleRecord } from './terminal-handle-records'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  sameTerminalHandleRecord,
+  type TerminalHandleRecord,
+  type PtyIncarnationHandleRecord
+} from './terminal-handle-records'
 
-import { TerminalIncarnationCandidates } from './terminal-incarnation-candidates'
+import { OrderedTerminalCandidates } from './ordered-terminal-candidates'
+import { TerminalIncarnationBindings } from './terminal-incarnation-bindings'
+import { TerminalPaneCandidates } from './terminal-pane-candidates'
+import { TerminalHandleTouches } from './terminal-handle-touches'
 import { retireReplacedLaunch } from '../launch/launch-evidence'
+import { TerminalTabIdentity } from './synced-tab-equality'
+import { TerminalLeafIdentity } from './terminal-leaf-identity'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 /** Canonical terminal facts; semantic operations retain selection, callbacks and failure policy. */
 export class TerminalIdentitySource {
   private readonly ptyRecords = new Map<string, Mutable<RuntimePtyWorktreeRecord>>()
-  private leafRecords = new Map<string, Mutable<RuntimeLeafRecord>>()
-  private tabRecords = new Map<string, Readonly<RuntimeSyncedTab>>()
   private readonly handleRecords = new Map<string, TerminalHandleRecord>()
   private readonly ptyBindings = new Map<string, string>()
-  private readonly leafBindings = new Map<string, string>()
-  private readonly incarnationBindings = new Map<string, Mutable<PtyIncarnationHandleRecord>>()
-  private readonly incarnationCandidates = new TerminalIncarnationCandidates()
+  private readonly reverseCandidates = new OrderedTerminalCandidates()
+  private readonly incarnationSource = new TerminalIncarnationBindings((id) => {
+    if (id === null) {
+      this.leafIdentity.dirtyAllSleptPtys()
+    } else {
+      this.leafIdentity.dirtySleptPty(id)
+    }
+    this.changed(true, id)
+  })
+  readonly paneCandidates = new TerminalPaneCandidates()
   private readonly syntheticHandles = new Set<string>()
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
-  private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>()
-  private readonly ownedIncarnations = new WeakMap<
-    PtyIncarnationHandleRecord,
-    Mutable<PtyIncarnationHandleRecord>
-  >()
   private sequence = 0
   private epoch = 0
+  private _revision = 0
+  private _graphStructureVersion = 0
+  /** Follows `revision`, minus replaced tabs and leaves that move no terminal's identity. */
+  bindingRevision = 0
 
+  readonly handleTouches = new TerminalHandleTouches()
+  watchPtyChanges = (listener: (id: string | null) => void) =>
+    this.handleTouches.listenPty(listener)
+  private readonly bumpStructureVersion = (): void => {
+    this._graphStructureVersion += 1
+  }
+  private readonly tabIdentity = new TerminalTabIdentity(
+    (binding) => this.changed(binding),
+    this.bumpStructureVersion,
+    () => this.handleTouches.touch(null)
+  )
+  private readonly leafIdentity = new TerminalLeafIdentity({
+    ptys: this.ptyRecords,
+    handles: this.handleRecords,
+    reverse: this.ptyBindings,
+    reverseCandidates: this.reverseCandidates,
+    incarnations: this.incarnationSource.records,
+    paneCandidates: this.paneCandidates,
+    handleTouches: this.handleTouches,
+    changed: (binding) => this.changed(binding),
+    structureChanged: this.bumpStructureVersion
+  })
   constructor(private readonly retire: () => void) {}
 
   readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord> = this.ptyRecords
-  get leaves(): ReadonlyMap<string, RuntimeLeafRecord> {
-    return this.leafRecords
+  get leaves() {
+    return this.leafIdentity.records
   }
-  get tabs(): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> {
-    return this.tabRecords
+  get tabs() {
+    return this.tabIdentity.records
   }
   readonly handles: ReadonlyMap<string, TerminalHandleRecord> = this.handleRecords
   readonly reverse: ReadonlyMap<string, string> = this.ptyBindings
-  readonly leafHandles: ReadonlyMap<string, string> = this.leafBindings
-  readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord> = this.incarnationBindings
+  readonly leafHandles = this.leafIdentity.bindings
+  readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord> =
+    this.incarnationSource.records
   readonly synthetic: ReadonlySet<string> = this.syntheticHandles
   get graphSequence(): number {
     return this.sequence
@@ -50,8 +82,23 @@ export class TerminalIdentitySource {
   get rendererGraphEpoch(): number {
     return this.epoch
   }
+  /** Moves when a stored terminal fact does; a graph restating the same facts only advances `graphSequence`. */
+  get revision(): number {
+    return this._revision
+  }
+  /** Monotonic counter bumped only when tabs or leaves are replaced, patched, removed, or cleared. */
+  get graphStructureVersion(): number {
+    return this._graphStructureVersion
+  }
 
-  private changed(): void {
+  private changed(binding = true, touchedPtyId?: string | null): void {
+    this._revision += 1
+    this.bindingRevision += binding ? 1 : 0
+    this.handleTouches.touchPty(touchedPtyId)
+    this.notifyRetire()
+  }
+
+  private notifyRetire(): void {
     try {
       this.retire()
     } catch {
@@ -63,13 +110,15 @@ export class TerminalIdentitySource {
     const record = { ...input }
     this.ownedPtys.set(record, record)
     this.ptyRecords.set(record.ptyId, record)
-    this.changed()
+    this.paneCandidates.setPty(record)
+    this.leafIdentity.dirtySleptPty(record.ptyId)
+    this.changed(true, record.ptyId)
     return record
   }
 
   /** `inferredFromCwd` marks a guess that must never drive a worktree-scoped stop (#36716). */
   setPtyWorktree(record: RuntimePtyWorktreeRecord, worktreeId: string, inferredFromCwd: boolean) {
-    this.setPtyField(record, 'worktreeId', worktreeId)
+    this.setPtyField(record, 'worktreeId', worktreeId, record.ptyId)
     this.setPtyField(record, 'worktreeInferredFromCwd', inferredFromCwd || undefined)
   }
 
@@ -84,187 +133,111 @@ export class TerminalIdentitySource {
 
   setPtyIncarnationId(record: RuntimePtyWorktreeRecord, value: string | null): void {
     retireReplacedLaunch(record, value)
-    this.setPtyField(record, 'incarnationId', value)
+    this.setPtyField(record, 'incarnationId', value, record.ptyId)
   }
 
-  setPtyConnectionId(record: RuntimePtyWorktreeRecord, value: string | null): void {
-    this.setPtyField(record, 'connectionId', value)
-  }
-
-  setPtyConnected(record: RuntimePtyWorktreeRecord, value: boolean): void {
-    this.setPtyField(record, 'connected', value)
-  }
-
-  setPtyTabId(record: RuntimePtyWorktreeRecord, value: string | null | undefined): void {
-    this.setPtyField(record, 'tabId', value)
-  }
-
-  setPtyIsWsl(record: RuntimePtyWorktreeRecord, value: boolean | null): void {
-    this.setPtyField(record, 'isWsl', value)
-  }
-
-  setPtyWslDistro(record: RuntimePtyWorktreeRecord, value: string | null): void {
-    this.setPtyField(record, 'wslDistro', value)
-  }
-
-  setRecordedSurface(
-    record: Pick<
-      RuntimePtyWorktreeRecord,
-      'ptyId' | 'paneKey' | 'tabId' | 'surfaceRecordedAtGraphSequence'
-    >,
-    tabId: string | null | undefined,
-    paneKey: string | null,
-    standing: number | undefined
+  setPtyLaunchIdentity(
+    record: RuntimePtyWorktreeRecord,
+    launchToken: string | null,
+    launchIncarnationId: string | null
   ): void {
     const owned = this.ownedPtys.get(record)
-    if (!owned) {
-      return
-    }
-    const changed =
-      (tabId !== undefined && owned.tabId !== tabId) ||
-      owned.paneKey !== paneKey ||
-      (standing !== undefined && owned.surfaceRecordedAtGraphSequence !== standing)
-    if (tabId !== undefined) {
-      owned.tabId = tabId
-    }
-    owned.paneKey = paneKey
-    if (standing !== undefined) {
-      owned.surfaceRecordedAtGraphSequence = standing
-    }
-    if (changed) {
-      this.changed()
+    const target = owned ?? record
+    if (target.launchToken !== launchToken || target.launchIncarnationId !== launchIncarnationId) {
+      target.launchToken = launchToken
+      target.launchIncarnationId = launchIncarnationId
+      if (owned) {
+        this.changed()
+      }
     }
   }
+
+  setPtyConnectionId = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
+    this.setPtyField(record, 'connectionId', value, record.ptyId)
+  setPtyConnected(record: RuntimePtyWorktreeRecord, value: boolean): void {
+    this.setPtyField(record, 'connected', value, record.ptyId)
+    this.handleTouches.touch(this.ptyBindings.get(record.ptyId))
+  }
+  setPtyTabId = (record: RuntimePtyWorktreeRecord, value: string | null | undefined): void =>
+    this.setPtyField(record, 'tabId', value)
+  setPtyIsWsl = (record: RuntimePtyWorktreeRecord, value: boolean | null): void =>
+    this.setPtyField(record, 'isWsl', value, record.ptyId)
+  setPtyWslDistro = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
+    this.setPtyField(record, 'wslDistro', value, record.ptyId)
 
   removePty(id: string): boolean {
-    return this.remove(this.ptyRecords, id)
+    this.paneCandidates.removePty(id)
+    this.leafIdentity.onPtyRemoved(id)
+    return this.remove(this.ptyRecords, id, id)
   }
 
-  replaceLeaves(inputs: ReadonlyMap<string, RuntimeLeafRecord>): void {
-    if (inputs === this.leafRecords) {
-      return
-    }
-    const next = new Map<string, Mutable<RuntimeLeafRecord>>()
-    for (const [key, input] of inputs) {
-      const owned = this.ownedLeaves.get(input) ?? { ...input }
-      this.ownedLeaves.set(owned, owned)
-      next.set(key, owned)
-    }
-    this.leafRecords = next
-    this.changed()
-  }
+  replaceLeaves = this.leafIdentity.replaceLeaves
+  patchLeaves = this.leafIdentity.patchLeaves
+  updateLeafConnected = this.leafIdentity.updateLeafConnected
+  removeLeaf = this.leafIdentity.removeLeaf
+  clearLeaves = this.leafIdentity.clearLeaves
+  bindLeaf = this.leafIdentity.bindLeaf
+  unbindLeaf = this.leafIdentity.unbindLeaf
+  clearLeafBindings = this.leafIdentity.clearLeafBindings
+  getSleptPtyIds = this.leafIdentity.getSleptPtyIds
 
-  updateLeafConnected(record: RuntimeLeafRecord, connected: boolean): void {
-    const owned = this.ownedLeaves.get(record)
-    if (owned && owned.connected !== connected) {
-      owned.connected = connected
-      this.changed()
-    }
-  }
-
-  removeLeaf(key: string): boolean {
-    return this.remove(this.leafRecords, key)
-  }
-  clearLeaves(): void {
-    this.clear(this.leafRecords)
-  }
-
-  replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
-    this.tabRecords = new Map(inputs.map((tab) => [tab.tabId, structuredClone(tab)]))
-    this.changed()
-  }
-  removeTab(id: string): boolean {
-    return this.remove(this.tabRecords, id)
-  }
-  clearTabs(): void {
-    this.clear(this.tabRecords)
-  }
+  replaceTabs = this.tabIdentity.replaceTabs
+  patchTabs = this.tabIdentity.patchTabs
+  removeTab = this.tabIdentity.removeTab
+  clearTabs = this.tabIdentity.clearTabs
 
   setHandle(key: string, input: TerminalHandleRecord): void {
     const previous = this.handleRecords.get(key)
     const owned = { ...input }
     this.handleRecords.set(key, owned)
-    if (
-      !previous ||
-      previous.handle !== owned.handle ||
-      previous.runtimeId !== owned.runtimeId ||
-      previous.rendererGraphEpoch !== owned.rendererGraphEpoch ||
-      previous.worktreeId !== owned.worktreeId ||
-      previous.tabId !== owned.tabId ||
-      previous.leafId !== owned.leafId ||
-      previous.ptyId !== owned.ptyId ||
-      previous.ptyGeneration !== owned.ptyGeneration ||
-      previous.issuedForPaneKey !== owned.issuedForPaneKey
-    ) {
+    if (previous?.ptyId !== owned.ptyId) {
+      this.leafIdentity.onHandlePtyChanged(key, owned.ptyId)
+    }
+    if (!previous || previous.tabId !== owned.tabId || previous.leafId !== owned.leafId) {
+      this.leafIdentity.dirtySleptPtysForHandle(key)
+    }
+    if (!previous || !sameTerminalHandleRecord(previous, owned)) {
       this.changed()
+      this.handleTouches.touch(key)
+      this.handleTouches.touchHandlePtys(previous?.ptyId, owned.ptyId)
     }
   }
   removeHandle(key: string): boolean {
-    return this.remove(this.handleRecords, key)
+    this.handleTouches.touch(key)
+    this.leafIdentity.onHandlePtyChanged(key, null)
+    this.leafIdentity.dirtySleptPtysForHandle(key)
+    return this.remove(this.handleRecords, key, this.handleRecords.get(key)?.ptyId)
   }
   clearHandles(): void {
-    this.clear(this.handleRecords)
+    this.leafIdentity.clearSleptPtys()
+    this.clear(this.handleRecords, null)
   }
 
   bindPty(id: string, handle: string): void {
-    this.bind(this.ptyBindings, id, handle)
+    this.reverseCandidates.set(id, handle)
+    if (this.ptyBindings.get(id) !== handle) {
+      this.leafIdentity.dirtySleptPty(id)
+    }
+    this.bind(this.ptyBindings, id, handle, id)
   }
+  firstReversePtyId = (handle: string): string | undefined => this.reverseCandidates.first(handle)
   clearPtyBindings(): void {
-    this.clear(this.ptyBindings)
+    this.reverseCandidates.clear()
+    this.leafIdentity.dirtyAllSleptPtys()
+    this.clear(this.ptyBindings, null)
   }
   unbindPty(id: string): boolean {
-    return this.remove(this.ptyBindings, id)
+    this.handleTouches.touch(this.ptyBindings.get(id))
+    this.reverseCandidates.delete(id)
+    this.leafIdentity.dirtySleptPty(id)
+    return this.remove(this.ptyBindings, id, id)
   }
-  bindLeaf(key: string, handle: string): void {
-    this.bind(this.leafBindings, key, handle)
-  }
-  unbindLeaf(key: string): boolean {
-    return this.remove(this.leafBindings, key)
-  }
-  clearLeafBindings(): void {
-    this.clear(this.leafBindings)
-  }
-
-  setIncarnation(id: string, input: PtyIncarnationHandleRecord): void {
-    const previous = this.incarnationBindings.get(id)
-    const owned = { ...input }
-    this.ownedIncarnations.set(owned, owned)
-    this.incarnationBindings.set(id, owned)
-    this.incarnationCandidates.set(id, owned.handle)
-    if (
-      !previous ||
-      previous.handle !== owned.handle ||
-      previous.incarnationId !== owned.incarnationId ||
-      previous.leafKey !== owned.leafKey
-    ) {
-      this.changed()
-    }
-  }
-  setIncarnationLeaf(record: PtyIncarnationHandleRecord, leafKey: string): void {
-    const owned = this.ownedIncarnations.get(record)
-    if (owned && owned.leafKey !== leafKey) {
-      owned.leafKey = leafKey
-      this.changed()
-    }
-  }
-  setIncarnationProcess(record: PtyIncarnationHandleRecord, incarnationId: string | null): void {
-    const owned = this.ownedIncarnations.get(record)
-    if (owned && owned.incarnationId !== incarnationId) {
-      owned.incarnationId = incarnationId
-      this.changed()
-    }
-  }
-  removeIncarnation(id: string): boolean {
-    this.incarnationCandidates.delete(id)
-    return this.remove(this.incarnationBindings, id)
-  }
-  clearIncarnations(): void {
-    this.incarnationCandidates.clear()
-    this.clear(this.incarnationBindings)
-  }
-  firstIncarnationPtyId(handle: string): string | undefined {
-    return this.incarnationCandidates.first(handle)
-  }
+  setIncarnation = this.incarnationSource.setIncarnation.bind(this.incarnationSource)
+  setIncarnationLeaf = this.incarnationSource.setIncarnationLeaf.bind(this.incarnationSource)
+  setIncarnationProcess = this.incarnationSource.setIncarnationProcess.bind(this.incarnationSource)
+  removeIncarnation = this.incarnationSource.removeIncarnation.bind(this.incarnationSource)
+  clearIncarnations = this.incarnationSource.clearIncarnations.bind(this.incarnationSource)
+  firstIncarnationPtyId = this.incarnationSource.firstIncarnationPtyId.bind(this.incarnationSource)
 
   addSynthetic(handle: string): void {
     if (!this.syntheticHandles.has(handle)) {
@@ -281,43 +254,47 @@ export class TerminalIdentitySource {
   }
   advanceGraphSequence(): void {
     this.sequence += 1
-    this.changed()
+    this.notifyRetire()
   }
   advanceRendererEpoch(): void {
     this.epoch += 1
-    this.changed()
+    this.changed(true, null)
   }
 
   private setPtyField<K extends keyof RuntimePtyWorktreeRecord>(
     record: RuntimePtyWorktreeRecord,
     key: K,
-    value: RuntimePtyWorktreeRecord[K]
+    value: RuntimePtyWorktreeRecord[K],
+    touchedPtyId?: string | null
   ): void {
     const owned = this.ownedPtys.get(record)
     if (owned && owned[key] !== value) {
       owned[key] = value
-      this.changed()
+      this.changed(true, touchedPtyId)
     }
   }
 
-  private bind(map: Map<string, string>, key: string, value: string): void {
+  private bind(map: Map<string, string>, key: string, value: string, ptyId?: string | null): void {
     const previous = map.get(key)
     if (previous !== value) {
       map.set(key, value)
-      this.changed()
+      this.changed(true, ptyId)
+      this.handleTouches.touch(previous)
+      this.handleTouches.touch(value)
     }
   }
-  private remove<T>(map: Map<string, T>, key: string): boolean {
+  private remove<T>(map: Map<string, T>, key: string, ptyId?: string | null): boolean {
     const removed = map.delete(key)
     if (removed) {
-      this.changed()
+      this.changed(true, ptyId)
     }
     return removed
   }
-  private clear<T>(map: Map<string, T>): void {
+  private clear<T>(map: Map<string, T>, ptyId?: string | null): void {
     if (map.size > 0) {
       map.clear()
-      this.changed()
+      this.changed(true, ptyId)
+      this.handleTouches.touch(null)
     }
   }
 }

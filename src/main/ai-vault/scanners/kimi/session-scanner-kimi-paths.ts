@@ -1,15 +1,18 @@
-import { throwIfAiVaultScanCancelled, waitForAiVaultScan } from '../../ai-vault-scan-cancellation'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { createInterface } from 'node:readline'
-import { resolveAbsoluteDirOverride } from '../../../../shared/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 import {
   openTranscriptReadStream,
   wslGatedStat
-} from '../../../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/wsl-transcript-fs-error'
-import { asRecord } from '../../session-scanner-record-value'
-import { extractString } from '../../session-scanner-values'
+} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { asRecord } from '../../parsing/session-record-fields'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import { KimiSessionIndexCache } from './session-scanner-kimi-index-cache'
 
 export function resolveKimiSessionsDir(override?: string): string {
@@ -53,34 +56,48 @@ export function kimiPrimaryAgentWirePath(
   return join(dirname(statePath), 'agents', primaryId, 'wire.jsonl')
 }
 
+/** The session folder a wire transcript belongs to: `<session dir>/agents/<agent>/wire.jsonl`. */
+export function kimiSessionDirFromWirePath(wirePath: string): string {
+  return dirname(dirname(dirname(wirePath)))
+}
+
+/** The folder Kimi's session index records for the session a wire transcript belongs to: the
+ *  folder Session History lists it under. */
+export async function readKimiWireSessionWorkDir(wirePath: string): Promise<string | null> {
+  const sessionDir = kimiSessionDirFromWirePath(wirePath)
+  const entries = await readKimiSessionIndex(
+    kimiSessionIndexPathFromStatePath(join(sessionDir, 'state.json'))
+  )
+  return entries.get(basename(sessionDir))?.workDir ?? null
+}
+
+/** Kimi's append-only session index records each session's work directory and absolute folder. */
+export type KimiSessionIndexEntry = { workDir: string; sessionDir: string | null }
+
 // Share parsed indexes by path and file identity; one home can hold many sessions.
-const workDirCacheByIndexPath = new KimiSessionIndexCache()
+const sessionIndexCacheByPath = new KimiSessionIndexCache<Map<string, KimiSessionIndexEntry>>()
 
 export function clearKimiSessionIndexCache(): void {
-  workDirCacheByIndexPath.clear()
+  sessionIndexCacheByPath.clear()
 }
 
-export function hasKimiSessionIndexCacheEntryForTests(indexPath: string): boolean {
-  return workDirCacheByIndexPath.has(indexPath)
-}
-
-export async function readKimiWorkDirBySessionId(
+export async function readKimiSessionIndex(
   indexPath: string,
   signal?: AbortSignal
-): Promise<Map<string, string>> {
-  const generation = workDirCacheByIndexPath.beginRead()
+): Promise<Map<string, KimiSessionIndexEntry>> {
+  const generation = sessionIndexCacheByPath.beginRead()
   let identity: Awaited<ReturnType<typeof wslGatedStat>>
   try {
     identity = await waitForAiVaultScan(wslGatedStat(indexPath, 'scan', signal), signal)
   } catch {
     throwIfAiVaultScanCancelled(signal)
     // Failed index stats leave sessions listed without cwd; discard cached enrichment for retry.
-    workDirCacheByIndexPath.delete(indexPath, generation)
+    sessionIndexCacheByPath.delete(indexPath, generation)
     return new Map()
   }
 
   return waitForAiVaultScan(
-    workDirCacheByIndexPath.get(
+    sessionIndexCacheByPath.get(
       indexPath,
       {
         changeTimeMs: identity.ctimeMs,
@@ -92,7 +109,7 @@ export async function readKimiWorkDirBySessionId(
         parseKimiSessionIndex(indexPath).then(({ map, refused }) => {
           // Evict inside the shared loader so every concurrent caller retries refused reads without a signature change.
           if (refused) {
-            workDirCacheByIndexPath.delete(indexPath, generation)
+            sessionIndexCacheByPath.delete(indexPath, generation)
           }
           return map
         })
@@ -103,14 +120,13 @@ export async function readKimiWorkDirBySessionId(
 
 async function parseKimiSessionIndex(
   indexPath: string
-): Promise<{ map: Map<string, string>; refused: boolean }> {
-  const map = new Map<string, string>()
+): Promise<{ map: Map<string, KimiSessionIndexEntry>; refused: boolean }> {
+  const map = new Map<string, KimiSessionIndexEntry>()
   // Share partial results after read failure so one broken index does not hide every session under its home.
   try {
-    const lines = createInterface({
-      input: openTranscriptReadStream(indexPath, { encoding: 'utf-8' }, 'scan'),
-      crlfDelay: Infinity
-    })
+    const lines = readTranscriptLines(
+      openTranscriptReadStream(indexPath, { encoding: 'utf-8' }, 'scan')
+    )
     for await (const line of lines) {
       if (!line.trim()) {
         continue
@@ -123,9 +139,10 @@ async function parseKimiSessionIndex(
       }
       const sessionId = extractString(record?.sessionId)
       const workDir = extractString(record?.workDir)
+      const sessionDir = extractString(record?.sessionDir)
       if (sessionId && workDir) {
         // Later lines win so a resumed session reflects its most recent workDir.
-        map.set(sessionId, workDir)
+        map.set(sessionId, { workDir, sessionDir })
       }
     }
   } catch (error) {

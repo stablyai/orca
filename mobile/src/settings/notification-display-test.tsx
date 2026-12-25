@@ -2,26 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import { pushDeliveryTest } from '../notifications/mobile-push-delivery-test-operations'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { pushDeliveryTest } from '../notifications/push-registration/mobile-push-delivery-test-operations'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from './settings-screen-frame'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import * as Notifications from 'expo-notifications'
-import { waitForPushFallback } from '../notifications/push-fallback'
+import { waitForPushFallback } from '../notifications/push-registration/push-fallback'
 import {
   getHostPushSupported,
   getHostPushSupportCompletion
 } from '../notifications/push-registration'
-import { getNotificationPermissionState } from '../notifications/notification-permissions'
+import { formatMobileNativeChatDuration } from '../session/native-chat/transcript/messages/native-chat-turn-status-copy'
+import type { Translate } from '../i18n/mobile-i18n'
+import { getNotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
 import { loadPushNotificationsEnabled } from '../storage/preferences'
-import { loadNotificationDeliveryPreferences } from '../notifications/notification-delivery-preferences'
+import { loadNotificationDeliveryPreferences } from '../notifications/delivery-policy/notification-delivery-preferences'
 import {
   DESKTOP_NOTIFICATION_CHANNEL_ID,
   ensureDesktopNotificationChannel
-} from '../notifications/desktop-notification-channel'
+} from '../notifications/foreground-delivery/desktop-notification-channel'
 
 export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: () => void }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const busy = useRef(false)
   const pending = useRef<AbortController | null>(null)
@@ -29,6 +30,8 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const [hostIds, setHostIds] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  // Connected hosts too old to push; each shows the update notice under the test.
+  const [outdatedHostIds, setOutdatedHostIds] = useState<readonly string[]>([])
   const clients = useAllHostClients(hostIds)
   useEffect(() => {
     void loadHostCatalog()
@@ -60,6 +63,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
       )
     setSending(true)
     setMessage(null)
+    setOutdatedHostIds([])
     const localTest = async (reason: string, liveFallback = false) => {
       const { sound } = await loadNotificationDeliveryPreferences()
       await ensureDesktopNotificationChannel()
@@ -77,8 +81,9 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         },
         trigger: { channelId: `${DESKTOP_NOTIFICATION_CHANNEL_ID}${sound ? '' : '-silent'}` }
       })
+      // An empty reason: the hosts too old to push show as update notices instead.
       setMessage(
-        liveFallback
+        (liveFallback
           ? t(
               'settings.notificationDisplayTest.liveFallbackScheduled',
               '{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.',
@@ -89,6 +94,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
               '{{reason}} Local test scheduled. Check for the notification. This checks display only; it does not verify agent alert delivery.',
               { reason }
             )
+        ).trim()
       )
     }
     try {
@@ -118,10 +124,6 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
           t('settings.notificationDisplayTest.connectDesktop', 'Connect a desktop and try again.')
         )
       }
-      const unsupportedHost = t(
-        'settings.notificationDisplayTest.unsupportedHost',
-        'This desktop does not support push notifications. Update it to receive push.'
-      )
       const fallback = connected.every(({ hostId }) => getHostPushSupported(hostId) === false)
         ? 'unsupported-host'
         : await waitForPushFallback(
@@ -132,7 +134,13 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         return
       }
       if (fallback === 'unsupported-host') {
-        await localTest(unsupportedHost, true)
+        // Read after the wait: a host still answering before it reads unsupported now.
+        setOutdatedHostIds(
+          connected
+            .filter(({ hostId }) => getHostPushSupported(hostId) === false)
+            .map(({ hostId }) => hostId)
+        )
+        await localTest('', true)
         return
       }
       if (fallback === 'no-token') {
@@ -145,9 +153,14 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         )
         return
       }
+      // Hosts known to lack push, then those that refuse the test as too old; each gets the update notice.
+      const outdated = connected
+        .filter(({ hostId }) => getHostPushSupported(hostId) === false)
+        .map(({ hostId }) => hostId)
       const pushHosts = connected.filter(({ hostId }) => getHostPushSupported(hostId) !== false)
-      let unavailable = unsupportedHost
-      for (const { client } of pushHosts) {
+      let unavailable: string | null = null
+      let clockSkewMessage: string | null = null
+      for (const { client, hostId } of pushHosts) {
         const reply = await pushDeliveryTest.request(client, null, {
           timeoutMs: 20000,
           failWhenDisconnected: true
@@ -156,6 +169,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         if (!delivered.accepted) {
           const code = reply.ok ? undefined : reply.error?.code
           if (code === 'forbidden' || code === 'method_not_found') {
+            outdated.push(hostId)
             continue
           }
           throw new Error(
@@ -174,6 +188,17 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
             )
           )
           return
+        }
+        // Another host may still deliver; the clock message shows only if none does, ahead of "not ready".
+        if (result?.clockSkewSeconds !== undefined) {
+          // Read the catalog now: a reconnect may have renamed the host since this screen opened.
+          const hosts = await loadHostCatalog().catch(() => [])
+          clockSkewMessage = clockSkewCopy(
+            hosts.find((host) => host.id === hostId)?.name ?? hostId,
+            Math.abs(result.clockSkewSeconds),
+            t
+          )
+          continue
         }
         if (result?.reason === 'not_registered') {
           unavailable = t(
@@ -194,7 +219,10 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
               )
         )
       }
-      await localTest(unavailable)
+      if (clockSkewMessage === null && unavailable === null && isCurrent()) {
+        setOutdatedHostIds(outdated)
+      }
+      await localTest(clockSkewMessage ?? unavailable ?? '')
     } catch (error) {
       if (!isCurrent()) {
         return
@@ -243,6 +271,17 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         disabled={sending}
         onPress={() => void run()}
       />
+      {outdatedHostIds.map((hostId) => (
+        <HostUpdateNotice
+          key={hostId}
+          hostId={hostId}
+          variant="row"
+          feature={t(
+            'settings.notificationDisplayTest.needsNewerOrca',
+            'Push notifications need a newer version.'
+          )}
+        />
+      ))}
       <ListRow
         key="troubleshoot"
         title={t('settings.notificationDisplayTest.troubleshooting', 'Troubleshooting')}
@@ -251,4 +290,19 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
       />
     </SettingsSection>
   )
+}
+
+// Two minutes and up reads as a duration (2m 5s, 2h 0m 0s) instead of a raw count of seconds.
+function clockSkewCopy(host: string, seconds: number, t: Translate): string {
+  return seconds < 120
+    ? t(
+        'settings.notificationDisplayTest.hostClockSkew',
+        'The clock on {{host}} is off by {{seconds}} seconds, so Orca’s push service refused it. Set its clock to the correct time and try again.',
+        { host, seconds }
+      )
+    : t(
+        'settings.notificationDisplayTest.hostClockSkewDuration',
+        'The clock on {{host}} is off by {{duration}}, so Orca’s push service refused it. Set its clock to the correct time and try again.',
+        { host, duration: formatMobileNativeChatDuration(seconds, t) }
+      )
 }

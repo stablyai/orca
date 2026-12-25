@@ -32,7 +32,7 @@ export type CaptureNewlyParkedTerminalTabsOptions = {
   isCurrent?: () => boolean
 }
 
-/** Capture remote panes before each park: host capability does not prove retained bytes, and unavailable is not empty. Mutate the caller-owned episode ledger; ordinary bytes remain local (docs/reference/ssh-execution-boundary.md). */
+/** Capture remote panes before each park: host capability does not prove retained bytes, and unavailable is not empty. Mutate the caller-owned episode ledger; ordinary bytes remain local (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function captureNewlyParkedTerminalTabs(
   worktreeId: string,
   parkedTabIds: ReadonlySet<string>,

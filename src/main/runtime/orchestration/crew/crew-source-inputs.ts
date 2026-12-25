@@ -10,6 +10,7 @@ import {
   readCrewOwnedRunAddresses,
   readCrewTraffic,
   readCrewQuestions,
+  readCrewApprovals,
   type CrewAssignmentRow
 } from './crew-query'
 import type { OrchestrationCoordinatorKey } from '../addressing/orchestration-caller-identity'
@@ -35,9 +36,9 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
           )
           .get()
       )?.caller_fingerprint ?? null
-  let legacy: ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']> | undefined
+  let legacy: ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']> | undefined
   const legacyOwner = () =>
-    legacy === undefined ? (legacy = db?.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
+    legacy === undefined ? (legacy = db?.runs.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
   const claims = new Map<string, CrewParentClaim>()
   const claimsByKey = new Map<string, Set<string>>()
   const creators = new Map<string, CrewParentClaim>()
@@ -175,6 +176,7 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
         validThrough: number
       }
       questions?: ReturnType<typeof readCrewQuestions>
+      approvals?: ReturnType<typeof readCrewApprovals>
     }
   >()
   const retain = <T>(cache: Map<string, T>, key: string, value: T): T => {
@@ -220,6 +222,10 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
     const input = mailbox(aliases)
     return (input.questions ??= db ? readCrewQuestions(db, aliases) : [])
   }
+  const approvals = (aliases: string[]) => {
+    const input = mailbox(aliases)
+    return (input.approvals ??= db ? readCrewApprovals(db, aliases) : [])
+  }
   const invalidateTraffic = (addresses?: ReadonlySet<string>) => {
     for (const [key, input] of mail) {
       if (!addresses || input.aliases.some((address) => addresses.has(address))) {
@@ -227,8 +233,17 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
       }
     }
   }
+  /** A patched assignment row replaces the copy read as some party's creator. */
+  const replaceAssignments = (rows: Iterable<CrewAssignmentRow>) => {
+    for (const row of rows) {
+      if (creatorAssignments.has(row.id)) {
+        creatorAssignments.set(row.id, Object.freeze(row))
+      }
+    }
+  }
   return {
     parentInputs,
+    replaceAssignments,
     provenance,
     runInputs,
     activeRemoteAttachmentForPane,
@@ -236,6 +251,7 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
     ownedRuns,
     traffic,
     questions,
+    approvals,
     invalidateTraffic
   }
 }

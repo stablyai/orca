@@ -7,27 +7,34 @@ import {
   getFeatureWallMediaTile,
   type FeatureWallWorkflow,
   type FeatureWallWorkflowId
-} from '../../../../shared/feature-wall-workflows'
-import { getAgentsSteps, type AgentsStepId } from '../../../../shared/agents-orchestration-steps'
-import { getWorkbenchSteps, type WorkbenchStepId } from '../../../../shared/workbench-steps'
-import { getReviewSteps, type ReviewStepId } from '../../../../shared/review-steps'
-import type { FeatureWallOpenSourceTelemetry } from '../../../../shared/telemetry-events'
-import type { FeatureWallTourDepthSummary } from '../../../../shared/feature-wall-tour-depth'
-import { track } from '@/lib/telemetry'
-import { useAppStore } from '@/store'
-import { useFeatureWallTourSkills } from './use-feature-wall-tour-skills'
+} from '../../../../shared/feature-education/explore/feature-wall-workflows'
+import { getAgentsSteps } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
+import type { AgentsStepId } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
+import { getWorkbenchSteps } from '../../../../shared/feature-education/explore/workbench-steps'
+import type { WorkbenchStepId } from '../../../../shared/feature-education/explore/workbench-steps'
+import { getReviewSteps } from '../../../../shared/feature-education/explore/review-steps'
+import type { ReviewStepId } from '../../../../shared/feature-education/explore/review-steps'
+import type { FeatureWallOpenSourceTelemetry } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { FeatureWallTourDepthSummary } from '../../../../shared/feature-education/explore/feature-wall-tour-depth'
+import { track } from '@/diagnostics/telemetry/telemetry'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
-import { usePrefersReducedMotion } from './feature-wall-modal-helpers'
-import { toFeatureWallAssetUrl, useFeatureWallAssetBaseUrl } from './feature-wall-assets'
-import { useFeatureWallTaskSourcePresentation } from './use-feature-wall-task-source-presentation'
-import { useFeatureWallCompletion } from './use-feature-wall-completion'
-import { useFeatureWallTourTelemetry } from './use-feature-wall-tour-telemetry'
-import { FeatureWallContinueButton } from './FeatureWallContinueButton'
-import { FeatureWallTourPanel } from './FeatureWallTourPanel'
-import { getFeatureWallActiveStepCopy, tourContinueLabel } from './feature-wall-active-step-copy'
-import { getScreenSubmitModifierLabel } from '@/lib/screen-submit-shortcut'
-import { useFeatureWallTourKeyboardShortcut } from './use-feature-wall-tour-keyboard-shortcut'
-import { useFeatureWallTourRailKeydown } from './use-feature-wall-tour-rail-keydown'
+import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
+import { toFeatureWallAssetUrl, useFeatureWallAssetBaseUrl } from './tour/feature-wall-assets'
+import { useFeatureWallTaskSourcePresentation } from './setup/integrations/use-feature-wall-task-source-presentation'
+import { useFeatureWallCompletion } from './completion/use-feature-wall-completion'
+import { useFeatureWallTourTelemetry } from './tour/use-feature-wall-tour-telemetry'
+import { FeatureWallContinueButton } from './tour/FeatureWallContinueButton'
+import { FeatureWallTourPanel } from './tour/FeatureWallTourPanel'
+import {
+  getFeatureWallActiveStepCopy,
+  tourContinueLabel
+} from './tour/feature-wall-active-step-copy'
+import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { useFeatureWallTourKeyboardShortcut } from './tour/use-feature-wall-tour-keyboard-shortcut'
+import { useFeatureWallTourRailKeydown } from './tour/use-feature-wall-tour-rail-keydown'
+import { appStoreActions } from '@/store/actions'
 
 type FeatureWallTourSurfaceProps = {
   isOpen: boolean
@@ -69,8 +76,8 @@ export function FeatureWallTourSurface({
           'Reopen any time from Help > Explore Orca.'
         )
       : footerTextOverride
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const assetBaseUrl = useFeatureWallAssetBaseUrl(isOpen)
   const prefersReducedMotion = usePrefersReducedMotion()

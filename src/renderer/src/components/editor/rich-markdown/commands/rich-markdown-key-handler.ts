@@ -3,6 +3,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 
 import type { Editor } from '@tiptap/react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import { useAppStore } from '@/store/index'
 import { isMarkdownPreviewFindShortcut } from '../../markdown-preview/search/markdown-preview-search'
 import { handleRichMarkdownAddReviewNoteShortcut } from '../review/rich-markdown-annotation-shortcut'
@@ -16,6 +17,7 @@ import {
   convertEmptyNestedOrderedItemToContinuation,
   exitTrailingEmptyOrderedListItem
 } from '../lists/rich-markdown-list-continuation'
+import { immediatelyBeforeTrailingParagraph } from '../schema/rich-markdown-trailing-paragraph'
 import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
 import { handleRichMarkdownTableBackspace } from '../tables/rich-markdown-table-row-delete'
 import { handleRichMarkdownTableEnter } from '../tables/rich-markdown-table-enter'
@@ -29,7 +31,7 @@ import {
   outdentRichMarkdownCodeBlock
 } from '../code-blocks/rich-markdown-code-block-indent'
 import { handleRichMarkdownCitationKey } from '../citations/rich-markdown-citation-keyboard'
-
+import { getRichMarkdownSelectionLinkBubble } from '../links/rich-markdown-selected-link-actions'
 import { handleRichMarkdownLinkShortcut } from '../links/rich-markdown-link-shortcut'
 import { handleRichMarkdownSaveShortcut } from './rich-markdown-save-shortcut'
 import { flushPendingProseMirrorSelection } from '../review/rich-markdown-selection-flush'
@@ -58,7 +60,20 @@ export function createRichMarkdownKeyHandler(
         editor: ctx.editorRef.current,
         event,
         linkBubbleOwnerId: ctx.linkBubbleOwnerId,
-        onOpen: ctx.openSelectedHtmlSuperscriptLink
+        onOpen: ctx.openSelectedHtmlSuperscriptLink,
+        onOpenBubble: () => {
+          const ed = ctx.editorRef.current
+          if (!ed) {
+            return false
+          }
+          const bubble = getRichMarkdownSelectionLinkBubble(ed, ctx.rootRef.current)
+          if (!bubble) {
+            return false
+          }
+          ctx.setIsEditingLink(false)
+          ctx.setLinkBubble(bubble)
+          return true
+        }
       })
     ) {
       return true
@@ -79,7 +94,12 @@ export function createRichMarkdownKeyHandler(
     }
 
     // Offer the familiar Mod+Shift+X alternative to Tiptap’s Mod+Shift+S.
-    if (mod && event.shiftKey && event.key.toLowerCase() === 'x') {
+    if (
+      mod &&
+      event.shiftKey &&
+      !event.altKey &&
+      keyTokenFromInput(event, getShortcutPlatform()) === 'X'
+    ) {
       event.preventDefault()
       ctx.editorRef.current?.chain().focus().toggleStrike().run()
       return true
@@ -89,9 +109,8 @@ export function createRichMarkdownKeyHandler(
       handleRichMarkdownLinkShortcut({
         editor: ctx.editorRef.current,
         event,
-        htmlSuperscriptLinkContext: ctx.htmlSuperscriptLinkContext,
         isEditing: ctx.isEditingLinkRef.current,
-        isMac: ctx.isMac,
+        platform: getShortcutPlatform(),
         root: ctx.rootRef.current,
         setEditing: ctx.setIsEditingLink,
         setLinkBubble: ctx.setLinkBubble
@@ -115,17 +134,28 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
-    if (event.key === 'Delete') {
+    const macForwardDelete =
+      ctx.isMac &&
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      keyTokenFromInput(event, 'darwin') === 'D'
+    if (event.key === 'Delete' || macForwardDelete) {
       const ed = ctx.editorRef.current
       if (
         ed &&
-        !isComposingMarkdownInput(event, ed) &&
-        deleteAdjacentEmptyParagraph(ed, 'forward')
+        (immediatelyBeforeTrailingParagraph(ed) ||
+          (event.key === 'Delete' && deleteAdjacentEmptyParagraph(ed, 'forward')))
       ) {
         event.preventDefault()
         return true
       }
     }
+
+    // Only a slash menu with matches owns Enter/Tab; an empty one ("No blocks found") passes them to table handling.
+    const slashMenuOwnsKeys =
+      ctx.slashMenuRef.current !== null && ctx.filteredSlashCommandsRef.current.length > 0
 
     if (event.key === 'Enter') {
       const ed = ctx.editorRef.current
@@ -143,10 +173,10 @@ export function createRichMarkdownKeyHandler(
         event.preventDefault()
         return true
       }
-      // Table Enter must precede unserializable in-cell paragraph insertion; open menus retain Enter ownership.
+      // Table Enter must precede unserializable in-cell paragraph insertion; the doc-link menu and a non-empty slash menu keep Enter.
       if (
         ed &&
-        !ctx.slashMenuRef.current &&
+        !slashMenuOwnsKeys &&
         !ctx.docLinkMenuRef.current &&
         !isComposingMarkdownInput(event, ed) &&
         handleRichMarkdownTableEnter(ed, event, mod)
@@ -156,8 +186,8 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
-    // Menus own Tab while open; otherwise navigate table cells before list/code indentation and prevent focus escape.
-    if (event.key === 'Tab' && !ctx.slashMenuRef.current && !ctx.docLinkMenuRef.current) {
+    // The doc-link menu and a non-empty slash menu own Tab; otherwise navigate table cells before list/code indentation and prevent focus escape.
+    if (event.key === 'Tab' && !slashMenuOwnsKeys && !ctx.docLinkMenuRef.current) {
       event.preventDefault()
       const ed = ctx.editorRef.current
       if (!ed) {

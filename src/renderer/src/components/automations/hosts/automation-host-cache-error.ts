@@ -1,11 +1,12 @@
 /** Classify by error code: contract/owner failures do not spend retry budget; unreachable or slow hosts do. */
 
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode
 } from '../../../../../shared/automations/ownership/automation-owner-conflict'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { AutomationHostScopeUnsupportedError } from './automation-capability-probe'
 import { AutomationListResponseError } from './automation-scoped-list-client'
 import type {
@@ -41,7 +42,7 @@ const CONFLICT_QUERY_CODES: Record<string, AutomationHostQueryErrorCode> = {
 }
 
 function messageOf(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
+  const raw = errorMessage(error)
   return stripAutomationOwnerConflictCode(raw)
 }
 

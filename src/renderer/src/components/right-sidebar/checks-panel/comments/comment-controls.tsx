@@ -17,18 +17,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
 import { basename } from '@/lib/path'
 import { isBotPRComment } from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
 import { setPRBotAuthorOverride } from '@/lib/source-control/review/pr-bot-author-overrides'
 import { normalizePRCommentAuthorLogin } from '../../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import type { PRComment } from '../../../../../../shared/github/comment-types'
+import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export function CopyButton({
   text,
@@ -66,8 +67,11 @@ export function CopyButton({
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      void window.api.ui.writeClipboardText(text).then(() => {
-        if (!isMountedRef.current) {
+      void copyClipboardText({
+        text,
+        failureMessage: t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy")
+      }).then((wasCopied) => {
+        if (!wasCopied || !isMountedRef.current) {
           return
         }
         clearCopiedResetTimer()
@@ -78,7 +82,7 @@ export function CopyButton({
         }, 1500)
       })
     },
-    [clearCopiedResetTimer, text]
+    [clearCopiedResetTimer, t, text]
   )
 
   return (
@@ -169,15 +173,15 @@ export function CommentLocationLabel({
 }: {
   comment: PRComment
   className: string
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
-  const { path, line } = comment
+  const { path } = comment
   if (!path) {
     return null
   }
   const lineRange = formatLineRange(comment)
   const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
-  if (!onOpenLocation || !line) {
+  if (!onOpenLocation) {
     return (
       <span className={className} title={path}>
         {label}
@@ -194,7 +198,11 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        onOpenLocation(path, comment.startLine ?? line)
+        // LEFT threads count old-file lines, so there is no line to jump to in the working copy.
+        onOpenLocation(
+          path,
+          comment.side === 'LEFT' ? undefined : (comment.startLine ?? comment.line)
+        )
       }}
     >
       {label}

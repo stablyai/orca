@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -26,6 +26,104 @@ export function readTrackedSources(root, pathspecs, include = () => true) {
     }
   }
   return sources
+}
+
+// A cold cache makes each read a disk wait; overlapping them turned a minute of sequential waits into seconds.
+const CONCURRENT_READS = 64
+
+/** `readTrackedSources` for whole trees: same files, order and text, with overlapping reads. */
+export async function readTrackedSourcesConcurrently(root, pathspecs, include = () => true) {
+  const files = listTrackedFiles(root, pathspecs).filter(include)
+  const texts = Array.from({ length: files.length })
+  let next = 0
+  const readNext = async () => {
+    while (next < files.length) {
+      const index = next++
+      try {
+        texts[index] = await fs.promises.readFile(path.join(root, files[index]), 'utf8')
+      } catch {
+        // Deleted in the working tree but still tracked.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENT_READS }, readNext))
+  return new Map(
+    files.map((file, index) => [file, texts[index]]).filter(([, text]) => text !== undefined)
+  )
+}
+
+/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
+  const uniqueNeedles = [...new Set(needles)].filter(Boolean)
+  if (uniqueNeedles.length === 0) {
+    return new Map()
+  }
+  const args = ['grep', '-l', '-F', '-z', '-a']
+  for (const needle of uniqueNeedles) {
+    args.push('-e', needle)
+  }
+  if (pathspecs.length > 0) {
+    args.push('--', ...pathspecs)
+  }
+  const res = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (res.error || (res.status !== 0 && res.status !== 1)) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const sources = new Map()
+  for (const rel of (res.stdout ?? '').split('\0').filter(Boolean).filter(include)) {
+    try {
+      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+    } catch {
+      // Deleted in the working tree but still tracked.
+    }
+  }
+  return sources
+}
+
+// Block and line comments; `://` inside a string (a URL) is not a line comment.
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
+
+export function stripComments(text) {
+  return text.replace(COMMENT, ' ')
+}
+
+/** TypeScript that ships: no tests, fixtures or test support. */
+export function isProductTypeScriptPath(rel) {
+  return (
+    /\.(ts|tsx)$/.test(rel) &&
+    !/\.(test|spec)\.tsx?$/.test(rel) &&
+    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
+      rel
+    )
+  )
+}
+
+/** `countIn(text, file)` for each source, keeping only files with a finding. */
+export function countPerFile(sources, countIn) {
+  return new Map(
+    [...sources].map(([file, text]) => [file, countIn(text, file)]).filter(([, count]) => count > 0)
+  )
+}
+
+/** A rule with nothing grandfathered: any violation (one printable line each) fails. */
+export function runStrictCheck({ name, violations, fix }) {
+  for (const violation of violations) {
+    console.error(`::error::${violation}`)
+  }
+  if (violations.length > 0) {
+    console.error(`\n${fix.join('\n')}`)
+    return 1
+  }
+  console.log(`${name} OK — no violations.`)
+  return 0
+}
+
+export function describeCounts(counts, unit) {
+  return [...counts].map(([file, count]) => `${file}: ${count} ${unit}`)
 }
 
 export function parseEntryBaseline(text) {
@@ -124,6 +222,12 @@ export function parseCountNotes(text) {
   return notes
 }
 
+/** Rows without a trailing `# why`. */
+export function unexplainedRows(text) {
+  const notes = parseCountNotes(text)
+  return [...parseCountBaseline(text).keys()].filter((file) => !notes.has(file))
+}
+
 export function formatCountBaseline(counts, header, notes = new Map()) {
   const rows = [...counts]
     .filter(([, count]) => count > 0)
@@ -155,50 +259,104 @@ export function totalCount(counts) {
   return [...counts.values()].reduce((sum, count) => sum + count, 0)
 }
 
-/** Lowers baseline rows to `current` and keeps their notes; growth still has to be fixed in code. */
+/** Files renamed since the change's base (ORCA_CODE_QUALITY_BASE, else the merge base with origin/main). */
+function renamedSinceBase(root) {
+  try {
+    const base =
+      process.env.ORCA_CODE_QUALITY_BASE ||
+      execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
+        cwd: root,
+        encoding: 'utf8'
+      }).trim()
+    const fields = execFileSync(
+      'git',
+      ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base],
+      {
+        cwd: root,
+        encoding: 'utf8'
+      }
+    )
+      .split('\0')
+      .filter(Boolean)
+    const renames = []
+    for (let index = 0; index + 2 < fields.length; index += 3) {
+      renames.push([fields[index + 1], fields[index + 2]])
+    }
+    return renames
+  } catch {
+    return []
+  }
+}
+
+/** Lowers baseline rows to `current` and keeps their notes; a renamed file keeps its row. Growth still needs a code fix. */
 export function pruneCountBaseline(root, baselinePath, header, current) {
   const file = path.join(root, baselinePath)
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const baseline = parseCountBaseline(text)
+  const notes = parseCountNotes(text)
+  for (const [fromFile, toFile] of renamedSinceBase(root)) {
+    // Rows keyed `file:detail` move with their file too.
+    for (const from of [...baseline.keys()].filter(
+      (key) => key === fromFile || key.startsWith(`${fromFile}:`)
+    )) {
+      const to = `${toFile}${from.slice(fromFile.length)}`
+      if (!baseline.has(to) && !current.get(from)) {
+        baseline.set(to, baseline.get(from))
+        if (notes.has(from)) {
+          notes.set(to, notes.get(from))
+        }
+      }
+    }
+  }
   const pruned = new Map(
-    [...parseCountBaseline(text)].map(([rel, allowed]) => [
-      rel,
-      Math.min(allowed, current.get(rel) ?? 0)
-    ])
+    [...baseline].map(([rel, allowed]) => [rel, Math.min(allowed, current.get(rel) ?? 0)])
   )
-  fs.writeFileSync(file, formatCountBaseline(pruned, header, parseCountNotes(text)))
+  fs.writeFileSync(file, formatCountBaseline(pruned, header, notes))
   return totalCount(pruned)
 }
 
 // Count ratchet fails growth/shrinkage; --prune only lowers allowances, while growth needs a code fix.
+// `requireWhy` (advice text) also fails any row without a trailing `# why`.
 export function runCountRatchet(ratchet, root, arg) {
+  const baselineFile = path.join(root, ratchet.baselinePath)
+  const baselineText = fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : ''
+  const unexplained = ratchet.requireWhy ? unexplainedRows(baselineText) : []
+  for (const file of unexplained) {
+    console.error(`${ratchet.baselinePath}: ${file} has no '# why'. ${ratchet.requireWhy}.`)
+  }
   const current = ratchet.collect(root)
   if (arg === '--prune') {
     const total = pruneCountBaseline(root, ratchet.baselinePath, ratchet.header, current)
     console.log(`${ratchet.name} baseline pruned to ${total}.`)
     return 0
   }
-  const baselineFile = path.join(root, ratchet.baselinePath)
-  const baseline = parseCountBaseline(
-    fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : ''
-  )
+  const baseline = parseCountBaseline(baselineText)
   const inScope = ratchet.scope?.(root)
   const keep = (counts) => (inScope ? new Map([...counts].filter(([key]) => inScope(key))) : counts)
   const { grown, shrunk } = diffCounts(keep(current), keep(baseline))
   for (const { file, now, allowed } of grown) {
-    console.error(`${file}: ${now} ${ratchet.unit}, baseline allows ${allowed}.`)
+    const detail = ratchet.detail?.(file)
+    console.error(
+      `${file}: ${now} ${ratchet.unit}, baseline allows ${allowed}.${detail ? ` ${detail}` : ''}`
+    )
   }
   if (grown.length > 0) {
     console.error(ratchet.fix.join('\n'))
+    if (grown.some(({ allowed }) => allowed === 0) && shrunk.length > 0) {
+      console.error(
+        `A moved or renamed file keeps its allowance: ${ratchet.pruneCommand ?? `pnpm check:${ratchet.name}-ratchet --prune`} carries its row to the new path.`
+      )
+    }
   }
   for (const { file, now, allowed } of shrunk) {
     console.error(`${file}: now ${now}, baseline ${allowed}.`)
   }
   if (shrunk.length > 0) {
     console.error(
-      `The baseline may only shrink. Fix it: pnpm check:${ratchet.name}-ratchet --prune`
+      `The baseline may only shrink. Fix it: ${ratchet.pruneCommand ?? `pnpm check:${ratchet.name}-ratchet --prune`}`
     )
   }
-  if (grown.length + shrunk.length > 0) {
+  if (grown.length + shrunk.length + unexplained.length > 0) {
     return 1
   }
   console.log(`${ratchet.name} ratchet OK — ${totalCount(current)} grandfathered ${ratchet.unit}.`)

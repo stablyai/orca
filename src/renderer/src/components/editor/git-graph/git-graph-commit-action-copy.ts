@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { displayIpcErrorMessage } from '@/lib/ipc-error'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
 import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
 
@@ -30,26 +30,38 @@ export function gitGraphActionMessage(result: GitCommitActionResult): string | u
     )
   }
   const operation =
-    /^Finish or abort the (merge|rebase|cherry-pick|revert) in progress before trying again\.$/.exec(
+    /^Finish or abort the (merge|rebase|cherry-pick|revert|git am) in progress before trying again\.$/.exec(
       message ?? ''
     )?.[1]
   if (operation) {
-    const label =
-      operation === 'merge'
-        ? translate('auto.components.right.sidebar.checks.panel.content.operation.merge', 'Merge')
-        : operation === 'rebase'
-          ? translate(
-              'auto.components.right.sidebar.checks.panel.content.operation.rebase',
-              'Rebase'
-            )
-          : gitGraphActionLabel(operation === 'revert' ? 'revert' : 'cherry-pick')
     return translate(
       'gitGraph.operationInProgress',
       'Finish or abort the {{operation}} in progress before trying again.',
-      { operation: label }
+      { operation: operationInProgressLabel(operation) }
     )
   }
   return message
+}
+function operationInProgressLabel(operation: string): string {
+  switch (operation) {
+    case 'merge':
+      return translate(
+        'auto.components.right.sidebar.checks.panel.content.operation.merge',
+        'Merge'
+      )
+    case 'rebase':
+      return translate(
+        'auto.components.right.sidebar.checks.panel.content.operation.rebase',
+        'Rebase'
+      )
+    case 'revert':
+      return gitGraphActionLabel('revert')
+    case 'cherry-pick':
+      return gitGraphActionLabel('cherry-pick')
+    default:
+      // The git am command name is not translated.
+      return operation
+  }
 }
 export function gitGraphActionLabel(
   action: GitGraphCommitAction,

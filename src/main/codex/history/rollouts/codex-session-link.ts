@@ -1,28 +1,8 @@
-import { linkSync, symlinkSync } from 'node:fs'
 import { link, symlink } from 'node:fs/promises'
+import { linkCodexRolloutUnlessHeld } from './codex-rollout-deletion-guard'
 
-export function tryHardlinkCodexSessionFile(sourcePath: string, targetPath: string): boolean {
-  try {
-    // Codex resume ignores symlinked JSONL sessions; hardlinks keep one resumable log.
-    linkSync(sourcePath, targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function linkCodexSessionFile(sourcePath: string, targetPath: string): boolean {
-  if (tryHardlinkCodexSessionFile(sourcePath, targetPath)) {
-    return true
-  }
-  try {
-    // Cross-volume hardlinks fail; symlinks still prevent copy divergence.
-    symlinkSync(sourcePath, targetPath, process.platform === 'win32' ? 'file' : undefined)
-    return true
-  } catch (error) {
-    console.warn('[codex-session-bridge] Failed to link Codex session:', sourcePath, error)
-  }
-  return false
+function errorCode(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 
 /** Async form for background passes; `existing` means another writer created the target first. */
@@ -31,12 +11,28 @@ export async function linkCodexSessionFileAsync(
   targetPath: string,
   options: { hardlinkOnly: boolean }
 ): Promise<'linked' | 'existing' | 'skipped' | 'failed'> {
+  const outcome = await linkCodexRolloutUnlessHeld(sourcePath, () =>
+    linkOrSymlink(sourcePath, targetPath, options)
+  )
+  return outcome === 'held' ? 'failed' : outcome
+}
+
+async function linkOrSymlink(
+  sourcePath: string,
+  targetPath: string,
+  options: { hardlinkOnly: boolean }
+): Promise<'linked' | 'existing' | 'skipped' | 'failed'> {
   try {
     await link(sourcePath, targetPath)
     return 'linked'
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
+    const code = errorCode(error)
+    if (code === 'EEXIST') {
       return 'existing'
+    }
+    // A source deleted since it was listed would leave a dangling symlink.
+    if (code === 'ENOENT') {
+      return 'failed'
     }
   }
   if (options.hardlinkOnly) {
@@ -47,6 +43,9 @@ export async function linkCodexSessionFileAsync(
     await symlink(sourcePath, targetPath, process.platform === 'win32' ? 'file' : undefined)
     return 'linked'
   } catch (error) {
+    if (errorCode(error) === 'EEXIST') {
+      return 'existing'
+    }
     console.warn('[codex-session-bridge] Failed to link Codex session:', sourcePath, error)
     return 'failed'
   }

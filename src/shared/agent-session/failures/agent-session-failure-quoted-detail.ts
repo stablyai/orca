@@ -4,14 +4,14 @@ import type {
   AgentSessionFailureCopyValues,
   AgentSessionFailureSay
 } from './agent-session-failure-copy'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** Person-facing provider text is quoted, but bounded so the sentence stays one. */
 const MAX_QUOTED_DETAIL_CHARS = 512
 
 /** Provider text as a failure sentence quotes it. */
 export function quotedProviderDetail(text: string): string {
-  return text
-    .slice(0, MAX_QUOTED_DETAIL_CHARS)
+  return sliceAtCodeUnitLimit(text, MAX_QUOTED_DETAIL_CHARS)
     .trim()
     .replace(/[.\s]+$/, '')
 }

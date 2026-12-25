@@ -8,7 +8,6 @@ import type {
 } from './structured-agent-session-launch-callers'
 import {
   deleteStructuredAgentLaunchRecord,
-  readStructuredAgentLaunchRecord,
   updateStructuredAgentLaunchRecords,
   writeStructuredAgentLaunchRecord
 } from './structured-agent-session-launch-persistence'
@@ -37,15 +36,6 @@ const structuredLaunchesBySessionId = new Map<string, StructuredLaunchState>()
 /** Null when the writer can't name its sessions, so subscribers re-read every launch. */
 type StructuredLaunchListener = (sessionIds: readonly string[] | null) => void
 const structuredLaunchListeners = new Set<StructuredLaunchListener>()
-
-export function structuredLaunchSessionIds(): IterableIterator<string> {
-  return structuredLaunchesBySessionId.keys()
-}
-
-export function clearStructuredLaunchStateStoreForTests(): void {
-  structuredLaunchesBySessionId.clear()
-  structuredLaunchListeners.clear()
-}
 
 export function notifyStructuredLaunchListeners(sessionIds?: string | readonly string[]): void {
   function* changes(): Generator<readonly [string, StructuredAgentLaunchPersistedRecord | null]> {
@@ -111,12 +101,6 @@ function structuredLaunchRecord(
     ...structuredAgentLaunchRecordFor(state.intent, lifecycle),
     ...(lifecycle === 'failed' ? { failedAt: state.callers.failedAt } : {})
   }
-}
-
-export function getPersistedStructuredAgentLaunchRecord(
-  sessionId: string
-): StructuredAgentLaunchPersistedRecord | undefined {
-  return readStructuredAgentLaunchRecord(sessionId)
 }
 
 export function structuredLaunchStates(): IterableIterator<StructuredLaunchState> {

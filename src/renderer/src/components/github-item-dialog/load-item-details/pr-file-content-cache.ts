@@ -7,14 +7,16 @@ import {
   PR_FILE_CONTENT_CACHE_MAX_BYTES,
   getRetainedPRFileContentsByteCount
 } from '@/components/github/pr-file-content-size'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type {
-  GitHubOwnerRepo,
   GitHubPRFile,
   GitHubPRFileContents
-} from '../../../../../shared/github/pull-request-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+} from '../../../../../shared/github/pull-requests/pull-request-types'
+import {
+  type TaskSourceContext,
+  getTaskSourceCacheScope
+} from '../../../../../shared/work-items/task-source-context'
 
 const PR_FILE_CONTENT_CACHE_MAX = 64
 type PRFileContentCacheEntry = {
@@ -94,10 +96,13 @@ export function loadPRFileContents(args: {
   file: GitHubPRFile
   headSha: string
   baseSha: string
+  /** A Reload or expand click; kept out of the cache key. */
+  wakeWslDistro?: boolean
 }): Promise<GitHubPRFileContents> {
   const cacheKey = getPRFileContentCacheKey(args)
   const cached = prFileContentCache.get(cacheKey)
-  if (cached) {
+  // A wake read never joins a passive read in flight, which a stopped distro would refuse.
+  if (cached && !(args.wakeWslDistro && cached.value instanceof Promise)) {
     touchPRFileContentCache(cacheKey, cached.value)
     return Promise.resolve(cached.value)
   }
@@ -105,7 +110,7 @@ export function loadPRFileContents(args: {
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   request = (
     runtimeHost
-      ? callRuntimeRpc<GitHubPRFileContents>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: runtimeHost.environmentId },
           'github.prFileContents',
           {
@@ -130,7 +135,8 @@ export function loadPRFileContents(args: {
           oldPath: args.file.oldPath,
           status: args.file.status,
           headSha: args.headSha,
-          baseSha: args.baseSha
+          baseSha: args.baseSha,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   )
     .then((contents) => {

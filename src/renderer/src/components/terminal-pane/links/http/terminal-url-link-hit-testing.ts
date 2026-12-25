@@ -10,7 +10,7 @@ import {
 } from '../gestures/terminal-link-pty-mouse-suppression'
 import { getTerminalBufferPositionForMouseEvent } from '../../input/pointer/terminal-mouse-buffer-position'
 import { findTerminalHttpLinkAtBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
-import { isTerminalLinkifierHoverActive } from '@/lib/pane-manager/terminal-linkifier-hover-reset'
+import { isTerminalLinkifierHoverActive } from '@/lib/pane-manager/terminal-input/terminal-linkifier-hover-reset'
 import {
   buildHttpLinkActions,
   httpLinkDirectClickDestination,
@@ -43,7 +43,7 @@ type UrlLinkClickFallbackDeps = {
   getSourceOwner?: () => HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
   getLinkActionContext?: () => TerminalLinkActionContext | null
-  getActionDestinations?: () => HttpLinkActionDestinations
+  getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
 export type HttpLinkClickFallbackBinding = IDisposable & {
@@ -92,21 +92,6 @@ export function handleTerminalHttpLink(
   })
 }
 
-export function openHttpLinkAtTerminalMouseEvent(
-  terminal: Terminal,
-  event: MouseEvent,
-  deps: UrlLinkHitTestDeps
-): boolean {
-  if (event.button !== 0 || !isTerminalHttpLinkActivation(event)) {
-    return false
-  }
-  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-  if (!position) {
-    return false
-  }
-  return openHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols, deps)
-}
-
 export function findHttpLinkAtTerminalMouseEvent(
   terminal: Terminal,
   event: MouseEvent
@@ -120,20 +105,23 @@ export function findHttpLinkAtTerminalMouseEvent(
     : null
 }
 
+export function isTerminalLinkAtMouseEvent(terminal: Terminal, event: MouseEvent): boolean {
+  if (isTerminalLinkifierHoverActive(terminal)) {
+    return true
+  }
+  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
+  return Boolean(
+    position &&
+    findTerminalHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
+  )
+}
+
 export function installHttpLinkClickFallback(
   terminal: Terminal,
   deps: UrlLinkClickFallbackDeps
 ): HttpLinkClickFallbackBinding {
-  const isLinkMouseEvent = (event: MouseEvent): boolean => {
-    if (isTerminalLinkifierHoverActive(terminal)) {
-      return true
-    }
-    const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-    return Boolean(
-      position &&
-      findTerminalHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
-    )
-  }
+  const isLinkMouseEvent = (event: MouseEvent): boolean =>
+    isTerminalLinkAtMouseEvent(terminal, event)
   const ptyMouseSuppression = installTerminalLinkPtyMouseSuppression(
     terminal,
     isLinkMouseEvent,
@@ -158,7 +146,7 @@ export function installHttpLinkClickFallback(
         sourceOwner: deps.getSourceOwner?.() ?? { kind: 'local' },
         requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
         linkActionContext: deps.getLinkActionContext?.(),
-        actionDestinations: deps.getActionDestinations?.()
+        actionDestinations: deps.getActionDestinations?.(url)
       })
     )
     if (handled) {

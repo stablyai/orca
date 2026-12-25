@@ -1,6 +1,3 @@
-import '../../../../shared/git/admission/git-admission-state'
-import '../../../crash-reporting/main-process-lifecycle-identity'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
@@ -11,23 +8,25 @@ import {
   previewSharedSkillInstall
 } from '../../../skills/install/skill-install-preview'
 import { removeSharedSkillInstall } from '../../../skills/managed-remove/skill-managed-remove-request'
-import { toLinuxPath } from '../../../../shared/wsl-paths'
-import type { SkillBundleInstallPreviewRequest } from '../../../../shared/skill-bundle-install-contract'
+import type { SkillBundleInstallPreviewRequest } from '../../../../shared/skills/installation/skill-bundle-install-contract'
 import type {
   SkillInstallPreviewRequest,
   SkillInstallRequest,
   SkillRemoveRequest,
   ManagedSkillInstall
-} from '../../../../shared/skill-install-contract'
+} from '../../../../shared/skills/installation/skill-install-contract'
 import type {
   SkillUploadBeginRequest,
   SkillUploadChunkRequest
-} from '../../../../shared/skill-upload-session-contract'
+} from '../../../../shared/skills/sharing/skill-upload-session-contract'
 import {
   RuntimeSkillInstallCommands,
   SKILL_SSH_UNAVAILABLE
 } from './runtime-skill-install-commands'
-import { isSkillSshDestination } from './runtime-skill-install-authority'
+import {
+  isSkillSshDestination,
+  resolveSkillDiscoveryProviderRoots
+} from './runtime-skill-install-authority'
 
 export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async previewSharedSkillInstallRequest(request: SkillInstallPreviewRequest) {
@@ -117,20 +116,8 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async skillInstallDestinationUsesSsh(destination: SkillInstallRequest['destination']) {
     return isSkillSshDestination(this.host, destination)
   }
-  async resolveSkillDiscoveryProviderRoots(target: {
-    kind: 'native-host' | 'wsl'
-    distro?: string
-  }) {
-    const roots = await this.roots({
-      scope: 'global',
-      homeDirectory: homedir(),
-      ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
-    })
-    return target.kind === 'wsl'
-      ? Object.fromEntries(
-          Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
-        )
-      : roots
+  resolveSkillDiscoveryProviderRoots(target: { kind: 'native-host' | 'wsl'; distro?: string }) {
+    return resolveSkillDiscoveryProviderRoots(this.host, target)
   }
   beginSkillUpload(request: SkillUploadBeginRequest) {
     return this.requireUploads().begin(request)

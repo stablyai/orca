@@ -7,7 +7,7 @@ export type LocalWatcherInstallToken = {
   abortController: AbortController
 }
 
-// 'capacity': retry scheduled, not unwatchable (watcher capacity, or a stopped WSL distro).
+// 'capacity': retry scheduled for capacity, an unavailable root, or a stopped WSL distro.
 export type LocalWatcherInstallResult = 'installed' | 'unavailable' | 'capacity' | 'cancelled'
 
 export type LocalWatcherCapacityRetry = {
@@ -47,5 +47,8 @@ export const watcherLifecycleState = {
   inFlightLocalInstalls: new Map<string, LocalWatcherInstallToken>(),
   pendingLocalInstallPromises: new Map<string, Promise<LocalWatcherInstallResult>>(),
   pendingLocalCapacityRetries: new Map<string, LocalWatcherCapacityRetry>(),
+  localSubscribeTimeoutAttempts: new Map<string, number>(),
+  // Consecutive inotify watch-limit failures per root; each doubles the next wait.
+  localWatchLimitAttempts: new Map<string, number>(),
   cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>()
 }
