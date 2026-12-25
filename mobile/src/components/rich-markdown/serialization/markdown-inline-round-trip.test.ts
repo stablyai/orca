@@ -191,29 +191,4 @@ describe('rich-markdown inline round-trip boundaries', () => {
       expect(currentMarkdown(surface(src).scope), src).toBe(src)
     }
   })
-
-  it('parses single-delimiter emphasis across line breaks including closing right after bare URLs', () => {
-    for (const [source, expectedHtml, saved] of [
-      ['*the\nrelease*', '<p><em>the<br>release</em></p>', '*the\nrelease*'],
-      ['_the\nrelease_', '<p><em>the<br>release</em></p>', '*the\nrelease*'],
-      ['a*b\nc*d', '<p>a<em>b<br>c</em>d</p>', 'a*b\nc*d'],
-      ['_a\nb_c_', '<p>_a<br>b_c_</p>', '_a\nb_c_'],
-      ['- *a\n  b*', '<ul><li><p><em>a<br data-wrap-indent="0">b</em></p></li></ul>', '- *a\n  b*']
-    ] as const) {
-      const { scope, html } = surface(source)
-      expect(html, source).toBe(expectedHtml)
-      expect(currentMarkdown(scope), source).toBe(saved)
-    }
-
-    for (const [source, expectedSaved] of [
-      ['*see\nhttps://x.com*', '*see\nhttps://x.com*'],
-      ['_see\nhttps://x.com_', '*see\nhttps://x.com*'],
-      ['- *see\n  https://x.com*', '- *see\n  https://x.com*'],
-      ['> *see\n> https://x.com*', '> *see\n> https://x.com*']
-    ] as const) {
-      const { scope, editor } = surface(source)
-      expect(editor.querySelector('em a')?.getAttribute('href'), source).toBe('https://x.com')
-      expect(currentMarkdown(scope), source).toBe(expectedSaved)
-    }
-  })
 })

@@ -117,14 +117,15 @@ export class AcpBackgroundTaskTimeline {
     this.tools.backgrounded.touchRunningHolds(at)
   }
 
-  /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
+  /** Settle wake-pinned tasks whose local process exited or whose bounded hold elapsed without poll or reactive wake. */
   expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
     if (this.wakePinned.size === 0) {
       return []
     }
+    const exited = this.wakePinnedExited()
     const expired: AcpBackgroundTaskUpdate[] = []
     for (const [taskId, entry] of this.wakePinned) {
-      if (this.running.has(taskId) && at >= entry.holdUntil) {
+      if (this.running.has(taskId) && (at >= entry.holdUntil || exited.includes(taskId))) {
         expired.push({ taskId, state: 'unverifiable', settledAt: at })
       }
     }

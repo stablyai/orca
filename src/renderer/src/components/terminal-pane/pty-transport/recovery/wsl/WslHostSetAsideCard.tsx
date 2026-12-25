@@ -6,7 +6,7 @@ import {
   getSetAsideButtonLabel,
   getSetAsideNeededLabel
 } from '@/components/wsl-host-set-aside/wsl-host-set-aside-copy'
-import { wslHostStatusDetailMessage } from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
+import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { RemoteRuntimeRecoveryCard } from '../../remote-runtime/recovery/RemoteRuntimeRecoveryCard'
 
 /** A pane whose WSL host is held back by an earlier server's files: retries can't get past it. */
