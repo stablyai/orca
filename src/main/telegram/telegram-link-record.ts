@@ -16,6 +16,8 @@ import type { TelegramHostService } from './telegram-host-service'
 import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import type { UpdateBotFn } from './telegram-setup-service'
 
+export type TelegramLinkEdit = Partial<Pick<Bot, 'telegramBots' | 'members'>>
+
 /** The links the bot keeps once `telegramBotId` joins and `replace` leaves; null past the cap. */
 export function telegramLinksAfter(
   bot: Pick<Bot, 'telegramBots'>,
@@ -61,7 +63,7 @@ export function telegramLinkEdit(
   saved: Bot,
   link: BotTelegramLink,
   replace: string | undefined
-): Partial<Bot> | null {
+): TelegramLinkEdit | null {
   const kept = telegramLinksAfter(saved, link.telegramBotId, replace)
   if (!kept) {
     return null
@@ -103,7 +105,7 @@ export function telegramOwnerEdit(
   saved: Bot,
   telegramBotId: string,
   owner: Pick<BotTelegramLink, 'ownerName' | 'ownerUsername'> & { ownerUserId: string }
-): Partial<Bot> {
+): TelegramLinkEdit {
   const links = botTelegramBots(saved)
   if (!links.some((b) => b.telegramBotId === telegramBotId)) {
     return {}
@@ -124,7 +126,7 @@ export function telegramOwnerEdit(
 
 /** The saved record's edit for a removed link: it and its people go. A grant with no link id applies
  *  to no Telegram bot (the router's rule), so those go too. */
-export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<Bot> {
+export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): TelegramLinkEdit {
   return {
     telegramBots: botTelegramBots(saved).filter((b) => b.telegramBotId !== telegramBotId),
     members: saved.members.filter(

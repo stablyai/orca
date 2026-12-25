@@ -85,7 +85,6 @@
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
-2 src/main/bots/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
 1 src/main/bots/groups/bot-group-mail-root.ts
@@ -94,7 +93,6 @@
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/chats/bot-launch-sync.ts
-1 src/main/bots/look-around/bot-look-around-store.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/soul-memory/bot-memory-history.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts

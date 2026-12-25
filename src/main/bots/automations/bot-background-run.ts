@@ -185,7 +185,7 @@ export function startWithinLimit(
   // A start that returns past the limit sent a turn nobody watches any more: stop it.
   sent
     .then(
-      () => (timedOut ? run.stopTurn() : undefined),
+      () => (timedOut || disposed ? run.stopTurn() : undefined),
       () => undefined
     )
     .catch((error: unknown) => console.warn('[bots] could not stop a late background run', error))

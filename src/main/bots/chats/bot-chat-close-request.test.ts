@@ -118,7 +118,7 @@ describe('orca bot chats close', () => {
         handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
       listAutomations: () => automations,
       listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
       getExternalConversationSeam: () => ({
         linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
       }),

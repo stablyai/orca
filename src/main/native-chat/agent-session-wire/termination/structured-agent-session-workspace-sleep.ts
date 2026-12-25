@@ -164,7 +164,7 @@ export async function sleepStructuredAgentSessionWorkspace(
   const stops = await Promise.allSettled(
     sessionIds.map(async (sessionId): Promise<WorkspaceSleepVerdict> => {
       // A start holds the chat's lane, so refuse it here instead of waiting it out.
-      if (projectMove && host.moveBlock(sessionId, { sessionId, state: 'idle' })) {
+      if (projectMove && host.moveBlock(sessionId, { sessionId, state: 'idle', cursor: null })) {
         moveRefused.set(sessionId, 'chat_running')
         return null
       }

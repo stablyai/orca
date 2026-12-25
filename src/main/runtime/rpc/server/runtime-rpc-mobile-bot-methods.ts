@@ -62,6 +62,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.groups.stop',
   'bots.groups.turnRows',
   'bots.groups.update',
+  'bots.homeRotation.set',
   'bots.imessage.setup',
   'bots.import.sources',
   'bots.items.owner.comment',

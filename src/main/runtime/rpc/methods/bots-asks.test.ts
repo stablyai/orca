@@ -106,7 +106,7 @@ describe('bots.asks', () => {
       pairedDeviceId,
       runtime: {
         bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
         ensureStructuredAgentSessionHost: async () => {}
       }
     } as unknown as RpcContext

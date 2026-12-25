@@ -152,7 +152,7 @@ function installBotRuntime(
       enabled: () => true,
       list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
     },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+    lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
     servesWithoutWindow: () => false,
     getConnectorCloud: () => cloud,
     getExternalConversationSeam: () => ({

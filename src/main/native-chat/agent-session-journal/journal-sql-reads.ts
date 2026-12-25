@@ -230,6 +230,8 @@ export function journalSqlReads(
       (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
+    contextUsage: async (maxRows) =>
+      (await read({ kind: 'context-usage', ...(maxRows === undefined ? {} : { maxRows }) })).usage,
     optionsContext: async (includeUsage) =>
       (await read({ kind: 'options-context', includeUsage })).context,
     visitItems: async (filter, visit) => {

@@ -55,6 +55,8 @@ export type BotHomeHandover = BotHomePlaceHost & {
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
+    | 'replacementVisibility'
+    | 'replacementSource'
     | 'bots'
     | 'createChat'
     | 'showTab'
@@ -80,7 +82,8 @@ export function botHomeLifecycle(
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
     }
-    const replaced = botHome(bot, of)
+    const replaced = deps.replacementSource?.() ?? botHome(bot, of)
+    const wasVisible = Boolean(replaced && host.deps.store.isSessionTabVisible?.(replaced))
     const hadOld = Boolean(replaced && host.deps.store.getConversation(replaced))
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
@@ -110,7 +113,12 @@ export function botHomeLifecycle(
         followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
       })
     } catch (error) {
-      if (hadOld && replaced && of === 'owner') {
+      if (
+        hadOld &&
+        replaced &&
+        of === 'owner' &&
+        (deps.replacementVisibility !== 'preserve' || wasVisible)
+      ) {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, replaced).catch(() => undefined)
         await place?.show(bot, replaced).catch(() => undefined)
@@ -137,7 +145,19 @@ export function botHomeLifecycle(
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
-    await nameNewHome(host, saved, of, sessionId, replaced)
+    await nameNewHome(
+      host,
+      saved,
+      of,
+      sessionId,
+      replaced,
+      deps.replacementVisibility === 'preserve'
+    )
+    if (deps.replacementVisibility === 'preserve' && wasVisible) {
+      await deps
+        .showTab(saved, sessionId)
+        .catch((error: unknown) => console.warn('[bots] new Home tab publication failed:', error))
+    }
     return sessionId
   }
 

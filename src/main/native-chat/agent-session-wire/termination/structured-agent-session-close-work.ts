@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import {
   journalSqlReads,
@@ -19,6 +20,7 @@ export type StructuredAgentSessionCloseWork = {
   /** A replaced source grants no subject, even to an explicit release that joined the read. */
   sessionId: string | null
   state: 'idle' | 'busy' | 'unknown'
+  cursor: AgentJournalCursor | null
 }
 
 export type StructuredAgentSessionHostCloseOptions = {
@@ -51,7 +53,12 @@ export async function admitClosingStructuredAgentSession(
     cutClosingStructuredAgentSession(
       host,
       sessionId,
-      () => admit({ sessionId: current() ? sessionId : null, state }) && current()
+      () =>
+        admit({
+          sessionId: current() ? sessionId : null,
+          state,
+          cursor: session?.journal.isClosed === false ? session.journal.cursor() : null
+        }) && current()
     )
   if (!session) {
     const stillUnloadedAndIdle = () => {

@@ -184,3 +184,12 @@ function readPersisted(db: Database.Database): PersistedTestAgentSessionStore {
   }
   return persisted
 }
+
+export async function editPersistedTestAgentSessionStore(
+  stateDirectory: string,
+  edit: (persisted: PersistedTestAgentSessionStore) => void
+): Promise<void> {
+  const persisted = await readPersistedTestAgentSessionStore(stateDirectory)
+  edit(persisted)
+  await withTestAgentSessionDatabase(stateDirectory, (db) => writePersisted(db, persisted))
+}

@@ -16,11 +16,7 @@ import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
-import {
-  commitTelegramLink,
-  telegramPairingRefusal,
-  telegramUnlinkEdit
-} from './telegram-link-record'
+import * as links from './telegram-link-record'
 import * as initialPhoto from './telegram-initial-photo'
 import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
@@ -36,7 +32,10 @@ type ActivePairing = {
   inFlightPoll?: Promise<ConnectorTelegramPairingPollResult>
 }
 
-export type UpdateBotFn = (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>
+export type UpdateBotFn = (
+  botId: string,
+  updater: (saved: Bot) => links.TelegramLinkEdit
+) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
 
 export function clearActiveTelegramPairings(): void {
@@ -56,7 +55,7 @@ export async function startTelegramPairing(
   now = Date.now(),
   opts?: { account?: string | null; profilePhotoJpeg?: string }
 ): Promise<TelegramPairingClientResult<ConnectorTelegramPairingStartResult>> {
-  const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
+  const refused = links.telegramPairingRefusal(bot, replaceTelegramBotId)
   if (refused) {
     return { ok: false, error: refused }
   }
@@ -220,7 +219,7 @@ export async function finishTelegramConnect(p: {
   const host = typeof p.host === 'function' ? await p.host(cred) : p.host
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
-  const committed = await commitTelegramLink(host, p.updateBot, cred, replace)
+  const committed = await links.commitTelegramLink(host, p.updateBot, cred, replace)
   if (committed) {
     const isReconnect =
       existedBefore || committed.hadLink || p.input.replaceTelegramBotId === telegramBotId
@@ -291,5 +290,5 @@ export async function disconnectTelegramBot(
   telegramBotId: string
 ): Promise<void> {
   await host.detachBot(telegramBotId)
-  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  await updateBot(botId, (saved) => links.telegramUnlinkEdit(saved, telegramBotId))
 }

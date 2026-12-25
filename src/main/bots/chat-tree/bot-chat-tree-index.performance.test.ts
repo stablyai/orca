@@ -54,7 +54,7 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     bots: () => [bot],
     records: () => reader,
     db: () => db,
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null },
     inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
     changed
   })

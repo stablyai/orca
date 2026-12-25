@@ -100,7 +100,7 @@ async function launch(orchestrationDb = () => db) {
     },
     chats: NO_BOT_CHAT_JOURNAL,
     work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null, lookTurnIsQuiet: () => false },
+    lookAround: { botOfLook: () => null, botOfReplyOnly: () => null, lookTurnIsQuiet: () => false },
     turnReplied: () => {},
     orchestrationDb
   })

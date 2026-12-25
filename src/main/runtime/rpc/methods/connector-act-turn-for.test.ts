@@ -106,7 +106,7 @@ function context(callerSessionId?: string) {
   return {
     runtime: {
       bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       getConnectorCloud: () => ({
         cloudFeatures: () => new Set(['actions']),
         status: () => 'ready'

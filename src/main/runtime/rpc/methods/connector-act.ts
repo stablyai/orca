@@ -62,7 +62,7 @@ function refuseLookAroundRun(
   callerSessions: readonly string[],
   { verb, args }: ActRequest
 ): void {
-  if (callerSessions.some((id) => lookAround.botOfTidyUp(id))) {
+  if (callerSessions.some((id) => lookAround.botOfReplyOnly(id))) {
     throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
   }
   if (
