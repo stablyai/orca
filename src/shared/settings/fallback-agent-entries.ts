@@ -67,7 +67,16 @@ export function fallbackModelRefusal(agent: string, model: string): string | und
 
 /** Whether `model` (on `agent`) offers `effort`, as a bot's launch keeps only offered efforts. */
 export function fallbackEffortOffered(agent: string, model: string, effort: string): boolean {
-  return optionsModelOffers(optionCatalogAgent(agent), model, { effort }).effort === effort
+  if (optionsModelOffers(optionCatalogAgent(agent), model, { effort }).effort === effort) {
+    return true
+  }
+  // An unlisted model also launches with the catalog's launch-only efforts (OpenCode's variants).
+  const catalog = catalogOf(agent)
+  return (
+    !!catalog &&
+    !findCatalogModel(catalog, model) &&
+    catalog.unknownModelLaunchOnlyEfforts?.includes(effort) === true
+  )
 }
 
 /** The models Orca's launch catalog lists for `agent`, for the Settings picker. */

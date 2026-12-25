@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   fallbackEntryTarget,
+  fallbackModelRefusal,
   readSharedFallbackEntries,
   sharedFallbackSettingWrite
 } from './fallback-agent-entries'
@@ -96,6 +97,13 @@ it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () =>
   expect(parse('gemini:gemini-2.5-pro@high')).toMatchObject({
     error: expect.stringContaining('does not offer effort "high"')
   })
+  expect(parse('opencode:openai/gpt-5@high')).toEqual({
+    entries: [{ agent: 'opencode', model: 'openai/gpt-5', effort: 'high' }]
+  })
+  expect(parse('opencode:openai/gpt-5@turbo')).toMatchObject({
+    error: expect.stringContaining('does not offer effort "turbo"')
+  })
+  expect(fallbackModelRefusal('constructor', 'any-model')).toBeUndefined()
   expect(parse('claude:')).toMatchObject({ error: expect.stringContaining('names no model') })
   expect(parse('claude:opus,claude:opus')).toMatchObject({
     error: 'List each agent and model once.'

@@ -15,12 +15,15 @@ export function FallbackCustomModelInput({
   list,
   index,
   agentName,
+  disabled,
   onSave,
   onCancel
 }: {
   list: readonly FallbackAgentEntry[]
   index: number
   agentName: string
+  /** The list can't be saved now (its host went away); typing and Cancel still work. */
+  disabled: boolean
   onSave: (model: string) => void
   onCancel: () => void
 }): React.JSX.Element {
@@ -62,6 +65,9 @@ export function FallbackCustomModelInput({
   }
   const { props, hint } = useFieldError(attempted && refusal ? refusalText(refusal) : null)
   const submit = (): void => {
+    if (disabled) {
+      return
+    }
     setAttempted(true)
     if (!refusal) {
       onSave(model)
@@ -105,6 +111,7 @@ export function FallbackCustomModelInput({
           size="icon-xs"
           variant="ghost"
           aria-label={t('settings.fallbackAgents.customSave', 'Use model')}
+          disabled={disabled}
           onClick={submit}
         >
           <Check />

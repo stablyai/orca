@@ -57,7 +57,13 @@ export async function handOverQueuedCard(
       payloadFingerprint: card.fingerprint,
       body: card.body,
       ...(options ? { options } : {}),
-      ...clientTargetFields(targetSelection, provider, pick, card.defaultTarget === true),
+      ...clientTargetFields(
+        targetSelection,
+        provider,
+        pick,
+        // A staged retarget replaced the queued pick, so the queue-time pin no longer applies.
+        card.defaultTarget === true && (pick ?? targetSelection) === card.targetSelection
+      ),
       fence: ctx.fence,
       handoverRecorded: true
     },
