@@ -11,6 +11,29 @@ import { readClaudeTaskNotification } from './claude-task-notification-text'
 import type { HookListenerState } from '../../../listener-state'
 import { readString } from '../../../tool-input-preview'
 
+/** Records the background task a main-agent tool result launched or stopped; false when it names neither. */
+export function recordClaudeTaskToolResult(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
+  const tasks = state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
+  const toolName = readString(hookPayload, 'tool_name')
+  const response = hookPayload['tool_response']
+  const launch = readClaudeBackgroundTaskLaunch(toolName, response, hookPayload['tool_input'])
+  if (launch) {
+    const launched = tasks ?? new Map()
+    state.claudeLaunchedBackgroundTasksByPaneKey.set(paneKey, launched)
+    recordClaudeBackgroundTaskLaunch(launched, launch)
+    return true
+  }
+  if (!tasks || toolName !== 'TaskStop' || typeof response !== 'object' || !response) {
+    return false
+  }
+  const stoppedId = readString({ ...response }, 'task_id')
+  return stoppedId !== undefined && forgetStoppedClaudeShellTask(tasks, stoppedId)
+}
+
 /** Track main-agent launches only: child-launched task notifications wake that child, not this pane. */
 export function trackClaudeTaskNotificationDelivery(
   state: HookListenerState,
@@ -21,19 +44,7 @@ export function trackClaudeTaskNotificationDelivery(
 ): boolean {
   let tasks = state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
   if (eventName === 'PostToolUse') {
-    const toolName = readString(hookPayload, 'tool_name')
-    const response = hookPayload['tool_response']
-    const launch = readClaudeBackgroundTaskLaunch(toolName, response, hookPayload['tool_input'])
-    if (launch) {
-      const launched = tasks ?? new Map()
-      state.claudeLaunchedBackgroundTasksByPaneKey.set(paneKey, launched)
-      recordClaudeBackgroundTaskLaunch(launched, launch)
-    } else if (tasks && toolName === 'TaskStop' && typeof response === 'object' && response) {
-      const stoppedId = readString({ ...response }, 'task_id')
-      if (stoppedId) {
-        forgetStoppedClaudeShellTask(tasks, stoppedId)
-      }
-    }
+    recordClaudeTaskToolResult(state, paneKey, hookPayload)
     return false
   }
   if (eventName === 'UserPromptSubmit') {

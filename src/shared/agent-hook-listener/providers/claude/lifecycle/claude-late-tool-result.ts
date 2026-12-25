@@ -1,7 +1,6 @@
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import type { HookListenerState } from '../../../listener-state'
-import { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
-import { trackClaudeTaskNotificationDelivery } from '../background-tasks/claude-task-notification-delivery'
+import { recordClaudeTaskToolResult } from '../background-tasks/claude-task-notification-delivery'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { CLAUDE_LATE_TOOL_RESULT_EVENT, isCurrentClaudeTurn } from './claude-prompt-turn-order'
 import { recordClaudeTeammateSpawn } from './claude-teammate-spawn'
@@ -12,16 +11,11 @@ export function settleLateClaudeToolResult(
   paneKey: string,
   hookPayload: Record<string, unknown>
 ): ParsedAgentStatusPayload | null {
-  trackClaudeTaskNotificationDelivery(
-    state,
-    paneKey,
-    'PostToolUse',
-    hookPayload,
-    readClaudeBackgroundAgentTasks(hookPayload)
-  )
-  recordClaudeTeammateSpawn(state, paneKey, hookPayload)
-  // Restating a wait would replace the prompt row a receiver holds.
-  return isCurrentClaudeTurn(state, paneKey, hookPayload) &&
+  const namesTask = recordClaudeTaskToolResult(state, paneKey, hookPayload)
+  const namesTeammate = recordClaudeTeammateSpawn(state, paneKey, hookPayload)
+  // Any republished row ends the pending read of its Stop's reply; one over a wait replaces the prompt row held.
+  return (namesTask || namesTeammate) &&
+    isCurrentClaudeTurn(state, paneKey, hookPayload) &&
     state.claudeLeadStateByPaneKey.get(paneKey)?.state !== 'waiting'
     ? buildClaudeCachedLeadStatusPayload(state, CLAUDE_LATE_TOOL_RESULT_EVENT, paneKey, hookPayload)
     : null

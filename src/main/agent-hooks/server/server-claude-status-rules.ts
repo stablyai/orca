@@ -162,8 +162,10 @@ function isClaudePermissionResumingApprovedTool(
     previous.payload.toolInput === undefined &&
     next.payload.toolInput === undefined
 
-  // Failure clears tool name/input; require the exact request and owner.
-  if (next.hookEventName === 'PostToolUseFailure') {
+  // Failure clears tool name/input, and a late lead result can keep a newer call's; require the exact request and owner.
+  const endsLeadRequest =
+    next.hookEventName === 'PostToolUse' && nextAgentId === undefined && hasMatchingToolUseId
+  if (next.hookEventName === 'PostToolUseFailure' || endsLeadRequest) {
     return (
       hasMatchingToolUseId && previousAgentId === nextAgentId && previousAgentType === nextAgentType
     )

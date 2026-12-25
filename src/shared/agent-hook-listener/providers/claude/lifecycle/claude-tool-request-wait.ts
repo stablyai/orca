@@ -2,7 +2,8 @@ import type { ParsedAgentStatusPayload } from '../../../../agent-status/contract
 import { readClaudeBatchSettledRequests } from '../../../claude-settled-permission-requests'
 import {
   claudeHasOpenElicitation,
-  claudeHasRequestAwaitingUser
+  claudeHasRequestAwaitingUser,
+  isClaudeMcpTool
 } from '../../../claude-tool-request-identity'
 import { readFirstString } from '../../../interactive-tool'
 import type { HookListenerState } from '../../../listener-state'
@@ -74,18 +75,20 @@ export function isResultOfAnotherClaudeCall(
   eventName: unknown,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  { waitingToolUseId }: ClaudeLeadTurnState
+  { waitingToolUseId }: ClaudeLeadTurnState,
+  trailsNewerMcpCall: boolean
 ): boolean {
   const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
   if (waitingToolUseId !== undefined) {
     return isParallelClaudeToolCompletion(eventName, toolUseId, waitingToolUseId)
   }
-  // Only an MCP call can own a dialog, so another tool's result never answers it.
+  // Only an MCP call can own a dialog, and a call's result lands after its own: neither another tool's result nor
+  // one from before the agent's newer MCP call answers it.
   return (
     toolUseId !== undefined &&
     isClaudeToolResult(eventName) &&
     claudeHasOpenElicitation(state, paneKey) &&
-    readString(hookPayload, 'tool_name')?.startsWith('mcp__') !== true
+    (trailsNewerMcpCall || !isClaudeMcpTool(readString(hookPayload, 'tool_name')))
   )
 }
 
@@ -94,7 +97,8 @@ export function restateWaitOnAnotherClaudeCall(
   state: HookListenerState,
   eventName: unknown,
   paneKey: string,
-  hookPayload: Record<string, unknown>
+  hookPayload: Record<string, unknown>,
+  trailsNewerMcpCall: boolean
 ): { payload: ParsedAgentStatusPayload | null } | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   const waitsOnPermission =
@@ -103,7 +107,7 @@ export function restateWaitOnAnotherClaudeCall(
     lead?.state !== 'waiting' ||
     waitsOnPermission ||
     readString(hookPayload, 'agent_id') !== undefined ||
-    !isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead)
+    !isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead, trailsNewerMcpCall)
   ) {
     return null
   }

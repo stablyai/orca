@@ -155,23 +155,37 @@ export function claudeHasOpenElicitation(state: HookListenerState, paneKey: stri
   )
 }
 
-/** A lead result that lands after a newer lead call began. One the user was asked about still names its request. */
-export function claudeResultTrailsNewerCall(
+/** The newer open calls of its own agent a result lands after; read it before the result closes its call. */
+export type ClaudeResultOrder = {
+  /** Never set for a call the user was asked about, whose result still names its request. */
+  resultTrailsNewerCall?: boolean
+  resultTrailsNewerMcpCall?: boolean
+}
+
+export function isClaudeMcpTool(toolName: string | undefined): boolean {
+  return toolName?.startsWith('mcp__') === true
+}
+
+export function orderClaudeResult(
   state: HookListenerState,
   paneKey: string,
   hookPayload: Record<string, unknown>
-): boolean {
+): ClaudeResultOrder {
   const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  const open = state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []
-  const call = open.findIndex(
-    (entry) => isOwnedCall(entry, undefined) && entry.toolUseId === toolUseId
+  if (toolUseId === undefined) {
+    return {}
+  }
+  const toolAgentId = readFirstString(hookPayload, ['agent_id', 'agentId'])
+  const calls = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter((entry) =>
+    isOwnedCall(entry, toolAgentId)
   )
-  const ended = open[call]
-  return (
-    ended?.kind === 'tool' &&
-    !ended.awaitingUser &&
-    open.slice(call + 1).some((entry) => isOwnedCall(entry, undefined))
-  )
+  // Claude waits for PreToolUse, so a result whose call is no longer open is older than every open one.
+  const index = calls.findIndex((call) => call.toolUseId === toolUseId)
+  const newer = calls.slice(index + 1)
+  return {
+    resultTrailsNewerCall: newer.length > 0 && calls[index]?.awaitingUser !== true,
+    resultTrailsNewerMcpCall: newer.some((call) => isClaudeMcpTool(call.toolName))
+  }
 }
 
 /** The permission call a person's Yes settles: the only thing on screen waiting on the user, which the lead waits on

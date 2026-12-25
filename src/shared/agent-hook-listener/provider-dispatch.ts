@@ -62,8 +62,9 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
-  /** A Claude tool result that landed after a newer call of the main agent began. */
+  /** A Claude tool result that landed after a newer call, or a newer MCP call, of its own agent began. */
   resultTrailsNewerCall?: boolean
+  resultTrailsNewerMcpCall?: boolean
   /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
   antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
 }): ProviderDispatchResult {

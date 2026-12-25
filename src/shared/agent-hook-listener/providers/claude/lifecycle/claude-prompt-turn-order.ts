@@ -5,8 +5,9 @@ import { normalizeClaudePromptId } from '../../../listener-limits'
 import { readString } from '../../../tool-input-preview'
 import { readFirstString } from '../../../interactive-tool'
 import {
-  claudeResultTrailsNewerCall,
-  withClaudeToolRequestId
+  orderClaudeResult,
+  withClaudeToolRequestId,
+  type ClaudeResultOrder
 } from '../../../claude-tool-request-identity'
 import { isTurnEndEvent } from '../../../provider-event-routing'
 import { isProcessExitSessionEnd } from '../../../hook-envelope'
@@ -241,16 +242,13 @@ function orderClaudeTurn(
 }
 
 /** Where an event falls among its pane's turns and tool calls. */
-export type ClaudeEventOrder = {
-  opensTurn?: boolean
-  resultTrailsNewerCall?: boolean
-}
+export type ClaudeEventOrder = ClaudeResultOrder & { opensTurn?: boolean }
 
-type ClaudeHookOrder = ClaudeTurnOrder & {
-  resultTrailsNewerCall?: boolean
-  hookPayload: Record<string, unknown>
-  hostTurnSignals: Pick<AgentHookEventPayload, 'nativeTurnKey' | 'opensTurn'>
-}
+type ClaudeHookOrder = ClaudeTurnOrder &
+  ClaudeResultOrder & {
+    hookPayload: Record<string, unknown>
+    hostTurnSignals: Pick<AgentHookEventPayload, 'nativeTurnKey' | 'opensTurn'>
+  }
 
 /** Orders an admitted hook into its Claude turn and names a Claude PermissionRequest's request once, so the listener
  * and every receiver settle the same one. Null drops the event. */
@@ -283,10 +281,10 @@ export function orderClaudeHook(
   return {
     ...order,
     hostTurnSignals,
-    // Read before the result closes its call.
-    resultTrailsNewerCall:
-      isClaudeToolResult(order.eventName) &&
-      claudeResultTrailsNewerCall(state, paneKey, hookPayload),
+    // An event that opens a turn retires every call before it.
+    ...(isClaudeToolResult(order.eventName) && !order.opensTurn
+      ? orderClaudeResult(state, paneKey, hookPayload)
+      : {}),
     hookPayload: withClaudeToolRequestId(
       state,
       paneKey,

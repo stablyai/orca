@@ -84,7 +84,11 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  { opensTurn = false, resultTrailsNewerCall = false }: ClaudeEventOrder = {}
+  {
+    opensTurn = false,
+    resultTrailsNewerCall = false,
+    resultTrailsNewerMcpCall = false
+  }: ClaudeEventOrder = {}
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -186,7 +190,13 @@ export function normalizeClaudeEvent(
   }
 
   const eventToolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  const waitOnAnotherCall = restateWaitOnAnotherClaudeCall(state, eventName, paneKey, hookPayload)
+  const waitOnAnotherCall = restateWaitOnAnotherClaudeCall(
+    state,
+    eventName,
+    paneKey,
+    hookPayload,
+    resultTrailsNewerMcpCall
+  )
   if (waitOnAnotherCall) {
     return waitOnAnotherCall.payload
   }
@@ -205,7 +215,16 @@ export function normalizeClaudeEvent(
         workingChildEvidence: true
       })
     }
-    if (isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead)) {
+    if (
+      isResultOfAnotherClaudeCall(
+        state,
+        eventName,
+        paneKey,
+        hookPayload,
+        lead,
+        resultTrailsNewerMcpCall
+      )
+    ) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
     }

@@ -118,7 +118,7 @@ export class ClaudePermissionDismissalCheck {
     ) {
       return null
     }
-    // soleLeadPermissionCallId requires a waiting lead to await this call alone.
+    // A working lead already moved on; a waiting one must await this call alone.
     return this.state.claudeLeadStateByPaneKey.get(paneKey)?.state === 'working' ||
       this.host.soleLeadPermissionCallId(paneKey) === toolUseId
       ? row

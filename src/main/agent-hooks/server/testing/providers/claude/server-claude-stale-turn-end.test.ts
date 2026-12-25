@@ -277,3 +277,81 @@ it('names the running Claude call, not one whose result lands after it began', a
   await post('asked')
   expect(row().state).toBe('working')
 })
+
+it('keeps an MCP dialog waiting when an older MCP call of its agent reports late', async () => {
+  const mcp = (hook_event_name: string, name: string, agent_id?: string) =>
+    hook(SESSION_1, {
+      hook_event_name,
+      agent_id,
+      tool_name: `mcp__forms__${name}`,
+      tool_input: {},
+      tool_use_id: name
+    })
+  await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+  for (const agent of [undefined, ONE_SHOT]) {
+    const dialog = { agent_id: agent, mcp_server_name: 'forms', elicitation_id: `${agent}` }
+    await mcp('PreToolUse', 'list', agent)
+    await hook(SESSION_1, {
+      hook_event_name: 'PermissionRequest',
+      agent_id: agent,
+      tool_name: 'mcp__forms__list',
+      tool_input: {}
+    })
+    await mcp('PreToolUse', 'submit', agent)
+    await hook(SESSION_1, { hook_event_name: 'Elicitation', ...dialog })
+    await mcp('PostToolUse', 'list', agent)
+    // A child's dialog holds the pane, not the lead.
+    expect(row()).toMatchObject({
+      state: 'waiting',
+      mainAgent: { state: agent ? 'working' : 'waiting' }
+    })
+    await hook(SESSION_1, { hook_event_name: 'ElicitationResult', ...dialog })
+    expect(row()).toMatchObject({ state: 'working', mainAgent: { state: 'working' } })
+    await mcp('PostToolUse', 'submit', agent)
+  }
+})
+
+it('names the running Claude call when the batch of an older one lands before its result', async () => {
+  await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+  await pre('older')
+  await hook(SESSION_1, {
+    hook_event_name: 'PostToolBatch',
+    tool_calls: [{ tool_use_id: 'older' }]
+  })
+  await pre('newer')
+  await post('older')
+  expect(row()).toMatchObject({ state: 'working', toolInput: 'newer' })
+})
+
+it('republishes a finished Claude turn for a late result only when it names background work', async () => {
+  await hook(SESSION_1, {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'go',
+    prompt_id: PROMPT_1
+  })
+  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_1 })
+  const published = vi.fn()
+  server.setListener(published)
+  published.mockClear()
+  const late = { hook_event_name: 'PostToolUse', prompt_id: PROMPT_1, ...call('late') }
+  await hook(SESSION_1, late)
+  expect(published).not.toHaveBeenCalled()
+  await hook(SESSION_1, { ...late, tool_response: { backgroundTaskId: 'shell-1' } })
+  expect(published).toHaveBeenCalledTimes(1)
+})
+
+it("releases the lead's permission row when its batch and a newer call land before its result", async () => {
+  await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+  await startChild(ONE_SHOT)
+  await pre('x', ONE_SHOT)
+  await ask('x', ONE_SHOT)
+  await pre('asked')
+  await ask('asked')
+  await hook(SESSION_1, {
+    hook_event_name: 'PostToolBatch',
+    tool_calls: [{ tool_use_id: 'asked' }]
+  })
+  await pre('newer')
+  await post('asked')
+  expect(row().state).toBe('working')
+})
