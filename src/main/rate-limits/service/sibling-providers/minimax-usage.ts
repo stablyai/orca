@@ -1,10 +1,10 @@
-import type { MiniMaxRateLimitConfig, MiniMaxResolvedConfig } from '../service-types'
+import type { MiniMaxConfigResolver, MiniMaxResolvedConfig } from '../service-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
 export class MiniMaxUsage {
-  configResolver: (() => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>) | null = null
+  configResolver: MiniMaxConfigResolver | null = null
   readonly generation = new UsageConfigGeneration()
 
   constructor(

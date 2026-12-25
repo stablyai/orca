@@ -33,7 +33,7 @@ import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../src/shared/bots/use-bot-chat-search'
+} from '../../../../src/shared/bots/chats/use-bot-chat-search'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'

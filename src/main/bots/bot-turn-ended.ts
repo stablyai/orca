@@ -1,26 +1,26 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botGroupRoomOfSession } from './bot-group-runtime'
+import { botGroupRoomOfSession } from './groups/bot-group-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
-import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
+import { retryBotGroupWrite, type ReplyOwnerVerified } from './groups/bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotTurnNoteRead } from './bot-idle-items-note'
-import { isRegisteredLookOpening } from './bot-look-around-runtime'
-import { createBotTurnAudience } from './bot-turn-audience'
-import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
+import type { BotTurnNoteRead } from './items/bot-idle-items-note'
+import { isRegisteredLookOpening } from './look-around/bot-look-around-runtime'
+import { createBotTurnAudience } from './turns/bot-turn-audience'
+import { type BotTurnNotes, createBotTurnNotes } from './turns/bot-turn-notes'
 import type { Bot } from '../../shared/bot-types'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
-import type { BotItemMail } from './bot-items-schema'
+import type { BotItemMail } from './items/bot-items-schema'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeFinishedBotChat } from './bot-finished-chat-close'
-import { botOfSession } from './bot-session-tabs'
-import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
-import { botSessionAgent } from './bot-preamble'
+import { closeFinishedBotChat } from './chats/bot-finished-chat-close'
+import { botOfSession } from './chats/bot-session-tabs'
+import { createBotIdleItemChatRouter } from './chats/bot-idle-item-chat'
+import { botSessionAgent } from './turns/bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
@@ -74,7 +74,7 @@ function botTurnReplied(
           return
         }
         if (retry) {
-          const room = groups.db.readBotGroupRecord(group.id)
+          const room = groups.db.botGroups.records.readBotGroupRecord(group.id)
           if (room === 'unreadable') {
             throw new Error('Group ownership is unavailable.')
           }

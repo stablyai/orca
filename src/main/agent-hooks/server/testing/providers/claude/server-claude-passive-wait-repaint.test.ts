@@ -106,6 +106,7 @@ it('drops the wait reason when the program starts a turn ahead of its hook', asy
 
 const question = {
   agent_id: 'child',
+  agent_type: 'general-purpose',
   tool_name: 'AskUserQuestion',
   tool_use_id: 'toolu_child',
   tool_input: { questions: [{ question: 'Which?', options: [{ label: 'a' }] }] }

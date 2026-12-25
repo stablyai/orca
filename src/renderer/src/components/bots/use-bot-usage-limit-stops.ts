@@ -6,7 +6,7 @@ import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/statu
 import {
   hostUsageLimitStops,
   type HostUsageLimitStop
-} from '../../../../shared/bots/host-usage-limit-stops'
+} from '../../../../shared/bots/hosts/host-usage-limit-stops'
 
 export type BotUsageLimitStop = HostUsageLimitStop
 

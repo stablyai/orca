@@ -27,8 +27,8 @@ import {
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { displayedTabNavOrder } from '@/components/bots/home-chat/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 

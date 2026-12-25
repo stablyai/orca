@@ -34,7 +34,7 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { keepHomeShown, type ShownHomeGroups } from './bot-home-shown-group'
+import { keepHomeShown, type ShownHomeGroups } from './home-chat/bot-home-shown-group'
 
 type TabPlacementState = Pick<
   AppState,

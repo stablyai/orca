@@ -259,10 +259,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     if (options?.repairsOwnSkips !== true) {
       if (session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-      } else if (
-        !session.hiddenOutputRestoreNeeded &&
-        session.hiddenOutputRestoreInFlight === null
-      ) {
+      } else if (!session.hiddenRestore.needed && session.hiddenRestore.inFlight === null) {
         session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }

@@ -105,6 +105,9 @@ export function reportChatHistoryCleanupRun(run: {
   telemetry?: ChatHistoryCleanupTelemetry
   elapsedMs: number
 }): void {
+  if (run.outcome === 'skipped_no_nested_parents') {
+    return
+  }
   const agents = run.telemetry?.agents
   const orcaChats = agents?.orcaChats ?? EMPTY_AGENT_TOTALS
   const claude = agents?.claude ?? EMPTY_AGENT_TOTALS

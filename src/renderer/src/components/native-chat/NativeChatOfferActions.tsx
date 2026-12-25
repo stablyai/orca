@@ -15,12 +15,12 @@ import {
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
+} from '../../../../shared/bots/requests/bot-offer-answers'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { botHostTakes } from '../bots/bot-host-capability'
+import { botHostTakes } from '../bots/hosts/bot-host-capability'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'

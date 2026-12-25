@@ -1,7 +1,7 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { classifyShadowSeat } from '../cell/seats/shadow-directory-compare.js'
 import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
 import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
