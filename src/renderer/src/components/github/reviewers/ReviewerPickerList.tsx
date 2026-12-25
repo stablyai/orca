@@ -62,7 +62,7 @@ export function ReviewerPickerList({
   const listRef = useRef<HTMLDivElement>(null)
   const activeLogin = rows.actionableReviewerRows[rows.activeReviewerIndex]?.login
   useLayoutEffect(() => {
-    if (keyboardActiveReviewerIndex !== null) {
+    if (!loading && keyboardActiveReviewerIndex !== null) {
       listRef.current
         ?.querySelector('[data-active-reviewer]')
         ?.scrollIntoView?.({ block: 'nearest' })
