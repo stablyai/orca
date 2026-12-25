@@ -15,7 +15,9 @@ import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/ma
 import { typedLinkStaysText } from './rich-markdown-typed-link'
 import {
   correctMarkInputRule,
-  delimiterBeforeLinkRule
+  delimiterAfterLinkRule,
+  delimiterBeforeLinkRule,
+  typedLinkOpeners
 } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
@@ -56,10 +58,15 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
     splitAtProseUrlTerminators(text).forEach((piece, index) => {
       if (index % 2 === 0) {
         for (const found of find(piece, event) ?? []) {
-          const trim =
-            found.text.startsWith('~~') && STRIKETHROUGH_SPAN.test(piece.slice(found.index))
-          if (!trim) {
+          const strike = found.text.startsWith('~~')
+            ? STRIKETHROUGH_SPAN.exec(piece.slice(found.index))
+            : null
+          if (!strike) {
             matches.push({ ...found, index: found.index + offset })
+            continue
+          }
+          // Removing the closing delimiter inside an address would change the displayed recipient.
+          if (found.text.length > strike[0].length - 2) {
             continue
           }
           const text = found.text.slice(2)
@@ -123,6 +130,7 @@ export const RichMarkdownLink = Link.extend({
     const { defaultProtocol } = this.options
     return [
       ...(this.parent?.() ?? []),
+      typedLinkOpeners,
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
@@ -157,7 +165,11 @@ export const RichMarkdownLink = Link.extend({
       rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
       return correctMarkInputRule(rule, this.type, { checkDelimiters: false })
     })
-    return [delimiterBeforeLinkRule(this.type), ...typedLinkRules]
+    return [
+      delimiterBeforeLinkRule(this.type),
+      delimiterAfterLinkRule(this.type),
+      ...typedLinkRules
+    ]
   },
   addPasteRules() {
     const pasteRules = getExtensionField<NonNullable<typeof Link.config.addPasteRules>>(

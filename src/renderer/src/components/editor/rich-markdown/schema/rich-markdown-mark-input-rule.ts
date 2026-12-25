@@ -1,7 +1,6 @@
-import { getMarkRange, InputRule } from '@tiptap/core'
+import { InputRule } from '@tiptap/core'
 import type { MarkType } from '@tiptap/pm/model'
-import type { EditorState } from '@tiptap/pm/state'
-import { startsWithAutolink } from '../links/rich-markdown-typed-link'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 
 type InputRuleProps = Parameters<InputRule['handler']>[0]
 
@@ -27,30 +26,11 @@ function rangeHasExistingMark(
 
 /** Whether a delimiter that Tiptap would delete is part of an existing link or code span. */
 function delimitersAreProtected({ state, range, match }: InputRuleProps): boolean {
-  const { doc, storedMarks, selection } = state
   const label = match.at(-1)!
   const labelFrom = range.from + match[0].indexOf(label)
   const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
   const closing = { from: labelFrom + label.length, to: range.to }
-  const linkAt = (pos: number) => doc.nodeAt(pos)?.marks.find((mark) => mark.type.name === 'link')
-  const link = linkAt(opening.from)
-  const linkRange = link && getMarkRange(doc.resolve(opening.from), link.type, link.attrs)
-  const linkTextBefore = linkRange ? doc.textBetween(linkRange.from, opening.from) : ''
-  const labelLink = linkAt(labelFrom)
-  const typingMarks = storedMarks ?? selection.$from.marks()
-  const typedLabelLink = labelLink?.isInSet(typingMarks) === true
-  // A link label cannot hold another link, so an autolink that breaks into an inner link was only inherited.
-  const innerLink =
-    linkRange && linkRange.to < labelFrom + label.length ? linkAt(linkRange.to) : undefined
-  const innerLinkIsTyped = innerLink !== undefined && link !== undefined && !innerLink.eq(link)
-  const sameLink = link !== undefined && labelLink?.eq(link) === true
-  // Typed after an autolink, or at the end of one link and closed in the next, it only inherited the link.
-  const openingIsTyped =
-    link !== undefined &&
-    linkTextBefore !== '' &&
-    (sameLink
-      ? startsWithAutolink(linkTextBefore, link) && (typedLabelLink || innerLinkIsTyped)
-      : typedLabelLink)
+  const openingIsTyped = openerKey.getState(state)?.includes(opening.from) === true
   return (
     rangeHasExistingMark(
       state,
@@ -59,6 +39,48 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
       !openingIsTyped
     ) || rangeHasExistingMark(state, closing, ['link', 'code'])
   )
+}
+
+// Once text joins an active link its marks cannot distinguish typed openers from literal label text.
+const openerKey = new PluginKey<number[]>('richMarkdownTypedLinkOpeners')
+
+export const typedLinkOpeners = new Plugin<number[]>({
+  key: openerKey,
+  state: {
+    init: () => [],
+    apply(tr, positions) {
+      const opener: unknown = tr.getMeta(openerKey)
+      if (!tr.docChanged || (!positions.length && opener === undefined)) {
+        return positions
+      }
+      const mapped = positions.flatMap((pos) => {
+        const result = tr.mapping.mapResult(pos)
+        return result.deleted ? [] : [result.pos]
+      })
+      if (typeof opener === 'number') {
+        mapped.push(opener)
+      }
+      return mapped
+    }
+  }
+})
+
+export function delimiterAfterLinkRule(type: MarkType): InputRule {
+  return new InputRule({
+    find: /\s[*_~]$/,
+    undoable: false,
+    handler: ({ state, range, match }) => {
+      const { $from, empty } = state.selection
+      if (
+        empty &&
+        range.from + 1 === $from.pos &&
+        type.isInSet(state.storedMarks ?? $from.marks()) &&
+        !type.isInSet($from.nodeAfter?.marks ?? [])
+      ) {
+        state.tr.insertText(match[0].slice(1)).setMeta(openerKey, $from.pos)
+      }
+    }
+  })
 }
 
 /** At the start of a block a typed delimiter would join the link after it and look like part of its label. */

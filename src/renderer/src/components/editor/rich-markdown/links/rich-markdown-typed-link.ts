@@ -21,13 +21,6 @@ export function hidesLinkAddress(node: Node, type: MarkType): boolean {
   )
 }
 
-/** Whether a link's text starts with the url or email that made it, so what follows was typed after an autolink. */
-export function startsWithAutolink(text: string, link: Mark): boolean {
-  const { href } = link.attrs
-  const shown = href.replace(/^(?:mailto:|http:\/\/(?=www\.))/i, '')
-  return /^[a-z][a-z\d+.-]*:/i.test(href) && (text.startsWith(href) || text.startsWith(shown))
-}
-
 /** Whether a link would lose a character of its address, or the address of another link. */
 function losesAddress({ state, range }: TypedLink, labelEnd: number, type: MarkType): boolean {
   const { doc, storedMarks, selection } = state
