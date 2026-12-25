@@ -34,6 +34,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-block-source'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { openSelectedHtmlSuperscriptLink } from '../links/rich-markdown-selected-link-actions'
@@ -245,6 +246,7 @@ export function createRichMarkdownEditorConfig(
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
       current.originalSourceRef.current = current.content
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      setRichMarkdownCommittedSource(nextEditor, current.content)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()
       current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)

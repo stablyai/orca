@@ -36,6 +36,8 @@ export type DiffComment = {
   /** Inclusive range start. Must be <= lineNumber when present. */
   startLine?: number
   lineNumber: number
+  /** Set on markdown notes; lines of older ones may count the rich editor's serialized text. */
+  countsFileLines?: boolean
   body: string
   createdAt: number
   updatedAt?: number

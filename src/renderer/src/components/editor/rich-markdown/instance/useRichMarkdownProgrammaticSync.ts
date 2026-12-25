@@ -13,6 +13,7 @@ import {
   setRichMarkdownImageResolverContext
 } from '../images/rich-markdown-image-context'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-block-source'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { notifyStaleViewEditRejected } from '../../save/flush/editor-stale-view-edit'
 
@@ -137,6 +138,7 @@ export function useRichMarkdownProgrammaticSync({
       lastCommittedMarkdownRef.current = content
       originalSourceRef.current = content
       baseCanonicalRef.current = content
+      setRichMarkdownCommittedSource(editor, content)
       if (pendingTimer !== null) {
         onContentChangeRef.current(content)
       }
@@ -205,6 +207,7 @@ function applyExternalRichMarkdownContent(
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
     baseCanonicalRef.current = editor.getMarkdown()
+    setRichMarkdownCommittedSource(editor, content)
     if (hadFocus) {
       const docSize = editor.state.doc.content.size
       editor

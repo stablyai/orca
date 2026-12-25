@@ -115,6 +115,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      ...(input.source === 'markdown' ? { countsFileLines: true } : {}),
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
