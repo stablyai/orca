@@ -247,6 +247,7 @@ import {
 } from './bots-connector-setup-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
+  BotItemChatOpenTarget,
   BotItemsAdd,
   BotItemsCancel,
   BotItemsComment,
@@ -1143,7 +1144,8 @@ import {
   SubscribeTurnCompletionsParams,
   ThreadGoalParams,
   ToolCallerParams,
-  UnsubscribeParams
+  UnsubscribeParams,
+  WorkflowAgentTranscriptParams
 } from './structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from './structured-agent-session/structured-agent-session-question-params'
 import {
@@ -1475,6 +1477,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
+  'agentSession.workflowAgentTranscript': WorkflowAgentTranscriptParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.readTextChunk': AttachmentTextReadParams,
   'agentSessionAttachment.uploadAbort': AttachmentUploadIdParams,
@@ -1600,6 +1603,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.import.sources': BotImportSources,
   'bots.items.add': BotItemsAdd,
   'bots.items.cancel': BotItemsCancel,
+  'bots.items.chatOpenTarget': BotItemChatOpenTarget,
   'bots.items.comment': BotItemsComment,
   'bots.items.done': BotItemsDone,
   'bots.items.link': BotItemsLink,

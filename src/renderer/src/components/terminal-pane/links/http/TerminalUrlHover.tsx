@@ -10,7 +10,6 @@ import {
   type TerminalUrlPreview,
   type TerminalUrlTarget
 } from './terminal-url-hover'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
@@ -36,6 +35,7 @@ export function TerminalUrlHover({
     let closeTimer: number | undefined
     let current: { controller: AbortController; href: string; range: ILink['range'] } | undefined
     let overCard = false
+    let opened = false
     const cancelClose = () => {
       window.clearTimeout(closeTimer)
       closeTimer = undefined
@@ -46,6 +46,7 @@ export function TerminalUrlHover({
       current?.controller.abort()
       current = undefined
       overCard = false
+      opened = false
     }
     const dismiss = () => {
       clearHover()
@@ -124,6 +125,9 @@ export function TerminalUrlHover({
           current.range.end.y === range.end.y
         ) {
           cancelClose()
+          if (!opened) {
+            setPreview(resolveTarget(href))
+          }
           return
         }
         dismiss()
@@ -145,10 +149,7 @@ export function TerminalUrlHover({
         window.addEventListener('blur', dismiss, { signal })
         window.addEventListener('resize', dismissFromScrollOrResize, { signal })
         window.addEventListener('keydown', onKeyDown, { signal, capture: true })
-        // Only GitHub lookups start early: a passing pointer must not fetch arbitrary pages.
-        if (parseGitHubIssueOrPRLink(href)) {
-          setPreview(resolveTarget(href))
-        }
+        setPreview(resolveTarget(href))
         const { clientX } = event
         openTimer = window.setTimeout(() => {
           if (closeTimer !== undefined) {
@@ -170,6 +171,7 @@ export function TerminalUrlHover({
             return
           }
           const rowHeight = screen.height / terminal.rows
+          opened = true
           setPreview({
             ...target,
             contentRef,
@@ -190,6 +192,10 @@ export function TerminalUrlHover({
           return
         }
         cancelClose()
+        if (!opened) {
+          // Stop early loading now; a repaint's replayed hover starts it again.
+          setPreview(null)
+        }
         // Give the pointer time to cross the gap to the card.
         closeTimer = window.setTimeout(dismiss, 120)
       }

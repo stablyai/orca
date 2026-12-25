@@ -83,7 +83,10 @@ export type AgentSessionRewindInput = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
-  notify: { error: (text: string) => void; message: (text: string) => void }
+  notify: {
+    error: (text: string, options?: { duration: number }) => void
+    message: (text: string) => void
+  }
 }
 
 export type AgentSessionRewindConfirmAnswer =

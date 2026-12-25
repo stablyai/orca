@@ -1,3 +1,5 @@
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { readBotChats } from '../use-bot-chat-tree'
 import { openBotChat, openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { openBotAutomation } from '../bot-automation-open'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
@@ -107,6 +109,35 @@ async function openNeed(
   return openPanel(bot, signal)
 }
 
+function coversWaitingPanes(
+  bot: Bot,
+  needs: ReturnType<typeof readBotNow>['ownNeeds'],
+  panes: readonly (string | null)[]
+): boolean {
+  const targets = new Set<string>()
+  const sessions = new Map(readBotChats(bot).map((chat) => [chat.chatId, chat.liveSessionId]))
+  for (const need of needs) {
+    if (need.kind === 'session' && need.row.kind === 'worker') {
+      if (need.row.paneKey) {
+        targets.add(need.row.paneKey)
+      }
+      continue
+    }
+    const sessionId =
+      need.kind === 'chat'
+        ? bot.chatSessionId
+        : need.kind === 'side-chat'
+          ? need.sessionId
+          : need.kind === 'session' && need.row.kind !== 'worker'
+            ? need.row.sessionId
+            : null
+    if (sessionId) {
+      targets.add(chatPaneKey(sessions.get(sessionId) ?? sessionId))
+    }
+  }
+  return panes.every((pane) => pane !== null && targets.delete(pane))
+}
+
 type Decision = { key: string; open: () => Promise<boolean> }
 
 export async function folderDecisions(
@@ -128,6 +159,7 @@ export async function folderDecisions(
       key: JSON.stringify([botRefKey(bot), 'item', uid]),
       open: () => openPanel(bot, signal, uid)
     }))
+  let unmatchedPermissions = false
   const asks = live.flatMap((bot, i) => {
     if (readBotHostState(bot.hostId) !== 'live') {
       return []
@@ -142,10 +174,13 @@ export async function folderDecisions(
     const itemCount = readBotItemsNeedingOwner(bot) ?? 0
     const publishedAsks = (readPublishedBotNeedsYou(key) ?? 0) - itemCount
     const missingAsk = readBotPairedServerAsk(bot) && !needs.some((n) => n.kind === 'paired-ask')
+    const panes = permissions.get(key)
+    const missingPermission = !!panes && !coversWaitingPanes(bot, needs, panes)
+    unmatchedPermissions ||= missingPermission
     if (
       missingAsk ||
       publishedAsks > needs.length ||
-      (!needs.length && permissions.has(key)) ||
+      missingPermission ||
       (results[i] !== null && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
@@ -180,6 +215,7 @@ export async function folderDecisions(
   const all: Decision[] = [...items, ...asks, ...chats]
   const decisions = [...new Map(all.map((d) => [d.key, d])).values()]
   const incomplete =
+    unmatchedPermissions ||
     live.length !== bots.length ||
     results.some((result, i) => result === null || readBotHostState(live[i]!.hostId) !== 'live') ||
     rooms.some(({ group }) => readBotHostState(group.hostId) !== 'live')

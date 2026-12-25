@@ -3,6 +3,11 @@
 // Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
 const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
 
+// Escaped ،؛؟۔. Arabic titles hold these inside a url (`/wiki/الرياض،_نجد`), so like `,` they end one only when trailing.
+const ARABIC_SENTENCE_MARKS = String.raw`\u060C\u061B\u061F\u06D4`
+const TRAILING_ARABIC_MARK_SOURCE = String.raw`[${ARABIC_SENTENCE_MARKS}](?=[.,:;!?"'*_~)\]}${ARABIC_SENTENCE_MARKS}]{0,4}(?:\s|$|${PROSE_URL_TERMINATOR_SOURCE}))`
+const ARABIC_SENTENCE_MARK = new RegExp(`[${ARABIC_SENTENCE_MARKS}]`)
+
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`
 
 // Why no `!`: RFC 3986 allows it in a path, query or fragment (`/#!/route`); it is trimmed only as trailing punctuation.
@@ -15,7 +20,7 @@ export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR
 
 // Why no `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target, not a path `(...)`.
 const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
-const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"'*:;,.!?{}|\\^~\[\]\x60()<>]`
+const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"'*:;,.!?{}|\\^~\[\]\x60()<>${ARABIC_SENTENCE_MARKS}]`
 const PROSE_HTTP_URL_PARENS_SOURCE = String.raw`\(${PROSE_HTTP_URL_CHAR_SOURCE}*\)`
 // A host never holds `,http://`: in `http://a:3000,http://b:5173` it starts the next url of a list.
 const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:(?![,;]https?:\/\/)${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}!\/?#])`
@@ -35,9 +40,10 @@ const PROSE_HTTP_URL_BODY_AHEAD_SOURCE =
 /** xterm's default web-links url pattern, also ended by prose punctuation and keeping `(...)` in paths; needs the `u` flag. */
 export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/(?:${IPV6_HTTP_HOST_SOURCE}|${PROSE_HTTP_URL_BODY_AHEAD_SOURCE})(?:${PROSE_HTTP_URL_BODY_SOURCE})?`
 
+const PROSE_URL_CUT_SOURCE = `${PROSE_URL_TERMINATOR_SOURCE}|${TRAILING_ARABIC_MARK_SOURCE}`
 const PROSE_URL_TERMINATOR = new RegExp(PROSE_URL_TERMINATOR_SOURCE, 'u')
-const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 'u')
-const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
+const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_CUT_SOURCE}`, 'u')
+const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_CUT_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
 // In order: a glued closer, a url given as a value (`?next=(https://`), a paren, a scheme, what ends a url.
@@ -53,7 +59,7 @@ const BOLD_BEFORE_CJK = new RegExp(String.raw`\*\*(?=${CJK_LETTER_SOURCE})`, 'u'
 const CJK_URL_START_SOURCE = String.raw`${CJK_LETTER_SOURCE}(\*{0,3}(?:https?:\/\/|www\.(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}])))`
 const CJK_URL_START = new RegExp(CJK_URL_START_SOURCE, 'giu')
 const PROSE_URL_END_OR_NEXT_START = new RegExp(
-  String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}|${CJK_URL_START_SOURCE}`,
+  String.raw`\s|${PROSE_URL_CUT_SOURCE}|${CJK_URL_START_SOURCE}`,
   'iu'
 )
 // Only digits can follow a port (RFC 3986): CJK there is prose, or a password if an `@` follows.
@@ -62,8 +68,16 @@ const PORT_BEFORE_CJK_PROSE = new RegExp(
   'u'
 )
 
+// `/2024年` can be a title, but an issue, PR, MR or commit id right under `owner/repo/` or `/-/` ends at its last digit.
+const REPOSITORY_ITEM_URL =
+  /^[^/]+\/(?:[^/]+\/[^/]+\/|(?:[^/]+\/){2,}-\/)(?:(?:issues|pull|merge_requests)\/\d+|commit\/[\da-f]{7,40})/
+
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
+}
+
+export function isArabicSentenceMark(char: string): boolean {
+  return ARABIC_SENTENCE_MARK.test(char)
 }
 
 // Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
@@ -92,6 +106,7 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
   const slash = body.lastIndexOf('/')
   const lastDot = body.lastIndexOf('.', end - 1)
   const lastAt = body.lastIndexOf('@')
+  const repositoryItemEnd = REPOSITORY_ITEM_URL.exec(body)?.[0].length
   let depth = 0
   for (const match of body.matchAll(CJK_BOUNDARY_OR_PAREN)) {
     if (match[0] === '(') {
@@ -103,7 +118,8 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
       const boundary =
         slash === -1 && match[1] !== '*'
           ? lastDot > lastAt && match.index > lastDot
-          : match.index > Math.max(slash, lastDot) && /[A-Za-z*]/.test(match[1])
+          : match.index > Math.max(slash, lastDot) &&
+            (/[A-Za-z*]/.test(match[1]) || match.index + 1 === repositoryItemEnd)
       if (boundary) {
         return hostStart + match.index + 1
       }

@@ -3,7 +3,11 @@ import {
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import type { GitStatusEntry } from '../../git/status/git-status-types'
-import { getNonEmptyTrimmedLines, truncatePromptText } from './source-control-failure-text'
+import {
+  getNonEmptyTrimmedLines,
+  LINT_FAILURE_PATTERN,
+  truncatePromptText
+} from './source-control-failure-text'
 import { foldWhitespace } from '../../text/whitespace-folding'
 
 const FALLBACK_PUSH_FAILURE_SUMMARY = 'Push failed.'
@@ -88,11 +92,19 @@ export function summarizePushFailure(raw: string): string {
     return FALLBACK_PUSH_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => LINT_PATTERN.test(line))) {
+  // Why: a failed linter stops the hook, so its verdict is near the end of the output.
+  if (LINT_FAILURE_PATTERN.test(raw.slice(-PUSH_FAILURE_SUMMARY_SCAN_CODE_UNITS))) {
     return LINT_PUSH_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => PUSH_HOOK_PATTERN.test(line) || PUSH_HOOK_RUNNER_PATTERN.test(line))) {
+  if (
+    lines.some(
+      (line) =>
+        PUSH_HOOK_PATTERN.test(line) ||
+        PUSH_HOOK_RUNNER_PATTERN.test(line) ||
+        LINT_PATTERN.test(line)
+    )
+  ) {
     return PRE_PUSH_FAILURE_SUMMARY
   }
 
