@@ -175,10 +175,18 @@ export function restateKeptCodexBackgroundWork(
       params: { turnId, item }
     })
   spawns.forEach(announce)
-  const restated = new Set<string>()
-  const primaryStartedAt = turns.find(
-    (turn) => turn.threadId === tracker.primaryThreadId
-  )?.startedAt
+  const returned = new Set(
+    turns.flatMap(({ threadId, items }) => items.map(({ id }) => `${threadId}\u0000${id}`))
+  )
+  // Carried commands from turns history didn't return (an earlier turn's) still read running; they
+  // go first so the end of their thread's latest turn backgrounds them.
+  for (const [threadId, itemId] of open) {
+    if (threadId && itemId && !returned.has(`${threadId}\u0000${itemId}`)) {
+      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
+      tracker.observe({ method: 'item/started', threadId, params: { item } })
+    }
+  }
+  const primaryTurn = turns.find(({ threadId }) => threadId === tracker.primaryThreadId)
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
@@ -193,7 +201,7 @@ export function restateKeptCodexBackgroundWork(
       threadId !== tracker.primaryThreadId &&
       !superseded &&
       !settledBefore &&
-      endedLately(primaryStartedAt, completedAt)
+      endedLately(primaryTurn?.startedAt, completedAt)
     // A helper's older run never takes back a card its newer live run already holds.
     if ((status === 'inProgress' && !superseded) || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
@@ -216,19 +224,11 @@ export function restateKeptCodexBackgroundWork(
       if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
-        restated.add(`${threadId}\u0000${item.id}`)
       }
     }
     // A finished turn's live commands are its background work, as when the turn ended live.
     if (status !== 'inProgress') {
       tracker.observe({ method: 'turn/completed', threadId, params: { turn } })
-    }
-  }
-  // Carried commands from turns history didn't return (an earlier turn's) still read running.
-  for (const [threadId, itemId] of open) {
-    if (threadId && itemId && !restated.has(`${threadId}\u0000${itemId}`)) {
-      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
-      tracker.observe({ method: 'item/started', threadId, params: { item } })
     }
   }
   tracker.publishChildWork()

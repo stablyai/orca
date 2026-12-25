@@ -112,6 +112,11 @@ export type CodexJournalTranslator = {
   seedRunningOutput: (threadId: string, itemId: string, output: string | null) => void
   /** A kept agent's turns as Codex reports them at reattach; a replay never reopens a finished one. */
   seedKeptTurns: (threadId: string, turns: readonly CodexKeptTurnState[]) => void
+  /** Commands Codex no longer runs, whose exit no frame reported: their rows end interrupted. */
+  settleGoneCommands: (
+    threadId: string,
+    itemIds: readonly string[]
+  ) => CodexJournalTranslationAdmission
   dispose: () => void
 }
 

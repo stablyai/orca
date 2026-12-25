@@ -230,7 +230,17 @@ export function settleCodexUnprovenCommands(
             itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
             processIds: new Set(terminals.map(({ processId }) => processId))
           }
-          session.backgroundTasks.endUnlisted(threadId, itemIds, listed)
+          // A command still awaiting approval has no process to list yet.
+          const started = itemIds.filter((itemId) => !session.prompts.find(itemId))
+          const ended = session.backgroundTasks.endUnlisted(threadId, started, listed)
+          const admission = session.translator?.settleGoneCommands(threadId, ended)
+          if (admission && !admission.accepted) {
+            deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
+              scope: 'codex-background-terminals',
+              sessionId,
+              reason: admission.reason
+            })
+          }
           session.backgroundTasks.publishChildWork()
         }
       })
