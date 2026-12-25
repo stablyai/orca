@@ -4308,6 +4308,7 @@
       "historyTooLarge": "此对话的历史记录过大，无法在此恢复",
       "hostFault": "Orca 遇到问题，因此此操作未完成",
       "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成。请重试",
+      "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
       "hostRestarted": "此消息发送前 Orca 已重新启动",
       "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
       "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
