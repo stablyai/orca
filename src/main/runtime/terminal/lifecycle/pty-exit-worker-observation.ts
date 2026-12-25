@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,

@@ -8,7 +8,7 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
+import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import * as frameRouting from './server-layout-frame-routing-inputs'
 import {
@@ -27,7 +27,6 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
   forgetPublishedServerTabs,
   pruneDesktopCreatedServerTabs
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
@@ -38,7 +37,7 @@ import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
-import { createMovedChatRebinder } from './server-layout-moved-chats'
+import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
@@ -60,7 +59,7 @@ function openServerFrames(
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
-    wslMovedLocalChatIds(store.getState().wslMovedProjects)
+    keptChatIds(store.getState())
   )
   const draws = frameRouting.serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
@@ -178,7 +177,7 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
+    heldTabs: heldServerTabs(store.getState),
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.

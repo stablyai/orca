@@ -15,7 +15,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
