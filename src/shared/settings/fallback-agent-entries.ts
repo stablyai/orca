@@ -99,7 +99,15 @@ export function fallbackEffortChoices(
     ? (findCatalogModel(catalog, model)?.options ?? catalog.unknownModelOptions ?? [])
     : []
   const kind = options.find((option) => option.id === 'effort')?.kind
-  const choices = kind && kind.type !== 'boolean' ? kind.choices : []
+  const choices = kind && kind.type !== 'boolean' ? [...kind.choices] : []
+  // An unlisted model also offers the catalog's launch-only efforts (OpenCode's variants).
+  if (catalog && !findCatalogModel(catalog, model)) {
+    for (const value of catalog.unknownModelLaunchOnlyEfforts ?? []) {
+      if (!choices.some((choice) => choice.value === value)) {
+        choices.push({ value, label: value })
+      }
+    }
+  }
   return choices
     .filter((choice) => fallbackEffortOffered(agent, model, choice.value))
     .map((choice) => ({ value: choice.value, label: choice.label }))
@@ -225,6 +233,26 @@ export function readSharedFallbackEntries(
     settings?.sharedFallbackEntries,
     allowed
   )
+}
+
+/** `next` from the Settings editor, which lists known agents only, with the saved entries of agents
+ *  this build does not know kept after it, so editing the list never drops a newer host's agent. */
+export function withUnknownSharedFallbackEntries(
+  saved: SharedFallbackEntriesSettings,
+  next: readonly FallbackAgentEntry<string>[]
+): FallbackAgentEntry<string>[] {
+  const unknown = [
+    ...new Set([
+      ...unknownFallbackAgents(saved.sharedFallbackAgents),
+      ...unknownFallbackAgents(saved.sharedFallbackEntries)
+    ])
+  ]
+  const kept = unknown.length
+    ? readSharedFallbackEntries(saved, [...FALLBACK_AGENT_CHOICES, ...unknown]).filter(
+        (entry) => !isKnownAgent(entry.agent)
+      )
+    : []
+  return [...next, ...kept]
 }
 
 /** What a settings write saves: entries win and name their agents for older hosts; agent names

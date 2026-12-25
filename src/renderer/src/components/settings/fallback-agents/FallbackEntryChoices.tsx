@@ -24,6 +24,8 @@ import { useFallbackDiscoveredModels } from './use-fallback-discovered-models'
 const DEFAULT = 'default'
 const CUSTOM = 'custom'
 const modelValue = (model: string): string => `model:${model}`
+// Efforts too, as OpenCode's launch efforts include one named `default`.
+const effortValue = (effort: string): string => `effort:${effort}`
 
 type Props = {
   list: readonly FallbackAgentEntry[]
@@ -126,9 +128,11 @@ function EntryChoices({
       </Select>
       {efforts.length > 0 ? (
         <Select
-          value={entry.effort ?? DEFAULT}
+          value={entry.effort === undefined ? DEFAULT : effortValue(entry.effort)}
           disabled={disabled}
-          onValueChange={(value) => onEffort(value === DEFAULT ? undefined : value)}
+          onValueChange={(value) =>
+            onEffort(value.startsWith('effort:') ? value.slice('effort:'.length) : undefined)
+          }
         >
           <SelectTrigger
             size="xs"
@@ -147,7 +151,7 @@ function EntryChoices({
             {efforts.map((effort) => (
               <SelectItem
                 key={effort.value}
-                value={effort.value}
+                value={effortValue(effort.value)}
                 disabled={effortRepeats(effort.value)}
               >
                 {effort.label}

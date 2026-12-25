@@ -7,6 +7,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   readSharedFallbackEntries,
   sharedFallbackSettingWrite,
+  withUnknownSharedFallbackEntries,
   type FallbackAgentEntry
 } from '#shared/settings/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -59,8 +60,15 @@ export function SharedFallbackAgentsSetting({
     setWritten(pending)
   }
   const namesNow = pending ? pending.names : readNames
-  const update = async (next: FallbackAgentEntry[]): Promise<void> => {
+  const update = async (edited: FallbackAgentEntry[]): Promise<void> => {
     const stale = JSON.stringify(readNames)
+    const next = withUnknownSharedFallbackEntries(
+      {
+        sharedFallbackAgents: namesNow,
+        sharedFallbackEntries: setting.state === 'ready' ? setting.value : []
+      },
+      edited
+    )
     if (await entries.update(next)) {
       const { sharedFallbackAgents } = sharedFallbackSettingWrite({ sharedFallbackEntries: next })
       setWritten({ scope, stale, names: sharedFallbackAgents })

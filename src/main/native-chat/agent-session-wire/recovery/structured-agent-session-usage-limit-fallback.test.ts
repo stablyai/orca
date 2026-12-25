@@ -160,6 +160,29 @@ describe('usage-limit provider fallback', () => {
     expect(onOpus.events).toEqual(['begin chat-1 claude:sonnet'])
   })
 
+  it('notes a same-agent move before the moved model is saved', async () => {
+    const rig = harness([{ agent: 'claude', model: 'opus' }])
+    const moves = new UsageLimitFallbackMoves()
+    let seenWhileSaving: string | undefined
+    Object.assign(rig.deps.host.store, {
+      replaceSessionOptions: async () => {
+        seenWhileSaving = moves.sentFor('chat-1', 'turn-1')
+        return record
+      }
+    })
+    const outcome = await sendUsageLimitProviderFallback({
+      deps: rig.deps,
+      cold: rig.cold,
+      attempts: rig.attempts,
+      id: 'chat-1',
+      cut: limited,
+      moves
+    })
+    expect(outcome).toBe('sent')
+    const sent = rig.sends[0] as { envelope: { clientOperationId: string } }
+    expect(seenWhileSaving).toBe(sent.envelope.clientOperationId)
+  })
+
   it('resumes the goal the limit stopped once the move is accepted', async () => {
     const rig = harness(['codex'])
     const resumed: [string, string][] = []
