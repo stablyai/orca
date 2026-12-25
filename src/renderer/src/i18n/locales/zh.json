@@ -30303,6 +30303,7 @@
       "hostRow": "从此发行版移动项目…",
       "projectMenu": "移到 {{distro}} 主机…",
       "hostRowOfferMove": "移动项目…",
+      "seeWhyNot": "查看无法移动的原因…",
       "hostRowOffer_other": "{{count}} 个项目正从 Windows 打开此发行版的文件。",
       "hostRowOffer_one": "有 {{count}} 个项目从 Windows 打开此发行版的文件。"
     },
@@ -30647,7 +30648,15 @@
       "addFolderConfirm": "这会在 {{distro}} 主机上将同一文件夹打开为新的文件夹项目，不放入它在此处所属的分组；如果 {{distro}} 已停止，还会启动它。其聊天、历史记录和自动化会留在此电脑上，不会一并带过去。此处的副本会一直保留到你将其移除",
       "removeFailed": "无法从 Orca 中移除 {{name}}",
       "removeLeavesHistory": "{{distro}} 主机上不会有任何变化。此副本的标签页和终端历史记录会从 Orca 中移除，其聊天也不再显示在任何项目下。其自动化仍会列出，但会停止运行。这些都不会转移到主机上",
-      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开"
+      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开",
+      "outsideFoldersStay": "其位于 {{distro}} 之外的文件夹也不会一并带过去。Orca 不会改动磁盘上的这些文件夹"
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}（其“工作树位置”设置）",
+      "more": "及另外 {{count}} 项",
+      "changeSettingToo": "仅更改“工作树位置”还不够：上面列出的其他文件夹也不在 {{distro}} 中",
+      "changeSetting": "请在项目设置中将“工作树位置”改为 {{distro}} 内的文件夹，或将其清空。然后重新检查",
+      "openSettings": "打开项目设置"
     }
   },
   "automations": {

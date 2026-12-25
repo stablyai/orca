@@ -29455,6 +29455,7 @@
       "hostRow": "Projekte aus dieser Distribution verschieben…",
       "projectMenu": "Auf den {{distro}}-Host verschieben…",
       "hostRowOfferMove": "Projekte verschieben…",
+      "seeWhyNot": "Anzeigen, warum es nicht verschoben werden kann…",
       "hostRowOffer_one": "{{count}} Projekt öffnet die Dateien dieser Distribution von Windows aus.",
       "hostRowOffer_other": "{{count}} Projekte öffnen die Dateien dieser Distribution von Windows aus."
     },
@@ -29636,7 +29637,12 @@
       "gitUnreadable": "Orca konnte seine Git-Details nicht rechtzeitig lesen, um sie zu prüfen, daher bleibt es auf diesem Computer. Prüfe es gleich noch einmal.",
       "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, auf welchen Speicherort der Laufwerksbuchstabe verweist. Öffne das Laufwerk im File Explorer, damit Windows es erneut verbindet. Wähle dann „Erneut prüfen“.",
       "hostPathConflict": "Sein Ordner gehört bereits zu einem anderen Projekt auf dem WSL-Host, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
-      "movePathDuplicate": "Ein anderes Projekt in diesem Verschiebevorgang verwendet denselben Ordner, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“."
+      "movePathDuplicate": "Ein anderes Projekt in diesem Verschiebevorgang verwendet denselben Ordner, daher bleibt es auf diesem Computer. Entferne eines davon und wähle dann „Erneut prüfen“.",
+      "savedStateBlocked": "Orca kann einige seiner gespeicherten Daten noch nicht verschieben, daher bleibt es auf diesem Computer.",
+      "sharedAutomationBlocked": "Es teilt eine Automatisierung mit einem anderen Projekt, und Orca kann einige ihrer gespeicherten Daten noch nicht verschieben, daher bleiben beide auf diesem Computer.",
+      "savedStateClash": "Seine gespeicherten Daten kollidieren mit einem anderen Projekt in diesem Verschiebevorgang, daher bleibt es auf diesem Computer.",
+      "outsideWorkspaceTabsMore": "Es hat offene Tabs in Ordnern, die diese Distribution nicht erreichen kann ({{paths}} und {{more}} weitere). Binde ihre Laufwerke in WSL ein oder schließe die Terminals, Dateien und Browser-Tabs in diesen Arbeitsbereichen und wähle dann „Erneut prüfen“. Chats können geöffnet bleiben.",
+      "outsideWorkspaceTabs": "Es hat offene Tabs in einem Ordner, den diese Distribution nicht erreichen kann ({{paths}}). Binde sein Laufwerk in WSL ein oder schließe dort die Terminals, Dateien und Browser-Tabs und wähle dann „Erneut prüfen“. Chats können geöffnet bleiben."
     },
     "reloadToast": {
       "title": "Neu laden, um das Verschieben abzuschließen"
@@ -29787,7 +29793,15 @@
       "addFolderConfirm": "Dadurch wird derselbe Ordner als neues Ordnerprojekt auf dem {{distro}}-Host geöffnet, außerhalb seiner Gruppe hier, und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst.",
       "removeFailed": "{{name}} konnte nicht aus Orca entfernt werden",
       "removeLeavesHistory": "Auf dem {{distro}}-Host ändert sich nichts. Die Tabs und der Terminalverlauf dieser Kopie werden aus Orca entfernt, und ihre Chats erscheinen nicht mehr unter einem Projekt. Ihre Automatisierungen bleiben aufgeführt, laufen aber nicht mehr. Nichts davon wird auf den Host übertragen.",
-      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}."
+      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}.",
+      "outsideFoldersStay": "Seine Ordner außerhalb von {{distro}} werden ebenfalls nicht übernommen. Orca lässt sie auf dem Datenträger unverändert."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (seine Einstellung „Worktree-Speicherort“)",
+      "more": "und {{count}} weitere",
+      "changeSettingToo": "Den Worktree-Speicherort zu ändern, reicht allein nicht: Seine anderen Ordner oben liegen ebenfalls außerhalb von {{distro}}.",
+      "changeSetting": "Ändere „Worktree-Speicherort“ in den Projekteinstellungen auf einen Ordner innerhalb von {{distro}} oder leere das Feld. Prüfe dann erneut.",
+      "openSettings": "Projekteinstellungen öffnen"
     }
   },
   "onboarding": {
