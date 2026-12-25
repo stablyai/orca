@@ -18,7 +18,6 @@ const GROUP = 'oc_topic_grp'
 const SAM = 'ou_member_sam'
 const STOP = '"action":"stop"'
 const chatOf = (request: string) => larkConversationExternalId(APP_SCOUT, request)
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const messageBy = (id: string, sender: string, type: 'user' | 'app', text: string) => [
   {
@@ -121,9 +120,12 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     const g = await group()
     await g.ask('om_quick')
     await g.answer('om_quick', 'Peppermint has none.')
-    await wait(250)
+    // A later request's card is there, so the first one's time is over too.
+    await g.ask('om_later')
+    await vi.waitFor(() => expect(g.posted().some(({ to }) => to === 'om_later')).toBe(true))
     expect(g.posted()).toMatchObject([
-      { to: 'om_quick', thread: false, card: false, words: expect.stringContaining('Peppermint') }
+      { to: 'om_quick', thread: false, card: false, words: expect.stringContaining('Peppermint') },
+      { to: 'om_later', card: true }
     ])
   })
 
@@ -308,18 +310,29 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
 
   it('waits for the end of a silent turn, and does without one that never comes', async () => {
     const g = await group()
-    const silent = (id: string) => {
+    const fill = (id: string, prose?: string) => {
       const row = g.outbox.rows.find((r) => r.deliveryId === id)!
-      row.fill = { outcome: 'quiet', answerDeliveryId: id, filledAt: 2, turnStartedAt: 1 }
+      const outcome = prose ? 'answered' : 'quiet'
+      row.fill = { outcome, answerDeliveryId: id, filledAt: 2, turnStartedAt: 1, prose }
       g.service.repliesFilled()
     }
-    const shown = (card: string) => g.server.ops.findLast((op) => op.messageId === card)?.content
+    const cardOf = (id: string) => g.posted().find(({ to, card }) => to === id && card)
+    /** Saves the silent end, then sees two later answers of another chain go out past it. */
+    const silent = async (id: string) => {
+      fill(id)
+      for (const next of [`${id}_a`, `${id}_b`]) {
+        await g.ask(next)
+        fill(next, next)
+        await vi.waitFor(() => expect(g.outbox.rows.map((r) => r.deliveryId)).toEqual([id]))
+      }
+    }
+    const shown = (id: string) =>
+      g.server.ops.findLast((op) => op.messageId === cardOf(id)?.id)?.content
 
     // The work is told of only after the silent end was saved.
     await g.ask('om_late')
-    await vi.waitFor(() => expect(g.posted()).toHaveLength(1))
-    silent('om_late')
-    await wait(100)
+    await vi.waitFor(() => expect(cardOf('om_late')).toBeDefined())
+    await silent('om_late')
     g.emit('om_late', { kind: 'workers', running: false, open: 0, active: 0, tasks: 1 })
     g.emit('om_late', {
       kind: 'turn-ended',
@@ -329,16 +342,14 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       answers: ['om_late']
     })
     await vi.waitFor(() => expect(g.outbox.rows).toHaveLength(0))
-    expect(shown(g.posted()[0]!.id)).toContain('Working in the background')
+    expect(shown('om_late')).toContain('Working in the background')
 
     await g.ask('om_lost')
-    await vi.waitFor(() => expect(g.posted()).toHaveLength(2))
-    silent('om_lost')
-    await wait(100)
-    expect(g.outbox.rows).toHaveLength(1)
+    await vi.waitFor(() => expect(cardOf('om_lost')).toBeDefined())
+    await silent('om_lost')
     await vi.waitFor(() => expect(g.outbox.rows).toHaveLength(0), 4_000)
-    expect(shown(g.posted()[1]!.id)).toContain('Done')
-    expect(g.posted()).toHaveLength(2)
+    expect(shown('om_lost')).toContain('Done')
+    expect(g.posted().filter(({ to }) => to === 'om_lost')).toHaveLength(1)
   })
 
   it.each([
