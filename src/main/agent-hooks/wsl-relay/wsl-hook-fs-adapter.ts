@@ -115,6 +115,13 @@ export async function installWslGuestHooks(options: {
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
+  const noteMissingRemoteAgents = (seen?: Set<string>) => {
+    for (const a of ['claude', 'antigravity'] as const) {
+      if (remoteAgents.includes(a) && !seen?.has(a)) {
+        note(a, 'no_status', false)
+      }
+    }
+  }
   let results: AgentHookInstallStatus[]
   try {
     results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
@@ -123,6 +130,7 @@ export async function installWslGuestHooks(options: {
       spoolClaudeToolEvents: true
     })
   } catch (error) {
+    noteMissingRemoteAgents()
     emit(finalize('installer_threw'))
     throw error
   }
@@ -135,11 +143,7 @@ export async function installWslGuestHooks(options: {
     }
     noteStatus(s)
   }
-  for (const a of ['claude', 'antigravity'] as const) {
-    if (remoteAgents.includes(a) && !seen.has(a)) {
-      note(a, 'no_status', false)
-    }
-  }
+  noteMissingRemoteAgents(seen)
   if (failed > 0) {
     warn(
       `[agent-hooks] WSL hook install for '${distro}': ${failed}/${results.length} agents failed`

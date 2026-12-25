@@ -125,7 +125,46 @@ describe('WSL hook installation telemetry', () => {
       })
     ).rejects.toBe(boom)
     expect(outcomes).toEqual([
-      { result: 'failed', reason: 'installer_threw', installed_count: 0, failed_count: 0 }
+      {
+        result: 'failed',
+        reason: 'installer_threw',
+        installed_count: 0,
+        failed_count: 1,
+        claude: 'no_status'
+      }
+    ])
+
+    await expect(
+      installWslGuestHooks({
+        mux: makeMux(['codex', 'claude', 'antigravity']),
+        guestHome: '/home/u',
+        codexHomePath: '/mnt/c/codex',
+        distro: 'Ubuntu',
+        settings: null,
+        warn: vi.fn(),
+        installCodex: async () => ({
+          agent: 'codex',
+          state: 'installed',
+          configPath: '',
+          managedHooksPresent: true,
+          detail: null
+        }),
+        installHooks: async () => {
+          throw boom
+        },
+        onOutcome: (o) => outcomes.push(o)
+      })
+    ).rejects.toBe(boom)
+    expect(outcomes.slice(1)).toEqual([
+      {
+        result: 'partial',
+        reason: 'installer_threw',
+        installed_count: 1,
+        failed_count: 2,
+        codex: 'installed',
+        claude: 'no_status',
+        antigravity: 'no_status'
+      }
     ])
 
     const seenAgents: unknown[] = []
@@ -241,7 +280,13 @@ describe('WSL hook installation telemetry', () => {
       await mgr.ensureForDistro('Ubuntu')
 
       expect(emitted).toEqual([
-        { result: 'failed', reason: 'installer_threw', installed_count: 0, failed_count: 0 }
+        {
+          result: 'failed',
+          reason: 'installer_threw',
+          installed_count: 0,
+          failed_count: 1,
+          claude: 'no_status'
+        }
       ])
       expect(spawns).toHaveLength(1)
       expect(spawns[0].kill).toHaveBeenCalled()
@@ -254,7 +299,13 @@ describe('WSL hook installation telemetry', () => {
 
       await mgr.ensureForDistro('Debian')
       expect(emitted).toEqual([
-        { result: 'failed', reason: 'installer_threw', installed_count: 0, failed_count: 0 },
+        {
+          result: 'failed',
+          reason: 'installer_threw',
+          installed_count: 0,
+          failed_count: 1,
+          claude: 'no_status'
+        },
         { result: 'failed', reason: 'relay_start', installed_count: 0, failed_count: 0 }
       ])
       expect(spawns[1].kill).toHaveBeenCalled()
@@ -273,7 +324,13 @@ describe('WSL hook installation telemetry', () => {
         '/home/u/.orca-wsl/agent-hooks/instance-test-instance/endpoint.env'
       )
       expect(emitted).toEqual([
-        { result: 'failed', reason: 'installer_threw', installed_count: 0, failed_count: 0 },
+        {
+          result: 'failed',
+          reason: 'installer_threw',
+          installed_count: 0,
+          failed_count: 1,
+          claude: 'no_status'
+        },
         { result: 'failed', reason: 'relay_start', installed_count: 0, failed_count: 0 }
       ])
     } finally {
