@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -280,13 +280,15 @@ it.each([
         expect(document.activeElement).toBe(row)
         expect(row.getAttribute('aria-disabled')).toBeNull()
         if (enabled && !pending) {
-          expect(within(row).getByRole('img', { name: 'Paused' })).toBeDefined()
-          expect(screen.getByRole('tooltip').textContent).toBe('Paused from automatic switching')
+          expect(row.textContent).toContain('Paused from automatic switching')
+          expect((await screen.findByRole('tooltip')).textContent).toBe(
+            'Paused from automatic switching'
+          )
           await act(async () => press(row, 'Escape'))
           expect(screen.queryByRole('tooltip')).toBeNull()
           expect(document.activeElement).toBe(row)
         } else {
-          expect(within(row).queryByRole('img', { name: 'Paused' })).toBeNull()
+          expect(row.textContent).not.toContain('Paused')
         }
         await act(async () =>
           press(row, enabled && !pending && cycle === 0 ? 'Escape' : 'ArrowLeft')
@@ -523,7 +525,7 @@ it.each([false, true])(
       await user.click(trigger)
       expect(trigger.getAttribute('aria-expanded'), provider).toBe('true')
       const row = screen.getByRole('menuitem', { name: new RegExp(`${provider}-backup`) })
-      expect(Boolean(within(row).queryByRole('img', { name: 'Paused' }))).toBe(enabled)
+      expect(row.textContent?.includes('Paused')).toBe(enabled)
       await act(async () => {
         press(row, 'Escape')
         await new Promise((resolve) => setTimeout(resolve, 0))
