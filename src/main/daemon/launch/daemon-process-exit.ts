@@ -3,12 +3,14 @@ import { stat } from 'node:fs'
 const STALLED_POOL_EXIT_MS = 2_000
 
 let probedAtMs: number | null = null
-let poolAnswered = false
+// Only macOS stalls this way. Elsewhere a dying daemon can take a reused terminal host with it: a Windows
+// kill-on-close job, or the Linux scope's death watch.
+let poolAnswered = process.platform !== 'darwin'
 let onPoolAnswer: (() => void) | null = null
 
 /** `process.exit` joins libuv's workers, so a stalled pool (#68389) would keep the daemon alive forever. */
 export function probeWorkerPoolForExit(): void {
-  if (probedAtMs !== null) {
+  if (poolAnswered || probedAtMs !== null) {
     return
   }
   probedAtMs = performance.now()
