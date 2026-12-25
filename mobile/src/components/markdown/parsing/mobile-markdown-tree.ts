@@ -23,7 +23,7 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
-import { mobileMarkdownUnknownTags, showTags } from './mobile-markdown-unknown-tags'
+import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
@@ -278,7 +278,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
+      const text = splitTagLines(unindentImages(normalizeMobileMarkdownPreviewHtml(piece)))
       if (!text) {
         return []
       }

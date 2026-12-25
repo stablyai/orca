@@ -21,8 +21,10 @@ describe('tags chat does not draw', () => {
       block: blocks('Then:\n\n<AppProviders>\n  <Router />\n</AppProviders>\n\nRestart.'),
       selfClosed: blocks('<section /> is empty'),
       code: blocks('<div>Use `<Card />` in <Row /></div>\n\n<code><Card /></code>'),
+      php: blocks('<details>\n<?php echo "<title>"; ?>\n</details>'),
       fence: blocks('<div>```jsx\n<Layout>\n  <Modal />\n</Layout>\n```</div>'),
-      wrapped: blocks('<example>\n2. a <Foo />\n</example>'),
+      wrapped: blocks('<example>\n2. a <b>c</b>\n</example>'),
+      indented: blocks('<Card>\n  <div>\n    Hello **x**\n  </div>\n</Card>'),
       path: blocks(
         '<div>https://a.test/<id> C:\\<span><name></span> <code>C:\\<name></code></div>'
       ),
@@ -35,8 +37,10 @@ describe('tags chat does not draw', () => {
       block: ['Then:', '<AppProviders>\n<Router />\n</AppProviders>', 'Restart.'],
       selfClosed: ['<section /> is empty'],
       code: ['Use <Card /> in <Row />', '<Card />'],
+      php: ['<?php echo "<title>"; ?>'],
       fence: ['<Layout>\n  <Modal />\n</Layout>'],
-      wrapped: ['<example>', 'a <Foo />', '</example>'],
+      wrapped: ['<example>', 'a c', '</example>'],
+      indented: ['<Card>', 'Hello x', '</Card>'],
       path: ['https://a.test/<id> C:\\<name> C:\\<name>'],
       generics: ['Map<string, Foo> and Array<object>'],
       readme: ['Orca runs']

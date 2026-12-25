@@ -25,45 +25,61 @@ const TOKEN_HERE = new RegExp(TOKEN_SOURCE, 'y')
 const TOKEN_IN_URL = new RegExp(`(%3C)?%EE%80%80${NAME}(\\d+)%EE%80%80(?:%3E)?`, 'g')
 const CODE_OR_MATH = '^[^\\n`~$]*(`{3,}|~{3,}|\\$\\$)[\\s\\S]*?(?:\\1|(?![\\s\\S]))'
 const TAG_LINE = `(?:${START}\\d+\uE000>[ \\t]*)+$`
-/** A tag's indentation in HTML, which Markdown could read as code. */
+/** Indentation of a tag's line, which Markdown could read as code. */
 const TAG_INDENT = new RegExp(`${CODE_OR_MATH}|^[ \\t]+(?=${START})`, 'gm')
-/** The break between a line of tags and one of Markdown, like a list or table in `<example>`, with
- *  indentation there that would make it code. */
-const TAG_LINE_EDGE = new RegExp(
-  `${CODE_OR_MATH}|(^${TAG_LINE}\\n)(?!${TAG_LINE}|\\s*$)(?:\\t| {4})?[ \\t]*|(^(?!${TAG_LINE}).+\\n)(?=${TAG_LINE})`,
+/** After a line of tags, up to the next line's words when they are indented like code. */
+const AFTER_TAG_LINE = new RegExp(
+  `${CODE_OR_MATH}|(^${TAG_LINE}\\n)(?!${TAG_LINE}|\\s*(?![\\s\\S]))(?:\\s*\\n)?(?:(?: {4}|\\t)[ \\t]*)?`,
+  'gm'
+)
+/** A line of Markdown right before a line of tags. */
+const BEFORE_TAG_LINE = new RegExp(
+  `${CODE_OR_MATH}|^(?!${TAG_LINE}).*\\S.*\\n(?=${TAG_LINE})`,
   'gm'
 )
 /** `<https://example.com>` and `<me@example.com>` are links. */
 const AUTOLINK = /^<(?:[a-z][a-z0-9+.-]+:[^\s<>]*|[\w.+-]+@[\w.-]+)>$/i
-/** A tag with a stray quote (`<Foo it's>`), which the shared rule does not match. */
-const LOOSE_TAG = /<\/?([a-z][a-z0-9-]*)(?=[\s/>])[^<>]*>/gi
+/** A comment or well-formed tag, or one with a stray quote (`<Foo it's>`), which the shared rule does
+ *  not match; its name is captured. */
+const LOOSE_TAG =
+  /<!--[\s\S]*?(?:-->|(?![\s\S]))|<(?:[^"'<>]|"[^"]*"|'[^']*')*>|<\/?([a-z][^\s<>/"'=]*)[^<>]*>/gi
 /** HTML whose text is code, never Markdown. */
 const CODE_BLOCK = /^\s*<(?:\?|!\[CDATA\[|(?:script|style|textarea)[\s>])/i
-
-/** An HTML block with its typed tags as tokens for `tags`. */
-function hideTypedTags(html: string, tags: string[]): string {
-  const hide = (typed: string): string =>
-    AUTOLINK.test(typed) ? typed : `${START}${tags.push(typed) - 1}\uE000>`
-  if (CODE_BLOCK.test(html)) {
-    return hide(html.trimEnd())
-  }
-  const onlyTyped = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
-  const drawn = onlyTyped ? NO_TAGS : mobileMarkdownAllowedTagNames
-  const hidden = replaceUnknownTags(html, drawn, hide)
-    .replace(LOOSE_TAG, (tag, name: string) => (drawn.has(name.toLowerCase()) ? tag : hide(tag)))
-    .replace(TAG_INDENT, (match, code?: string) => (code ? match : ''))
-  return onlyTyped
-    ? hidden.replace(TAG_LINE_EDGE, (match, code?: string, tagLine?: string, line?: string) =>
-        code ? match : `${tagLine ?? line}\n`
-      )
-    : hidden
-}
 
 /** The text with its tokens as the tags they stand for. */
 export function showTags(text: string, { typedTags }: MathEnv): string {
   return typedTags?.length
     ? text.replace(TOKEN, (token, index: string) => typedTags[Number(index)] ?? token)
     : text
+}
+
+/** An HTML block with its typed tags as tokens for `env.typedTags`. */
+function hideTypedTags(html: string, env: MathEnv): string {
+  const tags = (env.typedTags ??= [])
+  const hide = (typed: string): string =>
+    AUTOLINK.test(typed) ? typed : `${START}${tags.push(typed) - 1}\uE000>`
+  if (CODE_BLOCK.test(html)) {
+    return hide(showTags(html.trimEnd(), env))
+  }
+  const drawn = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
+    ? NO_TAGS
+    : mobileMarkdownAllowedTagNames
+  return replaceUnknownTags(html, drawn, hide).replace(LOOSE_TAG, (tag, name?: string) =>
+    name === undefined || drawn.has(name.toLowerCase()) ? tag : hide(tag)
+  )
+}
+
+/** The Markdown an HTML block became, with its lines of typed tags as paragraphs of their own, so they
+ *  do not join or change the list, table or rule beside them. */
+export function splitTagLines(markdown: string): string {
+  return markdown.includes(START)
+    ? markdown
+        .replace(TAG_INDENT, (match, code?: string) => (code ? match : ''))
+        .replace(AFTER_TAG_LINE, (match, code?: string, tagLine?: string) =>
+          code ? match : `${tagLine}\n`
+        )
+        .replace(BEFORE_TAG_LINE, (match, code?: string) => (code ? match : `${match}\n`))
+    : markdown
 }
 
 /** Puts tags back where the parser kept text whole: code, image alt text and addresses. */
@@ -116,7 +132,7 @@ export function mobileMarkdownUnknownTags(markdown: MarkdownIt): void {
     }
     for (const token of tokens) {
       if (token.type === 'html_block') {
-        token.content = hideTypedTags(token.content, (env.typedTags ??= []))
+        token.content = hideTypedTags(token.content, env)
       } else if (env.typedTags && token.type !== 'inline') {
         showTagsInToken(token, env, encode)
       }
