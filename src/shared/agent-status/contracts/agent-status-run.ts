@@ -183,19 +183,3 @@ export function parseAgentStatusPtyRunRecord(value: unknown): AgentStatusPtyRunR
     verdict: value.verdict
   }
 }
-
-export function serializeAgentStatusPtyRunRecord(record: AgentStatusPtyRunRecord): string {
-  const parsed = parseAgentStatusPtyRunRecord(record)
-  if (!parsed) {
-    throw new Error('Invalid PTY run status record')
-  }
-  return JSON.stringify(parsed)
-}
-
-export function deserializeAgentStatusPtyRunRecord(value: string): AgentStatusPtyRunRecord | null {
-  try {
-    return parseAgentStatusPtyRunRecord(JSON.parse(value))
-  } catch {
-    return null
-  }
-}

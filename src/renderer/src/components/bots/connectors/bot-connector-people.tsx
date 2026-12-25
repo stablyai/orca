@@ -11,8 +11,6 @@ import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
-const STACK_LIMIT = 3
-
 const memberName = (member: BotMember): string => member.name || member.id
 
 /** An open connector's small caption label, e.g. HOW TO ASK, with an optional count and action. */
@@ -139,38 +137,6 @@ export function BotMemberAvatar({
   )
 }
 
-/** A closed connector row's people: "Only you", or the first few as avatars, then "+N". */
-export function BotPeopleStack({ members }: { members: readonly BotMember[] }): React.JSX.Element {
-  const t = useTranslate()
-  const count = members.length + 1
-  const label = t('settings.bots.connectorPeopleCount', '{{count}} with access', { count })
-  if (members.length === 0) {
-    return (
-      <span className="w-19 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground">
-        <span className="sr-only">{label}</span>
-        <span aria-hidden>{t('settings.bots.connectorOnlyYou', 'Only you')}</span>
-      </span>
-    )
-  }
-  const shown = members.slice(0, STACK_LIMIT - 1)
-  return (
-    <span className="flex w-19 shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground tabular-nums">
-      <span className="sr-only">{label}</span>
-      <span aria-hidden className="flex -space-x-1">
-        <span className="size-5 rounded-full ring-2 ring-card">
-          <BotOwnerAvatar />
-        </span>
-        {shown.map((member) => (
-          <span key={member.id} className="size-5 rounded-full ring-2 ring-card">
-            <BotMemberAvatar member={member} />
-          </span>
-        ))}
-      </span>
-      {count > STACK_LIMIT ? <span aria-hidden>+{count - STACK_LIMIT}</span> : null}
-    </span>
-  )
-}
-
 const CHIP_CLASSES =
   'group/chip inline-flex h-7 max-w-60 items-center gap-1.5 rounded-full border border-border pr-2.5 pl-0.5 text-xs dark:border-input'
 const REMOVABLE_CHIP_CLASSES =
@@ -231,6 +197,7 @@ export function BotPeopleChips({
             />
           </span>
           <span
+            title={member.kind === 'group' ? memberName(member) : undefined}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
                 ? 'truncate text-muted-foreground line-through'

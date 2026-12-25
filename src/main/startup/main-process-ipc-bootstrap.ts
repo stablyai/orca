@@ -101,7 +101,7 @@ export function registerMainProcessIpcHandlers(): void {
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   const resolveBotLink = async (link: BotDeepLink): Promise<BotDeepLinkOutcome> => {
-    const { openBotDeepLink } = await import('../bots/bot-deep-link-open')
+    const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
     return openBotDeepLink(state.store!, link, async (sessionId) => {
       if (!state.core.runtime) {
         return []
@@ -112,7 +112,7 @@ export function registerMainProcessIpcHandlers(): void {
     })
   }
   ipcMain.handle('ui:consumePendingBotLink', async () => {
-    const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
+    const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
@@ -147,7 +147,7 @@ export function registerMainProcessIpcHandlers(): void {
     if (!isFullTrustRendererSender(event.sender)) {
       return null
     }
-    const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
+    const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     const { parseBotDeepLink } = await import('../../shared/bot-deep-link')
     const link = typeof url === 'string' ? parseBotDeepLink(url) : null
     return link && state.store && areHostBotsEnabled(state.store.getSettings())

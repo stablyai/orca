@@ -21,7 +21,7 @@ import type {
   PrepareCodexSessionResume
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ResolvedPtyHost } from '../provider/registry'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 

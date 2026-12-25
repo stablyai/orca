@@ -3,12 +3,15 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ElementType } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { openBotItemNumber, runBotItemLinkOpen } from '@/components/bots/items/bot-item-open'
+import {
+  openBotItemNumber,
+  runBotItemLinkOpen,
+  type BotItemLinkHome
+} from '@/components/bots/items/bot-item-open'
 import { useBotForChat } from '@/components/bots/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
-import type { BotRef } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -55,7 +58,7 @@ function chatGroup(
 // Activity floats over an unrelated workspace, even when the item belongs to another computer.
 export const ActivityItemLinkBotContext = createContext<Bot | null>(null)
 
-function openChatItem(home: { bot: BotRef; group: boolean }, number: number, always?: Bot): void {
+function openChatItem(home: BotItemLinkHome, number: number, always?: Bot): void {
   void runBotItemLinkOpen(
     [home.bot.hostId, home.bot.id, 'item', number],
     async (signal, openPage) =>
@@ -98,7 +101,11 @@ export function createNativeChatItemLinkExtension(
       workspaceId,
       owner ? getRuntimeTargetHostId(owner.target) : undefined
     )
-    const home = bot ? { bot, group: false } : group ? { bot: group, group: true } : null
+    const home: BotItemLinkHome | null = bot
+      ? { bot, group: false }
+      : group
+        ? { bot: group, group: true }
+        : null
     if (!home) {
       return <>{children}</>
     }

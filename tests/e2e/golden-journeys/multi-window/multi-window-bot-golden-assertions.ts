@@ -204,7 +204,7 @@ export async function verifyCliBotChatsOpenFocusRouting(args: {
   )
 }
 
-/** Verify Home Chat refuses single-tab pop-out (B7). */
+/** Verify Home Chat refuses single-tab pop-out. */
 export async function assertHomeChatRefusesTabPopout(
   botPage: Page,
   botHomeKey: string,

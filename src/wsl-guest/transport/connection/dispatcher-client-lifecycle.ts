@@ -1,6 +1,7 @@
 import { FrameDecoder } from '../wire/relay-frame-decoder'
 import { KEEPALIVE_SEND_MS, TIMEOUT_MS, encodeKeepAliveFrame } from '../wire/protocol'
 import type { PtyConsumerCloseCause } from '../../../shared/terminal/pty/lifecycle/pty-consumer-session-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { DispatcherClientWriter } from '../writer/dispatcher-client-writer'
 import type { RelayClientSinkOptions, RelayClientWrite } from '../writer/dispatcher-writer-sink'
 import type {
@@ -161,9 +162,7 @@ export abstract class RelayDispatcherClientLifecycle extends RelayDispatcherClie
     try {
       client.decoder.feed(data)
     } catch (err) {
-      process.stderr.write(
-        `[relay] Protocol error: ${err instanceof Error ? err.message : String(err)}\n`
-      )
+      process.stderr.write(`[relay] Protocol error: ${errorMessage(err)}\n`)
     }
   }
 
@@ -262,9 +261,7 @@ export abstract class RelayDispatcherClientLifecycle extends RelayDispatcherClie
       try {
         listener(clientId, cause)
       } catch (err) {
-        process.stderr.write(
-          `[relay] Client detach listener failed: ${err instanceof Error ? err.message : String(err)}\n`
-        )
+        process.stderr.write(`[relay] Client detach listener failed: ${errorMessage(err)}\n`)
       }
     }
   }
