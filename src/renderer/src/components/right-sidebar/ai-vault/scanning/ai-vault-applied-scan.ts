@@ -23,6 +23,21 @@ export type AiVaultAppliedScan = {
   runtimeHostIssueContacts?: RuntimeHostContacts
 }
 
+export function authoritativeAiVaultScan(
+  shown: AiVaultAppliedScan | null,
+  scanScopeKey: string,
+  error: string | null
+): AiVaultListResult | null {
+  return shown !== null &&
+    shown.scopeKey === scanScopeKey &&
+    shown.stale !== true &&
+    error === null &&
+    shown.result.cancelled !== true &&
+    shown.result.scannedAt !== ''
+    ? shown.result
+    : null
+}
+
 /** Reads runtime host contact as a scan is requested and returns the builder for its applied scans; only its scanned list carries the contact. */
 export function createAiVaultAppliedScanBuilder(
   scopeKey: string,

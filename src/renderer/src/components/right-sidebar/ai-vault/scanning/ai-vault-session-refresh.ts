@@ -10,7 +10,11 @@ import {
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
-import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
+import {
+  authoritativeAiVaultScan,
+  createAiVaultAppliedScanBuilder,
+  useAppliedAiVaultScan
+} from './ai-vault-applied-scan'
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
@@ -47,6 +51,8 @@ export function useAiVaultSessionRefresh(
   scopePending: boolean
   refresh: (args?: AiVaultRefreshArgs) => Promise<void>
   scanResult: AiVaultListResult | null
+  authoritativeScan: AiVaultListResult | null
+  hostWide: boolean
   sessions: readonly AiVaultSession[]
   /** The depth the sessions on screen came from, which trails the selected one during a rescan. */
   loadedSessionLimit: AiVaultSessionLimit | null
@@ -317,6 +323,8 @@ export function useAiVaultSessionRefresh(
     scopePending,
     refresh,
     scanResult: shown?.result ?? null,
+    authoritativeScan: authoritativeAiVaultScan(shown, scanScopeKey, error),
+    hostWide: !scopeOnly,
     sessions: shown?.result.sessions ?? EMPTY_AI_VAULT_SESSIONS,
     loadedSessionLimit: shown?.limit ?? null
   }

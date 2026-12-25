@@ -173,9 +173,11 @@ export function VaultHostScopeMenu({
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const foldedHostOptions =
+    otherHostOptions && otherHostOptions.length > 0 ? otherHostOptions : null
   const selectedOption =
     hostOptions.find((option) => option.id === executionHostScope) ??
-    otherHostOptions?.find((option) => option.id === executionHostScope)
+    foldedHostOptions?.find((option) => option.id === executionHostScope)
   const label = selectedOption
     ? aiVaultHostScopeLabel(selectedOption, t)
     : getTranslatedExecutionHostLabel(executionHostScope, t)
@@ -205,7 +207,11 @@ export function VaultHostScopeMenu({
           <span className="min-w-0 truncate @max-[340px]/ai-vault:hidden">{label}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6} className="min-w-44 max-w-64">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={6}
+        className={foldedHostOptions ? 'min-w-44 max-w-64' : 'w-44'}
+      >
         <DropdownMenuLabel>
           {t('auto.components.right.sidebar.AiVaultPanelControls.host', 'Host')}
         </DropdownMenuLabel>
@@ -219,10 +225,10 @@ export function VaultHostScopeMenu({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        {otherHostOptions && otherHostOptions.length > 0 ? (
+        {foldedHostOptions ? (
           <AiVaultOtherHostsSubmenu
             executionHostScope={executionHostScope}
-            options={otherHostOptions}
+            options={foldedHostOptions}
             onExecutionHostScopeChange={onExecutionHostScopeChange}
           />
         ) : null}

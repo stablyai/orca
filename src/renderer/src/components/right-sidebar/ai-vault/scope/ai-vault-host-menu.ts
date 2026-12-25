@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   appRuntimeStatusSubscriptions,
   readRuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   canonicalExecutionHostId,
@@ -12,10 +18,25 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
-import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import {
+  hostHistoryStore,
+  recordDeletedSessionForHostMenu,
+  syncHostsWithHistory,
+  type AiVaultHostHistoryScanSnapshot,
+  type AiVaultHostMenuSessionRef
+} from './ai-vault-host-history-memory'
 import type { AiVaultHostScopeOption } from './ai-vault-host-scope'
+
+export {
+  forgetHostAfterSessionDelete,
+  reconcileHostsWithHistory,
+  type AiVaultAuthoritativeScan,
+  type AiVaultHostHistoryScanSnapshot,
+  type AiVaultHostMenuSessionRef
+} from './ai-vault-host-history-memory'
 
 export type AiVaultHostMenuPartition<T extends AiVaultHostScopeOption = AiVaultHostScopeOption> = {
   primaryOptions: readonly T[]
@@ -92,50 +113,6 @@ export function connectedRuntimeHostKey(
   return connected.sort().join('\n')
 }
 
-function createHostSetStore() {
-  let snapshot: ReadonlySet<ExecutionHostId> = new Set()
-  const listeners = new Set<() => void>()
-  return {
-    getSnapshot: () => snapshot,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    set: (next: ReadonlySet<ExecutionHostId>) => {
-      if (next === snapshot) {
-        return
-      }
-      snapshot = next
-      for (const listener of listeners) {
-        listener()
-      }
-    }
-  }
-}
-
-// Remember hosts that listed sessions across host-filter switches within this renderer session.
-const hostsWithHistory = createHostSetStore()
-
-function rememberHostsWithHistory(
-  sessions: readonly Pick<AiVaultSession, 'executionHostId'>[]
-): void {
-  const known = hostsWithHistory.getSnapshot()
-  let next: Set<ExecutionHostId> | null = null
-  for (const session of sessions) {
-    const hostId = canonicalExecutionHostId(session.executionHostId)
-    if (!hostId || (next ?? known).has(hostId)) {
-      continue
-    }
-    if (!next) {
-      next = new Set(known)
-    }
-    next.add(hostId)
-  }
-  if (next) {
-    hostsWithHistory.set(next)
-  }
-}
-
 const subscribeRuntimeStatuses = (listener: () => void): (() => void) =>
   appRuntimeStatusSubscriptions().subscribeStatuses(listener)
 
@@ -154,26 +131,64 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     executionHostScope: ExecutionHostScope
     activeExecutionHostScope: ExecutionHostId | null
   },
-  history: readonly Pick<AiVaultSession, 'executionHostId'>[]
-): AiVaultHostMenuPartition<T> {
+  {
+    sessions: history,
+    hostWide,
+    authoritativeScan,
+    loadedSessionLimit
+  }: AiVaultHostHistoryScanSnapshot
+): AiVaultHostMenuPartition<T> & {
+  onSessionDeleted: (session: AiVaultHostMenuSessionRef) => void
+} {
   const connectedKey = useSyncExternalStore(
     subscribeRuntimeStatuses,
     readConnectedRuntimeHostKey,
     readConnectedRuntimeHostKey
   )
-  const knownHistoryHosts = useSyncExternalStore(
-    hostsWithHistory.subscribe,
-    hostsWithHistory.getSnapshot,
-    hostsWithHistory.getSnapshot
+  const hostHistory = useSyncExternalStore(
+    hostHistoryStore.subscribe,
+    hostHistoryStore.getSnapshot,
+    hostHistoryStore.getSnapshot
   )
 
-  useEffect(() => {
-    rememberHostsWithHistory(history)
-  }, [history])
+  const deleteContextRef = useRef({
+    executionHostScope: selected,
+    hostWide,
+    authoritativeScan,
+    loadedSessionLimit
+  })
+  useLayoutEffect(() => {
+    deleteContextRef.current = {
+      executionHostScope: selected,
+      hostWide,
+      authoritativeScan,
+      loadedSessionLimit
+    }
+  }, [authoritativeScan, hostWide, loadedSessionLimit, selected])
 
-  return useMemo(() => {
-    const historyHostIds = new Set(knownHistoryHosts)
+  useEffect(() => {
+    syncHostsWithHistory({
+      sessions: history,
+      executionHostScope: selected,
+      hostWide,
+      authoritativeScan,
+      loadedSessionLimit
+    })
+  }, [authoritativeScan, history, hostWide, loadedSessionLimit, selected])
+
+  const onSessionDeleted = useCallback((deletedSession: AiVaultHostMenuSessionRef) => {
+    recordDeletedSessionForHostMenu({
+      deletedSession,
+      ...deleteContextRef.current
+    })
+  }, [])
+
+  const partition = useMemo(() => {
+    const historyHostIds = new Set(hostHistory.hosts)
     for (const session of history) {
+      if (hostHistory.deletedSessionIds.has(session.id)) {
+        continue
+      }
       const hostId = canonicalExecutionHostId(session.executionHostId)
       if (hostId) {
         historyHostIds.add(hostId)
@@ -186,5 +201,7 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
       connectedHostIds,
       selected
     })
-  }, [activeHostId, connectedKey, history, knownHistoryHosts, options, selected])
+  }, [activeHostId, connectedKey, history, hostHistory, options, selected])
+
+  return useMemo(() => ({ ...partition, onSessionDeleted }), [onSessionDeleted, partition])
 }

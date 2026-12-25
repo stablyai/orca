@@ -153,16 +153,13 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree, allWorktrees, projectHostSetupProjection, scope]
   )
-  const {
-    error,
-    loading,
-    scopePending,
-    refresh,
-    scanResult,
-    sessions: history,
-    loadedSessionLimit
-  } = useAiVaultSessionRefresh(scopePaths, executionHostScope, sessionLimit, scope !== 'all')
-  const hostMenu = useAiVaultHostMenu(hostScope, history)
+  const sessionRefresh = useAiVaultSessionRefresh(
+    scopePaths,
+    executionHostScope,
+    sessionLimit,
+    scope !== 'all'
+  )
+  const hostMenu = useAiVaultHostMenu(hostScope, sessionRefresh)
   // Send scope identity: the host owns project worktree enumeration, and hundreds of paths cannot fit a request.
   const searchWithin = useMemo(
     () =>
@@ -179,7 +176,7 @@ export default function AiVaultPanel({
   })
   const { searching, searchHits } = search
   const { listMode, stale, sessions, titleFallback, resolverSessions } =
-    useAiVaultPanelSearchSessions(search, history)
+    useAiVaultPanelSearchSessions(search, sessionRefresh.sessions)
   const requestedScanKey = aiVaultLocalScanKey({
     scopePaths,
     scopeOnly: scope !== 'all',
@@ -263,8 +260,11 @@ export default function AiVaultPanel({
   })
 
   const requestDelete = useAiVaultSessionDeleteAction({
-    refresh,
-    onDeleted: search.onDeleted
+    refresh: sessionRefresh.refresh,
+    onDeleted: (session) => {
+      hostMenu.onSessionDeleted(session)
+      search.onDeleted(session)
+    }
   })
   const rowHandlers = useAiVaultSessionRowHandlers({
     jumpToOriginalPane: paneActions.jumpToOriginalPane,
@@ -291,8 +291,8 @@ export default function AiVaultPanel({
       <AiVaultPanelHeader
         query={query}
         searching={searching}
-        loading={searching ? search.loading : loading}
-        hasScanResult={Boolean(scanResult)}
+        loading={searching ? search.loading : sessionRefresh.loading}
+        hasScanResult={Boolean(sessionRefresh.scanResult)}
         activeWorktreePath={activeWorktreePath}
         activeProjectKey={activeProjectKey}
         scope={scope}
@@ -318,18 +318,20 @@ export default function AiVaultPanel({
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
-        onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
+        onRefresh={() =>
+          searching ? search.retry() : void sessionRefresh.refresh({ force: true })
+        }
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
 
-      {!searching && error ? (
+      {!searching && sessionRefresh.error ? (
         <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
-          {error}
+          {sessionRefresh.error}
         </div>
       ) : null}
 
-      {!searching && <AiVaultScanIssueBanners scanResult={scanResult} />}
+      {!searching && <AiVaultScanIssueBanners scanResult={sessionRefresh.scanResult} />}
       <AiVaultPanelSearch
         search={search}
         noAgents={agents.length === 0}
@@ -363,13 +365,13 @@ export default function AiVaultPanel({
             groups={groups}
             insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
-            loading={searching ? search.loading : loading}
-            scopePending={!searching && scopePending}
+            loading={searching ? search.loading : sessionRefresh.loading}
+            scopePending={!searching && sessionRefresh.scopePending}
             scanProgressShown={stripProgress !== null}
             sessionsCount={searching ? filteredSessions.length : sessions.length}
             filteredSessionsCount={filteredSessions.length}
             noAgentsSelected={agents.length === 0}
-            error={error}
+            error={sessionRefresh.error}
             vaultScope={scope}
             buildResumeStartup={launchActions.buildResumeStartup}
             getSessionResumeState={getSessionResumeState}
@@ -393,9 +395,9 @@ export default function AiVaultPanel({
         )}
         {!searching && (
           <AiVaultShowMoreSessionsRow
-            loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
-            loadedSessionLimit={loadedSessionLimit}
-            loading={loading}
+            loaded={sessions.length + (sessionRefresh.scanResult?.hiddenRowCount ?? 0)}
+            loadedSessionLimit={sessionRefresh.loadedSessionLimit}
+            loading={sessionRefresh.loading}
             sessionLimit={sessionLimit}
             onSessionLimitChange={setSessionLimit}
           />

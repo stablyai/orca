@@ -5,8 +5,8 @@ import {
   getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { VaultHostScopeMenu } from './AiVaultPanelControls'
 

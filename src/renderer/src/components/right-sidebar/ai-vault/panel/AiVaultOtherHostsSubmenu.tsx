@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeExecutionHostScope,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 
 function AiVaultOtherHostsSubmenuContent({

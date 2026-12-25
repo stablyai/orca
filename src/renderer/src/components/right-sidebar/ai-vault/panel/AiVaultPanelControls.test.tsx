@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { VaultHostScopeMenu } from './AiVaultPanelControls'
 
