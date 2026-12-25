@@ -251,3 +251,6 @@ export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
 
 /** The `detail` of an earlier move committed on the host whose desktop half waits for a restart. */
 export const WSL_MOVE_FINISH_PENDING_DETAIL = 'finish-pending'
+
+/** The `detail` of a refusal because an earlier move waits for unsaved text, named in `reasons`. */
+export const WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL = 'earlier-move-waits-for-text'

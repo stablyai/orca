@@ -97,6 +97,10 @@ async function applyBackendSettingsSideEffects(args: {
       shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
+  if ('uiLanguage' in sanitizedArgs && before.uiLanguage !== result.uiLanguage) {
+    const { setMainUiLanguage } = await import('../i18n/main-i18n')
+    await setMainUiLanguage(result.uiLanguage)
+  }
   refreshWorktreeRootsAfterUpdate(args)
   trackChangedSettings(args)
 }
@@ -109,6 +113,9 @@ export function registerBackendDesktopStateIpcHandlers(
   registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
+  void import('../i18n/main-i18n')
+    .then(({ setMainUiLanguage }) => setMainUiLanguage(store.getSettings().uiLanguage))
+    .catch((error: unknown) => console.warn('[i18n] Failed to apply backend UI language:', error))
 
   const unsubscribeSettings = store.onSettingsChanged?.((updates, settings, originId) => {
     if (!hasLiveDesktopRenderer()) {
