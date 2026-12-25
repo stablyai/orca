@@ -37,7 +37,11 @@ export async function adoptCodexThreadNames(
       if (!title || (seen?.providerSessionId === threadId && seen.title === title)) {
         continue
       }
-      await conversationNaming.setProviderName(sessionId, title)
+      // Codex copies the source's name onto a fork, so a fork's first title is no rename.
+      const adopted = record?.forkedFrom && record.providerHandleChain[0]
+      if (seen || adopted?.origin !== 'adopted' || adopted.handle.nativeId !== threadId) {
+        await conversationNaming.setProviderName(sessionId, title)
+      }
       await store.updateRecord(sessionId, {
         kind: 'provider-title',
         title: { providerSessionId: threadId, title },
