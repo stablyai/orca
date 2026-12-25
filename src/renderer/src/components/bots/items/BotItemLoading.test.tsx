@@ -63,9 +63,14 @@ it('shows the open question alone at once, and keeps its card as the rest lands'
       decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
     }
   })
+  const events = [botItemQuestionEvent(asked, asked.question!)]
   const body = (read: Partial<BotItemViewRead>): React.JSX.Element => (
     <TooltipProvider>
-      <BotItemBody bot={fixtureCos} item={asked} view={{ ...unread, item: asked, ...read }} />
+      <BotItemBody
+        bot={fixtureCos}
+        item={asked}
+        view={{ ...unread, item: asked, events, ...read }}
+      />
     </TooltipProvider>
   )
   const slots = (): number => document.querySelectorAll('[data-bot-item-activity-slot]').length
@@ -75,8 +80,7 @@ it('shows the open question alone at once, and keeps its card as the rest lands'
   expect(skeleton()).toBeTruthy()
   // Its worker's rows wait for the read, where they stand among the rest.
   expect(slots()).toBe(1)
-  const events = [botItemQuestionEvent(asked, asked.question!)]
-  await act(async () => rerender(body({ events, eventsRead: true, refreshed: true })))
+  await act(async () => rerender(body({ eventsRead: true, refreshed: true })))
   expect(document.querySelector('[data-bot-item-question="waiting"]')).toBe(card)
   expect(skeleton()).toBeNull()
   expect(slots()).toBe(3)
