@@ -29,7 +29,7 @@ import {
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
-import { openSystemUrl } from './system-url-open'
+import { registerSlackAppOpenHandler } from './slack-app-open-handler'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -181,6 +181,7 @@ export function registerShellHandlers(
   )
 
   registerForwardedUrlOpenHandler(ipc)
+  registerSlackAppOpenHandler(ipc)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL
@@ -194,7 +195,7 @@ export function registerShellHandlers(
       return
     }
 
-    return openSystemUrl(parsed.toString())
+    return shell.openExternal(parsed.toString())
   })
 
   ipc.handle(

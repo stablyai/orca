@@ -38,6 +38,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openInFileManager',
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
+  'shell:openInSlackApp',
   'shell:openUrl',
   'shell:openFilePath',
   'shell:openFileUri',

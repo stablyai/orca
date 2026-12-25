@@ -3,6 +3,7 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openSlackLink } from '@/lib/browser/navigation/slack-link-open'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { IMessageIcon } from '../icons/IMessageIcon'
@@ -77,7 +78,12 @@ export function NativeChatConnectorAskerTag({
         aria-label={`${label}. ${open.label}`}
         // A source's own page, opened on this computer whichever host runs the chat.
         onClick={() =>
-          openOwnedHttpLink(open.url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
+          asker.source === 'slack'
+            ? void openSlackLink(open.url)
+            : openOwnedHttpLink(open.url, {
+                sourceOwner: { kind: 'local' },
+                forceSystemBrowser: true
+              })
         }
       >
         {content}

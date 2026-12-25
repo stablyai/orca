@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openSlackLink } from '@/lib/browser/navigation/slack-link-open'
 import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import {
@@ -120,11 +120,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           </DropdownMenuItem>
         ) : null}
         {url ? (
-          <DropdownMenuItem
-            onSelect={() =>
-              openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
-            }
-          >
+          <DropdownMenuItem onSelect={() => void openSlackLink(url)}>
             <span className="flex-1">
               {t('components.native-chat.connectorAsker.open', 'Open in {{source}}', {
                 source: 'Slack'
