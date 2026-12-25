@@ -30,12 +30,21 @@ export function createLazyMount<T extends LoadableComponent>(
   load: (canRecover: () => boolean) => Promise<{ default: T }>
 ): LazyMount<T> {
   let demand = 0
-  let pending: Promise<{ default: T }> | null = null
-  const loadForMount = (): Promise<{ default: T }> => {
-    pending ??= load(() => demand > 0).finally(() => {
-      pending = null
-    })
-    return pending
+  let pending: Promise<void> | null = null
+  const listeners = new Set<(state: MountState) => void>()
+  const settle = (next: MountState): void => {
+    pending = null
+    const active = [...listeners]
+    listeners.clear()
+    for (const notify of active) {
+      notify(next)
+    }
+  }
+  const ensureLoad = (): void => {
+    pending ??= load(() => demand > 0).then(
+      (module) => settle({ status: 'loaded', Component: module.default }),
+      (error: unknown) => settle({ status: 'error', error })
+    )
   }
   const retain = (): (() => void) => {
     demand += 1
@@ -48,8 +57,8 @@ export function createLazyMount<T extends LoadableComponent>(
     if (loaded) {
       return { status: 'loaded', Component: loaded }
     }
-    // Start before commit so placeholder refs see getPending(); swallow if this render never commits.
-    void loadForMount().catch(() => undefined)
+    // Start before commit so placeholder refs see getPending().
+    ensureLoad()
     return PENDING
   }
   function WithFallback({ fallback, recoveryEnabled = true, ...props }: MountProps<T>) {
@@ -64,21 +73,10 @@ export function createLazyMount<T extends LoadableComponent>(
         setState({ status: 'loaded', Component: loaded })
         return
       }
-      let active = true
-      void loadForMount().then(
-        (module) => {
-          if (active) {
-            setState({ status: 'loaded', Component: module.default })
-          }
-        },
-        (error: unknown) => {
-          if (active) {
-            setState({ status: 'error', error })
-          }
-        }
-      )
+      listeners.add(setState)
+      ensureLoad()
       return () => {
-        active = false
+        listeners.delete(setState)
       }
     }, [state.status])
     if (state.status === 'error') {

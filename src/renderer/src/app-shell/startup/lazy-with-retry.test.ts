@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Activity, Component, createElement, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
 import { jsx } from 'react/jsx-runtime'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -185,84 +186,115 @@ class RetryBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-it('surfaces a rejected WithFallback load to the error boundary and loads again on Retry', async () => {
-  vi.spyOn(console, 'error').mockImplementation(() => undefined)
-  let attempts = 0
+it('reveals WithFallback right after a short import resolves without a 300 ms Suspense hold', async () => {
+  let resolveImport!: (mod: { default: typeof LoadedView }) => void
   const Lazy = lazyWithPreload(
-    async () => {
-      attempts += 1
-      if (attempts === 1) {
-        throw new Error('chunk failed')
-      }
-      return { default: LoadedView }
-    },
+    () =>
+      new Promise<{ default: typeof LoadedView }>((resolve) => {
+        resolveImport = resolve
+      }),
     { retries: 0, canRecover: () => false }
   )
 
-  const { container } = render(
-    createElement(
-      RetryBoundary,
-      null,
+  const globalAct = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  const prevAct = globalAct.IS_REACT_ACT_ENVIRONMENT
+  globalAct.IS_REACT_ACT_ENVIRONMENT = false
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    root.render(
       createElement(Lazy.WithFallback, {
         fallback: createElement('span', null, 'loading'),
         label: 'ready'
       })
     )
-  )
-
-  await vi.waitFor(() => expect(container.querySelector('button')?.textContent).toBe('Retry'))
-  await act(async () => {
-    container.querySelector('button')?.click()
-  })
-  expect(container.textContent).toBe('ready')
-  expect(attempts).toBe(2)
+    await vi.waitFor(() => expect(container.textContent).toBe('loading'), { interval: 5 })
+    const start = performance.now()
+    setTimeout(() => resolveImport({ default: LoadedView }), 30)
+    await vi.waitFor(() => expect(container.textContent).toBe('ready'), { interval: 5 })
+    expect(performance.now() - start).toBeLessThan(200)
+  } finally {
+    root.unmount()
+    container.remove()
+    globalAct.IS_REACT_ACT_ENVIRONMENT = prevAct
+  }
 })
 
-it('shows the view with one import after hide/reveal or unmount while pending', async () => {
-  let resolveHidden!: (mod: { default: typeof LoadedView }) => void
-  const hiddenFactory = vi.fn(
+it('does not accumulate promise handlers across hide/reveal cycles and recovers after hidden failure and Retry', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+  let resolvePending!: (mod: { default: typeof LoadedView }) => void
+  const pendingFactory = vi.fn(
     () =>
       new Promise<{ default: typeof LoadedView }>((resolve) => {
-        resolveHidden = resolve
+        resolvePending = resolve
       })
   )
-  const HiddenLazy = lazyWithPreload(hiddenFactory, { retries: 0, canRecover: () => false })
+  const PendingLazy = lazyWithPreload(pendingFactory, { retries: 0, canRecover: () => false })
   const fallback = createElement('span', null, 'loading')
-
-  const renderActivity = (mode: 'visible' | 'hidden', label: string) =>
+  const renderActivity = (Lazy: typeof PendingLazy, mode: 'visible' | 'hidden', label: string) =>
     jsx(Activity, {
       mode,
-      children: createElement(HiddenLazy.WithFallback, { fallback, label })
+      children: createElement(Lazy.WithFallback, { fallback, label })
     })
 
-  const view = render(renderActivity('visible', 'first'))
-  expect(HiddenLazy.WithFallback.getPending()).not.toBeNull()
-  expect(view.container.textContent).toBe('loading')
+  const view = render(renderActivity(PendingLazy, 'visible', 'first'))
+  const pending = PendingLazy.WithFallback.getPending()
+  if (!pending) {
+    throw new Error('expected pending promise')
+  }
+  const thenSpy = vi.spyOn(pending, 'then')
 
-  view.rerender(renderActivity('hidden', 'first'))
+  for (let i = 0; i < 1000; i += 1) {
+    view.rerender(renderActivity(PendingLazy, 'hidden', 'first'))
+    view.rerender(renderActivity(PendingLazy, 'visible', 'first'))
+    if (i === 99 || i === 999) {
+      expect(thenSpy).toHaveBeenCalledTimes(0)
+    }
+  }
+
+  view.rerender(renderActivity(PendingLazy, 'hidden', 'first'))
   await act(async () => {
-    resolveHidden({ default: LoadedView })
+    resolvePending({ default: LoadedView })
   })
-  view.rerender(renderActivity('visible', 'revealed'))
+  view.rerender(renderActivity(PendingLazy, 'visible', 'revealed'))
   expect(view.container.textContent).toBe('revealed')
-  expect(hiddenFactory).toHaveBeenCalledTimes(1)
+  expect(pendingFactory).toHaveBeenCalledTimes(1)
+  view.unmount()
 
-  let resolveUnmounted!: (mod: { default: typeof LoadedView }) => void
-  const unmountFactory = vi.fn(
-    () =>
-      new Promise<{ default: typeof LoadedView }>((resolve) => {
-        resolveUnmounted = resolve
-      })
+  let attempts = 0
+  let rejectHidden!: (error: Error) => void
+  const RetryLazy = lazyWithPreload(
+    () => {
+      attempts += 1
+      if (attempts === 1) {
+        return new Promise<{ default: typeof LoadedView }>((_, reject) => {
+          rejectHidden = reject
+        })
+      }
+      if (attempts === 2) {
+        return Promise.reject(new Error('chunk failed'))
+      }
+      return Promise.resolve({ default: LoadedView })
+    },
+    { retries: 0, canRecover: () => false }
   )
-  const UnmountLazy = lazyWithPreload(unmountFactory, { retries: 0, canRecover: () => false })
-  const firstMount = render(
-    createElement(UnmountLazy.WithFallback, { fallback, label: 'unmounted' })
-  )
-  firstMount.unmount()
+  const renderRetry = (mode: 'visible' | 'hidden') =>
+    createElement(RetryBoundary, null, renderActivity(RetryLazy, mode, 'retried'))
+
+  const retryView = render(renderRetry('visible'))
+  retryView.rerender(renderRetry('hidden'))
   await act(async () => {
-    resolveUnmounted({ default: LoadedView })
+    rejectHidden(new Error('hidden chunk failed'))
   })
-  const remount = render(createElement(UnmountLazy.WithFallback, { fallback, label: 'remounted' }))
-  expect(remount.container.textContent).toBe('remounted')
-  expect(unmountFactory).toHaveBeenCalledTimes(1)
+  retryView.rerender(renderRetry('visible'))
+  await vi.waitFor(() =>
+    expect(retryView.container.querySelector('button')?.textContent).toBe('Retry')
+  )
+  await act(async () => {
+    retryView.container.querySelector('button')?.click()
+  })
+  expect(retryView.container.textContent).toBe('retried')
+  expect(attempts).toBe(3)
 })
