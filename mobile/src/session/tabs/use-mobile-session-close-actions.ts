@@ -22,6 +22,7 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
@@ -37,7 +38,7 @@ export function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
-export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
+export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
   const {
     hostId,
     worktreeId,

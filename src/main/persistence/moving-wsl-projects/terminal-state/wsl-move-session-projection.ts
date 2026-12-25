@@ -6,9 +6,10 @@ import {
   worktreeIdForPaneKey
 } from '../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { isRecord, parseEditorFileId } from '../manifest-scope/wsl-move-canonical-form'
+import { parseEditorFileId } from '../manifest-scope/wsl-move-canonical-form'
 import { WORKSPACE_SESSION_DISPOSITIONS } from '../../../../shared/wsl-move/wsl-move-dispositions'
 import { UI_STATE_DISPOSITIONS } from '../../../../shared/wsl-move/wsl-move-ui-dispositions'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type WslMoveOwnerInScope = (owner: string | undefined | null) => boolean
 type OwnerInScope = WslMoveOwnerInScope
@@ -48,7 +49,7 @@ function projectSessionField(
   byTab: Map<string, string>,
   byFile: Map<string, string>
 ): unknown {
-  const record = isRecord(value) ? value : {}
+  const record = isPlainRecord(value) ? value : {}
   switch (ownership) {
     case 'worktreeKeyed':
       return pickKeys(record, ownerInScope)
@@ -75,7 +76,7 @@ function projectSessionField(
       return Array.isArray(value)
         ? value.filter((row) =>
             ownerInScope(
-              rowOwner(isRecord(row) && isRecord(row.docLocation) ? row.docLocation : row)
+              rowOwner(isPlainRecord(row) && isPlainRecord(row.docLocation) ? row.docLocation : row)
             )
           )
         : undefined
@@ -104,13 +105,17 @@ export function projectWslMoveUi(
           ? repoEntryInScope(entry, undefined)
           : repoEntryInScope(fieldOf(entry, 'repoId'), fieldOf(entry, 'hostId'))
       )
-    } else if (field.endsWith('ByPaneKey') && isRecord(value)) {
+    } else if (field.endsWith('ByPaneKey') && isPlainRecord(value)) {
       out[field] = pickKeys(value, (paneKey) => ownerInScope(worktreeIdForPaneKey(byTab, paneKey)))
-    } else if (field === 'workspaceCleanup' && isRecord(value) && isRecord(value.dismissals)) {
+    } else if (
+      field === 'workspaceCleanup' &&
+      isPlainRecord(value) &&
+      isPlainRecord(value.dismissals)
+    ) {
       out[field] = pickKeys(value.dismissals, ownerInScope)
     } else if (typeof value === 'string') {
       out[field] = ownerInScope(value) ? value : null
-    } else if (isRecord(value)) {
+    } else if (isPlainRecord(value)) {
       out[field] = pickKeys(value, ownerInScope)
     }
   }
@@ -123,7 +128,7 @@ function rowOwner(row: unknown): string | undefined {
 }
 
 export function fieldOf(row: unknown, key: string): unknown {
-  return isRecord(row) ? row[key] : undefined
+  return isPlainRecord(row) ? row[key] : undefined
 }
 
 export function pickKeys<T>(

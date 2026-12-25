@@ -11,6 +11,7 @@ import {
   resolveNativeChatTileGeometry,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
+import { useOtherImageVersion } from './transcript-image-saved-copy'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   classifyRemoteImageRefBlock,
@@ -42,6 +43,7 @@ export function NativeChatImageTile({
   onOpen,
   preview,
   onRemoteImageLoaded,
+  swapVersion,
   remoteLoaded = false,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
@@ -52,6 +54,7 @@ export function NativeChatImageTile({
   onOpen: () => void
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
+  swapVersion?: (block: ImageRef) => void
   remoteLoaded?: boolean
   className?: string
   imageClassName?: string
@@ -95,6 +98,7 @@ export function NativeChatImageTile({
       stagedScope={stagedScope}
       onOpen={onOpen}
       preview={preview}
+      swapVersion={swapVersion}
       className={className}
       imageClassName={imageClassName}
     />
@@ -107,6 +111,7 @@ function NativeChatImageTileContent({
   stagedScope,
   onOpen,
   preview,
+  swapVersion,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -115,6 +120,7 @@ function NativeChatImageTileContent({
   stagedScope?: string | null
   onOpen: () => void
   preview?: TilePreview
+  swapVersion?: (block: ImageRef) => void
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -154,6 +160,8 @@ function NativeChatImageTileContent({
       : runtimeContext
   const read = useTranscriptImageSrc(block, effectiveContext, active)
   const { source, cacheKey } = read
+  const failed =
+    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -173,7 +181,7 @@ function NativeChatImageTileContent({
   const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
-  const unavailableLabel = read.failed
+  const unavailableLabel = failed
     ? t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')
     : undefined
   const tooltip = uploadFailed
@@ -253,7 +261,7 @@ function NativeChatImageTileContent({
         )}
         title={tooltip}
       >
-        {read.failed ? (
+        {failed ? (
           <ImageOff className="size-4 shrink-0" />
         ) : (
           <ImageIcon className="size-4 shrink-0" />

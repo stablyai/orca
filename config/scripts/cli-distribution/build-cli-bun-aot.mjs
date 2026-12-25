@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../desktop-build/bun-aot-typed-source.mjs'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -47,6 +48,7 @@ const bunArgs = [
   '--compile',
   '--minify',
   '--aot',
+  ...BUN_AOT_TYPED_SOURCE_ARGS,
   ...(supportsTrim ? ['--trim'] : []),
   ...(supportsNoSource ? ['--no-compile-function-source'] : []),
   ...(explainKind ? [`--explain=${explainKind}`] : []),

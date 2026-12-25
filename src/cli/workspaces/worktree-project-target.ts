@@ -4,6 +4,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '../../shared/project/project-types'
 import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -133,12 +134,14 @@ export async function resolveProjectCreateTarget(
       )
     }
     if (candidates.length === 0) {
+      const serverFlag = followUpServerFlag(flags)
+      const serverSuffix = serverFlag ? ` ${serverFlag}` : ''
       throw new RuntimeClientError(
         'invalid_argument',
         `No ready setup found for --project ${projectId} on any host.`,
         {
           nextSteps: [
-            'Run `orca project list` for project ids and names, and `orca project setups` for where each is set up.'
+            `Run \`orca project list${serverSuffix}\` for project ids and names, and \`orca project setups${serverSuffix}\` for where each is set up.`
           ]
         }
       )
