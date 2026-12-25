@@ -2,7 +2,7 @@ import {
   flushClosingEditorBuffers,
   flushEditorFrames,
   hasEditorFrameFlush
-} from '@/components/editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled

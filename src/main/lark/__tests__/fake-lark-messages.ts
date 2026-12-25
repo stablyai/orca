@@ -83,7 +83,6 @@ export function handleFakeListMessages(params: {
 }
 
 export type FakeLarkChat = {
-  mode?: 'group' | 'topic'
   chatId: string
   name?: string
   members: { openId: string; name: string }[]
@@ -239,11 +238,6 @@ export function handleFakeHistoryHttp(params: {
     const nameMatch = /filename="([^"]+)"/.exec(params.body ?? '')
     uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
     params.sendJson(params.res, 200, { code: 0, data: { file_key: fileKey } })
-    return true
-  }
-  const chat = params.app.chats?.find((c) => params.path === `/open-apis/im/v1/chats/${c.chatId}`)
-  if (chat && params.method === 'GET') {
-    params.sendJson(params.res, 200, { code: 0, data: { name: chat.name, chat_mode: chat.mode } })
     return true
   }
   if (params.path === '/open-apis/im/v1/chats' && params.method === 'GET') {
