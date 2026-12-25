@@ -92,6 +92,7 @@ const {
 } = require('./bundled-ripgrep-resources.cjs')
 const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
+  bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
@@ -378,6 +379,8 @@ module.exports = {
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
+    '!out/desktop-bun-aot-core{,/**/*}',
+    '!out/desktop-daemon-jit{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -567,6 +570,16 @@ module.exports = {
           )
         }
       ),
+      ...(context.electronPlatformName === 'darwin'
+        ? [
+            import('./scripts/native-build/macos/build-process-query-macos.mjs').then(
+              ({ buildProcessQueryMacos }) => {
+                const arch = normalizeElectronArchitecture(context.arch)
+                buildProcessQueryMacos({ target: `darwin-${arch}` })
+              }
+            )
+          ]
+        : []),
       ...(context.electronPlatformName !== 'win32'
         ? [
             import('./scripts/native-build/build-worktree-cow-clone.mjs').then(
@@ -750,6 +763,11 @@ module.exports = {
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
     if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
       await signMacStandaloneHelper(
+        bunAotSqliteLibraryPath(bundledBunAotPath),
+        'bun aot SQLite library',
+        context.packager
+      )
+      await signMacStandaloneHelper(
         bundledBunAotPath,
         'bun aot runtime',
         context.packager,
@@ -906,6 +924,11 @@ module.exports = {
         'orca-provider-exec',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'orca-process-query'),
+        'orca-process-query',
+        context.packager
+      )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
     verifyPackagedRustTerminalHostBoots(resourcesDir, {
@@ -975,6 +998,8 @@ module.exports = {
     ]
   },
   nsis: {
+    // Assisted for the folder page; orca-install-directory.nsh owns it (never allowToChangeInstallationDirectory).
+    oneClick: false,
     artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
@@ -1020,16 +1045,18 @@ module.exports = {
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
       '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
+      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec|process-query)$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    // Assets.car lets macOS 26+ render the layered icon; icon.icns alone freezes in an old bevel.
+    extendInfo: { ...macUsageDescriptions, CFBundleIconName: 'icon' },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      { from: 'resources/build/Assets.car', to: 'Assets.car' },
       browserRelayResource,
       worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('darwin'),
@@ -1074,6 +1101,10 @@ module.exports = {
       {
         from: 'native/provider-exec/.build/darwin-${arch}/orca-provider-exec',
         to: 'MacOS/orca-provider-exec'
+      },
+      {
+        from: 'native/process-query-macos/.build/darwin-${arch}/orca-process-query',
+        to: 'MacOS/orca-process-query'
       }
     ],
     target: [
@@ -1093,7 +1124,14 @@ module.exports = {
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO'
+    format: 'ULFO',
+    // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
+    background: 'resources/build/dmg-background.png',
+    iconSize: 96,
+    contents: [
+      { x: 132, y: 133 },
+      { x: 388, y: 133, type: 'link', path: '/Applications' }
+    ]
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
@@ -1301,8 +1339,8 @@ async function packageMacTerminalHost(appPath, context) {
     iconPath: resolve(__dirname, '../resources/build/icon.icns'),
     entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
     usageDescriptions: macUsageDescriptions,
-    signCode: (path, { entitlements }) =>
-      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements)
+    signCode: (path, { entitlements, identifier }) =>
+      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements, identifier)
   })
   // Only a local build may skip a slice this host cannot run; a shipped slice must serve a PTY.
   await verifyPackagedMacTerminalHostBoots(appPath, {
@@ -1317,7 +1355,7 @@ async function packageMacTerminalHost(appPath, context) {
   })
 }
 
-async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
+async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements, identifier) {
   if (!existsSync(helperPath)) {
     if (isMacRelease) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)
@@ -1342,6 +1380,9 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)
+  }
+  if (identifier) {
+    args.push('--identifier', identifier)
   }
   args.push(helperPath)
   execFileSync('codesign', args, { stdio: 'inherit' })

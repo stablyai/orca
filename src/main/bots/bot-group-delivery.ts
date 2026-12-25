@@ -2,7 +2,7 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
 import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
-import { botGroupPostReach } from '../../shared/bots/bot-group-post-reach'
+import { botGroupPostReach } from '../../shared/bots/groups/bot-group-post-reach'
 import { titleThread } from './bot-group-thread-rename'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -23,6 +23,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { botSessionCliCommand } from './bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
@@ -176,7 +177,8 @@ export async function deliverTurn(
           botName: turn.botName,
           roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
           context,
-          run
+          run,
+          cliCommand: botSessionCliCommand(turn.sessionId)
         })
     const outcome = await sendGroupTurnInMode(groups, message, run, {
       kind: 'structured-session',

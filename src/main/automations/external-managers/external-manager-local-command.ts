@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
 
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000

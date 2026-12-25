@@ -1,25 +1,41 @@
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { getSystem32ExePath } from '../windows/windows-command-paths'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
-// VS Code-compatible PascalCase names reuse the hook server's event normalization.
-export const COPILOT_EVENTS = [
-  'SessionStart',
-  'SessionEnd',
-  'UserPromptSubmit',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  // This event is documented only in camelCase; the wrapper supplies its name for normalization.
+/** Copilot's native config keys: VS Code flags PascalCase keys as its deprecated Local hook format. */
+const COPILOT_EVENT_BY_CONFIG_KEY = {
+  sessionStart: 'SessionStart',
+  sessionEnd: 'SessionEnd',
+  userPromptSubmitted: 'UserPromptSubmit',
+  preToolUse: 'PreToolUse',
+  postToolUse: 'PostToolUse',
+  postToolUseFailure: 'PostToolUseFailure',
+  agentStop: 'Stop',
+  errorOccurred: 'ErrorOccurred',
+  permissionRequest: 'PermissionRequest',
+  notification: 'Notification'
+} as const
+
+export const COPILOT_HOOKS = Object.entries(COPILOT_EVENT_BY_CONFIG_KEY).map(
+  ([configKey, eventName]) => ({ configKey, eventName })
+)
+
+export const COPILOT_CONFIG_KEYS: ReadonlySet<string> = new Set(
+  Object.keys(COPILOT_EVENT_BY_CONFIG_KEY)
+)
+
+/** Names managed commands carry; renaming one orphans installed Windows hooks, whose ownership check lists them. */
+export const COPILOT_EVENTS: readonly string[] = [
+  ...Object.values(COPILOT_EVENT_BY_CONFIG_KEY),
+  // No longer installed; still listed so upgrades and removals clean up older installs.
   'subagentStart',
   'SubagentStop',
-  'PreCompact',
-  'Stop',
-  'ErrorOccurred',
-  'PermissionRequest',
-  'Notification'
-] as const
+  'PreCompact'
+]
 
 // The script answers {} before any guard, so the skipped-script path answers the same.
 export function getPosixManagedCommand(scriptPath: string, eventName: string): string {
@@ -30,17 +46,25 @@ export function getPosixManagedCommand(scriptPath: string, eventName: string): s
   )
 }
 
-export function getManagedCommand(scriptPath: string, eventName: string): string {
+export function getManagedCommand(
+  scriptPath: string,
+  eventName: string,
+  slashForm = false
+): string {
   if (process.platform !== 'win32') {
     return getPosixManagedCommand(scriptPath, eventName)
   }
+  const cmdExe = getSystem32ExePath('cmd.exe')
+  const useSlash = slashForm || wrapWindowsDirectCmdHookCommand(cmdExe) === null
   // Arguments survive runners that ignore hook env maps and keep managed commands distinct per event.
-  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
-    quoting: 'quoted',
-    args: [eventName],
-    hookEnv: { ORCA_COPILOT_HOOK_EVENT: eventName },
-    fallbackStdout: '{}'
-  })
+  const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
+  const psOptions = useSlash
+    ? undefined
+    : { executablePath: getSystem32ExePath('WindowsPowerShell\\v1.0\\powershell.exe') }
+  // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
+  return direct
+    ? `${useSlash ? getWindowsSystem32Path('cmd.exe') : cmdExe} /d /c ${useSlash ? direct : scriptPath} ${eventName}`
+    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName }, psOptions)
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {
@@ -54,7 +78,7 @@ function hasNonEmptySiblingArgs(record: Record<string, unknown>): boolean {
 }
 
 export function definitionHasCurrentCommand(definition: HookDefinition, command: string): boolean {
-  if (!isPlainObject(definition)) {
+  if (!isPlainRecord(definition)) {
     return false
   }
   const matchesDirect =
@@ -66,7 +90,7 @@ export function definitionHasCurrentCommand(definition: HookDefinition, command:
     matchesDirect ||
     (Array.isArray(definition.hooks) &&
       definition.hooks.some(
-        (hook) => isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+        (hook) => isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
       ))
   )
 }
@@ -76,7 +100,7 @@ export function definitionHasStaleManagedCommand(
   currentCommand: string | null,
   isManagedCommand: (command: string | undefined) => boolean
 ): boolean {
-  if (!isPlainObject(definition)) {
+  if (!isPlainRecord(definition)) {
     return false
   }
   const commands = hasNonEmptySiblingArgs(definition)
@@ -89,7 +113,7 @@ export function definitionHasStaleManagedCommand(
     Array.isArray(definition.hooks) &&
     definition.hooks.some(
       (hook) =>
-        isPlainObject(hook) &&
+        isPlainRecord(hook) &&
         !hasNonEmptySiblingArgs(hook) &&
         isManagedCommand(hook.command) &&
         hook.command !== currentCommand

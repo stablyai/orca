@@ -21,6 +21,9 @@ const isStoreUrl = (u: URL | null): boolean =>
 export const isRestrictedChromeWebStoreUrl = (raw: string): boolean => isStoreUrl(URL.parse(raw))
 const scriptableOriginOf = (u: URL | null): string | null =>
   u && /^https?:$/.test(u.protocol) && u.origin !== 'null' && !isStoreUrl(u) ? u.origin : null
+// Blob pages keep their embedded http(s) origin for request matching while staying non-scriptable.
+const requestOriginOf = (u: URL | null): string | null =>
+  u ? scriptableOriginOf(u.protocol === 'blob:' ? URL.parse(u.origin) : u) : null
 export const getActiveTabScriptableOrigin = (raw: string): string | null =>
   scriptableOriginOf(URL.parse(raw))
 const mainDocId = (c: Electron.WebContents): string | null =>
@@ -96,8 +99,8 @@ export function browserExtensionActiveTabCovers(
   const live = readLiveGrant(extensionId, tabId)
   return Boolean(
     live?.grant.origin &&
-    scriptableOriginOf(live.parsed) === live.grant.origin &&
-    scriptableOriginOf(URL.parse(url)) === live.grant.origin
+    requestOriginOf(live.parsed) === live.grant.origin &&
+    requestOriginOf(URL.parse(url)) === live.grant.origin
   )
 }
 export function revokeBrowserExtensionActiveTab(tabId: number): void {

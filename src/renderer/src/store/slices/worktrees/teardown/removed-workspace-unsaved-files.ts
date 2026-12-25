@@ -8,7 +8,7 @@ import {
   unsavedTextViewIds
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
-import { resolveEditorModelOwner } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId

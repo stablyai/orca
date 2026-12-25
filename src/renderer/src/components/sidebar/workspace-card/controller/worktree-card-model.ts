@@ -4,6 +4,7 @@ import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
+import type { BotWorkspaceTask } from '../../../../../../shared/bots/bot-chat-tree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
@@ -41,6 +42,8 @@ export type WorktreeCardProps = {
   lineOwnerHostId?: ExecutionHostId
   /** A line under a bot's chat: a muted note after its name, such as "handed over". */
   lineNote?: string
+  /** A line under a bot's chat: its worker's task, which names it unless a person did. */
+  lineTask?: BotWorkspaceTask
   inPinnedSection?: boolean
   activationRowKey?: string
   renameRowKey?: string

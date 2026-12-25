@@ -1,10 +1,9 @@
 /** Table widths, in CSS pixels, below which a column with `hideBelow` drops out. */
-export const PLUGIN_TABLE_BREAKPOINTS = { sm: 360, md: 480 } as const
+const PLUGIN_TABLE_BREAKPOINTS = { sm: 360, md: 480 } as const
 export type PluginTableBreakpoint = keyof typeof PLUGIN_TABLE_BREAKPOINTS
 
 /** Smallest a flexible column may get; `auto` keeps the old behaviour (shrinks to nothing). */
 export const PLUGIN_TABLE_MIN_WIDTHS = { auto: '0px', xs: '4rem', sm: '6rem', md: '9rem' } as const
-export type PluginTableMinWidth = keyof typeof PLUGIN_TABLE_MIN_WIDTHS
 
 type ResponsiveColumn = { key: string; hideBelow?: PluginTableBreakpoint }
 
