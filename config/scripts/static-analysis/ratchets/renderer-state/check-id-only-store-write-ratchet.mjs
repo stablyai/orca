@@ -46,6 +46,7 @@ export const NOT_HOST_TWINNED = new Map([
     'MetadataLineageOperations.removeUnhostedWorktreeMeta',
     'acts only on a row no host stamped; it refuses a stamped one'
   ],
+  ['MetadataLineageOperations.removeWorkspaceLineageForRemovedFolder', UNIQUE_FOLDER_ID],
   [
     'OrcadMigrationBlobInstallPersistence.installDeferredOrcadMigrationShellHistory',
     'a retry trigger: the id only gates a store-wide reinstall; nothing is written under it'

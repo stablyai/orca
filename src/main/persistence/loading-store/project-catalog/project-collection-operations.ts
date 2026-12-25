@@ -260,7 +260,7 @@ export class ProjectCollectionOperations {
       state: this.runtime.state,
       scheduleSave: (domains) => this.scheduling.scheduleSave(domains),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
-        this.metadata.removeWorkspaceLineageForRemovedFolder({ id: folderWorkspaceId }),
+        this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
       pruneMobileClientTabSelections: (matchesWorktreeId) =>
         this.repos.pruneMobileClientTabSelections(matchesWorktreeId)
     })
@@ -273,7 +273,7 @@ export class ProjectCollectionOperations {
       scheduleSave: (domains, options) =>
         this.scheduling.scheduleSave(domains, undefined, undefined, options),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
-        this.metadata.removeWorkspaceLineageForRemovedFolder({ id: folderWorkspaceId }),
+        this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
       pruneMobileClientTabSelections: (matchesWorktreeId) =>
         this.repos.pruneMobileClientTabSelections(matchesWorktreeId),
       hydrateRepo: (repo) => this.catalog.hydrateRepo(repo)
