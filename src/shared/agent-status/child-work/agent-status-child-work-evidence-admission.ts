@@ -6,6 +6,7 @@ import type {
   AgentChildWorkObservationFields
 } from './agent-status-child-work-admission'
 import type {
+  AgentChildWorkInvocationFence,
   AgentChildWorkOperation,
   AgentChildWorkOutcome,
   AgentChildWorkOutcomeBasis,
@@ -29,7 +30,11 @@ import {
 /** A child's first run, matching the provider roster's first attempt. */
 const FIRST_GENERATION = 1
 
+type StartedCommand = { childWorkId: string; invocation: AgentChildWorkInvocationFence }
+
 export type AgentChildWorkReconcileOutcome = {
+  /** Evidence index to committed command run. A restatement never proves a new lifetime. */
+  commandStarts?: Map<number, StartedCommand>
   admitted: number
   settled: number
   removed: number
@@ -147,7 +152,7 @@ export function applyAgentChildWorkLive(
   observedAt: number,
   restart: boolean,
   observer?: AgentChildWorkLiveAdmissionObserver
-): void {
+): StartedCommand | undefined {
   const { handle } = child
   const resolution = resolveAgentChildWorkHandle(ctx, [handle.idKind], handle.id)
   if (resolution) {
@@ -185,7 +190,9 @@ export function applyAgentChildWorkLive(
     })
     counted(ctx, handle.id, result, 'admitted')
     admitted(result, true)
-    return
+    return result.accepted && result.created && child.kind === 'command'
+      ? { childWorkId: result.childWorkId, invocation: fence }
+      : undefined
   }
   const run = agentChildWorkRunVerdict(ctx, existing, handle.runId)
   if (run === 'previous') {
@@ -193,21 +200,24 @@ export function applyAgentChildWorkLive(
   }
   // A different spawn call or an explicit start after settlement proves a new run.
   if (run === 'new' || (existing.membership === 'settled' && restart)) {
+    const nextFence = {
+      invocationId: handle.runId ?? existing.invocation.invocationId,
+      generation: existing.invocation.generation + 1
+    }
     const result = ctx.admission.resume({
       // A reclassification lands on the next edge: resume keeps the kind its bindings carry.
       ...liveFields(ctx, { ...child, kind: existing.kind }, observedAt, existing, null),
       ...request,
       childWorkId: existing.childWorkId,
       expectedFence: existing.invocation,
-      nextFence: {
-        invocationId: handle.runId ?? existing.invocation.invocationId,
-        generation: existing.invocation.generation + 1
-      },
+      nextFence,
       aliases
     })
     counted(ctx, handle.id, result, 'admitted')
     admitted(result, false)
-    return
+    return result.accepted && existing.kind === 'command'
+      ? { childWorkId: result.childWorkId, invocation: nextFence }
+      : undefined
   }
   if (existing.membership === 'settled') {
     // Late evidence for a run that already ended.
@@ -224,6 +234,7 @@ export function applyAgentChildWorkLive(
       : ctx.admission.announce({ ...fields, fence: existing.invocation, lifetime: 'current' })
   counted(ctx, handle.id, result, 'admitted')
   admitted(result, false)
+  return undefined
 }
 
 export function applyResultModel(

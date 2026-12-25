@@ -1,6 +1,11 @@
 // Track provider-reported work even when display admission rejects its records.
 
-import type { AgentChildWorkKind } from '../../../../shared/agent-status/child-work/agent-status-child-work'
+import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import {
+  agentChildWorkFencesEqual,
+  type AgentChildWorkKind
+} from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkReconcileOutcome } from '#shared/agent-status/child-work/agent-status-child-work-evidence-admission'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   isAgentChildWorkKind,
@@ -10,7 +15,16 @@ import {
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
-export type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
+export type CapturedChildWorkStops = {
+  current: (handleId: string, reviewed?: ReviewedCommand) => boolean
+  acknowledge: (evidence: readonly AgentChildWorkEvidence[]) => void
+}
+
+type ChildWorkLifetimeToken = {
+  readonly childWorkLifetime: true
+  command?: Pick<ReviewedCommand, 'childWorkId' | 'invocation'>
+}
+export type BindCommandStarts = (result: AgentChildWorkReconcileOutcome | null | void) => void
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
 
 type ChildLifetime = {
@@ -29,12 +43,16 @@ type SessionWork = {
 export class StructuredAgentSessionOpenChildWork {
   private readonly sessions = new Map<string, SessionWork>()
 
-  observe(sessionId: string, evidence: readonly AgentChildWorkEvidence[]): void {
-    for (const edge of evidence) {
+  observe(
+    sessionId: string,
+    evidence: readonly AgentChildWorkEvidence[]
+  ): BindCommandStarts | undefined {
+    let commands: Map<number, ChildWorkLifetimeToken> | undefined
+    for (const [index, edge] of evidence.entries()) {
       if (edge.type === 'session-ended') {
         this.sessions.delete(sessionId)
       } else if (edge.type === 'live') {
-        this.live(
+        const token = this.live(
           sessionId,
           edge.child.handle.id,
           edge.child.handle.runId,
@@ -42,8 +60,47 @@ export class StructuredAgentSessionOpenChildWork {
           isLiveChildWork(edge.child),
           edge.child.kind
         )
+        if (token && edge.child.kind === 'command') {
+          commands ??= new Map()
+          commands.set(index, token)
+        }
       } else if (edge.type === 'ended' || edge.type === 'removed') {
         this.end(sessionId, edge.handle.id, edge.handle.runId)
+      }
+    }
+    if (!commands) {
+      return undefined
+    }
+    // A delayed admission can only bind the token observed on that exact edge.
+    return (result) => {
+      for (const [index, run] of result?.commandStarts ?? []) {
+        const token = commands.get(index)
+        if (token) {
+          token.command = run
+        }
+      }
+    }
+  }
+
+  /** Capture lifetimes before provider awaits so Stop cannot close replacement runs. */
+  captureStops(sessionId: string, handleIds: readonly string[]): CapturedChildWorkStops {
+    const captured = new Map<string, ChildWorkLifetimeToken | undefined>()
+    for (const handleId of handleIds) {
+      captured.set(handleId, this.capture(sessionId, handleId))
+    }
+    return {
+      current: (handleId, reviewed) =>
+        captured.has(handleId) &&
+        this.matches(sessionId, handleId, captured.get(handleId), reviewed),
+      acknowledge: (evidence) => {
+        for (const edge of evidence) {
+          if (edge.type === 'stop-acknowledged') {
+            const token = captured.get(edge.handleId)
+            if (token) {
+              this.stopped(sessionId, edge.handleId, token)
+            }
+          }
+        }
       }
     }
   }
@@ -56,8 +113,17 @@ export class StructuredAgentSessionOpenChildWork {
   matches(
     sessionId: string,
     handleId: string,
-    captured: ChildWorkLifetimeToken | undefined
+    captured: ChildWorkLifetimeToken | undefined,
+    reviewed?: ReviewedCommand
   ): boolean {
+    if (
+      reviewed &&
+      (!captured?.command ||
+        captured.command.childWorkId !== reviewed.childWorkId ||
+        !agentChildWorkFencesEqual(captured.command.invocation, reviewed.invocation))
+    ) {
+      return false
+    }
     return this.capture(sessionId, handleId) === captured
   }
 
@@ -104,7 +170,7 @@ export class StructuredAgentSessionOpenChildWork {
     restart: boolean,
     active: boolean,
     kind: AgentChildWorkKind
-  ): void {
+  ): ChildWorkLifetimeToken | undefined {
     const session = this.sessions.get(sessionId) ?? {
       open: new Map<string, ChildLifetime>(),
       closed: new Map<string, ChildLifetime>()
@@ -142,10 +208,11 @@ export class StructuredAgentSessionOpenChildWork {
     if (active) {
       session.closed.delete(handleId)
       session.open.set(handleId, child)
-    } else {
-      session.open.delete(handleId)
-      this.retainClosed(session, handleId, child)
+      return child.token
     }
+    session.open.delete(handleId)
+    this.retainClosed(session, handleId, child)
+    return undefined
   }
 
   private end(sessionId: string, handleId: string, run: string | undefined): void {

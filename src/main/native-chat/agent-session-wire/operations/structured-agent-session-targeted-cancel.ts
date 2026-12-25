@@ -38,6 +38,12 @@ export async function runTargetedCancel(
     const children = params.childWork?.()
     const targets = agentChildWorkStopTargets(children, params.taskId, params.reviewedCommand)
     const capturedStops = params.captureStops?.(targets)
+    if (
+      params.reviewedCommand &&
+      (!params.taskId || !capturedStops?.current(params.taskId, params.reviewedCommand))
+    ) {
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
     const unreadable = params.childWork !== undefined && children === undefined
     const initialUnlisted = params.unlisted?.present() ?? false
     if (targets.length === 0 && !unreadable && !(initialUnlisted && (await atRest(ctx)))) {
@@ -51,7 +57,9 @@ export async function runTargetedCancel(
       operationId: clientOperationId,
       work: {
         targets,
-        ...(capturedStops ? { targetCurrent: capturedStops.current } : {}),
+        ...(capturedStops
+          ? { targetCurrent: (id) => capturedStops.current(id, params.reviewedCommand) }
+          : {}),
         ...(unreadable ? { unreadable: true as const } : {}),
         acknowledgeStops: (evidence) => {
           capturedStops?.acknowledge(evidence)

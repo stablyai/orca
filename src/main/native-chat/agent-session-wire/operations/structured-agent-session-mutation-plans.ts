@@ -2,7 +2,7 @@ import type { AgentSessionRecordAcceptance } from '../../../runtime/agent-sessio
 import type { JournalReceiptRowBinding } from '../../agent-session-journal/journal-writer-effects'
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
 
-import type { ReviewedCommand } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { readNoChoiceOptionResult } from '../options/structured-agent-session-option-observation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {

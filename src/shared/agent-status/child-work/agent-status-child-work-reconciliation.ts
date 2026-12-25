@@ -162,18 +162,22 @@ export function reconcileAgentChildWorkEvidence(
     ...input,
     outcome: { admitted: 0, settled: 0, removed: 0, rejected: [] }
   }
-  for (const edge of input.evidence) {
+  for (const [index, edge] of input.evidence.entries()) {
     if (!Number.isFinite(edge.observedAt) || edge.observedAt < 0) {
       continue
     }
     if (edge.type === 'live') {
-      applyAgentChildWorkLive(
+      const started = applyAgentChildWorkLive(
         ctx,
         edge.child,
         edge.observedAt,
         edge.restart === true,
         input.liveAdmission
       )
+      if (started) {
+        ctx.outcome.commandStarts ??= new Map()
+        ctx.outcome.commandStarts.set(index, started)
+      }
     } else if (edge.type === 'operation') {
       applyOperation(ctx, edge)
     } else if (edge.type === 'result-model') {

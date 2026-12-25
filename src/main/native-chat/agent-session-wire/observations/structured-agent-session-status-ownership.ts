@@ -14,7 +14,8 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-subject'
 import {
   StructuredAgentSessionOpenChildWork,
-  type ChildWorkLifetimeToken
+  type BindCommandStarts,
+  type CapturedChildWorkStops
 } from './structured-agent-session-open-child-work'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type {
@@ -60,10 +61,7 @@ export type StructuredAgentSessionStatusSink = StructuredAgentSessionStatusPubli
   ) => StructuredCommandDetailRecord | null
 }
 
-export type CapturedChildWorkStops = {
-  current: (handleId: string) => boolean
-  acknowledge: (evidence: readonly AgentChildWorkEvidence[]) => void
-}
+export type { CapturedChildWorkStops } from './structured-agent-session-open-child-work'
 
 /** Retain addresses through record removal for final callbacks. */
 export class StructuredAgentSessionStatusOwnership {
@@ -139,8 +137,8 @@ export class StructuredAgentSessionStatusOwnership {
     evidence: AgentChildWorkEvidence[],
     provider: AgentSessionRecord['provider']
   ): void {
-    this.open.observe(sessionId, evidence)
-    this.deliverChildWork(sessionId, evidence, provider)
+    const bind = this.open.observe(sessionId, evidence)
+    this.deliverChildWork(sessionId, evidence, provider, bind)
   }
 
   establish(
@@ -178,7 +176,7 @@ export class StructuredAgentSessionStatusOwnership {
     }
     // Capture the transition now. Later evidence can arrive before these writes land.
     const wasOpen = this.open.hasOpen(sessionId)
-    this.open.observe(sessionId, evidence)
+    const bind = this.open.observe(sessionId, evidence)
     const drained = wasOpen && !this.open.hasOpen(sessionId)
     const apply = (boundFence?: number) => {
       if (deps.sessions.get(sessionId) === session && !deps.rowRetired?.(sessionId)) {
@@ -203,7 +201,9 @@ export class StructuredAgentSessionStatusOwnership {
             : undefined
         this.authority = authority
         try {
-          publish(session, drained)
+          if (this.admitChildWork(deps, sessionId, session, evidence, producer, bind)) {
+            publish(session, drained)
+          }
         } finally {
           this.authority = undefined
         }
@@ -219,13 +219,15 @@ export class StructuredAgentSessionStatusOwnership {
   deliverChildWork(
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
-    provider: AgentSessionRecord['provider']
+    provider: AgentSessionRecord['provider'],
+    bind?: BindCommandStarts
   ): void {
     const subject = this.subjects.get(sessionId)
     if (!subject || !this.landed.has(sessionId)) {
       return
     }
-    this.sink()?.publishChildWork?.(subject, evidence, provider, this.authority)
+    const outcome = this.sink()?.publishChildWork?.(subject, evidence, provider, this.authority)
+    bind?.(outcome)
   }
 
   admitChildWork(
@@ -233,10 +235,11 @@ export class StructuredAgentSessionStatusOwnership {
     sessionId: string,
     session: StatusFeedSession,
     evidence: AgentChildWorkEvidence[],
-    producer?: StructuredAgentSessionChildWorkProducer
+    producer?: StructuredAgentSessionChildWorkProducer,
+    bind?: BindCommandStarts
   ): boolean {
     try {
-      this.deliverChildWork(sessionId, evidence, session.params.provider)
+      this.deliverChildWork(sessionId, evidence, session.params.provider, bind)
     } catch (error) {
       deps.logger.warn('child work publish failed', {
         scope: 'child-work-publish',
@@ -257,26 +260,8 @@ export class StructuredAgentSessionStatusOwnership {
     return true
   }
 
-  /** Capture lifetimes before provider awaits so Stop cannot close replacement runs. */
   captureChildWorkStops(sessionId: string, handleIds: readonly string[]): CapturedChildWorkStops {
-    const captured = new Map<string, ChildWorkLifetimeToken | undefined>()
-    for (const handleId of handleIds) {
-      captured.set(handleId, this.open.capture(sessionId, handleId))
-    }
-    return {
-      current: (handleId) =>
-        captured.has(handleId) && this.open.matches(sessionId, handleId, captured.get(handleId)),
-      acknowledge: (evidence) => {
-        for (const edge of evidence) {
-          if (edge.type === 'stop-acknowledged') {
-            const token = captured.get(edge.handleId)
-            if (token) {
-              this.open.stopped(sessionId, edge.handleId, token)
-            }
-          }
-        }
-      }
-    }
+    return this.open.captureStops(sessionId, handleIds)
   }
 
   childWorkOpen(sessionId: string, filter?: 'non-agent'): boolean {

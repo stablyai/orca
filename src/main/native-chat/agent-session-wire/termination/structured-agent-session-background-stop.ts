@@ -2,7 +2,7 @@ import {
   agentChildWorkStopEvidence,
   type ReviewedCommand,
   type AgentChildWorkStopAcknowledgement
-} from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+} from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { CapturedChildWorkStops } from '../observations/structured-agent-session-status-ownership'

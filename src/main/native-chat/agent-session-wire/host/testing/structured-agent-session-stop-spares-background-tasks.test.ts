@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
-import { CancelParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
@@ -265,16 +266,20 @@ it.each([
 )
 
 it('requires fresh consent when a provider reuses a reviewed command handle before Stop arrives', async () => {
-  const original = childRecord({
-    id: 'web',
-    kind: 'command',
-    providerId: 'shell-1',
-    stoppable: true
-  })
-  const replacement = { ...original, invocation: { ...original.invocation, generation: 2 } }
+  const server = new AgentHookServer()
+  let children: AgentChildWorkView[] = []
   const current = await createQueuedMessageTestRig({
     hostDeps: {
-      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => [replacement] }
+      statusSink: {
+        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+        forget: (subject) => server.dropStructuredStatus(subject),
+        publishChildWork: (subject, evidence, provider) => {
+          const result = server.structuredChildWork.ingest(subject, evidence, provider)
+          children = server.structuredChildWork.views(subject)
+          return result
+        },
+        readChildWork: () => children
+      }
     },
     wrapAdapter: (adapter) => ({
       ...adapter,
@@ -293,6 +298,33 @@ it('requires fresh consent when a provider reuses a reviewed command handle befo
     const envelope = current.envelope(fields, 'agentSession.cancel', hostTestOperationId())
     return current.host.cancel(QUEUED_RIG_CALLER, CancelParams.parse({ envelope, ...fields }))
   }
+  const handle = { idKind: 'task_id', id: 'shell-1' } as const
+  const start = (observedAt: number): AgentChildWorkEvidence => ({
+    type: 'live',
+    observedAt,
+    child: { handle, kind: 'command', residency: 'background', state: 'working', stoppable: true }
+  })
+  current.host.publishChildWorkEvidence(SESSION, [start(1)])
+  const [original] = children
+  expect(original.providerId).toBe(handle.id)
+  let land = () => {}
+  current.host.publishChildWorkEvidence(
+    SESSION,
+    [{ type: 'removed', handle, observedAt: 2 }, start(3)],
+    {
+      appendItem: () => {},
+      publishChildWork: (_, publish) => {
+        land = () => publish(current.journal(), 1)
+        return { accepted: true }
+      }
+    }
+  )
+  // Live ownership moved, but even the host's stored view still shows the reviewed run.
+  expect(children[0]).toBe(original)
+  expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: false } })
+  land()
+  const [replacement] = children
+  expect(replacement.id).not.toBe(original.id)
   expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: false } })
   expect(await stop(replacement)).toMatchObject({ ok: true, value: { cancelled: true } })
 })

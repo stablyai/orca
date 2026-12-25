@@ -287,11 +287,9 @@ export class StructuredAgentSessionStatusFeed {
     onDrained?: () => void
   ): void {
     const publish = (session: StatusFeedSession, drained: boolean): void => {
-      if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
-        this.publish(sessionId, session.journal, undefined, observed)
-        if (drained) {
-          onDrained?.()
-        }
+      this.publish(sessionId, session.journal, undefined, observed)
+      if (drained) {
+        onDrained?.()
       }
     }
     this.ownership.publishChildWorkAfterWrites(this.deps, sessionId, evidence, producer, publish)

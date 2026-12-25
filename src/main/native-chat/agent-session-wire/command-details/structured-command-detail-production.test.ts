@@ -151,7 +151,7 @@ function host(
       sessionId,
       items,
       producerAt(boundFence),
-      () => ownership.deliverChildWork(sessionId, items, 'codex')
+      () => {}
     )
   const channel = new StructuredAgentSessionBackgroundTaskChannel(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; supplies only the deps the channel reads
