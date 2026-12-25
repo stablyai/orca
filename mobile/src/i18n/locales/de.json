@@ -987,11 +987,6 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "title": "Nutzungslimit",
-      "titleSession": "Sitzungslimit",
-      "titleWeekly": "Wochenlimit",
-      "titleWeeklyModel": "Wochenlimit für das Modell",
-      "titleCredits": "Limit für zusätzliche Nutzung",
       "metaReset": "Zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -2323,7 +2318,8 @@
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",
         "permissionAutoDescription": "Prüft Genehmigungsanfragen stellvertretend",
         "permissionFullAccessCodexDescription": "Fragt nie nach; kann jede Datei bearbeiten und das Netzwerk nutzen",
-        "permissionFullAccessDescription": "Fragt nie vor Änderungen oder Befehlen",
+        "permissionFullAccessDescription": "Fragt nie nach; in Chats auch nicht bei deinen Ask-Regeln und Hooks",
+        "permissionFullAccessSharedDescription": "Fragt nie vor Änderungen oder Befehlen",
         "permissionAgentSettings": "{{agent}}-Einstellungen",
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
@@ -3716,8 +3712,7 @@
       "stateClosed": "Geschlossen",
       "stateDraft": "Entwurf",
       "stateMerged": "Gemergt",
-      "stateOpen": "Offen",
-      "unavailable": "Checks nicht verfügbar"
+      "stateOpen": "Offen"
     },
     "tab": {
       "updated": "aktualisiert {{time}}",
@@ -4017,17 +4012,6 @@
     "backgroundTask": {
       "agent": "Hintergrundagent",
       "command": "Befehl im Hintergrund",
-      "countAgents_one": "{{count}} Agent",
-      "countAgents_other": "{{count}} Agenten",
-      "countMonitors_one": "{{count}} Überwachung",
-      "countMonitors_other": "{{count}} Überwachungen",
-      "countShellCommandOne": "1 Shell-Befehl",
-      "countShell_one": "{{count}} Shell",
-      "countShell_other": "{{count}} Shells",
-      "countTasks_one": "{{count}} Aufgabe",
-      "countTasks_other": "{{count}} Aufgaben",
-      "countWorkflows_one": "{{count}} Arbeitsablauf",
-      "countWorkflows_other": "{{count}} Arbeitsabläufe",
       "detailsUnavailable": "Aufgabendetails sind für diese Sitzung nicht verfügbar.",
       "outputFile": "Ausgabe: {{value0}}",
       "groupAgents": "Agenten",
@@ -4035,35 +4019,17 @@
       "groupShell": "Shell",
       "groupTasks": "Aufgaben",
       "groupWorkflows": "Arbeitsabläufe",
-      "headerTotalCount_one": "{{count}} Hintergrundaufgabe",
-      "headerTotalCount_other": "{{count}} Hintergrundaufgaben",
       "monitor": "Hintergrundüberwachung",
-      "monitoring": "Hintergrundaufgaben werden überwacht",
       "reasonBlocked": "fehlgeschlagen",
       "reasonWaiting": "Genehmigung erforderlich",
       "stateBlocked": "blockiert",
-      "stateBlockedCount_one": "{{value0}} blockiert",
-      "stateBlockedCount_other": "{{value0}} blockiert",
       "stateDone": "erledigt",
-      "stateDoneCount_one": "{{value0}} erledigt",
-      "stateDoneCount_other": "{{value0}} erledigt",
       "stateIdle": "gestoppt",
-      "stateIdleCount_one": "{{value0}} gestoppt",
-      "stateIdleCount_other": "{{value0}} gestoppt",
       "stateMonitoring": "Überwachung aktiv",
-      "stateMonitoringCount_one": "{{value0}} mit aktiver Überwachung",
-      "stateMonitoringCount_other": "{{value0}} mit aktiver Überwachung",
       "stateUnverifiable": "Status nicht verfügbar",
-      "stateUnverifiableCount_one": "{{value0}} mit nicht verfügbarem Status",
-      "stateUnverifiableCount_other": "{{value0}} mit nicht verfügbarem Status",
       "stateWaiting": "wartend",
-      "stateWaitingCount_one": "{{value0}} wartend",
-      "stateWaitingCount_other": "{{value0}} wartend",
       "stateWorking": "in Bearbeitung",
-      "stateWorkingCount_one": "{{value0}} in Bearbeitung",
-      "stateWorkingCount_other": "{{value0}} in Bearbeitung",
       "stop": "Stoppen",
-      "stopAll": "Hintergrundaufgaben stoppen",
       "stopTask": "{{value0}} stoppen",
       "task": "Hintergrundaufgabe",
       "workflow": "Arbeitsablauf im Hintergrund"
@@ -4339,7 +4305,7 @@
       "workspaceFile": "Datei im Arbeitsbereich"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Im Terminal fortsetzen"
+      "continueInTerminal": "Kopie im Terminal öffnen"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Zur neuesten Nachricht scrollen"
@@ -4946,7 +4912,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
-      "continueInChat": "Im Chat fortsetzen",
+      "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
       "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",
@@ -4956,11 +4922,6 @@
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
       "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen"
     },
     "terminalToolbar": {
       "directionPad": "D-Pad",
@@ -5355,7 +5316,8 @@
     },
     "commitRunners": {
       "actionFailed": "Aktion der Quellcodeverwaltung fehlgeschlagen",
-      "commitFailed": "Commit fehlgeschlagen"
+      "commitFailed": "Commit fehlgeschlagen",
+      "unconfirmed": "Nicht bestätigt. Prüfe die Commits vor dem erneuten Committen."
     },
     "conflictAbort": {
       "abortMerge": "Merge abbrechen",
@@ -5519,6 +5481,7 @@
       "discardButton": "Verwerfen",
       "discardConfirmMessage": "Änderungen an „{{path}}“ verwerfen? Dies kann nicht rückgängig gemacht werden.",
       "discardTitle": "Änderung verwerfen?",
+      "loadBranchesFailed": "Branches konnten nicht geladen werden",
       "openPrMessage": "Im Browser öffnen?",
       "openPrWithWarning": "Im Browser öffnen?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request erstellt",
@@ -6438,6 +6401,7 @@
     "listErrors": {
       "connectJiraFailed": "Verbindung zu Jira fehlgeschlagen",
       "connectLinearFailed": "Verbindung zu Linear fehlgeschlagen",
+      "createIssueUnconfirmed": "Nicht bestätigt. Prüfe die Issues vor dem erneuten Erstellen.",
       "createLinearIssueFailed": "Linear-Issue konnte nicht erstellt werden",
       "createProviderIssueFailed": "{{provider}}-Issue konnte nicht erstellt werden",
       "createTaskFailed": "Aufgabe konnte nicht erstellt werden",
@@ -7087,6 +7051,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "1804cd8c3f": "Anmeldung wird aktualisiert",
             "bf2e739f18": "Anmeldung nicht verfügbar",
             "f8f0f9d8cc": "Netzwerkproblem",
@@ -7133,6 +7102,9 @@
           },
           "StatusBar": {
             "c676918adc": "Systemstandard"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Früherer Stand vom {{time}}"
           }
         }
       }
@@ -7233,6 +7205,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel und nicht mit einem Abonnement angemeldet.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto verfügt über kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
@@ -7257,6 +7230,7 @@
           "antigravityNoQuotaReported": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet.",
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
+          "antigravityAccountUnconfirmed": "Antigravity-Nutzung ist nicht verfügbar. Orca konnte nicht bestätigen, zu welchem Konto sie gehört. Nutzung aktualisieren, um es erneut zu versuchen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
@@ -9616,7 +9590,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "cloudSignIn": {

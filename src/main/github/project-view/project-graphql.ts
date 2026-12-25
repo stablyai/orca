@@ -4,6 +4,7 @@ import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-fil
 import { graphqlQueryIsMutation } from '../../git/command-runner/hosted-cli/gh-idempotency'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   classifyProjectError,
   driftError,
@@ -77,9 +78,7 @@ export async function runGraphql<T>(
     } catch (parseErr) {
       return {
         ok: false,
-        error: driftError(
-          `failed to parse response (${parseErr instanceof Error ? parseErr.message : String(parseErr)})`
-        ),
+        error: driftError(`failed to parse response (${errorMessage(parseErr)})`),
         raw: { stderr, stdout }
       }
     }

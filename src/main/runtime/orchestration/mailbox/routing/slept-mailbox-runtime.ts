@@ -5,13 +5,20 @@ import { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { MailWakeInvocations } from './mail-wake-invocations'
-import { RuntimeSleptPaneResume } from './slept-pane-resume'
+import { RuntimeMailWakeAdmission } from './runtime-mail-wake-admission'
+import { SleptPaneResumer } from './slept-pane-resume'
 import { SleptMailboxWake } from './slept-mailbox-wake'
 import { SleptPaneHost } from './slept-pane-host'
 
 const NO_RECORDS: Readonly<Record<string, SleptMailRecord>> = Object.freeze({})
 
-export abstract class RuntimeSleptMailboxWakes extends RuntimeSleptPaneResume {
+export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission {
+  protected readonly sleptPaneResumer = new SleptPaneResumer({
+    mainHoldsPane: (worktreeId, paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey),
+    isGraphReady: () => this.graphStatus === 'ready',
+    getNotifier: () => this.notifier,
+    startPane: (pane, trigger) => this.ensureRestoredPaneStarted(pane, trigger)
+  })
   protected readonly mailWakeInvocations = new MailWakeInvocations()
   protected readonly sleptMailboxWake = new SleptMailboxWake({
     db: () => this._orchestrationDb,
@@ -21,7 +28,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeSleptPaneResume {
     waiters: (mailbox) => this.messageWaiters.get(mailbox),
     prepare: async (record) => {
       const prepareOnly = { prepareOnly: true }
-      if (!(await this.resumeSleptPaneTerminal(record.worktreeId, record.paneKey, prepareOnly))) {
+      if (!(await this.sleptPaneResumer.resume(record.worktreeId, record.paneKey, prepareOnly))) {
         throw new Error('Open the workspace to resume the agent')
       }
     },
@@ -54,11 +61,9 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeSleptPaneResume {
             }
             claimedId = claimed.mailWake?.id
             const launch = { launchToken: claimed.mailWake?.id }
-            const resumed = await this.resumeSleptPaneTerminal(
-              current.worktreeId,
-              current.paneKey,
-              launch
-            ).catch(() => false)
+            const resumed = await this.sleptPaneResumer
+              .resume(current.worktreeId, current.paneKey, launch)
+              .catch(() => false)
             if (!resumed) {
               // Nothing was launched, so a later edge may wake this pane again.
               this.settleMailWakeAttempt(claimed)

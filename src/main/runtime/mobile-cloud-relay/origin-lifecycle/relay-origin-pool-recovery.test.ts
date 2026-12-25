@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
-import type * as RateGateModule from '../director/relay-assign-rate-gate'
 import type { RelayAssignment } from '../director/relay-http-client'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
 import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
@@ -58,14 +57,6 @@ const origins = vi.hoisted(() => {
 })
 
 vi.mock('./relay-control-origin', () => ({ RelayControlOrigin: origins.FakeOrigin }))
-// The shared gate captured the real Date.now at import; pace on the faked clock instead.
-vi.mock('../director/relay-assign-rate-gate', async (importOriginal) => {
-  const gate = await importOriginal<typeof RateGateModule>()
-  return {
-    ...gate,
-    sharedRelayAssignRateGate: new gate.RelayAssignRateGate({ now: () => Date.now() })
-  }
-})
 
 const CELL = 'https://cell.example.test'
 const ASSIGNMENT: RelayAssignment = { v: 1, cellUrl: CELL, assignmentEpoch: 1, lease: 'lease' }

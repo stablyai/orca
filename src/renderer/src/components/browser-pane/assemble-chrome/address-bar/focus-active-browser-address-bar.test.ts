@@ -5,7 +5,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { consumeBrowserFocusRequest } from '../../host-guest/input/browser-focus'
+import { consumeBrowserFocusRequest } from '@/lib/browser/navigation/browser-focus'
 import {
   tryFocusActiveBrowserAddressBar,
   type ActiveBrowserAddressBarFocusState
