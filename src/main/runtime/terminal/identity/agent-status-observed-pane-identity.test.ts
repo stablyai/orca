@@ -314,4 +314,15 @@ it('startup compaction keeps the launch that named the conversation', () => {
     launchToken: 'A'
   })
   expect(canCoalesceStatus(first, { ...first, launchToken: undefined })).toBe(false)
+  const slept = makeEnrichedStatus({
+    providerSession: { key: 'session_id', id: 'old' },
+    payload: { agentType: 'claude', state: 'done', prompt: 'p' },
+    paneSleep: { ptyId: 'p' }
+  })
+  const liveAfterWake = makeEnrichedStatus({
+    providerSession: { key: 'session_id', id: 'old' },
+    payload: { agentType: 'claude', state: 'done', prompt: 'p' }
+  })
+  expect(canCoalesceStatus(slept, liveAfterWake)).toBe(false)
+  expect(canCoalesceStatus(liveAfterWake, slept)).toBe(false)
 })

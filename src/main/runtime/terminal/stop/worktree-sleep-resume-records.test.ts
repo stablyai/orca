@@ -6,10 +6,16 @@ import type {
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  enrichAgentStatusIpcPayload,
+  type AgentStatusRuntimeEnrichment
+} from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import { buildAgentStatusWindowPush } from '../../../agent-hooks/window/agent-status-window-push'
+import { createPtyRecord } from '../../agent-senders/agent-sender-associations-test-fixture'
+import { movedConversationLaunchConfig } from '../../session-lifecycle/projection/manual-pane-recovery'
 import {
   conversationLaunchStatement,
   holdLaunch,
@@ -17,7 +23,11 @@ import {
   retireLaunch,
   type PtyLaunchFacts
 } from '../launch/launch-evidence'
-import { hookStatusResumeCommand, resumeStatusFromHookRow } from './hook-status-resume-records'
+import {
+  hookStatusResumeCommand,
+  quitResumeRecords,
+  resumeStatusFromHookRow
+} from './hook-status-resume-records'
 import {
   applyWorktreeSleepResumeRecords,
   captureWorktreeSleepResumeRecords
@@ -220,14 +230,189 @@ it.each([
   }
 )
 
-it('ended launch answers none for an agent typed after it or a launchless terminal', () => {
+it.each([undefined, '', '   '])(
+  'a live tokenless report after an ended launch drops saved settings (token=%j)',
+  async (secondToken) => {
+    const pty = createPtyRecord('p', 'wt-a', 'i2')
+    recordFreshLaunch(pty, { agent: 'claude', token: 'A', config: bypass })
+    const server = new AgentHookServer()
+    let liveEmitted: EnrichedAgentHookEventPayload | undefined
+    let liveRow: AgentStatusIpcPayload | undefined
+    let savedAfterA: SleepingAgentSessionRecord | undefined
+    try {
+      server.ingestRemote(
+        {
+          paneKey,
+          worktreeId: 'wt-a',
+          source: 'claude',
+          launchToken: 'A',
+          providerSession: sessionA,
+          payload: { agentType: 'claude', state: 'working', prompt: 'first' }
+        },
+        null
+      )
+      const firstRow = server.getStatusSnapshotForPane(paneKey)[0]
+      const firstStatus = firstRow && resumeStatusFromHookRow(firstRow, undefined)
+      const firstCommand =
+        firstStatus &&
+        hookStatusResumeCommand({
+          status: firstStatus,
+          session: { ...session, sleepingAgentSessionsByPaneKey: {} },
+          worktreeId: 'wt-a',
+          launchConfigOf: (report) => conversationLaunchStatement(pty, report)
+        })
+      savedAfterA = firstCommand?.type === 'sleep' ? firstCommand.records[0] : undefined
+      expect(savedAfterA?.launchConfig).toEqual(bypass)
+
+      retireLaunch(pty)
+      server.setListener((emitted) => {
+        if (!emitted.isReplay) {
+          liveEmitted = emitted
+        }
+      })
+      server.ingestRemote(
+        {
+          paneKey,
+          worktreeId: 'wt-a',
+          source: 'claude',
+          ...(secondToken !== undefined ? { launchToken: secondToken } : {}),
+          providerSession: sessionA,
+          payload: { agentType: 'claude', state: 'working', prompt: 'manual resume' }
+        },
+        null
+      )
+      liveRow = server.getStatusSnapshotForPane(paneKey)[0]
+    } finally {
+      server.stop()
+    }
+    if (!liveEmitted || !liveRow || !savedAfterA) {
+      throw new Error('Expected live hook row after launch retirement')
+    }
+    expect(liveEmitted.paneSleep).toBeUndefined()
+    const runtime: AgentStatusRuntimeEnrichment = {
+      getAgentStatusTerminalHandleForPaneKey: () => undefined,
+      getAgentStatusOrchestrationContextForPaneKey: () => undefined,
+      getTerminalProcessIncarnation: () => null,
+      getConversationLaunchStatement: (report) => conversationLaunchStatement(pty, report)
+    }
+    const push = buildAgentStatusWindowPush(liveEmitted, runtime)
+    expect(push?.statusEvent.launchConfig).toBeNull()
+    expect(enrichAgentStatusIpcPayload(liveRow, runtime).launchConfig).toBeNull()
+
+    const sessionWithBypass: WorkspaceSessionState = {
+      ...session,
+      sleepingAgentSessionsByPaneKey: { [paneKey]: savedAfterA }
+    }
+    const liveStatus = resumeStatusFromHookRow(liveRow, undefined)
+    if (!liveStatus) {
+      throw new Error('Expected resume status from live report')
+    }
+    const hookCommand = hookStatusResumeCommand({
+      status: liveStatus,
+      session: sessionWithBypass,
+      worktreeId: 'wt-a',
+      launchConfigOf: (report) => conversationLaunchStatement(pty, report)
+    })
+    expect(hookCommand?.type).toBe('sleep')
+    if (hookCommand?.type === 'sleep') {
+      expect(hookCommand.records[0]?.launchConfig).toBeUndefined()
+    }
+
+    const sleepCapture = await captureWorktreeSleepResumeRecords({
+      worktreeId: 'wt-a',
+      paneKeysByPtyId: new Map([['p', [paneKey]]]),
+      launchByPtyId: new Map([['p', pty]]),
+      readRowsForPane: () => [liveRow],
+      previousStatusOf: () => liveRow,
+      readSavedRecord: async () => savedAfterA,
+      checkAgentPresence: null,
+      capturedAt: 9
+    })
+    const slept = applyWorktreeSleepResumeRecords(sessionWithBypass, sleepCapture, ['p'])
+    expect(slept?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toBeUndefined()
+
+    const quit = quitResumeRecords({
+      statuses: [liveStatus],
+      session: sessionWithBypass,
+      worktreeIdOf: () => 'wt-a',
+      launchConfigOf: (report) => conversationLaunchStatement(pty, report),
+      capturedAt: 9
+    })
+    expect(quit[0]?.launchConfig).toBeUndefined()
+
+    expect(
+      movedConversationLaunchConfig(
+        pty,
+        { agent: 'claude', providerSession: sessionA },
+        [liveRow],
+        savedAfterA
+      )
+    ).toBeUndefined()
+  }
+)
+
+it('a live report after sleep and wake drops the sleep mark and is judged as live', () => {
+  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(pty, { agent: 'claude', token: 'A', config: bypass })
+  const server = new AgentHookServer()
+  let afterWakeRow: AgentStatusIpcPayload | undefined
+  try {
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: () => true
+    })
+    server.ingestRemote(
+      {
+        paneKey,
+        worktreeId: 'wt-a',
+        source: 'claude',
+        launchToken: 'A',
+        providerSession: sessionA,
+        payload: { agentType: 'claude', state: 'working', prompt: 'before sleep' }
+      },
+      null
+    )
+    retireLaunch(pty)
+    expect(server.settleTerminalPaneSleep(paneKey, 'p', 'i2')).toBe(true)
+    const sleptRow = server.getStatusSnapshotForPane(paneKey)[0]
+    expect(sleptRow?.paneSleep).toBeDefined()
+    expect(conversationLaunchStatement(pty, sleptRow ?? {})).toBeUndefined()
+
+    server.retireSleepingPaneOnSpawn(paneKey, { agentType: 'claude', providerSession: sessionA })
+    server.ingestRemote(
+      {
+        paneKey,
+        worktreeId: 'wt-a',
+        source: 'claude',
+        providerSession: sessionA,
+        payload: { agentType: 'claude', state: 'working', prompt: 'typed after wake' }
+      },
+      null
+    )
+    afterWakeRow = server.getStatusSnapshotForPane(paneKey)[0]
+  } finally {
+    server.stop()
+  }
+  expect(afterWakeRow?.paneSleep).toBeUndefined()
+  expect(conversationLaunchStatement(pty, afterWakeRow ?? {})).toBeNull()
+})
+
+it('ended launch answers none for an agent typed after it or a launchless terminal, and unknown for sleep rows', () => {
   const launched: PtyLaunchFacts = { incarnationId: 'i2' }
   recordFreshLaunch(launched, { agent: 'claude', token: 'B', config: bypass })
   retireLaunch(launched)
   expect(
     conversationLaunchStatement(launched, { agentType: 'claude', launchToken: 'B' })
   ).toBeNull()
-  expect(conversationLaunchStatement(launched, { agentType: 'claude' })).toBeUndefined()
+  expect(conversationLaunchStatement(launched, { agentType: 'claude' })).toBeNull()
+  expect(
+    conversationLaunchStatement(launched, { agentType: 'claude', launchToken: '   ' })
+  ).toBeNull()
+  expect(
+    conversationLaunchStatement(launched, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
+  ).toBeUndefined()
   expect(
     conversationLaunchStatement(launched, { agentType: 'claude', launchToken: 'A' })
   ).toBeUndefined()
@@ -236,6 +421,9 @@ it('ended launch answers none for an agent typed after it or a launchless termin
   recordFreshLaunch(plain)
   expect(conversationLaunchStatement(plain, { agentType: 'claude' })).toBeNull()
   expect(conversationLaunchStatement(plain, { agentType: 'claude', launchToken: '' })).toBeNull()
+  expect(
+    conversationLaunchStatement(plain, { agentType: 'claude', paneSleep: { ptyId: 'p' } })
+  ).toBeUndefined()
   expect(
     conversationLaunchStatement(plain, { agentType: 'claude', launchToken: 'A' })
   ).toBeUndefined()
