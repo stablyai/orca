@@ -21,7 +21,7 @@ export function getWorkspaceSessionTabActivity(
   const browser = new Set<string>()
   const structuredChat = new Set<string>()
   for (const [key, tabs] of Object.entries(session?.browserTabsByWorktree ?? {})) {
-    if (tabs.length > 0) {
+    if (tabs.some((tab) => !tab.isPairedDesktopPage)) {
       browser.add(normalizeWorkspaceSessionKeyToWorkspaceId(key))
     }
   }

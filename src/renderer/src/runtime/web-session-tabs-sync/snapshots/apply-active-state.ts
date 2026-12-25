@@ -9,6 +9,10 @@ import {
   pruneTabGroupLayout,
   tabGroupLayoutEqual
 } from '../placement/tab-group-layout-tree'
+import {
+  pairedDesktopFrameKeepsActiveGroup,
+  selectionAfterPairedDesktopFrame
+} from './paired-desktop-frame-selection'
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
 
@@ -49,8 +53,12 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
       nextGroups?.find((group) => group.id === snapshot.activeGroupId)?.id ??
       nextGroups?.[0]?.id ??
       null)
+  // A paired desktop's own frame moves the user's focus only when its page held it or they asked.
+  const keepsSelection = options?.contentScope === 'browser' && !honorSnapshotActiveFocus
   const nextActiveGroupIdByWorktree =
-    nextGroups && state.activeGroupIdByWorktree[worktreeId] !== nextActiveGroupId
+    nextGroups &&
+    !(keepsSelection && pairedDesktopFrameKeepsActiveGroup(context)) &&
+    state.activeGroupIdByWorktree[worktreeId] !== nextActiveGroupId
       ? withWorktreeTabEntry(
           state,
           'activeGroupIdByWorktree',
@@ -134,47 +142,42 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     (a, b) => sameStringArray(a ?? [], b ?? []),
     context.batchContext
   )
-  const nextActiveWorktreeTabId =
-    intentTerminalId ??
-    intentMirroredAgent?.unifiedTab.id ??
-    currentVisibleStructuredTabId ??
-    nextActiveTerminalId
-  const nextActiveTabIdByWorktree =
-    (state.activeTabIdByWorktree[worktreeId] ?? null) !== nextActiveWorktreeTabId
-      ? withWorktreeEntry(
-          state,
-          'activeTabIdByWorktree',
-          worktreeId,
-          nextActiveWorktreeTabId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeTabIdByWorktree
-  const nextActiveBrowserTabIdByWorktree =
-    (state.activeBrowserTabIdByWorktree[worktreeId] ?? null) !== nextActiveBrowserWorkspaceId
-      ? withWorktreeEntry(
-          state,
-          'activeBrowserTabIdByWorktree',
-          worktreeId,
-          nextActiveBrowserWorkspaceId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeBrowserTabIdByWorktree
-  const nextActiveFileIdByWorktree =
-    (state.activeFileIdByWorktree[worktreeId] ?? null) !== nextActiveEditorFileId
-      ? withWorktreeEntry(
-          state,
-          'activeFileIdByWorktree',
-          worktreeId,
-          nextActiveEditorFileId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeFileIdByWorktree
+  const kept = keepsSelection ? selectionAfterPairedDesktopFrame(context, nextActiveGroupId) : null
+  const nextActiveWorktreeTabId = kept
+    ? kept.workspace.terminal
+    : (intentTerminalId ??
+      intentMirroredAgent?.unifiedTab.id ??
+      currentVisibleStructuredTabId ??
+      nextActiveTerminalId)
+  const nextWorktreeBrowserId = kept ? kept.workspace.browser : nextActiveBrowserWorkspaceId
+  const nextWorktreeFileId = kept ? kept.workspace.file : nextActiveEditorFileId
+  const nextActiveTabIdByWorktree = withWorktreeEntry(
+    state,
+    'activeTabIdByWorktree',
+    worktreeId,
+    nextActiveWorktreeTabId,
+    (current, next) => (current ?? null) === next,
+    context.batchContext,
+    false
+  )
+  const nextActiveBrowserTabIdByWorktree = withWorktreeEntry(
+    state,
+    'activeBrowserTabIdByWorktree',
+    worktreeId,
+    nextWorktreeBrowserId,
+    (current, next) => (current ?? null) === next,
+    context.batchContext,
+    false
+  )
+  const nextActiveFileIdByWorktree = withWorktreeEntry(
+    state,
+    'activeFileIdByWorktree',
+    worktreeId,
+    nextWorktreeFileId,
+    (current, next) => (current ?? null) === next,
+    context.batchContext,
+    false
+  )
 
   const isActiveWorktree = state.activeWorktreeId === worktreeId
   const focusIntentVisibleTabType =
@@ -232,12 +235,14 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
           : nextActiveEditorFileId
             ? ('editor' as const)
             : ('terminal' as const)
-  const nextVisibleTabType = honorSnapshotActiveFocus
-    ? (focusIntentVisibleTabType ??
-      currentVisibleTabTypeStillValid ??
-      snapshotVisibleTabType ??
-      fallbackVisibleTabType)
-    : (currentVisibleTabTypeStillValid ?? snapshotVisibleTabType ?? fallbackVisibleTabType)
+  const nextVisibleTabType = kept
+    ? kept.workspace.type
+    : honorSnapshotActiveFocus
+      ? (focusIntentVisibleTabType ??
+        currentVisibleTabTypeStillValid ??
+        snapshotVisibleTabType ??
+        fallbackVisibleTabType)
+      : (currentVisibleTabTypeStillValid ?? snapshotVisibleTabType ?? fallbackVisibleTabType)
 
   const currentActiveTerminalStillValid =
     state.activeTabId && (nextTerminalTabs ?? []).some((tab) => tab.id === state.activeTabId)
@@ -247,24 +252,34 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     state.activeFileId && nextWorktreeOpenFileIds.has(state.activeFileId)
       ? state.activeFileId
       : null
-  const nextActiveTabId = isActiveWorktree
-    ? (intentTerminalId ??
-      intentMirroredAgent?.unifiedTab.id ??
-      (snapshot.activeTabType === 'terminal'
-        ? nextActiveTerminalId
-        : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))
-    : state.activeTabId
-  const nextActiveBrowserTabId = isActiveWorktree
-    ? nextActiveBrowserWorkspaceId
-    : state.activeBrowserTabId
-  const nextActiveFileId = isActiveWorktree
-    ? snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
-      ? nextActiveEditorFileId
-      : (currentActiveEditorStillValid ?? nextActiveEditorFileId)
-    : state.activeFileId
-  const nextActiveTabType = isActiveWorktree ? nextVisibleTabType : state.activeTabType
+  const nextActiveTabId = kept
+    ? kept.shown.terminal
+    : isActiveWorktree
+      ? (intentTerminalId ??
+        intentMirroredAgent?.unifiedTab.id ??
+        (snapshot.activeTabType === 'terminal'
+          ? nextActiveTerminalId
+          : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))
+      : state.activeTabId
+  const nextActiveBrowserTabId = kept
+    ? kept.shown.browser
+    : isActiveWorktree
+      ? nextActiveBrowserWorkspaceId
+      : state.activeBrowserTabId
+  const nextActiveFileId = kept
+    ? kept.shown.file
+    : isActiveWorktree
+      ? snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
+        ? nextActiveEditorFileId
+        : (currentActiveEditorStillValid ?? nextActiveEditorFileId)
+      : state.activeFileId
+  const nextActiveTabType = kept
+    ? kept.shown.type
+    : isActiveWorktree && nextVisibleTabType
+      ? nextVisibleTabType
+      : state.activeTabType
   const nextActiveTabTypeByWorktree =
-    state.activeTabTypeByWorktree[worktreeId] !== nextVisibleTabType
+    nextVisibleTabType && state.activeTabTypeByWorktree[worktreeId] !== nextVisibleTabType
       ? withWorktreeEntry(
           state,
           'activeTabTypeByWorktree',
@@ -277,14 +292,12 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
 
   return {
     ...context,
-    nextActiveGroupId,
     nextActiveGroupIdByWorktree,
     nextLayoutByWorktree,
     nextTabBarOrderByWorktree,
     nextActiveTabIdByWorktree,
     nextActiveBrowserTabIdByWorktree,
     nextActiveFileIdByWorktree,
-    nextVisibleTabType,
     nextActiveTabId,
     nextActiveBrowserTabId,
     nextActiveFileId,

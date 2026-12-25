@@ -12,7 +12,9 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     batchContext,
     worktreeId,
     nextTerminalTabs,
+    options,
     nextBrowserTabs,
+    mirroredBrowserWorkspaceIds,
     nextUnifiedTabs,
     nextGroups,
     clientOwnedPlacement,
@@ -31,11 +33,19 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     sameTerminalTabs,
     batchContext
   )
+  const shownBrowserTabs =
+    nextBrowserTabs && options?.contentScope === 'browser'
+      ? nextBrowserTabs.map((tab) =>
+          mirroredBrowserWorkspaceIds.has(tab.id)
+            ? { ...tab, isPairedDesktopPage: true as const }
+            : tab
+        )
+      : nextBrowserTabs
   const nextBrowserTabsByWorktree = withWorktreeEntry(
     state,
     'browserTabsByWorktree',
     worktreeId,
-    nextBrowserTabs,
+    shownBrowserTabs,
     sameBrowserWorkspaces,
     batchContext
   )

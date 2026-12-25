@@ -4,6 +4,7 @@ import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-l
 import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
+import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { buildMobileSessionTabSnapshots } from '../../sync-runtime-graph/mobile-session-snapshots'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
@@ -32,9 +33,15 @@ type Mocks = {
   streams: ReturnType<typeof createFakeLayoutStreams> | null
   owners: Map<string, string>
   ownHostId: string | null
+  rpcs: unknown[][]
 }
 
-const mocks = vi.hoisted((): Mocks => ({ streams: null, owners: new Map(), ownHostId: null }))
+const mocks = vi.hoisted((): Mocks => ({
+  streams: null,
+  owners: new Map(),
+  ownHostId: null,
+  rpcs: []
+}))
 
 vi.mock('../frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -52,7 +59,10 @@ vi.mock('../../browser/client-hosting/browser-client-host-identity', () => ({
 }))
 
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async () => ({ ok: true })
+  callRuntimeRpc: async (...args: unknown[]) => {
+    mocks.rpcs.push(args.slice(0, 3))
+    return { ok: true }
+  }
 }))
 
 /** The other desktop's own tab list for the server's workspace. */
@@ -137,6 +147,7 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     mocks.streams = createFakeLayoutStreams()
     mocks.owners.clear()
     mocks.ownHostId = null
+    mocks.rpcs = []
     resetMirroredTerminalTabsForTests()
     useAppStore.setState({
       worktreesByRepo: {
@@ -294,6 +305,12 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     }
     expect(owners()).toEqual({ srv: ENV, own: DESKTOP })
     expect(
+      store.getState().browserTabsByWorktree[WT]?.map((tab) => [tab.title, tab.isPairedDesktopPage])
+    ).toEqual([
+      ['srv', undefined],
+      ['own', true]
+    ])
+    expect(
       store.getState().unifiedTabsByWorktree[WT]?.find((tab) => tab.id === 'row-srv')
         ?.executionHostId
     ).toBe('runtime:web-env-1')
@@ -302,6 +319,119 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     expect(owners()).toEqual({ srv: ENV, own: DESKTOP })
     mirrorSnapshot(store, DESKTOP, desktopFrame([], 3))
     expect(owners()).toEqual({ srv: ENV })
+  })
+
+  it('sleeps without closing the other desktop’s page, which stays listed but is no activity here', async () => {
+    const { store, send, rows } = open()
+    const worktree = makeWorktree({
+      id: WT,
+      repoId: 'repo',
+      hostId: toRuntimeExecutionHostId(ENV)
+    })
+    store.setState({ worktreesByRepo: { repo: [worktree] } })
+    await send({ [WT]: withServerRunTab(serverLayout([]), 'srv') })
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own'], 1))
+    const isAsleep = () => createWorkspaceAsleepCheck(store.getState())(worktree)
+    expect(isAsleep()).toBe(false)
+
+    store.getState().shutdownWorktreeBrowsers(WT, { keepPairedDesktopTabs: true })
+    const tabCloses = () => mocks.rpcs.filter(([, method]) => method === 'browser.tabClose')
+    expect(tabCloses()).toEqual([])
+    expect(rows().pages).toEqual([['own', DESKTOP]])
+    expect(isAsleep()).toBe(true)
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own', 'second'], 2))
+    expect(isAsleep()).toBe(true)
+
+    store.getState().closeBrowserTab('tab-own')
+    expect(tabCloses()).toEqual([
+      [
+        { kind: 'environment', environmentId: DESKTOP },
+        'browser.tabClose',
+        { worktree: `id:${WT}`, page: 'own' }
+      ]
+    ])
+  })
+
+  it('keeps the server’s groups, layout and the selection through the other desktop’s frames', async () => {
+    const { store, send } = open()
+    const drawn = withServerRunTab(
+      serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty')]),
+      'srv'
+    )
+    await send({
+      [WT]: {
+        ...drawn,
+        groups: [...drawn.groups, { id: 'empty-group', tabIds: [] }],
+        groupLayout: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: HOST_GROUP },
+          second: { type: 'leaf', groupId: 'empty-group' }
+        }
+      }
+    })
+    store.setState({
+      activeWorktreeId: WT,
+      activeGroupIdByWorktree: { [WT]: 'empty-group' },
+      activeBrowserTabId: 'tab-srv',
+      activeBrowserTabIdByWorktree: {},
+      activeTabType: 'browser',
+      activeTabTypeByWorktree: {}
+    })
+    const view = () => {
+      const state = store.getState()
+      return {
+        groups: state.groupsByWorktree[WT]?.map((group) => [group.id, group.tabOrder]),
+        layout: state.layoutByWorktree[WT],
+        activeGroup: state.activeGroupIdByWorktree[WT],
+        browser: [state.activeBrowserTabId, state.activeBrowserTabIdByWorktree[WT]],
+        type: [state.activeTabType, state.activeTabTypeByWorktree[WT]]
+      }
+    }
+    const before = {
+      groups: [
+        [HOST_GROUP, ['web-terminal-host-tab-1', 'row-srv']],
+        ['empty-group', []]
+      ],
+      layout: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: HOST_GROUP },
+        second: { type: 'leaf', groupId: 'empty-group' }
+      },
+      activeGroup: 'empty-group',
+      browser: ['tab-srv', undefined],
+      type: ['browser', undefined]
+    }
+    expect(view()).toEqual(before)
+    const groups = store.getState().groupsByWorktree
+
+    mirrorSnapshot(store, DESKTOP, desktopFrame([], 1))
+    expect(view()).toEqual(before)
+    expect(store.getState().groupsByWorktree).toBe(groups)
+
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own'], 2))
+    expect(view()).toEqual({
+      ...before,
+      groups: [before.groups[0], ['empty-group', ['row-own']]]
+    })
+    mirrorSnapshot(store, DESKTOP, desktopFrame([], 3))
+    expect(view()).toEqual(before)
+
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own'], 4))
+    store.setState({
+      activeGroupIdByWorktree: { [WT]: HOST_GROUP },
+      activeBrowserTabId: 'tab-own',
+      activeBrowserTabIdByWorktree: { [WT]: 'tab-own' },
+      activeTabTypeByWorktree: { [WT]: 'browser' }
+    })
+    mirrorSnapshot(store, DESKTOP, desktopFrame([], 5))
+    expect(view()).toEqual({
+      ...before,
+      activeGroup: HOST_GROUP,
+      browser: ['tab-srv', 'tab-srv'],
+      type: ['terminal', 'terminal']
+    })
   })
 
   it('takes no server tab from an older desktop while that tab is not drawn here yet', async () => {

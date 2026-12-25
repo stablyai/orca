@@ -1,6 +1,8 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { browserPagesOnlySessionTabs } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 import { useAppStore } from '@/store/index'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
+import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { otherRuntimeOwningWorktree } from '../identity/session-tabs-frame-owner'
 import type { WebSessionTabsSnapshotApplyOptions } from '../state'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
@@ -32,28 +34,18 @@ export function scopeSessionTabsFrame(
       ?.serverLayout?.()
       ?.browserTabs.flatMap((tab) => (tab.clientHost?.desktopOnly ? [] : [tab.id]))
   )
-  const pages: RuntimeMobileSessionTabsResult = {
-    ...snapshot,
-    navigationIntent: undefined,
-    activeGroupId: null,
-    activeTabId: null,
-    activeTabType: null,
-    tabGroups: undefined,
-    tabGroupLayout: undefined,
-    retiredTerminalSurfaces: undefined,
-    closedTerminalSurfaces: undefined,
-    agentSessionsUnverifiable: true,
-    tabs: snapshot.tabs.filter(
-      (tab) =>
-        tab.type === 'browser' &&
-        tab.placement?.kind !== 'client' &&
-        !serverTabIds.has(tab.browserWorkspaceId)
-    )
-  }
+  const pages = browserPagesOnlySessionTabs(
+    snapshot,
+    (tab) => tab.placement?.kind !== 'client' && !serverTabIds.has(tab.browserWorkspaceId)
+  )
   carryBrowserInitializationReceipt(snapshot, pages)
   return {
     snapshot: pages,
-    options: { ...options, contentScope: 'browser' },
+    options: {
+      ...options,
+      contentScope: 'browser',
+      keepsServerGroups: isFrameDrawnServerWorkspace(server, snapshot.worktree)
+    },
     isPairedDesktopFrame: true
   }
 }

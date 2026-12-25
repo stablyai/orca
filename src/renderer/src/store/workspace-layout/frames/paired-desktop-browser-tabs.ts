@@ -5,6 +5,7 @@ import {
   isLiveEnvironment,
   type RuntimeEnvironmentCatalogState
 } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
@@ -56,6 +57,19 @@ export function pairedDesktopBrowserTab(
     isLiveEnvironment(state, row.environmentId)
     ? row.tab
     : null
+}
+
+/** The workspace's browser tabs that another desktop runs, not its server or this desktop. */
+export function pairedDesktopBrowserTabIds(
+  state: AppState,
+  workspace: string
+): ReadonlySet<string> {
+  const server = mirroredRuntimeEnvironmentIdForWorkspace(state, workspace)
+  return new Set(
+    (state.browserTabsByWorktree[workspace] ?? []).flatMap(({ id }) =>
+      server && pairedDesktopBrowserTab(state, workspace, id, server) ? [id] : []
+    )
+  )
 }
 
 /** By browser tab: the pages of a tab `built` draws for its server but the store has from a paired
