@@ -24,12 +24,11 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
-import type { AppState } from '../../../types'
 
-export type ActiveWorkspaceSelection = Pick<
-  AppState,
-  'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId'
->
+export type ActiveWorkspaceSelection = {
+  activeWorkspaceKey: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+}
 
 /** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
