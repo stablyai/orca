@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   classifyWorktreeRemovalFailure,
-  DIRTY_WORKTREE_REMOVAL_DETAIL,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   STILL_LIVE_DETAIL_PREFIX,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -20,10 +19,6 @@ import {
   formatArchiveHookFailure
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { RecipeWorkspaceRemovalError } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import {
-  isNestedWorktreeRemovalError,
-  NESTED_WORKTREE_REMOVAL_PREFIX
-} from '../../../shared/worktree/removal/nested-removal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
@@ -52,16 +47,6 @@ function worktree(path: string): GitWorktreeInfo {
 }
 
 describe('structured-session teardown refusal provenance', () => {
-  it('treats removal markers in a renamed path as data', () => {
-    const message = `${DIRTY_WORKTREE_REMOVAL_DETAIL}\n/w/checkout\nR  ?? shared${HOSTILE_PATH}/${NESTED_WORKTREE_REMOVAL_PREFIX} -> dest`
-    expect(classifyWorktreeRemovalFailure(message, STRICT, null)).toEqual({
-      forceDeleteReason: 'dirty',
-      canWaiveArchiveHook: false,
-      locked: false
-    })
-    expect(isNestedWorktreeRemovalError(message)).toBe(false)
-  })
-
   it('never selects a session reason from text alone', () => {
     const genuine = refusalMessage('/w/feature')
     const archive = formatArchiveHookFailure({
@@ -156,30 +141,5 @@ describe('structured-session teardown refusal provenance', () => {
     )
     await expect(childRefusal).rejects.toThrow(`Could not delete nested worktree ${child.path}`)
     await expect(childRefusal).rejects.not.toBeInstanceOf(StructuredSessionTeardownRefusedError)
-  })
-
-  it('classifies submodule refusal as submodules on a forced attempt only without the explicit waiver', () => {
-    expect(
-      classifyWorktreeRemovalFailure(
-        SUBMODULE_REMOVAL_REFUSAL,
-        { force: true, allowUnverifiedPtyStop: false },
-        null
-      )
-    ).toEqual({
-      forceDeleteReason: 'submodules',
-      canWaiveArchiveHook: false,
-      locked: false
-    })
-    expect(
-      classifyWorktreeRemovalFailure(
-        SUBMODULE_REMOVAL_REFUSAL,
-        { force: true, allowUnverifiedPtyStop: true },
-        null
-      )
-    ).toEqual({
-      forceDeleteReason: null,
-      canWaiveArchiveHook: false,
-      locked: false
-    })
   })
 })

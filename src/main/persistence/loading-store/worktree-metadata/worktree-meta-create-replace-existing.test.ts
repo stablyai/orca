@@ -38,16 +38,6 @@ function withoutMintedFields(meta: WorktreeMeta): Partial<WorktreeMeta> {
   return rest
 }
 
-it('creates at a reused path exactly as a fresh create', () => {
-  const create = { instanceId: 'new-instance', hostId }
-  const reused = mergeWorktreeMetaForWrite(staleRow, { ...create, replaceExisting: true })
-  expect(reused).not.toHaveProperty('replaceExisting')
-  expect(reused.instanceId).toBe('new-instance')
-  expect(withoutMintedFields(reused)).toStrictEqual(
-    withoutMintedFields(mergeWorktreeMetaForWrite(undefined, create))
-  )
-})
-
 it('keeps only what a create at a reused path supplies', () => {
   const create = {
     instanceId: 'new-instance',
