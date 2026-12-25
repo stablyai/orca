@@ -1,4 +1,4 @@
-import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 
 export function bindBotGroupPeerMail(

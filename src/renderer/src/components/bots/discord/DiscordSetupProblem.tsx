@@ -6,7 +6,7 @@ import { refreshBotDiscord } from '@/lib/bot-discord-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import type { BotDiscordSetupStep } from './discord-setup-step'
 
