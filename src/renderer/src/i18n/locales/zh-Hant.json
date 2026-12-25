@@ -27889,8 +27889,8 @@
         "stackRegistrationFailed": "PR 已建立，但 GitHub 無法將其加入堆疊。請重試以完成堆疊註冊。"
       },
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
-      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中（在 macOS 與 Linux 上為 shell 設定檔）設定 ORCA_GITEA_TOKEN，並重新啟動 Orca。在「設定 > 整合」中僅輸入你的 Gitea 伺服器 URL（或設定 ORCA_GITEA_API_BASE_URL）。",
-      "signInHintGitea": "在此環境中設定 ORCA_GITEA_TOKEN，並在「設定 > 整合」中設定你的 Gitea 伺服器 URL",
+      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在「設定 > 整合」中連接此 Gitea 伺服器。你也可以在此環境中（在 macOS 與 Linux 上為 shell 設定檔）設定 ORCA_GITEA_TOKEN、重新啟動 Orca，並在「設定 > 整合」中輸入伺服器 URL（或設定 ORCA_GITEA_API_BASE_URL）。",
+      "signInHintGitea": "在「設定 > 整合」中連接 Gitea，或設定 ORCA_GITEA_TOKEN 與伺服器 URL",
       "baseAndTitleRequired": "必須提供基底分支和標題。",
       "authRequiredAzureDevOps": "Azure DevOps 尚未通過身分驗證。下一步：在此環境中設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）。",
       "signInHintAzureDevOps": "設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）"
@@ -36878,5 +36878,39 @@
   "resetUndo": {
     "message": "{{setting}} 已重設為預設值",
     "undo": "復原"
+  },
+  "gitea": {
+    "status": {
+      "added": "已新增",
+      "modified": "已修改",
+      "deleted": "已刪除",
+      "renamed": "已重新命名",
+      "copied": "已複製",
+      "changed": "已變更",
+      "open": "開啟中",
+      "closed": "已關閉",
+      "merged": "已合併",
+      "draft": "草稿",
+      "pending": "待處理",
+      "success": "成功",
+      "failure": "失敗",
+      "error": "錯誤",
+      "warning": "警告",
+      "merge": "合併",
+      "squash": "壓縮並合併",
+      "rebase": "變基並合併",
+      "cancelled": "已取消",
+      "skipped": "已略過",
+      "running": "執行中"
+    },
+    "errors": {
+      "loadPullRequest": "無法載入部分 PR 資料。"
+    },
+    "readFailed": {
+      "retry": "重試",
+      "comments": "無法載入留言。",
+      "reviewComments": "無法載入行內留言。",
+      "files": "無法載入已變更的檔案。"
+    }
   }
 }

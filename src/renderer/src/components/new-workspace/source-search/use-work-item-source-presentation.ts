@@ -255,6 +255,7 @@ export function useWorkItemSourcePresentation(
     ? jiraSource.loading
     : githubLoading ||
       gitlabLoading ||
+      giteaLoading ||
       branchesLoading ||
       visibleLinearLoading ||
       jiraLoading ||

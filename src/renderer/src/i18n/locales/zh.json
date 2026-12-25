@@ -27869,11 +27869,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} 未通过身份验证。下一步：在此环境中运行 {{command}}",
       "authRequiredVariable": "{{providerName}} 未通过身份验证。下一步：在此环境中设置 {{variable}}",
-      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中（在 macOS 和 Linux 上为 shell 配置文件）设置 ORCA_GITEA_TOKEN 并重启 Orca。在“设置 > 集成”中仅填写你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
+      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在“设置 > 集成”中连接此 Gitea 服务器。你也可以在此环境中（在 macOS 和 Linux 上为 shell 配置文件）设置 ORCA_GITEA_TOKEN、重启 Orca，并在“设置 > 集成”中填写服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
       "authRequiredBitbucket": "Bitbucket 未通过身份验证。下一步：在“设置 > 集成”中连接 Bitbucket，或在此环境中设置 ORCA_BITBUCKET_*",
       "signInHintCommand": "在此环境中运行 {{command}}",
       "signInHintVariable": "在此环境中设置 {{variable}}",
-      "signInHintGitea": "在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL",
+      "signInHintGitea": "在“设置 > 集成”中连接 Gitea，或设置 ORCA_GITEA_TOKEN 和服务器 URL",
       "signInHintBitbucket": "在“设置 > 集成”中连接 Bitbucket",
       "dirty": "请在创建 {{reviewLabel}} 之前提交或放弃本地更改",
       "detachedHead": "请在创建 {{reviewLabel}} 之前切换到某个分支",
@@ -36939,5 +36939,39 @@
   "resetUndo": {
     "message": "{{setting}} 已重置为默认值",
     "undo": "撤销"
+  },
+  "gitea": {
+    "status": {
+      "added": "已添加",
+      "modified": "已修改",
+      "deleted": "已删除",
+      "renamed": "已重命名",
+      "copied": "已复制",
+      "changed": "已更改",
+      "open": "开放",
+      "closed": "已关闭",
+      "merged": "已合并",
+      "draft": "草稿",
+      "pending": "待办的",
+      "success": "成功",
+      "failure": "失败",
+      "error": "错误",
+      "warning": "警告",
+      "merge": "合并",
+      "squash": "压缩合并",
+      "rebase": "变基并合并",
+      "cancelled": "已取消",
+      "skipped": "已跳过",
+      "running": "运行中"
+    },
+    "errors": {
+      "loadPullRequest": "无法加载部分拉取请求数据。"
+    },
+    "readFailed": {
+      "retry": "重试",
+      "comments": "无法加载评论。",
+      "reviewComments": "无法加载行内评论。",
+      "files": "无法加载已更改的文件。"
+    }
   }
 }

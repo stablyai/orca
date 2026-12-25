@@ -27911,11 +27911,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",
-      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).",
+      "authRequiredGitea": "Gitea is not authenticated. Next step: connect this Gitea server in Settings > Integrations. You can also set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile), restart Orca, and set the server URL there (or ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket is not authenticated. Next step: connect Bitbucket in Settings > Integrations, or set ORCA_BITBUCKET_* in this environment.",
       "signInHintCommand": "Run {{command}} in this environment",
       "signInHintVariable": "Set {{variable}} in this environment",
-      "signInHintGitea": "Set ORCA_GITEA_TOKEN in this environment and your Gitea server URL in Settings > Integrations",
+      "signInHintGitea": "Connect Gitea in Settings > Integrations, or set ORCA_GITEA_TOKEN and your server URL",
       "signInHintBitbucket": "Connect Bitbucket in Settings > Integrations",
       "dirty": "commit or discard local changes before creating a {{reviewLabel}}.",
       "detachedHead": "switch to a branch before creating a {{reviewLabel}}.",
@@ -36946,5 +36946,39 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "gitea": {
+    "status": {
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "copied": "Copied",
+      "changed": "Changed",
+      "open": "Open",
+      "closed": "Closed",
+      "merged": "Merged",
+      "draft": "Draft",
+      "pending": "Pending",
+      "success": "Success",
+      "failure": "Failure",
+      "error": "Error",
+      "warning": "Warning",
+      "merge": "Merge",
+      "squash": "Squash and merge",
+      "rebase": "Rebase and merge",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "running": "Running"
+    },
+    "errors": {
+      "loadPullRequest": "Some pull request data could not be loaded."
+    },
+    "readFailed": {
+      "retry": "Retry",
+      "comments": "Couldn't load comments.",
+      "reviewComments": "Couldn't load line comments.",
+      "files": "Couldn't load changed files."
+    }
   }
 }

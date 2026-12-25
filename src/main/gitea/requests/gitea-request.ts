@@ -1,4 +1,4 @@
-import { giteaApiBaseUrlForRepo, giteaTokenForBaseUrl } from '../auth-config'
+import { getGiteaAuthConfig, giteaApiBaseUrlForRepo, giteaTokenForBaseUrl } from '../auth-config'
 import { getServerForRepo } from '../servers/gitea-server-store'
 import type { GiteaRepoRef } from '../repository-ref'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
@@ -34,9 +34,9 @@ export type GiteaWriteResult<T> =
 
 export async function resolveGiteaAuth(repo: GiteaRepoRef): Promise<GiteaResolvedAuth> {
   // ORCA_GITEA_API_BASE_URL reaches every repo; the Settings URL only same-host SSH remotes.
-  const apiBaseUrl = giteaApiBaseUrlForRepo(repo)
+  const apiBaseUrl = await giteaApiBaseUrlForRepo(repo)
   // ORCA_GITEA_TOKEN only goes to the configured server URL, never to a host named by a cloned remote.
-  const token = giteaTokenForBaseUrl(apiBaseUrl)
+  const token = giteaTokenForBaseUrl(apiBaseUrl, await getGiteaAuthConfig())
   if (token && giteaApiBelongsToRepoHost(apiBaseUrl, repo.host)) {
     return { apiBaseUrl, token }
   }

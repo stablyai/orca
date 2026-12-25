@@ -13,7 +13,13 @@ import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import type { GiteaWorkItemFilter } from '../../../../src/shared/gitea/gitea-types'
+import type {
+  GiteaView,
+  GitLabFilter,
+  GitLabView,
+  LinearFilter
+} from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {

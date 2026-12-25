@@ -46,8 +46,9 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
+// The remote's own API base keeps same-named repos on two servers apart, even when both route to one URL.
 function giteaPullRequestScanKey(repo: GiteaRepoRef, baseUrl: string): string {
-  return `${baseUrl}/${encodedRepoPath(repo)}`
+  return `${repo.apiBaseUrl}|${baseUrl}/${encodedRepoPath(repo)}`
 }
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
@@ -66,8 +67,9 @@ async function getCommitStatus(
     return 'neutral'
   }
   const data = await requestJsonAtBase<RawGiteaCombinedStatus>(
-    await giteaApiBaseUrlForRepo(repo),
-    `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`
+    auth.apiBaseUrl,
+    `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`,
+    { token: auth.token }
   )
   return deriveGiteaCommitStatus(data)
 }
@@ -118,63 +120,6 @@ async function findPullRequestByHead(
   return first === undefined ? null : matchesBranch(first, branch) ? first : undefined
 }
 
-export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
-  const { config, firstRun } = await getGiteaAuthSnapshot()
-  const status = await probeGiteaAuth(config)
-  return firstRun ? { ...status, loginShellPending: true } : status
-}
-
-async function probeGiteaAuth(config: GiteaAuthConfig): Promise<GiteaAuthStatus> {
-  const tokenConfigured = config.token !== null
-  const baseUrlFromEnv = config.apiBaseUrlFromEnv === true
-  if (!config.apiBaseUrl) {
-    // A token without a server URL is never sent, so only saved servers can authenticate.
-    const saved = await savedServerAuthStatus()
-    return saved.configured
-      ? { ...saved, baseUrlFromEnv }
-      : { ...saved, baseUrlFromEnv, tokenConfigured }
-  }
-  if (!tokenConfigured) {
-    const version = await requestJsonAtBase<{ version?: string }>(config.apiBaseUrl, '/version', {
-      timeoutMs: 4000,
-      authConfig: config
-    })
-    return {
-      configured: version !== null,
-      authenticated: false,
-      account: null,
-      baseUrl: config.apiBaseUrl,
-      baseUrlFromEnv,
-      tokenConfigured
-    }
-  }
-  const user = await requestJsonAtBase<{
-    login?: string | null
-    username?: string | null
-    full_name?: string | null
-  }>(config.apiBaseUrl, '/user', { timeoutMs: 4000, authConfig: config })
-  return {
-    configured: true,
-    authenticated: user !== null,
-    account: user?.login ?? user?.username ?? user?.full_name ?? null,
-    baseUrl: config.apiBaseUrl,
-    baseUrlFromEnv,
-    tokenConfigured
-  }
-}
-
-// Servers connected in Settings authenticate when their token was verified at connect time.
-async function savedServerAuthStatus(): Promise<GiteaAuthStatus> {
-  const server = (await getServerTokens().catch(() => []))[0]?.server
-  return {
-    configured: Boolean(server),
-    authenticated: Boolean(server),
-    account: server?.account ?? null,
-    baseUrl: server?.baseUrl ?? null,
-    tokenConfigured: Boolean(server)
-  }
-}
-
 export async function getGiteaPullRequest(
   repoPath: string,
   prNumber: number,
@@ -191,8 +136,9 @@ export async function getGiteaPullRequest(
   }
   const auth = await resolveGiteaAuth(repo)
   const raw = await requestJsonAtBase<RawGiteaPullRequest>(
-    await giteaApiBaseUrlForRepo(repo),
-    `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}`
+    auth.apiBaseUrl,
+    `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}`,
+    { token: auth.token }
   )
   return raw ? normalizePullRequest(repo, auth, raw) : null
 }
@@ -223,8 +169,8 @@ export async function getGiteaPullRequestForBranch(
     return null
   }
 
-  // Snapshot the base once so a Settings change cannot mix lookups across servers.
-  const apiBase = await giteaApiBaseUrlForRepo(repo)
+  // Snapshot the server once so a Settings change cannot mix lookups across servers.
+  const auth = await resolveGiteaAuth(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
   const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
     findVisibleBranchPullRequest(pulls, {
@@ -250,7 +196,7 @@ export async function getGiteaPullRequestForBranch(
           throwOnFailure ? `${scanKey}::strict` : scanKey,
           (page) =>
             requestJsonPageAtBase<RawGiteaPullRequest>(
-              apiBase,
+              auth.apiBaseUrl,
               pullsPath,
               {
                 searchParams: {

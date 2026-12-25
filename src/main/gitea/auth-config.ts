@@ -134,13 +134,10 @@ export async function giteaApiBaseUrlForRepo(repo: {
 }
 
 // Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching the request origin so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
-export function giteaTokenForBaseUrl(
-  baseUrl: string,
-  config: GiteaAuthConfig
-): Record<string, string> {
+export function giteaTokenForBaseUrl(baseUrl: string, config: GiteaAuthConfig): string | null {
   // Node's fetch quotes a header value with a line break in its error, and that error is logged.
   if (!config.token || /[\r\n]/.test(config.token) || !config.apiBaseUrl) {
-    return {}
+    return null
   }
   try {
     const target = new URL(baseUrl)

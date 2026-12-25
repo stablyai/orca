@@ -4,6 +4,7 @@ import {
   forgeCredentialTarget,
   type ForgeRepoSelector
 } from '../source-control/forge/forge-credential-target'
+import type { WebGiteaRuntimeMethod } from '@/web/preload-api/gitea/web-gitea-routes'
 import { createRuntimeGiteaApi } from './runtime-gitea-api'
 
 const GITEA_RPC_TIMEOUT_MS = 30_000
@@ -28,14 +29,15 @@ export function giteaApiFor(selector: ForgeRepoSelector): GiteaApi {
     return window.api.gitea
   }
   const sourceRepoId = selector.sourceContext?.repoId?.trim() || null
-  return createRuntimeGiteaApi((method, params) =>
-    callRuntimeRpc(
-      { kind: 'environment', environmentId: target.environmentId },
-      method,
-      withSourceRepo(params, sourceRepoId),
-      {
-        timeoutMs: GITEA_RPC_TIMEOUT_MS
-      }
-    )
+  return createRuntimeGiteaApi(
+    async <Result>(method: WebGiteaRuntimeMethod, params?: unknown): Promise<Result> =>
+      callRuntimeRpc<Result>(
+        { kind: 'environment', environmentId: target.environmentId },
+        method,
+        withSourceRepo(params, sourceRepoId),
+        {
+          timeoutMs: GITEA_RPC_TIMEOUT_MS
+        }
+      )
   )
 }

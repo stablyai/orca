@@ -27700,11 +27700,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} için kimlik doğrulaması yapılmamış. Sonraki adım: bu ortamda {{command}} komutunu çalıştırın.",
       "authRequiredVariable": "{{providerName}} için kimlik doğrulaması yapılmamış. Sonraki adım: bu ortamda {{variable}} değişkenini ayarlayın.",
-      "authRequiredGitea": "Gitea için kimlik doğrulaması yapılmamış. Sonraki adım: bu ortamda (macOS ve Linux'ta kabuk profilinizde) ORCA_GITEA_TOKEN değişkenini ayarlayın ve Orca'yı yeniden başlatın. Ayarlar > Entegrasyonlar bölümüne yalnızca Gitea sunucu URL'nizi girin (veya ORCA_GITEA_API_BASE_URL değişkenini ayarlayın).",
+      "authRequiredGitea": "Gitea için kimlik doğrulaması yapılmamış. Sonraki adım: Ayarlar > Entegrasyonlar bölümünden bu Gitea sunucusunu bağlayın. Bunun yerine bu ortamda (macOS ve Linux'ta kabuk profilinizde) ORCA_GITEA_TOKEN değişkenini ayarlayıp Orca'yı yeniden başlatabilir ve sunucu URL'sini aynı bölüme girebilirsiniz (veya ORCA_GITEA_API_BASE_URL değişkenini ayarlayın).",
       "authRequiredBitbucket": "Bitbucket için kimlik doğrulaması yapılmamış. Sonraki adım: Ayarlar > Entegrasyonlar bölümünden Bitbucket'ı bağlayın veya bu ortamda ORCA_BITBUCKET_* değişkenlerini ayarlayın.",
       "signInHintCommand": "Bu ortamda {{command}} komutunu çalıştırın",
       "signInHintVariable": "Bu ortamda {{variable}} değişkenini ayarlayın",
-      "signInHintGitea": "Bu ortamda ORCA_GITEA_TOKEN değişkenini, Ayarlar > Entegrasyonlar bölümünde Gitea sunucu URL'nizi ayarlayın",
+      "signInHintGitea": "Ayarlar > Entegrasyonlar bölümünden Gitea'yı bağlayın veya ORCA_GITEA_TOKEN ile sunucu URL'nizi ayarlayın",
       "signInHintBitbucket": "Ayarlar > Entegrasyonlar bölümünden Bitbucket'ı bağlayın",
       "dirty": "{{reviewLabel}} oluşturmadan önce yerel değişiklikleri commit'leyin veya atın.",
       "detachedHead": "{{reviewLabel}} oluşturmadan önce bir branch'e geçin.",
@@ -36610,6 +36610,40 @@
       "sshPassphrase": "Parola ile korunan bir anahtar orada parola girmenizi isteyemez. Bu nedenle anahtarı o makinedeki bir aracıya yükleyin (ssh-add) ve yeniden deneyin.",
       "untrustedHostKey": "O makine bu sunucu anahtarına henüz güvenmiyor — anahtarı o makinenin known_hosts dosyasına kaydetmek için o makinedeki bir kabuktan bir kez bağlanın.",
       "httpsSignIn": "Bu klonlama işlemi oturum açmanızı isteyemez. Bu nedenle Git, klonlamayı yapan makinede bu sunucu için kayıtlı kimlik bilgilerine ihtiyaç duyar (GitHub için gh auth login ile oturum açın, ardından gh auth setup-git komutunu çalıştırın). Birden fazla hesap kayıtlıysa kullanılacak hesabı URL'de belirtin: https://<username>@<host>/<owner>/<repo>.git"
+    }
+  },
+  "gitea": {
+    "status": {
+      "added": "Eklendi",
+      "modified": "Değiştirildi",
+      "deleted": "Silindi",
+      "renamed": "Yeniden adlandırıldı",
+      "copied": "Kopyalandı",
+      "changed": "Değişti",
+      "open": "Açık",
+      "closed": "Kapalı",
+      "merged": "Merge edildi",
+      "draft": "Taslak",
+      "pending": "Beklemede",
+      "success": "Başarılı",
+      "failure": "Başarısız",
+      "error": "Hata",
+      "warning": "Uyarı",
+      "merge": "Merge",
+      "squash": "Squash et ve merge et",
+      "rebase": "Rebase et ve merge et",
+      "cancelled": "İptal edildi",
+      "skipped": "Atlandı",
+      "running": "Çalışıyor"
+    },
+    "errors": {
+      "loadPullRequest": "Bazı pull request verileri yüklenemedi."
+    },
+    "readFailed": {
+      "retry": "Yeniden dene",
+      "comments": "Yorumlar yüklenemedi.",
+      "reviewComments": "Satır yorumları yüklenemedi.",
+      "files": "Değiştirilen dosyalar yüklenemedi."
     }
   }
 }
