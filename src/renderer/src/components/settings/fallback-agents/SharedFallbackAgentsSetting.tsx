@@ -45,6 +45,7 @@ export function SharedFallbackAgentsSetting({
             label={title}
             value={list.list}
             catalogTarget={hostScope.target}
+            hidden={list.hidden}
             disabled={!ready}
             onChange={list.edit}
           />

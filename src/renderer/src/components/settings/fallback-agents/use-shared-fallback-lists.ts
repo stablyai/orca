@@ -32,6 +32,9 @@ export type SharedFallbackList = {
   edit: (next: FallbackAgentEntry[]) => void
   state: 'loading' | 'ready' | 'unsupported' | 'error'
   readOnly: boolean
+  /** Saved entries of agents this build does not know; kept after the shown rows, so they take up
+   *  rows of the cap too. */
+  hidden: number
 }
 
 type SavedLists = Partial<
@@ -132,13 +135,15 @@ export function useSharedFallbackLists(
       list: chatList,
       edit: editChat,
       state: stateWhen(chatSupported),
-      readOnly: value?.chatWritable === false
+      readOnly: value?.chatWritable === false,
+      hidden: withUnknownSharedFallbackEntries(saved, []).length
     },
     worker: {
       list: workerList,
       edit: editWorker,
       state: stateWhen(workerSupported),
-      readOnly: value?.workerWritable === false
+      readOnly: value?.workerWritable === false,
+      hidden: withUnknownSharedWorkerFallbackEntries(saved, []).length
     }
   }
 }
