@@ -1482,7 +1482,16 @@
       "queueFollowUps": "Poner los mensajes en cola mientras el bot trabaja",
       "queueFollowUpsDescription": "Espera a que el bot termine. Si se desactiva, lee los mensajes de seguimiento en su próximo paso. No afecta a Slack.",
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
-      "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot."
+      "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot.",
+      "effortRange": {
+        "title": "Esfuerzo de trabajadores y subagentes",
+        "description": "{{name}} elige un esfuerzo dentro de este rango para cada agente que inicia. Sus propios chats no cambian.",
+        "updateHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí.",
+        "lowest": "Esfuerzo mínimo",
+        "highest": "Esfuerzo máximo",
+        "noMinimum": "Sin mínimo",
+        "noMaximum": "Sin máximo"
+      }
     },
     "windowMaterial": {
       "description": "Lo que se ve detrás de los terminales translúcidos. Requiere reiniciar.",

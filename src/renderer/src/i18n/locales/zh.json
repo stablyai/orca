@@ -1666,7 +1666,16 @@
       "queueFollowUps": "bot 工作时将后续消息排队",
       "queueFollowUpsDescription": "等待 bot 完成任务。关闭后，它会在下一步读取后续消息。Slack 不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
-      "askAgentSwitchDescription": "在主聊天中切换智能体也会更改 bot 的默认智能体。"
+      "askAgentSwitchDescription": "在主聊天中切换智能体也会更改 bot 的默认智能体。",
+      "effortRange": {
+        "title": "工作者和子智能体的推理强度",
+        "description": "{{name}} 会为其启动的每个智能体选择此范围内的推理强度。它自己的聊天不变。",
+        "updateHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
+        "lowest": "最低推理强度",
+        "highest": "最高推理强度",
+        "noMinimum": "无下限",
+        "noMaximum": "无上限"
+      }
     },
     "automaticUpdates": {
       "title": "更新方式",

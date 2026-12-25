@@ -3782,7 +3782,16 @@
       "queueFollowUps": "Enfileirar mensagens enquanto o bot trabalha",
       "queueFollowUpsDescription": "Aguarde o bot terminar. Quando desativado, ele lê as mensagens seguintes na próxima etapa. Não afeta o Slack.",
       "askAgentSwitch": "Perguntar antes de trocar o agente de um bot",
-      "askAgentSwitchDescription": "Trocar de agente no Chat da Página Inicial também muda o agente padrão do bot."
+      "askAgentSwitchDescription": "Trocar de agente no Chat da Página Inicial também muda o agente padrão do bot.",
+      "effortRange": {
+        "title": "Esforço dos workers e subagentes",
+        "description": "{{name}} escolhe um esforço nesta faixa para cada agente que inicia. Os próprios chats não mudam.",
+        "updateHost": "Atualize o Orca em {{host}} para alterar essa configuração lá.",
+        "lowest": "Menor esforço",
+        "highest": "Maior esforço",
+        "noMinimum": "Sem mínimo",
+        "noMaximum": "Sem máximo"
+      }
     },
     "automaticUpdates": {
       "title": "Comportamento de atualização",

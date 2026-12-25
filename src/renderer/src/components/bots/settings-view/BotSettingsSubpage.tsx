@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
+import { BotAgentEffortRange } from '../../settings/bots/BotAgentEffortRange'
 import { BotAgentSettings, BotPermissionSettings } from '../../settings/bots/BotGeneralSettings'
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { openBotHomeFileTab } from '../../settings/bots/bot-home-file-open'
@@ -51,7 +52,12 @@ export function BotSettingsSubpage({
 }): React.ReactNode {
   switch (place.page) {
     case 'agent':
-      return <BotAgentSettings bot={bot} update={update} />
+      return (
+        <>
+          <BotAgentSettings bot={bot} update={update} />
+          <BotAgentEffortRange bot={bot} update={update} />
+        </>
+      )
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
     case 'computer':

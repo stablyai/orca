@@ -2700,7 +2700,16 @@
       "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
       "queueFollowUpsDescription": "Botun işini bitirmesini bekleyin. Kapalıyken takip mesajlarını bir sonraki adımda okur. Slack etkilenmez.",
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
-      "askAgentSwitchDescription": "Ana sohbette ajanı değiştirmek, botun varsayılan ajanını da değiştirir."
+      "askAgentSwitchDescription": "Ana sohbette ajanı değiştirmek, botun varsayılan ajanını da değiştirir.",
+      "effortRange": {
+        "title": "Çalışanların ve alt ajanların çabası",
+        "description": "{{name}}, başlattığı her ajan için bu aralıkta bir çaba seçer. Kendi sohbetleri değişmez.",
+        "updateHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+        "lowest": "En düşük çaba",
+        "highest": "En yüksek çaba",
+        "noMinimum": "Alt sınır yok",
+        "noMaximum": "Üst sınır yok"
+      }
     },
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
