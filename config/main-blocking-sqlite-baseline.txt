@@ -230,6 +230,7 @@
 4 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
 20 src/main/runtime/orchestration/db/tasks/task-store.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/external-worker-terminal-holds.ts
+2 src/main/runtime/orchestration/db/worker-dispatch/open-worker-time-budgets.ts # runs on the orchestration reader thread; in place only for a database with no file (tests)
 2 src/main/runtime/orchestration/db/worker-dispatch/same-name-worker-start.ts
 8 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts

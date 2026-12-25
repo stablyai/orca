@@ -13,6 +13,7 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { readOpenWorkerTimeBudgets } from '../worker-dispatch/open-worker-time-budgets'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
@@ -125,6 +126,8 @@ function runRead(
       return readInboxReply(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
+    case 'openWorkerTimeBudgets':
+      return readOpenWorkerTimeBudgets(connection)
   }
 }
 

@@ -19,6 +19,7 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { readOpenWorkerTimeBudgets } from '../worker-dispatch/open-worker-time-budgets'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
@@ -94,7 +95,8 @@ const IN_PLACE: {
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
-  }
+  },
+  openWorkerTimeBudgets: readOpenWorkerTimeBudgets
 }
 
 /** The file a connection reads; empty for an in-memory database. */
