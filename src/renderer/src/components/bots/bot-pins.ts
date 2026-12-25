@@ -9,10 +9,10 @@ import {
   botFolderPath,
   indexBotFolders,
   isBotFolderKey
-} from '#shared/bots/bot-folder-tree'
+} from '#shared/bots/folders/bot-folder-tree'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
-import { rootOrder, withRootOrder } from './bot-folder-ops'
-import { arrangeFolders, type FolderLayout, type FolderRow } from './bot-sidebar-folders'
+import { rootOrder, withRootOrder } from './folders/bot-folder-ops'
+import { arrangeFolders, type FolderLayout, type FolderRow } from './folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
 type BotPins = { keys: readonly string[]; folded: boolean }

@@ -7,11 +7,18 @@ import { activePairedServerAsks } from '../../../../orchestration/federation/pai
 import { settleRemovedPairedServer } from '../../../../orchestration/federation/peer-mail/paired-server-changes'
 import { settlePairedServerAsksOnRemoval } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-removal'
 import { importPairedServerItem } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-import'
+import type { RpcContext } from '../../../core'
+import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import { journals, RANGER_THREAD } from '../messaging/bot-recipient.test-fixture'
 import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
-import { ASKER, DOCS_HOME, usePairedServerRig } from './paired-server-rig.test-fixture'
+import {
+  ASKER,
+  DOCS_HOME,
+  usePairedServerRig,
+  sessionCaller
+} from './paired-server-rig.test-fixture'
 
 vi.mock(
   '../../../../orchestration/federation/relay/federation-relay-scheduler',
@@ -55,7 +62,8 @@ const PulledRow = z.object({
 
 describe('agents on a paired server messaging an agent on this computer', () => {
   const rig = usePairedServerRig()
-  const { state, call, listening, setAccess, allowed, ask, cards, awaiting, access } = rig
+  const { state, call, listening, setAccess, allowed, ask, cards, awaiting, access, askerMail } =
+    rig
 
   /** An item as the server queued it for this computer, read from the server's relay. */
   function queued(messageId: string) {
@@ -77,6 +85,41 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       payload: typeof item.payload === 'string' ? item.payload : JSON.stringify(item.payload)
     })
   }
+
+  it('refuses a reply a re-paired computer would drop, until an ask opens a conversation there', async () => {
+    const replyAs = (side: typeof rig.server, address: string, id: string, body: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      ORCHESTRATION_REPLY_METHOD.handler({ id, body }, {
+        runtime: side.runtime,
+        orchestrationCaller: sessionCaller(address)
+      } as RpcContext)
+    const docsMail = () => rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.body)
+    await allowed()
+    const sent = await ask()
+    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await replyAs(rig.computer, DOCS_HOME, sent.message.id, 'docs/install.md')
+    await vi.waitFor(() => expect(askerMail()).toEqual(['docs/install.md']))
+    const [answer] = rig.server.db.getUnreadMessages(ASKER)
+
+    Object.assign(state, { pairing: 'fingerprint_b', deviceId: 'device_b' })
+    await vi.waitFor(() =>
+      expect(listeningClients(rig.server.runtime, 'install_a').map((c) => c.fingerprint)).toEqual([
+        'fingerprint_b'
+      ])
+    )
+
+    await expect(replyAs(rig.server, ASKER, answer!.id, 'Lost')).rejects.toMatchObject({
+      code: 'request_mismatch',
+      data: { effectsApplied: false }
+    })
+    expect(askerMail()).toEqual(['docs/install.md'])
+
+    await ask({ subject: 'And the changelog?' })
+    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await replyAs(rig.server, ASKER, answer!.id, 'Thanks')
+    await vi.waitFor(() => expect(docsMail()).toContain('Thanks'))
+    expect(docsMail()).not.toContain('Lost')
+  })
 
   it('first answer wins when two windows answer the same prompt at once', async () => {
     const Decided = z.object({ decided: z.boolean() })
@@ -195,7 +238,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       const sent = await ask()
 
       await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
-      const record = JSON.parse(rig.computer.db.getBotRequest(sent.message.id)!.record)
+      const record = JSON.parse(rig.computer.db.botRequests.getBotRequest(sent.message.id)!.record)
       expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
       expect(turnActsForOwner({ askers: record.askers })).toBe(false)
     } finally {
@@ -231,7 +274,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     expect(rig.computer.db.getMessageById('forged_1')).toBeFalsy()
     expect(rig.computer.db.getMessageById('forged_2')).toBeFalsy()
-    expect(rig.computer.db.getPeerMailConversation('conversation_never_opened')).toBeFalsy()
+    expect(
+      rig.computer.db.peerMail.getPeerMailConversation('conversation_never_opened')
+    ).toBeFalsy()
   })
 
   it('keeps the switch by the server key: another server claiming the same installation id gets nothing', async () => {

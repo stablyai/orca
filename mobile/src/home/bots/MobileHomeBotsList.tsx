@@ -3,12 +3,12 @@ import { Text, View } from 'react-native'
 import {
   arrangeByFolders,
   type ArrangedBotFolder
-} from '../../../../src/shared/bots/bot-folder-mirror'
+} from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import {
   botFolderId,
   botFolderPath,
   indexBotFolders
-} from '../../../../src/shared/bots/bot-folder-tree'
+} from '../../../../src/shared/bots/folders/bot-folder-tree'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'

@@ -160,10 +160,10 @@ export function ensureProcessRuntimeNotifier(
         worktreeId,
         ...options
       }),
-    closeSessionTab: (tabId, worktreeId) => {
+    closeSessionTab: (tabId, worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId)
       return ownerWindow
-        ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId)
+        ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId, options)
         : Promise.reject(new Error('renderer_unavailable'))
     },
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>

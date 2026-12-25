@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { BOT_FOLDER_KEY } from '@/components/bots/bot-folder-preference'
-import { readBotFolders, saveFolders, toggleBotFolder } from '@/components/bots/bot-folder-storage'
-import { moveToFolder } from '@/components/bots/bot-sidebar-folders'
+import { BOT_FOLDER_KEY } from '@/components/bots/folders/bot-folder-preference'
+import {
+  readBotFolders,
+  saveFolders,
+  toggleBotFolder
+} from '@/components/bots/folders/bot-folder-storage'
+import { moveToFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
-import { revealBotSidebarRow } from '@/components/bots/reveal-bot-sidebar-row'
+import { revealBotSidebarRow } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'

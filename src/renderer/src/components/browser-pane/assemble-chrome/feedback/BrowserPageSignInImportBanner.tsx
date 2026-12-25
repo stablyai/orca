@@ -7,7 +7,7 @@ import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cook
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
 import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-activity-state'
+import { useBrowserAgentDrivesAnyPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,

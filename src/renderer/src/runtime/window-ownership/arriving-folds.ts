@@ -12,13 +12,13 @@ import {
   readBotFolderFoldRevision,
   readBotFolders,
   saveFolders
-} from '@/components/bots/bot-folder-storage'
-import type { BotFolder } from '@/components/bots/bot-sidebar-folders'
+} from '@/components/bots/folders/bot-folder-storage'
+import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store'
-import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
-import { botFolderPath, indexBotFolders } from '#shared/bots/bot-folder-tree'
+import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
 import {
   getLineageGroupKey,
   isWholeListGroupKey
