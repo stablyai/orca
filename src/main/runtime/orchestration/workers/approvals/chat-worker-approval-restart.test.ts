@@ -121,11 +121,12 @@ async function answerThenAdopt(
   )
   now = Date.now
   expect(await answer(dispatch.id)).toMatchObject({ ok: true })
+  const answered = Date.now()
 
   await current.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(current.host)
   if (answeredBeforeThisStart) {
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(answered))
     vi.spyOn(process, 'uptime').mockReturnValue(0)
   }
   await new ChatWorkerApprovalWatch({
