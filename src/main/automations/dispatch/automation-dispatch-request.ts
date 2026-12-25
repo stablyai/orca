@@ -28,6 +28,7 @@ import {
   describeScheduledRefusal,
   describeStoppedWslDistroRefusal
 } from './dispatch-refusal'
+import { describeExistingWorkspaceIndexLockRefusal } from './existing-workspace-index-lock'
 import {
   automationRunFailure,
   type AutomationRunFailure
@@ -201,6 +202,22 @@ export async function requestAutomationDispatch(
         }
       },
       dispatcher: async (request) => {
+        if ('repo' in launchTarget) {
+          const lock = await describeExistingWorkspaceIndexLockRefusal(
+            ctx.store,
+            automation,
+            resolveCurrentTarget(),
+            { signal: request.gate.signal }
+          )
+          if (request.gate.signal.aborted || readRun().status !== 'dispatching') {
+            throw new AutomationDispatchCancelledError(
+              'The run changed before its agent could launch.'
+            )
+          }
+          if (lock) {
+            throw new AutomationDispatchRefusedError(lock)
+          }
+        }
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
         if (readRun().status !== 'dispatching') {
