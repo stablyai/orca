@@ -186,17 +186,21 @@ describe('resolveBotSessionEnv', () => {
     await expect(envFor(userSettings, 'not json')).resolves.toEqual(disabled)
   })
 
-  it('keeps notes a bot already saved in Claude memory readable', async () => {
-    const memory = join(
-      launch.configDir,
-      'projects',
-      launch.cwd.replace(/[^a-zA-Z0-9]/g, '-'),
-      'memory'
-    )
-    // Claude makes the empty folder itself, so only a note counts.
-    await mkdir(memory, { recursive: true })
-    await expect(resolveBotSessionEnv(bot, undefined, 'claude', launch)).resolves.toEqual(disabled)
-    await writeFile(join(memory, 'MEMORY.md'), '- likes tea')
-    await expect(resolveBotSessionEnv(bot, undefined, 'claude', launch)).resolves.toEqual({})
+  it('keeps notes a bot or its subagent already saved in Claude memory readable', async () => {
+    const bucket = launch.cwd.replace(/[^a-zA-Z0-9]/g, '-')
+    for (const memory of [
+      join(launch.configDir, 'projects', bucket, 'memory'),
+      join(launch.configDir, 'agent-memory', 'reviewer'),
+      join(launch.cwd, '.claude', 'agent-memory-local', 'reviewer')
+    ]) {
+      // Claude makes the empty folder itself, so only a note counts.
+      await mkdir(memory, { recursive: true })
+      const env = () => resolveBotSessionEnv(bot, undefined, 'claude', launch)
+      await expect(env()).resolves.toEqual(disabled)
+      const note = join(memory, 'MEMORY.md')
+      await writeFile(note, '- likes tea')
+      await expect(env()).resolves.toEqual({})
+      await rm(note)
+    }
   })
 })

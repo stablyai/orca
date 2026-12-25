@@ -28,23 +28,36 @@ async function holdsNotes(memoryDir: string): Promise<boolean> {
   }
 }
 
-/** Whether Claude's settings choose its auto memory for chats in `cwd`, or it already saved notes there. */
+async function subagentHoldsNotes(agentsDir: string): Promise<boolean> {
+  const agents = await readdir(agentsDir).catch(() => [])
+  return (await Promise.all(agents.map((agent) => holdsNotes(join(agentsDir, agent))))).includes(
+    true
+  )
+}
+
+/** Whether Claude's settings choose its auto memory for chats in `cwd`, or it or a subagent already saved notes there. */
 export async function claudeAutoMemoryInUse(configDir: string, cwd: string): Promise<boolean> {
   // Claude keys project memory and local settings to the main checkout.
   const projectRoot =
     (await resolveClaudeGitTrustRoot(cwd)) ?? (await realpath(cwd).catch(() => cwd))
+  const projectDirs = [...new Set([join(cwd, '.claude'), join(projectRoot, '.claude')])]
   const settingsFiles = new Set([
     claudeManagedSettingsFile(),
-    ...[configDir, join(cwd, '.claude'), join(projectRoot, '.claude')].flatMap((dir) => [
+    ...[configDir, ...projectDirs].flatMap((dir) => [
       join(dir, 'settings.json'),
       join(dir, 'settings.local.json')
     ])
   ])
+  const subagentMemoryDirs = [
+    join(configDir, 'agent-memory'),
+    ...projectDirs.flatMap((dir) => [join(dir, 'agent-memory'), join(dir, 'agent-memory-local')])
+  ]
   const inUse = await Promise.all([
     ...[...settingsFiles].map(choosesAutoMemory),
     ...[...claudeProjectBuckets(projectRoot)].map((bucket) =>
       holdsNotes(join(configDir, 'projects', bucket, 'memory'))
-    )
+    ),
+    ...subagentMemoryDirs.map(subagentHoldsNotes)
   ])
   return inUse.includes(true)
 }
