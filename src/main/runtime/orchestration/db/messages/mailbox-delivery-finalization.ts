@@ -8,7 +8,7 @@ import type { MailTaker } from './mail-taker'
 
 /** The caller's transaction owns reconciliation, final membership, read/ack and its response. */
 export function finalizeMailboxDelivery(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   params: MailboxDeliveryParams & {
     claim: MailboxDeliveryBatch
     messages: MessageRow[]
@@ -16,11 +16,11 @@ export function finalizeMailboxDelivery(
     taker: MailTaker
   }
 ): MailboxDeliveryBatch | undefined {
-  if (!this.db.isTransaction) {
+  if (!db.db.isTransaction) {
     throw new Error('mailbox finalization requires its take transaction')
   }
-  requireMailboxConsumer(this, params)
-  const raw = this.getDeliveryRaw(params.claim.delivery.id)
+  requireMailboxConsumer(db, params)
+  const raw = db.mailboxDeliveries.getDeliveryRaw(params.claim.delivery.id)
   if (
     !raw ||
     raw.run_id !== params.runId ||
@@ -54,9 +54,9 @@ export function finalizeMailboxDelivery(
   ) {
     throw new Error('mailbox finalization must be a subset of its original claim')
   }
-  this.db.prepare('UPDATE deliveries SET message_ids=? WHERE id=?').run(JSON.stringify(ids), raw.id)
+  db.db.prepare('UPDATE deliveries SET message_ids=? WHERE id=?').run(JSON.stringify(ids), raw.id)
   const delivery = markDeliveryAcknowledged(
-    this,
+    db,
     { ...raw, message_ids: JSON.stringify(ids) },
     params.taker
   )
@@ -77,7 +77,7 @@ export function markDeliveryAcknowledged(
 ): DeliveryRow {
   const messageIds: string[] = JSON.parse(delivery.message_ids)
   if (messageIds.length > 0) {
-    db.markAsRead(messageIds, taker)
+    db.inbox.markAsRead(messageIds, taker)
   }
   db.db
     .prepare(
@@ -88,7 +88,7 @@ export function markDeliveryAcknowledged(
 }
 
 export function requireDeliveryRaw(db: OrchestrationDb, id: string): DeliveryRow {
-  const delivery = db.getDeliveryRaw(id)
+  const delivery = db.mailboxDeliveries.getDeliveryRaw(id)
   if (!delivery) {
     throw new Error(`Delivery ${id} disappeared inside its transaction.`)
   }

@@ -58,11 +58,11 @@ export function planWorkerFollowUp(
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   return planSemanticWorkerFollowUp(
     dispatchId,
-    db.getDispatchContextById(dispatchId),
+    db.dispatches.getDispatchContextById(dispatchId),
     () => resolveWorkerLineage(db, dispatchId),
     type,
-    (id) => Boolean(db.getFederatedDispatch(id)),
-    (id) => Boolean(db.getWorkerDispatch(id))
+    (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
+    (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
   )
 }
 
@@ -157,7 +157,7 @@ export async function startWorkerFollowUp(args: {
     // placement, because closing the leftover shell clears it on the live row.
     const keptOpen = workerKeepOpenReason(resource)
     if (keptOpen) {
-      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+      db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
   }
   return { kind: 'started', receipt: started }

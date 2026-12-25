@@ -28,11 +28,11 @@ export const sessionCreator = (sessionId: string): DispatchCreator => {
 export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCallerScope) {
   stubUserData()
   const db = r.runtime.getOrchestrationDb()
-  const task = db.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
   // A coordinator Run's Dispatch carries the starter its Run was stamped with.
   const starter =
     creator.starter ?? dispatchStarterOf(r.runtime, r.runtime.bots.list(), creator, scope)
-  return db.createDispatchContext({
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `pending-${task.id}`,
     creator: { ...creator, starter },

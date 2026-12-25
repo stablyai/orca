@@ -23,7 +23,9 @@ export function botItemCommentMail(
 ): BotItemCommentMail | undefined {
   const comment = botItemUnansweredComment(recent)
   const eventId = comment?.id
-  const mail = eventId ? db?.getMessageById(`${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`) : undefined
+  const mail = eventId
+    ? db?.inbox.getMessageById(`${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`)
+    : undefined
   if (!comment || !eventId || !mail?.to_handle.startsWith(CHAT)) {
     return undefined
   }
@@ -40,7 +42,7 @@ export function onBotItemMail(
     const mails =
       edge.kind === 'mail' ? edge.ids.filter((id) => id.startsWith(BOT_ITEM_MAIL_ID_PREFIX)) : []
     const items = mails.flatMap((id) => {
-      const payload = db()?.getMessageById(id)?.payload
+      const payload = db()?.inbox.getMessageById(id)?.payload
       const ownerBotId = parseBotItemMailOwner(payload)?.botId
       return ownerBotId ? parseBotItemMailUids(payload).map((uid) => ({ uid, ownerBotId })) : []
     })
