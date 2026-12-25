@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rememberManagedAgentRelease } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { parseCodexInitializeVersion } from './codex-cli-freshness-probes'
 import { classifyStaticCodexExecutable } from './codex-cli-static-executable'
-import { CodexCliFreshnessTracker } from './codex-launched-cli-freshness'
+import { CodexCliFreshnessTracker, type CodexLaunchedCli } from './codex-launched-cli-freshness'
 import {
   chat,
   fakeCodex,
@@ -716,4 +717,117 @@ describe('CodexCliFreshnessTracker', () => {
       expect(await classifyStaticCodexExecutable(launched)).toBe('static')
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'detects when a shim-launched codex binary is deleted on disk without spawning version probes',
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'orca-codex-replaced-'))
+      const pids: number[] = []
+      const killPid = (pid: number): void => {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // Process already exited.
+        }
+      }
+      cleanups.push(async () => {
+        for (const pid of pids) {
+          killPid(-pid)
+          killPid(pid)
+        }
+        await rm(root, { recursive: true, force: true })
+      })
+      const [binA, binB, selectedFile, shimBin] = [
+        join(root, 'a', 'codex'),
+        join(root, 'b', 'codex'),
+        join(root, 'selected'),
+        join(root, 'shims', 'codex')
+      ]
+      await Promise.all(['a', 'b', 'shims'].map((d) => mkdir(join(root, d), { recursive: true })))
+      await Promise.all([
+        copyFile(process.execPath, binA),
+        copyFile(process.execPath, binB),
+        writeFile(selectedFile, binA),
+        writeFile(
+          shimBin,
+          `#!/bin/sh\ntarget="$(cat "${selectedFile}")"\n"$target" -e "console.log('ready'); setInterval(() => {}, 60000)"\n`,
+          { mode: 0o755 }
+        )
+      ])
+      const startViaShim = (): Promise<number> =>
+        new Promise((resolve, reject) => {
+          const child = spawn(shimBin, [], {
+            cwd: root,
+            detached: true,
+            stdio: ['ignore', 'pipe', 'ignore']
+          })
+          const pid = child.pid
+          if (pid === undefined) {
+            reject(new Error('shim child had no pid'))
+            return
+          }
+          pids.push(pid)
+          let out = ''
+          child.stdout.setEncoding('utf8')
+          child.stdout.on('data', (chunk: string) => {
+            out += chunk
+            if (out.includes('ready')) {
+              child.stdout.destroy()
+              resolve(pid)
+            }
+          })
+          child.once('error', reject)
+          child.once('exit', (code, signal) => {
+            if (!out.includes('ready')) {
+              reject(new Error(`shim exited early (${code}/${signal})`))
+            }
+          })
+        })
+      const tracker = new CodexCliFreshnessTracker({
+        probeVersion: () => Promise.reject(new Error('probeVersion must not run'))
+      })
+      const capture = (
+        pid: number,
+        opts: { sessionId: string; reattached?: boolean; relayId?: string }
+      ) =>
+        tracker.captureLaunched(
+          { command: shimBin, cwd: root, codexVersion: '0.174.0' },
+          ua('0.174.0'),
+          { ...opts, pid }
+        )
+      const waitForWatcher = (l: CodexLaunchedCli) =>
+        expect.poll(() => l.programReplaced, { timeout: 10_000, interval: 25 }).toBeDefined()
+
+      const pidA = await startViaShim()
+      const runningA = await capture(pidA, { sessionId: 's-a' })
+      await waitForWatcher(runningA)
+      const onA = await tracker.isOutdated(runningA)
+
+      await writeFile(selectedFile, binB)
+      const afterSelectB = await tracker.isOutdated(runningA)
+
+      await rm(binA)
+      const afterDeleteA = await tracker.isOutdated(runningA)
+
+      const pidB = await startViaShim()
+      const runningB = await capture(pidB, { sessionId: 's-b' })
+      await waitForWatcher(runningB)
+      const onB = await tracker.isOutdated(runningB)
+
+      expect([onA, afterSelectB, afterDeleteA, onB]).toEqual([false, false, true, false])
+
+      if (process.platform === 'linux') {
+        const reattachedA = await capture(pidA, re('s-re', 'relay-a'))
+        await waitForWatcher(reattachedA)
+        tracker.noteRelayRetired('s-re', 'relay-a')
+        const stuckSameRelay = await capture(pidA, re('s-re', 'relay-a'))
+        const otherRelay = await capture(pidA, re('s-re', 'relay-other'))
+        await waitForWatcher(otherRelay)
+        expect([
+          await tracker.isOutdated(reattachedA),
+          await tracker.isOutdated(stuckSameRelay)
+        ]).toEqual([true, false])
+      }
+    }
+  )
 })

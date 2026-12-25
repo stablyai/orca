@@ -199,7 +199,7 @@ export async function openCodexStructuredSession(
           start.named?.configured ??
           readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
       ),
-      codexFreshness.captureCodexLaunchedCli(launch, init, sessionId, connection.relay, freshness)
+      codexFreshness.captureCodexLaunchedCli(launch, init, sessionId, connection, freshness)
     ])
   )
   current()

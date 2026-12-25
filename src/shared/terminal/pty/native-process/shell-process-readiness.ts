@@ -27,7 +27,7 @@ export function parseDarwinExecutablePath(stdout: string): string | null {
   return pathLine?.startsWith('n') ? pathLine.slice(1) : null
 }
 
-async function readExecutablePath(pid: number): Promise<string | null> {
+export async function readExecutablePath(pid: number): Promise<string | null> {
   if (process.platform === 'linux') {
     return readlink(`/proc/${pid}/exe`)
   }

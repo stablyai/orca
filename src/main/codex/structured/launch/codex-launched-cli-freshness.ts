@@ -22,6 +22,7 @@ import type {
   CodexStructuredLaunch
 } from '../session-lifecycle/codex-structured-session-state'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { watchCodexProgram } from './codex-running-program'
 
 const MAX_UPDATE_RECHECK_FAILURES = 2
 
@@ -43,6 +44,7 @@ export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
   updateEpoch: number
   retry: { epoch: number; at: number; count: number }
   versionRecheckDue: boolean
+  programReplaced?: () => Promise<boolean>
 }
 
 export class CodexCliFreshnessTracker {
@@ -92,6 +94,7 @@ export class CodexCliFreshnessTracker {
       sessionId?: string
       reattached?: boolean
       relayId?: string
+      pid?: number
       snapshot?: CodexCliFreshnessSnapshot
     } = {}
   ): Promise<CodexLaunchedCli> {
@@ -122,7 +125,7 @@ export class CodexCliFreshnessTracker {
     const initVer = parseCodexInitializeVersion(initializeResult)
     const diskVer = launch.codexVersion ?? managedVersion
     const runningVersion = rawReattached ? initVer : (initVer ?? diskVer)
-    return {
+    const launched: CodexLaunchedCli = {
       ...target,
       ...managedMeta,
       stamp,
@@ -136,6 +139,11 @@ export class CodexCliFreshnessTracker {
       retry: { epoch: updateEpoch, at: 0, count: 0 },
       versionRecheckDue: false
     }
+    if (options.pid !== undefined && !stuckSameRelay && process.platform !== 'win32') {
+      // Nothing waits for this lookup; until it ends the program counts as current.
+      void watchCodexProgram(options.pid).then((check) => (launched.programReplaced = check))
+    }
+    return launched
   }
 
   async isOutdated(l: CodexLaunchedCli): Promise<boolean> {
@@ -154,6 +162,10 @@ export class CodexCliFreshnessTracker {
         return confirm()
       }
       stampUnchanged = currentStamp === l.stamp
+    }
+    // A launcher can stay the same while an update replaces the program it started.
+    if (await l.programReplaced?.()) {
+      return confirm()
     }
     const consumeFailure = (bucket: number): boolean => {
       const now = this.now()
@@ -240,15 +252,16 @@ export const captureCodexLaunchedCli = (
   launch: Parameters<CodexCliFreshnessTracker['captureLaunched']>[0],
   init: unknown,
   sessionId: string,
-  relay: CodexAppServerConnection['relay'],
+  connection: Pick<CodexAppServerConnection, 'relay' | 'pid'>,
   snapshot: CodexCliFreshnessSnapshot
 ): Promise<CodexLaunchedCli | undefined> => (
   ensureUpdateListeners(),
   tracker
     .captureLaunched(launch, init, {
       sessionId,
-      reattached: relay?.reattached === true || relay?.rebuilt === true,
-      relayId: relay?.relayId,
+      reattached: connection.relay?.reattached === true || connection.relay?.rebuilt === true,
+      relayId: connection.relay?.relayId,
+      pid: connection.pid,
       snapshot
     })
     .catch(() => undefined)
