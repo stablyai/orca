@@ -43,6 +43,7 @@ type Flow<TProvider extends string, TPrompt, TCode, TResult extends object> = {
   result: Partial<TResult>
   ended: AbortController
   stop: SignInFlowStop | null
+  replaced?: boolean
   done: Promise<void>
   code: PromiseWithResolvers<TCode>
   codeSent: boolean
@@ -106,6 +107,7 @@ export class CallerOwnedSignInFlows<
       ) {
         // Its owner's next wait reads it cancelled; its run stops on the abort.
         current.stop = 'cancelled'
+        current.replaced = true
         this.end(current)
         this.active = null
         return this.start(owner, provider, input)
@@ -119,16 +121,10 @@ export class CallerOwnedSignInFlows<
     const code = Promise.withResolvers<TCode>()
     // Startup failure may reject code before any listener attaches.
     code.promise.catch(() => {})
-    const status: SignInProgress<TProvider, TPrompt> = {
-      flowId: randomUUID(),
-      provider,
-      revision: 1,
-      phase: 'starting'
-    }
     const flow: Flow<TProvider, TPrompt, TCode, TResult> = {
       owner,
       key,
-      status,
+      status: { flowId: randomUUID(), provider, revision: 1, phase: 'starting' },
       result: {},
       ended: new AbortController(),
       stop: null,
@@ -158,6 +154,7 @@ export class CallerOwnedSignInFlows<
     const channel: CallerOwnedSignInChannel<TPrompt, TCode> = {
       signal: flow.ended.signal,
       stopped: () => flow.stop,
+      replaced: () => flow.replaced === true,
       onPrompt: (prompt) => {
         if (
           flow.status.phase === 'starting' &&

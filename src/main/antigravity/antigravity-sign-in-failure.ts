@@ -170,6 +170,11 @@ function verificationFailureInfo(
   }
 }
 
+const AGY_REFUSAL_RE =
+  /SUBSCRIPTION_REQUIRED|unified Google session is active|billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(|onboarding failed|ineligible|invalid_grant|access_denied|denied access|cancelled/i
+
+export const isAgyLoginRefusal = (output: string): boolean => AGY_REFUSAL_RE.test(output)
+
 /** Structured failure details from a failed `agy login` or `agy acp --login`. */
 export function agyLoginFailureInfo(
   output: string,

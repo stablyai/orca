@@ -1,67 +1,60 @@
 // Closed-enum, non-throwing telemetry for finished saved-account sign-in attempts.
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as CLAUDE_EARLY } from '../../shared/agent-accounts/claude/claude-sign-in-link'
 import * as codex from '../../shared/agent-accounts/codex/codex-auth-errors'
-import * as agy from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
-import { errorMessage } from '../../shared/errors/error-message'
 import type { AccountSignInResultProps as Props } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { track } from './client'
 
 type Result = Props['result']
+export type SignInOutcome = Exclude<Result, 'ok'>
 type Target = { accountId?: string; runtime?: string }
-type Stoppable = { readonly signal: AbortSignal; readonly stopped?: () => string | null }
+type Stoppable = { signal: AbortSignal; stopped?: () => string | null; replaced?: () => boolean }
 type AccountRow = { id: string; managedAuthRuntime?: string; managedHomeRuntime?: string }
 const EARLY = [CLAUDE_EARLY, codex.CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE]
 const CANCEL = ['Claude sign-in was cancelled.', codex.CODEX_LOGIN_CANCELLED_MESSAGE]
-const REFUSED = [agy.ANTIGRAVITY_SUBSCRIPTION_REQUIRED, agy.ANTIGRAVITY_ACCOUNT_INELIGIBLE]
-const TIMEOUT_RE = /took too long|timed out|exceeded \d+ms/i
-const REFUSED_RE =
-  /^(?:Claude sign-in was denied\b|Claude did not accept that code\b|This Claude account is already added\.$|You signed in as |Choose a WSL distro before signing in\.$|Orca cannot add a Codex OAuth account\b|Sign in with the original Antigravity account\.$|This agy (?:command cannot isolate sign-in|launch uses a different credential authority)|Update agy to sign in again\.$|Google didn't accept that code\b|Google sign-in for Antigravity was not approved\b|Antigravity needs a billing plan chosen\b|Antigravity is signed in with a unified Google session\b)|\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
+const OAUTH_DENIED_RE =
+  /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
 
-function emit(props: Props): void {
-  try {
-    track('account_sign_in_result', props)
-  } catch {}
-}
+export const hasOAuthDenialText = (text: string): boolean => OAUTH_DENIED_RE.test(text)
+export const signInError = (msg: string, signInOutcome: SignInOutcome, options?: ErrorOptions) =>
+  Object.assign(new Error(msg, options), { signInOutcome })
 
 export function classifySignInError(err: unknown, replaced = false, stopped?: string | null) {
-  const obj = err && typeof err === 'object' ? err : null
-  const msg = obj && 'error' in obj && typeof obj.error === 'string' ? obj.error : errorMessage(err)
-  const cancelled = CANCEL.includes(msg)
-  const appTimeout = err instanceof Error && err.name === 'CodexAppServerTimeoutError'
-  const rules: [boolean, Exclude<Result, 'ok'>][] = [
-    [stopped === 'silent' || stopped === 'noPrompt', 'timeout'],
-    [Boolean(obj && 'verificationRequired' in obj && obj.verificationRequired === true), 'refused'],
-    [EARLY.includes(msg), 'closed_early'],
-    [replaced && cancelled, 'replaced'],
-    [stopped === 'cancelled' || cancelled, 'cancelled'],
-    [TIMEOUT_RE.test(msg) || appTimeout, 'timeout'],
-    [REFUSED.includes(msg) || REFUSED_RE.test(msg), 'refused']
+  const code = err && typeof err === 'object' && 'signInOutcome' in err ? err.signInOutcome : null
+  const [msg, name] = err instanceof Error ? [err.message, err.name] : ['', '']
+  const timedOut =
+    stopped === 'silent' || stopped === 'noPrompt' || name === 'CodexAppServerTimeoutError'
+  const rules: [boolean, SignInOutcome][] = [
+    [code === 'timeout' || timedOut, 'timeout'],
+    [code === 'closed_early' || EARLY.includes(msg), 'closed_early'],
+    [
+      code === 'cancelled' || stopped === 'cancelled' || CANCEL.includes(msg),
+      replaced ? 'replaced' : 'cancelled'
+    ],
+    [code === 'refused' || name === 'AgyForeignCredentialAuthority', 'refused']
   ]
   return rules.find(([hit]) => hit)?.[1] ?? 'error'
 }
 
-export function createAntigravitySignInAttempt(signInAgain: boolean) {
+export function createSignInAttempt(
+  provider: Props['provider'],
+  kind: Props['kind'],
+  way: Props['way'],
+  runtime: Props['runtime']
+) {
   let done = false
-  let way: Props['way'] = 'pasted_code'
-  const kind: Props['kind'] = signInAgain ? 'sign_in_again' : 'add'
-  const finish = (result: Result): void => {
-    if (!done) {
-      done = true
-      emit({ provider: 'antigravity', kind, way, result, runtime: 'local' })
+  let activeWay = way
+  return {
+    setWay: (next: Props['way']) => void (activeWay = next),
+    finish: (result: Result): void => {
+      if (!done) {
+        done = true
+        try {
+          track('account_sign_in_result', { provider, kind, way: activeWay, result, runtime })
+        } catch {}
+      }
     }
   }
-  const phases: Record<string, Result | undefined> = {
-    signedIn: 'ok',
-    cancelled: 'cancelled',
-    expired: 'timeout'
-  }
-  return {
-    setWay: (next: Props['way']) => void (way = next),
-    finishPhase: (phase: string, detail?: unknown) =>
-      finish(phases[phase] ?? (detail === undefined ? 'error' : classifySignInError(detail)))
-  }
 }
-
 export function createSignInTracker(
   provider: 'claude' | 'codex',
   accounts: () => readonly AccountRow[]
@@ -83,20 +76,21 @@ export function createSignInTracker(
     watch: async <T>(way: Props['way'], t: Target, p: Promise<T>, ch?: Stoppable): Promise<T> => {
       let replaced = false
       const row = t.accountId ? accounts().find((a) => a.id === t.accountId) : undefined
-      const rt = row?.managedAuthRuntime ?? row?.managedHomeRuntime ?? t.runtime
-      const runtime: Props['runtime'] = rt === 'wsl' ? 'wsl' : 'local'
-      const kind: Props['kind'] = t.accountId ? 'sign_in_again' : 'add'
+      const raw = row?.managedAuthRuntime ?? row?.managedHomeRuntime ?? t.runtime
+      const kind = t.accountId ? 'sign_in_again' : 'add'
+      const attempt = createSignInAttempt(provider, kind, way, raw === 'wsl' ? 'wsl' : 'local')
       const mark = () => void (replaced = true)
       active = mark
-      let result: Result = 'ok'
       try {
-        return await p
+        const res = await p
+        attempt.finish('ok')
+        return res
       } catch (err) {
-        result = classifySignInError(err, replaced, ch?.stopped?.())
+        const wasReplaced = replaced || ch?.replaced?.() === true
+        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()))
         throw err
       } finally {
         active = active === mark ? null : active
-        emit({ provider, kind, way, result, runtime })
       }
     }
   }

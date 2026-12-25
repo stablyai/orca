@@ -9,6 +9,7 @@ import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-bat
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 import {
   loginAuthChanged,
   readLoginAuthSnapshot,
@@ -219,7 +220,10 @@ async function runCodexLoginProcess(
       return true
     })
 
-    const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
+    const timeoutError = signInError(
+      'Codex sign-in took too long to finish. Please try again.',
+      'timeout'
+    )
     timeout = setTimeout(() => {
       settle(() => rejectPromise(timeoutError), true)
     }, loginTimeoutMs)

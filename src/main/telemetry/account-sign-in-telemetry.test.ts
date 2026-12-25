@@ -1,36 +1,31 @@
 import { EventEmitter } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
-import {
-  CODEX_LOGIN_CANCELLED_MESSAGE,
-  CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
-} from '../../shared/agent-accounts/codex/codex-auth-errors'
-import {
-  ANTIGRAVITY_ACCOUNT_INELIGIBLE,
-  ANTIGRAVITY_SUBSCRIPTION_REQUIRED
-} from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
+import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  classifySignInError,
-  createAntigravitySignInAttempt,
-  createSignInTracker
-} from './account-sign-in-telemetry'
+import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { telemetryEventSampleRate } from './event-sampling'
 import { validate } from './validator'
 import { initTelemetry, shutdownTelemetry } from './client'
+import { AgyForeignCredentialAuthority } from '../antigravity/agy-launch-credential-authority'
 
 type Captured = { event: string; properties: Record<string, unknown> }
-const { captured, agyState } = vi.hoisted(() => {
+type AppServerNotif = (method: string, params: unknown) => void
+const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   Object.assign(globalThis, {
     ORCA_BUILD_IDENTITY: 'stable',
     ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
   })
-  const capturedList: Captured[] = []
-  const agyHolder: { child: unknown } = { child: null }
-  return { captured: capturedList, agyState: agyHolder }
+  const list: Captured[] = []
+  const agy: { child: unknown } = { child: null }
+  const copy: { error: string | null; success: boolean } = { error: null, success: true }
+  return { captured: list, agyState: agy, copyCompletion: copy, appRoot: { dir: '' } }
 })
 
 vi.mock('posthog-node', () => ({
@@ -46,16 +41,42 @@ vi.mock('posthog-node', () => ({
     shutdown = () => Promise.resolve()
   }
 }))
-
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({ getVersion: () => '1.5.0', isPackaged: () => false }),
+  getAppEnvironment: () => ({
+    getVersion: () => '1.5.0',
+    isPackaged: () => false,
+    getPath: () => appRoot.dir || tmpdir()
+  }),
   hasAppEnvironment: () => true
 }))
-
-vi.mock('@orca/process-host', () => ({
-  spawnProcess: () => agyState.child
+vi.mock('@orca/process-host', () => ({ spawnProcess: () => agyState.child }))
+vi.mock('../codex-cli/command', () => ({
+  resolveCodexCommandAsync: () => Promise.resolve('codex')
+}))
+vi.mock('../codex/app-server/codex-app-server-session', () => ({
+  runCodexAppServerSession: async (
+    opts: { onNotification?: AppServerNotif },
+    run: (rpc: { request: () => Promise<unknown>; signal?: AbortSignal }) => Promise<void>
+  ) =>
+    run({
+      request: async () => {
+        setTimeout(
+          () =>
+            opts.onNotification?.('account/login/completed', {
+              loginId: 'login-1',
+              success: copyCompletion.success,
+              error: copyCompletion.error
+            }),
+          0
+        )
+        return { loginId: 'login-1', authUrl: 'https://auth.openai.com/oauth/authorize?x=1' }
+      }
+    })
 }))
 
+import { ClaudeAccountService } from '../claude-accounts/service'
+import { HostAccountSignInFlows } from '../runtime/agent-session/environment/host-account-sign-in-flows'
+import { CodexAccountService } from '../codex-accounts/service'
 import {
   antigravitySignInReleased,
   cancelAntigravityChatSignIn,
@@ -63,14 +84,18 @@ import {
   startAntigravityChatSignIn
 } from '../antigravity/antigravity-chat-sign-in'
 
+const roots: string[] = []
+const makeRoot = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sign-in-telemetry-'))
+  roots.push(dir)
+  return dir
+}
+const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
+
 function makeStore(optedIn: boolean | null): Store {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/tmp'),
-    telemetry: {
-      installId: 'install-sign-in-test',
-      optedIn,
-      existedBeforeTelemetryRelease: false
-    }
+    telemetry: { installId: 'install-sign-in-test', optedIn, existedBeforeTelemetryRelease: false }
   }
   const stub = {
     getSettings: () => settings,
@@ -79,20 +104,49 @@ function makeStore(optedIn: boolean | null): Store {
     },
     getActivityBarPosition: () => 'left'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by initTelemetry and track.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by account services and telemetry.
   return stub as unknown as Store
 }
 
-function fakeAgyChild() {
-  return Object.assign(new EventEmitter(), {
+function makeClaudeService(
+  store: Store,
+  root: string,
+  runLogin: ConstructorParameters<typeof ClaudeAccountService>[3]
+) {
+  const folder = (id: string) => {
+    const dir = join(root, id)
+    mkdirSync(dir, { recursive: true })
+    return { configDir: dir, readPath: dir }
+  }
+  const rateLimits = {
+    evictInactiveClaudeCache: () => {},
+    refreshForClaudeAccountChange: () => Promise.resolve()
+  }
+  const runtimeAuth = {
+    getRuntimeConfigDir: () => root,
+    prepareAccountFolder: async (id: string) => folder(id),
+    removeAccountFolder: async () => {},
+    syncForCurrentSelection: async () => ({ outcome: 'moved' as const }),
+    router: {
+      userHome: root,
+      userConfigDir: () => root,
+      accountHome: (id: string) => join(root, id),
+      systemDefaultHome: () => root,
+      systemDefaultLoginAsync: async () => null,
+      coveredBySystemDefault: () => false
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for ClaudeAccountService tests.
+  return new ClaudeAccountService(store, rateLimits as never, runtimeAuth as never, runLogin)
+}
+
+const fakeAgyChild = () =>
+  Object.assign(new EventEmitter(), {
     stdout: new PassThrough(),
     stderr: new PassThrough(),
     stdin: new PassThrough(),
     kill: vi.fn()
   })
-}
-
-const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
 
 describe('account_sign_in_result telemetry', () => {
   const savedEnv = {
@@ -106,19 +160,21 @@ describe('account_sign_in_result telemetry', () => {
     delete process.env.DO_NOT_TRACK
     delete process.env.ORCA_TELEMETRY_DISABLED
     captured.length = 0
-    const startCallbacks: (() => void)[] = []
+    const starts: (() => void)[] = []
     initTelemetry(makeStore(true), (fn) => {
-      startCallbacks.push(fn)
+      starts.push(fn)
       return () => {}
     })
-    startCallbacks[0]?.()
+    starts[0]?.()
     await Promise.resolve()
     await Promise.resolve()
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await antigravitySignInReleased()
     await shutdownTelemetry()
+    roots.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
     for (const [k, v] of Object.entries(savedEnv)) {
       if (v === undefined) {
         delete process.env[k]
@@ -129,237 +185,318 @@ describe('account_sign_in_result telemetry', () => {
     vi.restoreAllMocks()
   })
 
-  it('validates closed enums, rejects extra fields, and is unsampled', () => {
+  it('validates schema, is unsampled, and classifies by code/type without reading free text', () => {
+    const valid = {
+      provider: 'claude',
+      kind: 'add',
+      way: 'browser',
+      result: 'ok',
+      runtime: 'local'
+    }
+    expect(validate('account_sign_in_result', valid).ok).toBe(true)
+    expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
     expect(
-      validate('account_sign_in_result', {
-        provider: 'claude',
-        kind: 'add',
-        way: 'browser',
-        result: 'ok',
-        runtime: 'local'
-      }).ok
-    ).toBe(true)
-    expect(
-      validate('account_sign_in_result', {
+      telemetryEventSampleRate('account_sign_in_result', {}, Date.now(), () => undefined)
+    ).toBe(1)
+
+    const appTimeout = Object.assign(new Error('x'), { name: 'CodexAppServerTimeoutError' })
+    const cases: [unknown, boolean, string | null | undefined, string][] = [
+      [new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE), false, null, 'closed_early'],
+      [new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE), false, null, 'closed_early'],
+      [signInError('reworded', 'refused'), false, null, 'refused'],
+      [new AgyForeignCredentialAuthority(), false, null, 'refused'],
+      [signInError('reworded', 'timeout'), false, null, 'timeout'],
+      [appTimeout, false, null, 'timeout'],
+      [new Error('Claude sign-in was cancelled.'), false, 'noPrompt', 'timeout'],
+      [new Error('Claude sign-in was cancelled.'), false, 'silent', 'timeout'],
+      [new Error('Claude sign-in was cancelled.'), false, 'cancelled', 'cancelled'],
+      [new Error('Claude sign-in was cancelled.'), true, 'cancelled', 'replaced'],
+      [new Error('Codex login failed: operation timed out'), false, null, 'error'],
+      [new Error('You signed in as someone else'), false, null, 'error']
+    ]
+    for (const [err, replaced, stopped, expected] of cases) {
+      expect(classifySignInError(err, replaced, stopped)).toBe(expected)
+    }
+  })
+
+  it('drives ClaudeAccountService and HostAccountSignInFlows through all outcomes once each', async () => {
+    const root = makeRoot()
+    const store = makeStore(true)
+    let nextRun: (
+      dir: string,
+      signal?: AbortSignal,
+      onStdout?: (chunk: string) => void
+    ) => Promise<string> = async (dir) => {
+      writeFileSync(
+        join(dir, '.claude.json'),
+        JSON.stringify({ oauthAccount: { emailAddress: 'a@x.test' } })
+      )
+      writeFileSync(
+        join(dir, '.credentials.json'),
+        JSON.stringify({ claudeAiOauth: { accessToken: 't', refreshToken: 'r' } })
+      )
+      return ''
+    }
+    const claude = makeClaudeService(store, root, (_args, cfg, _t, opts) =>
+      nextRun(cfg.windowsPath, opts?.signal, opts?.onStdout)
+    )
+
+    // ok + selectAccount emits nothing + duplicate add is refused
+    const added = await claude.addAccount({ runtime: 'host' })
+    const accountId = added.accounts[0]!.id
+    await claude.selectAccount(accountId)
+    await expect(claude.addAccount({ runtime: 'host' })).rejects.toThrow()
+
+    // closed_early + timeout on reauthenticate (copy_link)
+    nextRun = async () => {
+      throw signInError(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE, 'closed_early')
+    }
+    await expect(claude.reauthenticateAccount(accountId, true)).rejects.toThrow()
+    nextRun = async () => {
+      throw signInError('took too long', 'timeout')
+    }
+    await expect(claude.reauthenticateAccount(accountId)).rejects.toThrow()
+
+    // cancelled vs replaced (desktop supersede) + generic error
+    let abortPending: (() => void) | null = null
+    const waitAbort = (signal?: AbortSignal) =>
+      new Promise<string>((_res, rej) => {
+        const stop = () => rej(new Error('Claude sign-in was cancelled.'))
+        abortPending = stop
+        signal?.addEventListener('abort', stop, { once: true })
+      })
+    nextRun = (_d, sig) => waitAbort(sig)
+    const cancelledP = claude.addAccount()
+    await vi.waitFor(() => expect(abortPending).not.toBeNull())
+    claude.cancelPendingLogin()
+    await expect(cancelledP).rejects.toThrow()
+
+    abortPending = null
+    nextRun = (_d, sig) => waitAbort(sig)
+    const firstP = claude.addAccount()
+    await vi.waitFor(() => expect(abortPending).not.toBeNull())
+    nextRun = async () => {
+      throw new Error('Claude command exited with code 1.')
+    }
+    const secondP = claude.addAccount()
+    await expect(firstP).rejects.toThrow()
+    await expect(secondP).rejects.toThrow()
+
+    // Remote takeover via real HostAccountSignInFlows (>60s silence) emits replaced, not cancelled
+    vi.useFakeTimers()
+    const flows = new HostAccountSignInFlows(
+      async (_p, channel, id) => ({ claude: await claude.signInWithPastedCode(channel, id) }),
+      'linux'
+    )
+    const prompted = Promise.withResolvers<void>()
+    nextRun = (_d, sig, onStdout) => {
+      onStdout?.('https://claude.ai/oauth/authorize?client_id=1 \n')
+      prompted.resolve()
+      return waitAbort(sig)
+    }
+    const f1 = flows.start('phone-1', 'claude')
+    await prompted.promise
+    await vi.advanceTimersByTimeAsync(61_000)
+    nextRun = async () => {
+      throw new Error('boom')
+    }
+    const f2 = flows.start('phone-1', 'claude', accountId)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(signInEvents().length).toBe(9))
+    expect(f1.flowId).not.toBe(f2.flowId)
+
+    expect(signInEvents().map((e) => e.properties)).toEqual([
+      expect.objectContaining({
         provider: 'claude',
         kind: 'add',
         way: 'browser',
         result: 'ok',
         runtime: 'local',
-        email: 'user@example.com'
-      }).ok
-    ).toBe(false)
-    expect(
-      telemetryEventSampleRate('account_sign_in_result', {}, Date.now(), () => undefined)
-    ).toBe(1)
-  })
-
-  it('records ok exactly once with platform included automatically', async () => {
-    const tracker = createSignInTracker('claude', () => [])
-    await tracker.watch('copy_link', { runtime: 'wsl' }, Promise.resolve('done'))
-    const events = signInEvents()
-    expect(events).toHaveLength(1)
-    expect(events[0]!.properties).toMatchObject({
-      provider: 'claude',
-      kind: 'add',
-      way: 'copy_link',
-      result: 'ok',
-      runtime: 'wsl',
-      platform: process.platform
-    })
-  })
-
-  it('records closed_early exactly once for Claude and Codex', async () => {
-    const claude = createSignInTracker('claude', () => [])
-    await expect(
-      claude.watch('browser', {}, Promise.reject(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)))
-    ).rejects.toThrow()
-    const codex = createSignInTracker('codex', () => [{ id: 'acct-1', managedHomeRuntime: 'host' }])
-    await expect(
-      codex.watch(
-        'browser',
-        { accountId: 'acct-1' },
-        Promise.reject(new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE))
-      )
-    ).rejects.toThrow()
-    expect(signInEvents().map((e) => e.properties)).toEqual([
+        platform: process.platform
+      }),
       expect.objectContaining({
         provider: 'claude',
         kind: 'add',
         way: 'browser',
-        result: 'closed_early',
-        runtime: 'local'
+        result: 'refused'
       }),
       expect.objectContaining({
-        provider: 'codex',
+        provider: 'claude',
         kind: 'sign_in_again',
-        way: 'browser',
-        result: 'closed_early',
-        runtime: 'local'
-      })
-    ])
-  })
-
-  it('records cancelled exactly once when not replaced', async () => {
-    const tracker = createSignInTracker('codex', () => [])
-    await expect(
-      tracker.watch('device', {}, Promise.reject(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)), {
-        signal: new AbortController().signal,
-        stopped: () => 'cancelled'
-      })
-    ).rejects.toThrow()
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'codex',
-      kind: 'add',
-      way: 'device',
-      result: 'cancelled',
-      runtime: 'local'
-    })
-  })
-
-  it('records replaced exactly once when superseded by a newer sign-in attempt', async () => {
-    const tracker = createSignInTracker('claude', () => [
-      { id: 'wsl-1', managedAuthRuntime: 'wsl' }
-    ])
-    const first = Promise.withResolvers<void>()
-    tracker.setCancel(() => {
-      first.reject(new Error('Claude sign-in was cancelled.'))
-      return true
-    })
-    const p1 = tracker.watch('browser', { accountId: 'wsl-1' }, first.promise)
-    tracker.supersede(true)
-    await expect(p1).rejects.toThrow()
-    await tracker.watch('pasted_code', {}, Promise.resolve())
-    expect(signInEvents().map((e) => e.properties)).toEqual([
+        way: 'copy_link',
+        result: 'closed_early'
+      }),
       expect.objectContaining({
         provider: 'claude',
         kind: 'sign_in_again',
         way: 'browser',
-        result: 'replaced',
-        runtime: 'wsl'
+        result: 'timeout'
       }),
+      expect.objectContaining({
+        provider: 'claude',
+        kind: 'add',
+        way: 'browser',
+        result: 'cancelled'
+      }),
+      expect.objectContaining({
+        provider: 'claude',
+        kind: 'add',
+        way: 'browser',
+        result: 'replaced'
+      }),
+      expect.objectContaining({ provider: 'claude', kind: 'add', way: 'browser', result: 'error' }),
       expect.objectContaining({
         provider: 'claude',
         kind: 'add',
         way: 'pasted_code',
-        result: 'ok',
-        runtime: 'local'
+        result: 'replaced'
+      }),
+      expect.objectContaining({
+        provider: 'claude',
+        kind: 'sign_in_again',
+        way: 'pasted_code',
+        result: 'error'
       })
     ])
   })
 
-  it('records timeout exactly once across timer, app-server, and host channel timeouts', async () => {
-    const tracker = createSignInTracker('codex', () => [])
-    await expect(
-      tracker.watch(
-        'browser',
-        {},
-        Promise.reject(new Error('Codex sign-in took too long to finish. Please try again.'))
-      )
-    ).rejects.toThrow()
+  it('drives CodexAccountService copy-link OAuth denial as refused', async () => {
+    const store = makeStore(true)
+    appRoot.dir = makeRoot()
+    copyCompletion.success = false
+    copyCompletion.error = 'OAuth callback returned access_denied'
+    const rateLimits = { refreshForCodexAccountChange: async () => {} }
+    const runtimeHome = { clearLastWrittenAuthJson: () => {}, syncForCurrentSelection: () => {} }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
+    const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
+    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
     expect(signInEvents()).toHaveLength(1)
     expect(signInEvents()[0]!.properties).toMatchObject({
       provider: 'codex',
-      result: 'timeout'
-    })
-    const appTimeout = Object.assign(new Error('session exceeded'), {
-      name: 'CodexAppServerTimeoutError'
-    })
-    expect(classifySignInError(appTimeout)).toBe('timeout')
-    expect(classifySignInError(new Error('Claude sign-in was cancelled.'), false, 'noPrompt')).toBe(
-      'timeout'
-    )
-    expect(classifySignInError(new Error('Claude sign-in was cancelled.'), false, 'silent')).toBe(
-      'timeout'
-    )
-  })
-
-  it('records refused exactly once for OAuth denials, duplicates, and policy refusals', async () => {
-    const tracker = createSignInTracker('claude', () => [])
-    await expect(
-      tracker.watch(
-        'browser',
-        {},
-        Promise.reject(new Error('This Claude account is already added.'))
-      )
-    ).rejects.toThrow()
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'claude',
-      result: 'refused'
-    })
-    expect(classifySignInError(new Error('Claude sign-in was denied. Please try again.'))).toBe(
-      'refused'
-    )
-    expect(
-      classifySignInError(
-        new Error('Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins x.')
-      )
-    ).toBe('refused')
-    expect(classifySignInError({ error: 'verify', verificationRequired: true })).toBe('refused')
-    expect(classifySignInError({ error: ANTIGRAVITY_SUBSCRIPTION_REQUIRED })).toBe('refused')
-    expect(classifySignInError({ error: ANTIGRAVITY_ACCOUNT_INELIGIBLE })).toBe('refused')
-  })
-
-  it('records error exactly once for unexpected failures', async () => {
-    const tracker = createSignInTracker('claude', () => [])
-    await expect(
-      tracker.watch('browser', {}, Promise.reject(new Error('Claude command exited with code 1.')))
-    ).rejects.toThrow()
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'claude',
-      result: 'error'
-    })
-  })
-
-  it('emits Antigravity sign-in results once per flow and respects opt-out', async () => {
-    const attempt = createAntigravitySignInAttempt(true)
-    attempt.setWay('browser')
-    attempt.finishPhase('signedIn')
-    attempt.finishPhase('failed')
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'antigravity',
-      kind: 'sign_in_again',
-      way: 'browser',
-      result: 'ok',
-      runtime: 'local'
-    })
-
-    // Live Antigravity flow cancellation emits cancelled once (not error in finally).
-    captured.length = 0
-    const child = fakeAgyChild()
-    agyState.child = child
-    const { flowId } = startAntigravityChatSignIn(
-      { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() },
-      'owner-1'
-    )
-    await vi.waitFor(() =>
-      expect(readAntigravityChatSignInStatus('owner-1').flow?.phase).toBe('starting')
-    )
-    const cancelling = cancelAntigravityChatSignIn('owner-1', flowId)
-    child.emit('close', null, 'SIGTERM')
-    await cancelling
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'antigravity',
       kind: 'add',
-      way: 'pasted_code',
-      result: 'cancelled',
+      way: 'copy_link',
+      result: 'refused',
       runtime: 'local'
     })
+  })
 
-    // Opt-out suppresses transmission.
+  it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, cancel, and opt-out', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const runAgy = async (
+      host: Parameters<typeof startAntigravityChatSignIn>[0],
+      onChild: (child: ReturnType<typeof fakeAgyChild>, flowId: string) => Promise<void> | void,
+      signInAgain = false
+    ) => {
+      await antigravitySignInReleased()
+      const child = fakeAgyChild()
+      agyState.child = child
+      const { flowId } = startAntigravityChatSignIn(host, 'owner', 'changeAccount', signInAgain)
+      await onChild(child, flowId)
+      await antigravitySignInReleased()
+    }
+
+    // 1. ok only after signedIn resolves, and signInAgain -> sign_in_again
+    const saveGate = Promise.withResolvers<boolean>()
+    await runAgy(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => saveGate.promise },
+      async (child) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        child.emit('close', 0, null)
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
+        )
+        expect(signInEvents()).toHaveLength(0)
+        saveGate.resolve(true)
+      },
+      true
+    )
+
+    // 2. failed save (returns false) -> screen stays signedIn, telemetry emits error
+    await runAgy(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: async () => false },
+      async (child) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        child.emit('close', 0, null)
+      }
+    )
+    expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
+
+    // 3. beforeSignedIn returns false (launch settings changed) -> screen cancelled, telemetry error
+    await runAgy(
+      {
+        agy: async () => ({ command: 'agy', env: {} }),
+        beforeSignedIn: () => false,
+        signedIn: vi.fn()
+      },
+      async (child) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        child.emit('close', 0, null)
+      }
+    )
+    expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('cancelled')
+
+    // 4. provider refusal (SUBSCRIPTION_REQUIRED) -> refused (and refused not leaked to state)
+    await runAgy(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() },
+      async (child) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        child.stderr.write('Error: SUBSCRIPTION_REQUIRED\n')
+        child.emit('close', 1, null)
+      }
+    )
+    expect('refused' in (readAntigravityChatSignInStatus('owner').flow ?? {})).toBe(false)
+
+    // 5. user cancel -> cancelled
+    await runAgy(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() },
+      async (child, flowId) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        const p = cancelAntigravityChatSignIn('owner', flowId)
+        child.emit('close', null, 'SIGTERM')
+        await p
+      }
+    )
+
+    expect(signInEvents().map((e) => e.properties)).toEqual([
+      expect.objectContaining({
+        provider: 'antigravity',
+        kind: 'sign_in_again',
+        way: 'pasted_code',
+        result: 'ok',
+        runtime: 'local'
+      }),
+      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
+      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
+      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
+      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
+    ])
+
+    // Opt-out suppresses events
     captured.length = 0
     await shutdownTelemetry()
     initTelemetry(makeStore(false), (fn) => {
       fn()
       return () => {}
     })
-    const optedOut = createSignInTracker('claude', () => [])
-    await optedOut.watch('browser', {}, Promise.resolve())
+    await runAgy(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: async () => true },
+      async (child) => {
+        await vi.waitFor(() =>
+          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
+        )
+        child.emit('close', 0, null)
+      }
+    )
     expect(signInEvents()).toHaveLength(0)
   })
 })

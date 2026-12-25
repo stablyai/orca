@@ -204,10 +204,10 @@ export function useAntigravityChatSignInControls(props: {
       onStart?.()
       act(() => startAntigravityChatSignIn(owner, intent))
     },
-    /** Signs agy in to another Google account; the host saves both logins. */
+    /** Signs agy in again on an existing or expired Google account; the host saves both logins. */
     addAccount: () => {
       onStart?.()
-      act(() => startAntigravityChatSignIn(owner, 'changeAccount'))
+      act(() => startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true }))
     },
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
     dismissError: () => clearAntigravityChatSignInError(owner),

@@ -4,6 +4,7 @@ import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accoun
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isCodexSubscriptionAuth } from '../credentials/codex-account-identity'
 import { readCodexAuthIdentity } from '../credentials/codex-auth-identity'
+import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
 
 /** The bytes of a managed home's auth.json, null when absent, undefined when unreadable. */
 export function readLoginAuthSnapshot(authJsonPath: string): string | null | undefined {
@@ -89,15 +90,16 @@ export async function resolveCodexLoginCloseError(args: {
         '[codex-accounts] Codex sign-in ended without valid credentials:',
         authCheck.kind === 'absent' ? authCheck.error : authCheck.kind
       )
-      return new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+      return signInError(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE, 'closed_early')
     }
     // The CLI genuinely exited 0 and wrote auth.json, so let registration report the specific identity error.
     return null
   }
   const trimmedOutput = args.output.trim()
-  return new Error(
-    trimmedOutput
-      ? `Codex login failed: ${trimmedOutput}`
-      : `Codex login exited with code ${code ?? 'unknown'}.`
-  )
+  const message = trimmedOutput
+    ? `Codex login failed: ${trimmedOutput}`
+    : `Codex login exited with code ${code ?? 'unknown'}.`
+  return trimmedOutput && hasOAuthDenialText(trimmedOutput)
+    ? signInError(message, 'refused')
+    : new Error(message)
 }

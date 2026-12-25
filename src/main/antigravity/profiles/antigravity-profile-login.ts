@@ -16,6 +16,7 @@ import {
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 type Identity = Pick<AntigravityAccountSummary, 'id' | 'displayName' | 'email' | 'subject'>
 export type { Account as ManagedAntigravityAccount }
@@ -65,7 +66,7 @@ export function runProfileLogin(
     const pathEnv = env.PATH
     const capability = await probeAgyIsolationCapability({ command, pathEnv, userHome, signal })
     if (capability.status !== 'supported' || launch.prefixArgs?.length) {
-      throw new Error('This agy command cannot isolate sign-in.')
+      throw signInError('This agy command cannot isolate sign-in.', 'refused')
     }
     const prior =
       account && (!account.needsReauth || (await lstatIfPresent(target)))
@@ -92,7 +93,7 @@ export function runProfileLogin(
     try {
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
       if (wasUnified && !capability.supportsUnified) {
-        throw new Error('Update agy to sign in again.')
+        throw signInError('Update agy to sign in again.', 'refused')
       }
       env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
       env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
@@ -126,7 +127,7 @@ export function runProfileLogin(
         (account?.email && account.email.toLowerCase() !== email?.toLowerCase()) ||
         email?.toLowerCase() !== verified.email?.toLowerCase()
       ) {
-        throw new Error('Sign in with the original Antigravity account.')
+        throw signInError('Sign in with the original Antigravity account.', 'refused')
       }
       const displayName = account?.displayName
       const next = { id, displayName, email, subject, profileDir: target, needsReauth: false }

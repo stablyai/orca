@@ -165,7 +165,7 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  { openBrowser = true }: { openBrowser?: boolean } = {}
+  { openBrowser = true, signInAgain = false }: { openBrowser?: boolean; signInAgain?: boolean } = {}
 ): Promise<void> {
   const local = localFor(owner)
   const ticket = ++local.starts
@@ -185,7 +185,7 @@ export async function startAntigravityChatSignIn(
     const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
       owner,
       'Start',
-      { intent }
+      { intent, ...(signInAgain && owner.kind === 'local' ? { signInAgain: true } : {}) }
     )
     if (ticket === local.starts) {
       const current = observed(owner)
