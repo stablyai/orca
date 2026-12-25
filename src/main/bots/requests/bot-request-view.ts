@@ -8,7 +8,7 @@ import type { BotRequestConversation, BotWakingPlace } from '../access/bot-reque
 import type { AutomationTriggeredBy, BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import type { BotRequestPurpose } from './bot-request-policy'
 import type { BotGroupPeerScope } from '../../../shared/bots/bot-group-schema'
-import type { BotItemOrigin } from '../../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../../shared/bots/bot-item-origin'
 import { clipAtWord } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   pairedSenderName,

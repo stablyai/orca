@@ -5,7 +5,8 @@
 import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_LIMITS, type BotItemOrigin } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../../../shared/bots/bot-item-origin'
 import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
 import {
   assertBotItemAddable,

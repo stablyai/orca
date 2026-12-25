@@ -1,6 +1,6 @@
 // Persistence: an item's origin round-trips on its `made` event, and `--root-key` lists by it.
 import { afterEach, expect, it } from 'vitest'
-import type { BotItemOrigin } from '../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 

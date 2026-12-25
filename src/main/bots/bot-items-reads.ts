@@ -1,18 +1,12 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type {
-  BotItemActor,
-  BotItemLinkKind,
-  BotItemOrigin,
-  BotItemStatus
-} from '../../shared/bots/bot-items'
+import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import {
   eventRecordOf,
   itemRecordOf,
-  json,
   linkRecordOf,
   optionalInteger,
-  originOf,
   statusOf,
   text
 } from './bot-items-rows'
@@ -20,6 +14,11 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import {
+  BOT_ITEM_MADE_FACTS_SQL,
+  botItemMadeFactsOf,
+  type BotItemMadeFacts
+} from './bot-items-made-facts'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
@@ -293,32 +292,8 @@ export class BotItemsReads extends BotItemsTables {
     return this.madeFacts(uids).origins
   }
 
-  /** Where each item's `made` event says it came from: its request, and the item `--from-item` named.
-   *  Seeks each item's first event on its own index, so later comments never grow the read. */
-  private madeFacts(uids: readonly string[]): {
-    origins: Record<string, BotItemOrigin>
-    fromItems: Record<string, { uid: string }>
-  } {
-    const origins: Record<string, BotItemOrigin> = {}
-    const fromItems: Record<string, { uid: string }> = {}
-    for (const row of this.db
-      .prepare(
-        `SELECT item_uid, json_extract(data, '$.origin') AS origin,
-           json_extract(data, '$.fromItem.uid') AS from_item FROM item_events
-          WHERE id IN (SELECT (SELECT id FROM item_events WHERE item_uid = named.value
-            ORDER BY id LIMIT 1) FROM json_each(?) AS named)`
-      )
-      .all(JSON.stringify(uids))) {
-      const uid = text(row, 'item_uid')
-      const origin = originOf(json(row, 'origin'))
-      if (origin) {
-        origins[uid] = origin
-      }
-      if (typeof row.from_item === 'string' && row.from_item) {
-        fromItems[uid] = { uid: row.from_item }
-      }
-    }
-    return { origins, fromItems }
+  private madeFacts(uids: readonly string[]): BotItemMadeFacts {
+    return botItemMadeFactsOf(this.db.prepare(BOT_ITEM_MADE_FACTS_SQL).all(JSON.stringify(uids)))
   }
 
   /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits,

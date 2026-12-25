@@ -2,7 +2,7 @@
 // request mail an item made `--for` another bot records that key in `bot_requests.root_key`. A turn
 // that can't be read still keeps that key.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BotItemOrigin } from '../../../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../../../shared/bots/bot-item-origin'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,

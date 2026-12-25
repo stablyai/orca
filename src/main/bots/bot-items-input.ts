@@ -6,9 +6,9 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
-  type BotItemOrigin,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'

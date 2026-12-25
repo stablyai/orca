@@ -6,7 +6,7 @@ import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { requestStartOf } from '../../../../../bots/bot-items-rows'
-import type { BotItemOrigin } from '../../../../../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../../../../../shared/bots/bot-item-origin'
 import { actsForOwner } from '../../../../../../shared/bots/bot-acts-for'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 

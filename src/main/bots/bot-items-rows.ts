@@ -10,9 +10,9 @@ import {
   type BotItemActor,
   type BotItemEvent,
   type BotItemChatKind,
-  type BotItemOrigin,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import type {
   BotItemEventRecord,
   BotItemLinkRecord,
