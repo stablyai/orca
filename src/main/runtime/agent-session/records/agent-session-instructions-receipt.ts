@@ -19,6 +19,7 @@ export type AgentSessionLaunchedInstructions = {
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
   a?.soul === b?.soul &&
   a?.memory === b?.memory &&
+  a?.memoryOnDemand === b?.memoryOnDemand &&
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
   a?.personTurns === b?.personTurns
@@ -130,7 +131,13 @@ export function withCompactedAgentSessionContext(
     return record
   }
   const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
-  return heldKey ? { ...rest, instructionsKey: heldKey } : rest
+  return {
+    ...rest,
+    ...(heldKey ? { instructionsKey: heldKey } : {}),
+    ...(botContextKeys?.memoryOnDemand !== undefined
+      ? { botContextKeys: { memoryOnDemand: botContextKeys.memoryOnDemand } }
+      : {})
+  }
 }
 
 /** Merge what the agent is now known to hold into receipts it already has. */

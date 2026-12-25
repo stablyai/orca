@@ -49,6 +49,9 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
   }
   const out: AgentSessionBotContextKeys = {}
   for (const [k, v] of Object.entries(value)) {
+    if (k === 'memoryOnDemand' && typeof v === 'boolean') {
+      out.memoryOnDemand = v
+    }
     if (
       (k === 'soul' ||
         k === 'memory' ||

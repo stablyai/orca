@@ -178,7 +178,8 @@ export function changedBotMemoryTopics(had: BotMemoryTopics, now: BotMemoryTopic
  *  lines, a long one by name; past the size bound, the rest are counted. */
 export function botMemoryTopicsUpdateText(
   had: BotMemoryTopics,
-  now: BotMemoryTopics
+  now: BotMemoryTopics,
+  namesOnly = false
 ): string | null {
   const path = (name: string): string => `memory/${name}`
   /** Each entry in full, and by name alone for when the full one doesn't fit. */
@@ -191,7 +192,9 @@ export function botMemoryTopicsUpdateText(
     } else if (before.fingerprint !== topic.fingerprint) {
       const named = `Changed: ${path(name)}, ${COPY.readIt}`
       const change =
-        before.text !== null && topic.text !== null ? factChange(before.text, topic.text) : null
+        !namesOnly && before.text !== null && topic.text !== null
+          ? factChange(before.text, topic.text)
+          : null
       entries.push([
         change && changedLines(change) <= BOT_MEMORY_TOPICS.lines
           ? `Changed: ${path(name)}\n${changeBlock(change)}`

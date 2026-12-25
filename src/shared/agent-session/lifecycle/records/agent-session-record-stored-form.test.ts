@@ -363,6 +363,7 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
   const keys = {
     soul: 'soul-hash',
     memory: 'memory-hash',
+    memoryOnDemand: true,
     recentChats: 'recent-hash',
     idleItems: '[[7,"e10"]]',
     personTurns: '4'
