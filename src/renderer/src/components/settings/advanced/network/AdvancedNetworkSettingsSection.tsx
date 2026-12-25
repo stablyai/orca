@@ -22,6 +22,11 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
 import { NODE_DIST_MIRROR_SETTINGS_TARGET_ID } from '../../navigation/settings-navigation-types'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../../search/settings-search'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../../host-scope/settings-host-scope'
+import { useHostNetworkProxyFields } from './use-host-network-proxy-fields'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -33,7 +38,9 @@ export function shouldOpenNetworkProxyConfig(searchQuery: string): boolean {
 }
 
 /** Reveal configured proxies so saved values cannot remain hidden. */
-export function hasConfiguredNetworkProxy(settings: GlobalSettings): boolean {
+export function hasConfiguredNetworkProxy(
+  settings: Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'nodeDistMirrorUrl'>
+): boolean {
   return Boolean(
     settings.httpProxyUrl?.trim() ||
     settings.httpProxyBypassRules?.trim() ||
@@ -145,31 +152,48 @@ export function updateHttpProxyBypassRulesDraftState(
 
 type AdvancedNetworkSettingsSectionProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope?: SettingsHostScope
 }
 
 export function AdvancedNetworkSettingsSection({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const {
+    isLocalHost,
+    effectiveHttpProxyUrl,
+    effectiveBypassRules,
+    proxyFieldsEditable,
+    httpProxySummary,
+    updateProxyUrl,
+    updateBypassRules
+  } = useHostNetworkProxyFields({ hostScope, settings, updateSettings, t })
+
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
   const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =
-    shouldOpenNetworkProxyConfig(searchQuery) || hasConfiguredNetworkProxy(settings)
+    shouldOpenNetworkProxyConfig(searchQuery) ||
+    hasConfiguredNetworkProxy({
+      httpProxyUrl: effectiveHttpProxyUrl,
+      httpProxyBypassRules: effectiveBypassRules,
+      nodeDistMirrorUrl: isLocalHost ? settings.nodeDistMirrorUrl : undefined
+    })
   const proxyConfigExpanded = proxyConfigOpen || proxyConfigForcedOpen
 
   const [httpProxyUrlDraftState, setHttpProxyUrlDraftState] = useState(() =>
-    createHttpProxyUrlDraftState(settings.httpProxyUrl)
+    createHttpProxyUrlDraftState(effectiveHttpProxyUrl)
   )
   const [httpProxyBypassRulesDraftState, setHttpProxyBypassRulesDraftState] = useState(() =>
-    createHttpProxyBypassRulesDraftState(settings.httpProxyBypassRules)
+    createHttpProxyBypassRulesDraftState(effectiveBypassRules)
   )
 
   const resolvedHttpProxyUrlDraftState = resolveHttpProxyUrlDraftState(
     httpProxyUrlDraftState,
-    settings.httpProxyUrl
+    effectiveHttpProxyUrl
   )
   if (resolvedHttpProxyUrlDraftState !== httpProxyUrlDraftState) {
     // Reconcile external settings before paint so stale network values cannot flash.
@@ -180,7 +204,7 @@ export function AdvancedNetworkSettingsSection({
 
   const resolvedHttpProxyBypassRulesDraftState = resolveHttpProxyBypassRulesDraftState(
     httpProxyBypassRulesDraftState,
-    settings.httpProxyBypassRules
+    effectiveBypassRules
   )
   if (resolvedHttpProxyBypassRulesDraftState !== httpProxyBypassRulesDraftState) {
     // Reconcile local bypass drafts when external settings reload replaces their source.
@@ -190,39 +214,45 @@ export function AdvancedNetworkSettingsSection({
 
   const updateHttpProxyUrlDraft = (draft: string): void => {
     setHttpProxyUrlDraftState((current) =>
-      updateHttpProxyUrlDraftState(current, settings.httpProxyUrl, draft)
+      updateHttpProxyUrlDraftState(current, effectiveHttpProxyUrl, draft)
     )
   }
 
   const updateHttpProxyBypassRulesDraft = (draft: string): void => {
     setHttpProxyBypassRulesDraftState((current) =>
-      updateHttpProxyBypassRulesDraftState(current, settings.httpProxyBypassRules, draft)
+      updateHttpProxyBypassRulesDraftState(current, effectiveBypassRules, draft)
     )
   }
 
   const commitHttpProxyUrl = (): void => {
+    if (!proxyFieldsEditable) {
+      return
+    }
     const normalized = normalizeProxyUrl(httpProxyUrlDraft)
     if (!normalized.ok) {
       setHttpProxyUrlDraftState((current) =>
-        setHttpProxyUrlDraftErrorState(current, settings.httpProxyUrl, normalized.code)
+        setHttpProxyUrlDraftErrorState(current, effectiveHttpProxyUrl, normalized.code)
       )
       return
     }
     setHttpProxyUrlDraftState((current) =>
-      updateHttpProxyUrlDraftState(current, settings.httpProxyUrl, normalized.value)
+      updateHttpProxyUrlDraftState(current, effectiveHttpProxyUrl, normalized.value)
     )
-    if (normalized.value !== (settings.httpProxyUrl ?? '')) {
-      updateSettings({ httpProxyUrl: normalized.value })
+    if (normalized.value !== effectiveHttpProxyUrl) {
+      void updateProxyUrl(normalized.value)
     }
   }
 
   const commitHttpProxyBypassRules = (): void => {
+    if (!proxyFieldsEditable) {
+      return
+    }
     const normalized = normalizeProxyBypassRules(httpProxyBypassRulesDraft)
     setHttpProxyBypassRulesDraftState((current) =>
-      updateHttpProxyBypassRulesDraftState(current, settings.httpProxyBypassRules, normalized)
+      updateHttpProxyBypassRulesDraftState(current, effectiveBypassRules, normalized)
     )
-    if (normalized !== (settings.httpProxyBypassRules ?? '')) {
-      updateSettings({ httpProxyBypassRules: normalized })
+    if (normalized !== effectiveBypassRules) {
+      void updateBypassRules(normalized)
     }
   }
 
@@ -241,12 +271,7 @@ export function AdvancedNetworkSettingsSection({
           <Label>
             {t('auto.components.settings.AdvancedNetworkSettingsSection.f8ec545b7c', 'HTTP proxy')}
           </Label>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave blank to use system settings and inherited proxy variables.'
-            )}
-          </p>
+          <p className="text-xs text-muted-foreground">{httpProxySummary}</p>
         </div>
       </div>
 
@@ -284,6 +309,7 @@ export function AdvancedNetworkSettingsSection({
               <Input
                 id="settings-http-proxy-url"
                 value={httpProxyUrlDraft}
+                disabled={!proxyFieldsEditable}
                 onChange={(e) => {
                   updateHttpProxyUrlDraft(e.target.value)
                 }}
@@ -328,6 +354,7 @@ export function AdvancedNetworkSettingsSection({
               <Textarea
                 id="settings-http-proxy-bypass-rules"
                 value={httpProxyBypassRulesDraft}
+                disabled={!proxyFieldsEditable}
                 onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
                 onBlur={commitHttpProxyBypassRules}
                 placeholder={t(
@@ -352,7 +379,7 @@ export function AdvancedNetworkSettingsSection({
             <div id={NODE_DIST_MIRROR_SETTINGS_TARGET_ID}>
               <NodeDistMirrorSettingField
                 value={settings.nodeDistMirrorUrl}
-                onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
+                onCommit={(nodeDistMirrorUrl) => void updateSettings({ nodeDistMirrorUrl })}
               />
             </div>
           </div>

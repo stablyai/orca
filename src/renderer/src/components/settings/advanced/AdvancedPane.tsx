@@ -16,18 +16,29 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import { ThisComputerScopeLabel } from '../host-scope/setting-scope-label'
 import { OrcaUninstallSection } from './uninstall/OrcaUninstallSection'
 import { DeleteAccountSection } from './account-deletion/DeleteAccountSection'
 
 type AdvancedPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 // Leaving the page unmounts it; the restart notice must survive that.
 let http1CompatibilityAtFirstOpen: boolean | undefined
 
-export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): React.JSX.Element {
+export function AdvancedPane({
+  settings,
+  updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
+}: AdvancedPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
@@ -78,6 +89,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
                 <Label id="advanced-http1-compatibility-label">
                   {t('auto.components.settings.AdvancedPane.e9506d3377', 'HTTP/1.1 Compatibility')}
                 </Label>
+                <ThisComputerScopeLabel />
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -152,7 +164,12 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
           'App-level network routing for proxies and corporate environments.'
         )}
       >
-        <AdvancedNetworkSettingsSection settings={settings} updateSettings={updateSettings} />
+        <AdvancedNetworkSettingsSection
+          key={runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
       </SettingsGroup>
 
       {/* Hidden, not unmounted, so filtering mid-run keeps the run's progress. */}
