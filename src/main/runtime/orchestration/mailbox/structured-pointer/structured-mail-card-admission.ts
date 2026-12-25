@@ -2,6 +2,7 @@
 
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { compareMailQueuePosition } from '../../db/messages/message-priority-order'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import {
   shouldReleaseOrchestrationPointer,
@@ -58,7 +59,7 @@ function isResend(
 /** One card for these messages, each with its own reservation, under the card's one operation id once
  *  the chat has it.
  *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card, unless
- *  `fitPrefix` lets the card carry only the oldest messages that fit: `cache.fitted` says how many.
+ *  `fitPrefix` lets the card carry only the first messages that fit: `cache.fitted` says how many.
  *  `attempted` hears the messages the card carries, before they are reserved.
  *  A session whose agent is not running needs nothing first: an accepted send starts it. */
 export async function admitStructuredMailCard<TWaiter extends OrchestrationMessageWaiter>(
@@ -77,7 +78,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     isResend(input)
       ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
       : [...input]
-  ).toSorted((a, b) => a.sequence - b.sequence)
+  ).toSorted(compareMailQueuePosition)
   // Before any send: a refusal would only retry, or keep re-offering escalations, for nothing.
   if (members.length === 0 || ctx.deps.host.chatGone?.(sessionId)) {
     return members.length === 0 ? 'next' : 'park'
@@ -140,7 +141,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   }))
   let take = prepared.length
   let built = structuredMailCardBody({ ...render, members: prepared })
-  // Too large for one card: the oldest half, until it fits. One message always fits, as a pointer.
+  // Too large for one card: the first half, until it fits. One message always fits, as a pointer.
   while (!built.body && built.splitReason === 'size' && options?.fitPrefix && !again) {
     take = Math.ceil(take / 2)
     built = structuredMailCardBody({ ...render, members: prepared.slice(0, take) })
@@ -221,7 +222,6 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     attempts.forEach((attempt) => db.structuredMailSends.releaseStructuredMailSend(attempt))
     return 'next'
   }
-  const ids = card.map((message) => message.id)
   // The host's last answer, set inside its own check: a holder, so the read after the send sees it.
   const last: { owed: QueuedMessageOwed } = { owed: 'owed' }
   let admitted = false
@@ -246,7 +246,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.
-      const owed = ids.map((id) => ctx.authority.owedTo(sessionId, mailboxHandle, [id]))
+      const owed = card.map(({ id }) => ctx.authority.owedTo(sessionId, mailboxHandle, [id]))
       last.owed = owed.includes('stale')
         ? 'stale'
         : owed.includes('unavailable')
