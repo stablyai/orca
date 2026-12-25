@@ -64,7 +64,7 @@ jobs:
                       pullRequests(first: 50, after: $cursor, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
                         pageInfo { hasNextPage endCursor }
                         nodes {
-                          number updatedAt isDraft baseRefName
+                          number updatedAt lastEditedAt body isDraft baseRefName
                           author { login __typename }
                           closingIssuesReferences(first: 1) { totalCount }
                           comments(first: 100) { totalCount nodes { databaseId body author { login } } }
@@ -83,6 +83,72 @@ jobs:
                 if (!pullRequests.pageInfo.hasNextPage) return;
                 cursor = pullRequests.pageInfo.endCursor;
               }
+            }
+
+            // Match a standalone reference at the start of the body or its opening Linked Issue section.
+            const issueReference = (body) => {
+              const match = /^(?:[ \t]*\r?\n)*(?: {0,3}## Linked Issue[ \t]*\r?\n(?:[ \t]*\r?\n)*)? {0,3}(?:(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|references?)[ \t]+)?#([1-9][0-9]*)[ \t]*(?:\r?\n[ \t]*\r?\n|$)/i.exec(body);
+              if (!match) return null;
+              const number = Number(match[2]);
+              if (number > 2_147_483_647) return null;
+              return { number, closes: Boolean(match[1] && !/^ref/i.test(match[1])) };
+            };
+
+            const issueCreatedAt = new Map();
+            async function maintainerChangedReference(pr) {
+              const reference = issueReference(pr.body);
+              if (!pr.lastEditedAt || !reference || reference.closes) return false;
+
+              try {
+                const { repository } = await github.graphql(
+                  `query($owner: String!, $repo: String!, $number: Int!) {
+                    repository(owner: $owner, name: $repo) {
+                      pullRequest(number: $number) {
+                        updatedAt lastEditedAt body
+                        userContentEdits(first: 10) {
+                          nodes { editedAt deletedAt diff editor { login __typename } }
+                        }
+                      }
+                    }
+                  }`,
+                  { owner, repo, number: pr.number },
+                );
+                const current = repository.pullRequest;
+                const edits = current?.userContentEdits.nodes ?? [];
+                // GitHub currently returns newest-first body snapshots in diff. Require a matching tip.
+                if (current?.updatedAt !== pr.updatedAt || current.lastEditedAt !== pr.lastEditedAt ||
+                    current.body !== pr.body || edits[0]?.editedAt !== pr.lastEditedAt ||
+                    edits[0].diff !== pr.body) return false;
+
+                for (let index = 0; index + 1 < edits.length; index += 1) {
+                  const after = edits[index];
+                  const before = edits[index + 1];
+                  if (!after?.editor || after.deletedAt || !before?.editor || before.deletedAt ||
+                      typeof before.diff !== 'string' ||
+                      !(Date.parse(before.editedAt) < Date.parse(after.editedAt))) return false;
+                  const previous = issueReference(before.diff);
+                  if (previous?.number !== reference.number) return false;
+                  if (!previous.closes) continue;
+                  if (after.editor.__typename !== 'User' || after.editor.login === pr.author.login ||
+                      !(await isTeam(after.editor.login))) return false;
+
+                  if (!issueCreatedAt.has(reference.number)) {
+                    const { repository } = await github.graphql(
+                      `query($owner: String!, $repo: String!, $number: Int!) {
+                        repository(owner: $owner, name: $repo) {
+                          issue(number: $number) { createdAt }
+                        }
+                      }`,
+                      { owner, repo, number: reference.number },
+                    );
+                    issueCreatedAt.set(reference.number, repository.issue?.createdAt);
+                  }
+                  return Date.parse(issueCreatedAt.get(reference.number)) <= Date.parse(before.editedAt);
+                }
+              } catch (error) {
+                core.warning(`#${pr.number}: could not verify maintainer edit (HTTP ${error.status ?? 'unknown'})`);
+              }
+              return false;
             }
 
             const seen = new Set();
@@ -113,6 +179,11 @@ jobs:
                   owner, repo, issue_number: pr.number, per_page: 100,
                 });
                 if (all.some((comment) => isReminder(comment.user?.login, comment.body, author))) continue;
+              }
+
+              if (await maintainerChangedReference(pr)) {
+                core.info(`#${pr.number}: maintainer changed the closing reference; skipping reminder`);
+                continue;
               }
 
               core.info(`#${pr.number} by ${author}: no linked issue; reminding`);
