@@ -341,7 +341,7 @@ describe('structured agent session message sender', () => {
       })
     }
     setContact(true, 0)
-    let lostId = ''
+    const lostIds: string[] = []
     let asked = 0
     mocks.call.mockImplementation(async (_target, method, params) => {
       if (method === 'agentSession.sendRecorded') {
@@ -349,15 +349,16 @@ describe('structured agent session message sender', () => {
         if (asked === 1) {
           throw new Error('Timed out waiting for the remote Orca runtime to respond')
         }
-        return { recorded: false, neverAdmitted: params.clientMessageId === lostId || undefined }
+        return { recorded: false, neverAdmitted: lostIds.includes(params.clientMessageId) }
       }
       throw new Error('connection closed')
     })
     const paired = { target: { kind: 'environment', environmentId } } as const
     const lost = send('lost', paired)
-    const unproven = send('unproven', paired)
-    lostId = lost.clientMessageId
-    expect(await unproven.outcome).toBe('unconfirmed')
+    send('unproven', paired)
+    const kept = send('kept', { ...paired, callerKeepsText: true })
+    lostIds.push(lost.clientMessageId, kept.clientMessageId)
+    expect(await kept.outcome).toBe('unconfirmed')
 
     await vi.advanceTimersByTimeAsync(60_000)
     setContact(false, 0)
@@ -367,16 +368,16 @@ describe('structured agent session message sender', () => {
     expect(asked).toBe(0)
     // The host's first answer is lost with contact unchanged, so it is asked again.
     await vi.advanceTimersByTimeAsync(75_000)
-    expect(phases()).toEqual(['lost:unconfirmed', 'unproven:unconfirmed'])
+    expect(phases()).toEqual(['lost:unconfirmed', 'unproven:unconfirmed', 'kept:unconfirmed'])
     expect(mocks.handBack).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(1)
-    expect(phases()).toEqual(['unproven:unconfirmed'])
     expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
     await vi.advanceTimersByTimeAsync(300_000)
+    expect(phases()).toEqual(['unproven:unconfirmed', 'kept:unconfirmed'])
     expect(asked).toBe(3)
     expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([lost.clientMessageId])
-    expect(sendCalls()).toBe(2)
+    expect(sendCalls()).toBe(3)
   })
 
   // Re-pairing refusals occur locally before forwarding, proving nothing was sent.

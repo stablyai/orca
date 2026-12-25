@@ -70,7 +70,8 @@ export function dispatchStructuredAgentSessionSend(
 ): StructuredAgentSessionSent {
   const sent = beginSend(entry, target)
   void sent.outcome.then((outcome) => {
-    if (outcome === 'unconfirmed') {
+    // A caller that keeps the text has already heard 'unconfirmed', so a return would only drop it from the chat.
+    if (outcome === 'unconfirmed' && !entry.callerKeepsText) {
       returnSendIfLost?.(entry.sessionId, entry.clientMessageId, target)
     }
   })
