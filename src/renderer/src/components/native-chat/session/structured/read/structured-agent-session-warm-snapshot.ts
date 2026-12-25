@@ -11,19 +11,23 @@ import { nativeChatRowRendersContent } from '../../../../../../../shared/native-
 import { projectStructuredAgentSessionMessages } from '../../../conversation/projection/structured-agent-session-message-projection'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import { countsTowardInitialHistory } from './structured-agent-session-read-hydrate'
-import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
+import type {
+  StructuredAgentSessionReadSnapshot,
+  WarmReadSnapshot
+} from './structured-agent-session-read-owner-contract'
 
 export const MAX_WARM_SNAPSHOT_ENTRY_BYTES = 512 * 1024
 const WARM_SNAPSHOT_OWN_ITEM_STEPS = [40, 20, 10, 4, 1] as const
 
 /** Charge the entire retained graph, including nested tool data and roster keys. */
-export function estimateWarmReadSnapshotBytes(
-  snapshot: StructuredAgentSessionReadSnapshot
+function measureWarmReadSnapshot(
+  snapshot: StructuredAgentSessionReadSnapshot,
+  maxBytes: number
 ): number {
   const seen = new WeakSet<object>()
   const pending: unknown[] = [snapshot]
   let bytes = 0
-  while (pending.length > 0) {
+  while (pending.length > 0 && bytes <= maxBytes) {
     const value = pending.pop()
     bytes += 8
     if (typeof value === 'string') {
@@ -72,6 +76,7 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     ...currentRequestsState(state),
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
+    backgroundTasks: state.backgroundTasks,
     unloadedTurnRevisions: state.unloadedTurnRevisions
   }
 }
@@ -90,7 +95,7 @@ function hasVisibleTranscript({ items, submissions }: StructuredAgentSessionStat
 export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
   maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
-): StructuredAgentSessionReadSnapshot | null {
+): WarmReadSnapshot | null {
   const { state, providerSession, preserveInitialPage } = current
   if (
     state.status !== 'ready' ||
@@ -109,7 +114,7 @@ export function buildCompactWarmReadSnapshot(
           actionablePromptIds: state.actionablePromptIds
         })[0]
       : undefined
-  let withoutProvider: StructuredAgentSessionReadSnapshot | null = null
+  let withoutProvider: WarmReadSnapshot | null = null
   // A shorter tail would put bookmarks beyond the three-page restore budget. Prefer cold hydration.
   const legacy = state.latestTurn === undefined && state.working === undefined
   const initialLimit = legacy ? NATIVE_CHAT_INITIAL_LIMIT : AGENT_SESSION_INITIAL_HISTORY_LIMIT
@@ -139,16 +144,15 @@ export function buildCompactWarmReadSnapshot(
     }
     const complete = providerSession ? { ...candidate, providerSession } : candidate
     // Resuming into a placeholder would leave no way to page back into history.
-    if (estimateWarmReadSnapshotBytes(complete) <= maxBytes) {
-      return hasVisibleTranscript(trimmed) ? complete : withoutProvider
+    const bytes = measureWarmReadSnapshot(complete, maxBytes)
+    if (bytes <= maxBytes) {
+      return hasVisibleTranscript(trimmed) ? { snapshot: complete, bytes } : withoutProvider
     }
-    if (
-      providerSession &&
-      !withoutProvider &&
-      estimateWarmReadSnapshotBytes(candidate) <= maxBytes &&
-      hasVisibleTranscript(trimmed)
-    ) {
-      withoutProvider = candidate
+    if (providerSession && !withoutProvider) {
+      const candidateBytes = measureWarmReadSnapshot(candidate, maxBytes)
+      if (candidateBytes <= maxBytes && hasVisibleTranscript(trimmed)) {
+        withoutProvider = { snapshot: candidate, bytes: candidateBytes }
+      }
     }
   }
   // Without the roster, a resumed subagent view cannot find its off-page spawn.

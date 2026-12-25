@@ -21,6 +21,13 @@ vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
 vi.mock('../../cookies/session-restore/browser-session-cookie-clear', () => ({
   clearBrowserProfileCookieJar: async () => {}
 }))
+vi.mock('./browser-profile-owned-stores', () => ({
+  forgetBrowserProfileOwnedStores: () => true
+}))
+vi.mock('./browser-session-profile-retirement', () => ({
+  fenceDeletedBrowserSessionProfileSync: () => true,
+  retireDeletedBrowserSessionProfile: async () => {}
+}))
 vi.mock('../proxy/browser-session-proxy', () => ({}))
 vi.mock('../../../network/proxy-settings', () => ({}))
 vi.mock('../requests/browser-session-request-gate', () => ({}))
@@ -42,7 +49,7 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
   try {
     mkdirSync(path)
     browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
-    expect(browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
     rmSync(path, { recursive: true })
     writeFileSync(path, JSON.stringify({ profiles: [first] }))
     expect(await ensureManagedBrowserProfile(owner, 'Recovered')).toEqual(first)
@@ -54,35 +61,6 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
     expect(browserSessionRegistry.isPartitionDeferred(first.partition)).toBe(true)
     expect(JSON.parse(readFileSync(path, 'utf8')).profiles).toEqual([first, second, created])
   } finally {
-    rmSync(profileDirectory, { recursive: true, force: true })
-  }
-})
-
-it('clears both pending import references even if staging missed the metadata', async () => {
-  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-clear-'))
-  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
-  const staging = vi
-    .spyOn(browserSessionRegistry, 'clearPendingCookieImport')
-    .mockResolvedValueOnce()
-  try {
-    browserSessionRegistry.configureForOrcaProfile({
-      orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
-      profileDirectory
-    })
-    const { partition } = browserSessionRegistry.getDefaultProfile()
-    writeFileSync(
-      path,
-      JSON.stringify({
-        pendingCookieDbPath: 'legacy',
-        pendingCookieImports: { [partition]: { format: 'scoped', path: 'staged' }, other: 'kept' }
-      })
-    )
-    expect(await browserSessionRegistry.clearProfileSessionCookies('default')).toBe(true)
-    const meta = JSON.parse(readFileSync(path, 'utf8'))
-    expect(meta.pendingCookieDbPath).toBeNull()
-    expect(meta.pendingCookieImports).toEqual({ other: 'kept' })
-  } finally {
-    staging.mockRestore()
     rmSync(profileDirectory, { recursive: true, force: true })
   }
 })

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -18,15 +19,16 @@ import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
+} from '../../../pty/host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]

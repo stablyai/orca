@@ -1,8 +1,10 @@
+import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
+import { acpNonSelectorModeTakesLive } from '../launch/acp-launch-permission-modes'
 import {
   type AcpDeferredPermissionHooks,
   acpModeTakesLive,
@@ -77,13 +79,13 @@ export function acpPermissionModeRequiresAcquisition(
   session: LivePermissionSession & { turns: { readonly running: boolean } },
   mode: AgentChatPermissionChoice
 ): boolean {
-  return (
-    !(
-      !session.turns.running &&
-      acpModeTakesLive(session, mode) &&
-      hasDeferredAcpPermissionMode(session, mode)
-    ) && acpRunningPermission(session) !== mode
-  )
+  // Launch arguments that skip approvals leave only with the process, even under `own`.
+  const revoked = session.launchArgsGrantFullAccess && isAgentFullAccessBlocked()
+  const deferred =
+    !session.turns.running &&
+    acpModeTakesLive(session, mode) &&
+    hasDeferredAcpPermissionMode(session, mode)
+  return revoked || (!deferred && acpRunningPermission(session) !== mode)
 }
 
 /** Moves a running chat to `mode` live; defers on mid-turn busy refusal when `hooks` are supplied. */
@@ -99,7 +101,7 @@ export function applyAcpPermissionModeWithDeferral(
         new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
       )
     }
-    if (!session.launchArgsGrantFullAccess) {
+    if (acpNonSelectorModeTakesLive(session, mode)) {
       session.permission = mode
       session.options.applied.set('permissionMode', mode === 'full-access' ? 'full-access' : 'ask')
     }

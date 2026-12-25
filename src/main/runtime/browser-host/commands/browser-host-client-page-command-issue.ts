@@ -3,6 +3,7 @@ import {
   type BrowserHostCommandResultIdentity,
   type BrowserHostLeaseState
 } from '../leases/browser-host-lease-records'
+import { findBrowserHostLeaseStateByGeneration } from '../leases/browser-host-lease-state-resolution'
 import type { BrowserHostCommandResultParams } from './browser-host-command-state'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
@@ -13,14 +14,18 @@ import type { BrowserClientPageAuthority } from '../reconciliation/browser-host-
 export function issueBrowserHostClientPageCommand(
   authority: BrowserClientPageAuthority,
   command: BrowserClientHostCommandEvent['command'],
-  leasesByClientId: ReadonlyMap<string, BrowserHostLeaseState>
+  leasesByKey: ReadonlyMap<string, BrowserHostLeaseState>
 ): {
   event: BrowserClientHostCommandEvent
   result: Promise<BrowserClientHostCommandResult>
 } {
-  const state = leasesByClientId.get(authority.browserHostClientId)
+  const { state } = findBrowserHostLeaseStateByGeneration(
+    leasesByKey,
+    authority.browserHostClientId,
+    authority.browserHostGeneration
+  )
   const ledger = state?.commandLedger
-  if (!state || state.lease.browserHostGeneration !== authority.browserHostGeneration || !ledger) {
+  if (!state || !ledger) {
     throw new Error('browser_host_command_protocol_required')
   }
   assertBrowserHostPageCommandAdmission(state.lease, command, (executionHostKey) =>

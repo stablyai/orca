@@ -3,12 +3,12 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-/** Whether the terminal belongs to the tab: main holds it there, or, switch-on, in no pane. */
+/** Whether the terminal belongs to the tab: main holds it there, or in no pane. */
 export function terminalIsOfTab(heldTabId: string | null, parentTabId: string): boolean {
   return heldTabId === parentTabId || heldTabId === null
 }
 
-/** Capture main-owned terminals before close drops panes; window-owned layouts look up terminals after close. */
+/** Capture the tab's terminals before close drops their panes; a row with none captured is looked up when asked. */
 export function liveTerminalsOfTab(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   parentTabId: string,

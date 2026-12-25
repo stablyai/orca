@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import {
   runningStructuredAgentSessionTurnId,
-  structuredAgentSessionHostSaysWorking,
-  structuredAgentSessionQueueSendsNext
+  structuredAgentSessionHostSaysWorking
 } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -13,7 +13,6 @@ import { structuredSessionForegroundCommands } from '../../../../../../shared/ag
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { structuredHostClockOffsetMs } from '../../../../../../shared/agent-session/view/live-read/structured-host-clock-offset'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
@@ -24,13 +23,12 @@ const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 export type StructuredAgentSessionHostWork = {
   actionablePromptIds?: readonly string[]
   working?: boolean
-  /** Client minus host clock in whole seconds, for host-stamped live clocks. */
-  hostClockOffsetMs?: number
 }
 
 export function useStructuredAgentSessionTransportState(
   state: StructuredAgentSessionState,
-  enabled: boolean
+  enabled: boolean,
+  agent: string
 ) {
   const journalItems = enabled ? state.items : NO_JOURNAL_ITEMS
   const submissions = enabled ? state.submissions : NO_SUBMISSIONS
@@ -50,10 +48,6 @@ export function useStructuredAgentSessionTransportState(
   const hostWorking = enabled ? state.working : undefined
   const isWorking = structuredAgentSessionHostSaysWorking(hostWorking, () =>
     isStructuredAgentSessionMainAgentWorking(turnId, current.submissions, fence)
-  )
-  const queueSendsNext = structuredAgentSessionQueueSendsNext(
-    enabled ? state.nextQueuedMessageId : null,
-    isWorking
   )
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
@@ -84,15 +78,22 @@ export function useStructuredAgentSessionTransportState(
       structuredSessionForegroundCommands(roster, { items: rows, latestTurn })
     )
   }, [enabled, rows, latestTurn, state.backgroundTasks, turnId])
-  // Rounded, so it changes only when the skew moves a whole second.
-  const hostClockOffsetMs = structuredHostClockOffsetMs(enabled ? state.hostClock : null)
+  const nextQueuedMessageId = enabled ? state.nextQueuedMessageId : null
+  const { isMonitoring } = backgroundTasks
+  const queueSendsNext = useMemo(
+    () =>
+      structuredAgentSessionQueueSendsNext(
+        { nextQueuedMessageId, queuedMessages: state.queuedMessages },
+        { agent, isWorking, isMonitoring }
+      ),
+    [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
+  )
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
-      ...(hostWorking !== undefined ? { working: hostWorking } : {}),
-      ...(hostClockOffsetMs !== 0 ? { hostClockOffsetMs } : {})
+      ...(hostWorking !== undefined ? { working: hostWorking } : {})
     }),
-    [actionablePromptIds, hostWorking, hostClockOffsetMs]
+    [actionablePromptIds, hostWorking]
   )
   return {
     journalItems,
@@ -117,7 +118,9 @@ export function useStructuredAgentSessionTransportState(
     queuePause: (enabled ? state.queuePause : null) ?? null,
     /** Working only because the queue is about to send: nothing is in flight to stop yet. */
     queueSendsNext,
+    /** A new send waits: the agent works, or the host holds a queued one ahead of it. */
+    sendsWait: isWorking || nextQueuedMessageId != null,
     backgroundTasks,
-    conversationBusy: Boolean(turnId || backgroundTasks.isMonitoring)
+    conversationBusy: Boolean(turnId || isMonitoring)
   }
 }

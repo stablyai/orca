@@ -76,10 +76,6 @@ export function setWindowCloseRequestHandler(handler: WindowCloseRequestHandler 
   activeHandler = handler
 }
 
-export function getWindowCloseRequestHandler(): WindowCloseRequestHandler | null {
-  return activeHandler
-}
-
 export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
   closeGuards.add(guard)
   return () => {

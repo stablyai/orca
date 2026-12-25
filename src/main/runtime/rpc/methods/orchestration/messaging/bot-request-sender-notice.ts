@@ -3,24 +3,27 @@
 
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
+import {
+  botRequestNoticePayload,
+  type BotRequestOutcome
+} from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   answeredOnCard,
   botRequestUnansweredText,
   type BotRequestRecord
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import {
   botRequestHeldText,
   botRequestNotStartedText,
   type BotRequestNotStarted
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import {
   claimBotRequestHeldNotice,
   claimBotRequestPendingNotice
 } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
@@ -78,7 +81,7 @@ export function tellSender(
       body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
-      claim: () => db.recordBotRequestOutcome(request.id, outcome),
+      claim: () => db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
       ends: true,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
       // passively on the sender's card/room instead of waking the sender with mail.
@@ -139,7 +142,7 @@ function openRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | 
   return record &&
     !record.group &&
     (record.purpose === 'question' || record.purpose === 'handoff') &&
-    db.getBotRequestOutcome(messageId) === null
+    db.botRequestOutcomes.getBotRequestOutcome(messageId) === null
     ? record
     : null
 }
@@ -166,8 +169,10 @@ function deliverNotice(
 ): 'told' | 'skipped' | 'unverified' {
   const subject = replySubject(request.subject)
   const threadId = request.thread_id ?? request.id
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
+  const route = db.peerMail.getPeerMailMessage(request.id)
+  const conversation = route
+    ? db.peerMail.getPeerMailConversation(route.conversation_id)
+    : undefined
   if (conversation?.role === 'peer') {
     const reply = {
       senderLabel: peerMailSenderLabel(runtime, request.to_handle),
@@ -214,7 +219,9 @@ function deliverNotice(
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId, replyTo: request.id } : {}),
+      ...(notice.ends
+        ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
+        : {}),
       runId: sender.runId
     })
   })

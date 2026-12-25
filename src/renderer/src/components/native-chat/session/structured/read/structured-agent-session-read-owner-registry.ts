@@ -2,11 +2,11 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { BoundedMap } from '../../../../../../../shared/collections/bounded-map'
 import type {
   StructuredAgentSessionReadOwner,
-  StructuredAgentSessionReadSnapshot
+  StructuredAgentSessionReadSnapshot,
+  WarmReadSnapshot
 } from './structured-agent-session-read-owner-contract'
 import {
   buildCompactWarmReadSnapshot,
-  estimateWarmReadSnapshotBytes,
   MAX_WARM_SNAPSHOT_ENTRY_BYTES
 } from './structured-agent-session-warm-snapshot'
 
@@ -54,28 +54,23 @@ const TARGET_WARM_SNAPSHOT_SHARE_BYTES = Math.floor(
 )
 const released = new Map<string, StructuredAgentSessionReadOwner>()
 
-const warmSnapshots = new BoundedMap<string, StructuredAgentSessionReadSnapshot>({
+const warmSnapshots = new BoundedMap<string, WarmReadSnapshot>({
   maxEntries: KEPT_WARM_TAIL_SNAPSHOTS,
   maxBytes: MAX_WARM_SNAPSHOT_TOTAL_BYTES,
   maxEntryBytes: MAX_WARM_SNAPSHOT_ENTRY_BYTES,
-  sizeOf: estimateWarmReadSnapshotBytes
+  sizeOf: (entry) => entry.bytes
 })
 
-function fairShare(
-  snapshot: StructuredAgentSessionReadSnapshot
-): StructuredAgentSessionReadSnapshot {
-  if (estimateWarmReadSnapshotBytes(snapshot) <= TARGET_WARM_SNAPSHOT_SHARE_BYTES) {
-    return snapshot
+function fairShare(entry: WarmReadSnapshot): WarmReadSnapshot {
+  if (entry.bytes <= TARGET_WARM_SNAPSHOT_SHARE_BYTES) {
+    return entry
   }
-  return buildCompactWarmReadSnapshot(snapshot, TARGET_WARM_SNAPSHOT_SHARE_BYTES) ?? snapshot
+  return buildCompactWarmReadSnapshot(entry.snapshot, TARGET_WARM_SNAPSHOT_SHARE_BYTES) ?? entry
 }
 
-function admitWarmSnapshot(key: string, candidate: StructuredAgentSessionReadSnapshot): void {
+function admitWarmSnapshot(key: string, candidate: WarmReadSnapshot): void {
   warmSnapshots.delete(key)
-  if (
-    warmSnapshots.retainedBytes + estimateWarmReadSnapshotBytes(candidate) >
-    MAX_WARM_SNAPSHOT_TOTAL_BYTES
-  ) {
+  if (warmSnapshots.retainedBytes + candidate.bytes > MAX_WARM_SNAPSHOT_TOTAL_BYTES) {
     // Rewrite in LRU order so a smaller tier can save a chat without changing eviction priority.
     for (const [storedKey, stored] of warmSnapshots.entries()) {
       warmSnapshots.set(storedKey, fairShare(stored))
@@ -127,7 +122,7 @@ export function getOrCreateStructuredReadOwner(
   if (existing) {
     return existing
   }
-  const initialSnapshot = warmSnapshots.peek(key)
+  const initialSnapshot = warmSnapshots.peek(key)?.snapshot
   warmSnapshots.delete(key)
   const owner = create(initialSnapshot)
   setOwner(key, owner)
@@ -142,7 +137,7 @@ export function getOrCreateSpeculativeStructuredReadOwner(
   if (existing) {
     return existing
   }
-  return create(warmSnapshots.peek(key))
+  return create(warmSnapshots.peek(key)?.snapshot)
 }
 /** Returns the canonical live owner for `key`, adopting `owner` if no live owner currently holds `key`. */
 export function adoptStructuredReadOwner(

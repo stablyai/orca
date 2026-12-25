@@ -1,6 +1,6 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
-import { opensHostTab } from '../../shared/bots/bot-acts-for'
+import { opensHostTab } from '../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
@@ -11,12 +11,13 @@ import {
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle } from './bot-home-lifecycle'
-export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
-export { requireStructuredHost } from './bot-structured-host'
+import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
+import { botHomePlace } from './bot-home-place'
+import type { ChatStatusLineHost } from './bot-chat-status-line'
+import { botStructuredHost, requireStructuredHost } from './hosts/bot-structured-host'
+export { requireStructuredHost } from './hosts/bot-structured-host'
 import {
   botMessageBody,
   deliver,
@@ -54,9 +55,10 @@ import { supportedStructuredSeedOptions } from '../runtime/agent-session/install
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
   QueuedCarryHost &
-  BotSessionTabHost
+  BotSessionTabHost &
+  ChatStatusLineHost
 
-export type BotChatDependencies = {
+export type BotChatDependencies = BotHomeHandover & {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
@@ -75,13 +77,6 @@ export type BotChatDependencies = {
   closeChat: (
     sessionId: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
-  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
-  handOverRuns?: (
-    bot: Bot,
-    of: BotHomeOf,
-    replacedSessionId: string | null,
-    nextSessionId: string
-  ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
   /** True when the chat is linked to an external conversation thread. */
@@ -154,18 +149,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const replaceHome = () => replace(host, bot, of, requestedBy)
-      return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const saved = await runKeyedSerializedOperation(queues, key, () =>
-        adopt(host, bot, of, replaced, next)
-      )
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const adoptHome = () => adopt(host, bot, of, replaced, next, place)
+      const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
-        await shown(host, saved, of, next)
+        await place.show(saved, next)
       }
       return saved !== null
     })
@@ -263,7 +259,8 @@ export async function startBotSession(
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+    const { botConversationActsFor } = runtime.getOrchestrationDb()
+    botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
@@ -334,6 +331,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
     bots: runtime.bots,
     host: () => requireStructuredHost(runtime),
+    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,
@@ -352,6 +350,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         inPlace: true
       })
     },
+    holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),

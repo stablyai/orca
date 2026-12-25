@@ -94,7 +94,8 @@ export function isNativeChatCommandPosition(draft: string, offset: number): bool
 /** True while a picked skill token still occupies the command position (leading, or below quotes across separator edits). */
 export function isNativeChatPickedSkillDraft(
   skillOrigin: string | null | undefined,
-  draft: string
+  draft: string,
+  hasSkillAt?: (offset: number, token: string) => boolean
 ): boolean {
   if (!skillOrigin) {
     return false
@@ -104,7 +105,7 @@ export function isNativeChatPickedSkillDraft(
     return false
   }
   if (matchExactTokenAt(draft, index, skillOrigin)) {
-    return true
+    return !hasSkillAt || hasSkillAt(index, skillOrigin)
   }
   if (
     !skillOrigin.startsWith('/') ||
@@ -114,7 +115,9 @@ export function isNativeChatPickedSkillDraft(
   }
   const command = matchSideChatCommand(draft)
   if (command) {
-    return command.token === skillOrigin
+    return (
+      command.token === skillOrigin && (!hasSkillAt || hasSkillAt(command.tokenStart, skillOrigin))
+    )
   }
   if (draft.charCodeAt(index) !== 62 || !hasValidQuoteIndent(draft, lineStart, index)) {
     return false
@@ -127,10 +130,13 @@ export function isNativeChatPickedSkillDraft(
       spaces++
       cursor++
     }
-    if (cursor < draft.length && draft.charCodeAt(cursor) !== 62) {
-      if (matchExactTokenAt(draft, cursor, skillOrigin)) {
-        return true
-      }
+    if (
+      cursor < draft.length &&
+      draft.charCodeAt(cursor) !== 62 &&
+      matchExactTokenAt(draft, cursor, skillOrigin) &&
+      (!hasSkillAt || hasSkillAt(cursor, skillOrigin))
+    ) {
+      return true
     }
     line = afterLineBreak(draft, nextLineEnd(draft, cursor))
   }

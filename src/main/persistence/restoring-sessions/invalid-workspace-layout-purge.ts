@@ -117,6 +117,9 @@ function dropInvalidWorkspaces(
 /** Before listing, purge only unregistered repos; paired-host and staged-migration repos still count. */
 export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: PersistedState): void {
   const repoIds = loadValidRepoIds(store.getRepos(), state)
+  if (!repoIds) {
+    return
+  }
   const catalog: WorkspaceValidityCatalog = {
     repos: [...repoIds].map((id) => ({ id })),
     worktreesByRepo: {}

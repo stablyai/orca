@@ -1,11 +1,13 @@
 import { aborted } from 'node:util'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
-import type {
-  ForeignSqliteReaderKind,
-  ForeignSqliteReaderRequest,
-  ForeignSqliteReaderResponse
+import {
+  CODEX_GONE_RUN_READ_TIMEOUT_MS,
+  type ForeignSqliteReaderKind,
+  type ForeignSqliteReaderRequest,
+  type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
@@ -16,6 +18,7 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeGoCredential: 10_000,
   codexStateThreadInfo: 10_000,
   codexThreadGoalStatus: 2_000,
+  codexGoneRunRollout: CODEX_GONE_RUN_READ_TIMEOUT_MS,
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
   codexStateDbIndexedThreads: 20_000,
@@ -63,7 +66,28 @@ export type ForeignSqliteReaderLaneSettings = {
   deadlineIncludesQueue?: boolean
 }
 
+export type ForeignSqliteReaderClientOptions = {
+  workerFactory: WorkerThreadFactory
+  log?: (message: string) => void
+  timeoutMs?: number
+  idleTeardownMs?: Partial<Record<ForeignSqliteReaderKind, number>>
+}
+
+export function whenAbsent<const T>(check: () => Promise<boolean>, value: T) {
+  return async () => ((await check()) ? { value } : undefined)
+}
+
 export class ForeignSqliteReaderLane<T> {
+  static settingsFactory(
+    options: ForeignSqliteReaderClientOptions
+  ): (kind: ForeignSqliteReaderKind) => ForeignSqliteReaderLaneSettings {
+    return (kind) => ({
+      workerFactory: options.workerFactory,
+      log: options.log ?? ((message: string) => console.warn(message)),
+      timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
+      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS
+    })
+  }
   private readonly queue: WorkerThreadRequestQueue<
     ForeignSqliteReaderRequest,
     ForeignSqliteReaderResponse
@@ -92,7 +116,7 @@ export class ForeignSqliteReaderLane<T> {
       describeCrashLoop: (lastError) =>
         `Foreign SQLite reader ${kind} crashed repeatedly (${lastError})`,
       onUnavailable: (err) =>
-        settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorText(err)}`)
+        settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorMessage(err)}`)
     })
   }
 
@@ -162,14 +186,10 @@ export class ForeignSqliteReaderLane<T> {
       return { ok: true, value }
     } catch (err) {
       // A failed worker read must never fall back to blocking the main thread.
-      settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorText(err)}`)
+      settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorMessage(err)}`)
       return { ok: false, value: this.failure() }
     } finally {
       clearTimeout(timer)
     }
   }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }

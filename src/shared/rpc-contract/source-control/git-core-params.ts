@@ -1,5 +1,7 @@
+import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../git/paths/git-check-ignore-stdio'
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
 import { z } from 'zod'
+import { ClientWriteId } from '../rpc-param-primitives'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
@@ -19,16 +21,23 @@ export const GitStatusParams = lazyZodSchema(() =>
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
+    includeUpstreamStatus: z.boolean().optional(),
     bypassEffectiveUpstreamNegativeCache: z.boolean().optional(),
     reuseLineStats: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.
-    branchLineTotalMergeBase: z.string().optional()
+    branchLineTotalMergeBase: z.string().optional(),
+    /** A user act (switching here, Retry) that may start a stopped WSL distro. */
+    wakeWslDistro: z.boolean().optional()
   })
+)
+
+export const GitLocalBranches = lazyZodSchema(() =>
+  WorktreeSelector.extend({ wakeWslDistro: z.boolean().optional() })
 )
 
 export const GitCheckIgnored = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    paths: z.array(z.string().min(1, 'Missing path')).max(2000)
+    paths: z.array(z.string().min(1, 'Missing path')).max(GIT_CHECK_IGNORE_RPC_PATH_LIMIT)
   })
 )
 
@@ -76,7 +85,8 @@ export const GitDiff = lazyZodSchema(() =>
     staged: z.boolean(),
     compareAgainstHead: z.boolean().optional(),
     encoding: GitDiffEncoding.optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -111,7 +121,8 @@ export const GitCommitCompare = lazyZodSchema(() =>
     commitId: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -159,7 +170,8 @@ export const GitHistory = lazyZodSchema(() =>
       .union([z.literal('head'), z.literal('all'), z.array(GitHistoryRefName).max(1000)])
       .optional(),
     historyToken: z.string().max(100).optional(),
-    skip: z.number().int().min(0).optional()
+    skip: z.number().int().min(0).optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -172,7 +184,8 @@ export const GitBranchDiff = lazyZodSchema(() =>
       mergeBase: FullGitObjectId
     }),
     encoding: GitDiffEncoding.optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -181,7 +194,8 @@ export const GitCommitDiff = lazyZodSchema(() =>
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -190,6 +204,7 @@ export const GitCommit = lazyZodSchema(() =>
     message: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing commit message'))
+      .pipe(z.string().min(1, 'Missing commit message')),
+    clientWriteId: ClientWriteId.optional()
   })
 )

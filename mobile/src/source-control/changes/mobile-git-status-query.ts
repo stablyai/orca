@@ -3,7 +3,8 @@ import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
-import { defineHostQuery, type HostSignalEvent } from '../../query/host-query'
+import { defineHostQuery, type HostQueryRead, type HostSignalEvent } from '../../query/host-query'
+import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -23,6 +24,11 @@ import {
   wait
 } from './mobile-source-control-screen-state'
 
+/** The key a tap or a pushed route notes for this workspace's Source Control opening. */
+export function gitStatusOpenKey(worktreeId: string): string {
+  return userOpenKey('git-status', worktreeId)
+}
+
 export type GitStatusRead =
   | { kind: 'ready'; status: MobileGitStatusHostPayload }
   | { kind: 'unavailable' }
@@ -31,7 +37,9 @@ async function readGitStatus(
   client: RpcClient,
   worktreeId: string,
   revalidating: boolean,
-  lineStats = true
+  lineStats = true,
+  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro. */
+  wakeWslDistro = false
 ): Promise<GitStatusRead> {
   for (let attempt = 0; ; attempt += 1) {
     // Changes rows show each file's +/- counts, so ask the host for line stats.
@@ -39,7 +47,8 @@ async function readGitStatus(
       worktree: `id:${worktreeId}`,
       ...(lineStats ? {} : { includeLineStats: false }),
       // Rows are already shown: reuse counts while HEAD and entries match, and never wake a stopped WSL distro.
-      ...(revalidating && { reuseLineStats: true, admissionTier: 'background' as const })
+      ...(revalidating && { reuseLineStats: true, admissionTier: 'background' as const }),
+      ...(wakeWslDistro && { wakeWslDistro: true })
     })
     // Inspect refusal code before acceptance policy loses capability/retry routing information.
     const refusal = readMobileGitRefusal(reply)
@@ -87,8 +96,16 @@ export const gitStatusQuery = defineHostQuery({
     target,
     _input: Record<string, never>,
     previous: GitStatusRead | undefined,
-    { previousFromStore }
-  ) => readGitStatus(client, target.worktree ?? '', previous !== undefined && !previousFromStore),
+    read
+  ) =>
+    readGitStatus(
+      client,
+      target.worktree ?? '',
+      previous !== undefined && !read.previousFromStore,
+      true,
+      // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
+      takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
+    ),
   persist: {
     version: 1,
     dataSchema: z.discriminatedUnion('kind', [
@@ -102,8 +119,11 @@ const fetchStatusSummary = (
   client: RpcClient,
   target: HostQueryTarget,
   _input: Record<string, never>,
-  previous: GitStatusRead | undefined
-) => readGitStatus(client, target.worktree ?? '', previous !== undefined, false)
+  previous: GitStatusRead | undefined,
+  read: HostQueryRead
+) =>
+  // Lists show many workspaces at once, so only an explicit refresh may start a distro.
+  readGitStatus(client, target.worktree ?? '', previous !== undefined, false, read.live)
 
 /** Branch, sync and change count only, for a list that shows no per-file counts; older hosts ignore the opt-out. */
 export const gitStatusSummaryQuery = defineHostQuery({

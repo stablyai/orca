@@ -1,4 +1,6 @@
 import { translate } from '@/i18n/i18n'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { planNewBrowserTabProfile } from '@/store/slices/browser/profiles/browser-new-tab-profile'
 import type { IpcEventPayload } from '../lazy-event-bridge'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { browserCreatePageNaming, replyOnceInLayout } from './browser-tab-layout-replies'
@@ -46,7 +48,9 @@ export function answerRemoteCliBrowserScope(
 }
 
 export function createRequestedBrowserTab(
-  data: IpcEventPayload<UiApi['onRequestTabCreate']>
+  data: IpcEventPayload<UiApi['onRequestTabCreate']>,
+  /** The active workspace when the request arrived. */
+  requestedFromWorktreeId: string | null
 ): void {
   if (data.clientHostedSourcePageId) {
     void createClientHostedTabBesideBrowserPage({
@@ -69,19 +73,23 @@ export function createRequestedBrowserTab(
   }
   try {
     const store = useAppStore.getState()
+    const isKnownWorkspace = (id: string): boolean =>
+      store.getKnownWorktreeById(id) !== undefined ||
+      (isFloatingWorkspaceId(id) && store.settings?.floatingTerminalEnabled === true)
+    const activeWorktreeId =
+      requestedFromWorktreeId && isKnownWorkspace(requestedFromWorktreeId)
+        ? requestedFromWorktreeId
+        : store.activeWorktreeId
     // Why the fallback last: an extension's tab goes where its profile was last used only when
     // nothing is active, and only to a workspace this window still knows.
     const fallbackWorktreeId =
-      data.fallbackWorktreeId &&
-      (store.getKnownWorktreeById(data.fallbackWorktreeId) ||
-        (isFloatingWorkspaceId(data.fallbackWorktreeId) &&
-          store.settings?.floatingTerminalEnabled === true))
+      data.fallbackWorktreeId && isKnownWorkspace(data.fallbackWorktreeId)
         ? data.fallbackWorktreeId
         : null
     const worktreeId =
       data.worktreeId ??
       (data.split ? splitCallerWorktreeId(store, data.splitFromTabId) : undefined) ??
-      store.activeWorktreeId ??
+      activeWorktreeId ??
       fallbackWorktreeId
     if (!worktreeId) {
       window.api.ui.replyTabCreate({
@@ -144,7 +152,22 @@ export function createRequestedBrowserTab(
         )
       : undefined
 
+    const requestedGroupId =
+      data.targetGroupId &&
+      (store.groupsByWorktree[worktreeId] ?? []).some((group) => group.id === data.targetGroupId)
+        ? data.targetGroupId
+        : undefined
+
     const naming = browserCreatePageNaming(data.browserPageId)
+    let sessionProfileId = data.sessionProfileId
+    let sessionPartition = data.sessionPartition
+    if (sessionProfileId === undefined && data.hostDefaultProfileId !== undefined) {
+      const plan = planNewBrowserTabProfile(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+      if (plan.kind === 'profile' && !plan.fromRepoPick) {
+        sessionProfileId = data.hostDefaultProfileId
+        sessionPartition ??= data.hostDefaultPartition
+      }
+    }
     // Foreground explicit user opens; agent/automation/paired-device background opens stay in the browser group without moving this host’s view.
     const workspace = store.createBrowserTab(worktreeId, data.url, {
       title: data.url,
@@ -154,20 +177,22 @@ export function createRequestedBrowserTab(
         ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
         : {
             targetGroupId:
-              browserPaneGroupId ?? (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+              browserPaneGroupId ??
+              requestedGroupId ??
+              (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
           }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),
       ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
-      sessionProfileId: data.sessionProfileId,
-      sessionPartition: data.sessionPartition,
+      sessionProfileId,
+      sessionPartition,
       // This runtime asks for desktop-rendered pages, including managed-SSH workspaces; explicit null prevents streaming another host’s page.
       browserRuntimeEnvironmentId: null,
       activate: data.activate === true
     })
     // Why: registerGuest fires with the page ID, not the workspace ID; return it so waitForTabRegistration can correlate.
     const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
-    // A layout-owner build draws the page once main's frame lands: answer the id it was opened under.
+    // The page is drawn once main's frame lands: answer the id it was opened under.
     const browserPageId =
       naming.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
     acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)

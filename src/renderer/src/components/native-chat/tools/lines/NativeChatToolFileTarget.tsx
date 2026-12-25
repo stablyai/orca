@@ -10,7 +10,7 @@ export function NativeChatToolFileTarget({
   openable = true
 }: {
   path: string
-  label: React.ReactNode
+  label: string
   className: string
   /** False when there is nothing left to open, such as a deleted file. */
   openable?: boolean

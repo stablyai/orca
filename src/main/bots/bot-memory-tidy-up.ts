@@ -13,22 +13,22 @@ import {
   type BotTidyUpSummary,
   type TidyUpEvery,
   tidyUpChangeCount
-} from '../../shared/bots/bot-tidy-up'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+} from '../../shared/bots/soul-memory/bot-tidy-up'
+import type { BotMemoryHistoryRow } from '../../shared/bots/soul-memory/bot-memory-history'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { lookAroundSupported } from '../../shared/bots/look-around/bot-look-around'
 import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
-import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/bot-memory-archive'
+import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/soul-memory/bot-memory-archive'
 import {
   completedScheduledRunSince,
   slotTaken,
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-background-run-history'
+} from './automations/bot-background-run-history'
 import { isUntaggedUserMessage, ownerOnlyTurns } from './bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
@@ -342,7 +342,7 @@ export function tidyUpPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
     '',
     `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines: what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
     `- Move details into a topic file, and leave one pointer line in MEMORY.md for it, like "- ${input.today} Release steps and lessons: memory/release.md". At most ${TIDY_UP_MAX_FILED} lines a night. Only file lines MEMORY.md already has, as they are; anything new goes in MEMORY.md itself. A new topic file starts with a line "# <what it holds>". Topic names are lowercase words joined by "-".`,

@@ -30,7 +30,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     const mailbox = message.to_handle
     if (
       admission.authority.ended(mailbox) ||
-      deps.host.mailHeld?.(target.sessionId) ||
+      deps.host.mailHeld?.(target.sessionId, mailbox) ||
       admission.startRetry?.held(mailbox, target.sessionId) ||
       deps.host.chatGone?.(target.sessionId)
     ) {
@@ -40,12 +40,12 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
       return true
     }
     if (
-      db.getStructuredMailSend(mailbox, message.id) ||
+      db.structuredMailSends.getStructuredMailSend(mailbox, message.id) ||
       shouldReleaseOrchestrationPointer(db, mailbox, [message], deps.getMessageWaiters(mailbox))
     ) {
       return false
     }
-    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message])
+    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message], mailbox)
     if (narrowed && narrowed.messages.length === 0) {
       return false
     }
@@ -63,7 +63,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
           deps.senderSnapshotReader?.() ?? deps.senderSnapshot
         )
         // A send rejected at once is in custody: its mailbox's watch, not this retry, follows it.
-        const sent = db.getStructuredMailSend(mailbox, message.id)
+        const sent = db.structuredMailSends.getStructuredMailSend(mailbox, message.id)
         retry = step === 'park' && !sent
         if (sent) {
           parking.park(mailbox, target.sessionId)

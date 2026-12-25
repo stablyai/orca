@@ -110,12 +110,12 @@ export function formatAutomationTriggerOptions(
     '"You" below is the bot\'s owner.',
     ...(bot
       ? [
-          "First run `orca bot connectors`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and `orca slack find <name>` finds one Slack channel by name. A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which."
+          "First run `orca bot connectors`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and `orca slack find <name>` finds one Slack channel by name (if it isn't found, ask your owner for the channel or to invite you instead of creating with an unverified `#name`). A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which."
         ]
       : []),
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
-    'Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder ("in 10 minutes"). For an event that isn\'t listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can\'t start one.',
+    "Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder (\"in 10 minutes\"; take the time from `date` with the UTC offset in effect at the target time, as daylight saving may differ from today's). Without `--by`, an `--once` wait wakes on the event or once after 7 days if nothing came (tell whoever asked). When you create or edit an automation, tell whoever asked where it runs (a new conversation, this chat, or Home Chat) and where its results go. For an event that isn't listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can't start one.",
     "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
   ].join('\n\n')
 }

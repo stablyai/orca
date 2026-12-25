@@ -6,7 +6,6 @@ import type {
 } from '../../../agent-session/agent-session-wire'
 import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
-import { HOST_CLOCK_SKEW_THRESHOLD_MS } from '../../../agent-session/view/live-read/structured-host-clock-offset'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -19,6 +18,8 @@ export type NativeChatTurnActivity = {
   text: string
   retry?: AgentSessionTurnRetryActivity
 }
+
+const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000
 
 /** Correct remote host wall-clock skew without introducing sub-second transport jitter. */
 function retryInClientClock(

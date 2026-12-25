@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
@@ -15,17 +15,19 @@ import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 export function NativeChatToolRunMemberList({
   blocks,
   headerBlocks,
+  openedCommand,
   previousTodoWrite,
   previousUpdatePlan,
   revealedDiff,
   onRevealDiff,
   disclosureId,
-  asides,
-  liveCalls
+  asides
 }: {
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
+  /** The run's one command, which opens with the run. */
+  openedCommand?: NativeChatToolCallBlock
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -33,8 +35,6 @@ export function NativeChatToolRunMemberList({
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
-  /** Running calls, which name their own live step while the run is open. */
-  liveCalls?: ReadonlySet<NativeChatBlock>
 }): React.JSX.Element {
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
@@ -47,6 +47,10 @@ export function NativeChatToolRunMemberList({
         previousUpdatePlan
       }),
     [asides, blocks, headerBlocks, previousTodoWrite, previousUpdatePlan]
+  )
+  // Kept from when the run was opened: a second call must not close the first under the reader.
+  const [openedRowKey] = useState(
+    () => rows.find((row) => row.kind === 'line' && row.block === openedCommand)?.key
   )
 
   const renderRow = useCallback(
@@ -86,7 +90,7 @@ export function NativeChatToolRunMemberList({
             <NativeChatToolLine
               block={row.block}
               result={row.result}
-              live={liveCalls?.has(row.block) === true}
+              defaultOpen={row.key === openedRowKey}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -94,7 +98,7 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, liveCalls, onRevealDiff, revealedDiff]
+    [disclosureId, onRevealDiff, openedRowKey, revealedDiff]
   )
 
   return (

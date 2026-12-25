@@ -1,5 +1,4 @@
 import { withSpan } from '../../../../observability/tracer'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -11,6 +10,7 @@ import { assertProjectedSessionTabVisible } from './session-tab-browser-placemen
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget } from './session-tab-target'
+import { finishRetiredChatClose } from './finish-retired-chat-close'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 
 export const SESSION_TAB_CLOSE_METHODS = [
@@ -23,6 +23,22 @@ export const SESSION_TAB_CLOSE_METHODS = [
       const tabTarget = await resolveSessionTabTarget(params, context, {
         allowTeammateWatched: true
       })
+      if (params.retiredChatSessionId) {
+        if (
+          params.reason !== 'user' ||
+          tabTarget.watched ||
+          context.callerScope?.kind === 'bot-share' ||
+          params.terminal
+        ) {
+          throw new Error('forbidden')
+        }
+        return finishRetiredChatClose(
+          context,
+          await tabTarget.list(),
+          params.tabId,
+          params.retiredChatSessionId
+        )
+      }
       if (context.clientKind) {
         const raw = await tabTarget.list()
         const visible = projectSessionTabsForClient(

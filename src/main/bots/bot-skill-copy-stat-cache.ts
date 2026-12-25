@@ -2,6 +2,7 @@
 import type { BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import { BoundedMap } from '../../shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { admittedSkill, type ScannedSkill } from './bot-skill-projects'
 import {
   digestSkillTree,
@@ -167,9 +168,15 @@ const admittedSkillCache = createSettledFileCache<ScannedSkill>(MAX_ADMITTED_SKI
 export async function readAdmittedOwnSkillFast(
   skillFile: string,
   expectedFolder: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  onUnreadable?: () => void
 ): Promise<ScannedSkill | null> {
-  const before = await lstat(skillFile, { bigint: true }).catch(() => null)
+  const before = await lstat(skillFile, { bigint: true }).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onUnreadable?.()
+    }
+    return null
+  })
   if (!before?.isFile()) {
     admittedSkillCache.delete(skillFile)
     return null
@@ -179,7 +186,7 @@ export async function readAdmittedOwnSkillFast(
     return cached
   }
   const startedAtMs = Date.now()
-  const skill = await admittedSkill(skillFile)
+  const skill = await admittedSkill(skillFile, onUnreadable)
   if (!skill || !sameSkillPath(skill.folder, expectedFolder, platform)) {
     admittedSkillCache.delete(skillFile)
     return null

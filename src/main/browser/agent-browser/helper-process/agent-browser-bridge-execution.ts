@@ -1,21 +1,25 @@
 import { execFile } from 'node:child_process'
+import { InstalledRoutes } from '../protocol/agent-browser-raw-routes'
+import { markLostRoutes } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
+import { isCdpProxyRejectedError, isTabClosedTransportError } from './agent-browser-command-errors'
 import {
-  isCdpProxyRejectedError,
-  isTabClosedTransportError,
-  pageUnavailableMessageForSession
-} from './agent-browser-command-errors'
+  agentBrowserOfflineChange,
+  unconfirmedAgentBrowserReply,
+  unconfirmedOfflineWrite
+} from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
   agentBrowserResultMintsRefs
 } from '../protocol/agent-browser-batch-command'
-import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-tabs'
+import { AgentBrowserBridgeRoutes } from '../session-lifecycle/agent-browser-bridge-routes'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
@@ -30,11 +34,12 @@ import {
 import type { AgentBrowserExecOptions } from './agent-browser-exec-options'
 import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // These act on an element with no pointer input, so the agent cursor is shown on it first.
 const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 'focus'])
 
-export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
+export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeRoutes {
   protected abstract destroySession(
     sessionName: string,
     options?: AgentBrowserCleanupOptions
@@ -61,18 +66,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return inFlightUrl === null ? [wc.getURL()] : [wc.getURL(), inFlightUrl]
   }
 
-  /** Idle retirement loses daemon routes and the delta baseline; restore routes when its replacement connects. */
-  protected reinitializeIfDaemonIdledOut(sessionName: string, session: SessionState): void {
-    if (!this.isDaemonIdledOut(session)) {
-      return
-    }
-    session.initialized = false
-    session.hasDeltaBaseline = false
-    if (session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
-    }
-  }
-
   protected assertCommandAdmission(): void {
     if (this.shutdownStarted) {
       throw new BrowserError('browser_owner_unavailable', 'Browser runtime is shutting down')
@@ -82,46 +75,89 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
+  protected async connectDeviceSession(sessionName: string, session: SessionState): Promise<void> {
+    const guest = this.getWebContents(session.webContentsId)
+    if (!guest || !viewerOwnsViewport(guest)) {
+      return
+    }
+    const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
+    try {
+      const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
+      await this.execAgentBrowser(sessionName, ['get', 'url'], probe)
+    } catch (error) {
+      if (error === timeoutError || this.sessions.get(sessionName) !== session) {
+        throw error
+      }
+    }
+    session.consecutiveTimeouts = strikes
+  }
+
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
     execOptions?: AgentBrowserExecOptions
   ): Promise<unknown> {
-    const session = this.sessions.get(sessionName)
-    if (!session) {
-      throw this.createPageUnavailableError(sessionName)
-    }
+    const session = this.requireLiveSession(sessionName)
 
+    const entry = this.processingQueues.get(sessionName)
+    if (!execOptions?.interceptStep && !execOptions?.connectOnly) {
+      await this.restoreMissingRoutes(sessionName, session, commandArgs, execOptions?.signal)
+      this.requireLiveSession(sessionName, session)
+    }
     // The target may disappear while the command waits in the queue.
     if (!this.getWebContents(session.webContentsId)) {
       await this.destroySession(sessionName)
       throw this.createPageUnavailableError(sessionName)
     }
 
+    this.assertNotInterrupted(execOptions?.interceptStep === 'rollback' ? undefined : entry)
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
-    this.reinitializeIfDaemonIdledOut(sessionName, session)
-    session.lastCommandAt = Date.now()
-
-    const managesInterceptRoutes =
-      commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
-
-    const needsInit = !session.initialized
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
-    let stdout: string
+    const active = session.activeInterceptPatterns
+    const rawRoutes =
+      !execOptions?.interceptStep && (commandArgs[0] === 'batch' || commandArgs[0] === 'network')
+        ? (session.rawRoutes ??= new InstalledRoutes())
+        : undefined
+    const pending = session.unconfirmedRoutes
+    let firstStep = 0
+    let translated: ReturnType<typeof translateResult>
     try {
-      stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      const stdout = await this.runAgentBrowserCommand(
+        sessionName,
+        session,
+        commandArgs,
+        execOptions
+      )
+      translated = translateResult(stdout, execOptions, (relaunched, step = 0) => {
+        if (!relaunched) {
+          session.rawRoutes?.clear()
+          firstStep = step
+        }
+      })
+    } catch (error) {
+      if (rawRoutes && (execOptions?.signal?.aborted || unconfirmedAgentBrowserReply(error))) {
+        const disable = !execOptions?.cliArgv && commandArgs[1] === 'unroute'
+        if (disable && this.pageInterceptPatterns.has(sessionName)) {
+          this.unconfirmedDisables.add(sessionName)
+        }
+        await markLostRoutes(commandArgs, rawRoutes, session.activeInterceptPatterns, pending)
+      }
+      if (await unconfirmedOfflineWrite(commandArgs, error)) {
+        session.offline = 'unknown'
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
       }
     }
-    const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
       throw this.createCommandError(
@@ -132,29 +168,24 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    if (active === session.activeInterceptPatterns) {
+      session.probeRawRoutes = false
+    }
+    if (rawRoutes) {
+      await rawRoutes.record(commandArgs, translated.result, pending, firstStep)
+      if (active !== session.activeInterceptPatterns) {
+        rawRoutes.invalidate()
+      }
+      if (execOptions?.cliArgv) {
+        await this.recordExecRoutes(sessionName, session, commandArgs, translated.result, active)
+      }
+    }
+    session.offline =
+      (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
       const browserPageId = this.resolveTabIdSafe(session.webContentsId)
       if (browserPageId) {
         this.recordRefPage(browserPageId)
-      }
-    }
-
-    if (needsInit) {
-      session.initialized = true
-
-      // Restore routes lost on process swap unless this command reconfigures them.
-      const pendingPatterns = managesInterceptRoutes
-        ? undefined
-        : this.pendingInterceptRestore.get(sessionName)
-      if (pendingPatterns && pendingPatterns.length > 0) {
-        this.pendingInterceptRestore.delete(sessionName)
-        try {
-          const urlPattern = pendingPatterns[0] ?? '**/*'
-          await this.runAgentBrowserCommand(sessionName, session, ['network', 'route', urlPattern])
-          session.activeInterceptPatterns = pendingPatterns
-        } catch {
-          // Route restoration must not fail an otherwise successful command.
-        }
       }
     }
 
@@ -187,10 +218,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
     args.push('--json')
     return this.runAgentBrowserRaw(sessionName, args, execOptions)
-  }
-
-  protected createPageUnavailableError(sessionName: string): BrowserError {
-    return new BrowserError('browser_tab_not_found', pageUnavailableMessageForSession(sessionName))
   }
 
   protected async closeStaleAgentBrowserSession(sessionName: string): Promise<void> {
@@ -236,11 +263,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
           this.agentBrowserBin,
           ['--session', sessionName, 'close'],
           // Hide Windows helper consoles so they cannot take keyboard focus.
-          {
-            env: this.agentBrowserEnv,
-            timeout: STALE_SESSION_CLOSE_TIMEOUT_MS,
-            windowsHide: true
-          },
+          { env: this.agentBrowserEnv, timeout: STALE_SESSION_CLOSE_TIMEOUT_MS, windowsHide: true },
           (error) =>
             finish(
               error
@@ -255,7 +278,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         finish(
           new BrowserError(
             'browser_owner_unavailable',
-            `Could not reset stale helper session ${sessionName}: ${error instanceof Error ? error.message : String(error)}`
+            `Could not reset stale helper session ${sessionName}: ${errorMessage(error)}`
           )
         )
       }

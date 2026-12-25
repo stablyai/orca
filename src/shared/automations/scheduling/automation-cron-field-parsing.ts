@@ -110,6 +110,14 @@ export function parseCronField(args: {
       const [startPart, endPart] = rangeParts
       start = parseCronNumber(startPart, args.names ?? null, args.field, strictInput)
       end = parseCronNumber(endPart, args.names ?? null, args.field, strictInput)
+      // A named SUN end means 7 only when the range would otherwise run backwards; a literal 0 stays 0.
+      if (
+        start > end &&
+        end === args.normalize?.(args.max) &&
+        args.names?.[endPart.toUpperCase()] === end
+      ) {
+        end = args.max
+      }
     } else {
       start = parseCronNumber(rangePart, args.names ?? null, args.field, strictInput)
       // `N/step` is the open-ended `N-max/step` sequence; a bare `N` is only itself.
@@ -139,6 +147,10 @@ export function parseCronField(args: {
     throw new Error(`Invalid cron ${args.field}.`)
   }
   return result
+}
+
+export function hasNeighboringCronHours(hours: Set<number>): boolean {
+  return [...hours].some((hour) => hours.has((hour + 1) % 24))
 }
 
 // Follow vixie/robfig star restriction, including */2, over ambiguous crontab prose; treating it as restricted flips AND to OR and fires ~8x more.

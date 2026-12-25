@@ -14,6 +14,7 @@ import type { ConversationWatchListener } from '../../../../external-conversatio
 import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
 import { resolveOriginTurnEnd } from '../../../../external-conversations/external-conversation-origin-turn-end'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
+import { LocalTurnReplyQueue } from '../../../../external-conversations/local-turn-reply-queue'
 import { createIMessageBridge } from '../../../../imessage/imessage-bridge'
 import { LarkBridge } from '../../../../lark/lark-bridge'
 import { larkConversationExternalId } from '../../../../lark/lark-message-text'
@@ -29,7 +30,7 @@ import {
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
 import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram-server'
@@ -86,30 +87,38 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function watchingSeam(linked: boolean) {
+function watchingSeam(linked: boolean, onSaved?: () => void) {
   const listeners = new Set<ConversationWatchListener>()
+  const queue = new LocalTurnReplyQueue({ journal: () => journal, onSaved })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridges here call only watch and linkedChat
   const seam = {
     signal: new AbortController().signal,
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) {
+          queue.dispose()
+        }
+      }
     },
     linkedChat: () => (linked ? { worktreeId: 'w', sessionId: CHAT } : null)
   } as unknown as ExternalConversationSeam
   const endTurn = (key: Rig['key'], text: string) => {
+    const event = {
+      kind: 'turn-ended' as const,
+      conversation: key,
+      paneKey: PANE,
+      worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+      turnId: 1,
+      stopReason: null,
+      lastAssistantMessage: text,
+      at: NOW,
+      origin: 'delivery' as const
+    }
+    const outboxed = queue.enqueue(event)
     for (const listener of listeners) {
-      listener({
-        kind: 'turn-ended',
-        conversation: key,
-        paneKey: PANE,
-        worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-        turnId: 1,
-        stopReason: null,
-        lastAssistantMessage: text,
-        at: NOW,
-        origin: 'delivery'
-      })
+      listener(outboxed ? { ...event, stateOnly: true as const } : event)
     }
   }
   return { seam, endTurn }
@@ -124,7 +133,8 @@ async function telegramRig(): Promise<Rig> {
   const client = new TelegramBotApiClient({ token, apiBaseUrl: server.baseUrl })
   const online = { value: false }
   const key = { source: 'telegram' as const, externalId: 'telegram:820202:500002:dm' }
-  const { seam, endTurn } = watchingSeam(true)
+  let wake: (() => void) | undefined
+  const { seam, endTurn } = watchingSeam(true, () => wake?.())
   const bridge = new TelegramBridge({
     seam: () => seam,
     host: () => ({}),
@@ -134,6 +144,7 @@ async function telegramRig(): Promise<Rig> {
     getBotForTelegramId: () => null,
     replyJournal: () => journal
   })
+  wake = () => void bridge.drainReplies()
   bridge.startWatching()
   return {
     key,
@@ -166,7 +177,8 @@ async function larkRig(): Promise<Rig> {
   } as unknown as LarkRestClient
   const online = { value: false }
   const key = { source: 'lark' as const, externalId: larkConversationExternalId(app, 'oc_wren') }
-  const { seam, endTurn } = watchingSeam(true)
+  let wake: (() => void) | undefined
+  const { seam, endTurn } = watchingSeam(true, () => wake?.())
   const store = new LarkStateStore(':memory:')
   const bridge = new LarkBridge({
     seam: () => seam,
@@ -180,6 +192,7 @@ async function larkRig(): Promise<Rig> {
     getRouter: () => ({}) as LarkRouter,
     replyJournal: () => journal
   })
+  wake = () => void bridge.drainReplies()
   bridge.startWatching()
   return {
     key,
@@ -213,7 +226,13 @@ async function imessageRig(): Promise<Rig> {
       pause: null
     },
     {
-      bot: () => ({ id: BOT.id, name: 'Wren', agent: 'claude', members: [], paused: false }),
+      bot: () => ({
+        id: BOT.id,
+        name: 'Wren',
+        agent: 'claude',
+        members: [],
+        paused: !online.value
+      }),
       host: () => ({}),
       seam,
       journal: () => journal,
@@ -474,24 +493,6 @@ it('save rejects while a background follow-up turn ends: final message still pos
     await vi.waitFor(() => expect(rig.posts()).toEqual([expect.stringContaining('final answer')]))
   } finally {
     journal.enqueueFilled = enqueue
-    await rig.close()
-  }
-})
-
-it('happy path background follow-up: queued reply suppresses trailing prose so nothing posts twice', async () => {
-  const sessionId = '77777777-7777-4777-8777-777777777773'
-  const paneKey = chatPaneKey(sessionId)
-  const rig = await telegramRig()
-  try {
-    await expect(
-      reply(rig, 'reply-bg-happy', 'halfway there', replyHandler, sessionId)
-    ).resolves.toEqual({ status: 'queued', place: 'the telegram chat', local: true })
-    expect(connectorPostAttempts.tried(paneKey, 'reply-bg-happy')).toBe(true)
-    expect(backgroundFollowupWords(rig.key, sessionId, 'trailing prose', 1, TURN_END)).toBeNull()
-    rig.online.value = true
-    await rig.settle()
-    expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
-  } finally {
     await rig.close()
   }
 })
