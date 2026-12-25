@@ -216,6 +216,47 @@ function denied(): never {
   throw new Error('storage blocked')
 }
 
+it('reads storage once across five Home mounts and ignores another window’s selection', () => {
+  const key = 'home'
+  const getItem = localStorage.getItem
+  let reads = 0
+  Object.defineProperty(localStorage, 'getItem', {
+    value(name: string) {
+      if (name === storage) {
+        reads++
+      }
+      return getItem.call(localStorage, name)
+    }
+  })
+  try {
+    for (let i = 0; i < 5; i++) {
+      mount(key).unmount()
+    }
+    expect(reads).toBe(1)
+    seed(key, 'other')
+    expect(mount(key).result.current.uid).toBeNull()
+  } finally {
+    Object.defineProperty(localStorage, 'getItem', { value: getItem })
+  }
+})
+
+it('clears the older selection on Back after a refused write', () => {
+  const key = 'refused'
+  seed(key, 'old')
+  const { result } = mount(key)
+  const setItem = localStorage.setItem
+  Object.defineProperty(localStorage, 'setItem', { value: denied })
+  try {
+    act(() => result.current.open('new'))
+  } finally {
+    Object.defineProperty(localStorage, 'setItem', { value: setItem })
+  }
+  expect(result.current.uid).toBe('new')
+  expect(saved()[key]).toEqual({ uid: 'old' })
+  act(() => result.current.close())
+  expect(localStorage.getItem(storage)).toBeNull()
+})
+
 it('keeps Home on remount even when storage removal fails', () => {
   seed('blocked', 'stale')
   const first = mount('blocked')

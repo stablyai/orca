@@ -130,11 +130,12 @@ export function useBotItemWalk(
   // Not kept in `openByBot`: a remounted panel shows the default list again.
   const heldList = useRef<BotItemWalkList | null>(null)
   const liveRef = useRef(current)
+  const skippedRestore = useRef(options?.skipColdRestore)
   const cancelStep = useCallback(() => {
     generation.current++
   }, [])
   useEffect(() => {
-    if (liveRef.current) {
+    if (liveRef.current || !skippedRestore.current) {
       openByBot.set(botKey, liveRef.current)
     }
   }, [botKey])
@@ -320,11 +321,9 @@ export function useBotItemWalk(
     },
     close: () => {
       const prev = liveRef.current
-      const left =
-        prev && prev.phase !== 'cold_deferred' ? { uid: prev.uid, walk: prev.walk } : null
-      writeStoredOpenItem(botKey, null, prev?.expected)
+      writeStoredOpenItem(botKey, null)
       settle(null)
-      return left
+      return prev && prev.phase !== 'cold_deferred' ? { uid: prev.uid, walk: prev.walk } : null
     },
     settleColdRestore,
     retryColdRestore,
