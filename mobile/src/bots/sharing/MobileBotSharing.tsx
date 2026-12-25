@@ -2,7 +2,7 @@
 // Stop sharing and Manage links go. The desktop's BotSharingGroup and BotSharingPage.
 import { useState, type ReactNode } from 'react'
 import { Link, Link2, RefreshCw, RotateCw, Share2 } from 'lucide-react-native'
-import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
+import type { BotOwnedShare } from '../../../../src/shared/bots/sharing/bot-share-status'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -12,16 +12,15 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useHostBotsListing } from '../host-bot-store'
-import { pairedHostIdOfBotsKey } from '../host-bots-read'
+import { useHostBotsListing } from '../core/host-bot-store'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../host-bot-row-facts'
-import type { ListedBot } from '../host-bots-operations'
+import type { ListedBot } from '../core/host-bots-operations'
 import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
-import type { SettingsFeature } from '../MobileBotSettingsRoot'
+import type { SettingsFeature } from '../settings/MobileBotSettingsRoot'
 import { botShareDate, botShareErrorMessage, botShareUrlText } from './bot-share-copy'
 import { stopPhoneBotShare } from './bot-share-operations'
 import { MobileBotShareFlow } from './MobileBotShareFlow'
@@ -240,7 +239,6 @@ function SharingPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const clipboard = useClipboardWriter()
   const { read } = props
   const link = read.kind === 'read' ? read.link : null
   const header = (
@@ -315,11 +313,6 @@ function SharingPage(props: {
       </>
     )
   }
-  const copy = () =>
-    void clipboard.writeText(link.url).then(
-      () => props.showToast(t('bots.share.linkCopied', 'Link copied')),
-      () => props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
-    )
   return (
     <>
       {header}
@@ -334,7 +327,7 @@ function SharingPage(props: {
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
             date: botShareDate(link.updatedAt, intlLocale, true)
           })}
-          accessory={<MobileShareLinkCopyButton onPress={copy} />}
+          accessory={<MobileShareLinkCopyButton url={link.url} showToast={props.showToast} />}
         />
         <ListRow
           leading={<RefreshCw size={18} color={colors.textSecondary} />}

@@ -120,7 +120,12 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
     statusItem?.button?.image = image
-    statusItem?.button?.toolTip = snapshot.tooltip
+    // macOS 27 can leave status-item tooltips floating above other apps (#56429).
+    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+      statusItem?.button?.setAccessibilityLabel(snapshot.tooltip)
+    } else {
+      statusItem?.button?.toolTip = snapshot.tooltip
+    }
     statusItem?.menu = menu
     emit(["type": "applied", "id": id])
   }
@@ -172,6 +177,8 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     } else if command.operation == "inspect" {
       let image = statusItem?.button?.image
       emit(["type": "qa", "pid": getpid(), "bundleId": Bundle.main.bundleIdentifier ?? "",
+        "buttonToolTip": statusItem?.button?.toolTip as Any? ?? NSNull(),
+        "buttonAccessibilityLabel": statusItem?.button?.accessibilityLabel() as Any? ?? NSNull(),
         "bundlePath": Bundle.main.bundleURL.path, "template": image?.isTemplate ?? false,
         "images": image?.representations.map { ["width": $0.pixelsWide, "height": $0.pixelsHigh] } ?? [],
         "menu": menu.items.map { ["id": $0.representedObject as? String ?? "", "label": $0.title,

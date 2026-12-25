@@ -26,10 +26,7 @@ import {
   type ProjectRuntimeResolutionStore
 } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalMultiRepoFolderRuntime } from '../workspaces/execution-host/local-folder-runtime'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   resolveWorktreeHostRouting,
   type WorktreeHostRouting
@@ -40,6 +37,11 @@ import {
   refreshShellPathAndDetectAgents,
   type RefreshAgentsResult
 } from './agent-detection'
+import {
+  beginExplicitNativeAgentRefresh,
+  recordExplicitNativeAgentRefresh,
+  revalidateNativeAgentsInBackground
+} from './background-agent-revalidation'
 import {
   agentCommandOverrideDetectionOptions,
   type InstalledAgentDetectionOptions
@@ -200,7 +202,7 @@ export async function detectAgentsOnHost(
   return detectInstalledAgentsWithShellPathHydration(host.context, options)
 }
 
-/** Background detection in a WSL runtime refuses a stopped distro (E9); a user act for it passes. */
+/** Background detection in a WSL runtime refuses a stopped distro; a user act for it passes. */
 export async function assertAgentDetectionHostRunning(host: AgentDetectionHost): Promise<void> {
   const wslTarget = host.kind === 'local' ? getPreflightWslTarget(host.context) : null
   if (wslTarget) {
@@ -211,20 +213,39 @@ export async function assertAgentDetectionHostRunning(host: AgentDetectionHost):
 export async function refreshAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions,
-  userInitiated = false
+  userInitiated = false,
+  background?: { previousAgents: readonly string[] }
 ): Promise<RefreshAgentsResult> {
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
   }
   const wsl = getPreflightWslTarget(host.context)
+  if (background) {
+    if (wsl) {
+      // Passive revalidation skips wsl.exe login/lookup probes; explicit Refresh still re-probes the guest.
+      return {
+        agents: [...background.previousAgents],
+        addedPathSegments: [],
+        shellHydrationOk: true,
+        pathSource: 'sync_seed_only',
+        pathFailureReason: 'none'
+      }
+    }
+    return revalidateNativeAgentsInBackground(host.context, options, background.previousAgents)
+  }
   const refresh = async (): Promise<RefreshAgentsResult> => {
+    const generation = !wsl ? beginExplicitNativeAgentRefresh() : 0
     const detect = () =>
       options
         ? refreshShellPathAndDetectAgents(host.context, options)
         : refreshShellPathAndDetectAgents(host.context)
     const result = wsl ? await detect() : await captureHostShellEnvironment(detect)
-    notifyAgentsRefreshedOnHost(userInitiated && !wsl)
-    return result
+    if (!wsl) {
+      recordExplicitNativeAgentRefresh(generation, options, result)
+    }
+    const modelCatalogsExpired = userInitiated && !wsl
+    notifyAgentsRefreshedOnHost(modelCatalogsExpired)
+    return userInitiated ? { ...result, modelCatalogsExpired } : result
   }
   return wsl ? refresh() : refreshAtRestCommandContext(refresh)
 }

@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  peerMailAcknowledgment,
+  peerWorkerReports,
+  settleReadPeerWorkerReports
+} from '../peer-runs/peer-worker-reports'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import { importRemoteOwnedItem } from './remote-owned-import'
-import { adoptRemoteAttempt, recordRemoteStart, reserveRemotePlacement } from './remote-placements'
+import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
 
 const SERVER: OrchestrationWorkerServer = {
@@ -40,7 +45,7 @@ describe('worker_done from a worker on a paired server', () => {
       create: { spec: 'work' },
       creator: { kind: 'system' }
     })
-    peerRunId = server.admitPeerRun({
+    peerRunId = server.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_home',
       peerRun: { runId: homeRunId, conversationId: link.conversation_id, label: 'home' }
     }).run_id
@@ -95,7 +100,7 @@ describe('worker_done from a worker on a paired server', () => {
     }
   }
 
-  it('delivers the report of a worker started with --on unchanged', () => {
+  it('keeps an acknowledged worker report unread until its own coordinator reads it', async () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
     recordRemoteStart(home, {
       conversationId: link.conversation_id,
@@ -104,22 +109,22 @@ describe('worker_done from a worker on a paired server', () => {
       requestKey: KEY,
       peerRunId
     })
-    const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
-    expect(message.payload).not.toContain('workerSettings')
-    expect(result).toEqual({ action: 'ignored' })
-    expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
-  })
-
-  it("delivers a follow-up's report although its Task exists only on the server", () => {
-    startOnServer(TASK, 'term_worker')
-    // A send to the finished worker starts its follow-up there under a new Task; this Orca records its Dispatch.
-    const followTask = 'task_serveronly01'
-    const dispatchId = startOnServer(followTask, 'term_worker_2')
-    adoptRemoteAttempt(home, link, { taskId: followTask, dispatchId })
-    const { result, message } = deliverWorkerDone(dispatchId, { taskId: followTask, dispatchId })
-    expect(home.getTask(followTask)).toBeUndefined()
-    expect(result).toEqual({ action: 'ignored' })
-    expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+    const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const transferred = server.listPendingFederationRelay(link.conversation_id, 'to_home')
+    server.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: transferred.at(-1)!.sequence
+    })
+    const checks = await peerWorkerReports(server, 'fp_home')
+    const ack = () => peerMailAcknowledgment(home, remoteServerPin(SERVER), new Map(), checks)
+    expect(await ack()).toBeUndefined()
+    home.markAsReadAndDelivered([message.id], { kind: 'terminal', handle: 'term_coord' })
+    const read = (await ack())?.readReports ?? []
+    settleReadPeerWorkerReports(server, 'other_pairing', read)
+    expect(server.getMessageById(message.id)?.read).toBe(0)
+    settleReadPeerWorkerReports(server, 'fp_home', read)
+    expect(server.getMessageById(message.id)?.read).toBe(1)
   })
 
   it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {

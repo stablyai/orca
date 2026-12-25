@@ -18,11 +18,14 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
-  resolveEnvironmentSkillProviderRoots
+  resolveEnvironmentSkillProviderRoots,
+  resolveHomeSkillFolderRoot,
+  resolveOpenCodeSkillsRoots,
+  resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
 export type SkillScanRoot = Omit<SkillDiscoverySource, 'exists' | 'skippedReason'>
@@ -114,9 +117,8 @@ const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
-  // Muse also reads XDG config home.
-  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
-  ['copilot', 'Copilot home', ['.copilot', 'skills']]
+  ['copilot', 'Copilot home', ['.copilot', 'skills']],
+  ['dsh', 'DSH home', ['.dsh', 'skills']]
 ]
 
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
@@ -129,7 +131,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
-  ['dsh', '.dsh', ['agent-skills']]
+  ['dsh', '.dsh', ['agent-skills']],
+  ['qwen-code', '.qwen', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -149,18 +152,25 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME, DSH_HOME and OpenCode's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
+  // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
       resolveDefaultHermesSkillsRoot({ homeDir: home }))
-  const dshSkillsRoot = args.pathApi
-    ? pathApi.join(home, '.dsh', 'skills')
-    : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
-  const openCodeSkillsRoot = args.pathApi
-    ? pathApi.join(home, '.config', 'opencode', 'skills')
+  const qwenCodeSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.qwen', 'skills')
+    : resolveQwenCodeSkillsRoot(home)
+  const openCodeSkillsRoots = args.pathApi
+    ? [pathApi.join(home, '.config', 'opencode', 'skills')]
+    : resolveOpenCodeSkillsRoots(home)
+  const museSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.config', 'muse', 'skills')
     : join(
-        resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, home),
+        resolveXdgAppConfigDirectory(
+          { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+          home,
+          'muse'
+        ),
         'skills'
       )
   const roots: SkillScanRoot[] = [
@@ -197,20 +207,32 @@ export function buildSkillDiscoverySources(
       source(
         `home-${owner}`,
         label,
-        pathApi.join(home, ...segments),
+        args.pathApi
+          ? pathApi.join(home, ...segments)
+          : resolveHomeSkillFolderRoot(owner, home, segments),
         'home',
         ['agent-skills'],
         owner
       )
     ),
-    source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
     source(
-      'home-opencode',
-      'OpenCode home',
-      openCodeSkillsRoot,
+      'home-qwen-code',
+      'Qwen Code home',
+      qwenCodeSkillsRoot,
       'home',
       ['agent-skills'],
-      'opencode'
+      'qwen-code'
+    ),
+    source('home-muse', 'Muse home', museSkillsRoot, 'home', ['agent-skills'], 'muse'),
+    ...openCodeSkillsRoots.map((path, index) =>
+      source(
+        index === 0 ? 'home-opencode' : 'home-opencode-config-dir',
+        'OpenCode home',
+        path,
+        'home',
+        ['agent-skills'],
+        'opencode'
+      )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.

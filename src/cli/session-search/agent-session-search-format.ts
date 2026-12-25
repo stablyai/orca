@@ -1,10 +1,13 @@
 import { aiVaultAgentLabel } from '../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSearchHit,
+  AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
 } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 type SessionSearchResults = Extract<AiVaultSearchResponse, { kind: 'results' }>
 /** Malformed cursors are a caller mistake and leave through the CLI error channel. */
@@ -89,14 +92,48 @@ function formatUnavailable(
   ].join('\n')
 }
 
-function formatResults(response: SessionSearchResults): string {
+/** The search as invoked: a cursor is bound to its query, filters and host. */
+type SessionSearchInvocation = {
+  request: AiVaultSearchRequest
+  serverFlag?: string
+}
+
+function formatQueryArgument(query: string): string {
+  // Why: PowerShell splits a bare `--query=package.json` at the `.`, so `=` joins only `--` queries, quoted whole.
+  return query.startsWith('--')
+    ? quoteCliCommandArgument(`--query=${query}`)
+    : `--query ${quoteCliCommandArgument(query)}`
+}
+
+function formatNextPageCommand(invocation: SessionSearchInvocation, cursor: string): string {
+  const { request, serverFlag } = invocation
+  const filters = request.filters ?? {}
+  return [
+    resolveInvokedCliCommand(),
+    'search',
+    formatQueryArgument(request.query),
+    ...(request.scope ? [`--scope ${request.scope}`] : []),
+    ...(request.limit === undefined ? [] : [`--limit ${request.limit}`]),
+    ...(filters.sort ? [`--sort ${filters.sort}`] : []),
+    ...(filters.since ? [`--since ${quoteCliCommandArgument(filters.since)}`] : []),
+    ...(filters.agents ?? []).map((agent) => `--agent ${agent}`),
+    ...(filters.scopePaths ?? []).map((path) => `--path ${quoteCliCommandArgument(path)}`),
+    ...(serverFlag === undefined ? [] : [serverFlag]),
+    `--cursor ${quoteCliCommandArgument(cursor)}`
+  ].join(' ')
+}
+
+function formatResults(
+  response: SessionSearchResults,
+  invocation: SessionSearchInvocation
+): string {
   const body =
     response.hits.length === 0 ? ['No sessions match this query.'] : response.hits.map(formatHit)
   const cursor = oneLine(response.page.cursor ?? '')
   const footer = [
     `${response.hits.length} ${response.hits.length === 1 ? 'result' : 'results'} on this page, ${Math.round(response.durationMs)} ms.`,
     ...(response.page.hasMore && cursor
-      ? [`more pages: re-run with --cursor ${cursor}`]
+      ? [`Next page: ${formatNextPageCommand(invocation, cursor)}`]
       : response.page.hasMore
         ? ['more pages exist, but this host issued no cursor for them']
         : []),
@@ -105,7 +142,10 @@ function formatResults(response: SessionSearchResults): string {
   return [...body, '', ...footer, ...formatDebug(response.debug)].join('\n')
 }
 
-export function formatSessionSearchResponse(response: PrintableSessionSearchResponse): string {
+export function formatSessionSearchResponse(
+  response: PrintableSessionSearchResponse,
+  invocation: SessionSearchInvocation
+): string {
   if (response.kind === 'unavailable') {
     return formatUnavailable(response.reason)
   }
@@ -115,7 +155,7 @@ export function formatSessionSearchResponse(response: PrintableSessionSearchResp
       'Re-run the same search without --cursor to start again from page 1.'
     ].join('\n')
   }
-  return formatResults(response)
+  return formatResults(response, invocation)
 }
 
 function formatEpochMs(value: number | null): string {

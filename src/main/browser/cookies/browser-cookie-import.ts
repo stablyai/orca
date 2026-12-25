@@ -1,4 +1,5 @@
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
@@ -6,6 +7,9 @@ import { importChromiumCookies } from './chromium/import-cookies'
 import { importCookiesFromFirefox } from './sources/browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
+import { isTeamBrowserCookieImportBlocked } from '../browser-team-policy'
+import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
+import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 /** Every import from a browser lands here: it records what it wrote, or runs a refresh. */
 export async function importCookiesFromBrowser(
@@ -13,6 +17,36 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (isTeamBrowserCookieImportBlocked()) {
+    return browserCookieImportFailure('blockedByTeamPolicy')
+  }
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
+  const hasProfileLookup = typeof browserSessionRegistry.profileIdForPartition === 'function'
+  const targetProfileId = browserSessionRegistry.profileIdForPartition?.(targetPartition) ?? null
+  if (hasProfileLookup && targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
+    return browserCookieImportFailure('profileNotFound')
+  }
+  try {
+    await browserSessionRegistry.ensureSessionInitialized?.(targetPartition, {
+      waitForCookieRestore: true
+    })
+  } catch (error) {
+    if (
+      targetProfileId !== null &&
+      browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
+    ) {
+      return browserCookieImportFailure('profileNotFound')
+    }
+    throw error
+  }
+  if (
+    targetProfileId !== null &&
+    browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
+  ) {
+    return browserCookieImportFailure('profileNotFound')
+  }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }
@@ -35,14 +69,26 @@ export async function importCookiesFromBrowser(
   const generation = refreshPlan
     ? refreshPlan.generation
     : readCookieImportPartitionGeneration(targetPartition)
+  const isTargetProfileActive = (): boolean =>
+    targetProfileId === null ||
+    browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
+  const baseShouldWrite = options.shouldWrite
   const effectiveOptions: CookieImportOptions = refreshPlan
     ? {
         ...options,
         refresh: undefined,
         sites: refreshPlan.targets,
-        shouldWrite: () => readCookieImportPartitionGeneration(targetPartition) === generation
+        shouldWrite: () =>
+          isTargetProfileActive() &&
+          (!baseShouldWrite || baseShouldWrite()) &&
+          readCookieImportPartitionGeneration(targetPartition) === generation
       }
-    : options
+    : targetProfileId !== null
+      ? {
+          ...options,
+          shouldWrite: () => isTargetProfileActive() && (!baseShouldWrite || baseShouldWrite())
+        }
+      : options
   const result: BrowserCookieImportResult | null =
     refreshPlan && refreshPlan.targets.length === 0
       ? null

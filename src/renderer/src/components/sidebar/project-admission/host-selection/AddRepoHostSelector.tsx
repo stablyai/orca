@@ -126,7 +126,6 @@ export function AddRepoHostSelector({
                 value={rows.query}
                 onValueChange={rows.setQuery}
                 placeholder={searchHostsLabel(t)}
-                aria-label={searchHostsLabel(t)}
               />
             ) : null}
             <CommandList>

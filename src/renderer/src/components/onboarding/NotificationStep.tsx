@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { BellRing, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -33,6 +33,7 @@ export function NotificationStep({
   updateSettings
 }: NotificationStepProps): React.JSX.Element {
   const t = useTranslate()
+  const soundLabelId = useId()
   const notificationSettings = settings?.notifications
   const notificationSettingsRef = useRef(notificationSettings)
   // Unloaded settings use enabled’s default so fresh-install permission checks can start immediately.
@@ -85,15 +86,13 @@ export function NotificationStep({
       force: true,
       volume: getCustomSoundVolume()
     })
-    if (!result.played) {
-      if (mountedRef.current) {
-        toast.error(
-          t(
-            'auto.components.onboarding.NotificationStep.b6a994e36e',
-            'Notification sound could not be played'
-          )
+    if (!result.played && mountedRef.current) {
+      toast.error(
+        t(
+          'auto.components.onboarding.NotificationStep.b6a994e36e',
+          'Notification sound could not be played'
         )
-      }
+      )
     }
   }
 
@@ -175,7 +174,7 @@ export function NotificationStep({
 
       <section className="space-y-3">
         <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 id={soundLabelId} className="text-sm font-semibold text-foreground">
             {t('auto.components.onboarding.NotificationStep.0af746e41f', 'Choose a sound')}
           </h2>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
@@ -192,7 +191,7 @@ export function NotificationStep({
             disabled={isPickingSound}
             onValueChange={(value) => void handleSoundSelect(value)}
           >
-            <SelectTrigger className="w-56 max-w-full" size="sm">
+            <SelectTrigger className="w-56 max-w-full" size="sm" aria-labelledby={soundLabelId}>
               <SelectValue
                 placeholder={t(
                   'auto.components.onboarding.NotificationStep.dc897423e1',

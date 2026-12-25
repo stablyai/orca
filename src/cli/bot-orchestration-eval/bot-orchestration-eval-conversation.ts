@@ -6,7 +6,13 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { BOT_FIRST_RUN_RULES, buildBotPreamble } from '../../main/bots/bot-preamble'
+import {
+  BOT_FIRST_RUN_RULES,
+  botRulesBlock,
+  buildBotPreamble
+} from '../../main/bots/turns/bot-preamble'
+import { formatBotRulesUpdate } from '../../shared/bots/turns/bot-rules-update-text'
+import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
 import { isBotCreatedKickoff } from '../../shared/bot-created-kickoff'
 import type { ConnectorVerdict } from '../bot-automation-eval/bot-automation-eval-connector'
@@ -162,17 +168,13 @@ export async function runBotThread(input: {
     const readState = (): EvalHostState => JSON.parse(readFileSync(statePath, 'utf8'))
     const record = evalWorkRecord(readState, evalWorkStorePath(statePath))
     await seedEvalWork(record, state)
-    const preamble = buildBotPreamble({
-      name: botName,
-      agent: input.agent,
-      soul: input.soul ?? null,
-      memory: input.memory ?? null
-    })
     // As in the app: the rules ride each turn until the owner's first turn has run.
     let inFirstRun = input.firstRun === true
     const turns: EvalTurnOutcome[] = []
     const transcript: string[] = []
     let sessionId: string | undefined
+    let launchedPreamble: string | undefined
+    let deliveredRulesBlock: string | undefined
     for (const turn of input.turns) {
       const current: EvalHostState = {
         ...JSON.parse(await readFile(statePath, 'utf8')),
@@ -200,14 +202,35 @@ export async function runBotThread(input: {
         turns.push({ ...NOT_RUN, error: `harness: ${message.message}` })
         break
       }
+      const chatApps = current.bots[0] ? botConnectedChatApps(current.bots[0]) : []
+      const rulesBlock = botRulesBlock(input.agent, null, chatApps)
+      const preamble =
+        sessionId && launchedPreamble
+          ? launchedPreamble
+          : buildBotPreamble({
+              name: botName,
+              agent: input.agent,
+              soul: input.soul ?? null,
+              memory: input.memory ?? null,
+              chatApps
+            })
+      // Resumed sessions keep their first launch prompt, so changed rules ride in turn text (as in prod).
+      const turnMessage =
+        sessionId && rulesBlock !== deliveredRulesBlock
+          ? `${formatBotRulesUpdate({ block: rulesBlock, name: botName })}\n\n${message}`
+          : message
       const result = await runProcess({
         program: input.agent,
-        args: turnArgs(input.agent, preamble, message, home, sessionId),
+        args: turnArgs(input.agent, preamble, turnMessage, home, sessionId),
         cwd: home,
         env: childEnv(input.standIn, home),
         stdio: ['ignore', 'pipe', 'pipe'],
         timeoutMs: input.timeoutMs
       })
+      if (!sessionId) {
+        launchedPreamble = preamble
+      }
+      deliveredRulesBlock = rulesBlock
       const parsed =
         input.agent === 'claude' ? parseClaude(result.stdout) : parseCodex(result.stdout)
       sessionId = parsed.sessionId ?? sessionId

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,11 +13,17 @@ function setPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
 }
 
-async function resolveTaskNames(
-  requestedName: string
-): Promise<{ folder: string; branchName: string }> {
+async function createWorkspaceDir(): Promise<string> {
   const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-plain-plan-'))
   tempDirs.push(workspaceDir)
+  return workspaceDir
+}
+
+async function resolveTaskNames(
+  requestedName: string,
+  workspaceDir?: string
+): Promise<{ folder: string; branchName: string }> {
+  workspaceDir ??= await createWorkspaceDir()
   const repo: Repo = {
     id: 'repo-1',
     path: path.join(workspaceDir, 'anchor'),
@@ -45,7 +52,7 @@ describe('resolvePlainFolderTaskRootPath', () => {
     setPlatform('win32')
     await expect(resolveTaskNames('CON')).resolves.toEqual({ folder: '_con', branchName: '_CON' })
     await expect(resolveTaskNames('feature/aux')).resolves.toEqual({
-      folder: 'feature-aux',
+      folder: 'feature-_aux',
       branchName: 'feature/_aux'
     })
     await expect(resolveTaskNames('v1.')).resolves.toEqual({ folder: 'v1', branchName: 'v1' })
@@ -62,10 +69,21 @@ describe('resolvePlainFolderTaskRootPath', () => {
     })
   })
 
-  it('keeps the workspace folder independent of reserved branch component suffixes', async () => {
-    await expect(resolveTaskNames('release.lock/handoff.lock')).resolves.toEqual({
-      folder: 'release.lock-handoff.lock',
-      branchName: 'release-lock/handoff-lock'
+  it('keeps long CJK folder and branch names within the 255-byte file name limit', async () => {
+    for (const name of ['搜'.repeat(100), `${'搜'.repeat(60)}/${'索'.repeat(59)}`]) {
+      const { folder, branchName } = await resolveTaskNames(name)
+      expect(Buffer.byteLength(folder)).toBeLessThanOrEqual(240)
+      for (const segment of branchName.split('/')) {
+        expect(Buffer.byteLength(segment)).toBeLessThanOrEqual(240)
+      }
+      expect(folder.startsWith('搜')).toBe(true)
+      expect(() =>
+        execFileSync('git', ['check-ref-format', '--branch', branchName], { stdio: 'ignore' })
+      ).not.toThrow()
+    }
+    await expect(resolveTaskNames(`${'a'.repeat(235)}.lock-tail`)).resolves.toEqual({
+      folder: `${'a'.repeat(235)}-lock`,
+      branchName: `${'a'.repeat(235)}-lock`
     })
   })
 })

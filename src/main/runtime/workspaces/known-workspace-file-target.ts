@@ -1,8 +1,8 @@
 import { getRepoHostIdentityForParts } from '../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
-import type { RuntimeWorkspaceCatalog } from './catalog/workspace-catalog'
-import type { OrcaRuntimeWithListManagedWorktrees } from './managed-workspace-operations'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../session-graph/session-graph-authority'
+import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { RuntimeManagedWorktreeQueries } from './catalog/runtime-managed-worktree-queries'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -11,55 +11,54 @@ import {
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import { findRuntimeWorkspaceFileOwner } from '../../../shared/file-access/runtime-workspace-file-owner'
-import { RuntimePreallocatedTerminalHandles } from '../terminal/identity/preallocated-terminal-handles'
-export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends RuntimePreallocatedTerminalHandles {
-  protected abstract listResolvedWorktrees(
-    ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
-  ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
+import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
 
-  protected abstract buildRuntimeVisibilitySourceMatchersByRepoId(
-    ...args: Parameters<
-      OrcaRuntimeWithListManagedWorktrees['buildRuntimeVisibilitySourceMatchersByRepoId']
-    >
-  ): ReturnType<OrcaRuntimeWithListManagedWorktrees['buildRuntimeVisibilitySourceMatchersByRepoId']>
+export type FileTargetRequest =
+  | { workspaceId: string; relativePath: string }
+  | { absolutePath: string; executionHostId: ExecutionHostId; alias?: string }
 
-  protected abstract isRuntimeWorktreeVisible(
-    ...args: Parameters<OrcaRuntimeWithListManagedWorktrees['isRuntimeWorktreeVisible']>
-  ): ReturnType<OrcaRuntimeWithListManagedWorktrees['isRuntimeWorktreeVisible']>
+export type RuntimeWorkspaceFileTargetHost = {
+  getStore(): RuntimeStore | null
+  listResolvedWorktrees(): Promise<ResolvedWorktree[]>
+  peekResolvedWorktrees(): readonly ResolvedWorktree[] | undefined
+  buildVisibilityMatchers: RuntimeManagedWorktreeQueries['buildVisibilityMatchers']
+  isWorktreeVisible: RuntimeManagedWorktreeQueries['isVisible']
+  resolveFolderWorkspaceConnectionId(workspace: FolderWorkspace): string | null
+  folderWorkspaceToResolvedWorktree(workspace: FolderWorkspace): ResolvedWorktree
+}
 
-  protected abstract resolveFolderWorkspaceConnectionId(
-    ...args: Parameters<
-      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceConnectionId']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceConnectionId']
-  >
+export class RuntimeWorkspaceFileTargetLookup {
+  constructor(private readonly host: RuntimeWorkspaceFileTargetHost) {}
 
-  protected async resolveKnownWorkspaceFileTarget(
-    absolutePath: string,
-    executionHostId: ExecutionHostId
-  ): Promise<{
-    worktree: ResolvedWorktree
-    executionHostId: ExecutionHostId
-    relativePath: string
-  } | null> {
+  async resolveKnown(absolutePath: string, executionHostId: ExecutionHostId) {
+    return this.find(await this.host.listResolvedWorktrees(), {
+      absolutePath,
+      executionHostId
+    })
+  }
+
+  peekPublished(request: FileTargetRequest) {
+    const worktrees = this.host.peekResolvedWorktrees()
+    const target = this.find(worktrees ?? [], request)
+    // Only a published list can establish that a file is outside every workspace.
+    return target ?? (worktrees ? null : undefined)
+  }
+
+  private find(resolvedWorktrees: readonly ResolvedWorktree[], request: FileTargetRequest) {
     const targets = new Map<
       string,
       { worktree: ResolvedWorktree; executionHostId: ExecutionHostId }
     >()
-    const repos = this.store?.getRepos() ?? []
+    const repos = this.host.getStore()?.getRepos() ?? []
     const repoOwners = createRepoRowExecutionHostLookup(repos)
-    const resolvedWorktrees = await this.listResolvedWorktrees()
-    const visibilityOwners = createRepoRowExecutionHostLookup(this.store?.getRepos() ?? [])
-    const visibilitySourceMatchersByRepoId =
-      this.buildRuntimeVisibilitySourceMatchersByRepoId(resolvedWorktrees)
+    const visibilitySourceMatchersByRepoId = this.host.buildVisibilityMatchers(resolvedWorktrees)
     for (const worktree of resolvedWorktrees) {
       const routing = resolveWorktreeHostRouting(repos, worktree, repoOwners)
       if (routing.kind === 'ambiguous') {
         continue
       }
       if (
-        !this.isRuntimeWorktreeVisible(
+        !this.host.isWorktreeVisible(
           worktree,
           routing.kind === 'resolved'
             ? visibilitySourceMatchersByRepoId.get(
@@ -68,7 +67,7 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
             : undefined,
           true,
           undefined,
-          visibilityOwners
+          repoOwners
         )
       ) {
         continue
@@ -79,10 +78,10 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
       }
       targets.set(`${target.executionHostId}\0${worktree.id}`, target)
     }
-    for (const folderWorkspace of this.store?.getFolderWorkspaces?.() ?? []) {
+    for (const folderWorkspace of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
       try {
-        const candidateConnectionId = this.resolveFolderWorkspaceConnectionId(folderWorkspace)
-        const worktree = this.folderWorkspaceToResolvedWorktree(folderWorkspace)
+        const candidateConnectionId = this.host.resolveFolderWorkspaceConnectionId(folderWorkspace)
+        const worktree = this.host.folderWorkspaceToResolvedWorktree(folderWorkspace)
         const target = {
           worktree,
           executionHostId: getConnectionExecutionHostId(candidateConnectionId)
@@ -93,6 +92,16 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
       }
     }
 
+    if ('workspaceId' in request) {
+      const matches = [...targets.values()].filter(({ worktree }) =>
+        request.workspaceId.startsWith('identity:')
+          ? request.workspaceId.slice('identity:'.length) ===
+            (worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree))
+          : request.workspaceId === worktree.id
+      )
+      return matches.length === 1 ? { ...matches[0], relativePath: request.relativePath } : null
+    }
+    const { absolutePath, executionHostId, alias } = request
     const owner = findRuntimeWorkspaceFileOwner(
       [...targets.values()].map((target) => ({
         workspaceId: target.worktree.id,
@@ -100,7 +109,8 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
         executionHostId: target.executionHostId
       })),
       absolutePath,
-      executionHostId
+      executionHostId,
+      alias
     )
     if (!owner) {
       return null

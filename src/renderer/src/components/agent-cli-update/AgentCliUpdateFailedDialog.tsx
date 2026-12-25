@@ -5,7 +5,7 @@ import { useStructuredAgentSessionHostPlace } from '@/components/native-chat/pan
 import { Button } from '@/components/ui/button'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliProductName } from './agent-cli-product-name'
 import {
@@ -17,7 +17,7 @@ import { appStoreActions } from '@/store/actions'
 
 /** A failed update of the user's own CLI: the command Orca ran, where, and its output. */
 export default function AgentCliUpdateFailedDialog(): React.JSX.Element | null {
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const [request] = useState(() => readAgentCliUpdateFailureRequest(modalData))
   return request ? <FailedDialog request={request} /> : null
 }
@@ -56,7 +56,7 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
               host,
               product,
               installedVersion: update.installedVersion,
-              latestVersion: update.latestVersion
+              latestVersion: failed.latestVersion ?? update.latestVersion
             }}
             components={{ code, strong }}
           />
@@ -74,18 +74,23 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
         )
       }
       error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
+      // A target that gained an explanation since its run shows the current reason, not stale output.
+      reason={update?.message ?? null}
       detailsFinishedAt={failed?.finishedAt ?? null}
       action={
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            closeModal()
-            void request.tryAgain()
-          }}
-        >
-          {t('agentCliUpdate.tryAgain', 'Try again')}
-        </Button>
+        // An install Orca can only explain has nothing to try again.
+        update?.message ? undefined : (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              closeModal()
+              void request.tryAgain()
+            }}
+          >
+            {t('agentCliUpdate.tryAgain', 'Try again')}
+          </Button>
+        )
       }
     />
   )

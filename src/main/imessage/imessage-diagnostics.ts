@@ -35,8 +35,13 @@ export function createIMessageDiagnostics(now: () => number) {
       recentErrors.shift()
     }
   }
-  async function snapshot(call: Transport, generation: string, card: IMessageCard, retry: Retry) {
+  async function snapshot(
+    call: Transport,
+    generation: string,
+    current: () => { card: IMessageCard; retry: Retry }
+  ) {
     const { positions } = await call({ kind: 'positions', generation })
+    const { card, retry } = current()
     const at = now()
     return diagnosticsJson({
       schemaVersion: 1,

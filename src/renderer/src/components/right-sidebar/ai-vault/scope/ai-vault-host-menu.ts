@@ -144,17 +144,18 @@ function readConnectedRuntimeHostKey(): string {
 }
 
 /** Partition the host menu by active workspace, live connection, selection, and session history. */
-export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>({
-  options,
-  history,
-  selected,
-  activeHostId
-}: {
-  options: readonly T[]
+export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
+  {
+    hostScopeOptions: options,
+    executionHostScope: selected,
+    activeExecutionHostScope: activeHostId
+  }: {
+    hostScopeOptions: readonly T[]
+    executionHostScope: ExecutionHostScope
+    activeExecutionHostScope: ExecutionHostId | null
+  },
   history: readonly Pick<AiVaultSession, 'executionHostId'>[]
-  selected: ExecutionHostScope
-  activeHostId: ExecutionHostId | null
-}): AiVaultHostMenuPartition<T> {
+): AiVaultHostMenuPartition<T> {
   const connectedKey = useSyncExternalStore(
     subscribeRuntimeStatuses,
     readConnectedRuntimeHostKey,

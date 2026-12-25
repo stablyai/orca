@@ -13,7 +13,11 @@ import { TEST_REPO_PATH_FILE } from './global-setup'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
 import { closeElectronAppForE2E } from './helpers/electron-process-shutdown'
 import { createElectronHomeIsolation } from './helpers/electron-home-isolation'
-import { packagedExecutable, packagedExecutableMissing } from './helpers/packaged-old-orca'
+import {
+  cleanPackagedInheritedEnv,
+  packagedExecutable,
+  packagedExecutableMissing
+} from './helpers/packaged-old-orca'
 import {
   countVisibleTerminalPanes,
   splitActiveTerminalPane,
@@ -21,9 +25,7 @@ import {
   waitForPaneCount
 } from './helpers/terminal'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { getElectronIsolatedKeychainArgs } from './helpers/electron-launch-args'
-import { RuntimeClient } from '../../src/cli/runtime/client'
 import { structuredAgentSessionCreateParams } from '../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 test.describe.configure({ mode: 'serial' })
@@ -68,8 +70,23 @@ type ReleaseTabs = { labels: string[]; pinned: string[]; count: number; panes: n
 async function releaseTabs(page: Page, terminalTitle: string): Promise<ReleaseTabs> {
   return page.evaluate((title) => {
     const tabs = [...document.querySelectorAll<HTMLElement>('[data-tab-id]')]
-    // Only the shown terminal tab mounts its panes.
-    tabs.find((node) => (node.textContent ?? '').includes(title))?.click()
+    // Only the shown terminal tab mounts its panes; tab activation uses pointerdown -> pointerup.
+    const terminalTab = tabs.find((node) => (node.textContent ?? '').includes(title))
+    if (terminalTab && terminalTab.dataset.active !== 'true') {
+      const rect = terminalTab.getBoundingClientRect()
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        isPrimary: true,
+        pointerId: 1
+      }
+      terminalTab.dispatchEvent(new PointerEvent('pointerdown', init))
+      window.dispatchEvent(new PointerEvent('pointerup', init))
+      terminalTab.click()
+    }
     return {
       labels: tabs.map((node) => (node.textContent ?? '').trim()),
       pinned: tabs
@@ -83,7 +100,6 @@ async function releaseTabs(page: Page, terminalTitle: string): Promise<ReleaseTa
 
 test('a switch-on profile opens in the last release, and survives alternating builds', async (// oxlint-disable-next-line no-empty-pattern -- owns every launch
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
   test.skip(
     packagedExecutableMissing,
     'ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE must point at a released Orca'
@@ -94,15 +110,8 @@ test('a switch-on profile opens in the last release, and survives alternating bu
 
   const session = createRestartSession(testInfo)
   // The release must run as shipped: a release that reads the startup setting would otherwise take main's path too.
-  const {
-    ELECTRON_RUN_AS_NODE: _unused,
-    ORCA_LAYOUT_OWNER: _desktopOwner,
-    ORCA_SERVER_LAYOUT_OWNER: _serverOwner,
-    ...cleanEnv
-  } = process.env
-  void [_unused, _desktopOwner, _serverOwner]
   const releaseIsolation = createElectronHomeIsolation({
-    inheritedEnv: cleanEnv,
+    inheritedEnv: cleanPackagedInheritedEnv(),
     launchEnv: {},
     extraEnv: {},
     userDataDir: session.userDataDir
@@ -154,17 +163,19 @@ test('a switch-on profile opens in the last release, and survives alternating bu
       },
       { id: worktreeId, file: path.join(repoPath, EDITOR_FILE) }
     )
-    const runtime = new RuntimeClient(session.userDataDir, 30_000)
     const sessionId = `claude_${randomUUID().replaceAll('-', '_')}`
-    await runtime.call(
-      'agentSession.create',
-      structuredAgentSessionCreateParams({
-        sessionId,
-        worktree: `id:${worktreeId}`,
-        agent: 'claude',
-        randomUuid: randomUUID
-      })
+    const chatParams = structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: `id:${worktreeId}`,
+      agent: 'claude',
+      randomUuid: randomUUID
+    })
+    // Send through desktop IPC so clientCapabilities create the chat at rest (CI runners have no claude CLI).
+    const chatCreated = await first.page.evaluate(
+      (params) => window.api.runtime.call({ method: 'agentSession.create', params }),
+      chatParams
     )
+    expect(chatCreated).toMatchObject({ ok: true, result: { ok: true } })
     const written: Shape = {
       tabs: [
         { kind: 'agent-session', label: '', pinned: false },

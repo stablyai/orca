@@ -19,6 +19,10 @@ import {
   areMergeFoldersSettled,
   isCopiesTrashFolder
 } from './codex-account-history-settled-conflicts'
+import {
+  hasPendingMemoriesMigration,
+  isMemoryDirectoryName
+} from './codex-account-memories-migration'
 import { hasExpectedSharedSqliteHome } from './codex-account-sqlite-home-config'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 
@@ -58,12 +62,13 @@ export const UNSHARE_PENDING = '.orca-unshare-pending'
 export function isSharedDirectoryName(name: string): boolean {
   return (
     !PRIVATE_DIRECTORIES.has(name) &&
+    !isMemoryDirectoryName(name) &&
     !name.startsWith('.orca') &&
     !name.endsWith(MERGE_PENDING_SUFFIX)
   )
 }
 
-/** Every folder of the store or the home is shared; files (login, config, prompt recall) stay. */
+/** Every folder of the store or the home is shared; files (login, config, prompt recall) and memories stay. */
 export async function sharedDirectoryNames(
   storeHome: string,
   accountHome: string
@@ -167,6 +172,9 @@ export async function isCodexAccountHistoryCleanlyLinked(
   if (!hasCleanupManifest) {
     return false
   }
+  if (await hasPendingMemoriesMigration(args.accountHome, args.storeHome, accountEntries)) {
+    return false
+  }
   if (
     mergeFolders.length > 0 &&
     !(await areMergeFoldersSettled(args.accountHome, args.storeHome, mergeFolders))
@@ -183,7 +191,8 @@ export async function isCodexAccountHistoryCleanlyLinked(
 
   const linked = await Promise.all(
     [...directoriesToCheck].map((name) =>
-      isLinkedDirectory(join(args.accountHome, name), join(args.storeHome, name))
+      // A link this process can't follow is left to the full pass.
+      isLinkedDirectory(join(args.accountHome, name), join(args.storeHome, name)).catch(() => false)
     )
   )
   if (!linked.every(Boolean)) {

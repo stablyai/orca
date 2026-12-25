@@ -8,17 +8,20 @@ import {
 } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
+import { createOAuthUsageError } from './claude-oauth-usage-error'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
-import { parseUsageRetryAfterMs } from '../usage-retry-after'
+import {
+  clearClaudeUsageAdmissionForTests,
+  type ClaudeDispatchHooks
+} from './claude-usage-admission'
+import * as H from './claude-usage-holds'
+
+export { isClaudeResetGrantEligible } from './claude-usage-holds'
 
 const CLAUDE_RESET_GRANTS_URL =
   'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
 const MAX_PARSED_GRANTS = 64
 const MAX_LIMIT_ENTRIES = 32
-const DEFAULT_GRANT_429_BACKOFF_MS = 60_000
-const MAX_BACKOFF_SCOPES = 64
-const grantRetryUntilByScope = new Map<string, number>()
-let overflowGrantRetryUntil = 0
 const KNOWN_LIMIT_TYPES = new Map(CLAUDE_RESET_LIMIT_TYPES.map((t) => [t, t]))
 
 const KNOWN_CLAUDE_RESET_REASONS = new Set([
@@ -97,23 +100,7 @@ export async function resolveClaudeResetGrantUserAgent(
 }
 
 export function clearClaudeResetGrantBackoffForTests(): void {
-  grantRetryUntilByScope.clear()
-  overflowGrantRetryUntil = 0
-}
-function recordGrantRetryBackoff(scopeKey: string, retryAfterMs: number, now: number): void {
-  const until = now + retryAfterMs
-  if (!grantRetryUntilByScope.has(scopeKey) && grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
-    for (const [k, existingUntil] of grantRetryUntilByScope) {
-      if (existingUntil <= now) {
-        grantRetryUntilByScope.delete(k)
-      }
-    }
-    if (grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
-      overflowGrantRetryUntil = Math.max(overflowGrantRetryUntil, until)
-      return
-    }
-  }
-  grantRetryUntilByScope.set(scopeKey, Math.max(grantRetryUntilByScope.get(scopeKey) ?? 0, until))
+  clearClaudeUsageAdmissionForTests()
 }
 function parseLimitList(raw: unknown): ClaudeResetLimitType[] {
   if (!Array.isArray(raw)) {
@@ -212,16 +199,11 @@ export async function fetchClaudeResetGrants(
   token: string,
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
-  cliVersion?: string | null
+  cliVersion?: string | null,
+  hooks?: ClaudeDispatchHooks & { onCacheable?: () => void; onSkipped?: () => void }
 ): Promise<ClaudeResetGrantsState | null> {
-  const scopeKey = account?.configDir || 'default'
-  const now = Date.now()
-  const retryUntil = grantRetryUntilByScope.get(scopeKey)
-  if (
-    signal?.aborted ||
-    (overflowGrantRetryUntil > now && retryUntil === undefined) ||
-    (retryUntil !== undefined && retryUntil > now)
-  ) {
+  const homeKey = H.resolveClaudeUsageHomeKey({ configDir: account?.configDir })
+  if (signal?.aborted || (!hooks && H.checkClaudeRateLimitHold(homeKey))) {
     return null
   }
   const userAgent = await resolveClaudeResetGrantUserAgent(cliVersion, signal)
@@ -229,36 +211,36 @@ export async function fetchClaudeResetGrants(
     return null
   }
   if (!userAgent) {
+    hooks?.onSkipped?.()
     console.warn('[claude-reset-grants] skipped read: Claude CLI version unknown')
     return null
   }
-  grantRetryUntilByScope.delete(scopeKey)
   try {
     const response = await requestClaudeOAuthEndpoint(
       CLAUDE_RESET_GRANTS_URL,
       token,
-      { method: 'GET', userAgent },
+      { method: 'GET', userAgent, checkBeforeSend: hooks?.onBeforeDispatch },
       signal,
       account
     )
-    if (response.status === 429) {
-      const retryMs =
-        parseUsageRetryAfterMs(response.headers.get('retry-after')) ?? DEFAULT_GRANT_429_BACKOFF_MS
-      recordGrantRetryBackoff(scopeKey, retryMs, Date.now())
-      console.warn('[claude-reset-grants] read rate-limited', {
-        status: 429,
-        retryAfterMs: retryMs
-      })
-      return null
-    }
-    if (!response.ok || signal?.aborted) {
+    if (!response.ok) {
+      const s = response.status
+      const onErr = hooks?.onHttpErrorResponse(response)
+      const deny = [429, 401, 403, 400].includes(s)
+      await (onErr && deny
+        ? createOAuthUsageError(response).then(onErr, () => {})
+        : !hooks && deny
+          ? H.recordClaudeResponseDenial(homeKey, H.hashClaudeUsageToken(token), 'grant', response)
+          : response.body?.cancel().catch(() => {}))
       if (!signal?.aborted) {
-        console.warn('[claude-reset-grants] read failed', { status: response.status })
+        console.warn(`[claude-reset-grants] ${s === 429 ? 'read rate-limited' : 'read failed'}`, {
+          status: s
+        })
       }
       return null
     }
-    if ((grantRetryUntilByScope.get(scopeKey) ?? 0) <= now) {
-      grantRetryUntilByScope.delete(scopeKey)
+    if (signal?.aborted) {
+      return null
     }
     const body: unknown = await response.json()
     if (!body || typeof body !== 'object' || Array.isArray(body) || !('cedar_ember' in body)) {
@@ -266,6 +248,7 @@ export async function fetchClaudeResetGrants(
       return null
     }
     const block = body.cedar_ember
+    hooks?.onCacheable?.()
     if (
       block &&
       typeof block === 'object' &&
@@ -281,6 +264,9 @@ export async function fetchClaudeResetGrants(
     }
     return parseClaudeResetGrants(block)
   } catch (error) {
+    if (error instanceof H.ClaudeAdmissionHeldError) {
+      throw error
+    }
     if (!signal?.aborted) {
       console.warn('[claude-reset-grants] read failed', {
         error: error instanceof Error ? error.name : 'unknown'

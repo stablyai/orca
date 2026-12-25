@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { automationsPageLocationKey } from '../../store/slices/ui/automations-page-location'
 import type { AutomationsPageLocation } from './automation-page-state'
 import type { AutomationsPageNavigation } from './automations-page-navigation'
@@ -15,7 +16,7 @@ export function useAutomationsPageHistory({
   location: AutomationsPageLocation | null
   navigation: Pick<AutomationsPageNavigation, 'goToLocation'>
 }): void {
-  const request = useAppStore((s) => s.automationsPageLocationRequest)
+  const request = useAppStoreKey('automationsPageLocationRequest')
   const setRequest = appStoreActions.setAutomationsPageLocationRequest
   const record = appStoreActions.recordAutomationsPageVisit
 

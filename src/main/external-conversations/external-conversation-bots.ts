@@ -8,11 +8,14 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   refused,
   type ConnectorMessage,
@@ -30,10 +33,15 @@ export type ConversationBots = {
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
+  /** The bot's current agent and effective launch options, for switching an existing thread chat in place. */
+  targetSelection?(botId: string): StructuredAgentSessionTargetSelection | null
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
-    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+    link: Pick<
+      ExternalConversationLink,
+      'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted' | 'slackPlace'
+    >
     deliveryId: string
     choice: ConnectorChoiceRef
     asker?: ConnectorAsker
@@ -61,12 +69,14 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(store, key)
-  if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
+  const found = findLink(store, key)
+  // Ignore links owned by another bot so a moved connector opens this bot's own chat.
+  const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
+  if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
     }
-    if (linked && bots.pressItemAsk) {
+    if (bot.kind === 'bot' && linked && bots.pressItemAsk) {
       const pressed = await bots.pressItemAsk({
         botId: bot.botId,
         link: linked.link,
@@ -77,12 +87,58 @@ export async function botChatFor(
       if (pressed) {
         return pressed
       }
-    } else if (!linked) {
-      return { outcome: 'accepted' }
     }
+    return refused('prompt_unsupported')
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
-    return linkedChat(linked.workspace.worktreeId, linked.link)
+    const readTarget = bots.targetSelection
+    return {
+      ...linkedChat(linked.workspace.worktreeId, linked.link),
+      ...(readTarget
+        ? {
+            botSwitch: {
+              resolve: (record) => {
+                const target = readTarget(bot.botId)
+                const link = findLink(store, key)?.link
+                // Links written before agentSwitchFence existed fall back to comparing provider with link.agent.
+                const handSwitched =
+                  record.providerSwitchedAtFence !== undefined &&
+                  (link?.agentSwitchFence !== undefined
+                    ? record.providerSwitchedAtFence !== link.agentSwitchFence
+                    : record.provider !== link?.agent)
+                const picked =
+                  target &&
+                  record.provider !== target.agent &&
+                  !handSwitched &&
+                  record.stagedTargetSelection === undefined
+                    ? target
+                    : null
+                if (picked && isNativeChatAgent(picked.agent)) {
+                  const baseFence = record.providerSwitchedAtFence
+                  writeLinkFact(
+                    store,
+                    key,
+                    {
+                      pendingAgentSwitch: {
+                        agent: picked.agent,
+                        ...(baseFence !== undefined ? { baseFence } : {})
+                      }
+                    },
+                    linked.workspace
+                  )
+                } else if (
+                  link?.pendingAgentSwitch &&
+                  (record.providerSwitchedAtFence !== link.pendingAgentSwitch.baseFence ||
+                    record.stagedTargetSelection?.agent === link.pendingAgentSwitch.agent)
+                ) {
+                  writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
+                }
+                return picked
+              }
+            }
+          }
+        : {})
+    }
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }
 }

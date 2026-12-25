@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  appRuntimeStatusSubscriptions,
+  readRuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -63,17 +66,20 @@ function remote(id: string, statuses: ReturnType<typeof readRuntimeStatuses>) {
     status?.capabilities?.includes('agent-cli-consent.v1') && isRuntimeStatusCompatible(status)
   return { installation, key, live, pairing, capable }
 }
+type Remote = ReturnType<typeof remote>
+const subscribeStatuses = (listener: () => void) =>
+  appRuntimeStatusSubscriptions().subscribeStatuses(listener)
 
 function consentMachines(
   environments: AppState['runtimeEnvironments'],
-  statuses: ReturnType<typeof readRuntimeStatuses>,
+  remotes: Remote[],
   local?: string
 ) {
   const own = { id: '', key: '', name: translateLocalExecutionHostLabel() }
   const hosts = new Map<string, Host>([[local ?? '', own]])
   const aliases = new Map<string, Host>([['', own]])
-  for (const { id, name, pairingRevision, createdAt } of environments) {
-    const { installation, key, pairing, live, capable } = remote(id, statuses)
+  for (const [index, { id, name, pairingRevision, createdAt }] of environments.entries()) {
+    const { installation, key, pairing, live, capable } = remotes[index]
     const online = live && pairing === (pairingRevision ?? createdAt)
     const skip = !online ? 'offline' : !capable ? 'older' : !installation ? 'offline' : undefined
     const identity = (online && installation) || key
@@ -109,7 +115,8 @@ function rpc(host: Host, write?: { mode: Mode; expectedRevision: string }, reads
     beforeSend()
     return result
   }
-  return queuedConsent(send, reads, host.key)
+  // The local machine answers over IPC, so its saves never wait behind remote reads.
+  return host.id ? queuedConsent(send, reads, host.key) : send()
 }
 
 export function exclusion({ skip, consent }: Machine): Outcome | undefined {
@@ -118,11 +125,28 @@ export function exclusion({ skip, consent }: Machine): Outcome | undefined {
 }
 
 export function useConsentFleet(scope: SettingsHostScope) {
-  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const policy = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    agentCliPolicy(orcaProfileAuthStatus)
+  )
   const visible = useAppStateViewActive()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
-  const statuses = useRuntimeStatusByEnvironmentId()
+  const environments = useAppStoreKey('runtimeEnvironments')
+  // Wakes on every host status write but re-renders only when a field the fleet reads changes.
+  const lastRemotes = useRef<Remote[]>([])
+  const readRemotes = useCallback(() => {
+    const statuses = readRuntimeStatuses()
+    const next = environments.map(({ id }) => remote(id, statuses))
+    const last = lastRemotes.current
+    const changed = (r: Remote, i: number) =>
+      r.key !== last[i].key || r.live !== last[i].live || r.capable !== last[i].capable
+    if (next.length !== last.length || next.some(changed)) {
+      lastRemotes.current = next
+    }
+    return lastRemotes.current
+  }, [environments])
+  const remotes = useSyncExternalStore(subscribeStatuses, readRemotes, readRemotes)
   const [cache, setCache] = useState(() => new Map<string, Consent | null>())
+  // Other machines are read only once the all-machines control is opened.
+  const [allRequested, setAllRequested] = useState(false)
   const reads = useRef<Reads>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -132,8 +156,8 @@ export function useConsentFleet(scope: SettingsHostScope) {
   const [batch, setBatch] = useState<{ mode: Mode; results: Result[]; total: number }>()
   const [local, setLocal] = useState<string>()
   const { hosts, aliases } = useMemo(
-    () => consentMachines(environments, statuses, local),
-    [environments, statuses, local]
+    () => consentMachines(environments, remotes, local),
+    [environments, remotes, local]
   )
   const picked = aliases.get(agentCliUpdateHostKey(scope.target))
   const machines = hosts.map((host) => ({
@@ -150,13 +174,13 @@ export function useConsentFleet(scope: SettingsHostScope) {
       if (value?.effective === 'off') {
         const group =
           !host.id && !local
-            ? consentMachines(environments, statuses, value.installationId).aliases
+            ? consentMachines(environments, remotes, value.installationId).aliases
             : aliases
         const ids = [...group].filter(([, h]) => h.key === host.key).map(([id]) => id)
         useAppStore.getState().forgetAgentCliUpdateHosts(ids)
       }
     },
-    [aliases, local, environments, statuses]
+    [aliases, local, environments, remotes]
   )
   useEffect(() => {
     const group = reads.current
@@ -166,7 +190,8 @@ export function useConsentFleet(scope: SettingsHostScope) {
     group.selected = current?.key ?? ''
     for (const host of picked ? [picked, ...hosts] : hosts) {
       const cached = host.id && (!local || cache.has(host.key))
-      if (host.skip || cached || group.requested.has(host.key)) {
+      const deferred = host.id && !allRequested && host.key !== picked?.key
+      if (host.skip || cached || deferred || group.requested.has(host.key)) {
         continue
       }
       group.requested.add(host.key)
@@ -178,7 +203,7 @@ export function useConsentFleet(scope: SettingsHostScope) {
           }
         })
     }
-  }, [cache, current, hosts, picked, local, visible, remember, policy])
+  }, [cache, current, hosts, picked, local, visible, remember, policy, allRequested])
   const saving = !!batch && batch.results.length < batch.total
   const save = (mode: Mode, targets = machines, retrying?: Map<string, Outcome>) => {
     if (saving) {
@@ -233,5 +258,15 @@ export function useConsentFleet(scope: SettingsHostScope) {
       setCache(valid)
     }
   }
-  return { current, machines, save, batch, saving, retry, multiple: environments.length > 0 }
+  return {
+    current,
+    machines,
+    save,
+    batch,
+    saving,
+    retry,
+    multiple: environments.length > 0,
+    allRequested,
+    readAll: () => setAllRequested(true)
+  }
 }

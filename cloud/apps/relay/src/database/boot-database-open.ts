@@ -1,4 +1,5 @@
-import { openRelayDatabase, type RelayDatabase, type RelayDatabaseOpenInput } from './database.js'
+import type { RelayDatabase } from './database.js'
+import { openRelayDatabase, type RelayDatabaseOpenInput } from './open-relay-database.js'
 import { retryTransientDatabaseStartup } from './database-startup-retry.js'
 import {
   isPostgresPoolConnectFailure,

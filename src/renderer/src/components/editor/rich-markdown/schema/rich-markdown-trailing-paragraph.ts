@@ -56,6 +56,19 @@ export const RichMarkdownTrailingParagraph = TrailingNode.extend({
   }
 })
 
+export function immediatelyBeforeTrailingParagraph(editor: Editor): boolean {
+  const { doc, selection } = editor.state
+  const synthetic = trailingParagraph.getState(editor.state)
+  // Only the closing token for each ancestor may separate the caret from the click target.
+  return (
+    !!synthetic &&
+    doc.lastChild === synthetic &&
+    selection.empty &&
+    selection.$from.parent.isTextblock &&
+    selection.from + selection.$from.depth === doc.content.size - synthetic.nodeSize
+  )
+}
+
 export function getRichMarkdownSerializationDocument(editor: Editor): ProseMirrorNode {
   const document = editor.state.doc
   const synthetic = trailingParagraph.getState(editor.state)

@@ -22,14 +22,15 @@ export type Evidence = {
   chatGuid?: string
   attempts?: number
   matched?: boolean
+  invalidated?: boolean
 }
 export type Command =
   | { kind: 'open'; setup?: Setup }
-  | { kind: 'scan'; generation: string; signature: string }
-  | { kind: 'ack'; generation: string; key: string }
-  | { kind: 'reply'; generation: string; reply: Reply }
+  | { kind: 'scan'; generation: string; signature: string; destinations?: string[] }
+  | { kind: 'ack'; generation: string; keys: string[] }
+  | { kind: 'reply'; generation: string; reply: Reply; destinations?: string[] }
   | { kind: 'pause'; generation: string; automatic: boolean }
-  | { kind: 'resume'; generation: string }
+  | { kind: 'resume'; generation: string; destinations?: string[] }
   | { kind: 'positions'; generation: string }
   | { kind: 'disconnect'; generation: string }
 

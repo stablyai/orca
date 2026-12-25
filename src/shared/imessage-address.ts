@@ -39,3 +39,33 @@ export function participantPattern(address: string): string {
   const gap = `${separators.source}*`
   return `${phonePrefix.source.toLowerCase()}\\+${gap}${address.slice(1).split('').join(gap)}${gap}\\z`
 }
+
+// Messages preferences are login-wide. Never attribute them to an ambiguous account.
+export function receivingAddresses(
+  login: string,
+  aliases: unknown,
+  previous: string[] = []
+): string[] {
+  if (aliases === undefined) {
+    return previous
+  }
+  if (
+    !aliases ||
+    typeof aliases !== 'object' ||
+    !('allAliases' in aliases) ||
+    !('selectedAliases' in aliases)
+  ) {
+    return []
+  }
+  const { allAliases, selectedAliases } = aliases
+  if (!Array.isArray(allAliases) || !Array.isArray(selectedAliases)) {
+    return []
+  }
+  const known = new Set(allAliases.map(canonicalPeer))
+  if (!known.has(login)) {
+    return []
+  }
+  return selectedAliases
+    .map(canonicalPeer)
+    .filter((address): address is string => address !== null && known.has(address))
+}

@@ -1,4 +1,4 @@
-import { Editor, type EditorOptions } from '@tiptap/core'
+import { createDocument, Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -12,6 +12,10 @@ import {
   isNativeChatEditDraft
 } from '../../drafts/native-chat-composer-draft-memory'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import {
+  buildDelegatedComposerEditorProps,
+  syncComposerEditorPropsInLayout
+} from './native-chat-composer-editor-props'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
@@ -31,6 +35,7 @@ type OwnedEditor = {
   historyPaths: HistoryPaths
   selection: EditorSelection
   options: Options
+  appliedEditorProps: EditorOptions['editorProps'] | undefined
   swapping: boolean
   release: () => void
 }
@@ -130,23 +135,19 @@ class ComposerEditors {
         existing.historyPaths = createNativeChatPastedTextHistory(scope)
         // A scope keeps its claim, so an applied draft position does not move a restored caret again.
         existing.selection = saved?.selection ?? new EditorSelection()
-        const view = mountedEditorView(existing.editor)
+        const { editor } = existing
+        const doc = createDocument(options.content ?? '', editor.schema)
         existing.swapping = true
         try {
-          if (view && options.content && typeof options.content === 'object') {
-            const nextDoc = existing.editor.schema.nodeFromJSON(options.content)
-            view.updateState(
-              EditorState.create({
-                schema: existing.editor.schema,
-                doc: nextDoc,
-                plugins: existing.editor.state.plugins,
-                selection: restoredSelection(nextDoc, saved)
-              })
-            )
-          } else {
-            existing.editor.commands.setContent(options.content ?? '', { emitUpdate: false })
-            selectRestored(existing.editor, saved)
-          }
+          // A fresh state, never a transaction: undo must not bring back the last chat's draft.
+          // Unmounted, Tiptap's stand-in view keeps this state for the next mount.
+          editor.view.updateState(
+            EditorState.create({
+              doc,
+              plugins: editor.state.plugins,
+              selection: restoredSelection(doc, saved)
+            })
+          )
         } finally {
           existing.swapping = false
         }
@@ -159,12 +160,17 @@ class ComposerEditors {
     const entry: OwnedEditor = {
       scope,
       options,
+      appliedEditorProps: options.editorProps ?? {},
       swapping: false,
       release: () => {},
       historyPaths: createNativeChatPastedTextHistory(scope),
       selection: saved?.selection ?? new EditorSelection(),
       editor: new Editor({
         ...options,
+        editorProps: buildDelegatedComposerEditorProps(
+          () => entry.options,
+          options.editorProps?.attributes
+        ),
         // A view exists only while its composer is shown; see NativeChatComposerEditorView.
         element: null,
         onTransaction: (event) => {
@@ -209,6 +215,15 @@ class ComposerEditors {
 
 const ComposerEditorOwner = createContext<ComposerEditors | null>(null)
 
+type PendingCommitSelection = {
+  doc: ProseMirrorNode
+  selection: Selection
+  clear: () => void
+}
+
+// Views whose IME commit collapsed the DOM caret before ProseMirror's async selectionchange read it.
+const viewsAwaitingCommitSelection = new WeakMap<EditorView, PendingCommitSelection>()
+
 /** Gives the owned editor a view while shown; hidden, it keeps its state but no view or document listeners.
  *  Render before EditorContent so the view exists when EditorContent adopts it. */
 export function NativeChatComposerEditorView({ editor }: { editor: Editor }): null {
@@ -218,7 +233,44 @@ export function NativeChatComposerEditorView({ editor }: { editor: Editor }): nu
       return
     }
     editor.mount(document.createElement('div'))
+    const view = mountedEditorView(editor)
+    let attachedDoc: Document | null = null
+    const clearPending = (): void => {
+      if (view) {
+        viewsAwaitingCommitSelection.delete(view)
+      }
+      attachedDoc?.removeEventListener('selectionchange', clearPending)
+      attachedDoc = null
+    }
+    // Attached after ProseMirror's own listener so markPending runs before deferred flushes and React's onCompositionEnd.
+    const markPending = (): void => {
+      if (
+        view &&
+        !isNativeChatComposerEditorDisposed(editor) &&
+        !editor.isDestroyed &&
+        view.editable &&
+        view.hasFocus() &&
+        view.state.selection instanceof TextSelection
+      ) {
+        clearPending()
+        viewsAwaitingCommitSelection.set(view, {
+          doc: view.state.doc,
+          selection: view.state.selection,
+          clear: clearPending
+        })
+        // Read ownerDocument at commit time (after EditorContent adopts view.dom) and listen only until selectionchange.
+        attachedDoc = view.dom.ownerDocument
+        attachedDoc.addEventListener('selectionchange', clearPending, { once: true })
+      }
+    }
+    view?.dom.addEventListener('compositionstart', clearPending)
+    view?.dom.addEventListener('blur', clearPending)
+    view?.dom.addEventListener('compositionend', markPending)
     return () => {
+      clearPending()
+      view?.dom.removeEventListener('compositionstart', clearPending)
+      view?.dom.removeEventListener('blur', clearPending)
+      view?.dom.removeEventListener('compositionend', markPending)
       if (isNativeChatComposerEditorDisposed(editor)) {
         return
       }
@@ -238,9 +290,79 @@ export function NativeChatComposerEditorOwner({ children }: { children: React.Re
   return <ComposerEditorOwner value={owner}>{children}</ComposerEditorOwner>
 }
 
-// An IME commit moves the caret, but ProseMirror reads it only on a later selectionchange; a props
-// update before then would write the stale selection back over the commit (#66451).
-function readCommittedSelection(view: EditorView): void {
+function edgeTextNode(node: Node | null, side: 'first' | 'last'): Node | null {
+  let current = node
+  while (current) {
+    if (current.nodeType === Node.TEXT_NODE) {
+      return current
+    }
+    if (!(current instanceof Element) || current.getAttribute('contenteditable') === 'false') {
+      return null
+    }
+    current = side === 'first' ? current.firstChild : current.lastChild
+  }
+  return null
+}
+
+function domTextMatchesDoc(view: EditorView, node: Node): boolean {
+  const text = node.nodeValue ?? ''
+  // ProseMirror never holds empty text nodes; an empty DOM #text is always an unflushed artifact.
+  if (text.length === 0) {
+    return false
+  }
+  const start = view.posAtDOM(node, 0, 1)
+  const end = view.posAtDOM(node, text.length, 1)
+  if (
+    start < 0 ||
+    end > view.state.doc.content.size ||
+    end - start !== text.length ||
+    view.state.doc.textBetween(start, end) !== text
+  ) {
+    return false
+  }
+  // Reject prefix-shortened TextViewDescs, unclamped CompositionViewDescs spilling into neighbors, and unmapped nodes.
+  return (
+    view.domAtPos(end, 1).node !== node &&
+    (view.domAtPos(end - 1, 1).node === node || view.domAtPos(end, -1).node === node)
+  )
+}
+
+function resolveDomPoint(view: EditorView, node: Node, offset: number): number | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    if (!domTextMatchesDoc(view, node)) {
+      return null
+    }
+  } else {
+    const pos = view.posAtDOM(node, offset, 1)
+    if (pos < 0 || pos > view.state.doc.content.size) {
+      return null
+    }
+    const parentHasContent = view.state.doc.resolve(pos).parent.content.size > 0
+    if (
+      parentHasContent &&
+      (node.childNodes.length === 0 ||
+        (offset === 0 && node.childNodes.length === 1 && node.firstChild?.nodeName === 'BR'))
+    ) {
+      return null
+    }
+    const previousText = edgeTextNode(offset > 0 ? node.childNodes[offset - 1] : null, 'last')
+    if (previousText && !domTextMatchesDoc(view, previousText)) {
+      return null
+    }
+    const nextText = edgeTextNode(node.childNodes[offset] ?? null, 'first')
+    if (nextText && !domTextMatchesDoc(view, nextText)) {
+      return null
+    }
+    return pos
+  }
+  // Bias 1 matches ProseMirror's selectionFromDOM, so its later selectionchange read agrees.
+  const pos = view.posAtDOM(node, offset, 1)
+  return pos >= 0 && pos <= view.state.doc.content.size ? pos : null
+}
+
+// An IME commit moves the caret, but ProseMirror reads it only on a later selectionchange; any
+// props update before then would write the stale converted-clause selection back (#66451, #67801).
+function readCommittedSelection(view: EditorView): boolean {
   const domSelection = view.dom.ownerDocument.getSelection()
   const anchor = domSelection?.anchorNode
   const focus = domSelection?.focusNode
@@ -251,21 +373,52 @@ function readCommittedSelection(view: EditorView): void {
     !view.dom.contains(anchor) ||
     !view.dom.contains(focus)
   ) {
-    return
+    return false
+  }
+  const anchorPos = resolveDomPoint(view, anchor, domSelection.anchorOffset)
+  const focusPos = resolveDomPoint(view, focus, domSelection.focusOffset)
+  if (anchorPos === null || focusPos === null) {
+    return false
   }
   const { doc } = view.state
-  // Bias 1 matches ProseMirror's selectionFromDOM, so its later selectionchange read agrees.
-  const selection = TextSelection.between(
-    doc.resolve(view.posAtDOM(anchor, domSelection.anchorOffset, 1)),
-    doc.resolve(view.posAtDOM(focus, domSelection.focusOffset, 1))
-  )
+  const selection = TextSelection.between(doc.resolve(anchorPos), doc.resolve(focusPos))
   if (!selection.eq(view.state.selection)) {
     view.dispatch(view.state.tr.setSelection(selection))
+  }
+  return true
+}
+
+function syncCommittedSelectionBeforeOptions(editor: Editor): void {
+  const view = mountedEditorView(editor)
+  const pending = view ? viewsAwaitingCommitSelection.get(view) : undefined
+  if (!view || !pending) {
+    return
+  }
+  // Any doc/selection change (transaction, scope swap, domObserver flush) or focus/editability loss supersedes the pending commit.
+  if (
+    view.state.doc !== pending.doc ||
+    !view.state.selection.eq(pending.selection) ||
+    !view.editable ||
+    !view.hasFocus() ||
+    !(view.state.selection instanceof TextSelection)
+  ) {
+    pending.clear()
+    return
+  }
+  if (readCommittedSelection(view)) {
+    pending.clear()
   }
 }
 
 export function syncEditorEditable(editor: Editor | null, editable: boolean): void {
   if (editor && !isNativeChatComposerEditorDisposed(editor) && editor.isEditable !== editable) {
+    syncCommittedSelectionBeforeOptions(editor)
+    if (!editable) {
+      const view = mountedEditorView(editor)
+      if (view) {
+        viewsAwaitingCommitSelection.get(view)?.clear()
+      }
+    }
     editor.setEditable(editable, false)
   }
 }
@@ -278,24 +431,12 @@ export function useNativeChatComposerEditor(
   const local = useMemo(() => ({ scope, editors: new ComposerEditors() }), [scope])
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
-  useLayoutEffect(() => {
-    if (isNativeChatComposerEditorDisposed(entry.editor)) {
-      return undefined
-    }
-    const view = mountedEditorView(entry.editor)
-    if (view?.composing) {
-      // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
-      const flush = (): void => {
-        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
-          readCommittedSelection(view)
-          entry.editor.setOptions({ editorProps: entry.options.editorProps })
-        }
-      }
-      view.dom.addEventListener('compositionend', flush, { once: true })
-      return () => view.dom.removeEventListener('compositionend', flush)
-    }
-    entry.editor.setOptions({ editorProps: entry.options.editorProps })
-    return undefined
-  })
+  useLayoutEffect(() =>
+    syncComposerEditorPropsInLayout(
+      entry,
+      isNativeChatComposerEditorDisposed,
+      syncCommittedSelectionBeforeOptions
+    )
+  )
   return entry
 }

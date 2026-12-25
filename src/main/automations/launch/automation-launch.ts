@@ -80,7 +80,7 @@ export class AutomationRunLaunchError extends Error {
   }
 }
 
-/** Transient pre-start failure (e.g. unreachable kept relay) that a one-time wait may retry with backoff. */
+/** Transient pre-start failure (e.g. unreachable kept relay) that the scheduler may retry with backoff. */
 export class AutomationRetryableStartError extends Error {
   constructor(message: string) {
     super(message)
