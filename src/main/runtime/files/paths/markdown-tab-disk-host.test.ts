@@ -19,7 +19,7 @@ const EDITED = 'Caf\uFFFD au lait!\n'
 
 const lossless = {
   expectedSignature: expect.any(String),
-  expectedSignatureKind: 'decoded-text',
+  expectedSignatureKind: 'raw-bytes',
   requireLosslessUtf8: true
 }
 

@@ -53,7 +53,7 @@ export async function checkLocalDiskWritePrecondition(
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // A UTF-16 copy never round-trips a UTF-8 save, and its byte length says nothing about the
     // decoded length the tab baselined. The app stamps two kinds of baseline: an editor tab signs
-    // the decoded text, a diff tab signs the raw bytes as UTF-8. Compare both after a bounded read.
+    // the decoded text, a diff tab signs the raw bytes as UTF-8. Compare after a bounded read.
     const utf16 = hasUtf16ByteOrderMark(await readLocalFilePrefix(handle, 4))
     if (utf16 && stats.size > MAX_UTF16_SAVE_COMPARE_BYTES) {
       return 'changed'
@@ -84,14 +84,11 @@ export async function checkLocalDiskWritePrecondition(
     if (utf16) {
       // Compare only the representation the baseline was taken over: a decoded text baseline and a
       // raw-byte diff baseline may spell the same hash for different disk bytes.
-      const kind = precondition.expectedSignatureKind
+      // Older callers omit the kind and sign the raw bytes as UTF-8.
       const matches =
-        kind === 'decoded-text'
+        precondition.expectedSignatureKind === 'decoded-text'
           ? (await diskSignatureOfUtf16Text(buffer)) === precondition.expectedSignature
-          : kind === 'raw-bytes'
-            ? (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature
-            : (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature ||
-              (await diskSignatureOfUtf16Text(buffer)) === precondition.expectedSignature
+          : (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature
       if (!matches) {
         return 'changed'
       }

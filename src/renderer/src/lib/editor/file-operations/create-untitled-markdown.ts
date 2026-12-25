@@ -105,7 +105,7 @@ export async function createUntitledMarkdownFile(
           // Why guarded: only the empty file this create made may be filled, never another writer's.
           written = await writeRuntimeFile(context, filePath, content, undefined, {
             expectedSignature: getDiskBaselineSignature(''),
-            expectedSignatureKind: 'decoded-text'
+            expectedSignatureKind: 'raw-bytes'
           })
         } catch (error) {
           assertCurrent()

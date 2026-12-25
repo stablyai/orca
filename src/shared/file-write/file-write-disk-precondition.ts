@@ -32,7 +32,7 @@ export function hostEnforcesPrecondition(
 /** Refuse the write unless disk still holds the content this signature was taken over. */
 export type FileWriteDiskPrecondition = {
   expectedSignature: string
-  /** How `expectedSignature` was computed, so a UTF-16 file matches only that representation. */
+  /** How `expectedSignature` was computed; omitted means the legacy raw-byte representation. */
   expectedSignatureKind?: DiskBaselineSignatureKind
   /** A missing file is written (recreated) instead of refused. */
   allowMissing?: boolean
@@ -154,7 +154,7 @@ export function missingOrIdenticalPrecondition(
 ): FileWriteDiskPrecondition {
   return {
     expectedSignature: getWrittenContentDiskSignature(content),
-    expectedSignatureKind: 'decoded-text',
+    expectedSignatureKind: 'raw-bytes',
     allowMissing: true,
     ...(createMode === undefined ? {} : { createMode })
   }
