@@ -12,14 +12,15 @@ async function readRunOnlyChats(sessionIds: readonly string[]): Promise<Map<stri
   return new Map(result?.kind === 'run-only-chats' ? result.chats : [])
 }
 
-/** Marks the runs known to have ended well in a chat only they wrote in; an unknown one stays unmarked. */
+/** Marks the runs known to have ended well in a chat only they wrote in; an unknown one stays unmarked.
+ *  `quietRunChatIds` are those of them that had nothing to report. */
 export async function withFoldableRuns(
   chats: BotChatHostTree['chats'],
   { runs }: Pick<BotChatInputs, 'runs'>,
   { rootOf }: Pick<BotChatBaseBuild, 'rootOf'>,
   store: Pick<AgentSessionRecordReader, 'getRecord'> | null,
   readRunOnly = readRunOnlyChats
-): Promise<BotChatHostTree['chats']> {
+): Promise<{ chats: BotChatHostTree['chats']; quietRunChatIds: ReadonlySet<string> }> {
   const completed = new Map(
     runs.flatMap((run) =>
       run.status === 'completed' && run.chatSessionId ? [[rootOf(run.chatSessionId), run]] : []
@@ -37,10 +38,17 @@ export async function withFoldableRuns(
   })
   const ids = endedWell.map((chat) => chat.chatId)
   const runOnly = ids.length > 0 ? await readRunOnly(ids).catch(() => null) : null
-  return chats.map((chat) => {
+  const quietRunChatIds = new Set<string>()
+  const marked = chats.map((chat) => {
     const run = completed.get(chat.chatId)
-    return run && runOnly?.get(chat.chatId) === run.id
-      ? { ...chat, foldableRunOf: run.automationId }
-      : chat
+    if (!run || runOnly?.get(chat.chatId) !== run.id) {
+      return chat
+    }
+    // A completed run whose own result went missing has no output either, but says so in `error`.
+    if (!run.outputSnapshot && !run.error && chat.failedTotal === 0) {
+      quietRunChatIds.add(chat.chatId)
+    }
+    return { ...chat, foldableRunOf: run.automationId }
   })
+  return { chats: marked, quietRunChatIds }
 }

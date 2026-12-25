@@ -19,49 +19,14 @@ const chat = (lastSaid: string | null): BotRecentChat => ({
 })
 
 describe('visibleBotRecentChats', () => {
-  const idle = { origin: 'automation', live: 'idle', runningTotal: 0, failedTotal: 0 } as const
-  const ended = { state: 'settled', outcome: 'success', at: now } as const
-
-  it.each([null, 'NO_REPLY'])(
-    'keeps an older chat past ten quiet runs (saved reply %s)',
-    (said) => {
-      const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
-      const runs = Array.from({ length: 10 }, (_, i) => ({
-        ...chat(said),
-        id: `run-${i}`,
-        lastTurn: ended
-      }))
-      const tree = new Map(runs.map((run) => [run.id, idle]))
-      expect(visibleBotRecentChats([...runs, other], now, tree)).toEqual([other])
-    }
-  )
-
-  it('keeps every run that is not known to have ended well and quietly', () => {
-    const quiet = { ...chat(null), lastTurn: ended }
-    const rows: BotRecentChat[] = [
-      { ...quiet, id: 'side' },
-      { ...quiet, id: 'unknown' },
-      { ...quiet, id: 'busy' },
-      { ...quiet, id: 'waiting' },
-      { ...quiet, id: 'worker' },
-      { ...quiet, id: 'failed-worker' },
-      { ...quiet, id: 'report', lastSaid: 'Disk full' },
-      { ...quiet, id: 'unanswered', lastTurn: { state: 'open', at: now } },
-      { ...quiet, id: 'failed', lastTurn: { ...ended, outcome: 'failure' } },
-      { ...quiet, id: 'no-turn', lastTurn: undefined }
-    ]
-    const tree = new Map([
-      ['side', { ...idle, origin: 'side' as const }],
-      ['busy', { ...idle, live: 'replying' as const }],
-      ['waiting', { ...idle, live: 'needs-you' as const }],
-      ['worker', { ...idle, runningTotal: 1 }],
-      ['failed-worker', { ...idle, failedTotal: 1 }],
-      ['report', idle],
-      ['unanswered', idle],
-      ['failed', idle],
-      ['no-turn', idle]
-    ])
-    expect(visibleBotRecentChats(rows, now, tree)).toEqual(rows)
+  it('keeps an older chat past ten quiet runs, whatever they said before a tool call', () => {
+    const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
+    const runs = Array.from({ length: 10 }, (_, i) => ({
+      ...chat("I'll check the disk usage."),
+      id: `run-${i}`
+    }))
+    const quiet = new Set(runs.map((run) => run.id))
+    expect(visibleBotRecentChats([...runs, other], now, quiet)).toEqual([other])
   })
 })
 

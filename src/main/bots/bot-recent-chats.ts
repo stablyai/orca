@@ -3,10 +3,9 @@
 
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './work/bot-work-record'
-import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
-import { isQuietBotResult, quietBotResultText } from '../../shared/bot-quiet-result'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { BotAgent } from '../../shared/bot-types'
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -30,41 +29,24 @@ export type BotRecentChat = {
   title: string | null
   lastActivityAt: number
   lastSaid: string | null
-  lastTurn?: BotChatRow['lastTurn']
   /** Its workers still running. */
   workers: readonly string[]
   /** The chat this turn is in, never listed to itself. */
   self: boolean
 }
 
-type RecentChatTreeRow = Pick<BotChatTreeChat, 'origin' | 'live' | 'runningTotal' | 'failedTotal'>
-
-/** An automation run that ended well with nothing to say; an unknown or unfinished one is not. */
-function isQuietAutomationRun(chat: BotRecentChat, row: RecentChatTreeRow | undefined): boolean {
-  return (
-    row?.origin === 'automation' &&
-    row.live === 'idle' &&
-    row.runningTotal === 0 &&
-    row.failedTotal === 0 &&
-    chat.lastTurn?.state === 'settled' &&
-    chat.lastTurn.outcome === 'success' &&
-    // A bot chat's saved reply drops the quiet marker, which leaves it empty.
-    (!chat.lastSaid || isQuietBotResult(chat.lastSaid))
-  )
-}
-
 /** The other chats a turn hears of, whoever it is for: newest first, within the window. */
 export function visibleBotRecentChats(
   chats: readonly BotRecentChat[],
   now: number,
-  tree?: ReadonlyMap<string, RecentChatTreeRow>
+  quietRunChatIds?: ReadonlySet<string>
 ): BotRecentChat[] {
   return chats
     .filter(
       (chat) =>
         !chat.self &&
         now - chat.lastActivityAt <= BOT_RECENT_CHATS.windowMs &&
-        !isQuietAutomationRun(chat, tree?.get(chat.id))
+        !quietRunChatIds?.has(chat.id)
     )
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
     .slice(0, BOT_RECENT_CHATS.max)
@@ -141,7 +123,6 @@ export async function readBotRecentChats(
     title: row.title,
     lastActivityAt: row.lastActivityAt,
     lastSaid: row.lastSaid,
-    lastTurn: row.lastTurn,
     workers: [],
     self: row.self
   }))
@@ -158,11 +139,11 @@ export async function readBotRecentChats(
           null
         )
       : null
-  const treeRows = new Map(parts?.tree.chats.map((chat) => [chat.chatId, chat]))
-  const shown = visibleBotRecentChats(candidates, now, treeRows)
+  const shown = visibleBotRecentChats(candidates, now, parts?.quietRunChatIds)
+  const running = new Map(parts?.tree.chats.map((chat) => [chat.chatId, chat.running]))
   let partial = !parts
   const rowsWithWorkers = shown.map((chat) => {
-    const workers = (treeRows.get(chat.id)?.running ?? []).flatMap((worker) => {
+    const workers = (running.get(chat.id) ?? []).flatMap((worker) => {
       // An open local dispatch falls back to "running" even when its worker couldn't be checked.
       if (worker.dispatchId && parts?.unreadWorkerIds?.has(worker.dispatchId)) {
         partial = true
