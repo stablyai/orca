@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import type { WorkerResumeSession } from '../db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { removeStoredGrant, workerAccountGrantLaunchEnv } from './worker-account-grant-store'
+import { workerAccountGrantLaunchEnv } from './worker-account-grant-store'
 
 type DispatchAccountRow = { account: string | null; peer: string | null }
 
@@ -61,30 +61,4 @@ export async function withDispatchAccount(
     ...session,
     launchConfig: { ...launchConfig, agentEnv: { ...launchConfig.agentEnv, ...env } }
   }
-}
-
-/**
- * Deletes the login granted to `dispatchId` on this host, at once: a copy its coordinator
- * superseded (moved elsewhere) must never resume holding it. True when a grant was removed.
- */
-export async function dropDispatchGrant(
-  db: OrchestrationDb,
-  dispatchId: string,
-  userDataPath: string = getAppEnvironment().getPath('userData')
-): Promise<boolean> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these two columns.
-  const row = db.db
-    .prepare(
-      `SELECT CASE WHEN json_valid(w.start_options) THEN json_extract(w.start_options, '$.account.grantId') END AS grantId,
-              p.peer_fingerprint AS peer
-       FROM worker_dispatches w
-       JOIN dispatch_contexts d ON d.id = w.dispatch_id
-       LEFT JOIN peer_runs p ON p.run_id = d.run_id
-       WHERE w.dispatch_id = ?`
-    )
-    .get(dispatchId) as { grantId: unknown; peer: string | null } | undefined
-  if (typeof row?.grantId !== 'string' || !row.peer || !/^[a-z0-9-]{8,64}$/.test(row.grantId)) {
-    return false
-  }
-  return removeStoredGrant(userDataPath, row.peer, row.grantId)
 }

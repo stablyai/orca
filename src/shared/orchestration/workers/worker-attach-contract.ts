@@ -29,8 +29,3 @@ export type WorkerAttachment = {
   snapshotRef: string | null
   createdAt: string
 }
-
-/** Whether the role may not write to git (refs, index, pushes). */
-export function attachRoleIsReadOnlyGit(role: WorkerAttachRole): boolean {
-  return role !== 'peer'
-}

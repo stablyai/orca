@@ -10,12 +10,3 @@ export type HostAccountIdentity = {
 }
 
 export type HostAccountIdentities = { identities: HostAccountIdentity[] }
-
-/** The same login used on two hosts at once: each host refreshes it, and one of them signs out. */
-export function sharedAccountIdentities(
-  here: readonly HostAccountIdentity[],
-  there: readonly HostAccountIdentity[]
-): HostAccountIdentity[] {
-  const local = new Set(here.map((identity) => identity.key))
-  return there.filter((identity) => local.has(identity.key))
-}

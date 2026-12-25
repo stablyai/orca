@@ -16,10 +16,6 @@ export function rememberWorkerAccountsSnapshot(snapshot: AccountsSnapshot): Acco
   return snapshot
 }
 
-export function rememberedWorkerAccountsSnapshot(): AccountsSnapshot | null {
-  return remembered
-}
-
 /** An account as people see it: the name they gave it, else its place in the list; never its email. */
 export function workerAccountName(
   snapshot: AccountsSnapshot,

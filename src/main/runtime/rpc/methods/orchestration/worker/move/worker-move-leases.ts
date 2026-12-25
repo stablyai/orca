@@ -5,15 +5,13 @@ import { readServerLease } from '../../../../../orchestration/db/federation/fede
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
   FederationDispatchLease,
-  FederationLeaseResolution,
-  FederationServerLease
+  FederationLeaseResolution
 } from '../../../../../../../shared/orchestration/federation/federation-lease-contract'
 import type { FederationLeaseMonitor } from '../../../../../orchestration/federation/lease/federation-lease-monitor'
 
 // The liveness side's lease monitor (`getFederationLeases`), typed by its own contract.
 
 export type LeaseResolution = FederationLeaseResolution
-export type LeasedServer = FederationServerLease
 export type DispatchLease = FederationDispatchLease
 export type FederationLeases = Pick<
   FederationLeaseMonitor,

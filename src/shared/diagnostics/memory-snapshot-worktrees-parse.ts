@@ -5,11 +5,6 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export function parseMemorySnapshotUnattributedCount(value: unknown): number {
-  const count = isPlainRecord(value) ? finiteNumber(value.unattributedTerminalCount) : null
-  return count !== null && count > 0 ? Math.floor(count) : 0
-}
-
 // A diagnostics.memory reply's rows; independently updated servers may send mixed shapes, so keep
 // valid rows and reject malformed data.
 export function parseMemorySnapshotWorktrees(value: unknown): WorktreeMemory[] | null {

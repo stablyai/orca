@@ -1,10 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { activeHostWork, linkedCheckout, type HostWork } from '../../db/hosts/host-repo-store'
-import {
-  answeredWorktreeBranch,
-  answeredWorktreeId
-} from '../../federation/remote-owned/remote-owned-answers'
 import { seedingHostRepos } from '../host-job-seed-state'
 
 /**
@@ -52,38 +48,6 @@ export function acceptableWorkerBranch(
     return null
   }
   return branch
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/**
- * The branch a remote start's worker works on, checked here: the branch a created worktree reports
- * in the start answer, or for a reused worktree its current branch read from the host. Null when
- * it is missing or not acceptable (protected, base, malformed), so pushes stay refused.
- */
-export async function workerBranchForAnswer(
-  runtime: Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>,
-  environmentId: string,
-  answer: unknown,
-  baseBranch: string | null
-): Promise<string | null> {
-  let reported = answeredWorktreeBranch(answer)
-  const worktreeId = answeredWorktreeId(answer)
-  if (reported === null && worktreeId !== null) {
-    const shown = await runtime
-      .callOrchestrationWorkerServer(
-        environmentId,
-        'worktree.show',
-        { worktree: `id:${worktreeId}` },
-        5_000
-      )
-      .catch(() => null)
-    const worktree = isRecord(shown) ? shown.worktree : null
-    reported = isRecord(worktree) && typeof worktree.branch === 'string' ? worktree.branch : null
-  }
-  return acceptableWorkerBranch(reported, baseBranch)
 }
 
 /** Work being restored onto a host (move/resume), which fetches before any launch token exists.

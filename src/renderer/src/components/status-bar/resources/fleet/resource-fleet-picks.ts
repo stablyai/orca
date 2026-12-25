@@ -19,10 +19,6 @@ export type ResourceFleetPick =
   | (PickBase & { kind: 'worker'; host: FleetHost; pool: string | null })
   | (PickBase & { kind: 'pool'; name: string; pool: FleetPool | null; members: FleetHost[] })
 
-export function isFleetPickKey(value: string): value is FleetPickKey {
-  return value.startsWith('fleet:')
-}
-
 export function fleetCoordinatorHostId(fleet: ResourceFleet): ExecutionHostId {
   const target = fleet.ref.target
   return target.kind === 'environment'
