@@ -84,6 +84,8 @@ function rejectCreationAndSetupOptions(
     ...(params.terminal ? ['--agent <agent>'] : [])
   ]
   const extraText = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
+  const folderRepoHint =
+    creation.remote || params.repo ? '' : ' A folder workspace also needs --repo <repo>.'
   const createPrefix = params.terminal ? 'Or remove --terminal and pass' : 'Or pass'
   throw new OrchestrationError(
     'invalid_argument',
@@ -92,7 +94,7 @@ function rejectCreationAndSetupOptions(
       invalidOptions: options,
       nextSteps: [
         `Remove ${list} when reusing an existing worktree or terminal.`,
-        `${createPrefix} ${selectorHint}${extraText} to create a new worktree.`
+        `${createPrefix} ${selectorHint}${extraText} to create a new worktree.${folderRepoHint}`
       ]
     }
   )

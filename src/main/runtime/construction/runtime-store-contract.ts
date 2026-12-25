@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
@@ -11,24 +12,24 @@ export type RuntimeStore = {
   getRepoRegistrations?: Store['getRepoRegistrations']
   addRepo: Store['addRepo']
   updateRepo: Store['updateRepo']
-  addRetiredWorktreeName?: Store['addRetiredWorktreeName']
+  addRetiredWorktreeName: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']
   getRetiredWorktreeNameRegistry?: Store['getRetiredWorktreeNameRegistry']
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
-  getProjects?: Store['getProjects']
-  updateProject?: Store['updateProject']
-  getProjectHostSetups?: Store['getProjectHostSetups']
-  createProjectHostSetup?: Store['createProjectHostSetup']
-  updateProjectHostSetup?: Store['updateProjectHostSetup']
-  deleteProjectHostSetup?: Store['deleteProjectHostSetup']
-  getProjectGroups?: Store['getProjectGroups']
-  createProjectGroup?: Store['createProjectGroup']
-  updateProjectGroup?: Store['updateProjectGroup']
-  updateProjectGroups?: Store['updateProjectGroups']
-  setProjectGroupParents?: Store['setProjectGroupParents']
-  deleteProjectGroup?: Store['deleteProjectGroup']
-  moveProjectToGroup?: Store['moveProjectToGroup']
-  getProjectGroup?: Store['getProjectGroup']
+  getProjects: Store['getProjects']
+  updateProject: Store['updateProject']
+  getProjectHostSetups: Store['getProjectHostSetups']
+  createProjectHostSetup: Store['createProjectHostSetup']
+  updateProjectHostSetup: Store['updateProjectHostSetup']
+  deleteProjectHostSetup: Store['deleteProjectHostSetup']
+  getProjectGroups: Store['getProjectGroups']
+  createProjectGroup: Store['createProjectGroup']
+  updateProjectGroup: Store['updateProjectGroup']
+  updateProjectGroups: Store['updateProjectGroups']
+  setProjectGroupParents: Store['setProjectGroupParents']
+  deleteProjectGroup: Store['deleteProjectGroup']
+  moveProjectToGroup: Store['moveProjectToGroup']
+  getProjectGroup: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']
@@ -146,7 +147,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -279,14 +280,12 @@ export type RuntimeStore = {
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
-    nativeChatCiResultLines?: GlobalSettings['nativeChatCiResultLines']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
     nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']
     nativeChatClaudeArtifactTool?: GlobalSettings['nativeChatClaudeArtifactTool']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
-    nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
     experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
@@ -295,8 +294,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  }
-  // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
+  } & NativeChatPromptSuggestionSettingsSlice &
+    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

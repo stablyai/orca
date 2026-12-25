@@ -27,8 +27,7 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { readWorktreeRemovalConfig } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
@@ -75,10 +74,10 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const [hooks, preloadedLinkedPaths] = await Promise.all([
-    getEffectiveHooksAsync(repo),
-    getWorktreeSharedLinkPathsAsync(repo)
-  ])
+  const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
+    repo,
+    worktreePath
+  )
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
     hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined
@@ -164,7 +163,8 @@ export async function executeWorktreeRemoval(
       args.worktreeId,
       canonicalWorktreePath,
       args.force,
-      removalHostId
+      removalHostId,
+      args.allowUnverifiedPtyStop
     )
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
@@ -175,12 +175,10 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
-        await verifyStaleRemoval(
-          repo,
-          canonicalWorktreePath,
-          localWorktreeGitOptions,
-          args.force ?? false
-        )
+        await verifyStaleRemoval(repo, canonicalWorktreePath, localWorktreeGitOptions, {
+          force: args.force ?? false,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop
+        })
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({
@@ -190,6 +188,7 @@ export async function executeWorktreeRemoval(
         registeredWorktree,
         deleteBranch,
         force: args.force === true,
+        discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
         requireMissingCheckout: args.requireMissingCheckout === true
       })
       if (removalResult.replacementCheckoutAtPath) {
@@ -219,6 +218,7 @@ export async function executeWorktreeRemoval(
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
       deleteBranch,
       hostId: removalHostId
@@ -273,6 +273,8 @@ export async function executeWorktreeRemoval(
         })
       }
     }
+  } else if (archiveOnlyInCheckout) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   const archiveHookOutcome = {
@@ -286,7 +288,7 @@ export async function executeWorktreeRemoval(
     registeredWorktree.prunable !== true &&
     !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
+    !removedMeta?.taskFolderMembers &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,
@@ -301,7 +303,7 @@ export async function executeWorktreeRemoval(
     deleteBranch,
     canReusePrelisted ? registeredWorktrees : undefined,
     archiveHookOutcome,
-    preloadedLinkedPaths,
+    archiveHookRan || archiveHookOverride ? undefined : linkedPaths,
     // A hook may rewrite the marker, so only a removal without one keeps the earlier pin.
     willCheckOrRunArchiveHook ? undefined : forcedProbe?.accepted
   )

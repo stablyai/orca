@@ -10,7 +10,7 @@ import type { BotSidebarChatView } from './bot-sidebar-tree'
 export const OLDER_BOT_CHAT_AGE_MS = 24 * 60 * 60 * 1000
 
 /** Fewer than this due, nothing folds: a toggle in place of one row saves nothing. */
-const OLDER_BOT_CHATS_MIN = 2
+export const OLDER_BOT_CHATS_MIN = 2
 
 /** A time usable as age evidence: finite and positive; anything else proves nothing. */
 function knownTime(value: number | undefined): number {

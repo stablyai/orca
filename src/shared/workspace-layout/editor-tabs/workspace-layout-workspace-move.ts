@@ -1,4 +1,4 @@
-// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition (F42).
+// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition.
 
 import {
   applied,
@@ -54,7 +54,7 @@ function shownFiles(workspace: WorkspaceLayout, groupId: string): Map<string, st
   return shown
 }
 
-/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. In layout-owner builds, fold files already shown by the destination, including earlier moves in this command. */
+/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. Fold files already shown by the destination, including earlier moves in this command. */
 export function moveTabToWorkspace(
   model: WorkspaceLayoutModel,
   command: CommandOf<'moveTabToWorkspace'>,

@@ -29,6 +29,8 @@ export type SnapshotEntryTrace = {
   promptId?: string | null
   heard: 'told' | 'delivery' | 'report' | 'none'
   prompt: SnapshotPromptSource
+  /** Its agent isn't back yet, so the prompt can't be answered; it is told once it is. */
+  waitsForAgent?: true
   standing?: StructuredAgentSessionPromptStanding
 }
 /** Only attempted eligible wire forms survive a watch; raw local observations grant no publication. */
@@ -44,7 +46,8 @@ export class ShownPrompts {
   offer(
     link: PromptLink,
     promptId: string,
-    readCursor?: () => AgentJournalCursor | undefined
+    readCursor?: () => AgentJournalCursor | undefined,
+    onDelivered?: (prompt: ConnectorPrompt) => void
   ): PromptPublication {
     const key = conversationId(link)
     const cursor = readCursor?.()
@@ -100,8 +103,11 @@ export class ShownPrompts {
           ) {
             return
           }
-          const possible =
-            typeof status !== 'number' || status >= 500 || (status >= 200 && status < 300)
+          const delivered = typeof status === 'number' && status >= 200 && status < 300
+          if (delivered) {
+            onDelivered?.(attempt.prompt)
+          }
+          const possible = typeof status !== 'number' || status >= 500 || delivered
           if (possible && (!target.last || target.last.order < attempt.order)) {
             target.last = attempt
             for (const [id, old] of target.prompts) {
@@ -193,11 +199,22 @@ export class ShownPrompts {
     this.conversations.delete(conversationId(conversation))
   }
 
-  forgetPane(paneKey: string): void {
+  forgetPane(paneKey: string, keepPromptId?: string | null): void {
     for (const [key, target] of this.conversations) {
-      if (target.paneKey === paneKey) {
-        this.conversations.delete(key)
+      if (target.paneKey !== paneKey) {
+        continue
       }
+      if (!keepPromptId || !target.prompts.has(keepPromptId)) {
+        this.conversations.delete(key)
+        continue
+      }
+      target.prompts = new Map([[keepPromptId, target.prompts.get(keepPromptId)!]])
+      if (target.last?.prompt.promptId !== keepPromptId) {
+        target.last = null
+      }
+      target.pending = new Set(
+        [...target.pending].filter((p) => p.prompt.promptId === keepPromptId)
+      )
     }
   }
 

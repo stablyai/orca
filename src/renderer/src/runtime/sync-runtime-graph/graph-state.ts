@@ -124,7 +124,7 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  /** Each main-owned workspace's view as main last accepted it, as JSON. */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
   windowViewSources: noWindowViewSources(),

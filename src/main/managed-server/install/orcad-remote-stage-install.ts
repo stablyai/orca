@@ -13,7 +13,11 @@ import {
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  joinRemotePath,
+  remoteDirname,
+  type RemoteHostPlatform
+} from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   executablePermissionsCommand,
@@ -31,6 +35,11 @@ import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { ORCAD_INSTALL_MODEL, type RemoteInstallModel } from './remote-install-model'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
+import {
+  listNewestOtherSlotStatement,
+  parseNewestOtherSlot,
+  uploadReusingInstalledSlot
+} from './orcad-remote-unchanged-files'
 import { finalizeInstall } from './remote-versioned-install'
 
 export { OrcadInstallHolderLostError, OrcadInstallTakenOverError }
@@ -43,12 +52,11 @@ async function execWithStealMutexRetry(
   conn: OrcadHostTransport,
   command: string,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<string> {
   const deadline = Date.now() + STAGE_MUTEX_WAIT_MS
   while (true) {
     try {
-      await execCommand(conn, command, { signal, timeoutMs: REMOTE_INSTALL_TIMEOUT_MS })
-      return
+      return await execCommand(conn, command, { signal, timeoutMs: REMOTE_INSTALL_TIMEOUT_MS })
     } catch (error) {
       if (
         !isSshCommandExitError(error) ||
@@ -179,16 +187,37 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
   let promoted = false
   let unconfirmed = false
   try {
-    await execWithStealMutexRetry(
+    const prepare = prepareRemoteStageCommand(
+      remoteDir,
+      stageName,
+      installModel.installCompleteFilename,
+      owner
+    )
+    // WSL payloads never cross a network, and macOS hosts keep the plain upload.
+    const mayReuse = host.os === 'linux' && !conn.uploadPrivatePayload
+    const prepared = await execWithStealMutexRetry(
       conn,
-      prepareRemoteStageCommand(remoteDir, stageName, installModel.installCompleteFilename, owner),
+      mayReuse ? `${prepare}; ${listNewestOtherSlotStatement(remoteDir)}` : prepare,
       signal
     )
     stageCreated = true
     const payload = conn.uploadPrivatePayload ? joinRemotePath(host, stageDir, 'payload') : stageDir
-    await (conn.uploadPrivatePayload
-      ? conn.uploadPrivatePayload(options.localOrcadDir, payload, signal)
-      : uploadRemoteInstallDirectory(conn, options.localOrcadDir, payload, host, { signal }))
+    const upload = (localDir: string): Promise<void> =>
+      conn.uploadPrivatePayload
+        ? conn.uploadPrivatePayload(localDir, payload, signal)
+        : uploadRemoteInstallDirectory(conn, localDir, payload, host, { signal })
+    const installedSlot = mayReuse ? parseNewestOtherSlot(prepared) : null
+    await (installedSlot
+      ? uploadReusingInstalledSlot({
+          conn,
+          localDir: options.localOrcadDir,
+          slot: installedSlot,
+          slotDir: joinRemotePath(host, remoteDirname(remoteDir, host), installedSlot.name),
+          stageDir: payload,
+          upload,
+          signal
+        })
+      : upload(options.localOrcadDir))
     await finalizeStagedPayload(options, payload)
     promotionStarted = true
     options.onPromotionStart?.()

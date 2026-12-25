@@ -6,7 +6,7 @@ import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-a
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import * as exits from './codex-app-server-exit-error'
 import { afterProviderOutputDrains } from '../../provider-process/provider-exit-output-drain'
-import { initializeCodexAppServerConnection } from './codex-app-server-handshake'
+import * as handshake from './codex-app-server-handshake'
 import { CodexAppServerHandshakeExitUnprovenError } from './codex-app-server-handshake-exit-proof'
 import {
   CodexAppServerTimeoutError,
@@ -154,7 +154,7 @@ async function connectCodexAppServer(
       return
     }
     // The kept agent was initialized by the app that started it.
-    if (keptInitialize !== null && method === 'initialized') {
+    if (handshake.observeCodexInitialized(method, keptInitialize, handlers.onInitialized)) {
       return
     }
     try {
@@ -295,7 +295,7 @@ async function connectCodexAppServer(
     if (initialize) {
       handshaking = true
       // Direct opens cannot expose the connection for cancellation until initialization finishes.
-      await initializeCodexAppServerConnection(connection, 15_000)
+      await handshake.initializeCodexAppServerConnection(connection, 15_000)
     }
   } catch (error) {
     if ((await close()) !== true) {

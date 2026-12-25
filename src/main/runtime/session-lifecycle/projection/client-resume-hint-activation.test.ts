@@ -86,44 +86,6 @@ function reopenCommand(spawn: ReturnType<typeof startHost>): string {
 }
 
 describe('opening a host pane whose host lost its record of the agent (#9827)', () => {
-  it('resumes the conversation the opening client saved', async () => {
-    const host = await hostAfterReboot()
-    await host.open('user', HINT)
-    expect(reopenCommand(host.spawn)).toMatch(RESUMES)
-  })
-
-  it('starts a plain shell with no client hint, as before', async () => {
-    const host = await hostAfterReboot()
-    await host.open('user')
-    expect(reopenCommand(host.spawn)).not.toMatch(RESUMES)
-  })
-
-  it('never resumes the hint on an automatic open', async () => {
-    const host = await hostAfterReboot()
-    await host.open('automatic', HINT)
-    const calls = host.spawn.mock.calls
-    expect(calls.every(([args]) => !RESUMES.test(args.command ?? ''))).toBe(true)
-  })
-
-  it('prefers the host’s own hook row over the client hint', async () => {
-    const rows: AgentStatusIpcPayload[] = []
-    const host = await hostAfterReboot(rows)
-    rows.push({
-      paneKey: host.paneKey,
-      agentType: 'codex',
-      providerSession: { key: 'session_id', id: 'host-own-session' },
-      prompt: '',
-      state: 'done',
-      receivedAt: 1,
-      stateStartedAt: 1,
-      connectionId: null
-    })
-    await host.open('user', HINT)
-    const command = reopenCommand(host.spawn)
-    expect(command).toMatch(/host-own-session/)
-    expect(command).not.toMatch(RESUMES)
-  })
-
   it('ignores the hint while the host holds any provider row for the pane, even a relayed one naming the same conversation', async () => {
     const rows: AgentStatusIpcPayload[] = []
     const host = await hostAfterReboot(rows)

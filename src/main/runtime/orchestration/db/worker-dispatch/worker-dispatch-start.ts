@@ -37,6 +37,7 @@ export function createStartingWorkerDispatch(
     taskCreatedByProcessIncarnation?: string
     taskCreatedByRunGeneration?: number
     taskTitle?: string
+    taskDisplayName?: string
     taskDeps?: string[]
     taskParentId?: string
     startOptions: unknown
@@ -112,24 +113,24 @@ export function createStartingWorkerDispatch(
     if (adopted && !params.retryOf) {
       reopenSettledAdoptedTask(this, adopted, params.taskRunId)
     }
-    const task = params.taskId
-      ? this.getTask(params.taskId)
-      : adopted
-        ? this.getTask(adopted.id)
-        : params.taskSpec
-          ? this.createTask({
-              id: params.adoptTaskId,
-              spec: params.taskSpec,
-              taskTitle: params.taskTitle,
-              deps: params.taskDeps,
-              parentId: params.taskParentId,
-              createdByTerminalHandle: params.taskCreatedByTerminalHandle,
-              createdByPaneKey: params.taskCreatedByPaneKey,
-              createdByProcessIncarnation: params.taskCreatedByProcessIncarnation,
-              createdByRunGeneration: params.taskCreatedByRunGeneration,
-              runId: params.taskRunId
-            })
-          : undefined
+    const existingTaskId = params.taskId || adopted?.id
+    const task = existingTaskId
+      ? this.getTask(existingTaskId)
+      : params.taskSpec
+        ? this.createTask({
+            id: params.adoptTaskId,
+            spec: params.taskSpec,
+            taskTitle: params.taskTitle,
+            displayName: params.taskDisplayName,
+            deps: params.taskDeps,
+            parentId: params.taskParentId,
+            createdByTerminalHandle: params.taskCreatedByTerminalHandle,
+            createdByPaneKey: params.taskCreatedByPaneKey,
+            createdByProcessIncarnation: params.taskCreatedByProcessIncarnation,
+            createdByRunGeneration: params.taskCreatedByRunGeneration,
+            runId: params.taskRunId
+          })
+        : undefined
     if (!task) {
       // An inline spec already creates its Task; missing rows here imply an explicit id.
       const taskId = params.taskId ?? ''

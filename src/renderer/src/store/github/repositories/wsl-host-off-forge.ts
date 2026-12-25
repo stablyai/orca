@@ -1,5 +1,5 @@
 /**
- * E9: forge (PR/review) refreshes for a workspace on a WSL host go through the host, which never
+ * Forge (PR/review) refreshes for a workspace on a WSL host go through the host, which never
  * boots a stopped distro for a poll. Skip them while the host is off and say so, rather than
  * failing a request per badge. Connecting, reconnecting or unverifiable hosts are not off: their
  * calls proceed (or fail) as usual.

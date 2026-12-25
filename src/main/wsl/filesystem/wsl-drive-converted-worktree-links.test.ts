@@ -11,7 +11,7 @@ const B_GIT = 'C:\\src\\b\\.git'
 
 function drive(): Map<string, string> {
   return new Map([
-    // A: converted by D1c, a relative `.git` WSL Git still follows.
+    // A: converted to its drive path, a relative `.git` WSL Git still follows.
     [A_RECORD, 'C:/src/a/.git\n'],
     [A_GIT, 'gitdir: ../app/.git/worktrees/a\n'],
     // B: made later by WSL Git.
@@ -77,5 +77,29 @@ describe('Repair on a project already on Git for Windows', () => {
     expect({ record: files.get(A_RECORD), git: files.get(A_GIT) }).toEqual(before)
     expect(files.get(B_GIT)).toBe('gitdir: ../app/.git/worktrees/b\n')
     expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
+  })
+
+  it('never calls a pair it could not rewrite repaired', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/mnt/c/src/a/.git\n')
+    const locked = deps(files)
+    const write = locked.worktreeLinkIo.write
+    locked.worktreeLinkIo.write = async (file, text) => {
+      if (file === B_GIT) {
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      }
+      await write(file, text)
+    }
+    const request = { projectId: 'p', repoId: 'r' }
+    await expect(repairWslDriveProjectWorktreesForRuntime(locked, request)).resolves.toEqual({
+      outcome: 'repaired',
+      repaired: 1,
+      remaining: ['/mnt/c/src/b']
+    })
+    await expect(repairWslDriveProjectWorktreesForRuntime(locked, request)).resolves.toEqual({
+      outcome: 'failed',
+      detail: 'links-unchanged'
+    })
+    expect(files.get(B_RECORD)).toBe('/mnt/c/src/b/.git\n')
   })
 })

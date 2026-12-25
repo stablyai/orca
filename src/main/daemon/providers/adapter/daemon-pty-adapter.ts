@@ -203,6 +203,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       } else if (event.event === 'inputClosed') {
         // Kept per incarnation: the report can land before its own spawn reply.
         this.inputClosedIncarnations.record(event.sessionId, event.payload.incarnationId)
+        this.reportClosedInput(event.sessionId)
       } else if (event.event === 'focusInvalidated') {
         this.focusTracker.invalidate(event.sessionId)
       } else if (event.event === 'exit') {
