@@ -83,7 +83,11 @@ async function reusedChatService() {
     reuseSession: true
   })
   const previous: AutomationRun = {
-    ...store.createAutomationRun(automation, Date.parse('2026-11-30T09:00:00Z'), 'scheduled'),
+    ...store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:00:00Z'),
+      'scheduled'
+    ),
     sessionKind: 'chat',
     chatSessionId: 'chat-1'
   }

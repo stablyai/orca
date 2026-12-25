@@ -247,7 +247,7 @@ export async function catchUpCodexThread(input: {
         for await (const turn of pages) {
           check()
           while (next < supplied.length && rank(supplied[next]!) <= rank(turn)) {
-            await staging.restore(supplied[next++]!)
+            await staging.restore(supplied[next++]!, turn)
             await yieldTurn()
           }
           if (selectCodexHistoryTurn(turn, view)) {

@@ -179,7 +179,7 @@ export function createWslMoveDriverDeps(
         }
       : {}),
     scrollbackBytes: async (tabId, leafId) =>
-      (await store.statTerminalScrollbackSnapshotSize(
+      (await store.parts.sessions.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
@@ -280,7 +280,7 @@ export function createWslMoveDriverDeps(
           )
         )
     },
-    snapshots: store,
+    snapshots: store.parts.orcadSourceExport,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
         new HistoryReader(getDaemonHistoryDir()),
