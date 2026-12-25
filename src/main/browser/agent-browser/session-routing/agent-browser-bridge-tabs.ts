@@ -27,7 +27,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       this.setRoutedPageId(key, browserPageId)
     }
     // Mark the new tab now, or a person's pick before the agent's next command would take it.
-    this.browserManager.beginAgentCommand(browserPageId).end()
+    this.browserManager.control.beginAgentCommand(browserPageId).end()
     this.watchPopupClose(webContentsId)
   }
 
@@ -74,7 +74,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
   }
 
   readonly isAgentUsingPage = (browserPageId: string): boolean =>
-    this.browserManager.isAgentUsingPage(browserPageId)
+    this.browserManager.control.isAgentUsingPage(browserPageId)
 
   private routedPage(key: string | undefined): string | null {
     return key === undefined ? this.routedPageId : (this.routedPagePerWorktree.get(key) ?? null)
@@ -126,12 +126,12 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     }
   }
   getRemoteTabFaviconUrl(browserPageId: string): string | null {
-    return this.browserManager.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+    return this.browserManager.rowState.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   }
   getPageNavigationState(
     browserPageId: string
   ): { loading: boolean; canGoBack: boolean; canGoForward: boolean } | null {
-    return this.browserManager.getBrowserPageNavigationState(browserPageId)
+    return this.browserManager.rowState.getBrowserPageNavigationState(browserPageId)
   }
   /** A server page's sound and agent flags, which its session row carries only when set. */
   getPageRowFields(browserPageId: string): {
@@ -140,7 +140,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     agentDriving?: true
     agentDrivingActivityId?: string
   } {
-    const agentDrivingActivityId = this.browserManager.getAgentActivityId(browserPageId)
+    const agentDrivingActivityId = this.browserManager.control.getAgentActivityId(browserPageId)
     return {
       ...this.browserManager.getBrowserPageAudioRowFields(browserPageId),
       ...(agentDrivingActivityId && { agentDriving: true as const, agentDrivingActivityId })
@@ -194,7 +194,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       const openerBrowserPageId = popupOpeners.get(tabId)
       const loadError = this.browserManager.getBrowserPageLoadError(tabId)
       const certificateFailure = this.browserManager.getBrowserPageCertificateFailure(tabId)
-      const httpStatus = this.browserManager.getBrowserPageHttpStatus(tabId)
+      const httpStatus = this.browserManager.rowState.getBrowserPageHttpStatus(tabId)
       result.push(
         redactBrowserMetadata({
           browserPageId: tabId,

@@ -6,10 +6,10 @@
 # This is a RATCHET: counts may only go DOWN, and no new file may check. The workspace is owned
 # by its view environment, so acts take the paired paths. Each row: count, file, trailing # why.
 # Prune after a fix: pnpm check:person-workspace-key-check-ratchet --prune
-1 src/renderer/src/components/bots/BotHomeChat.tsx # agent action that follows the workspace, out of this PR: no owner Home chat auto-opens in a view
-2 src/renderer/src/components/bots/BotRow.tsx # view chrome: the agent's sidebar row leaves the view
+1 src/renderer/src/components/bots/home-chat/BotHomeChat.tsx # agent action that follows the workspace, out of this PR: no owner Home chat auto-opens in a view
+2 src/renderer/src/components/bots/sidebar/rows/BotRow.tsx # view chrome: the agent's sidebar row leaves the view
 1 src/renderer/src/components/bots/people/TeammateViewingRow.tsx # view chrome: the viewing banner resolves the viewed teammate's Home workspace
-1 src/renderer/src/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt.ts # device-scoped send: a teammate's device skips the owner's runtime fence read
+1 src/renderer/src/lib/agent-session/messaging/structured-agent-session-send-attempt.ts # device-scoped send: a teammate's device skips the owner's runtime fence read
 1 src/renderer/src/components/native-chat/session/structured/use-structured-agent-session-hold.ts # device-scoped hold: a teammate's device never holds the host's session open
 1 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
 1 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row

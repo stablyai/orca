@@ -111,8 +111,8 @@ export function createRunCoordinatorAddressTriggers(db: Database.Database): void
 }
 
 // Every address the coordinator has, its handle and its session address, as the triggers above.
-export function rememberCurrentRunCoordinatorHandles(this: OrchestrationDb): void {
-  this.db.exec(`
+export function rememberCurrentRunCoordinatorHandles(db: Database.Database): void {
+  db.exec(`
     INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle)
     SELECT id, coordinator_handle FROM runs
     WHERE legacy = 0 AND coordinator_handle IS NOT NULL;
@@ -122,10 +122,10 @@ export function rememberCurrentRunCoordinatorHandles(this: OrchestrationDb): voi
   `)
 }
 
-export function createCoordinatorMailRoutingTrigger(this: OrchestrationDb): void {
-  this.db.exec('BEGIN IMMEDIATE')
+export function createCoordinatorMailRoutingTrigger(db: Database.Database): void {
+  db.exec('BEGIN IMMEDIATE')
   try {
-    this.db.exec(`
+    db.exec(`
       DROP TRIGGER IF EXISTS trg_messages_route_coordinator_mail;
       CREATE TRIGGER trg_messages_route_coordinator_mail
       AFTER INSERT ON messages
@@ -140,9 +140,9 @@ export function createCoordinatorMailRoutingTrigger(this: OrchestrationDb): void
         UPDATE messages SET to_handle = 'run:' || NEW.run_id WHERE sequence = NEW.sequence;
       END;
     `)
-    this.db.exec('COMMIT')
+    db.exec('COMMIT')
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    db.exec('ROLLBACK')
     throw error
   }
 }
@@ -173,16 +173,12 @@ export function routeAllUnreadDirectMessagesToRunMailbox(
 
 export type RunCoordinatorMailRoutingMethods = {
   rememberRunCoordinatorHandle: typeof rememberRunCoordinatorHandle
-  rememberCurrentRunCoordinatorHandles: typeof rememberCurrentRunCoordinatorHandles
-  createCoordinatorMailRoutingTrigger: typeof createCoordinatorMailRoutingTrigger
   routeAllUnreadDirectMessagesToRunMailbox: typeof routeAllUnreadDirectMessagesToRunMailbox
 }
 
 export function attachRunCoordinatorMailRouting(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     rememberRunCoordinatorHandle,
-    rememberCurrentRunCoordinatorHandles,
-    createCoordinatorMailRoutingTrigger,
     routeAllUnreadDirectMessagesToRunMailbox
   })
 }

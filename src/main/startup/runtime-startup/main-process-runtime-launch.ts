@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getCanonicalUserDataPath,
   migrateMobilePairingDataToCanonicalUserDataPath
@@ -24,6 +25,7 @@ import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
+import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
@@ -239,7 +241,7 @@ export async function initializeMainProcessRuntimeLaunch(
       const { getServeOptions } = await import('../serve-launch/serve-options')
       serveOptions = getServeOptions(process.argv)
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error))
+      console.error(errorMessage(error))
       app.exit(1)
       return
     }
@@ -269,8 +271,11 @@ export async function initializeMainProcessRuntimeLaunch(
   } else if (state.activeOrcaProfile) {
     installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
-    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
-    void runtime.windowOwnership.beginRestore(windowListReady)
+    beginSavedWindowRestore(
+      runtime,
+      state.activeOrcaProfile.profileDirectory,
+      app.getPath('userData')
+    )
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

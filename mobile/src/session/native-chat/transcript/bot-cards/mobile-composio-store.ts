@@ -3,7 +3,7 @@
 // reconnect or the foreground (so a sign-in finished in the browser shows on return).
 import { useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { composioConnectionsRead, composioStatusRead } from './mobile-composio-operations'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'

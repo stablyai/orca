@@ -1,3 +1,4 @@
+import { hookRowWorkspace } from '../session-tabs/person/hook-row-workspace'
 import { watchHookRowsForCrews } from '../orchestration/crew/crew-changes'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
@@ -96,7 +97,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
-    readCaughtUpRuledScreen: (ptyId) => this.readCurrentTrustedScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.trustedScreens.read(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
     sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
@@ -300,7 +301,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
     // Before any row is read: each is filed under its terminal's workspace as it arrives.
-    store.setHookRowWorkspace?.((row) => this.hookRowWorkspace(row))
+    store.setHookRowWorkspace?.((row) =>
+      hookRowWorkspace(row, this.getPtyRecordForPaneKey(row.paneKey), () => this.bots.list())
+    )
     const detachTransitions = this.agentTransitions.attach(store)
     const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
     this.crewChanges.notify(new Set(['status', 'names']))
@@ -312,7 +315,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
-      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
+      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this.agentTabTitles)
       : () => {}
     return () => {
       detachCrew()

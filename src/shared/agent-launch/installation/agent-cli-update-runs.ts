@@ -7,6 +7,7 @@ import {
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
+import { errorMessage } from '../../errors/error-message'
 
 // Above the host's updater limit; one queued there behind other clients' updates can pass it, and its later answer still settles the row.
 export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 32 * 60_000
@@ -108,7 +109,7 @@ export async function callAgentCliUpdateRun(
   const call = run().then(
     (result): AgentCliUpdateRunAnswer => ({ result, answered: true }),
     (error: unknown): AgentCliUpdateRunAnswer => ({
-      result: { ok: false, output: error instanceof Error ? error.message : String(error) },
+      result: { ok: false, output: errorMessage(error) },
       answered: false
     })
   )

@@ -50,7 +50,7 @@ export async function submitPullRequestReview(args: {
         GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
         GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
       )
-      result = await callRuntimeRpc<typeof result>(
+      result = await callRuntimeRpc(
         args.reviewTarget,
         'github.submitPRReview',
         {

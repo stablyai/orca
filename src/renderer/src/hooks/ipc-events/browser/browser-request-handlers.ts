@@ -48,7 +48,9 @@ export function answerRemoteCliBrowserScope(
 }
 
 export function createRequestedBrowserTab(
-  data: IpcEventPayload<UiApi['onRequestTabCreate']>
+  data: IpcEventPayload<UiApi['onRequestTabCreate']>,
+  /** The active workspace when the request arrived. */
+  requestedFromWorktreeId: string | null
 ): void {
   if (data.clientHostedSourcePageId) {
     void createClientHostedTabBesideBrowserPage({
@@ -71,19 +73,23 @@ export function createRequestedBrowserTab(
   }
   try {
     const store = useAppStore.getState()
+    const isKnownWorkspace = (id: string): boolean =>
+      store.getKnownWorktreeById(id) !== undefined ||
+      (isFloatingWorkspaceId(id) && store.settings?.floatingTerminalEnabled === true)
+    const activeWorktreeId =
+      requestedFromWorktreeId && isKnownWorkspace(requestedFromWorktreeId)
+        ? requestedFromWorktreeId
+        : store.activeWorktreeId
     // Why the fallback last: an extension's tab goes where its profile was last used only when
     // nothing is active, and only to a workspace this window still knows.
     const fallbackWorktreeId =
-      data.fallbackWorktreeId &&
-      (store.getKnownWorktreeById(data.fallbackWorktreeId) ||
-        (isFloatingWorkspaceId(data.fallbackWorktreeId) &&
-          store.settings?.floatingTerminalEnabled === true))
+      data.fallbackWorktreeId && isKnownWorkspace(data.fallbackWorktreeId)
         ? data.fallbackWorktreeId
         : null
     const worktreeId =
       data.worktreeId ??
       (data.split ? splitCallerWorktreeId(store, data.splitFromTabId) : undefined) ??
-      store.activeWorktreeId ??
+      activeWorktreeId ??
       fallbackWorktreeId
     if (!worktreeId) {
       window.api.ui.replyTabCreate({
