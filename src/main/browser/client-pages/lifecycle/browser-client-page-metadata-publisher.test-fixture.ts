@@ -30,6 +30,7 @@ export async function hostUnshownPage(settle: () => Promise<unknown>) {
     loadError: null,
     hasCertificateFailure: false,
     icon: null,
+    openingUrl: null,
     watched: false
   }
   const executor = new BrowserClientPageCommandExecutor({
