@@ -4,7 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  botItemMailOwner,
+  isBotItemMailSource
+} from '../../../../../../shared/bots/items/bot-item-owner'
 import type {
   AgentMessageSender,
   AgentMessageSource
