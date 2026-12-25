@@ -25,7 +25,6 @@ import {
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
-import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolution-scan'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -93,7 +92,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       getSummary
     })
     ps.applyRuntimeWorktreePsUnverifiableTerminals({
@@ -126,7 +125,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
       readStructuredSummary,
-      screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
+      screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })
     ps.attachRuntimeWorktreeAgentRows({
       summaries,
@@ -135,8 +134,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
-      agentList: this.readAgentListPublication(),
-      agentListFallbacks: this.readAgentListFallbacks(),
+      agentList: this.agentList.read(),
+      agentListFallbacks: this.agentList.readFallbacks(),
       hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 
@@ -199,22 +198,21 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     return runtimeVisibleRepos(this.store)
   }
 
-  enrichMissingRepoGitRemoteIdentities(): void {
+  // One identity: enrichment calls each distinct callback, and a burst of config writes coalesces.
+  private readonly onRepoIdentitiesEnriched = (): void => {
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+  }
+
+  enrichMissingRepoGitRemoteIdentities(recheckRepoId?: string): void {
     if (!this.store) {
       return
     }
     scheduleMissingRepoGitRemoteIdentityEnrichment(this.store, {
-      onChanged: () => {
-        this.invalidateResolvedWorktreeCache()
-        this.notifyReposChanged()
-      }
+      onChanged: this.onRepoIdentitiesEnriched,
+      recheckRepoId
     })
   }
-
-  protected abstract getCachedSuccessfulScan(
-    repo: Repo,
-    purpose: 'listing' | 'notification'
-  ): RuntimeWorktreeScanResult | undefined
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
@@ -225,7 +223,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       {
         store,
         resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
-        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
+        cachedGitRows: (repo) => this.repoScans.cachedSuccess(repo, 'notification')?.worktrees
       },
       workspaceId
     )

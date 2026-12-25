@@ -44,6 +44,7 @@ import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
+import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -190,8 +191,6 @@ function installWillQuitHandler(): void {
             import('../../ipc/browser/desktop-browser-bridge-reconcile').catch(() => null),
             import('../../core-desktop/desktop-core-shutdown')
           ])
-          const disposeDesktopBrowserBridgeControl =
-            browserBridgeMod?.disposeDesktopBrowserBridgeControl ?? null
           coreTeardowns = beginDesktopCoreShutdown(
             state.core,
             {
@@ -207,7 +206,7 @@ function installWillQuitHandler(): void {
               retireBrowsers: () => retireBrowsers(hub),
               stopUsageBackend: () => state.backend?.stop(),
               retireBrowserClientHosts: () => {
-                disposeDesktopBrowserBridgeControl?.()
+                browserBridgeMod?.disposeDesktopBrowserBridgeControl()
                 return [
                   {
                     name: 'browser-client-hosts',
@@ -254,6 +253,7 @@ function installWillQuitHandler(): void {
             ...coreTeardowns,
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
+            { name: 'speech', promise: stopSpeechBeforeExit() },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(

@@ -1,4 +1,4 @@
-// Unreads shows unread news and to-dos. A read item stays only while anchoring its reply popover.
+// Unreads shows unread news and to-dos, plus the row you opened until you open another.
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
@@ -33,7 +33,7 @@ import { useActivityThreadActionBindings } from '../thread-list/use-activity-thr
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { withOpenedEntry } from './activity-inbox-opened'
+import { keptItemLeft, withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -58,12 +58,7 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
+import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
 
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
@@ -74,9 +69,8 @@ const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
- * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
- * above read and newest first in each. A bot's own chats and workspaces show as that bot; dispatched child
- * workers never show.
+ * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
+ * first. A bot's own chats and workspaces show as that bot; dispatched child workers never show.
  */
 export default function ActivityInbox({
   actionsTarget,
@@ -103,6 +97,11 @@ export default function ActivityInbox({
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
+    setPopoverItem(null)
+  }
+  // Bots were switched off: a kept question must not open again.
+  if (!botsEnabled && opened?.kind === 'item') {
+    setOpened(null)
     setPopoverItem(null)
   }
   const popoverItemKey =
@@ -157,7 +156,10 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        const openedBotKey = opened?.kind === 'item' ? botRefKey(opened.bot) : ''
+        const itemLeft =
+          countedBotsByKey.has(openedBotKey) && itemsByBot.get(openedBotKey)?.current === true
+        return withOpenedEntry(all, opened, allThreads, botOfThread, itemLeft)
       }),
     [
       agentEntries,
@@ -187,51 +189,32 @@ export default function ActivityInbox({
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
-  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
   const setUnreadsOnly = useCallback(
-    (on: boolean) => {
-      // Flipping the view regroups the rows.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
-      setReadFilter(on ? 'unread' : 'all')
-    },
+    (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
     [setReadFilter]
   )
-  // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries, unreadsOnly),
-    [committedRanks, entries, unreadsOnly]
-  )
-  useEffect(() => {
-    // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
-    }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
+  const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
     setStatusFilter('all')
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const unreadAnchorKey = unreadsOnly ? popoverItemKey : null
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
-        popoverItemKey: unreadAnchorKey,
+        openedKey,
         statusFilter,
         searchQuery
       }),
-    [orderedEntries, unreadsOnly, unreadAnchorKey, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
   const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
-  if (unreadAnchorKey && popoverItem && !popoverItem.windowed && windowed) {
-    setPopoverItem({ ...popoverItem, windowed })
+  if (unreadsOnly && popoverItem && !popoverItem.windowed && windowed) {
+    setPopoverItem((current) => current && { ...current, windowed })
   }
 
   const [selection] = useState(createActivityInboxSelection)
@@ -277,7 +260,6 @@ export default function ActivityInbox({
     threadActions,
     selection,
     unreadsOnly,
-    popoverItemKey,
     openedKey,
     setOpened,
     setPopoverItem
@@ -302,6 +284,8 @@ export default function ActivityInbox({
     listRef,
     fallbackFocusRef: scrollRef,
     orderedKeys,
+    openedKey,
+    unreadsOnly,
     openEntry: actions.openEntry,
     onToggleRead: actions.toggleReadByKey,
     onClear: actions.clearByKey,
@@ -326,7 +310,7 @@ export default function ActivityInbox({
         setPopoverItem({ key, worktreeId: useAppStore.getState().activeWorktreeId, windowed })
         return
       }
-      if (restoreFocus && key === unreadAnchorKey) {
+      if (restoreFocus && unreadsOnly) {
         keyboard.restoreAfterDismiss(key)
       }
       setPopoverItem((current) => (current?.key === key ? null : current))
@@ -334,6 +318,9 @@ export default function ActivityInbox({
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
+  // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
+  const keptPastReply =
+    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -342,6 +329,9 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
+        keptLeft={
+          entry.kind === 'item' && entry.gone && keptPastReply ? keptItemLeft(entry) : undefined
+        }
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -352,6 +342,7 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
+      keptPastReply,
       handlePopoverOpenChange,
       closePopover,
       keyboard.onOpened,
@@ -378,7 +369,12 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
+      <ActivityInboxHeaderCount
+        rows={shownEntries}
+        unreadsOnly={unreadsOnly}
+        target={countTarget}
+        pending={itemsPending}
+      />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
@@ -422,7 +418,7 @@ export default function ActivityInbox({
             >
               <VirtualizedList
                 rows={shownEntries}
-                minimumRows={unreadAnchorKey && popoverItem?.windowed ? 1 : undefined}
+                minimumRows={unreadsOnly && popoverItem?.windowed ? 1 : undefined}
                 getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}

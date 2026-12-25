@@ -9,15 +9,15 @@ import { measureNativeChatRowElement } from '../native-chat/viewport/virtualizat
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import type { BotGroupRoomLinks } from './groups/use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
-import { useBotGroupMessageRange } from './use-bot-group-message-range'
+import { BotGroupPeerRequestLine } from './groups/BotGroupPeerRequestLine'
+import { useBotGroupMessageRange } from './groups/use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
-import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
-import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
+import { BotGroupRemoteAsk } from './groups/BotGroupRemoteAsk'
+import { BotGroupUnaskedLine } from './groups/BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -41,6 +41,7 @@ export function BotGroupMessageList({
   isFollowingEnd,
   readerAtEnd,
   leaveEnd,
+  showLatest,
   ownerRows,
   roomContext,
   fileContexts,
@@ -64,6 +65,8 @@ export function BotGroupMessageList({
   isFollowingEnd: () => boolean
   readerAtEnd: () => boolean
   leaveEnd: () => void
+  /** Set while a notification click waits for the newest posts instead of the saved position. */
+  showLatest: (() => void) | null
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
@@ -191,6 +194,12 @@ export function BotGroupMessageList({
   // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
   // layout effect); before attachment getOffsetForIndex returns [0, 'start'].
   const attachedScrollElement = virtualizer.scrollElement
+  useEffect(() => {
+    if (showLatest && isVisible && attachedScrollElement && messages.length > 0) {
+      restoredAnchorRef.current = true
+      showLatest()
+    }
+  }, [attachedScrollElement, isVisible, messages.length, showLatest])
   useEffect(() => {
     if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
       return
