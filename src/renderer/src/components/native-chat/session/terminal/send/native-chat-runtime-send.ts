@@ -52,7 +52,9 @@ export function sendNativeChatMessage(
     options?.onWriteRejected ||
     options?.onDeliverySettled ||
     options?.owner ||
-    options?.onSubmit
+    options?.onSubmit ||
+    // Preserve sends must observe delivery so only an accepted submission reports submitted.
+    options?.requireEmptyInputLine
   ) {
     return sendNativeChatObservedWrites(
       ptyId,
@@ -135,7 +137,7 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
+  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine' | 'requireEmptyInputLine'>
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(
@@ -144,7 +146,7 @@ export function sendNativeChatTypedCommand(
     ({ isCancelled, delay, markSubmitted }) => {
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
-          clearUnsubmittedAgentInput(ptyId)
+          clearUnsubmittedAgentInput(ptyId, options)
         }
         markSubmitted(
           outcome === 'accepted'
@@ -157,18 +159,35 @@ export function sendNativeChatTypedCommand(
       const typeCommand = (): void => {
         void typeAgentTuiCommand({
           command,
+          // Preserve mode proved the line empty on a possibly trimmed snapshot; never clear it with Ctrl+U.
+          clearFirst: options?.requireEmptyInputLine !== true,
           signal: controller.signal,
           write: async (key) => {
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
-              ? 'accepted'
-              : 'rejected'
+            try {
+              // Without settlement a refused local write falls back to fire-and-forget and reads as accepted.
+              return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+                isCancelled,
+                requireWriteSettlement: options?.requireEmptyInputLine ? true : undefined
+              }))
+                ? 'accepted'
+                : 'rejected'
+            } catch (error) {
+              // A thrown Enter may still have landed.
+              if (options?.requireEmptyInputLine && key === '\r') {
+                return 'unknown'
+              }
+              throw error
+            }
           }
         }).then(finish, () => finish('rejected'))
       }
-      if (options?.clearInput !== undefined && options.clearInput !== '') {
+      if (
+        options?.requireEmptyInputLine ||
+        (options?.clearInput !== undefined && options.clearInput !== '')
+      ) {
         clearThenWrite(
           ptyId,
           options,
@@ -184,7 +203,7 @@ export function sendNativeChatTypedCommand(
     {
       onCancelUnsubmitted: () => {
         controller.abort()
-        clearUnsubmittedAgentInput(ptyId)
+        clearUnsubmittedAgentInput(ptyId, options)
       }
     }
   )

@@ -1,5 +1,14 @@
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
-import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import type {
+  NativeChatSendClassification,
+  SlashCommandSuggestion
+} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { localizeSlashCommandDescription } from '../../composer/pickers/native-chat-slash-command-descriptions'
+import {
+  nativeChatCatalogConversationCommands,
+  nativeChatConversationButtonsDisabled,
+  runNativeChatConversationCommand
+} from '../../composer/controls/native-chat-conversation-actions'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
@@ -47,7 +56,8 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
-  completeItem
+  completeItem,
+  agentCommands
 }: {
   editSession: NativeChatComposerProps['editSession']
   root: RefObject<HTMLDivElement | null>
@@ -73,6 +83,7 @@ export function useNativeChatComposerEditSession({
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
+  agentCommands: readonly SlashCommandSuggestion[]
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
@@ -199,18 +210,51 @@ export function useNativeChatComposerEditSession({
   const { textareaRef } = ptyCommandRouting
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
-    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
+    (
+      command: Parameters<typeof dispatchPtyPickerCommand>[0],
+      options?: Parameters<typeof dispatchPtyPickerCommand>[1]
+    ) => {
       // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
       if (textAfterPickedCommand(textareaRef.current, command).trim()) {
         completeItem(command)
       } else if (structuredTransport) {
         sendStructured(`/${command.name}`)
       } else {
-        dispatchPtyPickerCommand(command)
+        dispatchPtyPickerCommand(command, options)
       }
     },
     [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
+  // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does, but must prove the terminal line empty first.
+  const runConversationCommand = useCallback(
+    (name: string) =>
+      runNativeChatConversationCommand(agentCommands, name, (command) =>
+        dispatchPickerCommand(command, { preserveTerminalInput: true })
+      ),
+    [agentCommands, dispatchPickerCommand]
+  )
+  const conversationLabel = (name: string): string | undefined =>
+    localizeSlashCommandDescription(
+      name,
+      agentCommands.find((entry) => entry.name === name)?.description
+    )
+  const catalogConversation = nativeChatCatalogConversationCommands(agentCommands)
+  const draftSnapshot = readNativeChatComposerDraft(draftScopeKey)
+  const conversationActions = {
+    onClearConversation: catalogConversation.clear
+      ? () => runConversationCommand('clear')
+      : undefined,
+    onCompactConversation: catalogConversation.compact
+      ? () => runConversationCommand('compact')
+      : undefined,
+    clearConversationLabel: conversationLabel('clear'),
+    compactConversationLabel: conversationLabel('compact'),
+    disabled: nativeChatConversationButtonsDisabled({
+      disabled,
+      draft: draftSnapshot.text,
+      hasAttachments: draftSnapshot.images.length > 0
+    })
+  }
   const fieldOverrides = editSession
     ? {
         editSession,
@@ -219,8 +263,9 @@ export function useNativeChatComposerEditSession({
         sessionOptionsSurface: null,
         contextUsage: null,
         sessionOptionsPickerRequest: null,
-        onChoosePickerItem: chooseEditItem
+        onChoosePickerItem: chooseEditItem,
+        conversationActions: undefined
       }
-    : {}
+    : { conversationActions }
   return { send, chooseEditItem, fieldOverrides, dispatchPickerCommand }
 }

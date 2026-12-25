@@ -25,8 +25,14 @@ export async function typeAgentTuiCommand(args: {
   command: string
   write: (key: string) => Promise<AgentTuiCommandWriteOutcome>
   signal?: AbortSignal
+  /** False for preserve-mode sends that proved the line empty and must never clear it on a trimmed snapshot. */
+  clearFirst?: boolean
 }): Promise<AgentTuiCommandWriteOutcome> {
-  const keys = [AGENT_TUI_CLEAR_INPUT_LINE, ...args.command, '\r']
+  const keys = [
+    ...(args.clearFirst === false ? [] : [AGENT_TUI_CLEAR_INPUT_LINE]),
+    ...args.command,
+    '\r'
+  ]
   for (let index = 0; index < keys.length; index += 1) {
     if (args.signal?.aborted) {
       return 'rejected'

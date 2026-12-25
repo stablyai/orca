@@ -2,6 +2,7 @@ import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComp
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
 import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
+import { nativeChatConversationControls } from './native-chat-conversation-controls'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -54,6 +55,14 @@ export type NativeChatComposerActionsProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
+  /** Mouse equivalents of `/clear` and `/compact`; absent replies whichever the catalog lacks. */
+  conversationActions?: {
+    onClearConversation?: () => void
+    onCompactConversation?: () => void
+    clearConversationLabel?: string
+    compactConversationLabel?: string
+    disabled?: boolean
+  }
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
@@ -96,6 +105,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   isDictating,
   isDictationHoldMode,
   onAttach,
+  conversationActions,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -219,6 +229,26 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     </NativeChatComposerPrimaryButton>
   )
 
+  // conversationActions.disabled already covers raw draft presence; hasDraft adds live attachments the snapshot cannot see.
+  const conversationControls = nativeChatConversationControls({
+    disabled: (conversationActions?.disabled ?? false) || hasDraft,
+    clear: conversationActions?.onClearConversation
+      ? {
+          label:
+            conversationActions.clearConversationLabel ??
+            t('components.native-chat.composer.clearMessages', 'Clear messages'),
+          run: conversationActions.onClearConversation
+        }
+      : undefined,
+    compact: conversationActions?.onCompactConversation
+      ? {
+          label:
+            conversationActions.compactConversationLabel ??
+            t('components.native-chat.composer.compactContext', 'Compact context'),
+          run: conversationActions.onCompactConversation
+        }
+      : undefined
+  })
   const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
   const dictation = (
     <NativeChatDictationButton
@@ -236,6 +266,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...conversationControls,
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',

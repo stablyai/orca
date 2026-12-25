@@ -77,6 +77,14 @@ export type NativeChatComposerFieldProps = {
   onHoverMentionOption?: (index: number) => void
   onRemoveImageAttachment: (id: string) => void
   onAttach: () => void
+  /** Mouse equivalents of `/clear` and `/compact`; absent replies whichever the catalog lacks. */
+  conversationActions?: {
+    onClearConversation?: () => void
+    onCompactConversation?: () => void
+    clearConversationLabel?: string
+    compactConversationLabel?: string
+    disabled?: boolean
+  }
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
