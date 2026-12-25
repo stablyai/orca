@@ -33,6 +33,12 @@ export function WslMoveStayedWorkspaceText({
           { distro }
         )
       : null,
+    tabsKept === 'host-has-tabs'
+      ? t(
+          'wslMove.stayedWorkspace.hostHasTabs',
+          'Some tabs are kept on this computer because this workspace has tabs of its own. To bring over its terminal and browser tabs, close all tabs here and restart Orca.'
+        )
+      : null,
     tabsKept === 'not-taken'
       ? t('wslMove.stayedWorkspace.notTaken', 'Some tabs are kept on this computer.')
       : null,

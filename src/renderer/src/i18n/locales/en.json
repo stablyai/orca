@@ -29959,7 +29959,8 @@
       "textAtNextStart": "Unsaved edits in this workspace open the next time Orca starts.",
       "outputKept": "Its terminal tabs open with a new shell. Their earlier output stays on this computer.",
       "chatsKept": "Its chats are in the sidebar, under Moved to WSL hosts.",
-      "close": "Close"
+      "close": "Close",
+      "hostHasTabs": "Some tabs are kept on this computer because this workspace has tabs of its own. To bring over its terminal and browser tabs, close all tabs here and restart Orca."
     }
   },
   "onboarding": {

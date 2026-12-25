@@ -189,7 +189,7 @@ beforeEach(async () => {
     wslMoveCutoverFixture(
       'move-1',
       'retained',
-      { unmovedWorktreePaths: ['Z:\\trees\\wt'] },
+      { unmovedWorktreePaths: ['Z:\\TREES\\wt', 'Z:\\trees\\wt', 'z:\\Trees\\wt'] },
       { repoIds: ['app'] }
     )
   )
@@ -235,12 +235,12 @@ it.each<[string, OrcadStayedTabsImportResult, object]>([
       state: 'imported',
       notTaken: [{ kind: 'terminal', id: 'shell', reason: 'has-own-tabs' }]
     },
-    { tabsKept: 'not-taken' }
+    { tabsKept: 'host-has-tabs' }
   ],
   [
     'it left out a browser tab only',
     { state: 'imported', notTaken: [{ kind: 'browser', id: 'web', reason: 'has-own-tabs' }] },
-    { tabsKept: 'not-taken', outputKept: true }
+    { tabsKept: 'host-has-tabs', outputKept: true }
   ],
   [
     'it shows the file already',
@@ -264,7 +264,7 @@ it.each<[string, OrcadStayedTabsImportResult, object]>([
   // What the host left out stays visible after a restart; the rest is told once.
   await launch()
   await hostLists()
-  expect(notes.at(-1)).toEqual('tabsKept' in said ? { tabsKept: 'not-taken' } : {})
+  expect(notes.at(-1)).toEqual('tabsKept' in said ? { tabsKept: said.tabsKept } : {})
 })
 
 it('keeps the text of a file the host already shows without one, and opens it at the next start', async () => {
@@ -336,6 +336,37 @@ it.each<[string, Partial<WorkspaceSessionState>]>([
   session = { ...getDefaultWorkspaceSession(), ...own }
   await hostLists()
   expect(sendTabs).toHaveBeenCalledTimes(1)
+})
+
+it('brings the tabs over at a later start, once the host takes them', async () => {
+  sendTabs.mockResolvedValueOnce({
+    state: 'imported',
+    notTaken: [{ kind: 'terminal', id: 'shell', reason: 'has-own-tabs' }]
+  })
+  await hostLists()
+  await launch()
+  await hostLists()
+  expect(sendTabs).toHaveBeenCalledTimes(2)
+  expect(sendTabs.mock.calls[1]).toEqual(sendTabs.mock.calls[0])
+  expect(notes.at(-1)).toEqual({ outputKept: true })
+})
+
+it('says some tabs stay when the folder is saved under two spellings, and skips an empty one', async () => {
+  const other = 'app::z:\\Trees\\wt'
+  const empty = 'app::Z:\\TREES\\wt'
+  const once = { ...saved, tabsByWorktree: { [empty]: [], ...saved.tabsByWorktree } }
+  session = {
+    ...once,
+    browserTabsByWorktree: { ...saved.browserTabsByWorktree, [other]: [browserTab('web2')] }
+  }
+  await hostLists()
+  expect(notes.at(-1)).toMatchObject({ tabsKept: 'not-taken' })
+
+  session = once
+  await launch()
+  await hostLists()
+  expect(sendTabs.mock.lastCall![1].session.tabsByWorktree[HOST_ID]).toHaveLength(1)
+  expect(notes.at(-1)).toEqual({})
 })
 
 it('says once where the chats of a workspace without other tabs are', async () => {

@@ -232,14 +232,15 @@ async function handOver(workspace: StayedWorkspace): Promise<WslMoveStayedWorksp
 
 type TabsKept = WslMoveStayedWorkspace['tabsKept']
 /** Hand-overs a host answered in this run but left something out of; the next start asks it again. */
-const leftOutInThisRun = new Set<string>()
+const leftOutInThisRun = new Map<string, TabsKept>()
 
 async function handOverTabs(workspace: StayedWorkspace): Promise<TabsKept> {
   const { ports, owner, listed } = workspace
   const { migrationId, destinationEnvironmentId } = owner
   const id = handOverId(migrationId, 'tabs', listed.id)
-  if (leftOutInThisRun.has(id)) {
-    return 'not-taken'
+  const leftOut = leftOutInThisRun.get(id)
+  if (leftOut) {
+    return leftOut
   }
   // Another listing sending them now says how that went.
   if (isDone(workspace, 'tabs') || inFlight.has(id)) {
@@ -267,7 +268,8 @@ async function handOverTabs(workspace: StayedWorkspace): Promise<TabsKept> {
     await once(workspace, 'output', () => (hasTerminals && tookTerminals ? {} : null))
     // Without a list the host can't say what it took, so all of it counts as still here.
     if (!notTaken || leavesSome || notTaken.some(({ reason }) => reason !== 'already-open')) {
-      leftOutInThisRun.add(id)
+      const waits = notTaken?.some(({ reason }) => reason === 'has-own-tabs')
+      leftOutInThisRun.set(id, waits ? 'host-has-tabs' : 'not-taken')
       return null
     }
     return {}
@@ -275,7 +277,7 @@ async function handOverTabs(workspace: StayedWorkspace): Promise<TabsKept> {
   if (isDone(workspace, 'tabs')) {
     return undefined
   }
-  return isOutdated ? 'host-outdated' : 'not-taken'
+  return isOutdated ? 'host-outdated' : (leftOutInThisRun.get(id) ?? 'not-taken')
 }
 
 type Drafts = ReturnType<typeof wslMoveUnsavedEdits>

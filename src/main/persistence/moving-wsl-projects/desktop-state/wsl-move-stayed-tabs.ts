@@ -22,7 +22,7 @@ export type WslMoveStayedTabs = {
   session: WorkspaceSessionState | null
   hasTerminals: boolean
   hasChats: boolean
-  /** Some belong to another host or a browser login of this computer, as a move leaves them too. */
+  /** Some belong to another host, a browser login of this computer or a second spelling of the folder. */
   leavesSome: boolean
 }
 
@@ -41,12 +41,14 @@ export function wslMoveStayedTabs(
   hostPath: string,
   rewriter: OrcadMigrationPathRewriter
 ): WslMoveStayedTabs {
-  const owner = listsOf(saved)
-    .flatMap((byOwner) => Object.keys(byOwner ?? {}))
-    .find(
-      (key) =>
-        localIds.includes(normalizeWorkspaceSessionKeyToWorkspaceId(key)) && countOf(saved, key) > 0
-    )
+  // One folder may be saved under two spellings.
+  const owners = [
+    ...new Set(listsOf(saved).flatMap((byOwner) => Object.keys(byOwner ?? {})))
+  ].filter(
+    (key) =>
+      localIds.includes(normalizeWorkspaceSessionKeyToWorkspaceId(key)) && countOf(saved, key) > 0
+  )
+  const [owner] = owners
   if (owner === undefined) {
     return { session: null, hasTerminals: false, hasChats: false, leavesSome: false }
   }
@@ -76,7 +78,7 @@ export function wslMoveStayedTabs(
       kept.unifiedTabs?.[localId]?.some((tab) => tab.contentType === 'terminal') === true,
     hasChats:
       own.unifiedTabs?.[localId]?.some((tab) => tab.contentType === 'agent-session') === true,
-    leavesSome: countOf(movable, owner) < countOf(saved, owner)
+    leavesSome: owners.length > 1 || countOf(movable, owner) < countOf(saved, owner)
   }
 }
 
