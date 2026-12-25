@@ -1,15 +1,20 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
-import { queuedByTerminal } from '../terminal-output/pane-terminal-output-queue-registry'
+import {
+  BACKGROUND_CHUNK_CHARS,
+  queuedByTerminal
+} from '../terminal-output/pane-terminal-output-queue-registry'
 import {
   hasQueuedPaint,
+  onRowsNeedRefresh,
   paintReplacementCanvasNow,
   readWriteBeingParsed
 } from './terminal-render-pause-release'
 
 const SYNCHRONIZED_OUTPUT_MODE = 2026
-const FRAME_CLOSE = '\x1b[?2026l'
-const FRAME_OPEN = '\x1b[?2026h'
+const FRAME_MARKER = '\x1b[?2026'
+const FRAME_OPEN = `${FRAME_MARKER}h`
+const FRAME_CLOSE = `${FRAME_MARKER}l`
 const WHEEL_ACTIVE_MS = 250
 const DROPPED_PAINT_MEMORY_MS = 500
 // A TUI answering the wheel sends about one frame per display frame; a flood sends dozens.
@@ -25,16 +30,18 @@ const PRESENT_REST_RATIO = 3
  */
 export function installCompletedFramePresent(
   terminal: Terminal,
-  usesWebgl: () => boolean
+  hasLiveWebgl: () => boolean
 ): IDisposable {
   let lastWheelAt = Number.NEGATIVE_INFINITY
   let armedUntil = Number.NEGATIVE_INFINITY
   let restUntil = Number.NEGATIVE_INFINITY
-  // The document timeline steps once per display frame and stands still in a hidden window.
+  // The document timeline holds still between display frames while a paint is queued.
   let displayFrame: CSSNumberish | null = null
   let framesInDisplayFrame = 0
   let displayFrameAtOpen: CSSNumberish | null = null
   let presentedDisplayFrame: CSSNumberish | null = null
+  // The write that ended by closing a frame, while nothing has changed the screen since.
+  let closingWrite: string | null = null
   const element = terminal.element
   const timeline = element?.ownerDocument.timeline
 
@@ -43,33 +50,38 @@ export function installCompletedFramePresent(
   }
   element?.addEventListener('wheel', noteWheel, { capture: true, passive: true })
 
-  const canPresentAt = (now: number): boolean => {
-    if (now >= armedUntil || now < restUntil || presentedDisplayFrame === displayFrameAtOpen) {
+  const wheelIsActive = (now: number): boolean => now - lastWheelAt <= WHEEL_ACTIVE_MS
+
+  // Only a frame that directly follows the finished one, with its own end still to come.
+  const nextFrameHasOnlyBegun = (): boolean => {
+    const write = readWriteBeingParsed(terminal)
+    // A full-size chunk was cut from a longer queue, even if its entry is detached while it writes.
+    if (!write?.isLast || write.data.length >= BACKGROUND_CHUNK_CHARS) {
       return false
     }
-    const write = readWriteBeingParsed(terminal)
-    // With more output waiting, or the next frame already complete, painting now only slows it down.
+    const { data } = write
+    const openAt = data.indexOf(FRAME_OPEN)
     return (
-      write !== null &&
-      write.isLast &&
-      !queuedByTerminal.has(terminal) &&
-      write.data.lastIndexOf(FRAME_OPEN) > write.data.lastIndexOf(FRAME_CLOSE)
+      openAt !== -1 &&
+      data.lastIndexOf(FRAME_MARKER) === openAt &&
+      (openAt === 0 ? closingWrite !== null : data.endsWith(FRAME_CLOSE, openAt)) &&
+      !queuedByTerminal.has(terminal)
     )
   }
 
   const opened = terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'h' },
     guardParserHandler('completed-frame-open', (params: (number | number[])[]) => {
-      if (!params.includes(SYNCHRONIZED_OUTPUT_MODE)) {
+      if (
+        !params.includes(SYNCHRONIZED_OUTPUT_MODE) ||
+        terminal.modes.synchronizedOutputMode ||
+        terminal.buffer.active.type !== 'alternate'
+      ) {
         return false
       }
       displayFrameAtOpen = null
       const now = performance.now()
-      if (
-        now - lastWheelAt > WHEEL_ACTIVE_MS ||
-        terminal.buffer.active.type !== 'alternate' ||
-        !usesWebgl()
-      ) {
+      if (!wheelIsActive(now) || !hasLiveWebgl()) {
         return false
       }
       const current = timeline?.currentTime ?? null
@@ -82,9 +94,14 @@ export function installCompletedFramePresent(
         return false
       }
       displayFrameAtOpen = current
-      if (canPresentAt(now)) {
-        presentedDisplayFrame = displayFrameAtOpen
+      if (
+        now < armedUntil &&
+        now >= restUntil &&
+        presentedDisplayFrame !== current &&
+        nextFrameHasOnlyBegun() &&
         paintReplacementCanvasNow(terminal)
+      ) {
+        presentedDisplayFrame = current
         const presentedAt = performance.now()
         restUntil = presentedAt + (presentedAt - now) * PRESENT_REST_RATIO
       }
@@ -94,20 +111,30 @@ export function installCompletedFramePresent(
   const closed = terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'l' },
     guardParserHandler('completed-frame-close', (params: (number | number[])[]) => {
-      if (params.includes(SYNCHRONIZED_OUTPUT_MODE) && displayFrameAtOpen !== null) {
-        if (timeline?.currentTime !== displayFrameAtOpen) {
-          armedUntil = performance.now() + DROPPED_PAINT_MEMORY_MS
-        }
-        displayFrameAtOpen = null
+      if (!params.includes(SYNCHRONIZED_OUTPUT_MODE)) {
+        return false
       }
+      if (displayFrameAtOpen !== null && timeline?.currentTime !== displayFrameAtOpen) {
+        armedUntil = performance.now() + DROPPED_PAINT_MEMORY_MS
+      }
+      displayFrameAtOpen = null
+      const write = wheelIsActive(performance.now()) ? readWriteBeingParsed(terminal) : null
+      closingWrite = write?.data.endsWith(FRAME_CLOSE) ? write.data : null
       return false
     })
   )
+  // xterm reports changed rows at the end of each write, including the closing one.
+  const changed = onRowsNeedRefresh(terminal, (rows) => {
+    if (rows && closingWrite !== null && readWriteBeingParsed(terminal)?.data !== closingWrite) {
+      closingWrite = null
+    }
+  })
   return {
     dispose(): void {
       element?.removeEventListener('wheel', noteWheel, { capture: true })
       opened.dispose()
       closed.dispose()
+      changed.dispose()
     }
   }
 }

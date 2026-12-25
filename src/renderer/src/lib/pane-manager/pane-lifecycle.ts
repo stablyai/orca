@@ -22,8 +22,10 @@ import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-do
 import {
   attachWebgl,
   cancelPendingWebglRefresh,
-  disposeWebgl
+  disposeWebgl,
+  isPaneWebglContextLost
 } from './terminal-rendering/pane-webgl-renderer'
+import { isTerminalWebglBackingReleased } from './terminal-rendering/terminal-webgl-hidden-canvas-release'
 import { rebuildAttachedWebgl } from './terminal-rendering/pane-webgl-reattach'
 import { configureLazyArabicShapingJoiner } from './terminal-rendering/terminal-arabic-shaping-joiner'
 import {
@@ -99,7 +101,10 @@ export function openTerminal(
   pane.domBlockFillCleanup = attachDomBlockFill(terminal)
   pane.completedFramePresentDisposable = installCompletedFramePresent(
     terminal,
-    () => pane.webglAddon != null
+    () =>
+      pane.webglAddon != null &&
+      !isPaneWebglContextLost(pane) &&
+      !isTerminalWebglBackingReleased(terminal)
   )
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.

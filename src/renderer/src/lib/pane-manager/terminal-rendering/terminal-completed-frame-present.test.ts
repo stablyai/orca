@@ -72,6 +72,23 @@ it('leaves output that nobody is scrolling on the normal paint path', async () =
   tui.terminal.dispose()
 })
 
+it.each([
+  ['the screen was cleared after the frame closed', ['\x1b[2J', `${OPEN}frame three`]],
+  ['it was cleared in the write that opens the next one', [`\x1b[2J${OPEN}frame three`]],
+  ['the write carries further frames', [`${OPEN}frame three${CLOSE}${OPEN}frame four`]],
+  ['the write is the first part of a longer queue', [`${OPEN}frame three${' '.repeat(16_384)}`]]
+])('keeps the last painted screen when %s', async (_reason, writes) => {
+  const tui = await openFullscreenTui()
+  tui.wheel()
+  await losePaintDuringFrame(tui)
+  const before = tui.shown()
+  for (const data of writes) {
+    await tui.write(data)
+  }
+  expect(tui.shown()).toBe(before)
+  tui.terminal.dispose()
+})
+
 it('adds no paints while output floods in during a scroll', async () => {
   const tui = await openFullscreenTui()
   tui.wheel()
