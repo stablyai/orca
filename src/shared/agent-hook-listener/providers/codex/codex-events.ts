@@ -46,6 +46,7 @@ import {
   pendingCodexAsyncQuestion,
   trackCodexAsyncQuestions
 } from './codex-async-questions'
+import { readCodexOpenQuestion } from './codex-open-question'
 import { reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 
@@ -227,9 +228,13 @@ export function normalizeCodexEvent(
       reconcileCodexSubagentReviewer(transcriptState, transcriptPath)
     }
   }
+  const openQuestion = readCodexOpenQuestion(eventName, hookPayload)
   if (transcriptPath && !agentId) {
+    const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
+    // Set before the read, which can already hold the question's rejection.
+    transcriptState.openQuestion = openQuestion
     reconcileCodexSubagentTranscript(
-      getOrCreateCodexSubagentTranscriptState(state, paneKey),
+      transcriptState,
       getOrCreateCodexSubagentRoster(state, paneKey),
       transcriptPath
     )
@@ -249,22 +254,20 @@ export function normalizeCodexEvent(
       transcriptPath,
       stateName
     )
+    const roster = getOrCreateCodexSubagentRoster(state, paneKey)
     upsertCodexSubagent(
-      getOrCreateCodexSubagentRoster(state, paneKey),
+      roster,
       agentId,
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
         state: childState === 'waiting' ? 'waiting' : 'working',
-        fromHook: true
+        fromHook: true,
+        openQuestion
       },
       Date.now()
     )
-    enrichCodexSubagentIdentity(
-      getOrCreateCodexSubagentRoster(state, paneKey),
-      agentId,
-      transcriptPath
-    )
+    enrichCodexSubagentIdentity(roster, agentId, transcriptPath)
     return buildCodexChildDrivenStatusPayload(state, eventName, paneKey, hookPayload)
   }
 
