@@ -229,6 +229,7 @@ export function applyBotMemberUpdates(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    codexHomeContext,
     launch,
     projectId,
     removeMember,
@@ -328,6 +329,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         member.workspaceId === undefined ||
         appIds.has(member.workspaceId)
     )
+  }
+  if (codexHomeContext === null) {
+    delete next.codexHomeContext
+  } else if (codexHomeContext !== undefined) {
+    next.codexHomeContext = codexHomeContext
   }
   if (permissionMode === null) {
     delete next.permissionMode

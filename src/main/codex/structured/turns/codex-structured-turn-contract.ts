@@ -1,3 +1,4 @@
+import type { CodexHomeState } from '../launch/codex-bot-launch-options'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -8,7 +9,7 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
-export type CodexTurnHost = {
+export type CodexTurnHost = CodexHomeState & {
   account?: AgentSessionAccountKind
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>

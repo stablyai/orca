@@ -26,7 +26,7 @@ import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-ech
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { openHomeAwareThread } from '../launch/codex-home-context'
 import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
@@ -104,12 +104,13 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
-  const opened = await wait(
-    codexBotTools.openCodexThreadFitted(
+  const { opened, state } = await wait(
+    openHomeAwareThread(
       connection,
       { ...prepared.launch, commandEnv },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
-      log
+      log,
+      current
     )
   )
   current()
@@ -208,9 +209,8 @@ export async function openCodexStructuredSession(
   const session: sessionState.CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
-    ...(prepared.backgroundCompactionApplied !== undefined
-      ? { backgroundCompactionApplied: prepared.backgroundCompactionApplied }
-      : {}),
+    backgroundCompactionApplied: prepared.backgroundCompactionApplied,
+    ...state,
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
@@ -293,6 +293,7 @@ export async function openCodexStructuredSession(
   return {
     link: codexProviderHandleLink({
       threadId,
+      codexHomeAttempt: state.codexHomeAttempt,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }

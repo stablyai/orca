@@ -28,6 +28,13 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.codexHomeContext !== undefined) {
+    const refusal = 'Only the owner can change Codex Home Chat limits.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -95,6 +102,16 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const nextUpdates: BotHostUpdates = {
       ...persistedUpdates,
       ...setupFields
+    }
+    if (
+      u.codexHomeContext &&
+      (hasSetupMutation ||
+        current.agent !== 'codex' ||
+        current.launch?.model !== u.codexHomeContext.model)
+    ) {
+      throw new InvalidArgumentError(
+        'Choose the matching Codex model before saving Home Chat limits.'
+      )
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =

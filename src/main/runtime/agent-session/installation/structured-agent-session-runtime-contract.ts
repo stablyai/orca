@@ -1,3 +1,4 @@
+import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
@@ -37,6 +38,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   legacySessionTabIds?: readonly string[]
   /** The bots whose share rows title teammates' Homes in the record store. */
   teammateHomeBots: TeammateHomeBots
+  codexHomeContext?: (record: AgentSessionRecord) => CodexHomeContext | undefined
   /** Execution host this runtime *is*. A record pinned elsewhere is not ours to
    *  probe and not ours to spawn for. */
   hostId: string

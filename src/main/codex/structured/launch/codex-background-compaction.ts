@@ -1,3 +1,4 @@
+import { staleHomeTurn } from './codex-home-context'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -7,6 +8,7 @@ import type {
   CodexSession,
   CodexStructuredLaunch
 } from '../session-lifecycle/codex-structured-session-state'
+import type { CodexHomeState } from './codex-bot-launch-options'
 
 const CODEX_ASYNC_COMPACTION_MIN_VERSION = '0.163.0'
 const CODEX_CONFIG_READ_BUDGET_MS = 2_000
@@ -135,8 +137,13 @@ export async function prepareCodexThreadLaunch(
   }
 }
 
+type LaunchState = CodexHomeState &
+  Pick<CodexSession, 'ended' | 'backgroundCompactionApplied'> & {
+    connection: Pick<CodexAppServerConnection, 'relay'>
+  }
+
 export async function codexSessionLaunchOutgrown(
-  session: CodexSession | undefined,
+  session: LaunchState | undefined,
   outdated: boolean,
   owes: () => Promise<boolean>,
   backgroundCompaction?: () => boolean
@@ -144,9 +151,24 @@ export async function codexSessionLaunchOutgrown(
   if (!session || session.ended) {
     return undefined
   }
-  const relay = await session.connection.relay?.launchOutgrown?.(outdated, owes)
+  const changed =
+    session.codexHomeAttempt?.outcome === 'retry' ||
+    staleHomeTurn(session, session.homeTransitionModel ?? session.homeLaunchModel)
+  const settle = session.connection.relay?.settleReplayForOutgrown
+  if (changed && settle) {
+    if (await owes()) {
+      return false
+    }
+    if (!(await settle())) {
+      return 'pending'
+    }
+  }
+  const relay = await session.connection.relay?.launchOutgrown?.(outdated || Boolean(changed), owes)
   if (relay !== undefined) {
     return relay
+  }
+  if (changed) {
+    return !(await owes())
   }
   if (
     !session.readOnly &&

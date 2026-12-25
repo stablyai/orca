@@ -11,7 +11,7 @@ import type { AgentJournalDispatchRejection } from '../../../../shared/agent-ses
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
-import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import type { CodexBotLaunchOptions, CodexHomeState } from '../launch/codex-bot-launch-options'
 import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
 import type {
   CodexCliFreshnessSnapshot,
@@ -157,7 +157,7 @@ export type CodexStructuredSessionAdapterDeps = {
   backgroundCompaction?: () => boolean
 }
 
-export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
+export type CodexSession = CodexHomeState & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */

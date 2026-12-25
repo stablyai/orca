@@ -99,6 +99,7 @@ export type CodexAppServerConnection = {
     recordSeq?: () => number | null
     /** A kept run rebuilt from Codex (a shared server's): history catch-up, then its running state. */
     rebuilt?: boolean
+    homeContextChanged?: boolean
     /** A shared server's helper thread found at reopen goes to this chat, so its later frames reach
      *  it; false while another chat owns it. */
     claimHelper?: (threadId: string) => boolean

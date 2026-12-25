@@ -1,3 +1,5 @@
+import { codexHomeStamp } from './codex-home-stamp'
+import type { CodexHomeContext } from '../../../shared/bots/bot-codex-home-context'
 import {
   launchRelayedProviderProcess,
   registerReattachableProviderRelayAgent,
@@ -125,7 +127,8 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 
 /** The key of the MCP servers a Codex launch passes in `threadConfig` (none: 'none'). */
 export function codexLaunchToolsKey(
-  threadConfig: Readonly<Record<string, unknown>> | undefined
+  threadConfig: Readonly<Record<string, unknown>> | undefined,
+  homeContext?: CodexHomeContext
 ): Promise<string> {
   const byName = new Map<
     string,
@@ -178,7 +181,12 @@ export function codexLaunchToolsKey(
           }
         : {})
     }))
-  return mcpServerSetKey(identities)
+  const key = mcpServerSetKey(identities)
+  if (!homeContext) {
+    return key
+  }
+  const stamp = codexHomeStamp(homeContext)
+  return key.then((value) => `${value}:home-context-${stamp}`)
 }
 
 /** The keep spec noting the MCP server set this Codex app-server launched with. */
@@ -262,15 +270,20 @@ export async function openRelayedCodexAppServer(
         return relayed.child.replayAcked()
       }
     : undefined
-  return {
-    ...relayed,
-    connectionRelay: codexConnectionRelay(
-      relayed,
-      !relayAs.markers,
-      launchOutgrown,
-      settleReplayForOutgrown
-    )
+  const connectionRelay = codexConnectionRelay(
+    relayed,
+    !relayAs.markers,
+    launchOutgrown,
+    settleReplayForOutgrown
+  )
+  if (relayed.reattached && currentToolsKey !== undefined) {
+    const previous = relayed.child.attachResult?.launchNote
+      ?.split(' ')
+      .find((word) => word.startsWith(TOOLS_NOTE))
+    const stamp = (key?: string) => key?.split(':home-context')[1]
+    connectionRelay.homeContextChanged = stamp(previous) !== stamp(currentToolsKey)
   }
+  return { ...relayed, connectionRelay }
 }
 
 /** What a Codex connection exposes of its relayed app-server. */

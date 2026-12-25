@@ -154,6 +154,7 @@ export async function openCodexThread(
     // Omitting model preserves the resumed thread's model, provider and effort.
     const resumeParams = {
       threadId: resumeThreadId,
+      ...(config.model_context_window && launch.model ? { model: launch.model } : {}),
       ...threadSettings
     }
     const requestResume = (): Promise<unknown> => {

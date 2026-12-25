@@ -1,3 +1,4 @@
+import { ownerCodexHomeContext } from '../../../bots/bot-codex-home-context'
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
@@ -152,6 +153,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
+      codexHomeContext: (record) =>
+        ownerCodexHomeContext(context.requireStore().getBots?.() ?? [], record, () =>
+          isStructuredWorkerChat(context.getOrchestrationDbIfAvailable(), record)
+        ),
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
