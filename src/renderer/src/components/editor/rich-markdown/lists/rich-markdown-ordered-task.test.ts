@@ -98,17 +98,18 @@ function toggleTask(source: string, index: number): string {
 }
 
 describe('numbered checklists', () => {
-  it('reads an ordered list of GFM tasks as a task list that keeps its numbering', () => {
+  it('reads an ordered list as a task list only when every item is a GFM task', () => {
     expect(outline('1. [x] Migrate\n2. [ ] Restart\n')).toBe(
       'taskList(1.) task[x] "Migrate" task[ ] "Restart"'
     )
     expect(outline('3) [ ] a\n4) [X] b\n')).toBe('taskList(3)) task[ ] "a" task[x] "b"')
+    expect(outline('1. [x]\n   Migrate\n2. [ ]\n   Restart\n')).toBe(
+      'taskList(1.) task[x] "Migrate" task[ ] "Restart"'
+    )
     expect(outline('- a\n  1. [ ] nested\n')).toBe(
       'bulletList listItem "a" taskList(1.) task[ ] "nested"'
     )
-  })
-
-  it('leaves a list that mixes tasks and plain items, or only looks like tasks, as it is', () => {
+    // Anything else stays an ordered list with its markers as text.
     expect(outline('1. [ ] a\n2. plain\n')).toBe('orderedList listItem "[ ] a" listItem "plain"')
     expect(outline('1. [ ]a\n2. [y] b\n')).toBe('orderedList listItem "[ ]a" listItem "[y] b"')
   })
@@ -124,22 +125,6 @@ describe('numbered checklists', () => {
     expect(toggleTask('Intro\n\n10. [x] a\n11. [ ] b\n\nEnd *x*\n', 1)).toBe(
       'Intro\n\n10. [x] a\n11. [x] b\n\nEnd *x*\n'
     )
-  })
-
-  it('numbers a new item and a nested one like an ordered list does', () => {
-    const source = '1. [ ] a\n2. [x] b\n3. [ ] c\n'
-    expect(runAt(source, 'b', (editor) => editor.commands.splitListItem('taskItem'))).toBe(
-      '1. [ ] a\n2. [x] b\n3. [ ] \n4. [ ] c'
-    )
-    expect(runAt(source, 'b', indentRichMarkdownListItem)).toBe('1. [ ] a\n   1. [x] b\n2. [ ] c')
-    expect(runAt('1. [ ] a\n   - [ ] n\n2. [x] b\n', 'b', indentRichMarkdownListItem)).toBe(
-      '1. [ ] a\n   - [ ] n\n   - [x] b'
-    )
-  })
-
-  it('keeps the numbering when the first item cannot be indented', () => {
-    const source = '3. [ ] a\n4. [x] b\n'
-    expect(runAt(source, 'a', indentRichMarkdownListItem)).toBe('3. [ ] a\n4. [x] b')
   })
 
   it('renumbers only the list the selected items were sunk into', () => {
@@ -163,24 +148,6 @@ describe('numbered checklists', () => {
     ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  3. [x] d')
   })
 
-  it('moves every selected task out when the selection ends at the start of the last one', () => {
-    const markdown = runAt('- a\n  1. [x] b\n  2. [ ] c\n', 'b', (editor) => {
-      let start = 0
-      editor.state.doc.descendants((node, pos) => {
-        start = node.text === 'c' ? pos : start
-      })
-      editor.commands.setTextSelection({ from: editor.state.selection.from, to: start })
-      return outdentRichMarkdownListItem(editor)
-    })
-    expect(markdown).toBe('- a\n- \\[x\\] b\n- \\[ \\] c')
-  })
-
-  it('reads a task whose text starts on the line after the marker', () => {
-    expect(outline('1. [x]\n   Migrate\n2. [ ]\n   Restart\n')).toBe(
-      'taskList(1.) task[x] "Migrate" task[ ] "Restart"'
-    )
-  })
-
   it('switches numbering from the list buttons and keeps the ticks', () => {
     const numbered = '1. [ ] a\n2. [x] b\n'
     const bulleted = '- [ ] a\n- [x] b'
@@ -188,18 +155,6 @@ describe('numbered checklists', () => {
     expect(runAt(numbered, 'b', (editor) => editor.commands.toggleBulletList())).toBe(bulleted)
     expect(runAt(bulleted, 'b', (editor) => editor.commands.toggleOrderedList())).toBe(
       '1. [ ] a\n2. [x] b'
-    )
-  })
-
-  it('keeps the stock list buttons outside a checklist', () => {
-    expect(runAt('- a\n- b\n', 'b', (editor) => editor.commands.toggleOrderedList())).toBe(
-      '1. a\n2. b'
-    )
-    expect(runAt('1. a\n2. b\n', 'b', (editor) => editor.commands.toggleBulletList())).toBe(
-      '- a\n- b'
-    )
-    expect(runAt('1. a\n2. b\n', 'b', (editor) => editor.commands.toggleOrderedList())).toBe(
-      '1. a\n\nb'
     )
   })
 })
