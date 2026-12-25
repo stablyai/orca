@@ -16,7 +16,7 @@ const CLAUDE_MISSING_CONVERSATION =
 const CLAUDE_BACKGROUND_SESSION_OWNED =
   /^(?:Error: )?That session is running in the background(?: \([\w-]+\))?\./m
 
-/** Claude Code's typed startup refusals, from its stderr or a startup result's `errors`. */
+/** Claude Code's typed startup refusals, from its stderr or a startup result's `errors`/`result`. */
 function claudeStartupRefusalReason(detail: string) {
   return CLAUDE_ROOT_FULL_ACCESS_REFUSAL.test(detail)
     ? 'fullAccessAsRoot'
@@ -32,12 +32,10 @@ export function claudeStartupResultError(message: Record<string, unknown>): Erro
   const errors = Array.isArray(message.errors)
     ? message.errors.filter((entry): entry is string => typeof entry === 'string').join('\n')
     : ''
-  const diagnostic = providerDiagnostic(
-    errors.trim() || (typeof message.result === 'string' ? message.result : ''),
-    'log'
-  )
+  const detail = errors.trim() || (typeof message.result === 'string' ? message.result.trim() : '')
+  const diagnostic = providerDiagnostic(detail, 'log')
   const text = `claude reported a startup failure${diagnostic ? `: ${diagnostic.text}` : ''}`
-  const reason = claudeStartupRefusalReason(errors)
+  const reason = claudeStartupRefusalReason(detail)
   return withProviderDiagnostic(
     reason
       ? new AgentSessionAcquisitionRefusal(text, reason)

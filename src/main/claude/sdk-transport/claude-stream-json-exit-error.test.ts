@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { claudeStreamJsonExitError } from './claude-stream-json-exit-error'
+import {
+  claudeStartupResultError,
+  claudeStreamJsonExitError
+} from './claude-stream-json-exit-error'
 import { claudeStartFailure } from './claude-startup-failure'
 import { agentSessionFailureSentence } from '../../../shared/agent-session/failures/agent-session-failure-words'
 
@@ -36,4 +39,27 @@ it('says the next step that fits how the blocked start began', () => {
   expect(sentence({})).toMatch(/which interrupts its work\. Send your message to try again\.$/)
   expect(sentence({ command: 'compact' })).toMatch(/\. Run \/compact again\.$/)
   expect(sentence({ retryControl: true })).toMatch(/which interrupts its work\.$/)
+})
+
+it('classifies typed startup refusals in a startup result string when errors is empty', () => {
+  const missing = 'No conversation found with session ID: 12345678-1234-4123-8123-1234567890ab'
+  const background =
+    'Error: That session is running in the background (d2d6e544). Run `claude stop d2d6e544`.'
+  const rootRefusal =
+    '--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons'
+
+  expect(claudeStartFailure(claudeStartupResultError({ result: `  ${missing}  ` }))).toMatchObject({
+    retry: 'never',
+    fact: { kind: 'savedConversationMissing', detail: { audience: 'log', text: missing } }
+  })
+  expect(
+    claudeStartFailure(claudeStartupResultError({ errors: [], result: background }))
+  ).toMatchObject({
+    retry: 'never',
+    fact: { kind: 'claudeBackgroundSessionOwned', detail: { audience: 'log', text: background } }
+  })
+  expect(claudeStartFailure(claudeStartupResultError({ result: rootRefusal }))).toMatchObject({
+    retry: 'never',
+    fact: { kind: 'fullAccessAsRoot', detail: { audience: 'log', text: rootRefusal } }
+  })
 })
