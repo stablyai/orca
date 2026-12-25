@@ -190,7 +190,8 @@ describe('offscreen pointer routing', () => {
     const focusEmulations = sent.filter((s) => s.method === 'Emulation.setFocusEmulationEnabled')
     expect(wheelSessions).toHaveLength(60)
     expect(wheelSessions.every((sid) => sid === 'frame-session')).toBe(true)
-    expect(moves).toHaveLength(0)
+    // The pointer entering the frame, not a flush per wheel.
+    expect(moves).toHaveLength(1)
     expect(focusEmulations).toHaveLength(0)
     // 60 * 16ms = 960ms across 250ms cache windows -> at most 4 route resolutions (2 hits each: root + child).
     expect(nodeHits.length).toBeLessThanOrEqual(8)

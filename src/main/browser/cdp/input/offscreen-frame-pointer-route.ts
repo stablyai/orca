@@ -29,8 +29,9 @@ import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-h
 import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-// Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
-// input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
+// Why: Chromium can't hit-test out-of-process frames on offscreen pages, or in a webview whose pane
+// takes no pointer input (a background tab, a phone-driven pane), so page-level CDP mouse input over
+// a cross-site frame lands in its parent. Send it to the frame's own session instead.
 
 // A press keeps its frame until release, as Chromium's mouse capture does for a drag.
 const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
@@ -168,10 +169,7 @@ async function sendToRoute(
   for (const frameSessionId of route.sessions) {
     await coverFrameSessionWithFileChooserInterception(webContents, frameSessionId)
   }
-  // Visible tabs handle hover natively via page-level mouseMoved, so only offscreen tabs track it here.
-  if (webContents.isOffscreen?.() !== false) {
-    await moveHover(webContents, sendInput, route, point)
-  }
+  await moveHover(webContents, sendInput, route, point)
   const sessionId = route.sessions.at(-1)
   if (!sessionId) {
     return await sendInput('Input.dispatchMouseEvent', params)
@@ -182,17 +180,17 @@ async function sendToRoute(
     // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.
     ...at
   }
-  // Wheels do not take focus, so send them directly without enabling focus emulation on the frame.
+  // Only a press takes focus; a hover or wheel must not make the frame report the user's focus.
   const result =
-    params.type === 'mouseWheel'
-      ? await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
-      : await sendFrameSessionInput(
+    params.type === 'mousePressed'
+      ? await sendFrameSessionInput(
           webContents,
           sendInput,
           sessionId,
           'Input.dispatchMouseEvent',
           frameParams
         )
+      : await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
   await flushCrossSiteFrameWheelIfNeeded(webContents, sendInput, sessionId, params, at)
   return result
 }
