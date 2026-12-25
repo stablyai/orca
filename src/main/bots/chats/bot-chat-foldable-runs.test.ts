@@ -50,6 +50,7 @@ it('counts a run as quiet only when it reported nothing in a chat of its own', a
   const runs = [
     runIn('quiet'),
     runIn('person-wrote'),
+    runIn('answered-later'),
     runIn('failed-worker'),
     runIn('reported', {
       outputSnapshot: {
@@ -69,6 +70,7 @@ it('counts a run as quiet only when it reported nothing in a chat of its own', a
     [
       chatOf('quiet'),
       chatOf('person-wrote'),
+      chatOf('answered-later'),
       chatOf('failed-worker', 1),
       chatOf('reported'),
       chatOf('result-unavailable'),
@@ -77,12 +79,18 @@ it('counts a run as quiet only when it reported nothing in a chat of its own', a
     { runs },
     { rootOf: (sessionId) => sessionId },
     { getRecord: () => ended },
-    async (ids) => new Map(ids.filter((id) => id !== 'person-wrote').map((id) => [id, `run:${id}`]))
+    async (ids) =>
+      new Map(
+        ids
+          .filter((id) => id !== 'person-wrote')
+          .map((id) => [id, { runId: `run:${id}`, singleTurn: id !== 'answered-later' }])
+      )
   )
 
   expect([...quietRunChatIds]).toEqual(['quiet'])
   expect(chats.filter((chat) => chat.foldableRunOf).map((chat) => chat.chatId)).toEqual([
     'quiet',
+    'answered-later',
     'failed-worker',
     'reported',
     'result-unavailable'
