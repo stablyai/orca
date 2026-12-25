@@ -29948,6 +29948,16 @@
       "changeSettingToo": "Changing Worktree location isn’t enough on its own: its other folders above are outside {{distro}} too.",
       "changeSetting": "Change Worktree location in the project’s settings to a folder inside {{distro}}, or clear it. Then check again.",
       "openSettings": "Open project settings"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Some tabs and unsaved edits are kept on this computer. They come back when this folder is available.",
+      "folderMissing": "Some tabs are kept on this computer. They come back when this folder is available.",
+      "hostOutdated": "Some tabs are kept on this computer until the {{distro}} host is updated.",
+      "notTaken": "Some tabs are kept on this computer.",
+      "textAtNextStart": "Unsaved edits in this workspace open the next time Orca starts.",
+      "outputKept": "Its terminal tabs open with a new shell. Their earlier output stays on this computer.",
+      "chatsKept": "Its chats are in the sidebar, under Moved to WSL hosts.",
+      "close": "Close"
     }
   },
   "onboarding": {

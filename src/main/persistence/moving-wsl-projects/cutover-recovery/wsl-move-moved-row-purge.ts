@@ -64,6 +64,7 @@ export type WslMovedRowPurgeVerdict =
   | 'unsettled'
   | 'mapped_drive'
   | 'folder'
+  | 'stayed_workspace'
   | 'unrecorded'
   | 'no_guid'
   | 'no_fresh_answer'
@@ -161,6 +162,10 @@ export function wslMovedRowPurgeVerdicts(
     }
     if (ref.kind === 'folder') {
       return 'folder'
+    }
+    // Tabs and texts of a workspace that stayed are kept under this row until its host has them.
+    if (owner.unmovedWorktreePaths?.length) {
+      return 'stayed_workspace'
     }
     const projectRef = ref.kind === 'repo' ? { repoId: ref.id } : { folderWorkspaceId: ref.id }
     const recorded =

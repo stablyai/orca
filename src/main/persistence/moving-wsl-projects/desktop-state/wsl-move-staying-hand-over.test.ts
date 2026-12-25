@@ -80,7 +80,9 @@ const runHandOver: FollowUp.StayingFollowUpPorts['handOver'] = (listing) =>
           ({ displayName: 'My name', displayNameIsPinned: true }) as WorktreeMeta
       },
       overlay,
-      setHostName
+      setHostName,
+      sendTabs: async () => 'taken',
+      noteStayedWorkspace: () => {}
     },
     listing
   )

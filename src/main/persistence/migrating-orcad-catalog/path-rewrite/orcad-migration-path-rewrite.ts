@@ -5,6 +5,7 @@ import {
   PTY_SESSION_ID_SEPARATOR
 } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
@@ -34,6 +35,23 @@ export function rewriteOrcadMigrationPayloadPaths(
     return copy
   }
   rewriteOrcadMigrationFieldPaths(copy, ORCAD_MIGRATION_PATH_FIELDS, rewriter)
+  return copy
+}
+
+const SESSION_FIELD_PREFIX = 'dormantState.workspaceSession.'
+const SESSION_PATH_FIELDS = ORCAD_MIGRATION_PATH_FIELDS.flatMap((field) =>
+  field.at.startsWith(SESSION_FIELD_PREFIX)
+    ? [{ ...field, at: field.at.slice(SESSION_FIELD_PREFIX.length) }]
+    : []
+)
+
+/** Like `rewriteOrcadMigrationPayloadPaths`, for a session sent on its own. */
+export function rewriteOrcadMigrationSessionPaths(
+  session: WorkspaceSessionState,
+  rewriter: OrcadMigrationPathRewriter
+): WorkspaceSessionState {
+  const copy = structuredClone(session)
+  rewriteOrcadMigrationFieldPaths(copy, SESSION_PATH_FIELDS, rewriter)
   return copy
 }
 

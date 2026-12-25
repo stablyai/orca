@@ -1,6 +1,6 @@
 /**
  * A workspace whose folder the host could not see at the move stays here. Once the host's own Git
- * lists that folder, its name and unsaved text go to the host, once per move.
+ * lists that folder, its name, tabs and unsaved text go to the host, once per move.
  */
 import type {
   HostWorktreeListing,
@@ -17,6 +17,8 @@ import {
   wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { OrcadStayedTabsImport } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
 import type { WslMoveKeptEditsSetting } from '../../../../shared/wsl-move/wsl-move-kept-edit'
 import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
@@ -26,6 +28,8 @@ import {
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
+import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
+import { wslMoveStayedTabs, type WslMoveStayedTabs } from './wsl-move-stayed-tabs'
 import { wslMoveKeptEditId } from './wsl-move-kept-edits'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
@@ -37,6 +41,12 @@ export type StayingHandOverPorts = {
   overlay: Pick<RemoteServerDesktopOverlayStore, 'ready' | 'stageMovedDrafts' | 'isMoveHandedOver'>
   /** Throws when the host did not answer; never starts or connects it. */
   setHostName: (environmentId: string, worktreeId: string, displayName: string) => Promise<void>
+  /** Throws like `setHostName`; `host-outdated`: the host doesn't know the call, and was sent nothing. */
+  sendTabs: (
+    environmentId: string,
+    tabs: OrcadStayedTabsImport
+  ) => Promise<'taken' | 'host-outdated'>
+  noteStayedWorkspace: (workspace: WslMoveStayedWorkspace) => void
 }
 
 const DRIVE_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
@@ -64,7 +74,7 @@ function newestMoveOf(
 /** What still keeps a workspace here after a listing; null when nothing does. */
 export type StayingHandOverWait = 'move-unfinished' | 'folder-missing' | null
 
-type HandOverPart = 'text' | 'name'
+type HandOverPart = 'text' | 'name' | 'tabs'
 
 // A migration id holds no colon.
 const handOverId = (migrationId: string, part: HandOverPart, hostWorktreeId: string): string =>
@@ -134,6 +144,7 @@ export async function handOverStayingWorkspaces(
   await ports.overlay.ready()
   let wait: StayingHandOverWait = null
   const { distro } = owner.manifest.source
+  const rewriter = stayedPathRewriter(owner)
   for (const listed of listing.worktrees) {
     const shown = comparable(toWindowsWslPath(listed.path, distro))
     const localIds = owner.unmovedWorktreePaths
@@ -142,48 +153,128 @@ export async function handOverStayingWorkspaces(
     if (localIds.length === 0) {
       continue
     }
+    const workspace = { ports, owner, listed, localIds, rewriter }
     if (listed.isFolderMissing) {
       wait = 'folder-missing'
-      continue
+      ports.noteStayedWorkspace(keptWhileMissing(workspace))
+    } else {
+      ports.noteStayedWorkspace(await handOver(workspace))
     }
-    const target = { environmentId, migrationId: owner.migrationId, listed }
-    // Apart: a host that refuses the name must not keep the text here.
-    await once(ports, target, 'text', () => unsavedText(ports.profile, owner, listed, localIds))
-    await once(ports, target, 'name', async () => {
-      const name = listed.isNameAutomatic
-        ? chosenName(ports.profile, localIds, listed.branch)
-        : null
-      if (name) {
-        await ports.setHostName(environmentId, listed.id, name)
-      }
-      return {}
-    })
   }
   return wait
 }
 
+type StayedWorkspace = {
+  ports: StayingHandOverPorts
+  owner: Readonly<WslMoveCutover>
+  listed: ListedHostWorktree
+  localIds: readonly string[]
+  rewriter: OrcadMigrationPathRewriter
+}
+
+const isDone = ({ ports, owner, listed }: StayedWorkspace, part: HandOverPart): boolean =>
+  ports.overlay.isMoveHandedOver(
+    owner.destinationEnvironmentId,
+    handOverId(owner.migrationId, part, listed.id)
+  )
+
+const stayedTabsOf = ({ ports, listed, localIds, rewriter }: StayedWorkspace) =>
+  wslMoveStayedTabs(
+    ports.profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
+    localIds,
+    listed.path,
+    rewriter
+  )
+
+const onHost = ({ owner, listed }: StayedWorkspace): WslMoveStayedWorkspace => ({
+  environmentId: owner.destinationEnvironmentId,
+  worktreeId: listed.id,
+  distro: owner.manifest.source.distro
+})
+
+function keptWhileMissing(workspace: StayedWorkspace): WslMoveStayedWorkspace {
+  const isKept = !isDone(workspace, 'tabs') && stayedTabsOf(workspace).session !== null
+  const holdsText = !isDone(workspace, 'text') && Object.keys(unsavedText(workspace)).length > 0
+  return {
+    ...onHost(workspace),
+    ...(isKept || holdsText ? { tabsKept: 'folder-missing' } : {}),
+    ...(holdsText ? { textKept: true } : {})
+  }
+}
+
+async function handOver(workspace: StayedWorkspace): Promise<WslMoveStayedWorkspace> {
+  const { ports, owner, listed, localIds } = workspace
+  const environmentId = owner.destinationEnvironmentId
+  // Apart: a host that refuses one part must not keep the others here.
+  await once(workspace, 'text', () => {
+    const drafts = unsavedText(workspace)
+    // The window may save its text only later; taking nothing as done would leave it here for good.
+    return Object.keys(drafts).length > 0 ? drafts : null
+  })
+  await once(workspace, 'name', async () => {
+    const name = listed.isNameAutomatic ? chosenName(ports.profile, localIds, listed.branch) : null
+    if (name) {
+      await ports.setHostName(environmentId, listed.id, name)
+    }
+    return {}
+  })
+  const wentNow = (part: HandOverPart): boolean =>
+    stagedInThisRun.has(handOverId(owner.migrationId, part, listed.id))
+  const tabs = isDone(workspace, 'tabs') && !wentNow('tabs') ? null : await handOverTabs(workspace)
+  return {
+    ...onHost(workspace),
+    ...(tabs?.kept ? { tabsKept: tabs.kept } : {}),
+    ...(wentNow('text') ? { textOpensAtNextStart: true } : {}),
+    ...(wentNow('tabs') && tabs?.hasTerminals ? { outputKept: true } : {}),
+    ...(wentNow('tabs') && tabs?.hasChats ? { chatsKept: true } : {})
+  }
+}
+
+async function handOverTabs(workspace: StayedWorkspace): Promise<
+  Pick<WslMoveStayedTabs, 'hasTerminals' | 'hasChats'> & {
+    kept?: WslMoveStayedWorkspace['tabsKept']
+  }
+> {
+  const { ports, owner, listed } = workspace
+  const { session, ...has } = stayedTabsOf(workspace)
+  // Another listing is sending them now, and says how that went.
+  if (!session || inFlight.has(handOverId(owner.migrationId, 'tabs', listed.id))) {
+    return has
+  }
+  let isOutdated = false
+  await once(workspace, 'tabs', async () => {
+    const { migrationId, destinationEnvironmentId } = owner
+    const tabs = { migrationId, worktreeId: listed.id, session }
+    isOutdated = (await ports.sendTabs(destinationEnvironmentId, tabs)) === 'host-outdated'
+    return isOutdated ? null : {}
+  })
+  if (isDone(workspace, 'tabs')) {
+    return has
+  }
+  return { ...has, kept: isOutdated ? 'host-outdated' : 'not-taken' }
+}
+
 type Drafts = ReturnType<typeof wslMoveUnsavedEdits>
 
-/** The staged entry is also what remembers, on disk, that this part went over. */
+/** The staged entry is also what remembers, on disk, that this part went over; null: it did not. */
 async function once(
-  { overlay }: StayingHandOverPorts,
-  target: { environmentId: string; migrationId: string; listed: ListedHostWorktree },
+  workspace: StayedWorkspace,
   part: HandOverPart,
-  run: () => Drafts | Promise<Drafts>
+  run: () => Drafts | null | Promise<Drafts | null>
 ): Promise<void> {
-  const id = handOverId(target.migrationId, part, target.listed.id)
-  if (inFlight.has(id) || overlay.isMoveHandedOver(target.environmentId, id)) {
+  const { ports, owner, listed } = workspace
+  const id = handOverId(owner.migrationId, part, listed.id)
+  if (inFlight.has(id) || isDone(workspace, part)) {
     return
   }
   inFlight.add(id)
   try {
     const drafts = await run()
-    // The window may save its text only later; taking nothing as done would leave it here for good.
-    if (part === 'text' && Object.keys(drafts).length === 0) {
+    if (!drafts) {
       return
     }
     stagedInThisRun.add(id)
-    overlay.stageMovedDrafts(target.environmentId, {
+    ports.overlay.stageMovedDrafts(owner.destinationEnvironmentId, {
       migrationId: id,
       drafts,
       isMovedWorkspace: () => false
@@ -200,27 +291,29 @@ async function once(
   }
 }
 
-function unsavedText(
-  profile: StayingHandOverPorts['profile'],
-  owner: Readonly<WslMoveCutover>,
-  listed: ListedHostWorktree,
-  localIds: readonly string[]
-): Drafts {
-  const { distro } = owner.manifest.source
-  const { destinationEnvironmentId } = owner
-  const answered = new Set(profile.getSettings().wslMoveKeptEditsAnswered)
-  const rewrite = createUncToLinuxPathRewriter(distro, [
-    ...(owner.mappedDrives ?? []),
+function stayedPathRewriter({
+  manifest,
+  mappedDrives
+}: Readonly<WslMoveCutover>): OrcadMigrationPathRewriter {
+  const { distro } = manifest.source
+  return createUncToLinuxPathRewriter(distro, [
+    ...(mappedDrives ?? []),
     ...DRIVE_LETTERS.map((letter) => ({
       letter,
       share: toWindowsWslUncPath(`/mnt/${letter.toLowerCase()}`, distro)
     }))
   ])
+}
+
+function unsavedText({ ports, owner, listed, localIds, rewriter }: StayedWorkspace): Drafts {
+  const { profile } = ports
+  const { destinationEnvironmentId } = owner
+  const answered = new Set(profile.getSettings().wslMoveKeptEditsAnswered)
   return wslMoveUnsavedEdits(profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), {
     inScope: (key) => localIds.includes(normalizeWorkspaceSessionKeyToWorkspaceId(key)),
     isShownWorktree: () => true,
     worktreeId: () => listed.id,
-    path: (path) => rewrite.path(path, 'absolute'),
+    path: (path) => rewriter.path(path, 'absolute'),
     destinationEnvironmentId,
     // The user already opened these from the kept edits, or hid them.
     leavesOut: (worktreeId, text) =>
