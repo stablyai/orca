@@ -1,0 +1,5 @@
+// lists the tables and columns of the host's profile database whose rows name the text given
+const { DatabaseSync } = require('node:sqlite'), fs = require('node:fs'), path = require('node:path'), t = process.argv[2]
+const root = path.join(require('node:os').homedir(), '.orca', 'profiles')
+for (const p of fs.readdirSync(root)) { const f = path.join(root, p, 'profile-state.db'); if (!fs.existsSync(f)) continue; const db = new DatabaseSync(f, { readOnly: true }); for (const { name } of db.prepare("select name from sqlite_master where type='table'").all()) { try { for (const r of db.prepare(`select * from "${name}"`).all()) for (const [k, v] of Object.entries(r)) { const s = typeof v === 'string' ? v : v instanceof Uint8Array ? Buffer.from(v).toString('latin1') : ''; for (let i = s.indexOf(t), n = 0; i >= 0 && n < 4; i = s.indexOf(t, i + 1), n++) console.log(`${name}.${k} [${Object.values(r).filter((x) => typeof x === 'string' && x.length < 60).join(',')}]: ...${s.slice(Math.max(0, i - 160), i + 60)}...`) } } catch (e) { console.log(name + ' ' + e.message) } } }
+console.log('database read')
