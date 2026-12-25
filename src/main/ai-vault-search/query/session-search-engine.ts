@@ -1,6 +1,5 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
-import '../../ai-vault/parsing/session-scanner-text-normalization'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   hasAiVaultSearchQueryOperators,
@@ -52,7 +51,7 @@ import { ensureSessionSearchQuerySchema } from '../storage/session-search-query-
 import { EMPTY_SNIPPET, sessionSearchSnippet } from './session-search-snippet'
 import { sessionSourcePresence } from './session-search-source-presence'
 
-/** Candidate-limit tuning and measurements: docs/reference/agent-session-search-query-tuning.md. */
+/** Measured over 2,500 matching transcripts: 600 costs about 16% more than 200 at p50 for three times the reachable pages; past 1200 the cost turns steep. */
 export const SESSION_SEARCH_CANDIDATE_LIMIT_DEFAULT = 600
 
 type SnippetPlan = Pick<Retrieved, 'plan' | 'route' | 'repairedTerms'>

@@ -1,62 +1,67 @@
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { ClaudeHelperKillPoller } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
-import { retainTmuxHookWriterTopology } from './cli-writer-observation'
-import {
-  pollCodexTranscriptStatus,
-  readCodexTranscriptPoll,
-  type CodexTranscriptPollReads
-} from '../../../shared/agent-hook-listener/providers/codex/codex-transcript-poll'
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import {
-  hasPendingAgentResultText,
-  preparePendingGrokResultDiscovery
-} from '../../../shared/agent-hook-listener/grok-result-discovery'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
-import {
-  museHookPollPane,
-  museLogOffset,
-  nextMusePollDelay,
-  shouldPollHookTranscript,
-  hookTranscriptWatchPath,
-  transcriptPollUpdate
-} from '../../../shared/agent-hook-listener/transcript-poll-policy'
-import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
-import type { EnrichedAgentHookEventPayload, IncomingAgentHookEvent } from './server-types'
-import { codexReplayLeftTranscriptWork } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
-import {
-  ASSISTANT_MESSAGE_RETRY_ATTEMPTS,
-  ASSISTANT_MESSAGE_RETRY_MS,
-  CODEX_SUBAGENT_POLL_MS
-} from './server-constants'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
+import { AssistantMessageRetries } from './assistant-message-retries'
+import { HookTranscriptPolls } from './hook-transcript-polls'
+import { LocalHookAdmission } from './local-hook-admission'
 import { AgentHookServerStatusUpdate } from './server-status-update'
-
-type TranscriptPoll = {
-  source: AgentHookSource
-  body: unknown
-  original: EnrichedAgentHookEventPayload
-  delayMs?: number
-}
+import {
+  stampReplayedHookTimestamp,
+  type EnrichedAgentHookEventPayload,
+  type IncomingAgentHookEvent,
+  type NormalizedLocalHook
+} from './server-types'
+import { StopReplyReads } from './stop-reply-reads'
+import { TerminalModelWaits } from './terminal-model-waits'
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
-  private observedLocalHook?: { accepted: boolean; receivedAt?: number }
-  private readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
-    current: (paneKey) => this.state.lastStatusByPaneKey.get(paneKey),
-    publish: (event) => {
-      this.applyRestatedStatus(event)
+  protected readonly localHooks = new LocalHookAdmission((paneKey) =>
+    this.paneKeyAliases.resolve(paneKey)
+  )
+  protected readonly modelWaits = new TerminalModelWaits(this.state.lastStatusByPaneKey, {
+    resolvePaneKey: (paneKey) => this.paneKeyAliases.resolve(paneKey),
+    screenCheck: () => this.terminalPaneLifecycle?.modelWaitElapsed
+  })
+  protected readonly transcriptPolls = new HookTranscriptPolls(this.state, {
+    serverOpen: () => this.server !== null,
+    statusHooksEnabled: () => this.statusHooksEnabled,
+    env: () => this.env,
+    localHooks: this.localHooks,
+    apply: (event) => this.applyNormalizedStatus(event)
+  })
+  protected readonly stopReplyReads = new StopReplyReads(this.state, {
+    hooksFence: () => {
+      const { token, statusHookGeneration: generation } = this
+      return () =>
+        this.statusHooksEnabled && this.token === token && this.statusHookGeneration === generation
     },
+    localHooks: this.localHooks,
+    restate: (row) => this.applyRestatedStatus(row)
+  })
+  private readonly assistantMessageRetries = new AssistantMessageRetries(
+    this.state.lastStatusByPaneKey,
+    {
+      serverOpen: () => this.server !== null,
+      statusHooksEnabled: () => this.statusHooksEnabled,
+      localHooks: this.localHooks,
+      cancelPending: (paneKey) => this.clearAssistantMessageRetry(paneKey),
+      normalize: (source, body) => this.normalizeLocalHookPayload(source, body),
+      apply: (event, onAccepted) => this.applyNormalizedStatus(event, onAccepted)
+    }
+  )
+
+  private observedLocalHook?: { accepted: boolean; receivedAt?: number }
+  protected readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
+    current: (paneKey) => {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const body = { payload: { transcript_path: row?.providerSession?.transcriptPath } }
+      return this.localHooks.accepts('claude', body, paneKey) ? row : undefined
+    },
+    publish: (event) => this.applyRestatedStatus(event),
     listening: () =>
       this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
   })
-
-  private readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
-    CODEX_SUBAGENT_POLL_MS,
-    (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
-  )
-
-  protected readonly replayTranscriptPolls = new Map<
-    string,
-    { body: unknown; original: EnrichedAgentHookEventPayload }
-  >()
 
   protected applyObservedLocalHook(
     incoming: IncomingAgentHookEvent,
@@ -96,231 +101,73 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   }
 
   protected clearAllTranscriptPolls(): void {
-    this.replayTranscriptPolls.clear()
-    this.transcriptPollScheduler.clearAll()
+    this.transcriptPolls.clearAll()
     this.claudeHelperKills.clearAll()
-    this.clearAllClaudeTerminalEvidence()
+    this.interrupts.clearClaudeEvidence()
   }
 
+  /** Whatever cancels a pending reply retry also ends the pane's pending reads. */
   protected clearAssistantMessageRetry(paneKey: string): void {
-    clearTimeout(this.assistantMessageRetryTimers.get(paneKey))
-    this.assistantMessageRetryTimers.delete(paneKey)
+    this.assistantMessageRetries.clear(paneKey)
+    this.stopReplyReads.end(paneKey)
+  }
+
+  /** Server stop or status hooks off: every pending reply retry and read ends. */
+  protected clearAllAssistantMessageRetries(): void {
+    this.assistantMessageRetries.clearAll()
+    this.stopReplyReads.endAll()
   }
 
   protected clearTranscriptPoll(paneKey: string): void {
-    this.transcriptPollScheduler.clear(paneKey)
+    this.transcriptPolls.clear(paneKey)
     this.claudeHelperKills.clear(paneKey)
-    this.clearClaudePermissionDismissalCheck(paneKey)
+    this.interrupts.cancelClaudeDismissal(paneKey)
   }
 
   protected replaceTranscriptPollRow(
     previous: EnrichedAgentHookEventPayload,
     next: EnrichedAgentHookEventPayload
   ): void {
-    // Identity settlement replaces rows, including replayed ones still waiting for the server to bind.
-    for (const poll of [
-      this.transcriptPollScheduler.peek(previous.paneKey),
-      this.replayTranscriptPolls.get(previous.paneKey)
-    ]) {
-      if (poll?.original === previous && next.paneKey === previous.paneKey) {
-        poll.original = next
-      }
-    }
+    this.transcriptPolls.replaceRow(previous, next)
   }
 
-  /** Replay drains before the server binds, and a poll that runs then is dropped, so these wait for it to listen. */
-  protected requestReplayTranscriptPoll(
-    body: unknown,
-    original: EnrichedAgentHookEventPayload
-  ): void {
-    if (!codexReplayLeftTranscriptWork(this.state, original.paneKey)) {
-      return
-    }
-    if (this.server) {
-      this.scheduleTranscriptPoll('codex', body, original)
-    } else {
-      this.replayTranscriptPolls.set(original.paneKey, { body, original })
-    }
-  }
-
-  protected scheduleReplayTranscriptPolls(): void {
-    for (const { body, original } of this.replayTranscriptPolls.values()) {
-      this.scheduleTranscriptPoll('codex', body, original)
-    }
-    this.replayTranscriptPolls.clear()
-  }
-
-  protected scheduleTranscriptPoll(
+  /** Applies a live hook, then reads the reply text it did not carry and a Droid Stop's verdict. */
+  protected applyLocalHookAndReply(
     source: AgentHookSource,
     body: unknown,
-    original: EnrichedAgentHookEventPayload,
-    delayMs?: number
-  ): void {
-    if (source === 'claude') {
-      return
+    event: IncomingAgentHookEvent,
+    normalized: NormalizedLocalHook
+  ): EnrichedAgentHookEventPayload | undefined {
+    const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
+    const enriched = this.applyObservedLocalHook(event, normalized.onAccepted)
+    if (!enriched) {
+      return undefined
     }
-    // Nested CLIs inherit pane keys; another provider must not clear this transcript poll.
-    if (source !== 'codex' && source !== 'muse') {
-      return
-    }
-    if (!shouldPollHookTranscript(this.state, source, original)) {
-      this.transcriptPollScheduler.clear(original.paneKey)
-      return
-    }
-    // Codex keeps the scheduler's cadence; a Muse poll without a delay is a fresh hook's 1s poll.
-    const museDelayMs = source === 'muse' ? (delayMs ?? nextMusePollDelay()) : undefined
-    this.transcriptPollScheduler.schedule(
-      original.paneKey,
-      { source, body, original, delayMs: museDelayMs },
-      hookTranscriptWatchPath(this.state, source, original.paneKey),
-      museDelayMs
-    )
-  }
-
-  protected rearmIgnoredMuseHook(body: unknown): void {
-    const paneKey = museHookPollPane(this.state, body, this.env)
-    if (!paneKey) {
-      return
-    }
-    const poll = this.transcriptPollScheduler.peek(paneKey)
-    if (poll?.source === 'muse' && this.state.lastStatusByPaneKey.get(paneKey) === poll.original) {
-      this.scheduleTranscriptPoll('muse', poll.body, poll.original)
-    }
-  }
-
-  private runTranscriptPoll(paneKey: string, poll: TranscriptPoll): void | Promise<void> {
-    if (!this.ownsTranscriptPoll(paneKey, poll)) {
-      return
-    }
-    if (poll.source !== 'codex') {
-      this.applyTranscriptPoll(paneKey, poll, undefined)
-      return
-    }
-    // Why: rollout reads stay off the main thread (#43539); the next tick waits for this one.
-    return readCodexTranscriptPoll(this.state, paneKey).then((reads) => {
-      // A hook that replaced the row mid-read owns the pane's poll now; its reads still apply.
-      const current = this.transcriptPollScheduler.peek(paneKey)
-      const owner = this.ownsTranscriptPoll(paneKey, poll)
-        ? poll
-        : current?.source === 'codex' && this.ownsTranscriptPoll(paneKey, current)
-          ? current
-          : undefined
-      try {
-        if (owner) {
-          this.applyTranscriptPoll(paneKey, owner, reads)
-        }
-      } finally {
-        reads.batch.release()
+    // A refused hook must not retry onto, or end the read of, the row it lost to.
+    if (enriched !== rowBefore) {
+      firstHookHeardObserver.onHook?.(enriched.payload.agentType, 'local', enriched.paneKey)
+      if (!normalized.stopTranscriptPath) {
+        this.assistantMessageRetries.schedule(source, body, enriched)
       }
-    })
-  }
-
-  // Recheck ownership at callback time; newer events supersede this payload even if children remain.
-  private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
-    return (
-      paneKey === original.paneKey &&
-      Boolean(this.server) &&
-      this.state.lastStatusByPaneKey.get(original.paneKey) === original
-    )
-  }
-
-  private applyTranscriptPoll(
-    paneKey: string,
-    poll: TranscriptPoll,
-    codexReads: CodexTranscriptPollReads | undefined
-  ): void {
-    const { source, body, original } = poll
-    const logOffset = source === 'muse' ? museLogOffset(this.state, paneKey) : undefined
-    const normalized = codexReads
-      ? pollCodexTranscriptStatus(this.state, original, body, this.env, codexReads)
-      : normalizeHookPayload(this.state, source, body, this.env)
-    if (!normalized) {
-      return
     }
-    // A poll's Stop is read from the hook body too, so a tmux host keeps its shared topology.
-    retainTmuxHookWriterTopology(normalized, body)
-    const update = transcriptPollUpdate(source, original, normalized)
-    const next = update ? this.applyNormalizedStatus(update) : original
-    if (next) {
-      const quiet = !update && museLogOffset(this.state, paneKey) === logOffset
-      const delayMs = source === 'muse' ? nextMusePollDelay(poll.delayMs, quiet) : undefined
-      this.scheduleTranscriptPoll(source, body, next, delayMs)
-    }
+    this.stopReplyReads.follow(source, body, rowBefore, enriched, normalized)
+    return enriched
   }
 
-  protected scheduleAssistantMessageRetry(
+  /** Spool replay applies with its recorded receipt, then follows up on a Stop's reply the same way. */
+  protected applyReplayAndReply(
     source: AgentHookSource,
     body: unknown,
-    original: EnrichedAgentHookEventPayload,
-    attempt = 1,
-    discoveryReady = false
-  ): void {
-    if (
-      original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body, original.payload.state) ||
-      attempt > ASSISTANT_MESSAGE_RETRY_ATTEMPTS
-    ) {
-      return
+    event: AgentHookEventPayload,
+    normalized: NormalizedLocalHook,
+    receivedAt: number
+  ): EnrichedAgentHookEventPayload | undefined {
+    const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
+    const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
+    const enriched = this.applyObservedLocalHook(replay, normalized.onAccepted, receivedAt)
+    if (enriched) {
+      this.stopReplyReads.follow(source, body, rowBefore, enriched, normalized)
     }
-    this.clearAssistantMessageRetry(original.paneKey)
-    if (!discoveryReady) {
-      const discovery = preparePendingGrokResultDiscovery(source, body)
-      if (discovery) {
-        // Discovery may outlast flush timers; retry as soon as it completes.
-        void discovery
-          .then(() => {
-            if (this.server) {
-              this.applyAssistantMessageRetry(source, body, original, 1, true)
-            }
-          })
-          .catch((err) => {
-            console.error('[agent-hooks] Grok result discovery failed:', err)
-          })
-        return
-      }
-    }
-    const timer = setTimeout(() => {
-      try {
-        this.assistantMessageRetryTimers.delete(original.paneKey)
-        this.applyAssistantMessageRetry(source, body, original, attempt + 1, discoveryReady)
-      } catch (err) {
-        console.error('[agent-hooks] assistant message retry failed:', err)
-      }
-    }, ASSISTANT_MESSAGE_RETRY_MS)
-    this.assistantMessageRetryTimers.set(original.paneKey, timer)
-    if (typeof timer.unref === 'function') {
-      timer.unref()
-    }
-  }
-
-  protected applyAssistantMessageRetry(
-    source: AgentHookSource,
-    body: unknown,
-    original: EnrichedAgentHookEventPayload,
-    nextAttempt: number,
-    requireExactOriginal: boolean
-  ): void {
-    const current = this.state.lastStatusByPaneKey.get(original.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    if (
-      !current ||
-      (requireExactOriginal && current !== original) ||
-      current.payload.agentType !== original.payload.agentType ||
-      current.payload.prompt !== original.payload.prompt ||
-      current.payload.lastAssistantMessage
-    ) {
-      return
-    }
-    const normalized = this.normalizeLocalHookPayload(source, body)
-    if (!normalized.event?.payload.lastAssistantMessage) {
-      this.scheduleAssistantMessageRetry(source, body, original, nextAttempt, requireExactOriginal)
-      return
-    }
-    // Stop can precede transcript flush; retries add text while preserving the same turn end.
-    this.applyNormalizedStatus(
-      { ...normalized.event, ...pickHostTurnEnd(current) },
-      normalized.onAccepted
-    )
+    return enriched
   }
 }

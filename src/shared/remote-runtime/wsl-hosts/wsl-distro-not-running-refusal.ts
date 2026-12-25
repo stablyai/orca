@@ -1,4 +1,4 @@
-// A background read refused so it would not boot a stopped WSL distro (E9). The text is the contract:
+// A background read refused so it would not boot a stopped WSL distro. The text is the contract:
 // it reaches the renderer through IPC and remote clients as a plain `runtime_error` message.
 
 /** `retryStartsIt`: false where the surface's Retry is itself background and can't start it. */
@@ -21,7 +21,7 @@ const DRIVE_MARK = '(windows-drive)'
 const DRIVE_PROJECT_MARK = '(drive-project-workspace)'
 
 /**
- * A local bridge project once the bridge is offline (slice 10). Not a not-running refusal: no act
+ * A local bridge project once the bridge is offline. Not a not-running refusal: no act
  * lifts it, so nothing offers to start the distro or waits for it to run.
  */
 export function wslBridgeOfflineMessage(
@@ -30,7 +30,7 @@ export function wslBridgeOfflineMessage(
   driveProject = false
 ): string {
   if (driveProject && !drive) {
-    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.`
+    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.`
   }
   return drive
     ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`
@@ -44,6 +44,13 @@ const BRIDGE_OFFLINE_REFUSAL = new RegExp(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+}
+
+/** Rethrows an offline-bridge refusal, which names its own way out; a generic catch would hide it. */
+export function rethrowWslBridgeOfflineRefusal(error: unknown): void {
+  if (wslBridgeOfflineRefusalDistro(error) !== null) {
+    throw error
+  }
 }
 
 /** The distro an offline-bridge refusal names (as spelled), matched by its code; null otherwise. */
@@ -92,4 +99,10 @@ export function wslNotRunningRefusalDistro(error: unknown): string | null {
 export function isWslDistroStoppedRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
+}
+
+/** A stopped refusal reworded for a surface whose Retry can't start the distro; null for any other error. */
+export function wslStoppedRefusalWithoutRetry(error: unknown): string | null {
+  const distro = NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+  return distro === undefined ? null : wslDistroStoppedMessage(distro, false)
 }

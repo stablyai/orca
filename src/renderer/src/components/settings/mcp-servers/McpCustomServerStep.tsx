@@ -3,7 +3,7 @@
 import React from 'react'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolEditor } from '@/components/bots/BotToolEditor'
+import { BotToolEditor } from '@/components/bots/tools/BotToolEditor'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolInput, BotToolServer } from '../../../../../shared/bot-tools'
 import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -86,7 +86,7 @@ export function McpCustomServerStep({
           ),
           sourceHint: t(
             'settings.mcpServers.custom.sourceHint',
-            'Paste a server URL, start command or config, or enter the details yourself. Press Enter to read it, Shift+Enter for a new line.'
+            'Paste a server URL, start command or config, or enter the details yourself.'
           ),
           nameTaken: (name) =>
             t(

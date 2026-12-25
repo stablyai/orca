@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import type { ManagedTomlMarkers } from '../../agent-hooks/installation/configuration/managed-toml-ownership'
-import { cmdShimArgument } from '../../bots/bot-tools-claude'
+import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 
 export type McpAgentFileEntry = { command: string; args: string[]; env: Record<string, string> }
 
@@ -22,7 +22,7 @@ export function mcpAgentFileEntry(
   const env = { ORCA_USER_DATA_PATH: instance.userDataPath }
   // A dev build's launcher is a .cmd script, which the agents can only start through cmd.
   return platform === 'win32' && /\.(cmd|bat)$/i.test(instance.launcher)
-    ? { command: 'cmd', args: ['/c', instance.launcher, ...args.map(cmdShimArgument)], env }
+    ? { command: 'cmd', args: ['/c', instance.launcher, ...cmdShimArguments(args)], env }
     : { command: instance.launcher, args, env }
 }
 

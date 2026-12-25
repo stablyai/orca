@@ -1,5 +1,8 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import {
+  isEditDroppedOnClose,
+  unmarkDroppedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
@@ -17,7 +20,7 @@ import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operatio
 import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const next = { ...record }
@@ -53,8 +56,8 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
 }
 
 export function createOpenFileMutations(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'setActiveFile'
@@ -100,7 +103,7 @@ export function createOpenFileMutations(
       }
       return captured
     },
-    setActiveFile: (fileId, targetWorktreeId) => {
+    setActiveFile: (fileId, targetWorktreeId, opts) => {
       // The id index is shared with tab rendering, so activation never walks every open file.
       const file = openFileIndex(get().openFiles).get(fileId)
       if (!file) {
@@ -133,11 +136,19 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id, { worktreeId })
+        state.activateTab?.(item.id, { ...opts, worktreeId })
       }
     },
 
     markFileDirty: (fileId, dirty, opts) => {
+      // An edit made after "Don't Save" was never discarded; the new map makes session writers look again.
+      if (
+        dirty &&
+        isEditDroppedOnClose(fileId) &&
+        unmarkDroppedEdits(editorBufferSiblingViewIds(get(), fileId))
+      ) {
+        set((s) => ({ editorDrafts: { ...s.editorDrafts } }))
+      }
       let previewKept = false
       set((s) => {
         // Per-keystroke openFiles rebuilds caused typing lag; preserve no-op identity.
@@ -175,7 +186,11 @@ export function createOpenFileMutations(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft

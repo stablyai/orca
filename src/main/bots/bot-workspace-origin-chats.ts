@@ -1,22 +1,25 @@
+import type { BotChatBaseBuild } from './chat-tree/bot-chat-tree-base'
 import type { Bot } from '../../shared/bot-types'
 import {
   handedAgentRows,
   type BotHandedAgentObservation
-} from '../../shared/bots/bot-activity-handed-agents'
+} from '../../shared/bots/work/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
-import type { BotChatTreeExtra, BotChatTreePlaced } from '../../shared/bots/bot-chat-tree-model'
+import type {
+  BotChatTreeExtra,
+  BotChatTreePlaced
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-/** A worker started in the bot's home runs in a chat there too; it lists once, as the worker row under
- *  the chat that started it, unless workers of its own sit under it. The omitted chats are kept for search. */
+/** Retain worker chats for search while listing their dispatches under the originating chat. */
 export function partitionWorkerChats<T extends { chatId: string }>(
   chats: readonly T[],
   placed: readonly BotChatTreePlaced[],
-  rootOf: (sessionId: string) => string
+  build: Pick<BotChatBaseBuild, 'rootOf' | 'chats'>
 ): { shown: T[]; hidden: T[] } {
   const workerChats = new Set(
     placed.flatMap(({ dispatch, chatId }) => {
-      const own = dispatch.workerSessionId ? rootOf(dispatch.workerSessionId) : null
+      const own = dispatch.workerSessionId ? build.rootOf(dispatch.workerSessionId) : null
       return own && own !== chatId ? [own] : []
     })
   )
@@ -24,7 +27,10 @@ export function partitionWorkerChats<T extends { chatId: string }>(
   const shown: T[] = []
   const hidden: T[] = []
   for (const chat of chats) {
-    if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
+    if (
+      !build.chats.get(chat.chatId)?.worker &&
+      (!workerChats.has(chat.chatId) || starters.has(chat.chatId))
+    ) {
       shown.push(chat)
     } else {
       hidden.push(chat)
@@ -59,14 +65,16 @@ export function readLocalWorkspaceOriginChats(
 export function createVisibleOriginChatResolver(
   shownChats: readonly { chatId: string }[],
   hiddenWorkerChats: readonly { chatId: string }[],
-  placed: readonly { dispatch: { workerSessionId?: string }; chatId: string }[],
+  placed: readonly { dispatch: { workerSessionId?: string; reassigned?: true }; chatId: string }[],
   rootOf: (sessionId: string) => string
 ): (sessionId: string) => string | undefined {
   const available = new Set(shownChats.map((chat) => chat.chatId))
   const hidden = new Set(hiddenWorkerChats.map((chat) => chat.chatId))
   const creatorChatByWorker = new Map(
     placed.flatMap(({ dispatch, chatId }) =>
-      dispatch.workerSessionId ? [[rootOf(dispatch.workerSessionId), chatId] as const] : []
+      dispatch.workerSessionId && !dispatch.reassigned
+        ? [[rootOf(dispatch.workerSessionId), chatId] as const]
+        : []
     )
   )
   return (sessionId) => {
@@ -81,7 +89,7 @@ export function resolveVisibleWorkspaceOriginChats(
   rawOrigins: Readonly<Record<string, string>> | undefined,
   shownChats: readonly { chatId: string }[],
   hiddenWorkerChats: readonly { chatId: string }[],
-  placed: readonly { dispatch: { workerSessionId?: string }; chatId: string }[],
+  placed: readonly { dispatch: { workerSessionId?: string; reassigned?: true }; chatId: string }[],
   rootOf: (sessionId: string) => string
 ): Record<string, string> | undefined {
   if (!rawOrigins) {

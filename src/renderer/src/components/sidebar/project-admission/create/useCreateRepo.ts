@@ -6,8 +6,6 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RepoCreateFailure } from '../../../../../../shared/repository/creation/repo-create-failure-copy'
 import { repoCreateErrorText } from './repo-create-error-copy'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -22,6 +20,7 @@ import {
   readWslHostWindowsDriveRefusal,
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
   fetchWorktrees: (
@@ -34,12 +33,13 @@ export function useCreateRepo(
   closeModal: () => void,
   onGitRepoReady?: (repoId: string, executionHostId?: ExecutionHostId) => void | Promise<void>,
   options: {
+    folderHandoff?: FolderHandoff
     hostId?: string | null
     runtimeEnvironmentId?: string | null
     onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal, kind: 'git' | 'folder') => void
   } = {}
 ) {
-  const { onWindowsDriveRefusal } = options
+  const { onWindowsDriveRefusal, folderHandoff } = options
   const [createName, setCreateName] = useState('')
   const [createParent, setCreateParent] = useState('')
   const [createKindChoice, setCreateKindChoice] = useState<'git' | 'folder' | null>(null)
@@ -108,9 +108,7 @@ export function useCreateRepo(
         const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
         const result =
           target.kind === 'environment'
-            ? await callRuntimeRpc<
-                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-              >(
+            ? await callRuntimeRpc(
                 target,
                 'repo.create',
                 {
@@ -175,7 +173,6 @@ export function useCreateRepo(
           }
           await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
         } else {
-          // Folder projects activate their synthetic root before close, matching the add-folder path.
           await (ownerOptions.executionHostId
             ? fetchWorktrees(repo.id, {
                 executionHostId: ownerOptions.executionHostId
@@ -189,7 +186,7 @@ export function useCreateRepo(
               ownerOptions.executionHostId === undefined ||
               worktree.hostId === ownerOptions.executionHostId
           )
-          if (folderWorktree) {
+          if (folderWorktree && !folderHandoff) {
             activateAndRevealWorktree(folderWorktree.id, {
               sidebarRevealBehavior: 'auto',
               ...(ownerOptions.executionHostId
@@ -198,7 +195,11 @@ export function useCreateRepo(
             })
           }
           await markOnboardingProjectAdded('addedFolder')
+          if (!isCurrent()) {
+            return
+          }
           closeModal()
+          await folderHandoff?.onProjectAdded(repo.id, ownerOptions.executionHostId)
         }
       } catch (err) {
         if (!isCurrent()) {
@@ -216,6 +217,7 @@ export function useCreateRepo(
       createName,
       createParent,
       fetchWorktrees,
+      folderHandoff,
       mountedRef,
       closeModal,
       onGitRepoReady,

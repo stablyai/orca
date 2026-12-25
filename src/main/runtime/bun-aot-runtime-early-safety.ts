@@ -5,6 +5,7 @@ import {
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
+  getInstalledBunAotRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -13,6 +14,7 @@ import {
   releaseAssetPolicyChannelForAppVersion,
   type ReleaseAssetPolicyChannel
 } from '../remote-policies/release-asset-policy-live-update'
+import { holdBunAotHelpersForFirstRunScan } from './bun-aot-first-run-scan'
 import {
   initializeInstalledBunAotRuntime,
   writeBunAotDisabledAfterFailureMarker,
@@ -24,14 +26,20 @@ import {
   onBunAotRolloutPolicyUpdated,
   readCachedBunAotRolloutPolicy
 } from './bun-aot-rollout-policy-live-update'
+import { resolveBunAotRolloutPlatform } from './bun-aot-rollout-platform'
 import {
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
   syncBunAotCliMarker,
   type BunAotCliRevokeScope
 } from './bun-aot-runtime-download'
-import { setBunAotFallbackObserver, setBunAotHealthEnrollment } from './bun-aot-runtime-health'
-import { FALLBACK_CIRCUIT_BREAKER_THRESHOLD } from './bun-aot-runtime-lifecycle'
+import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
+import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
+import {
+  prepareStagedBunAotHelpers,
+  startStagedBunAotHelperPolicyLiveUpdates
+} from './bun-aot-staged-rollout'
+import { startDaemonJitDelivery } from './daemon-jit-delivery'
 
 export function evaluateStoreBunAotRollout(
   store: Store,
@@ -43,7 +51,7 @@ export function evaluateStoreBunAotRollout(
   }
   const settings = store.getSettings()
   return evaluateBunAotRolloutDecision({
-    platform: target.platform,
+    platform: resolveBunAotRolloutPlatform(target.platform),
     optIn: settings.experimentalBunAotRuntime === true,
     optOut: settings.experimentalBunAotRuntimeOptOut === true,
     bucket: bunAotRolloutBucket(readInstallId(store)),
@@ -104,7 +112,7 @@ export type EarlyBunAotSafetyState = {
   failureMarkerChecked: boolean
   pendingFailureMarkerCheck: Promise<void> | null
   installCancelEpoch: number
-  earlyFallbackCount: number
+  breaker: BunAotCircuitBreaker
   pendingAutoDisabledReason: string | null
   unsubscribeEarlyPolicy: (() => void) | null
 }
@@ -115,7 +123,7 @@ export function createInitialEarlyBunAotSafetyState(): EarlyBunAotSafetyState {
     failureMarkerChecked: false,
     pendingFailureMarkerCheck: null,
     installCancelEpoch: 0,
-    earlyFallbackCount: 0,
+    breaker: new BunAotCircuitBreaker(),
     pendingAutoDisabledReason: null,
     unsubscribeEarlyPolicy: null
   }
@@ -137,6 +145,8 @@ export function scheduleBunAotPolicyLiveUpdates(options: {
     void import('./bun-aot-rollout-policy-live-update')
       .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
       .catch(() => {})
+    startStagedBunAotHelperPolicyLiveUpdates()
+    startDaemonJitDelivery()
   }
   if (shouldReadBunAotAtBoot(options)) {
     start()
@@ -186,9 +196,27 @@ export async function runBunAotBootPreparation(options: {
   state.failureMarkerChecked =
     decision.enabled && process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1'
   state.disabledAfterFailure = boot.disabledAfterFailure
+  if (boot.disabledAfterFailure) {
+    state.breaker.trip()
+  }
+  if (decision.enrollment !== 'off') {
+    await prepareStagedBunAotHelpers({
+      userDataPath,
+      appVersion,
+      resourcesPath,
+      isPackaged,
+      enrollment: decision.enrollment,
+      bucket: bunAotRolloutBucket(readInstallId(store)),
+      isOptedOut: () => store.getSettings().experimentalBunAotRuntimeOptOut === true
+    }).catch(() => {})
+  }
   if (policy?.killSwitch === true) {
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+  }
+  const binaryPath = getInstalledBunAotRuntimePath()
+  if (binaryPath) {
+    await holdBunAotHelpersForFirstRunScan(userDataPath, binaryPath)
   }
   if (boot.active) {
     installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
@@ -225,20 +253,16 @@ export function installEarlyBunAotSafetyHooks(
       void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
     }
   })
-  setBunAotFallbackObserver((childRole, fallbackReason) => {
-    if (state.disabledAfterFailure) {
-      return
+  bindBunAotCircuitBreakerObservers({
+    breaker: state.breaker,
+    isActive: () => !state.disabledAfterFailure,
+    onTrip: (reason) => {
+      state.disabledAfterFailure = true
+      state.pendingAutoDisabledReason = reason
+      disableBunAotForFutureSpawns()
+      void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason)
+      void syncBunAotCliMarker({ userDataPath, appVersion, enabled: false, binaryPresent: false })
     }
-    state.earlyFallbackCount += 1
-    if (childRole !== 'daemon' && state.earlyFallbackCount < FALLBACK_CIRCUIT_BREAKER_THRESHOLD) {
-      return
-    }
-    state.disabledAfterFailure = true
-    const reason = `${childRole}_${fallbackReason}`
-    state.pendingAutoDisabledReason = reason
-    disableBunAotForFutureSpawns()
-    void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason)
-    void syncBunAotCliMarker({ userDataPath, appVersion, enabled: false, binaryPresent: false })
   })
   if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
     disableBunAotForFutureSpawns()

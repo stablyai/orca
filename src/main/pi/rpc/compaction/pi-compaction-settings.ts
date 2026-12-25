@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 export const PI_DEFAULT_RESERVE_TOKENS = 16_384
 export const PI_BACKGROUND_COMPACTION_TRIGGER_RATIO = 0.65
@@ -64,7 +65,7 @@ const readJsonFile = (path: string): Promise<unknown> =>
   readFile(path, 'utf8').then(
     (raw) => {
       try {
-        return JSON.parse(raw)
+        return parseJsonWithoutByteOrderMark(raw)
       } catch {
         return undefined
       }

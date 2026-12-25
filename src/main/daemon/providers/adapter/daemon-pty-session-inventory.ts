@@ -1,16 +1,13 @@
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
-import { basename } from 'node:path'
-import { existsSync } from 'node:fs'
 import {
   isAgentSessionOwnerBinding,
   type AgentSessionOwnerBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
-import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
+import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
+import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
+import type { DaemonPtySessions } from './daemon-pty-sessions'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
@@ -19,15 +16,38 @@ import {
 } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type { DaemonClient } from '../../transport/client/daemon-client'
 import { captureProviderRelayInventory } from '../../../provider-relay/provider-relay-ownership'
 import { PtyProcessListAdmission } from '../../../providers/pty/process-list-admission'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
 const MAX_TARGET_ID_CHARS = 64 * 1024
 
-export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspection {
+type SessionInventoryParts = {
+  client: Pick<
+    DaemonClient,
+    'getDaemonIdentity' | 'isConnected' | 'legacyReleaseListeners' | 'request'
+  >
+  sessions: Pick<DaemonPtySessions, 'initialCwds' | 'inventory'>
+  audit: Pick<
+    DaemonPtyIdentityAudit,
+    'isRetiredEndpointTokenMissing' | 'observeAuditFailure' | 'observeInventoryAnswered'
+  >
+  respawn: Pick<DaemonPtyDaemonRespawn, 'withDaemonRetry'>
+  ensureConnected: (deadlineMs?: number) => Promise<void>
+  /** Whether a daemon that did not answer handed its terminals over and left, so it holds none. */
+  hasHandedOver?: () => Promise<boolean>
+}
+
+/** Lists the daemon's sessions, and keeps this adapter's own record in step with each full answer. */
+export class DaemonPtySessionInventory {
+  constructor(private readonly parts: SessionInventoryParts) {}
+
   hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
-    return this.client.isConnected() && this.ptyInventory.hasProvenWslPty(id, expectedIncarnationId)
+    return (
+      this.parts.client.isConnected() &&
+      this.parts.sessions.inventory.hasProvenWslPty(id, expectedIncarnationId)
+    )
   }
 
   async listProcesses(opts?: {
@@ -38,15 +58,15 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     try {
       // Retry connect and inventory together; reconcile only once after both succeed.
       // Share the teardown deadline so handshake cannot consume a fresh budget before inventory.
-      return await this.withDaemonRetry(async () => {
-        await this.ensureConnected(opts?.deadlineMs)
+      return await this.parts.respawn.withDaemonRetry(async () => {
+        await this.parts.ensureConnected(opts?.deadlineMs)
         // A target read skips unrelated rows and never reconciles them as absent,
         // so it takes no snapshot of every terminal this adapter owns.
         const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
-        const inventory = requested ? null : this.ptyInventory.begin()
+        const inventory = requested ? null : this.parts.sessions.inventory.begin()
         try {
           const target = requested && [...requested]
-          const result = await this.client.request<ListSessionsResult>(
+          const result = await this.parts.client.request<ListSessionsResult>(
             'listSessions',
             // Daemons from earlier builds ignore the target and send every row, filtered below.
             // A target too long to send is not sent: the read costs what it did before.
@@ -75,7 +95,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
               ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
               ...(session.pid ? { rootProcessId: session.pid } : {}),
               // Spawn cwd remains authoritative until the daemon reports live cwd.
-              cwd: session.cwd ?? this.initialCwds.get(session.sessionId) ?? '',
+              cwd: session.cwd ?? this.parts.sessions.initialCwds.get(session.sessionId) ?? '',
               // The listing carries no title; attach seeds the live one from the daemon snapshot.
               title: '',
               ...(session.foregroundProcess
@@ -99,37 +119,38 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             }
           }
           if (inventory) {
-            this.ptyInventory.commit(inventory, aliveSessionIds, wslIncarnations)
-            this.publishAuditObservation(
-              recordAuthenticatedInventory(this.auditContext, this.exactDaemonIncarnation)
-            )
+            this.parts.sessions.inventory.commit(inventory, aliveSessionIds, wslIncarnations)
+            this.parts.audit.observeInventoryAnswered()
           }
           return processes
         } finally {
           if (inventory) {
-            this.ptyInventory.end(inventory)
+            this.parts.sessions.inventory.end(inventory)
           }
         }
       })
     } catch (error) {
-      const missingAuthenticatedToken = this.isRetiredEndpointTokenMissing()
+      const missingAuthenticatedToken = this.parts.audit.isRetiredEndpointTokenMissing()
       const missingNamedPipe = isMissingWindowsNamedPipeError(error)
-      this.observeAuditFailure(
+      this.parts.audit.observeAuditFailure(
         missingAuthenticatedToken
           ? 'token_missing_after_authenticated_disconnect'
           : 'inventory_failed',
-        this.exactDaemonIncarnation,
         [
           ...(missingAuthenticatedToken ? (['token_file'] as const) : []),
           ...(missingNamedPipe ? (['windows_named_pipe'] as const) : [])
         ],
         missingNamedPipe ? 'windows_named_pipe_missing' : undefined
       )
+      if (this.parts.hasHandedOver && (await this.parts.hasHandedOver())) {
+        this.parts.client.legacyReleaseListeners.forEach((notify) => notify(false))
+        return []
+      }
       throw error
     }
   }
 
-  protected validatedAgentSessionOwners(
+  private validatedAgentSessionOwners(
     owners: unknown
   ): { agentSessionOwners: AgentSessionOwnerBinding[] } | Record<string, never> {
     if (owners === undefined) {
@@ -160,11 +181,11 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     relayCountReported?: true
     identity: DaemonEndpointIdentity | null
   }> {
-    await this.ensureConnected(options?.deadlineMs)
-    const identity = this.client.getDaemonIdentity()
+    await this.parts.ensureConnected(options?.deadlineMs)
+    const identity = this.parts.client.getDaemonIdentity()
     const settleRelays =
       options && identity?.launchNonce ? captureProviderRelayInventory(identity.launchNonce) : null
-    const result = await this.client.request<ListSessionsResult>(
+    const result = await this.parts.client.request<ListSessionsResult>(
       'listSessions',
       undefined,
       remainingDaemonRequestTimeoutMs(options?.deadlineMs),
@@ -172,8 +193,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     )
     if (
       options &&
-      (!this.client.isConnected() ||
-        identity?.launchNonce !== this.client.getDaemonIdentity()?.launchNonce)
+      (!this.parts.client.isConnected() ||
+        identity?.launchNonce !== this.parts.client.getDaemonIdentity()?.launchNonce)
     ) {
       throw new Error('Daemon changed during session inventory')
     }
@@ -204,71 +225,5 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
       ...(validCount(outstanding) ? { outstandingRelays: outstanding } : {}),
       ...(!validCount(result.liveRelays) ? {} : { relayCountReported: true })
     }
-  }
-
-  getActiveSessionIds(): string[] {
-    return [...this.activeSessionIds]
-  }
-
-  // Daemon shutdown suppresses exit fanout; notify panes before teardown so they stop writing to dead PTYs.
-  fanoutSyntheticExits(
-    code: number,
-    exit: { replacedByRestart?: true; cause?: TerminalExitCause } = {}
-  ): void {
-    const ids = [...this.activeSessionIds]
-    this.activeSessionIds.clear()
-    this.ptyInventory.reset()
-    this.sessionsAwaitingDaemonRecovery.clear()
-    this.writeRecoveryAttempted = false
-    this.dirtySessionVersions.clear()
-    this.lastFullCheckpointAt.clear()
-    this.sessionsNeedingFullCheckpoint.clear()
-    this.sessionsNeedingLiveCheckpoint.clear()
-    this.sessionsNeedingContinuityCheckpoint.clear()
-    this.overlayDeadlineWarnedSessionIds.clear()
-    this.periodicDeadlineWarnedSessionIds.clear()
-    this.nonFinalAdmissionDeniedSessionIds.clear()
-    this.pausedProducerSessionIds.clear()
-    this.producerResumesOwedOnReconnect.clear()
-    this.stopCheckpointTimer()
-    for (const id of ids) {
-      this.coldRestoreCache.delete(id)
-      const payload = createPtyExitPayload(id, {
-        code,
-        incarnationId: this.sessionIncarnations.get(id),
-        ...exit
-      })
-      this.sessionIncarnations.delete(id)
-      // Restart teardown clears activeSessionIds up front, so isolate each listener to notify remaining panes.
-      emitPtyListeners(this.exitListeners, (listener) => {
-        if (!exit.replacedByRestart) {
-          listener(payload)
-          return
-        }
-        try {
-          listener(payload)
-        } catch {
-          // Keep restart exit fanout best-effort across remaining listeners and panes.
-        }
-      })
-    }
-  }
-
-  async getDefaultShell(): Promise<string> {
-    if (process.platform === 'win32') {
-      return process.env.COMSPEC || 'powershell.exe'
-    }
-    return process.env.SHELL || '/bin/zsh'
-  }
-
-  async getProfiles(): Promise<{ name: string; path: string }[]> {
-    if (process.platform === 'win32') {
-      return [
-        { name: 'PowerShell', path: 'powershell.exe' },
-        { name: 'Command Prompt', path: 'cmd.exe' }
-      ]
-    }
-    const shells = ['/bin/zsh', '/bin/bash', '/bin/sh']
-    return shells.filter((s) => existsSync(s)).map((s) => ({ name: basename(s), path: s }))
   }
 }

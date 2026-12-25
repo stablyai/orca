@@ -70,7 +70,7 @@ export async function migrateBotGroupHomes(
         if (!isCurrent() || pendingBotWorkResume(groups.runtime) || isHostShuttingDown()) {
           // Keep the anchor until a veto or the next process can finish the migration.
           if (!reserved) {
-            groups.db.putBotGroup({ ...legacy, reservedHome: home })
+            groups.db.botGroups.records.putBotGroup({ ...legacy, reservedHome: home })
             groups.trackHomeFolderId(home.folderWorkspaceId)
           }
           return
@@ -86,7 +86,10 @@ export async function migrateBotGroupHomes(
       groups.pendingHomes.delete(id)
       groups.trackHomeFolderId?.(home.folderWorkspaceId)
       releaseVerifiedGroupMail(groups, group, onFailure)
-      await closeStructuredAgentSessionChild(anchorSessionId, { runtime: groups.runtime })
+      await closeStructuredAgentSessionChild(anchorSessionId, {
+        evictedBy: 'bot-group-home-move',
+        runtime: groups.runtime
+      })
     }).catch(onFailure)
   }
   if (isCurrent() && promoted) {
@@ -100,8 +103,8 @@ export function isBotGroupHomeFolderWorkspace(
 ): boolean {
   const orchestration = runtime.getExistingOrchestrationDb?.()
   return (
-    orchestration?.botGroupStorageState() === 'populated' &&
-    orchestration.botGroupOwnsFolder(folderWorkspaceId)
+    orchestration?.botGroups.botGroupStorageState() === 'populated' &&
+    orchestration.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
   )
 }
 

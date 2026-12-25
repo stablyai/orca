@@ -12,7 +12,7 @@ type GitLabTodosLoadingInput = Pick<
   TaskPageProviderMetadataModel,
   | 'taskSource'
   | 'gitlabView'
-  | 'gitlabRefreshNonce'
+  | 'gitlabReloads'
   | 'primaryRepo'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
@@ -23,7 +23,7 @@ type GitLabTodosLoadingInput = Pick<
 export function useTaskPageGitLabTodosLoading({
   taskSource,
   gitlabView,
-  gitlabRefreshNonce,
+  gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
   primaryRepo,
   setGitlabTodos,
   setGitlabTodosLoading,
@@ -34,19 +34,25 @@ export function useTaskPageGitLabTodosLoading({
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
-  // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
+  // The act a settled read answered: entering the view or a Refresh may start a stopped distro.
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
   // The user's entry into todos, held until a todos read settles: a re-run before then still wakes.
   const enteredRef = useRef(false)
+  // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
+  const shownRef = useRef(false)
   useEffect(() => {
     if (taskSource !== 'gitlab') {
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
-      useAppStore.getState().consumeTaskOpenAct('gitlab')
+      if (shownRef.current) {
+        useAppStore.getState().consumeTaskOpenAct('gitlab')
+      }
+      shownRef.current = false
       settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: false }
       enteredRef.current = false
       return
     }
+    shownRef.current = true
     if (gitlabView !== 'todos') {
       settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: true }
       enteredRef.current = false
@@ -59,6 +65,9 @@ export function useTaskPageGitLabTodosLoading({
     const entered = enteredRef.current
     const repo = readPrimaryRepo()
     if (!repo?.path) {
+      // An entry with nothing to read is spent, so a repo arriving later is no user act.
+      settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
+      enteredRef.current = false
       setGitlabTodos([])
       setGitlabTodosError(null)
       setGitlabTodosLoading(false)
@@ -104,6 +113,7 @@ export function useTaskPageGitLabTodosLoading({
     taskSource,
     gitlabView,
     gitlabRefreshNonce,
+    gitlabItemsChangedNonce,
     primaryRepoKey,
     setGitlabTodos,
     setGitlabTodosError,

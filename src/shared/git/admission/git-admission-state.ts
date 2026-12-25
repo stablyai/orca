@@ -12,10 +12,6 @@ export const CHECKOUT_HEADROOM = 1
 export const ROUTE_CAP = 2
 export const ROUTE_HEADROOM = 1
 export const GIT_ADMISSION_AGING_MS = 15_000
-// General 4+2, network 3+1 and checkout 2+1 admit at most thirteen Git roots per runtime;
-// worktree deletes bypass admission under their own limit (WORKTREE_DELETE_CONCURRENCY).
-export const MAX_GIT_CHILDREN = 13
-
 export type AdmissionClass = 'general' | 'network' | 'checkout'
 export type AdmissionSlotKind = 'base' | 'headroom'
 
