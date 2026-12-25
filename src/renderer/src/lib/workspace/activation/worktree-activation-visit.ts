@@ -49,7 +49,7 @@ export function markVisited(
   workspaceId: string,
   previous: PreviousActive,
   nextHostId?: ExecutionHostId | null,
-  /** 'user-open': the user's own open, which may start a stopped WSL distro (E9). */
+  /** 'user-open': the user's own open, which may start a stopped WSL distro. */
   navigationIntent?: 'user-open'
 ): void {
   noteUserWorkspaceOpen(workspaceId, navigationIntent)
