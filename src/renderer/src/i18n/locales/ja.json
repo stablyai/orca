@@ -30606,7 +30606,10 @@
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く",
       "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
-      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。"
+      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
+      "wsl1CannotMove": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのメニューをもう一度開いて、ホストでこのプロジェクトを使う方法を確認するか、Orca から削除してください。",
+      "cannotMoveWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。このプロジェクトは現在の状態では {{distro}} ホストに移動できません。理由と対処方法を確認するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "triesFailed": "直近の {{distro}} ホストへのプロジェクトの移動はうまくいきませんでした。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
