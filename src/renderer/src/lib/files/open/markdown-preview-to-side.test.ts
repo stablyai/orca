@@ -1,12 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const openReplies = vi.hoisted((): ((reply: unknown) => void)[] => [])
+const sent = vi.hoisted((): { type: string; groupId?: string; tabId?: string }[] => [])
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: (_target: unknown, _method: string, params: { command: { type: string } }) =>
-    params.command.type === 'openEditorTab'
+  callRuntimeRpc: (
+    _target: unknown,
+    _method: string,
+    params: { command: { type: string; groupId?: string; tabId?: string } }
+  ) => {
+    sent.push(params.command)
+    return params.command.type === 'openEditorTab'
       ? new Promise((resolve) => openReplies.push(resolve))
       : Promise.resolve({ ok: true, result: {} })
+  }
 }))
 
 vi.mock('@/store/index', async () => {
@@ -34,10 +41,11 @@ const diffTab = {
 }
 
 function seed(sideGroup?: 'side-group'): void {
+  // An empty side group, as a split landing pane leaves it; it owns no tab for closeEmptyGroup to keep.
   const groups = sideGroup
     ? [
         { id: 'diff-group', worktreeId: WT, activeTabId: 'diff-tab', tabOrder: ['diff-tab'] },
-        { id: sideGroup, worktreeId: WT, activeTabId: 'side-tab', tabOrder: ['side-tab'] }
+        { id: sideGroup, worktreeId: WT, activeTabId: null, tabOrder: [] }
       ]
     : [{ id: 'diff-group', worktreeId: WT, activeTabId: 'diff-tab', tabOrder: ['diff-tab'] }]
   store.setState({
@@ -56,22 +64,7 @@ function seed(sideGroup?: 'side-group'): void {
         : { type: 'leaf', groupId: 'diff-group' }
     },
     activeGroupIdByWorktree: { [WT]: 'diff-group' },
-    unifiedTabsByWorktree: {
-      [WT]: [
-        diffTab,
-        ...(sideGroup
-          ? [
-              {
-                ...diffTab,
-                id: 'side-tab',
-                entityId: 'side-file',
-                groupId: sideGroup,
-                label: 'Side'
-              }
-            ]
-          : [])
-      ]
-    }
+    unifiedTabsByWorktree: { [WT]: [diffTab] }
   })
 }
 
@@ -87,6 +80,7 @@ function openSidePreview(): void {
 
 beforeEach(() => {
   openReplies.length = 0
+  sent.length = 0
   seed()
 })
 
@@ -104,14 +98,17 @@ it('closes the side split when another window answers with its preview tab', asy
   expect(store.getState().activeGroupIdByWorktree[WT]).toBe('diff-group')
 })
 
-it('keeps an existing side group that another window answers for', async () => {
+it('keeps an empty existing side group and opens into it', async () => {
   seed('side-group')
   openSidePreview()
   await flush()
   expect(groupIds()).toEqual(['diff-group', 'side-group'])
+  expect(sent.map((command) => command.type)).toEqual(['openEditorTab'])
+  expect(sent[0].groupId).toBe('side-group')
 
   openReplies[0]({ ok: true, result: { tabId: 'other-window-preview-tab' } })
   await flush()
 
   expect(groupIds()).toEqual(['diff-group', 'side-group'])
+  expect(sent.map((command) => command.type)).toEqual(['openEditorTab'])
 })
