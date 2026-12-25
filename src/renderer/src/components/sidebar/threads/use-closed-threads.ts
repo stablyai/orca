@@ -4,7 +4,7 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
@@ -59,7 +59,9 @@ function isClosedRun(row: SavedThread) {
 }
 
 const noRuns = new Set<string>()
-const skipStore = () => () => {}
+const skipTabs = () => () => {}
+const subscribeTabs = (changed: () => void) =>
+  subscribeAppStoreKeys(['unifiedTabsByWorktree'], changed)
 
 function useClosedRuns(rows: ReadonlyMap<string, SavedThread>, visible: ReadonlySet<string>) {
   const runs = useMemo(
@@ -72,9 +74,9 @@ function useClosedRuns(rows: ReadonlyMap<string, SavedThread>, visible: Readonly
   const read = useShallow(() =>
     runs.length ? new Set(runs.filter(isClosedRun).map((row) => row.key)) : noRuns
   )
-  // Layout frames are no store field, so any store write reads them again.
+  // Layout frames are no store field; the tab one takes away is.
   return useSyncExternalStore(
-    runs.length ? useAppStore.subscribe : skipStore,
+    runs.length ? subscribeTabs : skipTabs,
     useCallback(() => read(undefined), [read])
   )
 }

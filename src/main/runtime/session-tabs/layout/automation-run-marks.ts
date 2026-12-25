@@ -42,7 +42,8 @@ export class AutomationRunMarks {
     }
   }
 
-  observe(paneKey: string): void {
+  /** Resolves once every change so far is on its tab. */
+  observe(paneKey: string): Promise<unknown> {
     const workspace = this.statusOf(paneKey)?.worktreeId
     if (workspace && this.find(workspace, paneKey)?.tab.automationRun) {
       // In turn: a write in flight must land before the next status is judged against it.
@@ -50,10 +51,12 @@ export class AutomationRunMarks {
         .then(() => this.settle(workspace, paneKey))
         .catch((error: unknown) => console.warn('[automations] could not update a run tab:', error))
     }
+    return this.settling
   }
 
-  workersChanged(): void {
+  workersChanged(): Promise<unknown> {
     this.waiting.forEach((paneKey) => this.observe(paneKey))
+    return this.settling
   }
 
   private statusOf(paneKey: string) {

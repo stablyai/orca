@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
@@ -30,24 +30,21 @@ async function startRun(run: { terminalPaneKey?: string; chatSessionId?: string 
   const statuses = new Map<string, AgentStatusIpcPayload>()
   const workers: Record<string, AgentStatusOrchestrationContext> = {}
   const unread = new Set<string>()
-  const saving = { done: Promise.resolve() }
+  const saving = { asked: 0, done: Promise.resolve() }
   const marks = new AutomationRunMarks({
     tabOf: (_workspace, tabId) => tabOf(tabId),
     statusesOf: (pane) => [statuses.get(pane) ?? []].flat(),
     orchestration: () => workers,
     hasUnreadMail: (mailbox) => unread.has(mailbox),
     applyLayoutCommand: async (command) => {
+      saving.asked += 1
       await saving.done
       return runtime.applyLayoutCommand(command)
     }
   })
   await marks.start({ workspaceId: WORKTREE_ID, ...run })
   const mark = () => tabOf(run.chatSessionId ? 'tab-chat' : TAB_ID)?.automationRun
-  const settled = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    return mark()
-  }
-  const report = (
+  const report = async (
     state: AgentStatusIpcPayload['state'],
     more: Partial<AgentStatusIpcPayload> & { session?: string } = {}
   ) => {
@@ -63,10 +60,10 @@ async function startRun(run: { terminalPaneKey?: string; chatSessionId?: string 
       ...(run.chatSessionId ? {} : { providerSession: { key: 'session_id', id: session } }),
       ...fields
     })
-    marks.observe(paneKey)
-    return settled()
+    await marks.observe(paneKey)
+    return mark()
   }
-  return { marks, mark, report, settled, workers, unread, saving }
+  return { marks, mark, report, workers, unread, saving }
 }
 
 it.each([
@@ -97,7 +94,7 @@ it('does not take an agent that only started or was only restored for a finished
 })
 
 it('is not over while its Orca workers run or their report is unread', async () => {
-  const { marks, report, settled, workers, unread } = await startRun({ terminalPaneKey: PANE })
+  const { marks, mark, report, workers, unread } = await startRun({ terminalPaneKey: PANE })
   const worker = { taskId: 't', dispatchId: 'd', orchestrationRunId: 'r', parentPaneKey: PANE }
   await report('working')
   workers.worker = { ...worker, dispatchStatus: 'dispatched' }
@@ -105,8 +102,8 @@ it('is not over while its Orca workers run or their report is unread', async () 
 
   workers.worker = { ...worker, dispatchStatus: 'completed' }
   unread.add('run:r')
-  marks.workersChanged()
-  expect(await settled()).toEqual({ pane: LEAF_A })
+  await marks.workersChanged()
+  expect(mark()).toEqual({ pane: LEAF_A })
   // The report wakes the run, which is still its own work.
   expect(await report('working')).toEqual({ pane: LEAF_A })
   unread.clear()
@@ -114,14 +111,14 @@ it('is not over while its Orca workers run or their report is unread', async () 
 })
 
 it('is over once its last worker is stopped without waking it', async () => {
-  const { marks, report, settled, workers } = await startRun({ terminalPaneKey: PANE })
+  const { marks, mark, report, workers } = await startRun({ terminalPaneKey: PANE })
   const worker = { taskId: 't', dispatchId: 'd', parentPaneKey: PANE }
   workers.worker = { ...worker, dispatchStatus: 'dispatched' }
   workers.other = { ...worker, parentPaneKey: `${TAB_ID}:${LEAF_B}` }
   await report('done')
   workers.worker = { ...worker, dispatchStatus: 'failed' }
-  marks.workersChanged()
-  expect(await settled()).toEqual({ pane: LEAF_A, over: true })
+  await marks.workersChanged()
+  expect(mark()).toEqual({ pane: LEAF_A, over: true })
 })
 
 it('lets go of a pane where the person starts another conversation during the run', async () => {
@@ -137,12 +134,15 @@ it('lets go of a pane where the person starts another conversation during the ru
 })
 
 it('sees a turn that starts while the end of the last one is being saved', async () => {
-  const { report, settled, saving } = await startRun({ terminalPaneKey: PANE })
+  const { mark, report, saving } = await startRun({ terminalPaneKey: PANE })
   await report('working')
   let save = () => {}
   saving.done = new Promise((resolve) => (save = resolve))
-  await report('done')
-  await report('working')
+  const asked = saving.asked
+  const ended = report('done')
+  await vi.waitFor(() => expect(saving.asked).toBe(asked + 1))
+  const next = report('working')
   save()
-  expect(await settled()).toBeUndefined()
+  await Promise.all([ended, next])
+  expect(mark()).toBeUndefined()
 })
