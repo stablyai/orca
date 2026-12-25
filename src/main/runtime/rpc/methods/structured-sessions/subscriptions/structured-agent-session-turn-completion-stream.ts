@@ -1,6 +1,6 @@
 // Emit future turn completions and opted-in prompts only; unlike status snapshots, missed edges never replay.
 
-import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import {
   requireStructuredCapability,

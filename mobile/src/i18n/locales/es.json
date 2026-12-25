@@ -419,6 +419,14 @@
       "bothUpdated": "Alma y memoria actualizadas",
       "memoryUpdated": "Memoria actualizada"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nueva sesión de {{agent}}",
+      "newSession": "Nueva sesión de agente",
+      "historyNotCarried": "Los mensajes anteriores no se transfirieron",
+      "earlierMessages": "Mensajes anteriores",
+      "notCarriedOver": "No transferidos",
+      "carriedOver": "Transferidos"
+    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",
@@ -619,6 +627,7 @@
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
+      "forkedFromSchedules": "Las tareas programadas se quedaron en el chat original.",
       "autoReviewDenied": "La revisión automática de {{agent}} denegó: {{action}}",
       "notSignedIn": "{{agent}} no ha iniciado sesión.",
       "signInAccountHint": "Vuelve a iniciar sesión en esta cuenta en el ordenador que ejecuta este chat",
@@ -1091,6 +1100,22 @@
       "checks_other": "{{count}} comprobaciones",
       "last-check": "Última comprobación del objetivo"
     },
+    "piGoal": {
+      "label": "Objetivo",
+      "statusLabel": "Estado",
+      "objectiveLabel": "Objetivo",
+      "usageLabel": "Uso",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "activo",
+        "continuation": "continúa",
+        "paused": "en pausa",
+        "resumed": "reanudado",
+        "cleared": "borrado",
+        "budgetLimited": "presupuesto alcanzado",
+        "complete": "logrado"
+      }
+    },
     "rewind": {
       "title": "¿Rebobinar hasta aquí?",
       "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan.",
@@ -1492,7 +1517,8 @@
         "task": "Tarea de",
         "update": "Actualización de",
         "message": "Mensaje de",
-        "notSentYet": "aún no enviado"
+        "notSentYet": "aún no enviado",
+        "workerWaiting": "Esperando"
       },
       "kind": {
         "started": "Iniciado",
@@ -1576,11 +1602,19 @@
     "tidyUpOff": {
       "turnedOff_one": "Limpieza desactivada: falló {{count}} limpieza. {{error}}",
       "turnedOff_many": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
-      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}"
+      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
+      "title": "La limpieza está desactivada",
+      "meta_one": "Falló la última limpieza",
+      "meta_other": "Fallaron las últimas {{count}} limpiezas",
+      "meta_many": "Fallaron las últimas {{count}} limpiezas"
     },
     "lookAroundOff": {
       "turnedOff_one": "Vistazo automático desactivado: falló el último {{count}} intento. Vuelve a activarlo en Ajustes.",
       "turnedOff_other": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes.",
+      "title": "La revisión está desactivada",
+      "meta_one": "Falló el último intento",
+      "meta_other": "Fallaron los últimos {{count}} intentos",
+      "meta_many": "Fallaron los últimos {{count}} intentos",
       "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
     },
     "sharedHeld": {
@@ -1753,6 +1787,9 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "botNotice": {
+      "settings": "Ajustes"
     },
     "question": {
       "fromChat": "Del chat «{{chat}}»",
@@ -2339,7 +2376,6 @@
         "ranTimes": "{{count}} ejecuciones",
         "didNotFinish": "Sin completar: {{count}}",
         "messages": "{{count}} mensajes",
-        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",
@@ -6461,10 +6497,10 @@
       "nothingForYou": "No tienes nada asignado"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Tu clave se guarda en el ordenador que Orca usa para Tareas.",
       "connect": "Conectar",
       "createWorkspaceIn": "Crear espacio de trabajo en",
       "description": "Descripción",
-      "keySecurityHint": "Tu clave se cifra con el llavero del sistema operativo del host y se guarda localmente.",
       "linearSettingsLink": "Abrir ajustes de Linear",
       "linearTeam": "Equipo de Linear",
       "origin": "Origen",
@@ -6549,11 +6585,15 @@
       "hostBusy": "Este host está ocupado. Vuelve a intentarlo en breve."
     },
     "jiraConnect": {
+      "savedTitle": "Cuenta de Jira guardada",
+      "refreshFailed": "Aún no se ha podido actualizar Jira.",
+      "refreshStillFailed": "Sigue sin ser posible actualizar Jira.",
+      "savedTargetMoved": "Jira está guardado, pero Tareas ahora usa otro ordenador.",
+      "tasksComputerStorageHint": "Tu token se guarda en el ordenador que Orca usa para Tareas.",
       "title": "Conectar Jira",
       "siteUrl": "tu-equipo.atlassian.net",
       "email": "Correo de Atlassian",
       "apiToken": "Token de API",
-      "storageHint": "Tu token se guarda en este host, cifrado si su sistema operativo lo admite.",
       "createToken": "Crear un token de API",
       "failed": "Error de conexión",
       "serverNeedsUpdate": "Este servidor necesita antes una actualización de Orca. Conecta Jira desde Orca para escritorio.",
@@ -7627,7 +7667,8 @@
       "useChatDefaults": "Usar los valores predeterminados del chat",
       "requests_many": "{{count}} solicitudes",
       "tidyEveryDayLine": "Todos los días después de las {{time}}",
-      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}",
+      "backToChat": "Volver al chat"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",
@@ -10641,5 +10682,17 @@
       "app": "Provocar un fallo grave en la aplicación"
     },
     "dontSend": "No enviar"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comentario de {{author}} marcado como abuso",
+      "duplicate": "Comentario de {{author}} marcado como duplicado",
+      "lowQuality": "Comentario de {{author}} marcado como de baja calidad",
+      "offTopic": "Comentario de {{author}} marcado como fuera de tema",
+      "outdated": "Comentario de {{author}} marcado como obsoleto",
+      "resolved": "Comentario de {{author}} marcado como resuelto",
+      "spam": "Comentario de {{author}} marcado como spam",
+      "hidden": "Comentario oculto de {{author}}"
+    }
   }
 }

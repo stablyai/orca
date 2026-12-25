@@ -3,8 +3,8 @@
 import {
   BOT_OFFER_DISMISS_ANSWER,
   BotOfferAnswerParams
-} from '../../../../shared/bots/bot-offer-answers'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../shared/bots/requests/bot-offer-answers'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'

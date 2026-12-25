@@ -1,7 +1,7 @@
 import {
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Do not gate queued-card actions on queued-messages.v2: hosts without it still publish unsent cards. Older pre-queue/edit hosts lack the methods.
 
 import { defineMethod } from '../../../core'

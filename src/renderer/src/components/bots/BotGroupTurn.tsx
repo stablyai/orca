@@ -2,7 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
-import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
+import { useBotGroupTurnRows } from './groups/use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/Nativ
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '../native-chat/conversation/projection/structured-agent-session-message-projection'
-import { createBotGroupTurnSlots } from './bot-group-turn-slots'
+import { createBotGroupTurnSlots } from './groups/bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../native-chat/subagents/use-native-chat-subagent-scope'
 import {
@@ -21,7 +21,7 @@ import {
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
 import { useBotAvatarLook } from './avatars/bot-avatar-image'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { botFallback } from '../../../../shared/bots/avatars/bot-avatar-fallback'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
@@ -31,7 +31,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -45,12 +45,12 @@ import { NativeChatBotAnswerContext } from '../native-chat/messages/rows/native-
 import { NativeChatReplyBotContext } from '../native-chat/composer/reply/native-chat-reply-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import type { BotGroupRoomLinks } from './groups/use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
-import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
-import { BotGroupLimitLine } from './BotGroupLimitLine'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { isQuietBotGroupWake } from '../../../../shared/bots/groups/bot-group-quiet-wake'
+import { BotGroupLimitLine } from './groups/BotGroupLimitLine'
+import { BotGroupPeerRequestLine } from './groups/BotGroupPeerRequestLine'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {

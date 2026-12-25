@@ -140,6 +140,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
   protected retireTerminalTurnStop(ptyId: string): void {
+    this.terminalInputHolds.endWorkerStop(ptyId)
     this.terminalTurnStops.retire(ptyId)
   }
 
@@ -285,9 +286,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       (hookOnlyAgy || !pty.lastAgentStatusEndedTurn) &&
       agentTurnStopWrite(this.getPaneTerminalAgent(target.ptyId)) !== null &&
       startedAt !== null &&
-      (lastInputAt === null || lastInputAt < startedAt) &&
-      !this.orchestrationMailboxPointerDelivery.hasFlight(target.ptyId) &&
-      this._orchestrationDb?.hasPendingMailboxPointerForPty(target.ptyId) === false &&
+      this.workerStopInput.isEmpty(target.ptyId, startedAt, lastInputAt) &&
       !this.refusesTurnStop(target.ptyId, requireCaughtUpScreen)
     )
   }

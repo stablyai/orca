@@ -6,7 +6,6 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -267,9 +266,8 @@ export async function focusRuntimeTerminalHandle(
   signal?: AbortSignal
 ): Promise<boolean> {
   const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
-  const params = { terminal: handle, navigation: 'host' }
-  type Result = { focus: RuntimeTerminalFocus }
-  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params, { signal })
+  const params = { terminal: handle, navigation: 'host' as const }
+  const { focus } = await callRuntimeRpc(target, 'terminal.focus', params, { signal })
   return focus.navigated === true
 }
 
