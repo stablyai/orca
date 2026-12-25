@@ -8,12 +8,7 @@ import { SettingsScreen, SettingsSection } from '../../settings/settings-screen-
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { accountOn, phoneAccount, usePhoneAccountState } from '../phone-account'
 import { AccountDeleteSheet, type AccountDeletionStep } from './AccountDeleteSheet'
-import {
-  deletionBlocker,
-  deletionCheckFailed,
-  deletionDoubt,
-  type AccountNotice
-} from './account-deletion-messages'
+import { deletionBlocker, deletionCheckFailed, deletionDoubt } from './account-deletion-messages'
 import { useLeaveForHome } from './use-leave-for-home'
 
 export function AccountScreen() {
@@ -26,8 +21,6 @@ export function AccountScreen() {
   const [busy, setBusy] = useState<'sign-out' | 'delete' | null>(null)
   const [askingSignOut, setAskingSignOut] = useState(false)
   const [deletion, setDeletion] = useState<AccountDeletionStep | null>(null)
-  // Once a try may have gone through, a later failure can't say nothing was changed.
-  const [doubt, setDoubt] = useState<AccountNotice | null>(null)
   // A deletion signs the phone out before its sheet has said how it went.
   const email = deletion?.email ?? account?.email
   useLeaveForHome(!email && state !== 'unknown')
@@ -40,11 +33,14 @@ export function AccountScreen() {
     await work()
     setBusy(null)
   }
+  // Signed out meanwhile: the page leaves, and there is nothing left to try again with.
+  const signedOut = () => !accountOn(phoneAccount.getState())?.account
   const askToDelete = async () => {
     const result = await phoneAccount.previewDeletion().catch(() => null)
     if (result?.status !== 'ok') {
-      setDeletion({ email, notice: doubt ?? deletionCheckFailed(t) })
-      return
+      const doubt =
+        result?.status === 'failed' && deletionDoubt({ ...result, errorCode: result.error }, t)
+      return setDeletion(signedOut() ? null : { email, notice: doubt || deletionCheckFailed(t) })
     }
     const { preview } = result
     setDeletion({
@@ -64,8 +60,10 @@ export function AccountScreen() {
     if (result.status === 'deleting') {
       return setDeletion(null)
     }
-    const notice = deletionDoubt(result, t) ?? doubt
-    setDoubt(notice)
+    const notice = deletionDoubt(result, t)
+    if (!notice && signedOut()) {
+      return setDeletion(null)
+    }
     return setDeletion(
       notice
         ? { email, notice }

@@ -544,3 +544,101 @@ it('sends no deletion without a connection for a token', async () => {
   })
   expect(requestsTo('account/deletion')).toBe(0)
 })
+
+const deleted = () => Response.json({ status: 'deleting' }, { status: 202 })
+const proofsSent = (inits: (RequestInit | undefined)[]) =>
+  inits.map((init) => [sentWith(init), JSON.parse(String(init?.body)).refreshToken])
+
+/** Holds each deletion until the test answers it. */
+function heldDeletions() {
+  const sent: (RequestInit | undefined)[] = []
+  const answers: ((response: Response) => void)[] = []
+  service.deletionAnswer = (init) => {
+    sent.push(init)
+    return new Promise((resolve) => answers.push(resolve))
+  }
+  return { sent, answers }
+}
+
+it('keeps nothing of a deleted account on the phone', async () => {
+  const account = await signedInApp()
+  service.deletionAnswer = async () => ((service.online = false), deleted())
+  await account.startDeletion('alex@example.com')
+  expect(device.keychain.size + device.storage.size).toBe(0)
+  expect(requestsTo('logout')).toBe(0)
+})
+
+it('tells the service of the sign-out when a deletion only started', async () => {
+  const account = await signedInApp()
+  service.deletionAnswer = async () =>
+    Response.json({ status: 'started_with_problem' }, { status: 202 })
+  await account.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
+})
+
+it.each([
+  ['goes through', deleted],
+  ['is refused for its token', () => refused('invalid_token')]
+])('leaves the next sign-in alone when a deletion of the last one %s', async (_name, last) => {
+  const account = await signedInApp()
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  const { sent, answers } = heldDeletions()
+  const deletion = account.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect(await account.signIn({ method: 'github' })).toBe('signed-in')
+  answers[0](last())
+  await deletion
+  expect(proofsSent(sent)).toEqual([['Bearer access-1', 'refresh-1']])
+  expect(signedOut).not.toContain('refresh-2')
+  expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-2' })
+})
+
+it('sends one deletion for a double tap', async () => {
+  const account = await signedInApp()
+  const { sent, answers } = heldDeletions()
+  const taps = [1, 2].map(() => account.startDeletion('alex@example.com'))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  answers[0](deleted())
+  expect(await Promise.all(taps)).toEqual([{ status: 'deleting' }, { status: 'deleting' }])
+  expect(sent).toHaveLength(1)
+})
+
+it.each([
+  ['a token too new to replace', 0, 'invalid_token'],
+  ['a refused proof', 2 * 60_000, 'invalid_grant']
+])('does not send again after %s', async (_name, ageMs, code) => {
+  const account = await signedInApp()
+  vi.setSystemTime(Date.now() + ageMs)
+  service.deletionAnswer = async () => refused(code)
+  const result = await account.startDeletion('alex@example.com')
+  expect(result).toMatchObject({ errorCode: 'reconnect_required' })
+  expect(requestsTo('account/deletion')).toBe(1)
+  expect(requestsTo('refresh')).toBe(0)
+})
+
+it('never says nothing was changed once an answer was lost, also after the app was closed', async () => {
+  const account = await signedInApp()
+  const { sent } = heldDeletions()
+  void account.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+  const reopened = await startApp()
+  await settled(reopened)
+  service.deletionAnswer = async () => refused('email_mismatch', 400)
+  expect(await reopened.previewDeletion()).toEqual({ status: 'failed', error: 'no_answer' })
+  expect(await reopened.startDeletion('alex@example.com')).toEqual({
+    status: 'failed',
+    error: 'email_mismatch',
+    errorCode: undefined
+  })
+  // It stays with the sign-in through a refresh.
+  vi.setSystemTime(Date.now() + 61 * 60_000)
+  await reopened.freshToken()
+  expect(await reopened.previewDeletion()).toEqual({ status: 'failed', error: 'no_answer' })
+})
+
+it('sends nothing for an empty email', async () => {
+  const account = await signedInApp()
+  expect(await account.startDeletion(' ')).toMatchObject({ status: 'failed' })
+  expect(requestsTo('account/deletion')).toBe(0)
+})

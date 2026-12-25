@@ -1,7 +1,11 @@
 import * as z from 'zod'
+import {
+  trimTypedEmail,
+  type AccountDeletionStartResult
+} from '../../../src/shared/orca-profiles/account-deletion'
 import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
 import type { PhoneAccount } from './phone-account'
-import type { PhoneSession } from './phone-account-store'
+import { isSameSignIn, type PhoneAccountStore, type PhoneSession } from './phone-account-store'
 import type { ServiceAnswer, SignInService } from './sign-in-service'
 
 type Deletion = Pick<PhoneAccount, 'previewDeletion' | 'startDeletion'>
@@ -28,49 +32,90 @@ const Started = lazyZodSchema(() =>
   z.object({ status: z.enum(['deleting', 'started_with_problem']) })
 )
 const Refused = lazyZodSchema(() => z.object({ error: z.string() }))
+/** The refusals that come before anything is deleted; any other answer may hide a deletion. */
+const RULED_OUT: readonly (string | undefined)[] = [
+  NOT_SENT,
+  'blocked',
+  'email_mismatch',
+  'rate_limited'
+]
 
+/** Without a code it reads as "may have been deleted", which a doubt always stays. */
+const failed = (code: string | undefined, doubted?: boolean): AccountDeletionStartResult => ({
+  status: 'failed',
+  error: code ?? NO_ANSWER,
+  errorCode: doubted ? undefined : code
+})
+
+/** A deletion belongs to the sign-in that started it, from its first request to what it leaves behind. */
 export function phoneAccountDeletion(
   service: SignInService,
-  account: Pick<PhoneAccount, 'freshToken' | 'signOut'> & { session: () => PhoneSession | null }
+  store: PhoneAccountStore,
+  freshToken: PhoneAccount['freshToken'],
+  /** Takes that sign-in, and no other, off the phone. `gone`: the service has ended it already. */
+  leave: (signIn: PhoneSession, gone: boolean) => Promise<void>
 ): Deletion {
-  /** Null when there is no sign-in to ask with, so nothing was sent. */
-  async function ask(email?: string, refusedToken?: string): Promise<ServiceAnswer | null> {
-    const token = await account.freshToken(refusedToken)
-    const session = account.session()
-    if (token.status !== 'ok' || !session) {
-      return null
+  let running: { signIn: PhoneSession; result: Promise<AccountDeletionStartResult> } | null = null
+
+  /** A refusal's code; `NOT_SENT` too when that sign-in is over or has no token that works. */
+  async function ask(
+    signIn: PhoneSession | null,
+    email?: string,
+    refused?: string
+  ): Promise<Partial<ServiceAnswer> & { code?: string }> {
+    const token = await freshToken(refused)
+    const { session } = store.current
+    const mine = token.status === 'ok' && session && isSameSignIn(session, signIn)
+    if (!mine || session.accessToken === refused) {
+      return { code: NOT_SENT }
     }
     const { accessToken, refreshToken } = session
-    const answer = await service.deletion(accessToken, email ? { email, refreshToken } : undefined)
-    // Refused before anything happened, so once more with a newer token if there is one.
-    return answer.status === 401 && !refusedToken ? ask(email, accessToken) : answer
+    const start = email ? { email, refreshToken } : undefined
+    const { status, body } = await service.deletion(accessToken, start)
+    const refusal = status !== null && status >= 400 && status < 500
+    const code = refusal ? Refused.safeParse(body).data?.error : undefined
+    if (status !== 401) {
+      return { status, body, code }
+    }
+    // Refused before anything happened, so once more, but only with a newer token.
+    return refused || code === 'invalid_grant'
+      ? { code: NOT_SENT }
+      : ask(signIn, email, accessToken)
+  }
+
+  async function run(signIn: PhoneSession, email: string): Promise<AccountDeletionStartResult> {
+    // Stored before it is sent, as the app may be closed while the answer is out.
+    await store.change({ session: { ...signIn, maybeDeleted: true } })
+    const { status, body, code } = await ask(signIn, email)
+    const started = status === 202 && Started.safeParse(body).data
+    if (started) {
+      await leave(signIn, started.status === 'deleting')
+      return started
+    }
+    const { session } = store.current
+    if (session && isSameSignIn(session, signIn) && RULED_OUT.includes(code)) {
+      await store.change({ session: { ...session, maybeDeleted: signIn.maybeDeleted } })
+    }
+    return code === 'blocked' ? { status: 'blocked' } : failed(code, signIn.maybeDeleted)
   }
 
   return {
     previewDeletion: async () => {
-      const answer = await ask()
-      if (!answer || answer.status === 401) {
-        return { status: 'reconnect-required' }
-      }
-      const preview = answer.status === 200 && Preview.safeParse(answer.body).data
-      return preview ? { status: 'ok', preview } : { status: 'failed', error: NO_ANSWER }
+      const { session } = store.current
+      const { status, body } = await ask(session)
+      const preview = status === 200 && Preview.safeParse(body).data
+      const error = session?.maybeDeleted ? NO_ANSWER : NOT_SENT
+      return preview ? { status: 'ok', preview } : { status: 'failed', error }
     },
-    startDeletion: async (email) => {
-      const answer = await ask(email)
-      if (!answer || answer.status === 401) {
-        return { status: 'failed', error: NOT_SENT, errorCode: NOT_SENT }
+    startDeletion: async (typed) => {
+      const { session: signIn } = store.current
+      const email = trimTypedEmail(typed)
+      if (!signIn || !email || (running && !isSameSignIn(running.signIn, signIn))) {
+        return failed(NOT_SENT, signIn?.maybeDeleted)
       }
-      const started = answer.status === 202 && Started.safeParse(answer.body).data
-      if (started) {
-        await account.signOut()
-        return started
-      }
-      // A server fault says nothing for sure, whatever its body claims.
-      const refused = (answer.status ?? 500) < 500
-      const errorCode = refused ? Refused.safeParse(answer.body).data?.error : undefined
-      return errorCode === 'blocked'
-        ? { status: 'blocked' }
-        : { status: 'failed', error: errorCode ?? NO_ANSWER, errorCode }
+      const result = running?.result ?? run(signIn, email).finally(() => (running = null))
+      running = { signIn, result }
+      return result
     }
   }
 }
