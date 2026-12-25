@@ -42,7 +42,7 @@ export function useSessionHistoryPaletteSource({
           lastActiveAt: null,
           order: 0,
           leading: <AgentSessionHistoryIcon />,
-          onSelect: () => openAgentSessionHistorySearch(search)
+          onSelect: (previousFocus) => openAgentSessionHistorySearch(search, previousFocus ?? null)
         }
       ]
     }

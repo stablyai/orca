@@ -170,6 +170,12 @@ export const sessionHistorySearch = makeSessionHistoryPaletteFixture(
   tabsByWorkspace['wt-cn']
 )
 
+export const sessionHistoryUnresolvedHost = makeSessionHistoryPaletteFixture(
+  paletteCase('roadmap'),
+  tabsByWorkspace['wt-cn'],
+  true
+)
+
 const secondRepo: Repo = {
   id: 'repo-2',
   path: '/repos/acme-docs',

@@ -21,6 +21,8 @@ export type AiVaultPanelProps = {
   initialQuery?: string
   /** A fresh panel with its own scope, independent from the sidebar. Read once, at mount. */
   initialScope?: AiVaultScope
+  /** Cmd+J must not start a search on an implicit all-host fallback. */
+  confirmAllHosts?: boolean
   /** Read once, at mount; set, the panel filters agents on its own and never saves the filter. */
   initialAgents?: readonly AiVaultAgent[]
   headerAction?: ReactNode

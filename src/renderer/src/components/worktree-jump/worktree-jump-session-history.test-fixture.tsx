@@ -1,16 +1,18 @@
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import AiVaultSessionHistoryDialog from '../right-sidebar/ai-vault/session-list/AiVaultSessionHistoryDialog'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type {
   AiVaultSearchHit,
   AiVaultSearchRequest,
   AiVaultSearchResponse
-} from '../../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
 import { makeGroup } from './worktree-jump-palette-test-fixtures'
 
@@ -18,6 +20,20 @@ function HistoryPaletteFixture() {
   const history = useAppStoreKey('activeModal', (modal) => modal === 'agent-session-history')
   return (
     <ConfirmationDialogProvider>
+      <textarea aria-label="Fixture chat composer" defaultValue="Draft message" />
+      <button
+        type="button"
+        onClick={() =>
+          openAgentSessionHistoryModal({
+            workspace: { worktreeId: 'wt-cn' },
+            chatTabId: 'tab-chat-cn',
+            initialQuery: 'roadmap',
+            agent: 'codex'
+          })
+        }
+      >
+        Open /resume
+      </button>
       <WorktreeJumpPalette />
       {history ? <AiVaultSessionHistoryDialog /> : null}
     </ConfirmationDialogProvider>
@@ -26,14 +42,16 @@ function HistoryPaletteFixture() {
 
 export function makeSessionHistoryPaletteFixture(
   historySearchCase: ComponentFixture,
-  tabs: readonly Tab[]
+  tabs: readonly Tab[],
+  unresolved = false
 ): ComponentFixture {
   const store = historySearchCase.store ?? {}
   return defineFixture({
     ...historySearchCase,
     store: {
       ...store,
-      activeWorktreeId: 'wt-cn',
+      activeModal: 'none',
+      activeWorktreeId: unresolved ? 'wt-unresolved' : 'wt-cn',
       groupsByWorktree: {
         ...store.groupsByWorktree,
         'wt-cn': [
@@ -93,16 +111,38 @@ export function makeSessionHistoryPaletteFixture(
         searchSessions: async (
           request: AiVaultSearchRequest,
           scope: string
-        ): Promise<AiVaultSearchResponse> => ({
-          kind: 'results',
-          hits: request.query === 'roadmap' && !request.within && scope === 'local' ? [hit] : [],
-          page: { cursor: null, hasMore: false },
-          generation: 1,
-          truncated: { candidates: false, snippets: 0, query: false, freshness: false },
-          durationMs: 0
-        })
+        ): Promise<AiVaultSearchResponse> => {
+          document.documentElement.dataset.fixtureHistorySearchScope = scope
+          return {
+            kind: 'results',
+            hits:
+              request.query === 'roadmap' && scope === 'local'
+                ? request.within?.kind === 'workspace' && request.within.worktreeId === 'wt-cn'
+                  ? [
+                      {
+                        ...hit,
+                        sessionId: 'fixture-resumable-roadmap',
+                        title: 'Workspace roadmap review',
+                        cwd: '/work/centralized-notification'
+                      }
+                    ]
+                  : !request.within
+                    ? [hit]
+                    : []
+                : [],
+            page: { cursor: null, hasMore: false },
+            generation: 1,
+            truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+            durationMs: 0
+          }
+        }
       })
     },
-    render: () => <HistoryPaletteFixture />
+    render: () => <HistoryPaletteFixture />,
+    interact: async (frame) => {
+      frame.querySelector<HTMLTextAreaElement>('textarea')?.focus()
+      appStoreActions.openModal('worktree-palette')
+      await historySearchCase.interact?.(frame)
+    }
   })
 }

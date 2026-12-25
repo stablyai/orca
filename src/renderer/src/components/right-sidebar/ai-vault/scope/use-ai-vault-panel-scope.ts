@@ -1,4 +1,4 @@
-import type { AiVaultScope } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScope } from '#shared/ai-vault/contracts/ai-vault-types'
 import { normalizeAiVaultScopeForContext } from './ai-vault-scope-state'
 import { useAiVaultPanelTransientState } from './ai-vault-panel-transient-state'
 

@@ -30,7 +30,7 @@ export type PaletteExtraResult = {
   line?: React.ReactNode
   /** Right side, where workspace rows show their host and repo chips. */
   trailing?: React.ReactNode
-  onSelect: () => void
+  onSelect: (previousFocus?: HTMLElement | null) => void
 }
 
 /** The Bots source's id: the @ scope lists it alone. */

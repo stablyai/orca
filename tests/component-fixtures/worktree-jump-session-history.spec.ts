@@ -53,10 +53,49 @@ test('Cmd+J opens an unbound search for a closed chat and cancellation leaves th
     'data-fixture-history-origin',
     'wt-cn:tab-chat-cn'
   )
+  await expect(input).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toBeHidden()
+  await expect(page.getByRole('textbox', { name: 'Fixture chat composer' })).toBeFocused()
   await expect(page.locator('html')).toHaveAttribute(
     'data-fixture-history-origin',
     'wt-cn:tab-chat-cn'
   )
+  const resume = page.getByRole('button', { name: 'Open /resume' })
+  await resume.click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toHaveValue('roadmap')
+  await expect(dialog.getByText('Workspace roadmap review', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'More Session Actions' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(resume).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-origin',
+    'wt-cn:tab-chat-cn'
+  )
+})
+
+test('a browse query with no resolved workspace host waits for a host choice', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryUnresolvedHost&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(
+    () => document.documentElement.dataset.fixtureState === 'ready',
+    undefined,
+    { timeout: 30_000 }
+  )
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('[cmdk-input]')).toHaveCount(0)
+  await expect(dialog.getByText('Choose a host to search Session History.')).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-fixture-history-search-scope', /.+/)
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await page.getByRole('menuitemradio', { name: /This computer|Local/ }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toHaveValue('roadmap')
+  await expect(dialog.getByText('Archived roadmap review', { exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-scope', 'local')
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toBeFocused()
 })

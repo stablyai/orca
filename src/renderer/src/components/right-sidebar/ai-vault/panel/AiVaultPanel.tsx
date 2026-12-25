@@ -1,6 +1,4 @@
 import { useMemo, useRef } from 'react'
-import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
@@ -31,7 +29,6 @@ import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
-import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
@@ -46,18 +43,18 @@ import { useAiVaultPanelSessionResume } from '../session-actions/use-ai-vault-pa
 import { AiVaultScanProgressStrip } from '../scanning/AiVaultScanProgressStrip'
 import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store'
 import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
-import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
 import type { AiVaultSessionListKeyboard } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { AiVaultPanelHostGate, type AiVaultPanelContentsProps } from './AiVaultPanelHostChoice'
 
-export default function AiVaultPanel({
+export default function AiVaultPanel(props: AiVaultPanelProps): React.JSX.Element {
+  return <AiVaultPanelHostGate {...props} PanelContents={AiVaultPanelContents} />
+}
+
+function AiVaultPanelContents({
   ref,
   workspace,
   initialQuery = '',
@@ -66,27 +63,19 @@ export default function AiVaultPanel({
   headerAction,
   insetGroupScrollbar,
   onSessionOpened,
-  resumeHere
-}: AiVaultPanelProps): React.JSX.Element {
+  resumeHere,
+  context
+}: AiVaultPanelContentsProps): React.JSX.Element {
   const t = useTranslate()
   const {
     workspaceId: activeWorktreeId,
     worktree: activeWorktree,
     repo: activeRepo
-  } = useAiVaultPanelWorkspace(workspace)
+  } = context.workspaceInfo
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const resumeTargetState = useAppStore(
-    useShallow((state) => ({
-      projects: state.projects,
-      settings: state.settings,
-      folderWorkspaces: selectFolderWorkspaces(state),
-      projectGroups: state.projectGroups,
-      repos: state.repos,
-      worktreesByRepo: selectWorktreesByRepo(state)
-    }))
-  )
+  const { resumeTargetState } = context
   const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -109,8 +98,7 @@ export default function AiVaultPanel({
     setAllAgentsEnabled,
     resetViewOptions
   } = usePersistedAiVaultViewOptions(initialAgents)
-  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
-    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
+  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } = context.hostScope
   useAiVaultResumeCatalogs(executionHostScope)
   const activeWorktreePath = activeWorktree?.path ?? null
   // Why: AI Vault ownership is cwd-based, so we must consider live worktrees across all repos.

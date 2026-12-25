@@ -27986,6 +27986,8 @@
     "panel": {
       "loadMore": "Load more matches",
       "indexedHistory": "Indexed history",
+      "chooseHost": "Choose host",
+      "chooseHostBeforeSearch": "Choose a host to search Session History.",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",

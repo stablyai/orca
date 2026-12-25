@@ -14,7 +14,10 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import AiVaultPanel from '../panel/AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
-import { readAgentSessionHistoryModalRequest } from '../panel/agent-session-history-modal'
+import {
+  getAgentSessionHistoryBrowseReturnFocus,
+  readAgentSessionHistoryModalRequest
+} from '../panel/agent-session-history-modal'
 import { appStoreActions } from '@/store/actions'
 
 function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): string {
@@ -39,9 +42,14 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
   const chatWorkspaceId = resumeRequest?.workspace.worktreeId ?? null
   const panelRef = useRef<AiVaultPanelHandle>(null)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
-  const [returnFocusTo] = useState(() =>
-    document.activeElement instanceof HTMLElement ? document.activeElement : null
-  )
+  const [returnFocusTo] = useState(() => {
+    const browseFocus = getAgentSessionHistoryBrowseReturnFocus(modalData)
+    return browseFocus !== undefined
+      ? browseFocus
+      : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+  })
   // Tab changes prove an action opened a destination; failed actions leave this dialog in place.
   const visibleTabs = useAppStore((s) => selectVisibleTabs(s, chatWorkspaceId))
   const [openedOver] = useState(visibleTabs)
@@ -51,7 +59,7 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
       closeModal()
     }
   }, [closeModal, tabsChanged])
-  if (!request) {
+  if (!request || (!resumeRequest && tabsChanged)) {
     return null
   }
   const enterKey = navigator.userAgent.includes('Mac') ? '⏎' : 'Enter'
@@ -90,6 +98,7 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
             workspace={resumeRequest?.workspace}
             initialQuery={request.initialQuery}
             initialScope={resumeRequest ? undefined : 'all'}
+            confirmAllHosts={!resumeRequest}
             // An agent the filter doesn't list leaves every agent shown rather than none.
             initialAgents={
               resumeRequest?.agent ? aiVaultHistoryAgents(resumeRequest.agent) : AI_VAULT_AGENTS
