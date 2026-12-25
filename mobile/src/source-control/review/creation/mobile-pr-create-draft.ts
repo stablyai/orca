@@ -51,16 +51,18 @@ export async function loadMobilePrCreateDraft(
   /** The sheet's opening, once: its reads may start a stopped WSL distro. */
   wakeWslDistro: boolean
 ): Promise<MobilePrCreateDraft> {
-  const [prefill, history] = await Promise.all([
-    resolveMobilePrPrefill(client, worktreeId, {
-      branch: input.branch,
-      title: '',
-      ...getMobilePrEligibilityReadiness(input.status),
-      wakeWslDistro
-    }),
-    // A failed history read still leaves the branch-name seed.
+  const readHistory = () =>
     fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
-  ])
+  const historyRead = readHistory()
+  const prefill = await resolveMobilePrPrefill(client, worktreeId, {
+    branch: input.branch,
+    title: '',
+    ...getMobilePrEligibilityReadiness(input.status),
+    wakeWslDistro
+  })
+  // A dropped connection fails both reads; the retry waits for the reconnect.
+  // A failed history read still leaves the branch-name seed.
+  const history = (await historyRead) ?? (await readHistory())
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()
