@@ -46,7 +46,9 @@ async function run(program, args, options) {
 
 /** `git apply` skips every hunk in silence when it finds a repository above the working directory. */
 export async function applyPatch(directory, patchPath) {
-  await run('git', ['apply', '--whitespace=nowarn', patchPath], {
+  // Windows git otherwise rewrites patched files with CRLF.
+  const args = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'apply', '--whitespace=nowarn']
+  await run('git', [...args, patchPath], {
     cwd: directory,
     env: { ...process.env, GIT_DIR: join(directory, '.no-repository') }
   })
