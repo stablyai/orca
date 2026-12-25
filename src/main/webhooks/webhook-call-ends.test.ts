@@ -1,0 +1,110 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ConnectorAck } from '../../shared/connectors/connector-cloud-contract'
+import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-acks'
+import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
+import { WebhookCallEnds } from './webhook-call-ends'
+import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
+
+const callId = (name: string) => `call_${name.padEnd(20, '0')}`
+
+let folder: string
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'orca-webhook-ends-'))
+})
+afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+/** One process's ledger and connection over the same folder; `sent` is what the cloud took. */
+function launch(cloudTakes = true) {
+  const ledger = new WebhookHostLedger(
+    folder,
+    () => 'ada',
+    () => new Set()
+  )
+  const ends = new WebhookCallEnds(ledger)
+  const sent: ConnectorAck[] = []
+  const seam = fakeSeam()
+  const acks = new ConnectorDeliveryAcks({
+    seam: seam.seam,
+    host: fakeMachine(() => seam).conversationHost(),
+    machine: fakeMachine(() => seam),
+    send: async (batch) => {
+      if (!cloudTakes) {
+        return { ok: false, status: null, error: null, retryAfterMs: null }
+      }
+      sent.push(...batch)
+      return null
+    },
+    helloRev: () => 1,
+    random: () => 0.5,
+    signal: new AbortController().signal
+  })
+  const end = (name: string, ...states: LedgerCallState[]) => {
+    ledger.receive(
+      {
+        callId: callId(name),
+        hookId: 'wh_aaaaaaaaaaaaaaaa',
+        automationId: 'a1',
+        triggerId: 'wh-wh_aaaaaaaaaaaaaaaa',
+        deliveryId: `delivery-${name}`,
+        occurredAt: 1,
+        epoch: 1
+      },
+      1
+    )
+    for (const state of states) {
+      ledger.update(callId(name), { state }, 2)
+    }
+  }
+  return { ledger, acks, sent, end, hello: () => ends.reportTo(acks.webhookEnded) }
+}
+
+const said = (name: string, how: string) => ({
+  deliveryId: `delivery-${name}`,
+  step: 'done',
+  result: { outcome: 'refused', reason: `call_${how}` }
+})
+
+it('tells the cloud of each call that ended without a run, by its delivery and a word alone', async () => {
+  const { ledger, sent, end, hello } = launch()
+  hello()
+  end('nobody', 'refused')
+  end('late', 'waiting_capacity', 'missed')
+  end('off', 'unavailable')
+  // The run it joined ends later, which is no news to the cloud.
+  end('joined', 'folded', 'completed')
+  end('ran', 'started', 'unavailable')
+  end('waits', 'waiting_capacity')
+  await vi.waitFor(() => expect(sent).toHaveLength(4))
+  expect(sent).toEqual([
+    said('nobody', 'refused'),
+    said('late', 'missed'),
+    said('off', 'unavailable'),
+    said('joined', 'folded')
+  ])
+  expect(ledger.calls().filter((call) => call.over)).toEqual([])
+})
+
+it('says it again after a restart until the cloud has taken it', async () => {
+  const before = launch(false)
+  before.hello()
+  before.end('nobody', 'refused')
+  before.acks.stop()
+
+  const after = launch()
+  after.hello()
+  // A second hello before the answer adds nothing.
+  after.hello()
+  await vi.waitFor(() => expect(after.ledger.call(callId('nobody'))?.over).toBeUndefined())
+  after.hello()
+  await Promise.resolve()
+  expect(after.sent).toEqual([said('nobody', 'refused')])
+
+  // Taken and saved, with no other call since: the next start owes nothing.
+  const later = launch()
+  later.hello()
+  await Promise.resolve()
+  expect(later.sent).toEqual([])
+})

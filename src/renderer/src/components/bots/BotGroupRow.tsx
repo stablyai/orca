@@ -1,4 +1,6 @@
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import React, { useState } from 'react'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,18 +16,18 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
-import type { BotRowLine } from './bot-row-activity-line'
+import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
-import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
+import { useMovedGroupStatus } from './bot-feed-home-status'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
-import { BotRowWindowMenuItems } from './BotRowContextMenu'
+import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -65,6 +67,7 @@ export function BotGroupRow({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const offline = useBotHostOffline(group.hostId)
   const workspaceId = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
@@ -75,14 +78,19 @@ export function BotGroupRow({
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const status = useAppStore((state) => selectGroupStatus(state, group))
+  const storeStatus = useAppStore((state) =>
+    windowMarkerKey ? null : selectGroupStatus(state, group)
+  )
+  const movedStatus = useMovedGroupStatus(group, Boolean(windowMarkerKey))
+  const status = windowMarkerKey ? movedStatus : storeStatus
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
-    ...botGroupRowLine(group, members, t('bots.groups.you', 'You'))
+    ...selectBotGroupRowLine(group, members, t('bots.groups.you', 'You'))
   }
   return (
     <BotSidebarRow
+      entryKey={botSidebarEntryKey(group)}
       avatar={
         <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
       }
@@ -91,6 +99,7 @@ export function BotGroupRow({
         windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
       }
       windowMarkerKey={windowMarkerKey}
+      windowMarkerStatus={status === 'working' ? status : null}
       workspaceId={workspaceId}
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
@@ -100,12 +109,15 @@ export function BotGroupRow({
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
-        if (windowMarkerKey) {
-          void focusWindowByKey(windowMarkerKey).catch(() => {})
+        if (routeWorkspaceSelectionToOwner(workspaceId, group.hostId)) {
           return
         }
         void openBotGroup(group)
-          .then(onOpen)
+          .then((roomId) => {
+            if (roomId !== null) {
+              onOpen()
+            }
+          })
           .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
@@ -131,15 +143,12 @@ export function BotGroupRow({
         />
       )}
       menuHeader={
-        windowMarkerKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowMarkerKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
+        <BotRowWindowMenuItems
+          bot={group}
+          home={home}
+          windowKey={windowMarkerKey}
+          offline={offline}
+        />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

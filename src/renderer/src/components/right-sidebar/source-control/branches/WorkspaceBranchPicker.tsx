@@ -13,7 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
@@ -29,7 +29,7 @@ export type WorkspaceBranchPickerProps = {
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
   refreshOnOpen?: boolean
-  onCopyBranch?: () => void
+  showCopyBranch?: boolean
   /** Runs after every landed switch. */
   onLanded: () => void
 }
@@ -61,7 +61,7 @@ export function WorkspaceBranchPicker({
   agentNotice,
   trigger,
   refreshOnOpen = false,
-  onCopyBranch,
+  showCopyBranch,
   onLanded
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
@@ -153,7 +153,7 @@ export function WorkspaceBranchPicker({
       dirtyOnlyBlocker={showDirtyBlocker && !agentWorking}
       trigger={trigger}
       onOpenChange={setOpen}
-      onCopyBranch={onCopyBranch}
+      showCopyBranch={showCopyBranch}
       context={{ target, worktreeId, worktreePath }}
       repoId={repoId}
       hostLabel={hostLabel}

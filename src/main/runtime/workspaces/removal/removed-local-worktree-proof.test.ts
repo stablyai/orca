@@ -1,0 +1,104 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
+
+let root: string
+let repo: Repo
+let worktreePath: string
+let worktreeId: string
+let repos: Repo[]
+let meta: Record<string, Pick<WorktreeMeta, 'priorWorktreeIds'>>
+
+const git = (...args: string[]) => execFileSync('git', args, { cwd: repo.path, stdio: 'pipe' })
+const isRemoved = (id = worktreeId) =>
+  isLocalWorktreeProvenRemoved(
+    {
+      getRepos: () => repos,
+      getRepo: (id) => repos.find((candidate) => candidate.id === id),
+      getAllWorktreeMeta: () => meta
+    },
+    id
+  )
+
+beforeEach(() => {
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-removed-worktree-')))
+  repo = { id: 'repo-1', path: join(root, 'repo'), displayName: 'repo', badgeColor: '', addedAt: 0 }
+  repos = [repo]
+  meta = {}
+  worktreePath = join(root, 'worktrees', 'feature')
+  worktreeId = composeWorktreeId(repo.id, worktreePath)
+  mkdirSync(repo.path)
+  git('init', '-q')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init')
+  git('worktree', 'add', '-q', '-b', 'feature', worktreePath)
+})
+
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+describe('isLocalWorktreeProvenRemoved', () => {
+  it('proves a worktree removed from disk, Git and Orca', async () => {
+    git('worktree', 'remove', worktreePath)
+    await expect(isRemoved()).resolves.toBe(true)
+  })
+
+  it.each<[string, () => void]>([
+    ['is on disk but has no Orca row', () => {}],
+    [
+      'is on disk though its repo no longer registers it',
+      () => rmSync(join(repo.path, '.git', 'worktrees', 'feature'), { recursive: true })
+    ],
+    ['is on an unmounted drive', () => renameSync(join(root, 'worktrees'), join(root, 'ejected'))],
+    [
+      'was renamed in Orca',
+      () => {
+        const moved = join(root, 'worktrees', 'renamed')
+        git('worktree', 'move', worktreePath, moved)
+        meta[composeWorktreeId(repo.id, moved)] = { priorWorktreeIds: [worktreeId] }
+      }
+    ],
+    [
+      'was moved outside Orca',
+      () => {
+        git('worktree', 'move', worktreePath, join(root, 'worktrees', 'moved'))
+        meta[worktreeId] = {}
+      }
+    ],
+    [
+      'belongs to a project removed from Orca',
+      () => {
+        git('worktree', 'remove', worktreePath)
+        repos = []
+      }
+    ],
+    [
+      'belongs to an SSH host',
+      () => {
+        git('worktree', 'remove', worktreePath)
+        repos = [{ ...repo, connectionId: 'host-1' }]
+      }
+    ],
+    [
+      'has a repo that cannot be read',
+      () => {
+        git('worktree', 'remove', worktreePath)
+        rmSync(repo.path, { recursive: true })
+      }
+    ]
+  ])('proves nothing when the worktree %s', async (_case, arrange) => {
+    arrange()
+    await expect(isRemoved()).resolves.toBe(false)
+  })
+
+  it('proves nothing for a folder workspace', async () => {
+    const instance = '::workspace:11111111-1111-4111-8111-111111111111'
+    repos = [{ ...repo, kind: 'folder' }]
+    await expect(isRemoved('folder:11111111-1111-4111-8111-111111111111')).resolves.toBe(false)
+    await expect(isRemoved(`${worktreeId}-gone${instance}`)).resolves.toBe(false)
+  })
+})

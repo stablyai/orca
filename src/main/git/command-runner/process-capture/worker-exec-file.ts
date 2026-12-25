@@ -3,7 +3,7 @@ import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { boundChildOutputAfterExit } from '../../../../shared/process-streams/bounded-child-output-drain'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { hasLocalCommandSelection } from '../../../ipc/command-path/command-path-resolver'
+import { hasLocalCommandSelection } from '../../../command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,
   spawnProcessOnWorkerThread,
@@ -37,6 +37,7 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
     ownedPosixGroup?: boolean
     /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
     canStart?: () => boolean
+    canDispatch?: () => boolean
     /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted; resolved on main only on fallback. */
     gitEnvRecipe?: GitEnvRecipe
   }

@@ -44,20 +44,24 @@ function workerTreeRootMatches(
   getRoot: (
     owner: number
   ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
-  readCreationTime: ((pid: number) => number | null) | undefined
+  readCreationTime: ((pid: number) => number | null) | undefined,
+  isStartTimeAvailable: (() => boolean) | undefined
 ): boolean {
   const { id: owner, pid, creationTimeMs, createdBefore } = target
   const root = owner === undefined ? undefined : getRoot(owner)
   const born = readCreationTime?.(pid)
-  return !(
-    (owner !== undefined &&
-      (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
-    (createdBefore !== undefined
-      ? born == null || born >= createdBefore
-      : creationTimeMs == null
+  const ownedRootEnded =
+    owner !== undefined &&
+    (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)
+  const replaced =
+    createdBefore === undefined
+      ? creationTimeMs == null
         ? !root
-        : born !== creationTimeMs)
-  )
+        : born !== creationTimeMs
+      : born == null
+        ? (isStartTimeAvailable?.() ?? true)
+        : born >= createdBefore
+  return !(ownedRootEnded || replaced)
 }
 
 /** Re-verifies bound root identity at dequeue; drops stale batch targets and throws only when none survive. */
@@ -66,7 +70,8 @@ export function resolveWorkerTreeKillArgs(
   getRoot: (
     owner: number
   ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
-  readCreationTime: ((pid: number) => number | null) | undefined
+  readCreationTime: ((pid: number) => number | null) | undefined,
+  isStartTimeAvailable?: () => boolean
 ): { args: string[]; droppedPids: number[] } {
   const targets = spec.treeRoots ?? (spec.treeRoot ? [spec.treeRoot] : undefined)
   if (!targets) {
@@ -75,7 +80,7 @@ export function resolveWorkerTreeKillArgs(
   const keptPids = new Set<string>()
   const droppedPids: number[] = []
   for (const target of targets) {
-    if (workerTreeRootMatches(target, getRoot, readCreationTime)) {
+    if (workerTreeRootMatches(target, getRoot, readCreationTime, isStartTimeAvailable)) {
       keptPids.add(String(target.pid))
     } else {
       droppedPids.push(target.pid)

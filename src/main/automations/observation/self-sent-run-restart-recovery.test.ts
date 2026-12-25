@@ -69,6 +69,7 @@ async function sendRunPrompt(chat: QueuedMessageTestRig): Promise<void> {
 async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
   const chat = await createQueuedMessageTestRig({
     starting: true,
+    restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' })
   })
   rig = chat
@@ -175,9 +176,12 @@ it('never resends a kept prompt whose chat the person closed after recovery sent
 
 it('never sends a kept prompt while a Stop of a later turn holds the queue', async () => {
   const chat = await quitBeforeTheAgentGotIt()
-  chat.holdNextStart()
+  const releaseStart = chat.holdNextStart()
   await chat.send('something else').result
   expect(await chat.stop()).toMatchObject({ ok: true })
   await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  expect(await sendsOf(chat)).toEqual([])
+  const sends = await sendsOf(chat)
+  // Teardown waits for a held start.
+  releaseStart()
+  expect(sends).toEqual([])
 })

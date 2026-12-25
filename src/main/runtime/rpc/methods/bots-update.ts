@@ -1,7 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
-import { prepareBotAgentSetupUpdate } from '../../../bots/bot-agent-setup-validation'
+import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
@@ -74,7 +74,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const preparedSetup = hasSetupMutation
     ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u, context.caller)
     : null
-  const { setupEdit: _setupEdit, ...persistedUpdates } = params.updates
+  const { setupEdit: _setupEdit, ...rawPersistedUpdates } = params.updates
+  const { sidebarOrder: _ignoredSidebarOrder, ...teammateSafeUpdates } = rawPersistedUpdates
+  // Mixed versions: older teammate clients send sidebarOrder on drag; ignore it without failing the update.
+  const persistedUpdates = isTeammate ? teammateSafeUpdates : rawPersistedUpdates
   const hasNonSetupFields = Object.keys(persistedUpdates).some(
     (key) => key !== 'agent' && key !== 'launch'
   )
@@ -83,7 +86,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
-    if (preparedSetup && setupFields === null && !hasNonSetupFields) {
+    if (
+      (preparedSetup && setupFields === null && !hasNonSetupFields) ||
+      (!preparedSetup && Object.keys(persistedUpdates).length === 0)
+    ) {
       return null
     }
     const nextUpdates: BotHostUpdates = {

@@ -204,7 +204,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       status: 'refused',
       code: result.refusal.code,
       message:
-        (method === QUEUE_BATCH_METHOD && result.refusal.code === 'agent_session_operation_invalid'
+        ((method === QUEUE_BATCH_METHOD || method === 'agentSession.queuedMessageSend') &&
+        result.refusal.code === 'agent_session_operation_invalid'
           ? queueBatchBlockText(result.refusal.message, translate)
           : undefined) ??
         mobileAgentSessionWriteNoticeText(

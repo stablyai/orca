@@ -24,7 +24,6 @@ let archiveHook: () => Promise<void> = async () => {}
 let calls: string[] = []
 vi.mock('../../workspace-hooks/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof Hooks>()),
-  getEffectiveHooksAsync: async () => ({ scripts: { archive: 'teardown' } }),
   runHook: async () => {
     await archiveHook()
     return { success: true, output: '', exitCode: 0 }
@@ -56,6 +55,7 @@ beforeEach(async () => {
   await writeFile(join(repoPath, 'seed.txt'), 'seed\n')
   await git(['add', '-A'], repoPath)
   await git(['commit', '-qm', 'seed'], repoPath)
+  await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: teardown\n')
   await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
 })
 

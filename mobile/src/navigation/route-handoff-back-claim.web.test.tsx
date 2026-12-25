@@ -4,14 +4,14 @@ import { createBridgeRpcClient } from '../mobile-web-shell/bridge/bridge-rpc-cli
 import { BRIDGE_PROTOCOL_VERSION } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import { createBridgeInitFrame } from '../mobile-web-shell/bridge/protocol/bridge-init-frame'
 import { RpcClientProvider } from '../transport/connection/client-context.web'
-import { BackClaimScopeContext, RouteShownContext } from './route-shown'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import { useRouteHandoff } from './route-handoff.web'
 import { useBackClaim } from './use-back-claim.web'
 
 const routerBack = vi.hoisted(() => vi.fn())
 
 vi.mock('expo-router', () => ({
-  usePathname: () => '/h/host-1/session/wt-1',
+  useCanGoBack: () => true,
   useRouter: () => ({ canGoBack: () => true, back: routerBack })
 }))
 
@@ -77,12 +77,17 @@ function Screen({ dirty, onGuard, late }: { dirty: boolean; onGuard: () => void;
   return late ? <LateRouteHandoffChild /> : null
 }
 
-it('keeps a leave guard above the default pop of a route handoff mounted after it', () => {
+it('keeps a leave guard above later screen and layout pops', () => {
   const { client, pressBack } = connectedPage()
   const onGuard = vi.fn()
-  const render = (dirty: boolean, late: boolean) => (
+  const render = (dirty: boolean, late: boolean, active = true) => (
     <RpcClientProvider client={client}>
-      <Screen dirty={dirty} onGuard={onGuard} late={late} />
+      <BackClaimScopeContext value="screen">
+        <RouteBackActiveContext value={active}>
+          <Screen dirty={dirty} onGuard={onGuard} late={late} />
+        </RouteBackActiveContext>
+      </BackClaimScopeContext>
+      {late ? <LateRouteHandoffChild /> : null}
     </RpcClientProvider>
   )
 
@@ -96,6 +101,14 @@ it('keeps a leave guard above the default pop of a route handoff mounted after i
   expect(onGuard).toHaveBeenCalledTimes(1)
   expect(routerBack).not.toHaveBeenCalled()
 
+  // The incoming screen has suspended. Only the layout can pop it.
+  act(() => tree?.update(render(true, true, false)))
+  pressBack()
+
+  expect(routerBack).toHaveBeenCalledTimes(1)
+  expect(onGuard).toHaveBeenCalledTimes(1)
+
+  routerBack.mockClear()
   act(() => tree?.update(render(false, true)))
   pressBack()
 
@@ -140,7 +153,7 @@ it('prevents a hidden underlying screen from claiming Back over the pushed scree
       </BackClaimScopeContext>
       {pushed ? (
         <BackClaimScopeContext value="pushed">
-          <RouteShownContext value={true}>
+          <RouteShownContext value>
             <LateRouteHandoffChild />
           </RouteShownContext>
         </BackClaimScopeContext>

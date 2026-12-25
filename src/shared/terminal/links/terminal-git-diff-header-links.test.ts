@@ -23,4 +23,12 @@ describe('terminal git diff header paths', () => {
     expect(unprefixed('copy from src/app.ts')).toEqual([[10, 20]])
     expect(unprefixed('copy to src/app.ts')).toEqual([[8, 18]])
   })
+
+  it('guesses both repo-root paths on a git binary files line', () => {
+    expect(unprefixed('Binary files a/src/app.ts and b/src/app.ts differ')).toEqual([
+      [15, 25],
+      [32, 42]
+    ])
+    expect(unprefixed('see Binary files a/src/app.ts and b/src/app.ts differ')).toEqual([])
+  })
 })

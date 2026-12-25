@@ -1,17 +1,23 @@
 import { feedStartActions } from './feed-start-actions'
-import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
 import type { HomeSideChatBotRow } from '../bots/use-start-home-bot-side-chat'
 import { homeListStylesSheet } from '../home-list-styles'
+import {
+  indexText,
+  matchIndexed,
+  parseBotSearchQuery
+} from '../../../../src/shared/bots/bot-sidebar-search'
 
 // As many as Feed's Bots section shows; All bots has the rest.
 const QUICK_BOTS = 3
@@ -48,8 +54,9 @@ export function HomeFeedStartSheet(props: {
   const starts = feedStartActions(t, props)
   const sideChatWith = t('home.start.sideChatWith', 'Side chat with')
   return (
-    <BottomDrawer visible={props.visible} {...followUp.drawerProps}>
-      <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0}>
+    // Each level scrolls itself, so All bots' search stays above its list.
+    <BottomDrawer visible={props.visible} {...followUp.drawerProps} contentScrollable={false}>
+      <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0} shrink>
         {allBots ? (
           <>
             <View style={styles.header}>
@@ -58,12 +65,15 @@ export function HomeFeedStartSheet(props: {
                 leading={{ label: t('common.back', 'Back'), onPress: () => setAllBots(false) }}
               />
             </View>
-            <View style={homeListStyles.group}>
-              <MobileHomeBotRows rows={shown} grouped nameComputer={named} onOpen={startByKey} />
-            </View>
+            <SideChatBotSearch rows={shown} nameComputer={named} onOpen={startByKey} />
           </>
         ) : (
-          <>
+          <ScrollView
+            style={styles.shrink}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
             <View style={styles.header}>
               <SheetHeader title={t('home.start.title', 'Start')} />
             </View>
@@ -95,11 +105,90 @@ export function HomeFeedStartSheet(props: {
                 </ListGroup>
               </View>
             ) : null}
-          </>
+          </ScrollView>
         )}
       </PushLevels>
     </BottomDrawer>
   )
 }
 
-const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })
+/** All bots, filtered by name or computer as typed; its query goes when the page does. */
+function SideChatBotSearch(props: {
+  rows: readonly HomeSideChatBotRow[]
+  nameComputer: ReadonlySet<string> | undefined
+  onOpen: (row: { key: string }) => void
+}) {
+  const t = useMobileTranslation()
+  const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const searchStyles = useThemedStyles(searchStylesSheet)
+  const [query, setQuery] = useState('')
+  // The list's unfiltered height, held while filtering so the sheet doesn't shrink under the user.
+  const [listHeight, setListHeight] = useState<number>()
+  const indexed = useMemo(
+    () =>
+      props.rows.map((row) => ({
+        row,
+        name: indexText(row.title),
+        computer: indexText(row.hostLabel)
+      })),
+    [props.rows]
+  )
+  const parsed = parseBotSearchQuery(query)
+  const matches = parsed
+    ? indexed
+        .filter((entry) => matchIndexed(entry.name, parsed) || matchIndexed(entry.computer, parsed))
+        .map((entry) => entry.row)
+    : props.rows
+  return (
+    <>
+      <ScrollView
+        style={searchStyles.list}
+        contentContainerStyle={[
+          parsed && { minHeight: listHeight },
+          matches.length === 0 && searchStyles.noneFrame
+        ]}
+        // While filtering it only gives way, to the keyboard; it never grows back under the user.
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height
+          setListHeight((held) => (parsed && held !== undefined ? Math.min(held, height) : height))
+        }}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        {matches.length > 0 ? (
+          <View style={homeListStyles.group}>
+            <MobileHomeBotRows
+              rows={matches}
+              grouped
+              nameComputer={props.nameComputer}
+              onOpen={props.onOpen}
+            />
+          </View>
+        ) : (
+          <Text style={searchStyles.none}>{t('home.start.noBots', 'No bots')}</Text>
+        )}
+      </ScrollView>
+      {/* Under the list, in thumb reach; the sheet lifts it over the keyboard. */}
+      <MobileSearchField
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t('home.start.search', 'Search')}
+        style={searchStyles.field}
+      />
+    </>
+  )
+}
+
+const styles = StyleSheet.create({
+  header: { marginBottom: spacing.xs },
+  shrink: { flexShrink: 1, minHeight: 0 }
+})
+
+const searchStylesSheet = themedStyleSheet((colors) => ({
+  list: { flexShrink: 1, minHeight: 0 },
+  field: { marginTop: spacing.md },
+  noneFrame: { justifyContent: 'center' },
+  none: { ...type.body, color: colors.textMuted, textAlign: 'center', padding: spacing.xl }
+}))

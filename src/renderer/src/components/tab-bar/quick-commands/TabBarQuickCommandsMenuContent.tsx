@@ -188,7 +188,6 @@ export function TabBarQuickCommandsMenuContent({
         }
         // Why: a narrow strip hides the trigger, so Radix can't return focus there; restore where the shortcut fired unless the user clicked away.
         if (
-          !event.defaultPrevented &&
           !interactedOutsideRef.current &&
           triggerRef.current?.checkVisibility({ visibilityProperty: true }) === false
         ) {
@@ -208,6 +207,34 @@ export function TabBarQuickCommandsMenuContent({
       }}
       onKeyDown={(event) => {
         if (!showSearch && menuImeEnter.ownsKeyDown(event)) {
+          return
+        }
+        const content = event.currentTarget
+        const addButtons = [
+          ...content.querySelectorAll<HTMLButtonElement>('[data-quick-command-add]')
+        ]
+        const addButton =
+          event.target instanceof Element
+            ? event.target.closest<HTMLButtonElement>('[data-quick-command-add]')
+            : null
+        // Why: Radix prevents Tab and only focuses its own menu items, so the plain Add buttons
+        // need arrow-key focus handling of their own or keyboard users cannot reach them.
+        if (addButton) {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault()
+            const index = addButtons.indexOf(addButton)
+            const nextIndex = event.key === 'ArrowUp' ? index - 1 : (index + 1) % addButtons.length
+            if (nextIndex < 0) {
+              content.focus()
+            } else {
+              addButtons[nextIndex]?.focus()
+            }
+          }
+          return
+        }
+        if (event.key === 'ArrowDown' && !showSearch && addButtons.length > 0) {
+          event.preventDefault()
+          addButtons[0]?.focus()
           return
         }
         if (event.key !== 'Enter' || showSearch || filteredVisibleCommands.length !== 1) {

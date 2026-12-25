@@ -1,8 +1,8 @@
 // Where a side-panel row's hover card opens: left of the panel, over a stand-in main view, top at the
 // row's (shifted up at the window's bottom), covering nothing in the panel.
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureAutomation,
   fixtureChat,

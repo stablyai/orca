@@ -120,10 +120,16 @@ export function NativeChatUsageLimitActionsProvider({
   ])
   const intent = useRef<{ key: string; pending: boolean } | null>(null)
   const [preparing, setPreparing] = useState<string | null>(null)
+  const [prepared, setPrepared] = useState<{
+    key: string
+    request: AgentSessionContinuationRequest
+    onStarted?: () => void
+  } | null>(null)
   useLayoutEffect(() => {
     const current = { key: intentKey, pending: false }
     intent.current = current
     setPreparing(null)
+    setPrepared(null)
     return () => {
       if (intent.current === current) {
         intent.current = null
@@ -138,11 +144,6 @@ export function NativeChatUsageLimitActionsProvider({
       : undefined
   )
   const chatNaming = useStructuredChatTabNaming(chatTab)
-  const [prepared, setPrepared] = useState<{
-    key: string
-    request: AgentSessionContinuationRequest
-    onStarted?: () => void
-  } | null>(null)
   const request = prepared?.key === intentKey ? prepared.request : null
   const canHandOff =
     hasUsageLimitStop &&

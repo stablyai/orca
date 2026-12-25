@@ -28,12 +28,15 @@ export async function ownerViews(
   summary: boolean | undefined,
   includeLinks = true
 ): Promise<BotItem[]> {
+  const includeDescriptionSnippet =
+    summary === true && includeLinks && context.clientKind !== 'mobile'
   const views = await context.runtime.botItems.views(
     records,
     summary,
     false,
     itemsViewerOf(context),
-    includeLinks
+    includeLinks,
+    includeDescriptionSnippet
   )
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
   return views.map((view, index) => {

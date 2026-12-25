@@ -44,7 +44,6 @@ async function catalog(folder = true) {
       runtime,
       registrar: host.registrar,
       userDataPath: testState.dir,
-      rewatchMountedPaths: () => {},
       hostSend: async (id, channel, args) => {
         events.push([id, channel, ...args])
       }

@@ -4,19 +4,15 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import { dirname, join } from 'node:path'
 import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { isRecord } from './rust-pty-wire'
+import { isTransientConnectError } from './rust-pty-host-connect-errors'
+import { macTerminalHostIdentityArgs } from './mac-terminal-host-identity'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isRecord } from '#shared/validation/record'
 
 const HOST_READY_TIMEOUT_MS = 8_000
 const HOST_CONNECT_TIMEOUT_MS = 5_000
 const HOST_READY_POLL_MS = 30
 const CONNECT_RETRY_DELAY_MS = 25
-const TRANSIENT_CONNECT_ERROR_CODES = new Set([
-  'ENOENT',
-  'EBUSY',
-  'EPIPE',
-  'ECONNREFUSED',
-  'ECONNRESET'
-])
 
 export type RustPtyHostEndpoint = {
   socketPath: string
@@ -218,6 +214,7 @@ export async function ensureDetachedRustPtyHostServer(
     endpoint.pidPath,
     // Keep pre- and post-handover Windows PTY descendants bound to orca-terminal-host's own kill-on-close job.
     ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
+    ...(await macTerminalHostIdentityArgs(dirname(endpoint.tokenPath))),
     ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
   ]
   if (options?.wrapLaunch) {
@@ -230,20 +227,12 @@ export async function ensureDetachedRustPtyHostServer(
       }
       console.warn(
         '[rust-pty-host] Scoped detached host launch failed; retrying plain:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
   }
   await spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
   return token
-}
-
-function isTransientConnectError(error: unknown): boolean {
-  return (
-    isRecord(error) &&
-    typeof error.code === 'string' &&
-    TRANSIENT_CONNECT_ERROR_CODES.has(error.code)
-  )
 }
 
 export async function connectDetachedRustPtySocket(

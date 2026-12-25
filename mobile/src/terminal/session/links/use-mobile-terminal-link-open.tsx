@@ -3,11 +3,13 @@ import { MobileLinkActionSheet } from '../../../browser/link-open/MobileLinkActi
 import { openMobileWebLink } from '../../../browser/link-open/mobile-web-link-open'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 
+export type MobileTerminalLinkOpenController = Pick<
+  MobileSessionController,
+  'activeHandleRef' | 'linkOpenMode' | 'activeSessionTab'
+>
+
 export function useMobileTerminalLinkOpen(
-  controller: Pick<
-    MobileSessionController,
-    'activeHandleRef' | 'linkOpenMode' | 'activeSessionTab'
-  >,
+  controller: MobileTerminalLinkOpenController,
   openInOrca: ((url: string) => void) | undefined
 ) {
   const { activeHandleRef, linkOpenMode } = controller

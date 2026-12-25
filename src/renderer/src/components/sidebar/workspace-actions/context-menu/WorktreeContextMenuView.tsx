@@ -7,23 +7,18 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WindowClaims,
-  type WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import {
-  getWindowMoveDestinations,
-  ownerWindowKeyOfProject
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
+import { orderHoldListOf } from '../../worktree-list/listing/use-order-hold'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
@@ -46,7 +41,13 @@ const LazyWorktreeContextMenuPopup = lazyWithRetry(
   { reloadKey: 'worktree-context-menu-popup' }
 )
 
-export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
+export default function WorktreeContextMenuView({
+  model,
+  windowMarker = false
+}: {
+  model: WorktreeContextMenuModel
+  windowMarker?: boolean
+}) {
   const {
     children,
     contextMenuOpenedAtRef,
@@ -102,8 +103,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
-    const bounds = event.currentTarget.getBoundingClientRect()
-    setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    setMenuPoint({
+      x: event.clientX,
+      y: event.clientY,
+      orderHoldList: orderHoldListOf(event.currentTarget)
+    })
 
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)
@@ -127,39 +131,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     const isBotHome =
       parseWorkspaceKey(worktree.id)?.type === 'folder' &&
       readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktree.id)
-    const projectOwnerKey = repo ? ownerWindowKeyOfProject(hostId, repo.id) : MAIN_WINDOW_KEY
-    const enclosingProjectWindow =
-      repo && projectOwnerKey !== MAIN_WINDOW_KEY
-        ? { windowKey: projectOwnerKey, label: repo.displayName }
-        : null
-    const describeWindow = (entry: WindowClaims): string | null => {
-      const primary = entry.claims[0]
-      if (!primary) {
-        return null
-      }
-      if (primary.kind === 'project') {
-        const ownerRepo = state.repos.find(
-          (candidate) =>
-            candidate.id === primary.repoId && getRepoExecutionHostId(candidate) === primary.hostId
-        )
-        return ownerRepo?.displayName ?? null
-      }
-      if (primary.kind === 'workspace') {
-        const ownerWorktree = state.getKnownWorktreeById(primary.workspaceKey, primary.hostId)
-        return ownerWorktree?.displayName || null
-      }
-      if (primary.kind === 'bot') {
-        return readHostBots(primary.hostId).find((bot) => bot.id === primary.botId)?.name ?? null
-      }
-      return null
-    }
-
     setOpenedWorkspaceClaim(workspaceClaim)
     setWindowDestinations(
       getWindowMoveDestinations(workspaceClaim, {
         isBotHome,
-        enclosingProjectWindow,
-        describeWindow
+        describeClaim: (claim) => describeRendererWindowClaim(claim, state)
       })
     )
     setMenuOpenState(true)
@@ -206,14 +182,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             model={model}
             openedFromAgentRow={openedFromAgentRow}
             agentRow={matchedRow}
-            // Chromium reports Shift+F10 as a mouse context menu with no button.
-            openedFromKeyboard={
-              openEvent instanceof PointerEvent &&
-              (openEvent.pointerType === '' ||
-                (openEvent.pointerType === 'mouse' && openEvent.button === -1))
-            }
+            // Keyboard-opened contextmenu events carry no pointer type.
+            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
             workspaceClaim={openedWorkspaceClaim}
             windowDestinations={windowDestinations}
+            windowMarker={windowMarker}
             onMenuOpenChange={handleMenuOpenChange}
           />
         </React.Suspense>

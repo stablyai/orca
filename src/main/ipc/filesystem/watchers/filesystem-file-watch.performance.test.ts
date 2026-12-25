@@ -21,12 +21,20 @@ type FakeWatch = {
 const subscribes: FakeWatch[] = []
 // Held subscribes model a helper still arming the watch.
 let holdSubscribes = false
+let holdStat: Promise<void> | undefined
+let heldStatDone: Promise<unknown> | undefined
 
 // Counted at the module seam: the bun pool does not rebind named fs imports to countIo's spies.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
   const { wrapIo } = await import('../../../../shared/testing/operation-count.test-support')
-  return { ...actual, stat: wrapIo('fs', actual.stat), realpath: wrapIo('fs', actual.realpath) }
+  const rawStat = actual.stat
+  const stat = wrapIo('fs', (...args: Parameters<typeof rawStat>) => {
+    const wait = holdStat
+    holdStat = undefined
+    return wait ? (heldStatDone = wait.then(() => rawStat(...args))) : rawStat(...args)
+  })
+  return { ...actual, stat, realpath: wrapIo('fs', actual.realpath) }
 })
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../access/local-file-access-resolution', () => ({
@@ -98,6 +106,7 @@ beforeEach(async () => {
   dir = await realpath(mkdtempSync(join(tmpdir(), 'file-watch-')))
   subscribes.length = 0
   holdSubscribes = false
+  holdStat = heldStatDone = undefined
   io = countIo()
 })
 
@@ -259,5 +268,48 @@ describe('file watch owner', () => {
     watch.hooks.onInterruption?.()
     await vi.waitFor(() => expect(sender.sent).toHaveLength(1))
     expect(io.delta(before).fs).toBe(1)
+  })
+
+  it('looks once per rescan the helper asks for while OS events are stalled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const path = file('stalled.txt')
+    const sender = fakeSender()
+    await watchFile(sender, { id: 'a', filePath: path }, store)
+    writeFileSync(path, 'written during the stall')
+    const before = io.read()
+    subscribes[0].hooks.onOverflow?.()
+    await vi.waitFor(() => expect(sender.sent).toHaveLength(1))
+    expect(sender.sent[0]).toMatchObject({ kind: 'update', snapshot: { state: 'bound' } })
+    expect(io.delta(before).fs).toBe(1)
+    renameSync(file('stalled.tmp', 'replaced during stall'), path)
+    subscribes[0].hooks.onOverflow?.()
+    await vi.waitFor(() => expect(sender.sent).toHaveLength(2))
+    expect([subscribes.length, subscribes[0].unsubscribe.mock.calls.length]).toEqual([2, 1])
+    rmSync(path)
+    subscribes[1].hooks.onOverflow?.()
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    expect(subscribes[1].unsubscribe).toHaveBeenCalledTimes(1)
+    expect(sender.sent[2]).toMatchObject({ kind: 'delete', snapshot: { state: 'missing' } })
+    writeFileSync(path, 'back')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect([sender.sent.length, subscribes.length]).toEqual([4, 3]))
+  })
+
+  it('fences concurrent onTerminalError and onOverflow recovery so no subscription leaks', async () => {
+    const [path, sender] = [file('race.txt'), fakeSender()]
+    await watchFile(sender, { id: 'a', filePath: path }, store)
+    renameSync(file('race.tmp', 'replaced'), path)
+    subscribes[0].hooks.onOverflow?.()
+    let releaseStat!: () => void
+    holdStat = new Promise<void>((resolve) => (releaseStat = resolve))
+    subscribes[0].hooks.onTerminalError?.(new Error('File watcher root was deleted'))
+    await vi.waitFor(() => expect([subscribes.length, sender.sent.length]).toEqual([2, 1]))
+    releaseStat()
+    await heldStatDone
+      ?.then(() => undefined)
+      .then(() => undefined)
+      .then(() => undefined)
+    unwatchFile(sender, 'a')
+    expect([subscribes.length, subscribes[1].unsubscribe.mock.calls.length]).toEqual([2, 1])
   })
 })

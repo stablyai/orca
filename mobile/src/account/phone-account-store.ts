@@ -1,0 +1,131 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import * as z from 'zod'
+import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import {
+  deletePairingKeychainItem,
+  readPairingKeychainItem,
+  writePairingKeychainItem
+} from '../host-credentials/pairing-keychain'
+
+const KEYCHAIN_KEY = 'orca.phone-account'
+// Without it the keychain is not read. iOS keeps the keychain after the app is deleted; a new install starts signed out.
+const IN_USE_KEY = 'orca:phone-account-in-use'
+
+/** A sign-in whose page is open. Stored, as the system may close the app under that page. */
+const SignInAttempt = lazyZodSchema(() =>
+  z.object({
+    state: z.string(),
+    nonce: z.string(),
+    codeVerifier: z.string(),
+    startedAt: z.number()
+  })
+)
+export type SignInAttempt = z.infer<typeof SignInAttempt>
+
+const PhoneSession = lazyZodSchema(() =>
+  z.object({
+    userId: z.string(),
+    email: z.string(),
+    accessToken: z.string(),
+    refreshToken: z.string(),
+    /** By this phone's clock, so one that is set wrong still refreshes in time. */
+    refreshedAt: z.number(),
+    accessTokenLifeMs: z.number(),
+    /** This sign-in's own key pair: what a computer seals its pairing code to. */
+    phoneKey: z.object({ publicKeyB64: z.string(), secretKeyB64: z.string() }),
+    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
+  })
+)
+export type PhoneSession = z.infer<typeof PhoneSession>
+
+const PhoneAccountRecord = lazyZodSchema(() =>
+  z.object({
+    session: PhoneSession.nullable(),
+    attempt: SignInAttempt.nullable(),
+    /** Refresh tokens of sign-ins that ended here and that the service has not heard of yet. */
+    ended: z.array(z.string())
+  })
+)
+type PhoneAccountRecord = z.infer<typeof PhoneAccountRecord>
+
+const EMPTY: PhoneAccountRecord = { session: null, attempt: null, ended: [] }
+
+async function read(): Promise<PhoneAccountRecord> {
+  if ((await AsyncStorage.getItem(IN_USE_KEY)) === null) {
+    return EMPTY
+  }
+  const raw = await readPairingKeychainItem(KEYCHAIN_KEY)
+  if (raw === null) {
+    return EMPTY
+  }
+  try {
+    return PhoneAccountRecord.parse(JSON.parse(raw))
+  } catch {
+    // A parse error quotes what it read; keep it out of any log.
+    return EMPTY
+  }
+}
+
+async function write(record: PhoneAccountRecord): Promise<void> {
+  if (record.session || record.attempt || record.ended.length > 0) {
+    await writePairingKeychainItem(KEYCHAIN_KEY, JSON.stringify(record))
+    // Last: set before a write that fails, it would bring back what an earlier install left there.
+    await AsyncStorage.setItem(IN_USE_KEY, '1')
+    return
+  }
+  await deletePairingKeychainItem(KEYCHAIN_KEY)
+  await AsyncStorage.removeItem(IN_USE_KEY)
+}
+
+/** The phone's account as one keychain item, so a sign-in or a sign-out is stored whole or not at all. */
+export class PhoneAccountStore {
+  private record: PhoneAccountRecord | null = null
+  private reading: Promise<boolean> | null = null
+  private writes: Promise<void> = Promise.resolve()
+  private stored: PhoneAccountRecord | null = null
+
+  /** Empty until `load` has answered true. */
+  get current(): PhoneAccountRecord {
+    return this.record ?? EMPTY
+  }
+
+  /** False while the keychain can't be read, which says nothing about being signed in; ask again later. */
+  load(): Promise<boolean> {
+    if (this.record) {
+      return Promise.resolve(true)
+    }
+    this.reading ??= read()
+      .then(
+        (record) => {
+          this.record = record
+          this.stored = record
+          return true
+        },
+        () => false
+      )
+      .finally(() => {
+        this.reading = null
+      })
+    return this.reading
+  }
+
+  /** Counts at once, stored or not: a sign-out holds on a phone that can't write. Rejects if it can't. */
+  change(change: Partial<PhoneAccountRecord>): Promise<void> {
+    const next = { ...this.current, ...change }
+    this.record = next
+    const written = this.writes.then(async () => {
+      await write(next)
+      this.stored = next
+    })
+    this.writes = written.catch(() => {})
+    return written
+  }
+
+  /** Stores what an earlier change could not. */
+  async settle(): Promise<void> {
+    await this.writes
+    if (this.stored !== this.record) {
+      await this.change({})
+    }
+  }
+}

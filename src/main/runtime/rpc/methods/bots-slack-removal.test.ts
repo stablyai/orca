@@ -21,6 +21,7 @@ function removeFromT1({
   const context = {
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [saved], update },
+      notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
     }
   }
@@ -135,6 +136,7 @@ it('forgetGrant clears uninstalled Slack apps (including legacy slack-only recor
           recorded.set(botId, edit(target as Bot))
         }
       },
+      notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
     }
   }
@@ -171,6 +173,7 @@ it('forgetGrant returns failure when local cleanup of an uninstalled Slack app f
             throw new Error('disk_full')
           }
         },
+        notifyConnectorStatusChanged: () => {},
         getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
       }
     }
@@ -225,6 +228,7 @@ it('forgetGrant returns failure when slackState fails while still cleaning up ot
           recorded.set(botId, edit(target as Bot))
         }
       },
+      notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
     }
   }

@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageBreakdownRow,
@@ -9,7 +9,12 @@ import type {
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
-import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
@@ -61,15 +66,13 @@ export function buildSummary(
     turns += row.turnCount
     zeroCacheReadTurns += row.zeroCacheReadTurnCount
     const modelKey = row.model ?? 'Unknown model'
-    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.inputTokens + row.outputTokens)
-    byProject.set(
-      row.projectLabel,
-      (byProject.get(row.projectLabel) ?? 0) + row.inputTokens + row.outputTokens
-    )
+    const rowTokens = totalClaudeTokens(row)
+    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + rowTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + rowTokens)
   })
 
   const topModel = highestUsageKey(byModel)
-  const topProject = highestUsageKey(byProject)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,
@@ -180,9 +183,7 @@ export function buildBreakdown(
     }
   }
 
-  return [...rows.values()].sort((left, right) => {
-    const leftTotal = left.inputTokens + left.outputTokens
-    const rightTotal = right.inputTokens + right.outputTokens
-    return rightTotal - leftTotal
-  })
+  return [...rows.values()].sort(
+    (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+  )
 }

@@ -43,7 +43,8 @@ describe('detectLanguage', () => {
     ['#!/usr/bin/env -S uv run --script', 'python'],
     ['#!/usr/bin/env -S uv run --with sh --script', 'python'],
     ['#!/usr/bin/env Rscript', 'r'],
-    ['#!/usr/bin/env python3', 'python']
+    ['#!/usr/bin/env python3', 'python'],
+    ['#!/usr/bin/env -S PYTHONPATH=/opt/custom/modules/:${PYTHONPATH} python', 'python']
   ] as const)('maps %s to %s', (shebang, expected) => {
     expect(detectLanguage('bin/tool', `${shebang}\n`)).toBe(expected)
   })

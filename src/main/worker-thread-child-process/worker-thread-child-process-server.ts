@@ -1,18 +1,18 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import {
-  nativeExecutableResolver,
-  type NativeExecutableSelection
-} from '@orca/process-host/native-executable-resolution'
+import type { NativeExecutableSelection } from '@orca/process-host/native-executable-resolution'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
+import { resolveSpawnExecutableAsync } from '@orca/process-host/spawn-resolution'
 import { spawnProcess } from '@orca/process-host'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import {
+  spawnWorkerThreadProviderOwner,
+  toErrorPayload
+} from './worker-thread-provider-owner-server'
 import { resolveWorkerTreeKillArgs, discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -21,20 +21,6 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
-}
-
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
@@ -57,6 +43,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   const spawnChild = (
     { id, spec }: Extract<WorkerThreadChildRequest, { type: 'spawn' }>,
     selection: NativeExecutableSelection | undefined,
+    resolvedProgram: string | undefined,
     table: Awaited<typeof identity>
   ): void => {
     let child: ChildProcessWithoutNullStreams
@@ -65,7 +52,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       const resolved = resolveWorkerTreeKillArgs(
         spec,
         (owner) => children.get(owner)?.child,
-        table?.readWindowsProcessCreationTime
+        table?.readWindowsProcessCreationTime,
+        table ? table.isWindowsProcessStartTimeAvailable : () => false
       )
       droppedTreeRootPids = resolved.droppedPids
       const env =
@@ -76,7 +64,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
             : undefined
       port.postMessage({ type: 'launching', id })
       child = spawnProcess(
-        { ...spec, args: resolved.args, env, stdio: ['pipe', 'pipe', 'pipe'] },
+        {
+          ...spec,
+          ...(resolvedProgram !== undefined ? { program: resolvedProgram } : {}),
+          args: resolved.args,
+          env,
+          stdio: ['pipe', 'pipe', 'pipe']
+        },
         selection
       )
     } catch (error) {
@@ -165,6 +159,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     request: Extract<WorkerThreadChildRequest, { type: 'spawn' }>
     early: WorkerThreadChildRequest[]
     selection?: NativeExecutableSelection
+    resolvedProgram?: string
   }
   const queued = new Map<number, QueuedLaunch>()
   // Launches whose PATH lookup settled, in that order; a withdrawn one is skipped when reached.
@@ -181,7 +176,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       return
     }
     queued.delete(entry.request.id)
-    spawnChild(entry.request, entry.selection, table)
+    spawnChild(entry.request, entry.selection, entry.resolvedProgram, table)
     for (const request of entry.early) {
       handle(request)
     }
@@ -208,24 +203,19 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     if (request.type === 'spawn') {
       const entry: QueuedLaunch = { request, early: [] }
       queued.set(request.id, entry)
-      if (process.platform !== 'darwin') {
+      const lookup = resolveSpawnExecutableAsync(request.spec.program, request.spec.env)
+      if (!lookup) {
         makeStartable(entry)
         return
       }
-      // macOS resolves PATH itself; each launch looks up async so a slow PATH directory blocks no other child.
-      void nativeExecutableResolver
-        .resolveAsync(request.spec.program, request.spec.env)
-        .then(
-          (selection) => {
-            entry.selection = selection
-          },
-          () => {}
-        )
-        .then(() => {
-          if (queued.get(request.id) === entry) {
-            makeStartable(entry)
-          }
-        })
+      // Resolve PATH async so a slow directory blocks no other queued child launch.
+      void lookup.then((resolved) => {
+        entry.selection = resolved.selection
+        entry.resolvedProgram = resolved.program
+        if (queued.get(request.id) === entry) {
+          makeStartable(entry)
+        }
+      })
       return
     }
     const waiting = queued.get(request.id)

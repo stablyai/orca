@@ -48,6 +48,10 @@ type Answer = {
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
+const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
+const paneKeysByHost = new WeakMap<Readonly<Record<string, BotOwnWork>>, ReadonlySet<string>>()
+let cachedPaneKeys: ReadonlySet<string> | undefined
+
 const ownWork = createBotHostPerBotRead<BotOwnWork, Answer>({
   method: 'bots.chats.own',
   // A chat's record (created, renamed, ended), a thread link turning it into a thread, or a worker.
@@ -59,6 +63,28 @@ const ownWork = createBotHostPerBotRead<BotOwnWork, Answer>({
     )
   },
   same: (a, b) => sameJson(a.chats, b.chats) && sameJson(a.others, b.others),
+  onPublish: (before, after, wanted) => {
+    if (!cachedPaneKeys) {
+      return
+    }
+    const ids =
+      wanted === 'all' ? new Set([...Object.keys(before ?? {}), ...Object.keys(after)]) : wanted
+    for (const id of ids) {
+      const previous = before?.[id]?.others?.paneKeys
+      const next = after[id]?.others?.paneKeys
+      if (
+        previous !== next &&
+        (previous?.length !== next?.length || previous?.some((key, index) => key !== next?.[index]))
+      ) {
+        cachedPaneKeys = undefined
+        return
+      }
+    }
+    const hostKeys = before && paneKeysByHost.get(before)
+    if (hostKeys) {
+      paneKeysByHost.set(after, hostKeys)
+    }
+  },
   scoped: { maxIds: BOT_CHATS_OWN_MAX_IDS },
   shouldReadBot: isBotOwnedByThisWindow,
   shouldReadHost: ownsAnyBotOnHost
@@ -104,7 +130,7 @@ export function useBotsStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
   entries: readonly { bot: BotRef | null; workers: readonly W[] }[]
 ): (readonly W[])[] {
   const hasOwnedBots = entries.some((entry) => entry.bot !== null)
-  const all = ownWork.useAll(hasOwnedBots)
+  const all = ownWork.useAll(hasOwnedBots, (values) => values)
   return useMemo(
     () =>
       entries.map(({ bot, workers }) =>
@@ -124,9 +150,6 @@ export function useBotsStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
 export const readBotOthersWorkScope = (bot: BotRef) =>
   botOthersWorkScope(ownWork.lastValue(bot)?.others)
 
-const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
-const paneKeysByHost = new WeakMap<Readonly<Record<string, BotOwnWork>>, ReadonlySet<string>>()
-
 function hostOthersPaneKeys(values?: Readonly<Record<string, BotOwnWork>>): ReadonlySet<string> {
   if (!values) {
     return EMPTY_PANE_KEYS
@@ -141,21 +164,29 @@ function hostOthersPaneKeys(values?: Readonly<Record<string, BotOwnWork>>): Read
   return keys
 }
 
+function allOthersPaneKeys(
+  all: ReadonlyMap<ExecutionHostId, Readonly<Record<string, BotOwnWork>>>
+): ReadonlySet<string> {
+  if (all.size === 0) {
+    return EMPTY_PANE_KEYS
+  }
+  if (cachedPaneKeys) {
+    return cachedPaneKeys
+  }
+  if (all.size === 1) {
+    cachedPaneKeys = hostOthersPaneKeys(all.values().next().value)
+  } else {
+    const combined = new Set([...all.values()].flatMap((v) => [...hostOthersPaneKeys(v)]))
+    cachedPaneKeys = combined.size > 0 ? combined : EMPTY_PANE_KEYS
+  }
+  return cachedPaneKeys
+}
+
 export function useAllBotOthersWorkPaneKeys(): ReadonlySet<string> {
   const hasBots = useSyncExternalStore(
     subscribeToBotChanges,
     () => readBots().length > 0,
     () => false
   )
-  const all = ownWork.useAll(hasBots)
-  return useMemo(() => {
-    if (!hasBots || all.size === 0) {
-      return EMPTY_PANE_KEYS
-    }
-    if (all.size === 1) {
-      return hostOthersPaneKeys(all.values().next().value)
-    }
-    const combined = new Set([...all.values()].flatMap((v) => [...hostOthersPaneKeys(v)]))
-    return combined.size > 0 ? combined : EMPTY_PANE_KEYS
-  }, [hasBots, all])
+  return ownWork.useAll(hasBots, allOthersPaneKeys)
 }

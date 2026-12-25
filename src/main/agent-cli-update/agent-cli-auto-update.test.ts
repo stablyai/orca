@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { describe, beforeEach, afterEach, expect, it, vi } from 'vitest'
 import * as durable from '../../shared/secure-storage/secure-file-async-write'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { Store } from '../persistence/loading-store/store'
 import { createAgentCliAutoUpdate } from './agent-cli-auto-update'
 import {
   readAgentCliAutoUpdateAttempt,
@@ -76,22 +75,12 @@ const cli = {
 const install = { program: cli.program, channel: 'stable' } as const
 const targetVersion = '2.0.0'
 function setup() {
-  let settings = getDefaultSettings('/home/user')
+  const settings = getDefaultSettings('/home/user')
   settings.agentCliUpdateMode = 'auto'
-  const flush = vi.fn<Store['updateSettingsAndFlush']>(async (patch, options) => {
-    if (options?.shouldUpdate?.(settings)) {
-      settings = { ...settings, ...patch }
-    }
-    return settings
-  })
   const busy = vi.fn(() => false)
   const changed = vi.fn()
-  const runner = createAgentCliAutoUpdate(
-    { getSettings: () => settings, updateSettingsAndFlush: flush },
-    busy,
-    changed
-  )
-  return { runner, changed, busy, settings, flush }
+  const runner = createAgentCliAutoUpdate({ getSettings: () => settings }, busy, changed)
+  return { runner, changed, busy, settings }
 }
 beforeEach(async () => {
   vi.resetAllMocks()
@@ -189,21 +178,6 @@ it.skipIf(process.platform === 'win32')('revokes queued admission on opt-out', a
   expect(changed).not.toHaveBeenCalled()
   expect(await readAgentCliAutoUpdateAttempt(install)).toBeUndefined()
 })
-it.skipIf(process.platform === 'win32')(
-  'awards only one durable prompt claim to competing windows',
-  async () => {
-    const { runner, settings, flush } = setup()
-    delete settings.agentCliUpdateMode
-    const claims = await Promise.all([runner.claimPrompt(), runner.claimPrompt()])
-    expect(claims.filter((result) => result.claimed)).toHaveLength(1)
-    expect(flush).toHaveBeenCalledWith(
-      { agentCliAutoUpdatePromptSeen: true },
-      expect.objectContaining({ notifyListeners: true })
-    )
-    expect(await runner.claimPrompt()).toEqual({ claimed: false })
-  }
-)
-
 it.skipIf(process.platform === 'win32')('finishes a started mutation after opt-out', async () => {
   const { runner, settings, changed } = setup()
   vi.mocked(runAgentCliUpdate).mockImplementation(async (_agent, _settings, auto) => {
@@ -374,13 +348,12 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
   })
 
   it.each(['off', 'remind', 'pending'] as const)(
-    'enforces host %s for planning, retries and invitations',
+    'enforces host %s for planning and retries over the default',
     async (decision) => {
-      const { runner, settings, flush } = setup()
+      const { runner, settings } = setup()
       delete settings.agentCliUpdateMode
+      settings.agentCliAutoUpdateDefault = 'on'
       mode = decision
-      expect(await runner.claimPrompt()).toEqual({ claimed: false })
-      expect(flush).not.toHaveBeenCalled()
       expect(await runner.autoPlan()).toBeNull()
       expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
       expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })

@@ -12,7 +12,7 @@ const launches = vi.hoisted((): Launch[] => [])
 vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorktree: () => true
 }))
-vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-create', () => ({
+vi.mock('@/lib/workspace/tabs/terminal-tab-create', () => ({
   createNewTerminalTab: (_worktreeId: string, _tab: unknown, options: Launch) =>
     launches.push(options)
 }))

@@ -147,6 +147,9 @@ export function GitHubItemDialogPRHeader({
                 : t('auto.components.GitHubItemDialog.c43fe79ee0', 'Copy GitHub link')}
             </TooltipContent>
           </Tooltip>
+          <span role="status" className="sr-only">
+            {linkCopied && t('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied')}
+          </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
