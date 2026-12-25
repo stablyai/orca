@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { cleanCloudServiceOrigin } from '../../../src/shared/network/cloud-service-url'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
@@ -7,6 +6,7 @@ import type {
 import { noAccountDeletion } from './phone-account-deletion'
 import type { PhoneSession } from './phone-account-store'
 import { createServicePhoneAccount } from './service-phone-account'
+import { signInServiceUrl } from './sign-in-service-url'
 
 export type SignInMethod = 'apple' | 'google' | 'github' | 'email' | 'company'
 
@@ -78,13 +78,7 @@ const OFF: PhoneAccount = {
   start: () => () => {}
 }
 
-// The app's own switch. Null is off, where nothing is asked, read or stored. Only a development build can
-// turn it on; opening it for everyone means naming the production service here.
-const serviceUrl =
-  typeof __DEV__ !== 'undefined' && __DEV__
-    ? cleanCloudServiceOrigin(process.env.EXPO_PUBLIC_ORCA_ACCOUNT_SERVICE, true)
-    : null
-export const phoneAccount = serviceUrl ? createServicePhoneAccount(serviceUrl) : OFF
+export const phoneAccount = signInServiceUrl ? createServicePhoneAccount(signInServiceUrl) : OFF
 
 export function usePhoneAccountState(): PhoneAccountState {
   return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.getState)
