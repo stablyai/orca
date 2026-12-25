@@ -1,6 +1,7 @@
 import type { AgentSessionContextReportResult } from '../../../../shared/agent-session/conversation-context/agent-session-context-details'
 import { claudeContextDetailsFromControl } from '../../context-usage/claude-context-details'
 import type { ClaudeSession, ClaudeSessionExit } from '../claude-structured-session-state'
+import { readClaudeOwnTitle } from '../../transcripts/claude-own-title'
 import { claudeHeldSends } from '../turns/claude-command-lifecycle'
 
 /** Sends the live or just-exited child left unanswered; once its exit settled, none. */
@@ -25,6 +26,14 @@ export function claudeHoldsLiveProviderProcess(sessions: ReadonlyMap<string, Cla
       session.connection.pid !== undefined &&
       session.connection.exitVerdict.root === 'live'
     )
+  }
+}
+
+/** The title Claude generated for a live child's conversation. */
+export function claudeOwnTitleOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return async (sessionId: string): Promise<string | null> => {
+    const session = sessions.get(sessionId)
+    return session ? readClaudeOwnTitle(session) : null
   }
 }
 
