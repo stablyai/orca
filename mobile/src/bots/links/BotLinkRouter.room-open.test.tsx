@@ -14,10 +14,11 @@ import { publishBotLink, readPendingBotLink } from './pending-bot-link'
 
 const nav = vi.hoisted(() => {
   const root: { state: HostStackNavigationState | undefined } = { state: undefined }
+  const opened: { current: unknown } = { current: undefined }
   return {
     ...root,
     listeners: new Set<() => void>(),
-    opened: { current: undefined as unknown },
+    opened,
     dispatch: vi.fn(),
     push: vi.fn(),
     replace: vi.fn()
