@@ -191,9 +191,16 @@ export function useActivityInboxKeyboard({
         pendingFocusRef.current = null
         setFocusedKey(null)
         suppressRepeat.current = true
+        // The row opened before it can leave from above, moving this one out of view.
+        requestAnimationFrame(() => {
+          const button = listRef.current && rowButton(listRef.current, entry.key)
+          button
+            ?.closest(`[${ROW_ATTRIBUTE}]`)
+            ?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        })
       }
     },
-    [openEntry]
+    [listRef, openEntry]
   )
 
   // Opening a row can drop the one opened before it, so a repeated press can land on a different row.
