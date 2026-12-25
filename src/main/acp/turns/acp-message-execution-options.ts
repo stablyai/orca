@@ -23,6 +23,7 @@ import {
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
+import { refusedEffortRollback } from './acp-refused-effort-rollback'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
@@ -103,6 +104,12 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  const rollback = refusedEffortRollback(
+    session,
+    options.effort,
+    setOption,
+    confirmsListedEffortAtSend(session.spec.agent)
+  )
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -115,6 +122,7 @@ export async function prepareAcpMessageOptions(
       if (leavesOutRefusedEffort) {
         continue
       }
+      await rollback?.()
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),

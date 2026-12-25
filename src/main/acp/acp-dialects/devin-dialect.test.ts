@@ -225,5 +225,21 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
       applyAcpMessageOptions(session, { model: 'swe-2-1-minimal' }, setOption, () => true)
     ).rejects.toThrow(/has no minimal reasoning effort/)
     expect(writes).toEqual([])
+
+    serverModel = 'claude-opus-5-5-medium'
+    serverEffort = 'high'
+    options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'loaded')
+    writes.length = 0
+    await expect(
+      applyAcpMessageOptions(session, { model: 'swe-2-1-minimal' }, setOption, () => true)
+    ).rejects.toThrow(/has no minimal reasoning effort/)
+    expect(serverModel).toBe('claude-opus-5-5-medium')
+    expect(serverEffort).toBe('high')
+    expect(options.currentModel()).toBe('claude-opus-5-5-medium')
+    expect(writes).toEqual([
+      ['model', 'swe-2-1-medium'],
+      ['model', 'claude-opus-5-5-medium'],
+      ['thought_level', 'high']
+    ])
   })
 })
