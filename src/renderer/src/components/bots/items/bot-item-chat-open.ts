@@ -19,8 +19,10 @@ export async function openBotItemChat(
   signal: AbortSignal,
   onOpened: (() => void) | null
 ): Promise<void> {
-  // A replaced Home Chat is listed as a plain chat, so only those need asking about.
-  if (item.chat.gone || item.chat.kind !== 'chat') {
+  const { id, kind, gone } = item.chat
+  // A replaced Home Chat reads as a plain chat, or still as Home on a page read before the change.
+  const mayBeOldHome = kind === 'chat' || (kind === 'home' && id !== bot.chatSessionId)
+  if (gone || !mayBeOldHome) {
     openBotSession(bot, sessionId)
     onOpened?.()
     return

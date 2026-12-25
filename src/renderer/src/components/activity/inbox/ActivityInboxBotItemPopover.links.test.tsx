@@ -314,7 +314,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
       <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
         <BotItemChatLink
           bot={fixtureCos}
-          item={{ uid: 'item-1', chat: { id: 'sess-1', kind: 'home', title: null } }}
+          item={{ uid: 'item-1', chat: { id: 'sess-1', kind: 'thread', title: null } }}
           chat={{ sessionId: 'sess-1', isHome: false, gone: false }}
           title="PR triage chat"
         />
@@ -558,7 +558,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
         <PopoverLinkHarness>
           <BotItemChatLink
             bot={fixtureCos}
-            item={{ uid: 'item-1', chat: { id: 'sess-focus', kind: 'home', title: null } }}
+            item={{ uid: 'item-1', chat: { id: 'sess-focus', kind: 'thread', title: null } }}
             chat={{ sessionId: 'sess-focus', isHome: false, gone: false }}
             title="Home Chat"
           />

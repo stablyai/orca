@@ -12,21 +12,20 @@ vi.mock('@/lib/bot-hosts', async (original) => ({
 }))
 vi.mock('../bot-session-open', () => ({ openBotSession: vi.fn() }))
 
-const item = {
-  uid: 'item-1',
-  chat: { id: 'old-home', kind: 'chat', title: null }
-} as const
-
 beforeEach(() => {
   vi.clearAllMocks()
   useAppStore.setState({ activeWorktreeId: 'folder:before' })
 })
 
 /** Clicks Chat, does `meanwhile` while the host is asked, then lets it answer the current Home. */
-async function clickThenAnswer(meanwhile: (page: AbortController) => void): Promise<void> {
+async function clickThenAnswer(
+  meanwhile: (page: AbortController) => void,
+  kind: 'home' | 'chat' = 'chat'
+): Promise<void> {
   const answer = Promise.withResolvers<{ sessionId: string }>()
   vi.mocked(callBotRpc).mockReturnValueOnce(answer.promise)
   const page = new AbortController()
+  const item = { uid: 'item-1', chat: { id: 'old-home', kind, title: null } }
   const opening = openBotItemChat(fixtureCos, item, 'old-home', page.signal, null)
   meanwhile(page)
   answer.resolve({ sessionId: 'new-home' })
@@ -39,5 +38,10 @@ it('a late answer opens the chat only while the user is still there', async () =
   expect(openBotSession).not.toHaveBeenCalled()
 
   await clickThenAnswer(() => {})
-  expect(vi.mocked(openBotSession).mock.calls).toEqual([[fixtureCos, 'new-home']])
+  // An open page still calls the replaced chat Home.
+  await clickThenAnswer(() => {}, 'home')
+  expect(vi.mocked(openBotSession).mock.calls).toEqual([
+    [fixtureCos, 'new-home'],
+    [fixtureCos, 'new-home']
+  ])
 })
