@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -30,18 +30,18 @@ vi.mock('./hosts/bot-structured-host', async (load) => ({
 const GROUP = 'room-1'
 const ROOM_MESSAGE = 'room-msg-2'
 let rig: QueuedMessageTestRig | undefined
-let dir: string | undefined
 afterEach(async () => {
   await rig?.dispose()
   rig = undefined
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true })
-  }
 })
 
 it('a Stop returns the queued card of a stopped turn and shows its room turn as not started', async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
   const db = new OrchestrationDb(join(dir, 'o.db'))
+  onTestFinished(() => {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
   const bot = {
     id: 'bot-0',
     name: 'Scout',
