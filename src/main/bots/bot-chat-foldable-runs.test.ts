@@ -2,9 +2,9 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionLastTurn } from '../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
-import { messageFixture } from '../native-chat/agent-session-journal/journal-sql-message.test-fixture'
+import { messageFixture } from '../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from '../native-chat/agent-session-journal/database/journal-async-question-index'
-import { readJournalSqlRunOnlyChats } from '../native-chat/agent-session-journal/journal-sql-run-only-chats'
+import { readJournalSqlRunOnlyChats } from '../native-chat/agent-session-journal/chat-reads/journal-sql-run-only-chats'
 import { withFoldableRuns } from './bot-chat-foldable-runs'
 
 const chat = (extra: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({

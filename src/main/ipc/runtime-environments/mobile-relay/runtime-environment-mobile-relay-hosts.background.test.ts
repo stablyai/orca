@@ -1,4 +1,4 @@
-// E9: a relayed link opened by a request its client tagged a poll prepares the host as background,
+// A relayed link opened by a request its client tagged a poll prepares the host as background,
 // which never wakes a WSL host Orca stopped idle; a person's request prepares it as a call.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

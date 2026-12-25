@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
@@ -136,6 +139,78 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   expect(await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection)).toEqual({
     claude: { accountId: null, reading: null }
   })
+})
+
+it('tells a renewed login from a replaced one while automatic usage is off', async () => {
+  claudeFetch.mockReset().mockResolvedValue(ok('claude', 42))
+  codexFetch.mockReset().mockResolvedValue(ok('codex', 24))
+  const home = mkdtempSync(join(tmpdir(), 'orca-target-login-'))
+  const signIn = (user: string, renewal: number): void => {
+    const idToken = Buffer.from(JSON.stringify({ email: user, exp: renewal })).toString('base64url')
+    const tokens = { access_token: `a${renewal}`, id_token: `h.${idToken}.s`, account_id: 'team' }
+    const files = {
+      '.claude.json': { oauthAccount: { emailAddress: user, organizationUuid: 'org' } },
+      '.claude/.credentials.json': { claudeAiOauth: { accessToken: `${user}-${renewal}` } },
+      '.codex/auth.json': { last_refresh: renewal, tokens }
+    }
+    for (const [name, contents] of Object.entries(files)) {
+      writeFileSync(join(home, name), JSON.stringify(contents))
+    }
+  }
+  mkdirSync(join(home, '.claude'))
+  mkdirSync(join(home, '.codex'))
+  signIn('a@example.com', 1)
+  let running = true
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'disabled')
+  service.setClaudeAuthPreparationResolver(async () => ({
+    ...preparation,
+    configDir: join(home, '.claude'),
+    ...(running ? {} : { usageError: 'not running' })
+  }))
+  service.setCodexHomePathResolver(async () =>
+    running ? { kind: 'ready', codexHomePath: join(home, '.codex') } : { kind: 'skip' }
+  )
+  const selection = () => ({ claude: null, codex: null })
+  try {
+    const manual = await service.readUsageForRuntimeTarget(ubuntu, both, selection, true)
+    const held = { claude: manual.claude?.login, codex: manual.codex?.login }
+    const changed = async () => {
+      const read = await service.readUsageForRuntimeTarget(ubuntu, both, selection, false, held)
+      return [read.claude?.heldLoginChanged === true, read.codex?.heldLoginChanged === true]
+    }
+    expect(await changed()).toEqual([false, false])
+    signIn('a@example.com', 2)
+    expect(await changed()).toEqual([false, false])
+    // Same organization and workspace, but another person's quota.
+    signIn('b@example.com', 3)
+    expect(await changed()).toEqual([true, true])
+    running = false
+    expect(await changed()).toEqual([false, false])
+    running = true
+    rmSync(join(home, '.claude/.credentials.json'))
+    rmSync(join(home, '.codex/auth.json'))
+    expect(await changed()).toEqual([true, true])
+    expect(claudeFetch).toHaveBeenCalledTimes(1)
+    expect(codexFetch).toHaveBeenCalledTimes(1)
+
+    // A login that was unreadable at Refresh is learned by the first check that can read it.
+    const unknown = { claude: null, codex: null }
+    const learn = () => service.readUsageForRuntimeTarget(ubuntu, both, selection, false, unknown)
+    const skipped = { accountId: null, reading: null, automaticUsageOff: true }
+    const signedOut = { ...skipped, heldLoginChanged: true }
+    expect(await learn()).toEqual({ claude: signedOut, codex: signedOut })
+    signIn('a@example.com', 4)
+    expect(await learn()).toEqual({
+      claude: { ...skipped, login: held.claude },
+      codex: { ...skipped, login: held.codex }
+    })
+    writeFileSync(join(home, '.claude.json'), '{"oauthAcc')
+    writeFileSync(join(home, '.codex/auth.json'), '{"tok')
+    expect(await learn()).toEqual({ claude: skipped, codex: skipped })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 it.each([

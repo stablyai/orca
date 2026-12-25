@@ -126,7 +126,7 @@ export async function readWslDefaultUserBesidePin(
     return null
   }
   // Its own wsl.exe, unpinned: only the default user's shell can say who that is. Inside a no-boot
-  // connect it proves the distro runs first, as every background wsl.exe does (E9).
+  // connect it proves the distro runs first, as every background wsl.exe does.
   const transport = createWslOrcadHostTransport({ target, user: null, commandLoops: false, signal })
   try {
     const gated = gateTransportOnBackgroundStops(transport, target.distro)

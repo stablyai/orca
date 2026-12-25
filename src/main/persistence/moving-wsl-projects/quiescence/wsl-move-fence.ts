@@ -8,7 +8,10 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type {
+  WslMappedDrive,
+  WslMoveDriveFolder
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
 import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
@@ -30,6 +33,8 @@ export type WslMoveFenceState = {
   hidden: WslMoveScopeIds
   /** Preserve quiesced sessions through commit. */
   sessionFrozen: WslMoveScopeIds
+  /** Committed, but the host's copy of the session is not written yet. */
+  sessionSeedPending: WslMoveScopeIds
   /** The fenced moves' folders, per distro and comparable, for a spawn that names no workspace. */
   fencedRoots: readonly WslMoveFencedRoots[]
   /** The distro whose host owns each hidden row, for the retained entry's label. */
@@ -41,6 +46,8 @@ export type WslMoveFenceState = {
   hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
   /** Carried automations the host confirmed holding, to their distro; their copies here leave every list. */
   hostHeldAutomations: ReadonlyMap<string, string>
+  /** Each hidden repo's moved folders on a Windows drive. Only tells whose they are: a chat there keeps its `C:\x`. */
+  hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
 }
 
 export type WslMoveFencedRoots = {
@@ -100,12 +107,14 @@ export function wslMoveFenceFromCutovers(
   const fenced = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const hidden = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const sessionFrozen = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
+  const sessionSeedPending = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const hostDistro = {
     repoIds: new Map<string, string>(),
     folderWorkspaceIds: new Map<string, string>()
   }
   const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
   const hostHeldAutomations = new Map<string, string>()
+  const hostDriveFolders = new Map<string, readonly WslMoveDriveFolder[]>()
   const fencedRoots: WslMoveFencedRoots[] = []
   for (const cutover of cutovers) {
     const index = phaseIndex(cutover.phase)
@@ -126,6 +135,10 @@ export function wslMoveFenceFromCutovers(
         hostMappedDrives.set(id, cutover.mappedDrives ?? [])
       }
       addHostHeldAutomations(hostHeldAutomations, cutover)
+      if (index === HIDDEN_FROM && !cutover.rewrittenStores.includes('host-session-seed')) {
+        addScope(sessionSeedPending, cutover)
+      }
+      repoIds.forEach((id) => hostDriveFolders.set(id, cutover.driveFolders ?? []))
     }
     // Keep retained sessions frozen even after the destination commits.
     if (index >= SESSION_FROZEN_FROM) {
@@ -136,9 +149,11 @@ export function wslMoveFenceFromCutovers(
     fenced,
     hidden,
     sessionFrozen,
+    sessionSeedPending,
     hostDistro,
     hostMappedDrives,
     hostHeldAutomations,
+    hostDriveFolders,
     fencedRoots
   }
 }

@@ -10,7 +10,7 @@ import type {
   SkillSourceKind
 } from '../../../shared/skills/discovery/skills'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
-import { withoutLinkedDefaultHomes } from './skill-relocated-home-roots'
+import { resolveRelocatedHomes } from './skill-relocated-home-roots'
 import {
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
@@ -272,8 +272,8 @@ export async function discoverSkills(args: {
     gateStopped && candidateRoots.some((root) => wslDistroForPath(root.path))
       ? await splitStoppedWslDistroRoots(candidateRoots, mayReadStopped)
       : { readable: candidateRoots, unavailable: [] }
-  // Fold only roots that may be touched, so a relocated home in a stopped distro stays down.
-  const roots = await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
+  // Resolve only roots that may be touched, so a relocated home in a stopped distro stays down.
+  const roots = await waitForPromiseWithSignal(resolveRelocatedHomes(readable), args.signal)
   args.signal?.throwIfAborted()
   const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(
