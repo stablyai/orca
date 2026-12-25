@@ -1,5 +1,5 @@
-import { Bot } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 import { nativeChatSubagentGroupHeader } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -7,6 +7,7 @@ import { normalizeSubagentState } from '../../../../../shared/native-chat/transc
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
+  subagentGivenName,
   subagentRoleLabel
 } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type {
@@ -17,10 +18,10 @@ import { formatNativeChatDuration } from '../../../../../shared/native-chat/tran
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
-import { NativeChatEventOpenButton } from '../messages/events/NativeChatEventOpenButton'
 import {
   sayNativeChatSubagentGroupTranslated as say,
-  sayNativeChatSubagentGroupWith
+  sayNativeChatSubagentGroupWith,
+  sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 
@@ -60,36 +61,38 @@ function subagentDetails(
   return text || result || facts ? { text, result, facts } : null
 }
 
-/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
- *  when it failed, its name, then its open icon. Opens to what it is doing or its result. */
+/** One subagent in words: "Subagent", its name, then its state unless it finished or is idle. Opens to
+ *  what it is doing or its result, with the way into its own chat; with neither, the row goes there. */
 function NativeChatSubagentRow({
   agent,
+  listed,
   disclosureKey,
   onOpen
 }: {
   agent: NativeChatSubagentEntry
+  /** Under a summary that already says these are subagents. */
+  listed: boolean
   disclosureKey?: string
   onOpen?: (agentId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
+  const stateWord =
+    state === 'completed' || state === 'idle' ? null : sayNativeChatSubagentStateHeading(state)
   const details = subagentDetails(agent, t)
+  const name = subagentGivenName(agent.label)
+  const saysKind = !listed || name === '' || name !== agent.label.trim()
+  const kind = t('components.native-chat.subagents.unnamed', 'Subagent')
+  const words = [saysKind ? kind : null, name].filter(Boolean).join(' ')
+  const openLabel = t('components.native-chat.backgroundTasks.openAgent', 'Open {{value0}}', {
+    value0: words
+  })
   return (
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
-      badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
-      staticWorkingBadge
-      label={agent.label}
-      action={
-        onOpen ? (
-          <NativeChatEventOpenButton
-            name={t('components.native-chat.backgroundTasks.openAgent', 'Open {{value0}}', {
-              value0: agent.label
-            })}
-            onOpen={() => onOpen(agent.id)}
-          />
-        ) : null
-      }
+      label={[details || !onOpen ? words : openLabel, stateWord].filter(Boolean).join(', ')}
+      cutTitle={name}
+      onOpen={onOpen ? () => onOpen(agent.id) : undefined}
+      chevronInline
       timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
@@ -104,14 +107,37 @@ function NativeChatSubagentRow({
                 className="text-sm"
               />
             ) : null}
-            {details.facts ? (
-              <p className="text-xs text-chat-foreground-faint">{details.facts}</p>
-            ) : null}
           </>
         ) : null
       }
+      detailsFooter={
+        <div
+          className={cn(
+            'flex flex-wrap gap-x-3 gap-y-1 text-xs text-chat-foreground-faint',
+            (details?.text || details?.result) && 'mt-1.5'
+          )}
+        >
+          {details?.facts}
+          {onOpen ? (
+            <button
+              type="button"
+              aria-label={openLabel}
+              onClick={() => onOpen(agent.id)}
+              className="ml-auto rounded-sm font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('components.native-chat.importDone.open', 'Open')}
+            </button>
+          ) : null}
+        </div>
+      }
     >
-      <span className="text-chat-foreground">{agent.label}</span>
+      {saysKind ? <span className="shrink-0">{kind}</span> : null}
+      {name ? <span className="truncate text-chat-foreground">{name}</span> : null}
+      {stateWord ? (
+        <span className={cn('shrink-0', state === 'failed' && 'text-destructive')}>
+          {stateWord}
+        </span>
+      ) : null}
     </NativeChatEventRow>
   )
 }
@@ -149,15 +175,13 @@ export function NativeChatSubagentRun({
           verdict,
           alert
         })
+  const failed = (alertState ?? header.verdictState) === 'failed' ? (alert ?? verdict) : ''
+  const failedAt = failed ? summary.lastIndexOf(failed) : summary.length
   return (
     // Closed until the reader opens it: a turn can start many subagents, and the reply matters more.
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
-      badge={
-        working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
-      }
-      staticWorkingBadge
       label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
+      cutTitle=""
       disclosureKey={
         disclosureId === undefined ? undefined : `subagent-roster:${disclosureId}:${block.groupId}`
       }
@@ -168,8 +192,12 @@ export function NativeChatSubagentRun({
       }
     >
       <span className="whitespace-normal [overflow-wrap:anywhere]">
-        <span className="text-chat-foreground">{headline}</span>{' '}
-        <span className="inline-block max-w-full align-top tabular-nums">{`· ${summary}`}</span>
+        {headline}{' '}
+        <span className="inline-block max-w-full align-top tabular-nums">
+          {`· ${summary.slice(0, failedAt)}`}
+          {failed ? <span className="text-destructive">{failed}</span> : null}
+          {summary.slice(failedAt + failed.length)}
+        </span>
         {clockStartedAt !== null ? (
           <span className="hidden tabular-nums @sm/event-row:inline">
             {' · '}
@@ -203,6 +231,7 @@ function NativeChatSubagentRows({
         <NativeChatSubagentRow
           key={agent.id}
           agent={agent}
+          listed={block.agents.length > 1}
           disclosureKey={
             disclosureId === undefined
               ? undefined

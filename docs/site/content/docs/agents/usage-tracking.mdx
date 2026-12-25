@@ -21,7 +21,7 @@ In a Claude or Antigravity structured chat, type `/usage` to see the account and
 
 The source depends on the provider. For most providers, Orca fetches your usage over the network using the login that agent already has, or a key or session cookie you add in Orca Settings. Where a provider exposes local state — such as Muse Code's local session logs — Orca reads that locally; Muse usage is local token accounting and does not include a price estimate.
 
-- **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone can find workspaces but cannot fetch Go usage.
+- **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone is insufficient.
 - **Cursor**: Orca reads the existing Cursor sign-in on your computer and shows the plan's monthly usage in the status bar, Usage popover, and **Settings → Accounts → Cursor**. It does not sign you in; if the saved session expires, run `cursor-agent login`. A refused usage request reads as a usage failure, not an expired login.
 - **DeepSeek prepaid balance**: add an API key under **Settings → Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
 - **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.

@@ -93,6 +93,64 @@ describe('WorkerAutoReleaseActivity', () => {
     }
   })
 
+  it('suspends and restarts a countdown whose pane moved to a new tab without a rekey', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const activity = new WorkerAutoReleaseActivity(() => db)
+      const leafId = '11111111-1111-4111-8111-111111111111'
+      const movedPane = `tab-new:${leafId}`
+      const resource = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-moved-1',
+        paneKey: `tab-old:${leafId}`,
+        terminalHandle: 'term-moved-1'
+      })
+      db.armWorkerTerminalAutoReleaseStatement('ctx-moved-1', 1_000_000)
+
+      expect(
+        db.hasArmedWorkerTerminalAutoReleaseForPane('tab-new:22222222-2222-4222-8222-222222222222')
+      ).toBe(false)
+      activity.observePane(moved(movedPane, 'done', 'working'))
+      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      activity.observePane(moved(movedPane, 'working', 'done'))
+      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps repeated activity on the exact pane row when a stale same-leaf row also exists', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const activity = new WorkerAutoReleaseActivity(() => db)
+      const leafId = '11111111-1111-4111-8111-111111111111'
+      const pane = `tab-new:${leafId}`
+      const exact = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-exact',
+        paneKey: pane,
+        terminalHandle: 'term-exact'
+      })
+      const stale = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-stale',
+        paneKey: `tab-old:${leafId}`,
+        terminalHandle: 'term-stale'
+      })
+      db.armWorkerTerminalAutoReleaseStatement('ctx-exact', 1_000_000)
+      db.armWorkerTerminalAutoReleaseStatement('ctx-stale', 1_000_000)
+      const staleDeadline = db.getWorkerTerminalResource(stale.id)?.auto_release_at
+
+      activity.observePane(moved(pane, 'done', 'working'))
+      activity.observePane(moved(pane, 'working', 'needs-you'))
+      expect(db.getWorkerTerminalResource(exact.id)?.auto_release_at).toBeNull()
+      expect(db.getWorkerTerminalResource(stale.id)?.auto_release_at).toBe(staleDeadline)
+
+      activity.observePane(moved(pane, 'needs-you', 'done'))
+      expect(db.getWorkerTerminalResource(exact.id)?.auto_release_at).not.toBeNull()
+      expect(db.getWorkerTerminalResource(stale.id)?.auto_release_at).toBe(staleDeadline)
+    } finally {
+      db.close()
+    }
+  })
+
   it('suspends and restarts armed structured chat workers via observeChat', () => {
     const db = new OrchestrationDb(':memory:')
     try {

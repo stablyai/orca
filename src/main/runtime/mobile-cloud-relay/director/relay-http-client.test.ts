@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RelayAssignAbortedError, RelayAssignRateGate } from './relay-assign-rate-gate'
 import { RelayHttpError, requestRelayAssignment } from './relay-http-client'
 
@@ -274,17 +274,15 @@ describe('requestRelayAssignment front-door fallback', () => {
 
   it('a door Retry-After paces the next ask only when that pause is the answer surfaced', async () => {
     const pacedNext = async (door: () => Response): Promise<unknown> => {
-      let clock = 0
-      const gate = new RelayAssignRateGate({
-        now: () => clock,
-        sleep: async (ms) => {
-          clock += ms
-        }
-      })
+      const gate = new RelayAssignRateGate()
       await ask(route(null, door).fetch, undefined, gate).catch(() => {})
       const next = route(null, () => json(assignmentAnswer({ cellUrl: DOOR })))
-      return ask(next.fetch, undefined, gate).catch((error: unknown) => error)
+      const asked = ask(next.fetch, undefined, gate).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(6_000)
+      return asked
     }
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
     // A refusal that keeps the director's error (404, 500) leaves only the gate's own interval.
     for (const status of [404, 500]) {
       expect(await pacedNext(() => json({ error: 'x' }, status, { 'retry-after': '120' }))).toEqual(

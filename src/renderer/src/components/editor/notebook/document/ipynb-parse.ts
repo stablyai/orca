@@ -1,4 +1,5 @@
 import { parseJsonWithoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 export type IpynbCellKind = 'code' | 'markdown' | 'raw'
 
@@ -19,6 +20,8 @@ export type IpynbCell = {
   source: string
   executionCount: number | null
   outputs: IpynbOutput[]
+  editable: boolean
+  deletable: boolean
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
 }
@@ -51,15 +54,20 @@ const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
 // Why: the bash kernel reports `bash` and VS Code tags shell cells `shellscript`; Monaco's id is `shell`.
 const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  if (!text.includes('\r')) {
+    return text
+  }
+  // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
 export function isVisibleIpynbCell(
   value: unknown
 ): value is Record<string, unknown> & { cell_type: IpynbCellKind } {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     (value.cell_type === 'markdown' || value.cell_type === 'raw' || value.cell_type === 'code')
   )
 }
@@ -94,9 +102,9 @@ export function translateKernelLanguageToMonaco(language: string | null | undefi
 }
 
 function getPreferredLanguage(content: Record<string, unknown>): string {
-  const metadata = isRecord(content.metadata) ? content.metadata : {}
-  const languageInfo = isRecord(metadata.language_info) ? metadata.language_info : {}
-  const kernelSpec = isRecord(metadata.kernelspec) ? metadata.kernelspec : {}
+  const metadata = isPlainRecord(content.metadata) ? content.metadata : {}
+  const languageInfo = isPlainRecord(metadata.language_info) ? metadata.language_info : {}
+  const kernelSpec = isPlainRecord(metadata.kernelspec) ? metadata.kernelspec : {}
   const language =
     typeof languageInfo.name === 'string'
       ? languageInfo.name
@@ -107,15 +115,15 @@ function getPreferredLanguage(content: Record<string, unknown>): string {
 }
 
 function getCellLanguage(cell: Record<string, unknown>, fallback: string): string {
-  const metadata = isRecord(cell.metadata) ? cell.metadata : {}
-  const vscode = isRecord(metadata.vscode) ? metadata.vscode : {}
+  const metadata = isPlainRecord(cell.metadata) ? cell.metadata : {}
+  const vscode = isPlainRecord(metadata.vscode) ? metadata.vscode : {}
   return typeof vscode.languageId === 'string'
     ? translateKernelLanguageToMonaco(vscode.languageId)
     : fallback
 }
 
 function parseDisplayItems(data: unknown): IpynbOutputItem[] {
-  if (!isRecord(data)) {
+  if (!isPlainRecord(data)) {
     return []
   }
   return Object.entries(data)
@@ -128,7 +136,7 @@ function parseDisplayItems(data: unknown): IpynbOutputItem[] {
 }
 
 export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
-  if (!isRecord(rawOutput) || typeof rawOutput.output_type !== 'string') {
+  if (!isPlainRecord(rawOutput) || typeof rawOutput.output_type !== 'string') {
     return null
   }
 
@@ -136,7 +144,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: concatIpynbMultilineString(rawOutput.text)
+      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     }
   }
 
@@ -168,6 +176,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
         .map(parseIpynbOutput)
         .filter((output): output is IpynbOutput => output !== null)
     : []
+  const metadata = isPlainRecord(rawCell.metadata) ? rawCell.metadata : null
 
   return {
     id: typeof rawCell.id === 'string' ? rawCell.id : null,
@@ -176,13 +185,23 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
     outputs,
-    ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
+    editable: metadata?.editable !== false,
+    deletable: metadata?.deletable !== false,
+    ...(isPlainRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }
 
 export function parseIpynb(content: string): ParsedIpynb {
+  return parseIpynbWithRawCells(content).notebook
+}
+
+/** Apart from `ParsedIpynb`, which the viewer retains and must not hold the raw JSON. */
+export function parseIpynbWithRawCells(content: string): {
+  notebook: ParsedIpynb
+  rawCells: unknown[]
+} {
   const parsed = parseJsonWithoutByteOrderMark(content)
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error('Notebook root must be a JSON object')
   }
   if (!Array.isArray(parsed.cells)) {
@@ -200,11 +219,12 @@ export function parseIpynb(content: string): ParsedIpynb {
     }
   }
 
-  return {
+  const notebook = {
     language,
     cells,
     sourceText: content,
     visibleIndices,
     nbformatMinor: typeof parsed.nbformat_minor === 'number' ? parsed.nbformat_minor : 0
   }
+  return { notebook, rawCells: parsed.cells }
 }

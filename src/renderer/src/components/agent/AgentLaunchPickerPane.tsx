@@ -51,11 +51,10 @@ export function AgentLaunchPickerPane(
     open: true,
     discardOnUnmount: browsing
   })
-  // A model write can settle with a different effort. Edit from the same selection the composer shows.
+  // Show and edit the selection the composer shows; it already carries an in-flight pick.
   const settled =
     props.variant === 'switcher' &&
     current &&
-    !props.optionWriteInFlight &&
     !props.disabled &&
     selected?.choices.model === setup.draft.choices.model
       ? selected
@@ -189,8 +188,8 @@ export function AgentLaunchPickerPane(
           permissionPicked.current = true
         }
         setup.change(draft)
-        // Effort, speed and a kept permission apply at once to the agent in use; another agent's wait.
-        if (current && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
+        // Effort, speed and a kept permission apply at once, except while browsing another agent in a switcher.
+        if (!browsing && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
           commit(false)
         }
       }}

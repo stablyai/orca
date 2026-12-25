@@ -3,6 +3,8 @@ import type { CodexSettingsPromotionHomes } from '../../codex/configuration/sett
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexHomeLaunchOptions = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
@@ -49,7 +51,6 @@ export type CodexReadBackMatch =
   | {
       kind: 'matched'
       account: CodexManagedAccount
-      managedAuthPath: string
       managedAuthContents: string
     }
   | { kind: 'none' | 'ambiguous' }

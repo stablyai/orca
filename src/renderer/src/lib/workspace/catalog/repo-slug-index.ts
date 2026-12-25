@@ -3,9 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   deleteRepoSlugCacheKey,
   nextRepoSlugFailureRetryDelay,
+  noteRepoSlugReadRefused,
   readRepoSlugCache,
   rememberRepoSlug,
   repoSlugCacheKey,
@@ -93,7 +95,7 @@ export async function resolveRepoSlug(repo: Repo): Promise<string | null> {
     try {
       const result =
         target.kind === 'environment'
-          ? await callRuntimeRpc<{ owner: string; repo: string; host?: string } | null>(
+          ? await callRuntimeRpc(
               target,
               'github.repoSlug',
               { repo: repo.id },
@@ -105,7 +107,12 @@ export async function resolveRepoSlug(repo: Repo): Promise<string | null> {
       }
       const slug = githubRepoIdentityKey(result)
       return commit(slug)
-    } catch {
+    } catch (error) {
+      // A stopped distro proves nothing about the slug: leave it unresolved so a later read asks again.
+      if (isWslDistroNotRunningRefusal(error)) {
+        noteRepoSlugReadRefused(cacheKey)
+        return null
+      }
       // GHES auth can change outside Orca; retry negative results after a bounded quiet period.
       return commit(null)
     }

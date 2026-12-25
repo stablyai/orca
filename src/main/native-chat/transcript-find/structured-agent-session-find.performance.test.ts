@@ -3,7 +3,7 @@ import {
   JOURNAL_FIND_ROWS_PAGE,
   type JournalFindRow,
   type JournalSqlFindReads
-} from '../agent-session-journal/journal-find-reads'
+} from '../agent-session-journal/find/journal-find-reads'
 import { findInStructuredAgentSession } from './structured-agent-session-find'
 import { findJournal } from './structured-agent-session-find.test-fixture'
 

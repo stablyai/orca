@@ -19,7 +19,7 @@ import type {
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import {
   googleAccountChoices,
   googleSignInChoices,
@@ -30,6 +30,7 @@ import {
 import { GoogleAddServiceDialog } from './GoogleAddServiceDialog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { googleAccountApp } from '../../../../../shared/google/google-account-app'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { disconnectGoogle, refreshGoogle } from './google-connect-client'
 import {
   googleFixLabel,
@@ -38,10 +39,6 @@ import {
   googleRowProblem,
   googleServiceLabel
 } from './google-copy'
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * One Google account in Settings › Google, styled like the GitHub accounts list: its services or its
@@ -137,7 +134,7 @@ export function GoogleAccountRow({
     })
     if (confirmed) {
       await disconnectGoogle(target, account.email, revoke).catch((error: unknown) =>
-        toast.error(errorText(error))
+        toast.error(errorMessage(error))
       )
     }
   }
@@ -145,7 +142,7 @@ export function GoogleAccountRow({
   const makeDefault = (): void => {
     void callRuntimeRpc(target, 'google.default.set', { account: account.email })
       .then(() => refreshGoogle(target))
-      .catch((error: unknown) => toast.error(errorText(error)))
+      .catch((error: unknown) => toast.error(errorMessage(error)))
   }
 
   return (
@@ -175,7 +172,8 @@ export function GoogleAccountRow({
         ) : null}
       </div>
       {/* One group, so the actions move under the email together instead of splitting across lines. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* A label wider than the row wraps inside its button instead of passing the list's edge. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 *:h-auto *:min-h-8 *:max-w-full *:py-1 *:whitespace-normal">
         {!connected ? (
           signIn ? (
             <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
