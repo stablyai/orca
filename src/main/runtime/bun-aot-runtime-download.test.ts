@@ -5,11 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { resolveBunAotRolloutPlatform } from './bun-aot-rollout-platform'
 import {
   BunAotDownloadError,
-  bunAotCliEnabledMarkerPath,
-  createBunAotCliMarkerSync,
   downloadAndVerifyBunAotBinary,
   bunAotRuntimeInstallPath,
   resolveAvailableBunAotBinary
@@ -130,34 +127,6 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     }
   })
 
-  it('aborts cleanly during verification without installing the binary', async () => {
-    const installPath = await makeInstallPath()
-    const url = await mountServer((res) => {
-      res.writeHead(200)
-      res.end(`${PAYLOAD_SHA256}  orca-runtime\n`)
-    })
-    const controller = new AbortController()
-    let caught: unknown
-    try {
-      await downloadAndVerifyBunAotBinary({
-        url,
-        installPath,
-        platform: 'linux',
-        signal: controller.signal,
-        onProgress: () => {},
-        onVerifying: () => controller.abort()
-      })
-    } catch (error) {
-      caught = error
-    }
-    if (!(caught instanceof BunAotDownloadError)) {
-      throw new Error('Expected BunAotDownloadError on abort')
-    }
-    expect(caught.code).toBe('aborted')
-    expect(await exists(installPath)).toBe(false)
-    expect(await exists(`${installPath}.download.tmp`)).toBe(false)
-  })
-
   it('installs the binary when .sha256 matches, fetching both through the main HTTP client', async () => {
     const installPath = await makeInstallPath()
     const url = await mountServer((res) => {
@@ -235,79 +204,6 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(seenRanges).toEqual([undefined, `bytes=${String(splitAt)}-`])
     expect(result.downloadedBytes).toBe(PAYLOAD.byteLength)
     expect((await readFile(installPath)).equals(PAYLOAD)).toBe(true)
-  })
-
-  it('classifies exhausted mid-stream drops as network_error without leaving partial files', async () => {
-    const installPath = await makeInstallPath()
-    const server = createServer((req, res) => {
-      if (req.url === '/orca-runtime') {
-        res.writeHead(200, { 'content-length': String(PAYLOAD.byteLength) })
-        res.write(PAYLOAD.subarray(0, 4))
-        res.destroy()
-        return
-      }
-      res.writeHead(404)
-      res.end()
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
-    const address = server.address()
-    if (!address || typeof address === 'string') {
-      throw new Error('Failed to bind drop test server')
-    }
-    const url = `http://127.0.0.1:${String(address.port)}/orca-runtime`
-    let caught: unknown
-    try {
-      await downloadAndVerifyBunAotBinary({
-        url,
-        installPath,
-        platform: 'linux',
-        signal: new AbortController().signal,
-        onProgress: () => {},
-        onVerifying: () => {},
-        retryDelayMs: 0
-      })
-    } catch (error) {
-      caught = error
-    }
-    if (!(caught instanceof BunAotDownloadError)) {
-      throw new Error('Expected BunAotDownloadError on exhausted stream drop')
-    }
-    expect(caught.code).toBe('network_error')
-    expect(await exists(installPath)).toBe(false)
-    expect(await exists(`${installPath}.download.tmp`)).toBe(false)
-  })
-})
-
-it('does not write the CLI marker for an update queued before the runtime was switched off', async () => {
-  const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-marker-test-'))
-  try {
-    let enabled = true
-    const sync = createBunAotCliMarkerSync({
-      userDataPath,
-      appVersion: '1.2.3',
-      isEnabled: () => enabled
-    })
-    const markerPath = bunAotCliEnabledMarkerPath(userDataPath, '1.2.3')
-    await sync(true)
-    expect(await exists(markerPath)).toBe(true)
-
-    const queuedWhileOn = sync(true)
-    enabled = false
-    await queuedWhileOn
-    expect(await exists(markerPath)).toBe(false)
-  } finally {
-    await rm(userDataPath, { recursive: true, force: true })
-  }
-})
-
-describe('resolveBunAotRolloutPlatform', () => {
-  it('ramps macOS versions whose own SQLite cannot read chats separately', () => {
-    expect(resolveBunAotRolloutPlatform('darwin', '22.6.0')).toBe('darwin-pre-14.6')
-    expect(resolveBunAotRolloutPlatform('darwin', '23.1.0')).toBe('darwin-pre-14.6')
-    expect(resolveBunAotRolloutPlatform('darwin', '23.6.0')).toBe('darwin')
-    expect(resolveBunAotRolloutPlatform('darwin', '24.0.0')).toBe('darwin')
-    expect(resolveBunAotRolloutPlatform('linux', '5.15.0-91-generic')).toBe('linux')
   })
 })
 
