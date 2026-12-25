@@ -12,7 +12,7 @@ export const PushAgentStateSchema = z.enum(['needs-input', 'finished'])
 
 // APNs tokens are variable-length byte strings, including longer simulator tokens.
 const APNS_TOKEN_PATTERN = /^(?:[0-9a-fA-F]{2})+$/
-const FCM_TOKEN_PATTERN = /^[A-Za-z0-9_:.\-]{32,4096}$/
+const FCM_TOKEN_PATTERN = /^[A-Za-z0-9_:.-]{32,4096}$/
 
 export const PushDeviceRegistrationRequestSchema = z
   .object({

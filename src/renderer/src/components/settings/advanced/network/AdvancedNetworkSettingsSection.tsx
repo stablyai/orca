@@ -9,7 +9,7 @@ import {
   type ProxyUrlFailureCode
 } from '../../../../../../shared/network/network-proxy'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { Collapse } from '../../../ui/collapse'
 import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
@@ -153,7 +153,7 @@ export function AdvancedNetworkSettingsSection({
   updateSettings
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
   const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =
@@ -233,17 +233,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">
@@ -254,7 +244,7 @@ export function AdvancedNetworkSettingsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave empty to use system proxy settings and inherited proxy environment variables.'
+              'Leave blank to use system settings and inherited proxy variables.'
             )}
           </p>
         </div>

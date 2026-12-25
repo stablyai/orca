@@ -1,5 +1,5 @@
 import {
-  nativeChatRoomNameFinished,
+  fold,
   nativeChatRoomNameMatches,
   rankNativeChatRoomMembers,
   type NativeChatMentionHit
@@ -51,6 +51,19 @@ export function nativeChatChatNameMatches<Chat extends { id: string; title: stri
     })
 }
 
+/** A finished pickable name plus a space is message text; an unfinished one (`@eng `) still needs
+ *  the list. */
+function nameFinished(
+  members: Parameters<typeof nativeChatRoomNameMatches>[0],
+  query: string
+): boolean {
+  const raw = fold(query.trim()).text
+  return (
+    /\s$/.test(query) &&
+    members.some((member) => !member.unavailable && fold(member.name).text === raw)
+  )
+}
+
 /** Whether an `@` query with a space stays open: a pickable bot name or a bot's chat name still
  *  matches it. A finished bot or chat name plus a space is message text, even when a longer chat
  *  name starts with it. */
@@ -63,7 +76,7 @@ export function nativeChatMentionKeepsQuery<Chat extends { id: string; title: st
     return true
   }
   const titles = chats.map(({ chat }) => ({ name: chat.title }))
-  if (nativeChatRoomNameFinished(bots, query) || nativeChatRoomNameFinished(titles, query)) {
+  if (nameFinished(bots, query) || nameFinished(titles, query)) {
     return false
   }
   return nativeChatChatNameMatches(chats, query).length > 0

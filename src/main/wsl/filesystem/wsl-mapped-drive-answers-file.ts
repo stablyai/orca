@@ -37,7 +37,8 @@ const AnswersSchema = lazyZodSchema(() =>
             .nullable(),
           at: z.number().finite(),
           // Optional, and older builds strip keys they do not know, so either build reads the file.
-          lookup: z.enum(['read', 'failed']).optional()
+          lookup: z.enum(['read', 'failed']).optional(),
+          absent: z.literal(true).optional()
         })
       )
       .max(26)
@@ -48,7 +49,7 @@ function sharesOf(answers: readonly WslMappedDriveAnswer[]): string {
   return JSON.stringify(
     [...answers]
       .sort((left, right) => left.letter.localeCompare(right.letter))
-      .map(({ letter, share, lookup }) => [letter, share, lookup ?? null])
+      .map(({ letter, share, lookup, absent }) => [letter, share, lookup ?? null, absent ?? null])
   )
 }
 

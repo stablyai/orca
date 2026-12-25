@@ -49,25 +49,36 @@ pub fn read_frame<R: Read>(reader: &mut R) -> io::Result<Option<Frame>> {
     Ok(Some(Frame { kind, payload }))
 }
 
-pub fn write_raw_frame<W: Write>(writer: &mut W, kind: u8, payload: &[u8]) -> io::Result<()> {
+pub fn write_raw_frame_buffered<W: Write>(
+    writer: &mut W,
+    kind: u8,
+    payload: &[u8],
+) -> io::Result<()> {
     let len = u32::try_from(payload.len())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "frame payload exceeds u32"))?;
     let mut header = [0u8; 5];
     header[..4].copy_from_slice(&len.to_be_bytes());
     header[4] = kind;
     writer.write_all(&header)?;
-    writer.write_all(payload)?;
-    writer.flush()
+    writer.write_all(payload)
+}
+
+pub fn write_json_frame_buffered<W: Write, T: Serialize>(
+    writer: &mut W,
+    value: &T,
+) -> io::Result<()> {
+    let bytes = serde_json::to_vec(value)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    write_raw_frame_buffered(writer, KIND_EVT_JSON, &bytes)
 }
 
 pub fn write_json_frame<W: Write, T: Serialize>(writer: &mut W, value: &T) -> io::Result<()> {
-    let bytes = serde_json::to_vec(value)
-        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-    write_raw_frame(writer, KIND_EVT_JSON, &bytes)
+    write_json_frame_buffered(writer, value)?;
+    writer.flush()
 }
 
-/// Writes an `EVT_DATA` binary frame: `[u32 BE pty_id][i32 BE fg_pgid][raw bytes]`.
-pub fn write_data_frame<W: Write>(
+/// Writes an `EVT_DATA` binary frame without flushing: `[u32 BE pty_id][i32 BE fg_pgid][raw bytes]`.
+pub fn write_data_frame_buffered<W: Write>(
     writer: &mut W,
     pty_id: u32,
     fg_pgid: i32,
@@ -84,7 +95,17 @@ pub fn write_data_frame<W: Write>(
     prefix[5..9].copy_from_slice(&pty_id.to_be_bytes());
     prefix[9..13].copy_from_slice(&fg_pgid.to_be_bytes());
     writer.write_all(&prefix)?;
-    writer.write_all(data)?;
+    writer.write_all(data)
+}
+
+/// Writes an `EVT_DATA` binary frame: `[u32 BE pty_id][i32 BE fg_pgid][raw bytes]`.
+pub fn write_data_frame<W: Write>(
+    writer: &mut W,
+    pty_id: u32,
+    fg_pgid: i32,
+    data: &[u8],
+) -> io::Result<()> {
+    write_data_frame_buffered(writer, pty_id, fg_pgid, data)?;
     writer.flush()
 }
 

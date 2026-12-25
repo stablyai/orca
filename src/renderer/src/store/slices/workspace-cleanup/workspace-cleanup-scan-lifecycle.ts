@@ -12,10 +12,8 @@ import {
   supersedeInFlightWorkspaceCleanupScans,
   throwIfWorkspaceCleanupScanSuperseded
 } from './workspace-cleanup-broad-scan-registry'
-import {
-  applyWorkspaceCleanupDismissal,
-  enrichWorkspaceCleanupCandidates
-} from './workspace-cleanup-candidate-enrichment'
+import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import { getInitialWorkspaceCleanupGitDeferrals } from './workspace-cleanup-local-evidence'
 import {
   beginWorkspaceCleanupScan,
@@ -26,6 +24,7 @@ import {
   isLatestWorkspaceCleanupScan
 } from './workspace-cleanup-scan-progress'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   cancelWorkspaceCleanupHostScan,
   scanWorkspaceCleanupHosts
@@ -144,7 +143,7 @@ export async function scanWorkspaceCleanup(
   try {
     return await promise
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isLatestWorkspaceCleanupScan(scanToken)) {
       set({
         workspaceCleanupError: message,

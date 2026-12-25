@@ -4,7 +4,7 @@ import { ellipsizeCodeUnits } from '../../../../../../../shared/text/surrogate-s
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
-import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
+import { parseRecordedWorkerLaunchOptions } from '../start/launch/recorded-worker-launch-options'
 
 const EARLIER_WORK_CLIP = 2_000
 
@@ -40,7 +40,7 @@ export function parseStartOptions(raw: string): {
 
 /** The earlier task and report, for a fresh agent that cannot reopen the conversation. */
 export function earlierWork(db: OrchestrationDb, latest: DispatchContextRow): string {
-  const task = db.getTask(latest.task_id)
+  const task = db.tasks.getTask(latest.task_id)
   const lines = ['Earlier work on this worker (its conversation could not be reopened):']
   if (task) {
     lines.push(`Earlier task: ${ellipsizeCodeUnits(task.spec, EARLIER_WORK_CLIP)}`)

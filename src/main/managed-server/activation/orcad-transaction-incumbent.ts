@@ -1,14 +1,41 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
-import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
-import { withoutAbortSignal } from '../install/orcad-remote-runtime-control'
+import {
+  ORCAD_LAUNCHER_FILENAME,
+  ORCAD_SERVER_ENTRY_FILENAME
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  ORCAD_PID_FILENAME,
+  posixPidStateShellFunction,
+  posixProcessArgsShellFunction
+} from '../install/orcad-remote-host-support'
+import {
+  orcadLivenessProbeCommand,
+  orcadLivenessProvenExited,
+  parseOrcadLiveness
+} from '../install/orcad-remote-launch'
+import {
+  posixSlotLivePidShellFunction,
+  posixSlotServerArgsMatchShellFunction
+} from '../install/orcad-remote-pid-marker'
+import {
+  execOrcadRemote,
+  withoutAbortSignal,
+  type OrcadLaunchOwnership
+} from '../install/orcad-remote-runtime-control'
 import {
   launchOrcadSlot,
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   slotProvenStopped,
   stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun,
   ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
@@ -50,18 +77,30 @@ export async function stopTransactionIncumbent(
   /** Called when the stop signalled a live process: that incumbent was serving and must be relaunched on rollback. */
   onSignalled?: () => void,
   /** The candidate slot, whose runtime can read owner records if the incumbent's broke. */
-  candidateDir?: string
+  candidateDir?: string,
+  managed?: { request: OrcadManagedStopRequest; stillFenced: () => boolean }
 ): Promise<{ reason: string; stopMayBeUnderway: boolean } | null> {
+  if (managed) {
+    const stop = await settleOrcadDecommissionStop(options, managed.request, managed.stillFenced)
+    if (stop.state === 'exited') {
+      onSignalled?.()
+      return null
+    }
+    if (stop.state === 'unsettled') {
+      lock.retain()
+    }
+    return { reason: stop.reason, stopMayBeUnderway: stop.state === 'unsettled' }
+  }
   const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
   if (stopped === 'stopped') {
     onSignalled?.()
   }
-  if (orcadStopFreedTheHost(stopped)) {
+  if (stopped === 'stopped' || stopped === 'killed') {
     return null
   }
-  // No stop was sent: a slot that died before readiness (or exec) has no PID to agree with (#52171).
+  // Even matching PID and readiness files can predate the current data-root owner.
   if (
-    (stopped === 'unknown' || stopped === 'no-pid') &&
+    (stopped === 'already-exited' || stopped === 'unknown' || stopped === 'no-pid') &&
     (await slotProvenStopped(options, incumbent.remoteDir, candidateDir ? [candidateDir] : []))
   ) {
     return null
@@ -146,12 +185,95 @@ export async function restoreAfterRejectedCandidate(
     launchedFromState?: OrcadSnapshotVerdict | null
     /** See restartAfterSnapshotFailure: restore state, but do not relaunch an unstartable incumbent. */
     leaveIncumbentStopped?: boolean
+    /** Distinguishes whether this attempt spawned, reused, or was blocked before spawning. */
+    launchOwnership?: OrcadLaunchOwnership
+    /** Spawned POSIX PID so rejection cleanup never stops a later launch in the same slot. */
+    launchSpawnedPid?: number | null
   }
 ): Promise<string> {
-  const { launchedDir, leaveIncumbentStopped, ...restore } = input
-  const stopped = await stopOrcadSlot(withoutAbortSignal(options), launchedDir, true).catch(
-    (error: unknown) => `unverifiable: ${errorMessage(error)}`
-  )
+  const { launchedDir, leaveIncumbentStopped, launchOwnership, launchSpawnedPid, ...restore } =
+    input
+  if (launchOwnership === 'reused') {
+    lock.retain()
+    return (
+      `orcad ${input.launchedVersion} was already running before this launch attempt, so it was ` +
+      'not stopped and nothing was restored over state it may own. This host requires recovery.'
+    )
+  }
+  const blockedProbeCommand = isWindowsRemoteHost(options.host)
+    ? orcadLivenessProbeCommand(options.host, launchedDir)
+    : (() => {
+        const lockDir = quotePosixShell(
+          joinRemotePath(options.host, launchedDir, '.orcad-launch.lock.d')
+        )
+        const launcher = quotePosixShell(
+          joinRemotePath(options.host, launchedDir, ORCAD_LAUNCHER_FILENAME)
+        )
+        const server = quotePosixShell(
+          joinRemotePath(options.host, launchedDir, ORCAD_SERVER_ENTRY_FILENAME)
+        )
+        const standalone = quotePosixShell(
+          joinRemotePath(options.host, launchedDir, ORCAD_STANDALONE_POSIX_EXECUTABLE)
+        )
+        const pidFile = quotePosixShell(
+          joinRemotePath(options.host, launchedDir, ORCAD_PID_FILENAME)
+        )
+        const slotDir = quotePosixShell(launchedDir)
+        // Require a UID-scoped slot-wide scan (safe under hidepid=1, without a self-matching subshell) plus PID marker check.
+        return (
+          `if [ -e ${lockDir} ]; then echo UNKNOWN; exit 0; fi; ` +
+          `orcad_ldir=${slotDir}; orcad_pid=${pidFile}; orcad_launcher=${launcher}; orcad_server=${server}; orcad_standalone=${standalone}; orcad_legacy_rt=${quotePosixShell(options.nodePath ?? '')}; ` +
+          `${posixProcessArgsShellFunction()} ` +
+          `${posixPidStateShellFunction()} ` +
+          `${posixSlotServerArgsMatchShellFunction()} ${posixSlotLivePidShellFunction()} ` +
+          'orcad_slot_live_pid; case $? in 1) ;; 0) echo LIVE; exit 0 ;; *) echo UNKNOWN; exit 0 ;; esac; ' +
+          'orcad_bp=$(cat "$orcad_pid" 2>/dev/null); ' +
+          'case "$orcad_bp" in "" | 0* | *[!0-9]* ) echo DEAD ;; * ) ' +
+          'orcad_pid_state "$orcad_bp"; case $? in 1) echo DEAD ;; 0) orcad_ma=$(orcad_args "$orcad_bp") && { orcad_matches_args "$orcad_ma" && echo LIVE || echo DEAD; } || echo UNKNOWN ;; *) echo UNKNOWN ;; esac ;; esac; ' +
+          `if [ -e ${lockDir} ]; then echo UNKNOWN; fi`
+        )
+      })()
+  const blockedSlotCleared = async (candidateAnswers = true): Promise<string> => {
+    const cleanOptions = withoutAbortSignal(options)
+    const liveness = parseOrcadLiveness(await execOrcadRemote(cleanOptions, blockedProbeCommand))
+    if (!orcadLivenessProvenExited(liveness)) {
+      return liveness.toLowerCase()
+    }
+    const fallbackDirs = input.incumbent ? [input.incumbent.remoteDir] : []
+    const cleared = await slotProvenStopped(
+      cleanOptions,
+      launchedDir,
+      fallbackDirs,
+      candidateAnswers
+    )
+    if (!cleared) {
+      return 'data-root-held'
+    }
+    const finalLiveness = parseOrcadLiveness(
+      await execOrcadRemote(cleanOptions, blockedProbeCommand)
+    )
+    return orcadLivenessProvenExited(finalLiveness) ? 'already-exited' : finalLiveness.toLowerCase()
+  }
+  const canStopVerifiedCandidate =
+    launchOwnership === 'launched' &&
+    (isWindowsRemoteHost(options.host) || launchSpawnedPid != null)
+  const rawStopped = !canStopVerifiedCandidate
+    ? await blockedSlotCleared().catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
+    : await stopOrcadSlotKillingStuckBun(
+        withoutAbortSignal(options),
+        launchedDir,
+        launchSpawnedPid ?? undefined
+      ).catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
+  const stopped =
+    canStopVerifiedCandidate &&
+    (rawStopped === 'stopped' ||
+      rawStopped === 'killed' ||
+      rawStopped === 'no-pid' ||
+      rawStopped === 'already-exited')
+      ? await blockedSlotCleared(rawStopped !== 'killed').catch(
+          (error: unknown) => `unverifiable: ${errorMessage(error)}`
+        )
+      : rawStopped
   if (stopped !== 'stopped' && stopped !== 'already-exited') {
     lock.retain()
     return (

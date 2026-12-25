@@ -10,7 +10,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import { dropUnverifiedCodexResumeArgv } from '../../../codex/history/resume/codex-unverified-resume-launch'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
-import type { PrepareCodexSessionResume } from './types'
+import type { PrepareCodexSessionResume } from '../../../pty/host-env/types'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
@@ -38,6 +38,53 @@ export type PrepareCodexResumeHomeArgs = {
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
+export function shouldSkipCodexResumePrep(args: {
+  preAdopted: boolean
+  launchAgent?: TuiAgent
+  resumeProviderSession?: AgentProviderSessionMetadata
+  attachOnlyView?: boolean
+  reattachCandidate?: boolean
+  sessionId?: string
+  provider: {
+    hasPty?: (id: string) => boolean
+    probePtyLiveness?: (id: string) => Promise<boolean | null>
+  }
+}): boolean | Promise<boolean> {
+  if (
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.launchAgent !== 'codex' ||
+    !args.resumeProviderSession
+  ) {
+    return true
+  }
+  if (!args.reattachCandidate || !args.sessionId) {
+    return false
+  }
+  if (args.provider.hasPty?.(args.sessionId) === true) {
+    return true
+  }
+  const probe = args.provider.probePtyLiveness?.(args.sessionId)
+  return probe
+    ? probe.then(
+        (live) => live === true,
+        () => false
+      )
+    : false
+}
+
+export function bindCodexResumeDispatchValidator(
+  codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null,
+  selectedCodexHomePath: string | null
+): (() => void) | undefined {
+  const validate = codexResumeHome?.validateDispatch
+  if (!validate) {
+    return undefined
+  }
+  validate(selectedCodexHomePath)
+  return () => validate(selectedCodexHomePath)
+}
+
 export function prepareCodexResumeHome(
   prepareCodexSessionResume: PrepareCodexSessionResume | undefined,
   args: PrepareCodexResumeHomeArgs
@@ -56,7 +103,9 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
-      ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
+      ...(args.useSelectedAccount !== undefined
+        ? { useSelectedAccount: args.useSelectedAccount }
+        : {})
     })
   }
 }

@@ -33,8 +33,8 @@ import {
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
+import { useNativeChatChatNameMatches } from './composer/pickers/use-native-chat-chat-name-matches'
 import {
-  nativeChatChatNameMatches,
   nativeChatMentionKeepsQuery,
   nativeChatTypesMention
 } from './composer/pickers/native-chat-mention-chat-search'
@@ -126,23 +126,11 @@ export function useNativeChatComposerMentions(
     [room, query, recent]
   )
   // A query also finds a bot's chat by its name, listed after the bots.
-  const searchChats = drillPicker?.search
-  const chatQuery = drill.open === null && query?.trim() ? query : null
-  // Chat names are read while an `@` word is typed, so its spaced query can match one once they load.
-  const findsChats = drill.open === null && (query !== null || nativeChatTypesMention(draft, caret))
-  useEffect(() => {
-    if (!searchChats || !findsChats) {
-      return
-    }
-    searchChats(true)
-    return () => searchChats(false)
-  }, [searchChats, findsChats])
-  const namedChats = drillPicker?.named
-  const chatMatches = useMemo(
-    () =>
-      chatQuery !== null && namedChats ? nativeChatChatNameMatches(namedChats, chatQuery) : [],
-    [chatQuery, namedChats]
-  )
+  const chatMatches = useNativeChatChatNameMatches({
+    picker: drillPicker,
+    query: drill.open === null ? query : null,
+    typing: drill.open === null && nativeChatTypesMention(draft, caret)
+  })
   const pickable = useMemo(
     () => [
       ...(ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? []),
@@ -196,13 +184,25 @@ export function useNativeChatComposerMentions(
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
+  // Keep the toolbar stable while the audience label stays the same.
+  const replies = room?.replies
+  const label = useMemo(() => replies?.label(draft), [replies, draft])
+  const replyControl = useMemo(
+    () => (label === undefined ? null : replies?.render(label)),
+    [replies, label]
+  )
+  const chats = useMemo(
+    () => (drillPicker ? { picker: drillPicker, drill } : undefined),
+    [drillPicker, drill]
+  )
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>
       room
         ? {
-            replies: room.replies?.(draft) ?? null,
+            replies: replyControl,
             mentions: room.mentions,
             withFiles: room.withFiles === true,
+            holdsContextUsage: room.holdsContextUsage,
             unavailable:
               ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
               [],
@@ -210,10 +210,10 @@ export function useNativeChatComposerMentions(
             recentCount: ranked?.recentCount ?? 0,
             query: query ?? '',
             chatMatches,
-            ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
+            ...(chats ? { chats } : {})
           }
         : null,
-    [room, draft, ranked, query, chatMatches, drillPicker, drill]
+    [room, replyControl, ranked, query, chatMatches, chats]
   )
 
   const handleKey = useCallback(

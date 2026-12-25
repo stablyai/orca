@@ -1,7 +1,7 @@
 import type { BrowserGuestIdleDiscardToken } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
+import { clearLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
-import { releaseBrowserPageMount } from './retention/browser-page-mount-admission'
+import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { requestBrowserGuestDiscard } from './browser-guest-page-retention'
 import {
   registerBrowserGuestActivity,
@@ -102,10 +102,6 @@ function ensureDragListeners(): void {
   dragListenersAttached = true
 }
 
-export function hasLiveBrowserGuest(browserPageId: string): boolean {
-  return webviewRegistry.has(browserPageId)
-}
-
 export function getBrowserWebviewMemoryProfile(): BrowserWebviewMemoryProfile {
   return {
     browserWebviewCount: webviewRegistry.size,
@@ -133,7 +129,7 @@ function applyWebviewsDragPassthrough(passthrough: boolean): void {
 
 registerWebviewDragPassthroughSurface(applyWebviewsDragPassthrough)
 
-export function setWebviewsDragPassthrough(passthrough: boolean): void {
+function setWebviewsDragPassthrough(passthrough: boolean): void {
   if (passthrough) {
     if (!nativeDragPassthroughRelease) {
       nativeDragPassthroughRelease = acquireWebviewsDragPassthrough({ nativeDrag: true })
