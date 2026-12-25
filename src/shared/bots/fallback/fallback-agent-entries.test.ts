@@ -6,7 +6,8 @@ import {
   readSharedFallbackEntries,
   readSharedWorkerFallbackEntries,
   sharedFallbackSettingsUpdate,
-  sharedFallbackSettingWrite
+  sharedFallbackSettingWrite,
+  withUnknownSharedFallbackEntries
 } from './fallback-agent-entries'
 import { formatFallbackEntry, parseFallbackEntryList } from './fallback-agent-entry-spec'
 import { FALLBACK_AGENT_CHOICES } from './shared-fallback-agents'
@@ -167,6 +168,30 @@ it('builds the move target from the entry, with no options for the default model
     agent: 'claude',
     options: { model: 'opus', effort: 'high' }
   })
+})
+
+it('keeps a newer host’s saved agents when the editor saves its known-agent list', () => {
+  const saved = sharedFallbackSettingWrite({
+    sharedFallbackEntries: [{ agent: 'codex' }, { agent: 'future-agent', model: 'm1' }]
+  })
+  const edited = [{ agent: 'codex' as const }, { agent: 'gemini' as const }]
+  expect(
+    sharedFallbackSettingWrite({
+      sharedFallbackEntries: withUnknownSharedFallbackEntries(saved, edited)
+    })
+  ).toEqual({
+    sharedFallbackAgents: ['codex', 'gemini', 'future-agent'],
+    sharedFallbackEntries: [
+      { agent: 'codex' },
+      { agent: 'gemini' },
+      { agent: 'future-agent', model: 'm1' }
+    ]
+  })
+  const namesOnly = { sharedFallbackAgents: ['codex', 'future-agent'] }
+  expect(withUnknownSharedFallbackEntries(namesOnly, edited)).toEqual([
+    ...edited,
+    { agent: 'future-agent' }
+  ])
 })
 
 it('offers the launch-only efforts of an unlisted model in the effort picker', () => {
