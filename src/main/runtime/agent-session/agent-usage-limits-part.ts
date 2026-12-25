@@ -15,6 +15,7 @@ import type {
   AntigravityHostSwitch,
   AntigravityUnheldTerminalsMove
 } from '../session-lifecycle/projection/antigravity-running-pane-move-types'
+import type { ClaudeSessionAccountMoves } from '../session-lifecycle/projection/claude-session-account-move'
 import type { McpStaleTerminals } from '../session-lifecycle/projection/mcp-stale-terminal-restart'
 import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 import type { AgentUsageLimits, AgentUsageLimitsDeps } from './agent-usage-limits-contract'
@@ -24,6 +25,7 @@ import { createAutomaticSwitch, type AutomaticSwitch } from './usage-limits/auto
 
 export class AgentUsageLimitsPart implements AgentUsageLimits {
   readonly antigravityPaneMoves: AgentUsageLimits['antigravityPaneMoves']
+  readonly claudeSessionMoves: ClaudeSessionAccountMoves
   readonly mcpStaleTerminals: McpStaleTerminals
   readonly terminalUsageLimit: TerminalUsageLimit
 
@@ -35,6 +37,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     const { host, agents, chatHost } = deps
     this.paneMoves = createAccountPaneMoves(deps)
     this.antigravityPaneMoves = this.paneMoves.antigravity
+    this.claudeSessionMoves = this.paneMoves.claudeSession
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
       runFacts: deps.records.terminalRunFacts,

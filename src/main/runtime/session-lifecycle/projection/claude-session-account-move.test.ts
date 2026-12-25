@@ -108,7 +108,7 @@ class TestRuntime extends OrcaRuntimeService {
   }
 
   restartNote(ptyId: string) {
-    return this.restartedClaudePanes.get(ptyId)
+    return this.claudePaneMoves.restartedPanes.get(ptyId)
   }
 
   recordedAgentEnv(ptyId: string) {
@@ -132,11 +132,12 @@ class TestRuntime extends OrcaRuntimeService {
   /** Runs `onScan` at each check for the conversation live in another pane. */
   onLiveElsewhereScan(onScan: (scan: number) => void): void {
     let scans = 0
-    const scan = this.isProviderSessionLiveInAnotherPane.bind(this)
-    this.isProviderSessionLiveInAnotherPane = async (...args) => {
+    const { providerSessionHolders } = this
+    const scan = providerSessionHolders.isLiveInAnotherPane.bind(providerSessionHolders)
+    vi.spyOn(providerSessionHolders, 'isLiveInAnotherPane').mockImplementation(async (...args) => {
       onScan(++scans)
       return scan(...args)
-    }
+    })
   }
 }
 
@@ -209,6 +210,8 @@ function setupRuntime(args: {
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
@@ -304,7 +307,7 @@ function mockRouter(overrides: {
 const pinOf = (env: Record<string, string> | undefined) =>
   decodeClaudeAccountPin(env?.[CLAUDE_ACCOUNT_PIN_ENV])
 
-describe('moveClaudeSessionToAccount', () => {
+describe('ClaudeSessionAccountMoves', () => {
   it('restarts only that terminal, resuming its conversation pinned to the chosen account', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
@@ -319,9 +322,9 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     mockRouter({ prepared: b.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: true })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: true
+    })
     expect(stopped).toEqual(['pty-1'])
     expect(spawned).toHaveLength(1)
     expect(spawned[0].command).toContain('s-a')
@@ -345,9 +348,9 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     mockRouter({ prepared: b.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: true })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: true
+    })
     // The launch-seeded row of another resume, which names no folder of its own yet.
     rows[0].providerSessionOnly = true
     rows[0].providerSession = {
@@ -355,7 +358,7 @@ describe('moveClaudeSessionToAccount', () => {
       id: 's-b',
       transcriptPath: sharedTranscript('s-b', a.managedAuthPath)
     }
-    expect((await runtime.describeClaudeSessionAccount(PANE_KEY)).sessionId).toBe('s-b')
+    expect((await runtime.claudeSessionMoves.describe(PANE_KEY)).sessionId).toBe('s-b')
   })
 
   it('moves a mid-turn Claude only when the caller agrees to stop its work in that terminal', async () => {
@@ -371,25 +374,26 @@ describe('moveClaudeSessionToAccount', () => {
         }
       }
     })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })).toEqual({
+      ok: false,
+      reason: 'working'
+    })
     expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-    ).toEqual({ ok: false, reason: 'working' })
-    expect(
-      await runtime.moveClaudeSessionToAccount({
+      await runtime.claudeSessionMoves.move({
         paneKey: PANE_KEY,
         accountId: null,
         stopWork: true,
         sessionId: 's-other'
       })
     ).toEqual({ ok: false, reason: 'session_changed' })
-    const { terminal } = await runtime.describeClaudeSessionAccount(PANE_KEY)
+    const { terminal } = await runtime.claudeSessionMoves.describe(PANE_KEY)
     expect(terminal?.ptyId).toBe('pty-1')
     for (const replaced of [
       { ptyId: 'pty-0', incarnationId: terminal?.incarnationId ?? null },
       { ptyId: 'pty-1', incarnationId: 'replaced' }
     ]) {
       expect(
-        await runtime.moveClaudeSessionToAccount({
+        await runtime.claudeSessionMoves.move({
           paneKey: PANE_KEY,
           accountId: null,
           stopWork: true,
@@ -400,7 +404,7 @@ describe('moveClaudeSessionToAccount', () => {
     }
     expect(stopped).toEqual([])
     expect(
-      await runtime.moveClaudeSessionToAccount({
+      await runtime.claudeSessionMoves.move({
         paneKey: PANE_KEY,
         accountId: null,
         stopWork: true,
@@ -433,14 +437,14 @@ describe('moveClaudeSessionToAccount', () => {
       vi.mocked(readClaudeSystemDefaultSignInIssue)
         .mockResolvedValueOnce(undefined)
         .mockResolvedValue('expired')
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-      ).toEqual({ ok: false, reason: 'needs_sign_in' })
+      expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })).toEqual(
+        { ok: false, reason: 'needs_sign_in' }
+      )
       expect(stopped).toEqual([])
       runtime.recordAgentEnv('pty-1', recorded)
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-      ).toEqual({ ok: true })
+      expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })).toEqual(
+        { ok: true }
+      )
     }
   })
 
@@ -463,12 +467,13 @@ describe('moveClaudeSessionToAccount', () => {
         rows[0].state = 'working'
       }
     })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'working' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'working'
+    })
     expect(stopped).toEqual([])
     expect(
-      await runtime.moveClaudeSessionToAccount({
+      await runtime.claudeSessionMoves.move({
         paneKey: PANE_KEY,
         accountId: b.id,
         stopWork: true
@@ -500,9 +505,10 @@ describe('moveClaudeSessionToAccount', () => {
         }
       }
     })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'session_changed' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'session_changed'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -527,9 +533,10 @@ describe('moveClaudeSessionToAccount', () => {
       },
       accountLogin: () => (signedIn ? { email: 'b@example.com' } : null)
     })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'needs_sign_in' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'needs_sign_in'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -559,9 +566,9 @@ describe('moveClaudeSessionToAccount', () => {
       } else {
         vi.mocked(accountHoldsNoLogin).mockResolvedValueOnce(true)
       }
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-      ).toEqual({ ok: false, reason: 'needs_sign_in' })
+      expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual(
+        { ok: false, reason: 'needs_sign_in' }
+      )
       expect(stopped).toEqual([])
     }
   })
@@ -594,9 +601,9 @@ describe('moveClaudeSessionToAccount', () => {
           replaceAt('last live-pane scan')
         }
       })
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-      ).toEqual({ ok: false, reason: 'session_changed' })
+      expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual(
+        { ok: false, reason: 'session_changed' }
+      )
       expect(stopped).toEqual([])
     }
   })
@@ -626,7 +633,7 @@ describe('moveClaudeSessionToAccount', () => {
           signedIn = scan < lostAtScan
         })
         expect(
-          await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+          await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })
         ).toEqual(otherLogin ? { ok: true } : { ok: false, reason: 'needs_sign_in' })
         expect(stopped).toEqual(otherLogin ? ['pty-1'] : [])
       }
@@ -659,9 +666,10 @@ describe('moveClaudeSessionToAccount', () => {
     runtime.onLiveElsewhereScan((scan) => {
       unreadable = scan === 2
     })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'busy' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'busy'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -687,9 +695,9 @@ describe('moveClaudeSessionToAccount', () => {
         cachedForeground
       })
       mockRouter({ prepared: b.managedAuthPath })
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-      ).toEqual(moves ? { ok: true } : { ok: false, reason: 'other_program' })
+      expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual(
+        moves ? { ok: true } : { ok: false, reason: 'other_program' }
+      )
       expect(stopped).toEqual(moves ? ['pty-1'] : [])
     }
     // A program started while the live-pane scan after the awaited checks runs.
@@ -709,9 +717,10 @@ describe('moveClaudeSessionToAccount', () => {
         front('vim')
       }
     })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'other_program' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'other_program'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -729,14 +738,14 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     mockRouter({ prepared: b.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: true })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: true
+    })
     // The moved terminal's launch-seeded row, while a Claude started in it has sent no hook yet.
     rows[0].providerSessionOnly = true
     mockRouter({ prepared: a.managedAuthPath })
     const moveBack = () =>
-      runtime.moveClaudeSessionToAccount({
+      runtime.claudeSessionMoves.move({
         paneKey: PANE_KEY,
         accountId: a.id,
         sessionId: 's-a'
@@ -762,12 +771,14 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     mockRouter({ prepared: b.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'history_unreachable' })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'history_unreachable'
+    })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })).toEqual({
+      ok: false,
+      reason: 'history_unreachable'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -785,9 +796,10 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     mockRouter({ prepared: b.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'other_organization' })
+    expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
+      ok: false,
+      reason: 'other_organization'
+    })
     expect(stopped).toEqual([])
   })
 
@@ -805,7 +817,7 @@ describe('moveClaudeSessionToAccount', () => {
       }
     })
     expect(
-      await ownFolder.runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+      await ownFolder.runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })
     ).toEqual({ ok: false, reason: 'history_elsewhere' })
     expect(ownFolder.stopped).toEqual([])
 
@@ -821,7 +833,7 @@ describe('moveClaudeSessionToAccount', () => {
       wsl: true
     })
     expect(
-      await wsl.runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+      await wsl.runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'not_supported' })
     expect(wsl.stopped).toEqual([])
   })
