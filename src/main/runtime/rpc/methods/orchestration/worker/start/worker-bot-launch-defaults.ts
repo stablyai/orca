@@ -64,9 +64,11 @@ export function withBotWorkerLaunchDefaults(
   if (!isTuiAgent(chat.agent) || launcher !== chat.agent) {
     return params
   }
-  // A paired server's hosts are unknown here, so only a listed model goes there.
-  const carries = !params.on || isListedModel(chat.agent, chat.options?.model)
-  const { model, effort } = (carries ? chat.options : undefined) ?? {}
+  // A paired server may run its own command for this agent, which a model sent from here would conflict with.
+  if (params.on) {
+    return { ...params, agent }
+  }
+  const { model, effort } = chat.options ?? {}
   if (!params.model) {
     return {
       ...params,
@@ -80,7 +82,6 @@ export function withBotWorkerLaunchDefaults(
   }
   // Nothing drops an effort the start cannot take once the caller named the model.
   const keepsEffort =
-    !params.on &&
     !params.effort &&
     params.model === model &&
     !('refusal' in checkAgentLaunchModelPreferences({ agent: chat.agent, model, effort })) &&

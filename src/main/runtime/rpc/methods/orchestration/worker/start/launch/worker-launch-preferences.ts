@@ -190,8 +190,11 @@ export function agentCommandOverrideRefusal(
     return undefined
   }
   const command = tokenizeStartupCommand(override, resolveStartupShell(process.platform))
+  if (!command.ok) {
+    return AGENT_COMMAND_OVERRIDE_CONFLICT
+  }
   const requested = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
-  const kept = yieldAgentChoicesToArgs(agent, requested, command.ok ? command.tokens : [])
+  const kept = yieldAgentChoicesToArgs(agent, requested, command.tokens)
   return Object.keys(kept).length < Object.keys(requested).length
     ? AGENT_COMMAND_OVERRIDE_CONFLICT
     : undefined

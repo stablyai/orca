@@ -333,24 +333,10 @@ it('starts a terminal without the model when the new workspace turns out to refu
   })
 })
 
-it.each([
-  { chat: OPUS_HIGH, sent: OPUS_HIGH },
-  {
-    chat: { agent: 'claude', model: 'my-gateway-model', effort: 'high' },
-    sent: { agent: 'claude' }
-  },
-  {
-    chat: { agent: 'claude', model: 'haiku', effort: 'high' },
-    model: 'haiku',
-    sent: { agent: 'claude', model: 'haiku' }
-  }
-] satisfies { chat: Launch; model?: string; sent: Partial<Launch> }[])(
-  'sends a paired server $sent for a chat on $chat.model',
-  async ({ chat, model, sent }) => {
-    const { sentToServer } = await startFromChat({
-      chat,
-      flags: { on: 'server', worktree: 'id:repo::remote', model }
-    })
-    expect(sentToServer).toMatchObject({ model: undefined, effort: undefined, ...sent })
-  }
-)
+it("sends a paired server the chat's agent and leaves the model and effort to that server", async () => {
+  const { sentToServer } = await startFromChat({
+    chat: OPUS_HIGH,
+    flags: { on: 'server', worktree: 'id:repo::remote' }
+  })
+  expect(sentToServer).toMatchObject({ agent: 'claude', model: undefined, effort: undefined })
+})
