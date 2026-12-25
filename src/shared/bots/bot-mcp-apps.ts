@@ -221,6 +221,15 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     category: 'coding'
   },
   {
+    id: 'tinyfish',
+    name: 'TinyFish',
+    line: 'Search the web, read pages and run browser tasks',
+    url: 'https://agent.tinyfish.ai/mcp',
+    signIn: 'browser',
+    category: 'docs',
+    composio: ['tinyfish']
+  },
+  {
     id: 'atlassian',
     name: 'Atlassian',
     line: 'Jira issues and Confluence pages',

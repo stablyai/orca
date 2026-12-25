@@ -9741,6 +9741,7 @@
         "netlify": "사이트 배포 및 빌드 확인",
         "gitlab": "이슈와 MR 읽기 및 업데이트",
         "context7": "코드 라이브러리의 최신 문서와 예제",
+        "tinyfish": "웹 검색, 페이지 읽기 및 브라우저 작업 실행",
         "atlassian": "Jira 이슈와 Confluence 페이지",
         "notion": "페이지 검색, 읽기, 편집",
         "stripe": "결제, 고객, 구독 조회",

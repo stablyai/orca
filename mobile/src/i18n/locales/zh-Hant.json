@@ -9502,6 +9502,7 @@
         "netlify": "部署網站並檢查其建置",
         "gitlab": "讀取和更新議題與合併請求",
         "context7": "程式庫的最新文件和範例",
+        "tinyfish": "搜尋網路、讀取頁面並執行瀏覽器任務",
         "atlassian": "Jira 議題和 Confluence 頁面",
         "notion": "搜尋、閱讀和編輯頁面",
         "stripe": "查詢付款、客戶和訂閱",

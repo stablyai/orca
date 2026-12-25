@@ -8781,6 +8781,7 @@
         "netlify": "Deploy sites and check their builds",
         "gitlab": "Read and update issues and merge requests",
         "context7": "Current docs and examples for code libraries",
+        "tinyfish": "Search the web, read pages and run browser tasks",
         "atlassian": "Jira issues and Confluence pages",
         "notion": "Search, read and edit pages",
         "stripe": "Look up payments, customers and subscriptions",
