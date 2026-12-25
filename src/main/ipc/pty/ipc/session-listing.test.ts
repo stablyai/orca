@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { setPtyHostBindings } from '../pty-host-bindings'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { setActivePtyWindowHolderBridges } from '../delivery/pty-window-holder-bridge'
 import { FakeIpcSurface, FakeWindow } from '../delivery/pty-window-holder-test-harness'

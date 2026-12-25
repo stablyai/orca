@@ -1,5 +1,5 @@
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
-import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type { WorkspaceKanbanCardTrackedDropTarget } from './workspace-kanban-card-pointer-drag-dom'
 
 export type WorkspaceKanbanCardDrag = {

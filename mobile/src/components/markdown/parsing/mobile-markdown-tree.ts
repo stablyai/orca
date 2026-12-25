@@ -23,7 +23,7 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
-import { withLastBlockClosed } from './mobile-markdown-forming-tail'
+import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
@@ -313,13 +313,13 @@ export function parseMobileMarkdownTree(
   parsed?: { env: MathEnv; tokens: readonly Token[] },
   documentImages = false
 ): Root {
-  const env = parsed?.env ?? { chatMath }
-  let tokens = parsed?.tokens ?? markdown.parse(source, env)
-  let text = source
-  if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
-    tokens = text === source ? tokens : markdown.parse(text, env)
+  // Each read has its own env: footnotes pile up in one that is parsed into twice.
+  const read = (text: string): MarkdownRead => {
+    const env: MathEnv = { chatMath }
+    return { text, tokens: markdown.parse(text, env), env }
   }
+  const typed = parsed ? { text: source, ...parsed } : read(source)
+  const { text, tokens, env } = growing ? withLastBlockClosed(typed, hasBlockTableAt, read) : typed
   const root = toTree(tokens, text, env)
   const images: Image[] | null = documentImages ? [] : null
   withoutHtml(root, false, env, images)

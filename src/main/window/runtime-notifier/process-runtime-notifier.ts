@@ -60,6 +60,8 @@ export function ensureProcessRuntimeNotifier(
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
+    codexHistorySizeChanged: () =>
+      targets.sendToAllFull('workspaceCleanup:codexHistorySizeChanged'),
     restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),
     resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
       targets.sendToAllFull('agentStatus:legacyWorkerTerminalRecovery', {
@@ -216,12 +218,8 @@ export function ensureProcessRuntimeNotifier(
         launchToken
       )
     },
-    clientHostedBrowserRowsChanged: (event) =>
-      targets.sendToWorktreeOwner(
-        event.worktreeId,
-        'runtime:clientHostedBrowserRowsChanged',
-        event
-      ),
+    clientHostedBrowserRowsChanged: (rows) =>
+      targets.sendToWorktreeOwner(rows.worktreeId, 'runtime:clientHostedBrowserRowsChanged', rows),
 
     renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),

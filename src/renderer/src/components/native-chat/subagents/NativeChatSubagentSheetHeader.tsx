@@ -89,7 +89,7 @@ export function NativeChatSubagentSheetHeader({
                 <span className="truncate">{labelOf(parentId)}</span>
               </Button>
             ) : null}
-            {state ? <NativeChatSubagentStatusIcon state={state} /> : null}
+            {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -124,7 +124,7 @@ export function NativeChatSubagentSheetHeader({
                       >
                         <span className="flex size-3 shrink-0 items-center justify-center">
                           {listedState ? (
-                            <NativeChatSubagentStatusIcon state={listedState} />
+                            <NativeChatSubagentStatusIcon state={listedState} still />
                           ) : null}
                         </span>
                         {/* Wraps rather than ellipsizing, so a label's own period never runs into one. */}

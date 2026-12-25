@@ -8,7 +8,7 @@ import {
   parseHtmlSuperscriptLinkSource,
   type HtmlSuperscriptLinkSource
 } from './rich-markdown-html-superscript-link-source'
-import { projectMarkdownHrefForClipboard } from '../../markdown/link-routing/markdown-internal-links'
+import { projectMarkdownHrefForClipboard } from '@/lib/editor/markdown/markdown-internal-links'
 import {
   classifyHtmlSuperscriptLinkAction,
   type RichMarkdownHtmlSuperscriptLinkContext
