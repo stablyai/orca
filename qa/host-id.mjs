@@ -70,7 +70,14 @@ const regState = (how) => { if (how === 'ok') return regBroken(false); const v =
 const openPicker = async (t) => { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3500);return 1`); log('Add WSL distro ' + await press('^Add WSL distro$')); await q.sleep(9000); return see(t) }
 const see = async (t) => { const d = await dialog(); log(`PICKER ${t}: ` + JSON.stringify(d)); await q.shot(`${T}-picker-${t.replace(/\W+/g, '-')}`); return JSON.stringify(d) }
 const choose = async () => { const a = await q.click(q.rect(`document.querySelector('#add-wsl-distro')`)); await q.sleep(1200); const l = await js(`return [...document.querySelectorAll('[role=option]')].map(e=>e.innerText.replace(/\\n+/g,' '))`), b = await q.click(q.rect(`[...document.querySelectorAll('[role=option]')].find(e=>/^qarun/.test(e.innerText.trim()))`)); await q.sleep(1000); log('choose ' + JSON.stringify([a, l, b])); return /clicked/.test(String(b)) }
-const pressIn = async (re, wait) => { const b = await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].filter(b=>/${re}/.test(b.innerText.trim())).pop()`)); await q.sleep(wait); return String(b) }
+// Add right after choosing did nothing in round 1 (both builds): what the button's click event looked like is logged, and a second press after 6 s is counted
+const spy = () => js(`window.__ck=[];if(!window.__cks){window.__cks=1;for(const t of ['pointerdown','click'])document.addEventListener(t,e=>window.__ck.push([t,e.detail,e.target?.closest?.('button')?.innerText?.trim()??e.target?.tagName]),true)}return 1`)
+const pressIn = async (re, wait) => {
+  const hit = () => q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].filter(b=>/${re}/.test(b.innerText.trim())).pop()`)), look = () => dialog().then((d) => JSON.stringify(d)), isAdd = re.startsWith('^Add')
+  await spy(); const was = await look(); let b = await hit()
+  if (isAdd) { const t0 = Date.now(); let changed = false; while (Date.now() - t0 < 6000 && !(changed = (await look()) !== was)) await q.sleep(200); const ev = JSON.stringify(await js('return window.__ck').catch(() => null)); log(`first press: something changed ${changed}, events ${ev}`); if (!changed) { log('NOTE: the first press did nothing, pressed again'); b = await hit() } }
+  await q.sleep(wait); return String(b)
+}
 async function added(ms = 120000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await status().catch(() => [])).some((x) => x[1] === 'ready')) return true; await q.sleep(2000) } return false }
 const cases = {
   async reglist(tag, w, how) {
@@ -78,8 +85,7 @@ const cases = {
     // 1. the picker already lists the distro, then Windows stops answering, then Add
     await openPicker('working'); if (!await choose()) log('NOTE: qarun was not chosen'); if (!regState(how)) { log('SETUP: reg.exe still answers'); regState('ok'); return void await kill() }
     log('Add ' + await pressIn('^Add( |$)', 15000)); verdict(`add, ${how}`, await see(`${how}, after Add`)); log('Refresh ' + await pressIn('^Refresh$', 9000)); await see(`${how}, after Refresh`); await shut(); await openPicker(`${how}, opened during it`); await shut()
-    // 2. move from the project's own menu, no host yet
-    verdict(`move without a host, ${how}`, await projectMove(`move without a host, ${how}`, 'cw')); await shut(); log('PATHS ' + JSON.stringify(await paths()))
+    // 2. without a host the project menu has no Move item, so the move is tested in 4
     // 3. reg.exe answers again
     regState('ok'); await q.sleep(2000); await openPicker('answers again'); log('Refresh ' + await pressIn('^Refresh$', 6000)); if (!await choose()) log('NOTE: qarun was not chosen'); log('Add ' + await pressIn('^Add( |$)', 4000)); const ok = await added(); await see('added'); log(`RESULT add works again after ${how}: ${ok}`); await q.sleep(8000); await shut()
     // 4. the host exists, Windows stops answering, move
