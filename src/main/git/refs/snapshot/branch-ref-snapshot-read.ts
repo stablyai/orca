@@ -84,7 +84,8 @@ export async function readExactBranchRefs(
     }
   }
   const signal = AbortSignal.timeout(EXACT_BRANCH_LOOKUP_TIMEOUT_MS)
-  await readRefLines(args, path, { ...git, signal }, collect)
+  // The user waits on this one small read, so background Git must not hold it in the queue.
+  await readRefLines(args, path, { ...git, signal, admissionTier: 'interactive' }, collect)
   return refs
 }
 
