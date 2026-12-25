@@ -63,6 +63,8 @@ export type DaemonChildSpawnOptions = {
   spawnAdmission?: 'observe' | 'enforce'
   /** Defaults to 10 s (30 s on Windows for antivirus cold starts); callers may override. */
   startupTimeoutMs?: number
+  /** Linux Bun servers: the Node of the slot installed beside them, which then runs the daemon. */
+  nodePartnerExecPath?: string
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
   /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
@@ -180,6 +182,7 @@ export function usesBunAotForDaemonChild(
     | 'appImage'
     | 'extractedGeneration'
     | 'disableDesktopBunAot'
+    | 'nodePartnerExecPath'
   >
 ): boolean {
   const desktopAotRuntime = resolveEffectiveDesktopAotDaemonRuntime(options)
@@ -187,6 +190,7 @@ export function usesBunAotForDaemonChild(
     (isBunAotExecutable() || desktopAotRuntime !== null) &&
     !options.appImage &&
     !options.extractedGeneration &&
+    !options.nodePartnerExecPath &&
     resolveOrcaInternalChildName(options.forkEntryPath) !== null
   )
 }
@@ -211,25 +215,28 @@ export function spawnDaemonChildProcess(
 ): ChildProcess {
   const {
     forkEntryPath,
-    relocatedExecPath,
     appImage,
     extractedGeneration,
+    nodePartnerExecPath,
     userDataPath,
     launchNonce,
     fdClosingExec
   } = options
+  const relocatedExecPath = nodePartnerExecPath ?? options.relocatedExecPath
   const scriptArgs = buildDaemonScriptArgs(options)
   const desktopAotRuntime = resolveEffectiveDesktopAotDaemonRuntime(options)
-  const internalChild =
-    (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
-      ? resolveOrcaInternalChildName(forkEntryPath)
-      : null
-  const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
+  const internalChild = usesBunAotForDaemonChild(options)
+    ? resolveOrcaInternalChildName(forkEntryPath)
+    : null
+  const daemonV8Flags =
+    'bun' in process.versions && !nodePartnerExecPath ? [] : [...DAEMON_V8_FLAGS]
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
-    ...(isBunCompiledExecutable() && !internalChild ? { BUN_BE_BUN: '1' } : {}),
+    ...(isBunCompiledExecutable() && !internalChild && !nodePartnerExecPath
+      ? { BUN_BE_BUN: '1' }
+      : {}),
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
