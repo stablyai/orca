@@ -60,7 +60,7 @@ export function onDocumentGates(
           { kind: 'read-manifest' }
         ])
   }
-  // A page that may have talked walls instead of reloading under the user (design 3.11).
+  // A page that may have talked walls instead of reloading under the user.
   if (session.verdicted) {
     return step(session, { gates, state: { kind: 'wall', verdict: wall } })
   }

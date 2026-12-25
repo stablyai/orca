@@ -1,5 +1,9 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
+import {
+  BOT_HOME_NAME,
+  botHomeOfSession,
+  legacyTeammateHomeNames
+} from '../../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
@@ -9,6 +13,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -70,6 +75,17 @@ export function structuredChatNamingDeps(
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
     },
+    isBotHomeName: (record, name) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return (
+        bot !== null &&
+        (name === BOT_HOME_NAME ||
+          (bot.shares ?? []).some(
+            (share) =>
+              share.kind === 'account' && legacyTeammateHomeNames(bot, share).includes(name)
+          ))
+      )
+    },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
@@ -96,7 +112,7 @@ export function structuredChatNamingDeps(
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+      if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {

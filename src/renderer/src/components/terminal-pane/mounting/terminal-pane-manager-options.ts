@@ -38,7 +38,7 @@ import {
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from '../layout/ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
@@ -56,8 +56,7 @@ export function createTerminalPaneManagerOptions(
     panePtyBindingsRef,
     isVisibleRef,
     requestOpenLinksInAppPreference,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop
+    beginExternalPaneDrag
   } = deps
   return {
     onPaneCreated: createTerminalPaneCreatedHandler(context),
@@ -108,13 +107,14 @@ export function createTerminalPaneManagerOptions(
       }
     },
     restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
+    onHostPaneReorder: context.syncPaneLayoutRevision,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }
@@ -128,8 +128,7 @@ export function createTerminalPaneManagerOptions(
       context.releaseWebviewDragPassthrough.current?.()
       context.releaseWebviewDragPassthrough.current = null
     },
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop,
+    beginExternalPaneDrag,
     ...layoutOwnerPaneGestures({
       worktreeId,
       tabId,

@@ -42,7 +42,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       projects_wsl_windows_drive: countBucketSchema,
       /**
        * Windows-drive WSL repos with a linked worktree WSL Git made: Git for Windows can't take
-       * them over (D1c). Optional, so older builds' payloads still validate.
+       * them over. Optional, so older builds' payloads still validate.
        */
       projects_wsl_windows_drive_wsl_worktrees: countBucketSchema.optional(),
       projects_wsl_git: countBucketSchema,
@@ -98,6 +98,12 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       move_journal_readable: z.boolean().optional(),
       move_journals_precommit: countBucketSchema.optional(),
       move_journals_committed_unretained: countBucketSchema.optional(),
+      /**
+       * Workspaces on a Windows drive whose saved tabs a finished move sent to the host under their
+       * Windows path, so neither side shows them. From the move records alone: tabs reopened or
+       * folders deleted since still count. Omitted while the journal is unreadable.
+       */
+      moved_drive_workspaces_with_tabs: countBucketSchema.optional(),
       moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
       moved_row_purge: z
         .enum([
@@ -110,7 +116,18 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
           'purged',
           'failed'
         ])
-        .optional()
+        .optional(),
+      /**
+       * Distros by how their last legacy Codex auth drain this run ended; tells when the drain can
+       * go. `nothing`: no legacy auth to move, already drained, or waiting on a legacy pane.
+       * `drained`: the apply ran and exited 0 (or recovery found its marker), not proof auth moved.
+       * `deferred`: inspect unavailable or unreadable, or no destination yet. `failed`: a step
+       * failed. Omitted before any drain ran this launch. Optional, for older builds.
+       */
+      codex_auth_drain_nothing: countBucketSchema.optional(),
+      codex_auth_drain_drained: countBucketSchema.optional(),
+      codex_auth_drain_deferred: countBucketSchema.optional(),
+      codex_auth_drain_failed: countBucketSchema.optional()
     })
     .strict()
 )

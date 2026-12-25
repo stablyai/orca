@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
+import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotOwnTool, BotTools, BotToolProblem } from '../../../shared/bot-tools'
 import type { ComposioConnection } from '../../../shared/composio/composio-apps'
 import { botConnectorEntries } from '../../../shared/bots/bot-connector-entries'
@@ -10,7 +11,7 @@ import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-ca
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import { composioBotsOf, instanceOf } from '../../runtime/rpc/methods/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
@@ -32,6 +33,8 @@ import {
 } from '../../runtime/rpc/methods/bots-setup-home'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
 const homesFile = vi.hoisted(() => ({ path: '' }))
@@ -257,7 +260,7 @@ it('opens a teammate’s sign-in page on their own computer, never on the owner�
 it('shares the agent’s own connector methods by its id alone, and none of the calls its chats make', () => {
   const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
   expect(
-    botShareMethodNames()
+    botShareMethodNames(ALL_RPC_METHODS)
       .filter((name) => connectors.test(name))
       .sort()
   ).toEqual([
@@ -465,4 +468,32 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
     )
   }
   expect(updateSpy).not.toHaveBeenCalled()
+})
+
+it('ignores a teammate’s bots.update sidebarOrder without failing so the owner’s order stays unchanged', async () => {
+  let stored: Bot = { ...AGENT, sidebarOrder: 5 }
+  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [stored])
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const patch = typeof edit === 'function' ? edit(stored) : edit
+    if (patch !== null) {
+      stored = applyBotUpdates(stored, patch)
+    }
+    return stored
+  })
+
+  // Older teammate builds sending only sidebarOrder succeed without mutating the owner's order.
+  await expect(
+    call(TEAMMATE, 'bots.update', { botId: stored.id, updates: { sidebarOrder: 0 } })
+  ).resolves.toMatchObject({ bot: { id: stored.id } })
+  expect(stored.sidebarOrder).toBe(5)
+
+  // Mixed updates still apply allowed fields while ignoring sidebarOrder.
+  await expect(
+    call(TEAMMATE, 'bots.update', {
+      botId: stored.id,
+      updates: { name: 'Renamed', sidebarOrder: 1 }
+    })
+  ).resolves.toMatchObject({ bot: { id: stored.id, name: 'Renamed' } })
+  expect(stored.name).toBe('Renamed')
+  expect(stored.sidebarOrder).toBe(5)
 })

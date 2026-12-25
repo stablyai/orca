@@ -148,7 +148,7 @@ describe('structured command detail slots', () => {
     expect(second.retirementObserved).toBe(true)
   })
 
-  it('§P: a known-retired occurrence stays denied even when a later restatement creates', () => {
+  it('a known-retired occurrence stays denied even when a later restatement creates', () => {
     const h = harness()
     h.deliver([live(createStructuredCommandOccurrence('old'))], { fence: 1 })
     h.deliver([removed()], { fence: 1 })
@@ -159,7 +159,7 @@ describe('structured command detail slots', () => {
     expect(h.slot()).toBeUndefined()
   })
 
-  it('§P: an unretired occurrence refused first keeps its one attach for a later creation', () => {
+  it('an unretired occurrence refused first keeps its one attach for a later creation', () => {
     const h = harness()
     const occurrence = createStructuredCommandOccurrence('echo ok')
     // Refused as invalid after a resolution that saw no retirement: nothing is admitted.

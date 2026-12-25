@@ -6,6 +6,7 @@ import {
   type BotChangeKind,
   type BotChangeScope
 } from '../../../shared/bots/bot-change-scope'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -19,7 +20,7 @@ export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
-  useAll: (enabled?: boolean) => ReadonlyMap<ExecutionHostId, ByBot<T>>
+  useAll: <R>(enabled: boolean, select: (values: ReadonlyMap<ExecutionHostId, ByBot<T>>) => R) => R
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
   peek: (bot: BotRef) => { value: T | undefined } | undefined
   /** Reads the host's values again now. */
@@ -34,7 +35,7 @@ const joinWanted = (a: Wanted | null, b: Wanted): Wanted =>
 
 /** `method` answers every bot's value on its host; `pick` takes them out of the answer. */
 export function createBotHostPerBotRead<T, Answer>(args: {
-  method: string
+  method: RpcMethodName
   /** The kinds of change that can move the values. */
   kinds: readonly BotChangeKind[]
   pick: (answer: Answer) => ByBot<T>
@@ -43,6 +44,8 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   /** The method answers `{ botIds }` for those bots only, so a notice naming bots reads only them. An
    *  older host answers every bot; only the named ones are taken. */
   scoped?: { maxIds: number }
+  /** Invalidate derived snapshots before notifying subscribers. */
+  onPublish?: (before: ByBot<T> | undefined, after: ByBot<T>, wanted: Wanted) => void
   /** Skip per-bot reads for bots owned by another window so main makes zero reads for popped-out bots. */
   shouldReadBot?: (hostId: ExecutionHostId, botId: string) => boolean
   /** Skip whole-host reads when this window owns no bot on that host. */
@@ -108,6 +111,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       if (sameAll(kept, values)) {
         return
       }
+      args.onPublish?.(kept, values, wanted)
       byHost = new Map(byHost).set(hostId, values)
       listeners.forEach((listener) => listener())
     } catch {
@@ -229,12 +233,10 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       }, [hostId, botId])
       return hostId && botId ? all.get(hostId)?.[botId] : undefined
     },
-    useAll: (enabled = true) =>
-      useSyncExternalStore(
-        enabled ? subscribe : subscribeNoop,
-        enabled ? snapshot : readEmptySnapshot,
-        enabled ? snapshot : readEmptySnapshot
-      ),
+    useAll: (enabled, select) => {
+      const getSnapshot = () => select(enabled ? byHost : emptySnapshot)
+      return useSyncExternalStore(enabled ? subscribe : subscribeNoop, getSnapshot, getSnapshot)
+    },
     peek: (bot) => {
       const values = byHost.get(bot.hostId)
       // Current means answered, heard since (someone listens), not failed since, and no notice
@@ -258,7 +260,7 @@ export type BotHostUnseenCounts = {
 
 /** `method` answers `{ unseen: Record<botId, number> }` for every bot on its host. */
 export function createBotHostUnseenCounts(
-  method: string,
+  method: RpcMethodName,
   kinds: readonly BotChangeKind[],
   ownershipFilter?: {
     readonly shouldReadBot?: (hostId: ExecutionHostId, botId: string) => boolean

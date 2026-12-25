@@ -19,7 +19,7 @@ const waiting = new WeakMap<ConnectPanePtySession, PaneStartWait>()
 // A pane's stopped-distro card, cleared when main's start of it ends.
 const heldCards = new WeakMap<ConnectPanePtySession, () => void>()
 
-/** The starts this gate waits on; a sleeping or held pane starts on its first view (C1c). */
+/** The starts this gate waits on; a sleeping or held pane starts on its first view. */
 const gated = (status: PaneStartStatus | undefined): boolean =>
   status === 'starting' || status === 'resuming' || status === 'failed'
 
@@ -155,7 +155,7 @@ export function showPaneStartFailure(
   }
 }
 
-/** Clear a previously shown main pane-start failure card (e.g. when a late start attaches, S7). */
+/** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
 export function clearPaneStartFailure(session: ConnectPanePtySession, reason: string): void {
   if (!session.disposed) {
     session.deps.onPtyErrorClearedRef?.current?.(
@@ -167,7 +167,10 @@ export function clearPaneStartFailure(session: ConnectPanePtySession, reason: st
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
 export function showPaneTerminalEnded(session: ConnectPanePtySession): void {
-  if (!session.disposed) {
+  if (
+    !session.disposed &&
+    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+  ) {
     session.deps.onPaneProcessDied?.({
       paneId: session.pane.id,
       reason: 'ended',

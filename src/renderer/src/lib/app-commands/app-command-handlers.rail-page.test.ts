@@ -8,8 +8,7 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
 
 // Invariant: with the rail on, a rail page hides the workspace list, so the list commands must first return to
-// Workspaces with the list showing, writing nothing else, and only then act. A board-open event that fires while the
-// view is still the page is lost to the collapsed list.
+// Workspaces, writing nothing else, and only then act. The sidebar toggle shows the list; the board keeps it as saved.
 
 const OPEN_PAGE: Record<(typeof APP_RAIL_DESTINATION_IDS)[number], (s: AppState) => void> = {
   tasks: (s) => s.openTaskPage(),
@@ -47,6 +46,7 @@ function setUp(railOn: boolean, sidebarOpen: boolean): void {
   useAppStore.setState({
     settings: {
       ...(initial.settings ?? getDefaultSettings('/fixture-home')),
+      skillsPageAvailable: true,
       experimentalAppRail: railOn
     },
     activeView: 'terminal',
@@ -63,7 +63,7 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-it('on a rail page the list commands return to Workspaces with the list showing before acting', () => {
+it('on a rail page the list commands return to Workspaces before acting', () => {
   for (const id of APP_RAIL_DESTINATION_IDS) {
     for (const savedOpen of [true, false]) {
       setUp(true, savedOpen)
@@ -90,7 +90,7 @@ it('on a rail page the list commands return to Workspaces with the list showing 
       } finally {
         window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, listener)
       }
-      expect(seen).toEqual([{ activeView: 'terminal', sidebarOpen: true }])
+      expect(seen).toEqual([{ activeView: 'terminal', sidebarOpen: savedOpen }])
       expect(useAppStore.getState().sidebarWidth).toBe(312)
     }
   }

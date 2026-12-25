@@ -95,7 +95,8 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expandedTurnIds, toggleExpandedTurn, expandTurn] =
+    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -160,6 +161,7 @@ export function NativeChatMessageList({
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const {
     slots: allSlots,
+    foldedTurnOf,
     liveLine,
     forkPoint,
     botChat,
@@ -286,9 +288,16 @@ export function NativeChatMessageList({
     scrollMessageToTop,
     readerLeavesEnd,
     readerAtEnd,
-    scrollToBottom
+    scrollToBottom,
+    expandFoldedItem: (itemId) => {
+      const turnKey = foldedTurnOf(itemId)
+      if (turnKey === undefined) {
+        return false
+      }
+      expandTurn(turnKey)
+      return true
+    }
   })
-  const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
@@ -347,10 +356,7 @@ export function NativeChatMessageList({
                 <NativeChatMessageRail
                   key={session.transcriptIdentity ?? session.sessionId}
                   rail={rail}
-                  railRef={railRef}
-                  scrollRef={scrollRef}
                   onSelect={navigation.selectRailItem}
-                  onReaderScroll={readerInput.railWheel}
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}
                 />

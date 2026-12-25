@@ -6,7 +6,7 @@ import type {
   AutomationPullRequestChat,
   AutomationRun
 } from '../../shared/automations/history/automation-run'
-import { normalizePrWatchSubject } from '../bots/bot-pr-watch-triggers'
+import { normalizePrWatchSubject } from '../bots/automations/bot-pr-watch-triggers'
 import type { AutomationBotRunTarget } from './bot-run-target'
 import { AutomationRunLaunchError, type AutomationLaunch } from './launch/automation-launch'
 import type { AutomationLaunchGate } from './launch/automation-launch-gate'

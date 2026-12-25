@@ -17,7 +17,7 @@ import { readGuestNavigationState } from '../navigation/browser-guest-navigation
 import { httpStatusPathKey } from './navigation/browser-main-frame-navigation'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
-  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
+  /** A window page's row fields changed: main-written rows take them. */
   setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
     this.windowPageRows.setListener(listener)
   }
@@ -31,14 +31,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (
       guestId === undefined ||
       this.hasActiveGrabOp(browserPageId) ||
-      this.isAgentUsingPage(browserPageId)
+      this.isAgentUsingPage(browserPageId) ||
+      this.downloads.unfinishedIds(browserPageId).length > 0
     ) {
       return true
-    }
-    for (const download of this.downloadsById.values()) {
-      if (download.browserTabId === browserPageId && !download.terminalEvent) {
-        return true
-      }
     }
     for (const holds of this.capturePaintHolds.values()) {
       if (holds.has(browserPageId)) {
@@ -198,6 +194,14 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       : (this.loadErrorsByGuestId.get(webContentsId) ?? null)
   }
 
+  holdPaintForScreenshot(id: number): () => void {
+    // The load failure overlay hides the webview. Chromium never completes those captures.
+    if (this.loadErrorsByGuestId.has(id) && webContents.fromId(id)?.getType() === 'webview') {
+      throw new Error('Cannot take a screenshot because the page failed to load.')
+    }
+    return this.holdPaintForCapture(id)
+  }
+
   getBrowserPageHttpStatus(browserPageId: string): number | null {
     const webContentsId = this.pageWebContentsId(browserPageId)
     const entry =
@@ -300,7 +304,7 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (failure && navigationUrl) {
       const loadError = this.buildLoadError(failure.errorCode ?? -1, failure.error, navigationUrl)
       this.loadErrorsByGuestId.set(webContentsId, loadError)
-      this.forwardOrQueueGuestLoadFailure(webContentsId, loadError)
+      this.guestEvents.reportLoadFailure(webContentsId, loadError)
     }
     const browserPageId = this.tabIdByWebContentsId.get(webContentsId)
     if (!browserPageId) {
@@ -333,7 +337,7 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     permission: string
     rawUrl: string
   }): void {
-    this.forwardOrQueuePermissionDenied(args.guestWebContentsId, {
+    this.guestEvents.reportPermissionDenied(args.guestWebContentsId, {
       permission: args.permission,
       origin: safeOrigin(args.rawUrl)
     })

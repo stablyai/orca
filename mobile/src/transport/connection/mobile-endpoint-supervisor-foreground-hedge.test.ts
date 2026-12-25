@@ -134,6 +134,66 @@ describe('foreground relay hedge and direct probe preemption', () => {
     expect(codes).not.toContain('relay-hedge-aborted')
   })
 
+  it('hedges a network change once, and not again until the network has been quiet', async () => {
+    vi.useFakeTimers()
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    const openRelay = vi.fn(() => new FakeRelaySession('disconnected', new RelayOuterError(1006)))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    await supervisor.start()
+    try {
+      supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS)
+      const hedged = openRelay.mock.calls.length
+      expect(hedged).toBeGreaterThan(0)
+      // The watchdog defers most of these probes, so the silence after them proves nothing.
+      for (let i = 0; i < 20; i++) {
+        supervisor.nudge('network-change')
+        await vi.advanceTimersByTimeAsync(9_000)
+      }
+      expect(openRelay).toHaveBeenCalledTimes(hedged)
+      await vi.advanceTimersByTimeAsync(1_000)
+      supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS)
+      expect(openRelay.mock.calls.length).toBeGreaterThan(hedged)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('gives up a network-change spare that never opened once the old relay is dead', async () => {
+    vi.useFakeTimers()
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    logical.migrateTo.mockImplementationOnce((session, _path, timeoutMs = 12_000, shouldAbort) =>
+      waitForAuthenticated(session, timeoutMs, shouldAbort, (check) => logical.onStateChange(check))
+    )
+    const stuck = new FakeRelaySession('connecting')
+    const openRelay = vi.fn(() => new FakeRelaySession('connected')).mockReturnValueOnce(stuck)
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    await supervisor.start()
+    try {
+      supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(openRelay).toHaveBeenCalledTimes(1)
+      logical.publishState('disconnected')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stuck.close).toHaveBeenCalled()
+      expect(openRelay).toHaveBeenCalledTimes(2)
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   it('books a failed hedge dial as a spare beside the live relay', async () => {
     vi.useFakeTimers()
     const registerFailure = vi.spyOn(RelayReconnectController.prototype, 'registerFailure')
