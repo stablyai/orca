@@ -44,7 +44,7 @@ export async function failNeverReady(
 ): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime, terminalHandle)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
     return
   }
@@ -54,7 +54,7 @@ export async function failNeverReady(
   } catch (error) {
     console.warn('[orchestration] could not bind a never-ready worker terminal', dispatchId, error)
   }
-  const failed = db.failWorkerStart(
+  const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
     `${why}, so Orca never typed its brief.`

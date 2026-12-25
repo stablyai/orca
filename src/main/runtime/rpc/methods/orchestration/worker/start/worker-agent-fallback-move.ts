@@ -41,7 +41,7 @@ export async function moveWorkerToFallbackAgent(
   const from = creatorAddress(dispatch)
   const db = runtime.getOrchestrationDb()
   // The move runs later than the stop it answers: a worker stopped or settled since stays put.
-  const current = db.getDispatchContextById(dispatch.id)
+  const current = db.dispatches.getDispatchContextById(dispatch.id)
   // A hang counts only while its silence lasts: output since then keeps the worker where it is.
   const resumed = move.trigger === 'hung' && readWorkerModelWaitStall(dispatch.id) === undefined
   if (!from || !current || resumed || !planWorkerAgentFallback(db, current, stop)) {

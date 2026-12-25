@@ -544,10 +544,10 @@ describe('worker fallback agents when the agent stops answering', () => {
   ) {
     await vi.waitFor(() =>
       expect(
-        fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+        fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
       ).toBeDefined()
     )
-    const next = fixture.db.getDispatchContext(first.taskId)!
+    const next = fixture.db.dispatches.getDispatchContext(first.taskId)!
     expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
     return startOptions(fixture.db, next.id)
   }
@@ -567,7 +567,7 @@ describe('worker fallback agents when the agent stops answering', () => {
       lastOutput: undefined,
       requestError: { text: 'The agent failed.', kind, facts: {} }
     }
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
 
     expect(sendWorkerReport(fixture.db, { kind: 'local', dispatch }, stop, usualReport, deps)).toBe(
       true
@@ -578,8 +578,8 @@ describe('worker fallback agents when the agent stops answering', () => {
       fallbackAgents: ['gemini'],
       agentFallback: { trigger, ran: ['codex', 'claude'] }
     })
-    expect(fixture.db.getMessageById(usualReport)).toBeUndefined()
-    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
+    expect(fixture.db.inbox.getMessageById(usualReport)).toBeUndefined()
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
   })
 
   it('moves a worker silent with no tool running, never one whose tool runs quietly', async () => {
@@ -587,7 +587,7 @@ describe('worker fallback agents when the agent stops answering', () => {
     const first = await start()
     const target = {
       kind: 'local' as const,
-      dispatch: fixture.db.getDispatchContextById(first.dispatchId)!
+      dispatch: fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     }
     const notice = {
       from: 'term_worker_1',
@@ -605,8 +605,10 @@ describe('worker fallback agents when the agent stops answering', () => {
         deps
       )
     ).toBe(true)
-    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).not.toBe('stopped')
-    expect(fixture.db.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).not.toBe(
+      'stopped'
+    )
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
 
     expect(reportWorkerModelWait(fixture.db, target, { ...notice, kind: 'waiting' }, deps)).toBe(
       true
@@ -616,7 +618,7 @@ describe('worker fallback agents when the agent stops answering', () => {
       agentFallback: { trigger: 'hung' }
     })
     expect(
-      fixture.db.getMessageById(stopReportId(first.dispatchId, 'model-waiting:turn-1'))
+      fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'model-waiting:turn-1'))
     ).toBeUndefined()
   })
 
@@ -626,7 +628,7 @@ describe('worker fallback agents when the agent stops answering', () => {
     const resumed = await start()
     const target = (dispatchId: string) => ({
       kind: 'local' as const,
-      dispatch: fixture.db.getDispatchContextById(dispatchId)!
+      dispatch: fixture.db.dispatches.getDispatchContextById(dispatchId)!
     })
     const notice = { from: 'term_worker_1', kind: 'waiting' as const, waitedMs: 10 * 60_000 }
 
@@ -648,15 +650,15 @@ describe('worker fallback agents when the agent stops answering', () => {
 
     await vi.waitFor(() =>
       expect(
-        fixture.db.getMessageById(stopReportId(resumed.dispatchId, 'model-waiting:turn-s'))
+        fixture.db.inbox.getMessageById(stopReportId(resumed.dispatchId, 'model-waiting:turn-s'))
       ).toBeDefined()
     )
     expect(
-      fixture.db.getMessageById(stopReportId(retrying.dispatchId, 'model-waiting:turn-r'))
+      fixture.db.inbox.getMessageById(stopReportId(retrying.dispatchId, 'model-waiting:turn-r'))
     ).toBeDefined()
     for (const { dispatchId, taskId } of [retrying, resumed]) {
-      expect(fixture.db.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
-      expect(fixture.db.getDispatchContext(taskId)?.id).toBe(dispatchId)
+      expect(fixture.db.workerDispatches.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
+      expect(fixture.db.dispatches.getDispatchContext(taskId)?.id).toBe(dispatchId)
     }
   })
 
@@ -668,7 +670,7 @@ describe('worker fallback agents when the agent stops answering', () => {
       observeWorkerEnd(
         fixture.db,
         fixture.runtime.getRuntimeId(),
-        fixture.db.getDispatchContextById(dispatchId)!,
+        fixture.db.dispatches.getDispatchContextById(dispatchId)!,
         {
           fence: `pty:${dispatchId}`,
           from: 'term_worker',
@@ -681,7 +683,10 @@ describe('worker fallback agents when the agent stops answering', () => {
       )
     observeWorker(
       fixture.db,
-      { kind: 'local', dispatch: fixture.db.getDispatchContextById(crashed.dispatchId)! },
+      {
+        kind: 'local',
+        dispatch: fixture.db.dispatches.getDispatchContextById(crashed.dispatchId)!
+      },
       { presence: 'working' },
       deps
     )
@@ -693,8 +698,8 @@ describe('worker fallback agents when the agent stops answering', () => {
       agent: 'claude',
       agentFallback: { fromDispatchId: crashed.dispatchId, trigger: 'crashed' }
     })
-    expect(fixture.db.getDispatchContext(rested.taskId)?.id).toBe(rested.dispatchId)
-    expect(fixture.db.getDispatchContextById(rested.dispatchId)?.status).toBe('failed')
+    expect(fixture.db.dispatches.getDispatchContext(rested.taskId)?.id).toBe(rested.dispatchId)
+    expect(fixture.db.dispatches.getDispatchContextById(rested.dispatchId)?.status).toBe('failed')
   })
 
   it('starts the next agent when the agent never got ready, never when a person had a screen to answer', async () => {
@@ -706,7 +711,11 @@ describe('worker fallback agents when the agent stops answering', () => {
       fixture.db.db
         .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
         .run(dispatchId)
-      const failed = fixture.db.failWorkerStart(dispatchId, 'agent_readiness', 'not ready in time')
+      const failed = fixture.db.workerDispatches.failWorkerStart(
+        dispatchId,
+        'agent_readiness',
+        'not ready in time'
+      )
       reportNeverReadyWorkerStart(
         fixture.db,
         failed,
@@ -723,7 +732,7 @@ describe('worker fallback agents when the agent stops answering', () => {
       agent: 'claude',
       agentFallback: { trigger: 'start-failed' }
     })
-    expect(fixture.db.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
+    expect(fixture.db.dispatches.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
   })
 
   it('leaves a refused message, a failed response and a worker at the end of its list alone', async () => {
@@ -732,7 +741,7 @@ describe('worker fallback agents when the agent stops answering', () => {
     const handOff = (dispatchId: string, kind: string) =>
       workerAgentFallbackHandOff(fixture.runtime)(
         fixture.db,
-        fixture.db.getDispatchContextById(dispatchId)!,
+        fixture.db.dispatches.getDispatchContextById(dispatchId)!,
         {
           from: 'term_worker',
           reason: 'errored',
@@ -748,15 +757,17 @@ describe('worker fallback agents when the agent stops answering', () => {
     expect(handOff(first.dispatchId, 'providerExited')).toBe(true)
     await movedTo(fixture, first)
     // The worker on its last agent has no list left, so another crash is reported as before.
-    const last = fixture.db.getDispatchContext(first.taskId)!
+    const last = fixture.db.dispatches.getDispatchContext(first.taskId)!
     expect(handOff(last.id, 'providerExited')).toBe(false)
   })
 
   it('never moves a worker whose end broke the circuit', async () => {
     const { fixture, start } = listedWorker()
     const first = await start()
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
-    fixture.db.failDispatch(first.dispatchId, 'The worker exited', { workerProcessExited: true })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    fixture.db.dispatchCompletion.failDispatch(first.dispatchId, 'The worker exited', {
+      workerProcessExited: true
+    })
     const crash = (settled: 'failed' | 'circuit_broken'): WorkerTurnStop => ({
       from: 'term_worker_1',
       reason: 'exited',

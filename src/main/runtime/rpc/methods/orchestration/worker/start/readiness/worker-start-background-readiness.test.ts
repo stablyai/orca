@@ -197,7 +197,7 @@ describe('a worker start whose agent is not ready', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(worker.handedToFallback()).toEqual([true])
     expect(worker.fail).not.toHaveBeenCalled()
-    expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
+    expect(worker.db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
   })
 
   it('leaves a start whose pane a person closed to the close path, with no fallback move', async () => {
@@ -219,7 +219,7 @@ describe('a worker start whose agent is not ready', () => {
     await vi.advanceTimersByTimeAsync(9 * 60_000)
     expect(worker.handedToFallback()).toEqual([])
     expect(worker.fail).not.toHaveBeenCalled()
-    expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
+    expect(worker.db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
     // At its deadline it fails as one that never got ready.
     await vi.advanceTimersByTimeAsync(2 * 60_000)
     expect(worker.handedToFallback()).toEqual([true])

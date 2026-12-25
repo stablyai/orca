@@ -53,10 +53,10 @@ export function planWorkerAgentFallback(
     return null
   }
   const ended = workerFallbackAfterEnd(stop)
-  const worker = db.getWorkerDispatch(dispatch.id)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
   if (
     !worker ||
-    db.isWorkerStopRequested(dispatch.id) ||
+    db.workerStops.isWorkerStopRequested(dispatch.id) ||
     (ended ? !endedOnItsOwn(db, dispatch, stop) : !isRunning(dispatch, worker.state))
   ) {
     return null
@@ -102,8 +102,8 @@ function endedOnItsOwn(
 ): boolean {
   return (
     stop.settled === 'failed' &&
-    db.getDispatchContextById(dispatch.id)?.status === 'failed' &&
-    db.getDispatchContext(dispatch.task_id)?.id === dispatch.id
+    db.dispatches.getDispatchContextById(dispatch.id)?.status === 'failed' &&
+    db.dispatches.getDispatchContext(dispatch.task_id)?.id === dispatch.id
   )
 }
 
