@@ -164,7 +164,8 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'deepai-code',
       label: translate('auto.lib.agent.catalog.deepai_code_label', 'DeepAI Code'),
-      cmd: 'deepai-code',
+      // Why: seeds the full-command override; the bare command starts a web server.
+      cmd: 'deepai-code chat',
       homepageUrl: 'https://deepai.org/docs#deepai-code'
     }
   ]
