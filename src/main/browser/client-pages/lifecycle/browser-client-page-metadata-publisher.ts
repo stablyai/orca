@@ -1,13 +1,13 @@
 import {
   redactExtensionClientPageMetadata,
   type BrowserClientPageMetadataParams
-} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import type { BrowserGuestMetadata } from '../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
-import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
-import { browserNavigationLeavesFaviconOrigin } from '../../../../shared/browser/browser-favicon-url'
-import { getBrowserDisplayTitle } from '../../../../shared/browser/browser-display-title'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
+import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
+import { errorMessage } from '#shared/errors/error-message'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
@@ -25,7 +25,7 @@ const MAX_URL_LENGTH = 8192
 const MAX_TITLE_LENGTH = 4096
 
 export type BrowserClientPageGuestDetails = BrowserGuestMetadata & {
-  /** Loading, and not published: until it commits, the page shown is still another one. */
+  /** Where someone sent it, while that loads. Not published: another page is still shown. */
   openingUrl: string | null
   /** Undefined while a new guest has not said. */
   icon: string | null | undefined
@@ -175,27 +175,28 @@ export class BrowserClientPageMetadataPublisher {
     this.sendsInFlight += 1
     void this.source
       .publish({ ...details, revision: ++lastRevision }, !watched)
-      .then(
-        () => {
-          state.failures = 0
-          state.retryAt = 0
-        },
-        (error: unknown) => {
-          state.delivered = false
-          state.failures += 1
-          if (state.failures <= SEND_RETRIES) {
-            const waitMs = RETRY_MS * 2 ** (state.failures - 1)
-            state.prompt = true
-            state.retryAt = performance.now() + waitMs
-            this.sendAfter(waitMs, browserPageId, page, state)
-          } else if (state.failures === SEND_RETRIES + 1) {
-            console.warn('[browser-client-page] metadata publish did not land:', {
-              browserPageId,
-              reason: errorMessage(error)
-            })
-          }
+      .then(({ accepted }) => {
+        if (!accepted) {
+          throw new Error('browser_client_page_metadata_revision_stale')
         }
-      )
+        state.failures = 0
+        state.retryAt = 0
+      })
+      .catch((error: unknown) => {
+        state.delivered = false
+        state.failures += 1
+        if (state.failures <= SEND_RETRIES) {
+          const waitMs = RETRY_MS * 2 ** (state.failures - 1)
+          state.prompt = true
+          state.retryAt = performance.now() + waitMs
+          this.sendAfter(waitMs, browserPageId, page, state)
+        } else if (state.failures === SEND_RETRIES + 1) {
+          console.warn('[browser-client-page] metadata publish did not land:', {
+            browserPageId,
+            reason: errorMessage(error)
+          })
+        }
+      })
       .finally(() => {
         state.inFlight = false
         this.sendsInFlight -= 1
@@ -250,16 +251,16 @@ export class BrowserClientPageMetadataPublisher {
     // Until a retry commits, the guest still names the document from before the failure.
     const url = state.failed?.url || guest.url || 'about:blank'
     state.hasAddress ||= !isBlankBrowserUrl(url)
-    const opening = namedAddress(guest.openingUrl)
     // Its first, blank document would erase the address it is known by or still opening.
     const held =
       !state.hasAddress &&
-      Boolean(opening ?? namedAddress(page.pendingRestoreUrl) ?? namedAddress(state.addressBefore))
-    const reopenAt = opening ?? (held || url.length > MAX_URL_LENGTH ? null : url)
-    if (reopenAt) {
+      [guest.openingUrl, page.pendingRestoreUrl, state.addressBefore].some(namesPage)
+    const sendable = !held && url.length <= MAX_URL_LENGTH
+    const reopenAt = namesPage(guest.openingUrl) ? guest.openingUrl : sendable ? url : null
+    if (reopenAt && reopenAt.length <= MAX_URL_LENGTH) {
       page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
     }
-    if (held || url.length > MAX_URL_LENGTH) {
+    if (!sendable) {
       return null
     }
     // Left out, the server keeps the icon it has: the same site's, read by a guest since replaced.
@@ -307,8 +308,8 @@ export class BrowserClientPageMetadataPublisher {
   }
 }
 
-function namedAddress(url: string | null | undefined): string | null {
-  return url && !isBlankBrowserUrl(url) && url.length <= MAX_URL_LENGTH ? url : null
+function namesPage(url: string | null | undefined): url is string {
+  return Boolean(url) && !isBlankBrowserUrl(url ?? '')
 }
 
 function fullBudget({ burst }: SendRate): SendBudget {

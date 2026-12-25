@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import type { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import type { BrowserClientPageMetadataParams } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   createCommand,
   createHarness

@@ -2,9 +2,9 @@ import { webContents } from 'electron'
 import {
   BrowserClientPageMetadataAck,
   type BrowserClientPageMetadataParams
-} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   hasBrowserPageRemoteViewers,
   onBrowserPageRemoteViewersChanged
@@ -70,7 +70,7 @@ export class BrowserClientPageMetadataLeaseSource implements BrowserClientPageMe
     return {
       ...details,
       icon: browserManager.readGuestTabFavicon(webContentsId),
-      openingUrl: browserManager.getInFlightNavigationUrl(guest),
+      openingUrl: browserManager.readGuestDestination(guest),
       watched:
         hasBrowserPageRemoteViewers(browserPageId) ||
         readBrowserGuestSemanticVisibility(guest) === true
