@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
 import {
   createDefaultLocalOrcaProfile,
@@ -18,7 +19,6 @@ import {
   CRASH_REPORTING_IPC_CHANNELS,
   registerLazyCrashReportingHandlers
 } from '../ipc/crash-reporting/lazy-crash-reporting-handlers'
-import { registerFilesystemWatcherHandlers } from '../ipc/filesystem/watchers/filesystem-watcher-handlers'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import {
   KEYBINDINGS_IPC_CHANNELS,
@@ -60,8 +60,6 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
-  'fs:watchWorktree',
-  'fs:unwatchWorktree',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'orcaProfiles:list',
@@ -126,7 +124,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
 
   removeHandlers([...DIRECT_NATIVE_CHANNELS, ...KEYBINDINGS_IPC_CHANNELS, ...CLI_IPC_CHANNELS])
-  registerFilesystemWatcherHandlers()
 
   const initialSettings = nativeSettings.getSettings()
   const createKeybindings = (settings = initialSettings) =>
@@ -140,7 +137,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           : settings.nonMacSearchKeybindingSeed) === 'legacy',
       getFloatingWorkspaceShortcutsActive: () =>
         areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
-      getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
+      getUnavailableActionIds: () =>
+        getUnavailableKeybindingActionIds(nativeSettings.getSettings()),
+      getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
   let hydratedKeybindings = false
@@ -270,8 +269,5 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
-    void import('./quit/filesystem-watcher-quit-shutdown')
-      .then(({ shutdownWatchersOnce }) => shutdownWatchersOnce())
-      .catch(() => {})
   }
 }

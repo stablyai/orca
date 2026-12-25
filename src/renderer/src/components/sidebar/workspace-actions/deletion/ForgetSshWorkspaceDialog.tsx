@@ -23,6 +23,7 @@ import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolu
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { unsavedFilesLine } from './removal-unsaved-files'
 import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
@@ -181,7 +182,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
       done()
       modalData.onDeleted?.([removalTarget])
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
       if (mountedRef.current) {
         setBusy(false)
       }
@@ -209,7 +210,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
               : resolution.kind === 'orphaned-project'
                 ? t(
                     'components.sidebar.ForgetSshWorkspaceDialog.orphanedProjectLine',
-                    '{{name}} belongs to a project that is no longer in Orca. Orca stops its terminals and removes it from the sidebar, leaving its files on disk.',
+                    '{{name}} belongs to a project that is no longer in Orca. Orca tries to stop its terminals and removes it from the sidebar, leaving its files on disk.',
                     { name: displayName }
                   )
                 : resolution.kind !== 'saved'

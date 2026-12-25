@@ -3,9 +3,8 @@
 import type { SharedBotHostFailures } from './shared-bot-host-failures'
 import {
   SHARED_HOSTS_HOLD_WHILE_AWAY,
-  sharedBotHostView,
   type SharedBotHostsState
-} from '../../../shared/bots/shared-bot-hosts'
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import {
@@ -13,17 +12,13 @@ import {
   sharedBotHostLink,
   type SharedBotHostLink
 } from './shared-bot-host-link'
+import { sharedBotReachView } from './shared-bot-reach-view'
 import {
   newSharedBotHostEntry,
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import {
-  applySharedBotMine,
-  sharedBotCard,
-  sharedBotRequests,
-  usableHere
-} from './shared-bot-mine-apply'
+import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { callHoldingHost } from './shared-bot-held-call'
@@ -54,11 +49,11 @@ export class SharedBotHosts {
   readonly store: SharedBotHostStore
   private readonly links = new Map<string, SharedBotHostLink>()
   // Null until the cloud first answers: every kept share is listed meanwhile, none dropped.
-  private shares: Map<string, MineShare> | null = null
-  private readonly held: SharedBotHeldSends
+  protected shares: Map<string, MineShare> | null = null
+  readonly held: SharedBotHeldSends
   private readonly reads = new SerialRerun((applied) => this.readMine(applied), SHARES_LIST_WAIT_MS)
   private readonly pace: SharedBotReadPace
-  private readonly offerWaits = new SharedBotOfferWaits()
+  readonly offerWaits = new SharedBotOfferWaits()
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
@@ -85,14 +80,14 @@ export class SharedBotHosts {
       request: (entry, method, params) => this.linkFor(entry).request(method, params),
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
-      requests: () => sharedBotRequests(this.store, this.shares),
+      requests: () => this.state().requests ?? [],
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.store.list(), this.readState, woken)
+      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
     })
   }
 
@@ -130,6 +125,7 @@ export class SharedBotHosts {
     this.links.clear()
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
+    void this.store.flushed()
   }
 
   /** Every change to the kept shares so far is on disk. */
@@ -144,18 +140,21 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     return this.listed().map((entry) =>
-      sharedBotHostView(sharedBotCard(entry, this.shares?.get(entry.shareId)), {
-        link: this.linkFor(entry).current(),
-        accepting: this.offerWaits.connecting(entry.shareId, this.linkFor(entry).current()),
-        holds: entry.hostKey !== undefined,
-        held: this.held.views(entry)
-      })
+      sharedBotReachView(entry, this.shares?.get(entry.shareId), this.linkFor(entry), this)
     )
   }
 
+  /** The user opened the agent or is sending to it: a refused host is dialed now, not after its wait. */
+  dialHeldNow(environmentId: string): void {
+    const entry = this.entryFor(environmentId)
+    if (entry) {
+      this.linkFor(entry).dialHeldNow()
+    }
+  }
+
   /** The kept shares, but for those the cloud's last answer no longer lists. */
-  listed(): SharedBotHostEntry[] {
-    return this.store.list().filter((entry) => this.shares?.has(entry.shareId) ?? true)
+  listed(among = this.store.list()): SharedBotHostEntry[] {
+    return among.filter((entry) => this.shares?.has(entry.shareId) ?? true)
   }
 
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read
@@ -196,7 +195,7 @@ export class SharedBotHosts {
     }
     applied()
     if (shares) {
-      await Promise.all(this.store.list().map((entry) => this.advance(entry)))
+      await Promise.all(this.listed().map((entry) => this.advance(entry)))
     }
     this.offerWaits.settled(wait)
     this.publish()
@@ -216,6 +215,9 @@ export class SharedBotHosts {
     const ended = await this.endedAnswer(environmentId, method)
     if (ended || !this.entryFor(environmentId)) {
       return ended
+    }
+    if (method === 'agentSession.send') {
+      this.dialHeldNow(environmentId)
     }
     return SHARED_HOSTS_HOLD_WHILE_AWAY
       ? this.callHolding(environmentId, method, params, send)
@@ -304,6 +306,7 @@ export class SharedBotHosts {
     if (!share) {
       return
     }
+    this.linkFor(entry).noteHostOnline(share.hostOnline)
     const step = this.offerWaits.nextStep(entry, share, this.now())
     if (step.kind === 'accept') {
       const answer = await this.deps.cloud()?.accept(entry.shareId, {
@@ -345,6 +348,7 @@ export class SharedBotHosts {
       link = sharedBotHostLink({
         environmentId: entry.environmentId,
         hasCredential: () => hasRelayCredential(this.store.get(entry.shareId), this.now()),
+        onHostFullChanged: () => this.publish(),
         // The host refused this device, or dropped it while live (a revoke closes it): the cloud says.
         onLinkChanged: (next, previous) => {
           this.publish()

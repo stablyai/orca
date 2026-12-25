@@ -72,6 +72,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   ): Promise<T> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, execute, {
       ...options,
+      pageAction: true,
       reportEffects: options.reportEffects !== false,
       blockFileChooser: options.blockFileChooser !== false
     })
@@ -109,7 +110,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // Fail before queueing: the turn ahead may be a command waiting on this very dialog.
     assertNoJavaScriptDialog(webContentsId, pageId, assertNotRevoked)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${pageId}`
-    const agentCommand = this.browserManager.beginAgentCommand(pageId)
+    const agentCommand = this.browserManager.control.beginAgentCommand(pageId)
     // Queued commands run under the caller ahead of them, so read this one's caller now
     // and re-enter its call, or what it marks would count as that other chat's.
     const caller = getActiveRpcCaller()
@@ -123,7 +124,6 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // A dialog blocks the page until it is answered. A command still waiting never runs; one
     // already running answers its caller now and keeps its turn until it ends, so nothing overtakes it.
     let running = false
-    let interrupted = false
     // A started command ends the lease when it finishes; a dropped one when it settles.
     let started = false
     let stopWatching = (): void => {}
@@ -135,6 +135,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
       }
       const pageQueue = queue
       const entry = {
+        interrupted: false,
         execute: () => {
           assertNotRevoked()
           const run = (): Promise<T> =>
@@ -144,12 +145,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
               (session, target) => {
                 const gate = (): void => assertNotRevoked(target.webContentsId)
                 gate()
-                if (interrupted) {
-                  throw new BrowserError(
-                    'browser_dialog_opened',
-                    'A dialog interrupted this command'
-                  )
-                }
+                this.assertNotInterrupted(entry)
                 assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
                 if (target.webContentsId !== webContentsId) {
                   // The page got a replacement guest while this command waited.
@@ -164,12 +160,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                 // The effects baseline can take seconds, so the check sits inside it, next to the action.
                 const wc = blockFileChooser ? this.getWebContents(target.webContentsId) : null
                 // Only the input itself, so the user's own pickers work during the effects wait.
-                const deliver = (): Promise<T> =>
+                const perform = (): Promise<T> =>
                   wc
                     ? withFileChooserBlocked(wc, () => execute(session, target), {
                         agent: agentCommand.agent
                       })
                     : execute(session, target)
+                const deliver = (): Promise<T> =>
+                  this.deliverPageCommand(session, target, options, perform)
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()
@@ -195,7 +193,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           return inThisCall(() =>
             origin.run(() => {
               started = true
-              return this.browserManager.runPageCommand(pageId, caller, () => agentCommand.run(run))
+              return this.browserManager.control.runPageCommand(pageId, caller, () =>
+                agentCommand.run(run)
+              )
             })
           )
         },
@@ -208,7 +208,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           if (waitingAt !== -1) {
             pageQueue.splice(waitingAt, 1)
           }
-          interrupted = true
+          entry.interrupted = true
           try {
             assertNotRevoked(guestId)
           } catch (error) {
@@ -241,15 +241,15 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     worktreeId: string | undefined,
     browserPageId: string,
     execute: (sessionName: string, target: ResolvedBrowserCommandTarget) => Promise<T>,
-    options: EnqueueTargetedCommandOptions
+    { ensureSession: ensure = true }: EnqueueTargetedCommandOptions
   ): Promise<T> {
     this.assertCommandAdmission()
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     // A queued page may acquire a replacement guest before execution.
     const target = this.resolveCommandTarget(worktreeId, browserPageId)
-    const releaseGuest = this.browserManager.holdGuestActive(target.webContentsId)
+    const releaseGuest = this.browserManager.paintHolds.holdGuestActive(target.webContentsId)
     try {
-      if (options.ensureSession !== false) {
+      if (ensure === 'popup' ? !this.browserManager.getGuestWebContentsId(browserPageId) : ensure) {
         await this.ensureSession(sessionName, browserPageId, target.webContentsId)
       }
       return await execute(sessionName, target)
@@ -279,7 +279,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
         const wc = this.getWebContents(webContentsId)
         return wc
           ? releaseHeldPageInput(wc, release, () =>
-              this.browserManager.guardUserFocusForAgentInput(webContentsId)
+              this.browserManager.control.guardUserFocusForAgentInput(webContentsId)
             )
           : Promise.resolve()
       }
@@ -304,14 +304,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   }
 
   protected async processQueue(sessionName: string): Promise<void> {
-    if (this.processingQueues.has(sessionName)) {
+    const queue = this.commandQueues.get(sessionName)
+    if (!queue || this.processingQueues.has(sessionName)) {
       return
     }
-    this.processingQueues.add(sessionName)
 
-    const queue = this.commandQueues.get(sessionName)
-    while (queue && queue.length > 0) {
+    while (queue.length > 0) {
       const cmd = queue.shift()!
+      this.processingQueues.set(sessionName, cmd)
       try {
         const result = await cmd.execute()
         cmd.resolve(result)
@@ -320,9 +320,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
       }
     }
 
-    if (queue && queue.length === 0 && this.commandQueues.get(sessionName) === queue) {
+    if (this.commandQueues.get(sessionName) === queue) {
       this.commandQueues.delete(sessionName)
+      this.processingQueues.delete(sessionName)
     }
-    this.processingQueues.delete(sessionName)
   }
 }

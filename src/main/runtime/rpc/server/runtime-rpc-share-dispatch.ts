@@ -12,9 +12,23 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { BotShareGrant } from './pairing/bot-share-device-store'
 import { botShareCallerScopeOf, botSharePrincipalOf } from './pairing/device-principal'
+import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { TeammateDevices } from './teammate-devices'
 import { RuntimeRpcDeviceDispatch } from './runtime-rpc-device-dispatch'
 
 export class RuntimeRpcShareDispatch extends RuntimeRpcDeviceDispatch {
+  protected readonly teammateDevices = new TeammateDevices({
+    store: () => this.botShareDevices,
+    registry: () => this.deviceRegistry,
+    sockets: () => this.mobileSocketWiring,
+    teammates: () => this.runtime.phoneAccess?.teammates,
+    queueRelayDeviceRevoke: (binding) => this.queueRelayDeviceRevoke(binding),
+    removePhoneCredential: (phone) => this.phoneCredentialOutbox.remove(phone),
+    relayDemandChanged: () => this.mobileRelayPairingProvider?.onDemandStateChanged?.(),
+    forgetNavigationState: (deviceId) => this.runtime.forgetClientNavigationState(deviceId),
+    settleRemovedClient: (device) => settleRemovedPairedClient(this.runtime, device)
+  })
+
   protected async dispatchForShare(
     request: RpcRequest,
     rawMessage: string,
@@ -34,7 +48,7 @@ export class RuntimeRpcShareDispatch extends RuntimeRpcDeviceDispatch {
       return
     }
     const { accountPhone } = shareDevice
-    if (this.teammatePhones.refuses(accountPhone, request.method)) {
+    if (this.teammateDevices.phones.refuses(accountPhone, request.method)) {
       reply(JSON.stringify(this.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
@@ -76,7 +90,8 @@ export class RuntimeRpcShareDispatch extends RuntimeRpcDeviceDispatch {
       ...(viewed ? { view: viewed.view } : {})
     }
     await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, socket, target, {
-      renewPhonePass: accountPhone && ((token) => this.teammatePhones.renew(accountPhone, token))
+      renewPhonePass:
+        accountPhone && ((token) => this.teammateDevices.phones.renew(accountPhone, token))
     })
   }
 

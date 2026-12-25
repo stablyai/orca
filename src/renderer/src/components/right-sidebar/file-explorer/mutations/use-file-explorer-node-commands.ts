@@ -1,7 +1,7 @@
 import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
-import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
+import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   buildAddProjectFromFolderModalData,

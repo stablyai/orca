@@ -29,14 +29,14 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     const keys = [...paneKeys]
     // A pane being stopped or put to sleep keeps its row; its PTY's exit reports it.
     const stopping = new Set(
-      keys.filter((key) => this.preservesStoppingAgent(this.resolvePaneKeyAlias(key)))
+      keys.filter((key) => this.preservesStoppingAgent(this.paneKeyAliases.resolve(key)))
     )
     const result = super.reconcileEndedProcess(keys, options, clearPane)
     // Proof is a probe that found the process gone, the agent's own end hook, or the host finding
     // the shell alone. A mark standing where no host can prove it (SSH, WSL) may be a Ctrl-Z.
     const ended = options?.endedPresence
     for (const paneKey of ended || options?.confirmedExit === 'proven' ? keys : []) {
-      const resolved = this.resolvePaneKeyAlias(paneKey)
+      const resolved = this.paneKeyAliases.resolve(paneKey)
       if (stopping.has(paneKey)) {
         continue
       }
@@ -63,7 +63,7 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       return false
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
-    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey)) as
+    const row = this.state.lastStatusByPaneKey.get(this.paneKeyAliases.resolve(paneKey)) as
       | EnrichedAgentHookEventPayload
       | undefined
     if (row?.agentPresence?.resumeKept) {
@@ -71,7 +71,7 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       const retired = { ...row, agentPresence: presence }
       admitLegacyAgentStatus(this.state, 'main-status-cleanup', retired, CURRENT_PRODUCER_MODE)
       this.commitStatusRowMutation(row, retired)
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
     }
     return true
   }
@@ -80,7 +80,7 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     paneKey: string,
     options?: Pick<EndedProcessReconciliationOptions, 'confirmedExit'> & { launchRetired?: true }
   ): void {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     // The retirement revokes the row a later probe would read, so the process is read first.
     const row = this.state.lastStatusByPaneKey.get(resolved)
     const presence =
@@ -102,7 +102,7 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
 
   override clearPaneState(...args: Parameters<AgentHookServerTabCleanup['clearPaneState']>): void {
     if (args[1]?.forgetAgentExit) {
-      this.aliveAfterMark.delete(this.resolvePaneKeyAlias(args[0]))
+      this.aliveAfterMark.delete(this.paneKeyAliases.resolve(args[0]))
     }
     super.clearPaneState(...args)
   }
