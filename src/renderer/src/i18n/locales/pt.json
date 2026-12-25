@@ -5237,9 +5237,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Não mostrar novamente",
-        "titleOne": "O macOS acabou de mostrar um aviso de arquivo",
+        "fileAccessTitle": "O macOS solicitou acesso a arquivos",
         "titleMany": "O macOS mostrou {{count}} avisos de arquivo",
-        "subtitle": "O Acesso Total ao Disco interrompe esses avisos.",
+        "subtitle": "O Acesso Total ao Disco pode reduzir esses avisos.",
         "enable": "Ativar Acesso Total ao Disco",
         "close": "Fechar"
       },
@@ -30816,6 +30816,7 @@
       "unknownTerminalService": "Nada foi movido porque o Orca não consegue determinar se outra versão do seu serviço de terminais ainda está em execução. Tente novamente em um minuto. Se isso continuar acontecendo, reinicie o computador.",
       "scopeChanged": "Um projeto mudou enquanto a movimentação era preparada, então nada foi movido. Confira os projetos e tente novamente.",
       "cancelled": "Movimentação cancelada. Nada foi movido.",
+      "cancelledAfterPause": "Movimentação cancelada. Nada foi movido. Os terminais pausados reiniciam quando você os abre.",
       "finishedEarlierMove": "O Orca concluiu primeiro uma movimentação anterior para {{distro}}. Recarregue a janela e inicie esta movimentação novamente.",
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
