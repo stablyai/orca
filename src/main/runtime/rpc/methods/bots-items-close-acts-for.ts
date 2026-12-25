@@ -1,5 +1,5 @@
 // Whom a bot's closing item was for, kept on the close so the journal says whose work it was.
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { RpcContext } from '../core'

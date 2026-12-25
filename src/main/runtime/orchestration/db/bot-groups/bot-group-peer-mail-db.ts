@@ -2,7 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import {
   botGroupOfRoomMailAddress,
   botGroupRoomMailAddress
-} from '../../../../../shared/bots/bot-group-room-mail'
+} from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 

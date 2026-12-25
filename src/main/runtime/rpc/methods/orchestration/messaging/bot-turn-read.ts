@@ -13,7 +13,7 @@ import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-rea
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'

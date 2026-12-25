@@ -1,5 +1,5 @@
 import type { AppState } from '../../../store/types'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 const EDITOR_SESSION_CONTENT_TYPES = new Set([

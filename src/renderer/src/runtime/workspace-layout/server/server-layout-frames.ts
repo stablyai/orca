@@ -15,6 +15,7 @@ import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
   createServerStreamReconciler,
+  pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
@@ -67,8 +68,8 @@ function openServerFrames(
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
     wslMovedLocalChatIds(store.getState().wslMovedProjects)
   )
-  const owns = (key: string): boolean =>
-    mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
+  const draws = serverDraws(environmentId)
+  const owns = (key: string): boolean => draws(store.getState())(key)
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
@@ -93,6 +94,7 @@ function openServerFrames(
     createServerEditorHandover({
       environmentId,
       getState: () => store.getState(),
+      pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
       onAnswered: () => admitNew()
     })
@@ -140,7 +142,6 @@ function openServerFrames(
     releaseShown()
     showHeld()
   }
-  const draws = serverDraws(environmentId)
   const viewReport = createPairedServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {

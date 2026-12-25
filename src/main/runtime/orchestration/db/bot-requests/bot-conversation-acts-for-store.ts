@@ -5,7 +5,7 @@ import type Database from '../../../../sqlite/sync-database'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../shared/bots/bot-acts-for'
+} from '../../../../../shared/bots/access/bot-acts-for'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
