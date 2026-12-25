@@ -1,8 +1,10 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNativeChatSkillForAgent } from '../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { buildSkillDeletePlan } from '../skill-delete/skill-delete-plan'
 import { buildSkillDeleteRootSet } from '../skill-delete/skill-delete-roots'
 import { discoverSkills } from './skill-native-discovery'
 
@@ -39,7 +41,7 @@ describe('Hermes skill discovery', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  it('lists and deletes from the active profile instead of the root', async () => {
+  it('lists the active profile and deletes from both it and the root', async () => {
     await writeFile(join(hermesRoot, 'active_profile'), 'Work\n')
 
     expect(await hermesChatSkills()).toEqual(['work-skill'])
@@ -48,9 +50,40 @@ describe('Hermes skill discovery', () => {
       repos: [],
       homeDir
     })
-    expect(roots.find((root) => root.owner === 'hermes')?.path).toBe(
-      join(hermesRoot, 'profiles', 'work', 'skills')
-    )
+    expect(roots.filter((root) => root.owner === 'hermes').map((root) => root.path)).toEqual([
+      join(hermesRoot, 'profiles', 'work', 'skills'),
+      join(hermesRoot, 'skills')
+    ])
+  })
+
+  it('deletes a root link to a shared skill while a profile is active', async () => {
+    await writeFile(join(hermesRoot, 'active_profile'), 'work\n')
+    await writeSkill(join(homeDir, '.agents'), 'foo')
+    const shared = join(homeDir, '.agents', 'skills', 'foo')
+    const link = join(hermesRoot, 'skills', 'foo')
+    await symlink(shared, link, 'junction')
+    const skillFilePath = join(shared, 'SKILL.md')
+
+    const { plan } = await buildSkillDeletePlan({
+      request: {
+        operationId: 'op',
+        skills: [
+          {
+            id: 'foo',
+            name: 'foo',
+            directoryPath: shared,
+            skillFilePath,
+            updatedAt: (await stat(skillFilePath)).mtimeMs
+          }
+        ]
+      },
+      target: { kind: 'native-host', cwd: undefined },
+      repos: [],
+      filesystem: nativeSkillInstallFilesystem,
+      homeDir
+    })
+
+    expect(plan.skills[0].placements.map(({ path }) => path).toSorted()).toEqual([shared, link])
   })
 
   it('keeps a HERMES_HOME that already names a profile', async () => {

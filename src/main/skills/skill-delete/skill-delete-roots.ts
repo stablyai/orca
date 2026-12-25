@@ -65,17 +65,19 @@ export async function buildSkillDeleteRootSet(input: {
   const cwd = input.target.cwd
   const providerRootOverrides =
     input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
+  const sources = buildSkillDiscoverySources({
+    homeDir: home,
+    ...(cwd ? { cwd } : {}),
+    repos: cwd ? [] : [...input.repos],
+    providerRootOverrides
+  })
+  const discovered = await withHermesActiveProfile(sources)
   return {
     roots: [
-      // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
-      ...(await withHermesActiveProfile(
-        buildSkillDiscoverySources({
-          homeDir: home,
-          ...(cwd ? { cwd } : {}),
-          repos: cwd ? [] : [...input.repos],
-          providerRootOverrides
-        })
-      )),
+      ...discovered,
+      // The root Hermes home can still hold the skill or links to it while a profile is active.
+      ...sources.filter((source) => !discovered.some(({ path }) => path === source.path)),
       ...(await discoverClaudePluginSkillSources({
         claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
         cwd
