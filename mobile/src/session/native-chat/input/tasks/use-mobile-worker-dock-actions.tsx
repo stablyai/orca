@@ -1,7 +1,7 @@
 // The Workers sheet's owner actions, as the desktop dock has them: move a worker to another computer
 // (orchestration.workerMove, the desktop's call and targets) and start a new worker as this chat on
 // the host, any host or pool it picks (orchestration.chatWorkerStart).
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import * as z from 'zod'
 import { ArrowRightLeft, Monitor } from 'lucide-react-native'
 import {
@@ -83,9 +83,11 @@ const WRITE_OPTIONS = { timeoutMs: 600_000, failWhenDisconnected: true }
 
 type Remembered = { place: string; agent: string | null } | null
 
-export function useMobileWorkerDockActions(owner: MobileWorkerDockOwner | null | undefined): {
-  /** Reads where workers can go; called as the sheet opens. With the fleet off, only here. */
-  refresh: () => void
+/** `sheetOpen`: where workers can go is read as the running sheet opens, however it was opened. */
+export function useMobileWorkerDockActions(
+  owner: MobileWorkerDockOwner | null | undefined,
+  sheetOpen: boolean
+): {
   canMove: boolean
   move: (row: WorkerDockEntry) => void
   newWorker: (() => void) | null
@@ -111,6 +113,11 @@ export function useMobileWorkerDockActions(owner: MobileWorkerDockOwner | null |
       .then((answer) => setPlaces(readWorkerStartPlaces(answer)))
       .catch(() => setPlaces(null))
   }, [client])
+  useEffect(() => {
+    if (sheetOpen) {
+      refresh()
+    }
+  }, [sheetOpen, refresh])
   const say = (message: string) => toast?.(message)
   const moveTo = async (row: WorkerDockEntry, to: WorkerMoveTarget): Promise<void> => {
     if (!client) {
@@ -194,7 +201,6 @@ export function useMobileWorkerDockActions(owner: MobileWorkerDockOwner | null |
     </>
   )
   return {
-    refresh,
     canMove: Boolean(places && places.fleet !== 'off' && places.targets.length > 0),
     move: setMoving,
     newWorker:

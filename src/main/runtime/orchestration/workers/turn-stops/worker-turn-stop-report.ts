@@ -52,6 +52,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** A person closed its chat, so it is not to be started again unasked. */
+  closedBy?: 'user'
   /** Optional sanitized warning attached to a `start-failed` stop. */
   warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
@@ -194,6 +196,7 @@ export function sendWorkerReport(
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
     ...usageLimitAccountFacts(db, dispatchId, stop.requestError?.kind),
+    ...(stop.closedBy ? { closedBy: stop.closedBy } : {}),
     ...(stop.approval ? { approval: stop.approval } : {})
   }
   // A worker_done its Run home has not acknowledged yet is still a report.

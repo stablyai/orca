@@ -53,7 +53,7 @@ function readsFinishedRuns(ctx: BackgroundTaskReader): boolean {
 function withoutRunData(
   state: AgentSessionBackgroundTaskState
 ): AgentSessionBackgroundTaskState | null {
-  const { finishedRuns, ...rest } = state
+  const { finishedRuns, lastSendAt: _lastSendAt, ...rest } = state
   const children = rest.children && withoutAgentChildWorkWorkflows(rest.children)
   const plain = children === rest.children ? rest : { ...rest, children }
   if (!finishedRuns) {

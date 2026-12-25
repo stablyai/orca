@@ -26,7 +26,7 @@ import {
   liveRailWorkerPlacedDetail
 } from './mobile-native-chat-live-rail-copy'
 import {
-  liveRailOnlyEndedWorkflows,
+  liveRailOnlyFinished,
   liveRailPlanDone,
   liveRailWorkerFailed,
   type LiveRailTask,
@@ -77,7 +77,7 @@ function useRunningSheet(): SheetContent {
   return sheet
 }
 
-/** Everything still running, in one sheet: the plan, each background task and each worker, every
+/** Everything running or just finished, in one sheet: the plan, each background task and each worker, every
  *  one with its time. Tasks stop here; a worker opens, and stops from its own chat on the desktop. */
 export function MobileNativeChatRunningSheet(props: Props): React.JSX.Element {
   const { now, hostNow } = props
@@ -106,8 +106,6 @@ function RunningSheetContent(): React.JSX.Element {
     onStopTask,
     offersStopAll,
     supportsTaskStop,
-    onOpenWorker,
-    onMoveWorker,
     onNewWorker
   } = useRunningSheet()
   const styles = useThemedStyles(stylesSheet)
@@ -129,20 +127,15 @@ function RunningSheetContent(): React.JSX.Element {
     )
   ]
   const workerRow = (worker: LiveRailWorker, settled: boolean) => (
-    <WorkerRow
-      key={worker.id}
-      worker={worker}
-      settled={settled}
-      onOpenWorker={onOpenWorker}
-      onMoveWorker={onMoveWorker}
-    />
+    <WorkerRow key={worker.id} worker={worker} settled={settled} />
   )
   const plan = work.plan
+  const onlyFinished = liveRailOnlyFinished(work)
   return (
     <>
       <SheetHeader
         title={
-          liveRailOnlyEndedWorkflows(work)
+          onlyFinished
             ? t('chat.liveRail.endedTitle', 'Finished')
             : t('chat.liveRail.title', 'Running now')
         }
@@ -216,6 +209,16 @@ function RunningSheetContent(): React.JSX.Element {
             </ListGroup>
           </>
         ) : null}
+        {work.finished.length ? (
+          <>
+            {onlyFinished && !work.workflows.length ? null : (
+              <SectionHeader title={t('chat.liveRail.endedTitle', 'Finished')} />
+            )}
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {work.finished.flatMap((task) => taskRow(task, 0))}
+            </ListGroup>
+          </>
+        ) : null}
         {onNewWorker ? <MobileNativeChatNewWorkerRow onPress={onNewWorker} /> : null}
         {offersStopAll ? (
           <MobilePendingButton
@@ -270,18 +273,9 @@ function TaskRow({
   )
 }
 
-function WorkerRow({
-  worker,
-  settled,
-  onOpenWorker,
-  onMoveWorker
-}: {
-  worker: LiveRailWorker
-  settled: boolean
-  onOpenWorker: SheetContent['onOpenWorker']
-  onMoveWorker: SheetContent['onMoveWorker']
-}) {
+function WorkerRow({ worker, settled }: { worker: LiveRailWorker; settled: boolean }) {
   const t = useMobileTranslation()
+  const { onOpenWorker, onMoveWorker } = useRunningSheet()
   const { dispatchId, name } = worker
   return (
     <Row
