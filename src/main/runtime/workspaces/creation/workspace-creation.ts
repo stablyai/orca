@@ -1,8 +1,4 @@
-import {
-  withLineageProvenance,
-  type WorktreeLineageInput,
-  type WorktreeLineageResolution
-} from '../lineage/runtime-worktree-lineage-resolution'
+import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { OrcaRuntimeWithGroupFolderSetup } from './runtime-group-folder-setup-host'
@@ -24,11 +20,6 @@ import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-wo
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
-  abstract resolveLineageForWorktreeCreate(
-    input?: WorktreeLineageInput,
-    childRepo?: Repo
-  ): Promise<WorktreeLineageResolution>
-
   /** Overridden by OrcaRuntimeWithWindowOwnership to place newly created/re-created worktrees before terminals bind. */
   protected async noteWorkspaceCreated(_worktree: Worktree): Promise<void> {}
 

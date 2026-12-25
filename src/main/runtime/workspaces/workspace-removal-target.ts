@@ -1,5 +1,3 @@
-import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
-import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
@@ -88,18 +86,6 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
   })
 
-  protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
-  protected abstract matchWorktreeSelector(
-    selector: string,
-    worktrees: ResolvedWorktree[],
-    explicitWorktreeId?: string | null,
-    requiredHostId?: ExecutionHostId
-  ): ResolvedWorktree
-  protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<ResolvedWorktree | null>
-
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
@@ -152,10 +138,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      rowDeps: () => this.repoWorktreeRowDeps(),
+      rowDeps: () => this.worktreeCatalog.rowDeps(),
       validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
       matchWorktree: (value, rows, hostId) =>
-        this.matchWorktreeSelector(value, rows, undefined, hostId),
+        this.workspaceSelectors.matchWorktree(value, rows, undefined, hostId),
       resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
       requiredHostId,
       skipCheckoutGuard: options?.skipCheckoutGuard

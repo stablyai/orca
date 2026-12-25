@@ -8,7 +8,6 @@ import type { RuntimeAccountController } from '../../agent-session/environment/r
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
 import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   RuntimeTerminalClose,
@@ -111,7 +110,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
     return null
   }
-  abstract requireStore(): RuntimeStore
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
   abstract resolveTerminalHandleByProcessIncarnation(

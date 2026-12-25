@@ -57,7 +57,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
     resolveGitWorktree: (selector, scopedReads) =>
       this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
     peekListedWorktrees: (worktreeId) => {
-      const snapshot = this.hasFreshResolvedWorktreeCache() ? this.resolvedWorktrees.peek() : null
+      const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
       return snapshot
         ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
         : undefined

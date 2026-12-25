@@ -20,8 +20,6 @@ type CatalogDesktopSink = Pick<
 >
 
 export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBinding {
-  protected abstract pruneUnregisteredWorktreeScans(): void
-
   notifyWorktreesChanged(
     repoId: string,
     options?: {
@@ -72,7 +70,7 @@ export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBindin
   }
 
   protected notifyReposChanged(): void {
-    this.pruneUnregisteredWorktreeScans()
+    this.repoScans.pruneUnregistered()
     wakeFolderRepoGitUpgradeWatch()
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.reposChanged()

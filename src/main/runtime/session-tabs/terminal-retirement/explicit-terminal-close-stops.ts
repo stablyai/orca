@@ -18,7 +18,6 @@ import {
 import { closePairedHostLeafFirst } from './paired-host-terminal-close'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithExplicitCloseTabPtyStops {
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract applyLayoutCommand(
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit'>

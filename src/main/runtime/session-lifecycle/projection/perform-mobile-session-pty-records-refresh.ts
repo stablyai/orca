@@ -1,7 +1,6 @@
 import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
-import type { RuntimeWorkspaceSelectors as WorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { OrcaRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
@@ -31,9 +30,6 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult
 
-  protected abstract buildResolvedWorktreeFromId(
-    ...args: Parameters<WorkspaceSelectors['buildResolvedWorktreeFromId']>
-  ): ReturnType<WorkspaceSelectors['buildResolvedWorktreeFromId']>
   protected abstract isDeliberatelyParkedPane(
     ...args: Parameters<AgentSessionResume['isDeliberatelyParkedPane']>
   ): ReturnType<AgentSessionResume['isDeliberatelyParkedPane']>
@@ -119,14 +115,14 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
             .find((workspace) => workspace.id === scope.folderWorkspaceId)
           return folder ? this.folderWorkspaceToResolvedWorktree(folder) : null
         }
-        return this.buildResolvedWorktreeFromId(targetWorktreeId)
+        return this.worktreeCatalog.fromId(targetWorktreeId)
       })()
     if (!targetWorktree) {
       return []
     }
     return cached
       ? includeTargetResolvedWorktree(cached, targetWorktree)
-      : this.listKnownResolvedWorktreesForExplicitTarget(targetWorktreeId, targetWorktree)
+      : this.worktreeCatalog.knownForTarget(targetWorktreeId, targetWorktree)
   }
 
   async activateMobileSessionTab(

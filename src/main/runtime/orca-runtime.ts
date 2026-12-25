@@ -152,8 +152,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     ? new WorkspaceRowsProducer({
         store: this.store,
         // Join metadata at read time so writes do not wait on Git scans.
-        scan: () => this.scanResolvedWorktreeRepos(),
-        join: (scans) => this.joinResolvedWorktreeScans(scans),
+        scan: () => this.worktreeCatalog.scanRepos(),
+        join: (scans) => this.worktreeCatalog.joinScans(scans),
         visible: (snapshot) => this.visibleResolvedWorktreeSnapshot(snapshot),
         lifecycle: this.workspaceLifecycle,
         onClientEvent: (listener, options) => this.onClientEvent(listener, options)

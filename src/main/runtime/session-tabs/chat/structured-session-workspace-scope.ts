@@ -23,8 +23,6 @@ import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../../sha
 import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
-import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
-import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -49,27 +47,11 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
     OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
   >
 
-  protected abstract buildResolvedWorktreeFromId(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
-
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-
-  protected abstract selectReposBySelector(
-    ...args: Parameters<RuntimeWorkspaceSelectors['selectReposBySelector']>
-  ): ReturnType<RuntimeWorkspaceSelectors['selectReposBySelector']>
-
-  protected abstract listRepoWorktreesForResolution(
-    ...args: Parameters<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
-  ): ReturnType<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
-
   protected abstract hasPersistedStructuredAgentSessionStore(): boolean
 
   prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
     return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
-      this.listRepoWorktreesForResolution(repo)
+      this.repoScans.list(repo)
     )
   }
 
@@ -132,8 +114,8 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
       worktreeIds,
       (toWorkspaceId) => {
         const worktree =
-          this.buildResolvedWorktreeForHost(toWorkspaceId, LOCAL_EXECUTION_HOST_ID) ??
-          this.buildResolvedWorktreeFromId(toWorkspaceId)
+          this.worktreeCatalog.forHost(toWorkspaceId, LOCAL_EXECUTION_HOST_ID) ??
+          this.worktreeCatalog.fromId(toWorkspaceId)
         return worktree
           ? this.structuredAgentSessionLocationForTarget(
               this.runtimeFileTargets.forWorktree(worktree)
@@ -299,7 +281,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
     }
     let worktreeId = this.getValidatedExplicitWorktreeIdSelector(selector)
     if (selector.startsWith('path:')) {
-      const repos = this.selectReposBySelector(selector)
+      const repos = this.workspaceSelectors.selectRepos(selector)
       // The same path on two hosts names no one workspace.
       if (new Set(repos.map(getRepoExecutionHostId)).size !== 1) {
         return null
@@ -308,7 +290,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
     } else if (!worktreeId && splitWorktreeIdForFilesystem(selector)) {
       worktreeId = selector
     }
-    const worktree = worktreeId ? this.buildResolvedWorktreeFromId(worktreeId) : null
+    const worktree = worktreeId ? this.worktreeCatalog.fromId(worktreeId) : null
     return worktree ? this.runtimeFileTargets.forWorktree(worktree) : null
   }
 

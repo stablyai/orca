@@ -1,4 +1,3 @@
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
 import type { LegacyWorkerTerminalRecoveryResult } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { AgentPromptReceipts } from '../../terminal/input/agent-prompt-receipts'
@@ -37,7 +36,6 @@ import { RuntimeOrchestrationDatabaseAccess } from '../db/runtime-orchestration-
 
 /** What a start does with what the last run left: its terminals, workers and chats. */
 export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabaseAccess {
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract prepareStructuredAgentSessionStartupRestoration(
     ...args: Parameters<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
   ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>

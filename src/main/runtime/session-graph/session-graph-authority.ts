@@ -249,7 +249,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     selector: string,
     options: WorkspaceSelectorOptions = {}
   ): Promise<ResolvedWorktree> {
-    const candidate = await this.resolveWorkspaceCandidate(selector, options)
+    const candidate = await this.workspaceSelectors.resolveWorkspace(selector, options)
     if (candidate.kind === 'worktree') {
       return candidate.worktree
     }

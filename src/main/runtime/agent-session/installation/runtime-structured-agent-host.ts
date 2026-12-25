@@ -22,7 +22,6 @@ import {
   type StructuredAgentLaunchEnvSettings
 } from '../environment/structured-agent-launch-env'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from '../../terminal/lifecycle/pty-controller-inventory-refresh'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -271,10 +270,6 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     }
   }
 
-  protected abstract listResolvedWorktreeSnapshot(
-    ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
-  ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
-
   protected abstract refreshPtyWorktreeRecordsFromController(
     ...args: Parameters<
       OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory['refreshPtyWorktreeRecordsFromController']
@@ -288,16 +283,6 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     host?: ExecutionHostId,
     awake?: boolean
   ): boolean
-
-  abstract notifyFolderWorkspaceChanged(): void
-
-  abstract notifyBranchRenamed(repoId: string): void
-
-  abstract notifyWorktreeFolderRenamed(
-    repoId: string,
-    oldWorktreeId: string,
-    newWorktreeId: string
-  ): void
 
   declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
   abstract refreshStructuredConversationTabTitle(
