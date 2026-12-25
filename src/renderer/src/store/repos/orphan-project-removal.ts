@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { worktreeBelongsToHost } from './repo-host-identity'
@@ -8,13 +7,10 @@ import {
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 
-type Set = Parameters<StateCreator<AppState>>[0]
-type Get = Parameters<StateCreator<AppState>>[1]
-
 /** Forget an orphaned repoId's workspaces on one confirmed host; files on disk stay. Rejects when a forget fails. */
 export function removeOrphanProjectState(
-  set: Set,
-  get: Get,
+  set: AppStoreSet,
+  get: AppStoreGet,
   repoId: string,
   hostId: ExecutionHostId
 ): Promise<void> {
@@ -25,8 +21,8 @@ export function removeOrphanProjectState(
 }
 
 async function forgetOrphanProject(
-  set: Set,
-  get: Get,
+  set: AppStoreSet,
+  get: AppStoreGet,
   repoId: string,
   hostId: ExecutionHostId
 ): Promise<void> {

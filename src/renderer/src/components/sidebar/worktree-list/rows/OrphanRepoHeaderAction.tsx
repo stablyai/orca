@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -44,7 +45,7 @@ async function runOrphanProjectRemoval(
     await onRemoveOrphanProject(repoId, hostId)
     onRemoved()
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   } finally {
     setBusy(false)
   }
