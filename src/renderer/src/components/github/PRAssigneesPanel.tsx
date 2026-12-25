@@ -132,10 +132,12 @@ export function PRAssigneesPanel({
         },
         onRevert: () => {
           setLocalAssignees(prevAssignees)
-          patchWorkItem(item.id, { assignees: prevAssignees }, item.repoId, {
-            sourceContext,
-            ownerRepo
-          })
+          patchWorkItem(
+            item.id,
+            (row) => (row.assignees === nextAssignees ? { assignees: prevAssignees } : {}),
+            item.repoId,
+            { sourceContext, ownerRepo }
+          )
           patchProjectRowIfNeeded(prevLogins)
         },
         onSuccess: () => {
