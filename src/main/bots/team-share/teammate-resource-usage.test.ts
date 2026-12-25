@@ -40,7 +40,8 @@ withTeamSharingOn()
 
 const rows: ProcRow[] = []
 vi.mock('../../memory/host-process-index', () => ({
-  enumerateHostProcesses: async () => buildProcessIndex([...rows], null, 'rss')
+  enumerateHostProcesses: async () => buildProcessIndex([...rows], null, 'rss'),
+  readExecutableNames: async () => {}
 }))
 vi.mock('../../memory/host-memory', () => ({
   collectHostMemory: async () => ({

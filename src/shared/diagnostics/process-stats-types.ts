@@ -49,6 +49,16 @@ export type ChatAgentMemory = Pick<UsageValues, 'cpu' | 'memory'> & {
   name: string | null
 }
 
+/** One executable's processes across the owner's terminals and chats, e.g. an MCP server each agent starts. */
+export type ProgramMemory = {
+  /** Executable basename; never a path or command line. */
+  name: string
+  processes: number
+  /** Terminals and chats running at least one of these processes. */
+  sessions: number
+  memory: number
+}
+
 /** The top-level cpu/memory are the sum of sessions and chats. */
 export type WorktreeMemory = UsageValues & {
   worktreeId: string
@@ -101,6 +111,9 @@ export type MemorySnapshot = {
   teammates?: TeammateMemory[]
   /** Embedded browser renderer processes (local/remote/SSH tabs, offscreen pages, popups, extensions); absent when none run or on older hosts. */
   browserProcesses?: UsageValues
+  /** The executables using the most memory inside the owner's terminals and chats, largest first; absent from
+   *  older hosts, when no name is readable, and from terminal-only paired replies that would count chats. */
+  programs?: ProgramMemory[]
   host: HostMemory
   /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric

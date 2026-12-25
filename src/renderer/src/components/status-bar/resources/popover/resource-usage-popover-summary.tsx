@@ -11,11 +11,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { ProgramMemory } from '../../../../../../shared/diagnostics/process-stats-types'
 import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
 import { formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
 import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
 import { UNKNOWN_MEMORY_STYLE } from './resource-usage-host-notice-row'
+import { ProgramBreakdown } from './resource-usage-program-breakdown'
 
 /** The header's trailing actions beside the tabs: stale status, Refresh, and a menu for the daemon actions. */
 export function renderResourceUsagePopoverHeaderActions(
@@ -256,11 +258,14 @@ export function renderResourceUsageSummary(
     commitBadgeLabel,
     commitToneClass,
     agentsUnknown = false,
-    unknownReason
+    unknownReason,
+    programs
   }: {
     /** Null when the shown server can't be sampled: same layout, every value unknown. */
     ownerSplit: ResourceOwnerSplit | null
     hostTotalMemory?: number
+    /** Absent from older hosts and before any terminal or chat runs. */
+    programs?: readonly ProgramMemory[]
     commitBadgeLabel: string | null
     commitToneClass: string | null
     /** The server predates sending agents, so its Agents value is unknown, not zero. */
@@ -349,6 +354,9 @@ export function renderResourceUsageSummary(
           />
         ))}
       </div>
+      {ownerSplit && programs && programs.length > 0 && (
+        <ProgramBreakdown programs={programs} t={t} />
+      )}
       {commitBadgeLabel !== null && commitToneClass && (
         <div className="mt-1.5 text-2xs text-muted-foreground">
           <span className={cn('min-w-0 wrap-anywhere', commitToneClass)}>
