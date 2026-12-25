@@ -16,13 +16,13 @@ describe('worker terminal automatic close', () => {
   })
 
   function startingWorker(db: OrchestrationDb, name: string): string {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: name,
       coordinatorHandle: `term_${name}`,
       coordinatorPaneKey: `tab_${name}:${PANE_LEAF}`
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -79,7 +79,7 @@ describe('worker terminal automatic close', () => {
     keptWorker(db, 'remote_a', 'succeeded', '2025-11-01 00:00:00', { hostScope: 'ssh:box' })
     keptWorker(db, 'remote_b', 'succeeded', '2025-11-01 00:00:00', { hostScope: 'ssh:box' })
 
-    const claimed = db.claimWorkerTerminalsOverKeptLimit(
+    const claimed = db.terminalAutoRelease.claimWorkerTerminalsOverKeptLimit(
       (resource) => resource.terminal_handle === 'term_worker_working',
       2
     )
@@ -106,16 +106,16 @@ describe('worker terminal automatic close', () => {
       db.db
         .prepare("UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?")
         .run(dispatchId)
-      db.beginWorkerStop(dispatchId, 'epoch_1')
+      db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')
       return dispatchId
     })
 
-    db.failWorkerStart(failed, 'agent_readiness', 'agent never became ready')
-    db.settleWorkerStop(stopping[0])
-    db.markWorkerStopUnknown(stopping[1], 'process missing', true)
-    db.markWorkerStopUnknown(stopping[2], 'identity changed', false)
+    db.workerDispatches.failWorkerStart(failed, 'agent_readiness', 'agent never became ready')
+    db.workerStops.settleWorkerStop(stopping[0])
+    db.workerStops.markWorkerStopUnknown(stopping[1], 'process missing', true)
+    db.workerStops.markWorkerStopUnknown(stopping[2], 'identity changed', false)
 
-    expect(db.claimDueWorkerTerminalAutoReleases(Date.parse('2100-01-01T00:00:00Z'))).toBe(3)
+    expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.parse('2100-01-01T00:00:00Z'))).toBe(3)
     expect(releaseStates(db)).toEqual({
       resource_failed_start: 'requested',
       resource_gone: 'requested',

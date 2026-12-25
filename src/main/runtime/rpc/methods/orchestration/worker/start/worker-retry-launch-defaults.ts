@@ -52,7 +52,7 @@ export async function withRetryWorkerLaunchDefaults<
   if (!params.retryOf || params.terminal) {
     return params
   }
-  const priorContext = db.getDispatchContextById(params.retryOf)
+  const priorContext = db.dispatches.getDispatchContextById(params.retryOf)
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
@@ -76,7 +76,7 @@ export async function withRetryWorkerLaunchDefaults<
   if (taskId !== undefined && priorContext.task_id !== taskId) {
     return params
   }
-  const priorWorker = db.getWorkerDispatch(params.retryOf)
+  const priorWorker = db.workerDispatches.getWorkerDispatch(params.retryOf)
   if (!priorWorker) {
     if (params.worktree === undefined && !params.on) {
       throw retryWorkspaceGoneError(params.retryOf)
@@ -84,7 +84,7 @@ export async function withRetryWorkerLaunchDefaults<
     return params
   }
   const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
-  const federatedPrior = db.getFederatedDispatch(params.retryOf)
+  const federatedPrior = db.federatedDispatches.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
     if (federatedPrior) {

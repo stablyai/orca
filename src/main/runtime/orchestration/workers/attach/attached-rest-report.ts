@@ -38,7 +38,7 @@ function heldIdleRest(
  *  its Dispatch is open. */
 export function decideAttachedRest(dispatchId: string, deps: WorkerTurnStopReportDeps): void {
   const db = deps.getDb()
-  const dispatch = db?.getDispatchContextById(dispatchId)
+  const dispatch = db?.dispatches.getDispatchContextById(dispatchId)
   if (!db || !dispatch) {
     return
   }

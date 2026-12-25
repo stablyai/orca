@@ -43,8 +43,8 @@ export function archivesTurnsHere(db: OrchestrationDb, dispatchId: string): bool
   if (getSessionArchiveDispatch(db, dispatchId) !== undefined) {
     return true
   }
-  const taskId = db.getDispatchContextById(dispatchId)?.task_id
-  const runId = taskId ? db.getTask(taskId)?.run_id : undefined
+  const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id
+  const runId = taskId ? db.tasks.getTask(taskId)?.run_id : undefined
   return runId !== undefined && db.peerRuns.getPeerRun(runId) !== undefined
 }
 
@@ -65,9 +65,9 @@ export async function archiveTurnAtFence(
     }
     return null
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
-  const session = readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatchId))
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  const session = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId))
   if (!dispatch || !worker?.worktree_id || !session) {
     return null
   }
@@ -118,8 +118,8 @@ async function snapshotOnly(
   dispatchId: string,
   stillAtFence: () => boolean
 ): Promise<void> {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const worktreePath = worker?.worktree_id
     ? splitWorktreeIdForFilesystem(worker.worktree_id)?.worktreePath
     : undefined

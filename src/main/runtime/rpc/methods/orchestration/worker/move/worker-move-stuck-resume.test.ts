@@ -36,7 +36,7 @@ function server(environmentId: string) {
 
 /** A lost worker whose automatic resume to the replacement pod sent a start that never answered. */
 function stuckAutoReplacement() {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: null

@@ -57,7 +57,7 @@ function mailJobEnd(runtime: OrcaRuntimeService, jobId: string): void {
   }
   const how =
     job.state === 'exited' ? `exited ${job.exitCode ?? '?'}` : `${job.state}: ${job.error ?? ''}`
-  runtime.getOrchestrationDb().insertMessage({
+  runtime.getOrchestrationDb().messages.insertMessage({
     from: JOB_MAIL_SENDER,
     to: job.notifyTo,
     type: 'status',

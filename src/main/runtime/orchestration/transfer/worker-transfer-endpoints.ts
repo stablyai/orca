@@ -56,9 +56,9 @@ export function dispatchEndpoint(
       runId: remote.run_id
     }
   }
-  const local = db.getDispatchContextById(dispatchId)
-  const runId = local ? db.getTask(local.task_id)?.run_id : undefined
-  if (!local || !runId || db.getFederatedDispatch(dispatchId)) {
+  const local = db.dispatches.getDispatchContextById(dispatchId)
+  const runId = local ? db.tasks.getTask(local.task_id)?.run_id : undefined
+  if (!local || !runId || db.federatedDispatches.getFederatedDispatch(dispatchId)) {
     throw refused('dispatch_not_found', `No worker ${dispatchId} that this Orca coordinates.`)
   }
   return { endpoint: here(runtime), runId }

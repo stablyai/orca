@@ -109,9 +109,9 @@ function readClaimable(
   dispatchId: string,
   options: { allowResumedStage?: boolean } = {}
 ): WorkerRestartResumeClaim | null {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const session = readWorkerResumeSession(resource)
   const presence = readWorkerPresence(db, dispatchId)?.presence ?? null
   if (
@@ -139,14 +139,14 @@ function readClaimable(
 /** The restart stage of an open Dispatch still waiting on, or resumed after, a restart. */
 export function openWorkerRestartStage(db: OrchestrationDb, dispatchId: string): string | null {
   return isWorkerRestartResumeOpen(db, dispatchId)
-    ? (db.getWorkerDispatch(dispatchId)?.stage ?? null)
+    ? (db.workerDispatches.getWorkerDispatch(dispatchId)?.stage ?? null)
     : null
 }
 
 /** An offered resume no person has taken or dismissed yet. */
 export function isWorkerRestartOffered(db: OrchestrationDb, dispatchId: string): boolean {
   return (
-    db.getWorkerDispatch(dispatchId)?.stage === WORKER_RESTART_OFFERED_STAGE &&
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.stage === WORKER_RESTART_OFFERED_STAGE &&
     isWorkerRestartResumeOpen(db, dispatchId)
   )
 }
@@ -204,11 +204,11 @@ export function listWorkerRestartOffers(db: OrchestrationDb): WorkerRestartOffer
 
 /** A claimed resume may still start: its coordinator has not stopped or released the Dispatch since. */
 export function isWorkerRestartResumeOpen(db: OrchestrationDb, dispatchId: string): boolean {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   return (
     (dispatch?.status === 'pending' || dispatch?.status === 'dispatched') &&
-    db.getWorkerDispatch(dispatchId)?.state === 'ready' &&
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready' &&
     resource?.ownership_state === 'owned' &&
     RESUMABLE_RELEASE_STATES.includes(resource.release_state) &&
     resource.retained_reason !== UNPROVEN_RETAINED
@@ -228,8 +228,8 @@ export function rebindRestartedWorkerTerminal(
 ): boolean {
   db.db.exec('BEGIN IMMEDIATE')
   try {
-    const dispatch = db.getDispatchContextById(params.dispatchId)
-    const worker = db.getWorkerDispatch(params.dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
+    const worker = db.workerDispatches.getWorkerDispatch(params.dispatchId)
     if (
       !dispatch ||
       (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
@@ -259,7 +259,8 @@ export function rebindRestartedWorkerTerminal(
       )
       .run(params.handle, params.dispatchId)
     const hostScope =
-      params.hostScope ?? db.getWorkerTerminalResourceByOwner(params.dispatchId)?.host_scope
+      params.hostScope ??
+      db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)?.host_scope
     const resource = db.db
       .prepare(
         `UPDATE worker_terminal_resources
@@ -287,7 +288,7 @@ export function rebindRestartedWorkerTerminal(
     // Mail the cut turn was handed is in the conversation that resumes; anything else the lost
     // terminal never acknowledged is delivered again to the resumed one.
     takeMailHandedToCutTurn(db, `dispatch:${params.dispatchId}`, params.handle)
-    db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
+    db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
   } catch (error) {
     db.db.exec('ROLLBACK')

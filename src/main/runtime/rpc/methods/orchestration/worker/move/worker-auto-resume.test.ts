@@ -11,8 +11,8 @@ afterEach(() => {
 
 it('starts no second copy of a worker whose paired host stays suspect, and tells its Run once per silence', async () => {
   const d = (db = new OrchestrationDb(':memory:'))
-  const run = d.createRun({ objective: 'x', coordinatorHandle: 'coord', coordinatorPaneKey: null })
-  const task = d.createTask({ spec: 'x', runId: run.id })
+  const run = d.runs.createRun({ objective: 'x', coordinatorHandle: 'coord', coordinatorPaneKey: null })
+  const task = d.tasks.createTask({ spec: 'x', runId: run.id })
   d.db
     .prepare(
       `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, created_at)

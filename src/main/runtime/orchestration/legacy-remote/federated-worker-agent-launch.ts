@@ -14,7 +14,7 @@ import {
 import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-name'
 import {
   appendFederationSetupEffect,
   appendFederationTerminalEffects,
@@ -85,7 +85,7 @@ export async function launchFederatedWorkerAgent(args: {
           // Validation refuses this before the attachment exists; this only narrows the types.
           throw new Error('A remote new-top-level worktree requires an explicit --repo.')
         }
-        db.recordRemoteAttachmentStage({
+        db.remoteAttachments.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
           stage: 'worktree_creating'
         })
@@ -99,7 +99,7 @@ export async function launchFederatedWorkerAgent(args: {
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
             // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-            db.recordRemoteAttachmentStage({
+            db.remoteAttachments.recordRemoteAttachmentStage({
               dispatchId: params.dispatchId,
               stage: 'worktree_creating',
               terminalHandle: terminal.handle
@@ -152,7 +152,7 @@ export async function launchFederatedWorkerAgent(args: {
           hostScope: repoWorktreeHostScope(repoInfo),
           baseRef: result.worktree.baseRef
         })
-        db.recordRemoteAttachmentStage({
+        db.remoteAttachments.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
           stage: 'worktree_created',
           worktreeId: result.worktree.id,

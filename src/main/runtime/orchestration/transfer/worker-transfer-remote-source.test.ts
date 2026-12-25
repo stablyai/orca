@@ -37,7 +37,7 @@ function placedWorker() {
   const home = new OrchestrationDb(':memory:')
   const server = new OrchestrationDb(':memory:')
   open.push(home, server)
-  const runId = home.createRun({
+  const runId = home.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
@@ -54,7 +54,7 @@ function placedWorker() {
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   }).run_id
-  server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
+  server.tasks.createTask({ id: TASK, spec: 'work', runId: peerRunId })
   const dispatchId = createRootDispatch(server, TASK, 'term_worker').id
   recordRemoteStart(home, {
     conversationId: link.conversation_id,

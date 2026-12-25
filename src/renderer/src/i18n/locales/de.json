@@ -29782,6 +29782,19 @@
       "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
       "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
     },
+    "keptEdits": {
+      "answerNotSaved": "Orca konnte die Auswahl nicht speichern, deshalb bleibt dieser Hinweis. Bitte erneut versuchen.",
+      "openFailed": "Einige Änderungen konnten nicht geöffnet werden. Einen Arbeitsbereich öffnen und erneut versuchen.",
+      "label": "Ungespeicherte Änderungen von vor dem Verschieben zu WSL",
+      "title_one": "{{count}} ungespeicherte Änderung gefunden",
+      "title_other": "{{count}} ungespeicherte Änderungen gefunden",
+      "fromProjects": "Von vor dem Verschieben zu WSL: {{projects}}. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "fromMove": "Von vor dem Verschieben zu WSL. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "openSome": "{{n}} öffnen",
+      "open": "Öffnen",
+      "later": "Später",
+      "hide": "Nicht mehr anzeigen"
+    },
     "leftOut": {
       "remove": "Von diesem Computer entfernen",
       "nowOnHost": "Der Ordner ist jetzt ein Projekt auf dem {{distro}}-Host.",

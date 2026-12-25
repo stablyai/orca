@@ -97,7 +97,7 @@ export function describeSource(
       conversationId: remote.conversation_id
     }
   }
-  const local = db.getDispatchContextById(dispatchId)
+  const local = db.dispatches.getDispatchContextById(dispatchId)
   if (!local) {
     throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
   }
@@ -119,7 +119,7 @@ export function serverHost(
   server: OrchestrationWorkerServer
 ): ArchiveHost {
   const db = runtime.getOrchestrationDb()
-  const runId = db.getTask(taskId)?.run_id
+  const runId = db.tasks.getTask(taskId)?.run_id
   if (!runId) {
     throw new OrchestrationError('task_not_found', `Task ${taskId} was not found.`)
   }
@@ -136,7 +136,7 @@ export function currentDispatchOf(
   const db = runtime.getOrchestrationDb()
   return source.environmentId !== null
     ? (getLiveRemotePlacement(db, source.taskId)?.dispatch_id ?? null)
-    : (db.getDispatchContext(source.taskId)?.id ?? null)
+    : (db.dispatches.getDispatchContext(source.taskId)?.id ?? null)
 }
 
 /** The server the worker ran on, by the name its Run's link recorded; this computer when local. */

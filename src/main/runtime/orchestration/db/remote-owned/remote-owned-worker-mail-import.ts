@@ -42,7 +42,7 @@ export function importWorkerMail(
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
   }
-  if (db.getMessageById(mail.id)) {
+  if (db.inbox.getMessageById(mail.id)) {
     return undefined
   }
   const relayed = carriesTeammateMail(mail.message.payload)
@@ -59,7 +59,7 @@ export function importWorkerMail(
   )
   const continueOn = usageLimitContinueOnLine(mail.message.payload)
   const body = [signIn, presented.body, continueOn].filter(Boolean).join('\n')
-  db.insertMessage({
+  db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
@@ -83,7 +83,7 @@ export function importWorkerMail(
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
-    const run = db.getRun(link.run_id)
+    const run = db.runs.getRun(link.run_id)
     dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
   }
   return { to, type: mail.message.type }

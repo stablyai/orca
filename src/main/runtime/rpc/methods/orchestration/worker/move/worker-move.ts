@@ -285,7 +285,7 @@ async function startOnTarget(
   const start = WorkerStartParams.parse({
     from: params.from,
     // The Task's own Run, so a resume nobody typed still binds where the Task lives.
-    run: ctx.runtime.getOrchestrationDb().getTask(move.task_id)?.run_id,
+    run: ctx.runtime.getOrchestrationDb().tasks.getTask(move.task_id)?.run_id,
     task: move.task_id,
     retryOf: params.dispatch,
     // The target makes the worktree from the archive; new-top-level is what a server accepts first.
@@ -308,7 +308,7 @@ async function startOnTarget(
     return startRemoteOwnedWorker(ctx.runtime, start, ctx, move.request_key ?? undefined)
   }
   // A start here sent before an earlier try of this move failed is its result, not a second one.
-  const earlier = ctx.runtime.getOrchestrationDb().getDispatchContext(move.task_id)
+  const earlier = ctx.runtime.getOrchestrationDb().dispatches.getDispatchContext(move.task_id)
   // Only while this move is past its seal and the retry it made is still live.
   return move.phase === 'starting' &&
     earlier?.retry_of_dispatch_id === params.dispatch &&

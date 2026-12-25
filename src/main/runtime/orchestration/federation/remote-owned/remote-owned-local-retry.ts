@@ -18,7 +18,7 @@ export function attemptHereRetriedOnServer(
   if (retryOf && isTaskMovingFrom(db, retryOf)) {
     return { id: retryOf, for_message_id: null }
   }
-  const prior = retryOf ? db.getDispatchContextById(retryOf) : undefined
+  const prior = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
   if (prior?.origin_ref) {
     throw new OrchestrationError(
       'invalid_argument',

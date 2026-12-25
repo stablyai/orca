@@ -45,9 +45,9 @@ function locateRunTeammate(db: OrchestrationDb, runId: string, dispatchId: strin
           why: `${dispatchId}'s host no longer runs this Run (a reset or a re-pair)`
         }
   }
-  const local = db.getFederatedDispatch(dispatchId)
+  const local = db.federatedDispatches.getFederatedDispatch(dispatchId)
     ? undefined
-    : db.getDispatchContextById(dispatchId)
+    : db.dispatches.getDispatchContextById(dispatchId)
   if (!local) {
     return {
       kind: 'refused',
@@ -82,7 +82,7 @@ export function holdTeammateMail(
 ): void {
   const sender = carrier.dispatchId ? getRemoteDispatch(db, carrier.dispatchId) : undefined
   if (sender?.conversation_id !== link.conversation_id) {
-    db.markAsRead([carrier.id], { kind: 'orca' })
+    db.inbox.markAsRead([carrier.id], { kind: 'orca' })
   }
 }
 
@@ -135,7 +135,7 @@ export function relayTeammateMail(
 }
 
 function readCarrier(db: OrchestrationDb, id: string): Carrier | undefined {
-  const message = db.getMessageById(id)
+  const message = db.inbox.getMessageById(id)
   const mail = TeammateMail.safeParse(carriedTeammateMail(message?.payload ?? null))
   const sender = readMessageSenderDispatch(db, id)?.dispatchId
   const remote = sender ? getRemoteDispatch(db, sender) : undefined
@@ -147,12 +147,12 @@ function readCarrier(db: OrchestrationDb, id: string): Carrier | undefined {
 
 /** A carrier that can no longer go anywhere (its sender's host link closed): done, and the coordinator told. */
 function dropCarrier(runtime: OrcaRuntimeService, db: OrchestrationDb, id: string): void {
-  const message = db.getMessageById(id)
-  db.markAsRead([id], { kind: 'orca' })
+  const message = db.inbox.getMessageById(id)
+  db.inbox.markAsRead([id], { kind: 'orca' })
   if (!message) {
     return
   }
-  db.insertMessage({
+  db.messages.insertMessage({
     from: message.from_handle,
     to: `run:${message.run_id}`,
     type: 'escalation',
@@ -190,7 +190,7 @@ async function relayCarrier(
       () => false
     )
     if (!told || code !== 'dispatch_not_found') {
-      db.insertMessage({
+      db.messages.insertMessage({
         from: `${DISPATCH_PREFIX}${sender}`,
         to: `run:${link.run_id}`,
         type: 'escalation',
@@ -201,7 +201,7 @@ async function relayCarrier(
       runtime.notifyMessageArrived(`run:${link.run_id}`, 'escalation')
     }
   }
-  db.markAsRead([carrier.id], { kind: 'orca' })
+  db.inbox.markAsRead([carrier.id], { kind: 'orca' })
 }
 
 async function deliverTeammateMail(
@@ -228,7 +228,7 @@ async function deliverTeammateMail(
   }
   // Named by its carrier, so a carrier relayed again after a crash delivers nothing twice.
   const delivered = `${id}_relayed`
-  if (!db.getMessageById(delivered)) {
+  if (!db.inbox.getMessageById(delivered)) {
     await deliverTeammateMailHere(runtime, db, mail, teammateFrom, link.run_id, delivered)
   }
 }

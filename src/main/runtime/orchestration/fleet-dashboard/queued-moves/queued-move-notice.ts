@@ -11,7 +11,7 @@ export function noticeQueuedMoveFailed(
   reason: string
 ): void {
   const db = runtime.getOrchestrationDb()
-  const task = db.getTask(move.taskId)
+  const task = db.tasks.getTask(move.taskId)
   recordFleetEvent(db, {
     kind: 'worker_move_failed',
     environmentId: source.environmentId,
@@ -28,10 +28,10 @@ export function noticeQueuedMoveFailed(
   }
   const id = `msg_queued_move_failed_${move.dispatchId}_${Date.parse(move.requestedAt) || 0}`
   try {
-    if (db.getMessageById(id)) {
+    if (db.inbox.getMessageById(id)) {
       return
     }
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id,
       from: 'orca',
       to: `run:${task.run_id}`,

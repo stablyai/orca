@@ -19,7 +19,7 @@ export function admitRelayedTeammate(
   if (
     caller?.kind !== 'peer' ||
     !/^[^\s:]{1,128}$/.test(named) ||
-    db.getDispatchContextById(named)
+    db.dispatches.getDispatchContextById(named)
   ) {
     throw new OrchestrationError(
       'forbidden',
@@ -28,7 +28,7 @@ export function admitRelayedTeammate(
     )
   }
   for (const id of dispatchIds) {
-    if (db.getDispatchContextById(id)?.run_id !== caller.peerRun.run_id) {
+    if (db.dispatches.getDispatchContextById(id)?.run_id !== caller.peerRun.run_id) {
       throw new OrchestrationError(
         'dispatch_not_found',
         `Dispatch ${id} was not found.`,

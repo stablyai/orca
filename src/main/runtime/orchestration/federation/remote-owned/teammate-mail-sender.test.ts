@@ -31,15 +31,15 @@ type OrcaState = ReturnType<typeof harness.setup>
 function attestedWorkers(orca: OrcaState, runId: string, handles: string[]) {
   const panes: Record<string, string> = { term_coord: harness.coordinatorPaneKey }
   const dispatches = handles.map((handle, i) => {
-    const task = orca.db.createTask({ runId, spec: handle })
-    const { dispatch } = orca.db.createStartingWorkerDispatch({
+    const task = orca.db.tasks.createTask({ runId, spec: handle })
+    const { dispatch } = orca.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       taskId: task.id,
       maxDepth: 10,
       startOptions: { agent: 'codex' }
     })
     panes[handle] = `tab_${i}:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${i}`
-    orca.db.prepareStartingWorkerAuthority({
+    orca.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,
       paneKey: panes[handle],
@@ -48,7 +48,7 @@ function attestedWorkers(orca: OrcaState, runId: string, handles: string[]) {
       effects: [],
       setupState: 'not_applicable'
     })
-    orca.db.markWorkerDispatchReady(dispatch.id)
+    orca.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     return dispatch.id
   })
   vi.spyOn(orca.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
@@ -100,7 +100,7 @@ function serverWithTwoWorkers() {
 /** The coordinator of a Run with a worker on a paired server and two workers here. */
 function coordinatorWithRemoteWorker(creator: DispatchCreator = { kind: 'system' }) {
   const home = harness.setup(false)
-  const run = home.db.createRun({
+  const run = home.db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: harness.coordinatorPaneKey
@@ -163,7 +163,7 @@ it('refuses teammate mail whose declared sender is a worker the caller is not', 
 
 it("refuses a worker's reply to teammate mail sent to another worker", async () => {
   const { server, peer, b, as, relayed } = serverWithTwoWorkers()
-  const mail = server.db.insertMessage({
+  const mail = server.db.messages.insertMessage({
     from: FAR,
     to: `dispatch:${b}`,
     type: 'status',
@@ -174,7 +174,7 @@ it("refuses a worker's reply to teammate mail sent to another worker", async () 
   await expect(
     harness.call('orchestration.reply', { from: 'term_a', id: mail.id, body: 'mine' }, as('term_a'))
   ).rejects.toMatchObject({ code: 'forbidden' })
-  expect(server.db.getMessageById(mail.id)?.read).toBe(0)
+  expect(server.db.inbox.getMessageById(mail.id)?.read).toBe(0)
   expect(relayed()).toEqual([])
 
   await harness.call(
@@ -213,7 +213,7 @@ it('refuses mail to a worker on a paired server from a caller that is neither it
 
 it("refuses a reply to a paired server's worker's mail from a caller it was not sent to", async () => {
   const { home, run, a, as, forward, send } = coordinatorWithRemoteWorker()
-  const original = home.db.insertMessage({
+  const original = home.db.messages.insertMessage({
     from: 'term_far',
     to: `dispatch:${a}`,
     type: 'status',
@@ -228,7 +228,7 @@ it("refuses a reply to a paired server's worker's mail from a caller it was not 
     code: 'forbidden'
   })
   expect(forward).not.toHaveBeenCalled()
-  expect(home.db.getMessageById(original.id)?.read).toBe(0)
+  expect(home.db.inbox.getMessageById(original.id)?.read).toBe(0)
 
   await send(as('term_a'), { from: 'term_a', body: 'ok' }, original)
   expect(forward).toHaveBeenCalledWith(
@@ -303,13 +303,13 @@ it('names the worker that started a worker on a paired server when it stops it t
 
 it("refuses a relayed worker's call on a server unless it names a worker elsewhere about this Run's worker", () => {
   const { server, peer, a } = serverWithTwoWorkers()
-  const other = server.db.createRun({
+  const other = server.db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_x',
     coordinatorPaneKey: null
   })
-  const otherTask = server.db.createTask({ runId: other.id, spec: 'x' })
-  const { dispatch: elsewhere } = server.db.createStartingWorkerDispatch({
+  const otherTask = server.db.tasks.createTask({ runId: other.id, spec: 'x' })
+  const { dispatch: elsewhere } = server.db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     taskId: otherTask.id,
     maxDepth: 10,

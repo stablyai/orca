@@ -11,8 +11,8 @@ export function takeMailHandedToCutTurn(
   mailboxHandle: string,
   resumedHandle: string
 ): void {
-  const outstanding = db.getOutstandingMailboxDelivery(mailboxHandle)
-  const delivery = outstanding ? db.getDeliveryRaw(outstanding.id) : undefined
+  const outstanding = db.mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)
+  const delivery = outstanding ? db.mailboxDeliveries.getDeliveryRaw(outstanding.id) : undefined
   if (delivery) {
     markDeliveryAcknowledged(db, delivery, { kind: 'terminal', handle: resumedHandle })
   }

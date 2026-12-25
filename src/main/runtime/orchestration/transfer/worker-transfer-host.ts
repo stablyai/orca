@@ -84,7 +84,7 @@ export async function hostShareBases(
   if (!(await isGitRepo(repo))) {
     throw refused('invalid_argument', `${params.dispatch}'s workspace is not a git repository.`)
   }
-  const worker = runtime.getOrchestrationDb().getWorkerDispatch(params.dispatch)
+  const worker = runtime.getOrchestrationDb().workerDispatches.getWorkerDispatch(params.dispatch)
   const baseRef = worker ? recordedStartOption(worker.start_options, 'baseBranch') : null
   return { bases: await shareBases(repo, params.since ?? null, baseRef) }
 }
@@ -301,10 +301,10 @@ function mailWorker(
   mail: { subject: string; body: string }
 ): void {
   const db = runtime.getOrchestrationDb()
-  const taskId = db.getDispatchContextById(dispatchId)?.task_id
-  const runId = taskId ? db.getTask(taskId)?.run_id : undefined
+  const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id
+  const runId = taskId ? db.tasks.getTask(taskId)?.run_id : undefined
   const to = `dispatch:${dispatchId}`
-  db.insertMessage({
+  db.messages.insertMessage({
     from: TRANSFER_MAIL_SENDER,
     to,
     type: 'handoff',

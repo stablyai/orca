@@ -16,6 +16,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import { relayedPhoneRoster } from './relayed-device-roster'
+import { watchProjectWindowRows } from '../../window-ownership/project-window-rows'
 
 type PairedServerRelayHost = {
   userDataPath: string
@@ -32,11 +33,13 @@ type PairedServerRelayHost = {
     | 'notifyRelayHostsChanged'
     | 'notifyWorktreesChangedForRemoteClients'
     | 'onClientEvent'
+    | 'ownershipRows'
     | 'pairedBotRosters'
     | 'pairedServerRows'
     | 'peekStore'
     | 'readMachineName'
     | 'requireStore'
+    | 'windowOwnership'
   >
 }
 
@@ -108,9 +111,12 @@ export class PairedServerRelay {
           }
         })
       : null
-    const { pairedServerRows } = this.host.runtime
+    const { ownershipRows, pairedServerRows, windowOwnership } = this.host.runtime
     this.detachServerRows?.()
-    this.detachServerRows = hosts && pairedServerRows ? pairedServerRows.attach(hosts) : null
+    this.detachServerRows = hosts
+      ? (pairedServerRows?.attach(hosts) ??
+        watchProjectWindowRows(windowOwnership, ownershipRows, hosts))
+      : null
     this.catalog = hosts
       ? new MobileRelayHostCatalog({
           hosts,

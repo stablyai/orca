@@ -25,6 +25,11 @@ import {
   useWslBridgeDistroRegistry
 } from '@/components/wsl-move/wsl-bridge-distro-registry'
 import { wslMoveSeeWhyNotLabel } from '@/components/wsl-move/wsl-move-scope-refusal-copy'
+import { wslMoveOfflineStatus } from '@/components/wsl-move/wsl-move-offline-status'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorRecordFor
+} from '@/components/wsl-move/wsl-move-orchestrator-status'
 import {
   wslBridgeOfflineNextStep,
   type WslBridgeOfflineNextStep
@@ -76,6 +81,10 @@ export function WslBridgeOfflineIndicator({
     ? t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
     : t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })
   const hint = why(step)
+  const record = useWslMoveOrchestratorStatus((s) =>
+    wslMoveOrchestratorRecordFor(s.records, distro)
+  )
+  const moveStatus = step === 'move' ? wslMoveOfflineStatus(record, t) : null
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
       <DropdownMenuTrigger asChild>
@@ -97,6 +106,11 @@ export function WslBridgeOfflineIndicator({
           <div className="flex flex-col gap-1">
             <div className="font-medium">{title}</div>
             <div className="text-xs font-normal text-muted-foreground">{hint}</div>
+            {moveStatus ? (
+              <div className="line-clamp-6 text-xs font-normal wrap-anywhere text-muted-foreground">
+                {moveStatus}
+              </div>
+            ) : null}
             {step !== 'restart' ? (
               <div className="text-xs font-normal text-muted-foreground">
                 {t(

@@ -35,7 +35,7 @@ export function replyFollowUp(
   lineageCache?: Map<string, WorkerLineage>
 ): ReportFollowUpAction | undefined {
   const report = completionReportFollowUp(db, message, lineageCache)
-  if (report || db.getQuestion(message.id)) {
+  if (report || db.questions.getQuestion(message.id)) {
     return report
   }
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
@@ -153,7 +153,7 @@ export function resolveCheckedReplyRecipient(
     db,
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
-    senderCoordinates: (runId) => db.getCoordinatedRun(identity, runId) !== undefined,
+    senderCoordinates: (runId) => db.runs.getCoordinatedRun(identity, runId) !== undefined,
     terminalRecipient: replying.terminalRecipient
   })
 }

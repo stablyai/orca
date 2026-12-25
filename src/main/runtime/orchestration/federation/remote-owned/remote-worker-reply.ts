@@ -102,7 +102,7 @@ function startedRemoteDispatch(
   remoteDispatchId: string | undefined
 ): boolean {
   const record = remoteDispatchId ? getRemoteDispatch(db, remoteDispatchId) : undefined
-  const worker = db.getDispatchContextById(workerDispatchId)
+  const worker = db.dispatches.getDispatchContextById(workerDispatchId)
   if (!record || !worker) {
     return false
   }
@@ -151,7 +151,7 @@ async function replyToRemoteWorker(
     ...mail,
     ...mailSender(runtime, ctx, subject, from, mail)
   })
-  db.markAsRead([original.id], { kind: 'reply' })
+  db.inbox.markAsRead([original.id], { kind: 'reply' })
   if (!superseded || !result || typeof result !== 'object') {
     return result
   }

@@ -65,7 +65,7 @@ export function fenceHostWork(
         abandonRemoteDispatchStop(db, item.dispatchId)
         revokeGatewayTokensOfDispatch(db, remote.conversation_id, item.dispatchId)
       } else {
-        db.abandonWorkerDispatch(item.dispatchId, runtime.getRuntimeId())
+        db.workerAbandonment.abandonWorkerDispatch(item.dispatchId, runtime.getRuntimeId())
       }
       runtime.getFederationLeases().resolve(item.dispatchId, { kind: 'abandoned', at })
       clearQueuedMove(db, item.dispatchId)

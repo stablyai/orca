@@ -114,7 +114,7 @@ export function createLocalWorkerStartDispatch(
     // The coordinator's review policy for this workspace (grant ids only), read by its review runs.
     review: params.review ?? null
   }
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,

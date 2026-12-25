@@ -32,7 +32,7 @@ async function dropSnapshot(runtime: OrcaRuntimeService, a: WorkerAttachment): P
 function sweepEndedReviewers(runtime: OrcaRuntimeService): void {
   const db = runtime.getOrchestrationDb()
   for (const a of listSnapshotAttachments(db)) {
-    const state = db.getWorkerDispatch(a.dispatchId)?.state
+    const state = db.workerDispatches.getWorkerDispatch(a.dispatchId)?.state
     if (state === undefined || WORKER_SETTLED_STATES.includes(state)) {
       void dropSnapshot(runtime, a)
     }
@@ -60,7 +60,7 @@ export function installAttachedLifecycle(runtime: OrcaRuntimeService): void {
     // Kept agents stay open, so their held idle turns are decided now; the others once stopped.
     attachments.filter((a) => a.keep).forEach((a) => runtime.decideAttachedRest(a.dispatchId))
     const running = attachments.filter((a) => {
-      const state = db.getWorkerDispatch(a.dispatchId)?.state
+      const state = db.workerDispatches.getWorkerDispatch(a.dispatchId)?.state
       return !a.keep && state !== undefined && !WORKER_SETTLED_STATES.includes(state)
     })
     if (running.length === 0) {

@@ -62,8 +62,8 @@ export function queueTeammateMailHome(
   const db = runtime.getOrchestrationDb()
   const target = to.slice(DISPATCH_PREFIX.length)
   if (
-    db.getDispatchContextById(target) ||
-    db.getFederatedDispatch(target) ||
+    db.dispatches.getDispatchContextById(target) ||
+    db.federatedDispatches.getFederatedDispatch(target) ||
     getRemoteDispatch(db, target)
   ) {
     return undefined
@@ -92,7 +92,7 @@ export function queueTeammateMailHome(
     )
   }
   const mail = TeammateMail.parse({ ...send.mail, to })
-  const row = db.insertMessage({
+  const row = db.messages.insertMessage({
     from: sender.identity.address,
     to: `run:${sender.runId}`,
     type: 'status',
@@ -197,7 +197,7 @@ export async function deliverTeammateMailHere(
           paneKey: null,
           orcaSessionId: null
         })
-  const row = db.insertMessage({
+  const row = db.messages.insertMessage({
     id,
     from,
     to: deliverable.to,

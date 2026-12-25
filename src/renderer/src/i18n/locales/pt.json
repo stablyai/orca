@@ -31018,6 +31018,20 @@
       "title": "Concluindo a movimentação do projeto…",
       "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
       "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
+    },
+    "keptEdits": {
+      "answerNotSaved": "O Orca não conseguiu salvar sua escolha, então este aviso continua aqui. Tente novamente.",
+      "openFailed": "Não foi possível abrir algumas edições. Abra um espaço de trabalho e tente novamente.",
+      "label": "Edições não salvas de antes de uma mudança para o WSL",
+      "title_one": "{{count}} edição não salva encontrada",
+      "title_many": "{{count}} de edições não salvas encontradas",
+      "title_other": "{{count}} edições não salvas encontradas",
+      "fromProjects": "De antes da mudança para o WSL: {{projects}}. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "fromMove": "De antes da mudança para o WSL. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "openSome": "Abrir {{n}}",
+      "open": "Abrir",
+      "later": "Mais tarde",
+      "hide": "Não mostrar novamente"
     }
   },
   "automations": {

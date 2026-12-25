@@ -45,7 +45,7 @@ function requirePeerRun(ctx: RpcContext, dispatchId: string | null): void {
   if (dispatchId === null) {
     return
   }
-  const dispatch = ctx.runtime.getOrchestrationDb().getDispatchContextById(dispatchId)
+  const dispatch = ctx.runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || dispatch.run_id !== caller.peerRun.run_id) {
     throw new OrchestrationError(
       'permission_denied',
@@ -224,7 +224,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
       // Every worker it names that runs here is of that Run: never a record about another Run's.
       const db = ctx.runtime.getOrchestrationDb()
       for (const named of [transfer.fromDispatchId, transfer.toDispatchId]) {
-        if (named && db.getDispatchContextById(named)) {
+        if (named && db.dispatches.getDispatchContextById(named)) {
           requirePeerRun(ctx, named)
         }
       }

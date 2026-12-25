@@ -26,7 +26,7 @@ const SERVER: OrchestrationWorkerServer = {
 
 function createFixture(stopReceipt: unknown) {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'paired stop proof',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
@@ -135,7 +135,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         worker_state: 'failed',
         stop_owed: 0
       })
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('dispatched')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('dispatched')
 
       importRemoteOwnedItem(
         fixture.db,
@@ -147,7 +147,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
           { status: 'ready', result: null }
         )
       )
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('ready')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('ready')
     } finally {
       fixture.db.close()
     }
@@ -196,7 +196,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         last_failure: 'stopped',
         stop_owed: 0
       })
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('blocked')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('blocked')
     } finally {
       fixture.db.close()
     }

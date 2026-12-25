@@ -95,7 +95,9 @@ function encodeBitbucketFileLineFragment(path: string, line: number, endLine?: n
   return fileName ? `#${encodeURIComponent(`${fileName}-${line}`)}${rangeSuffix}` : ''
 }
 
-const GITHUB_RENDERED_MARKDOWN = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn)$/i
+// The formats GitHub renders: https://github.com/github/markup#markups
+const GITHUB_RENDERED_DOCUMENT =
+  /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn|rst|adoc|asciidoc|asc|org|textile|rdoc|pod|creole|mediawiki|wiki)$/i
 
 export function buildHostedRemoteFileUrl(
   remote: HostedRemote | null,
@@ -118,8 +120,8 @@ export function buildHostedRemoteFileUrl(
 
   if (remote.provider === 'github') {
     const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
-    // GitHub renders Markdown and ignores a line anchor unless the plain source view is asked for.
-    const plainQuery = GITHUB_RENDERED_MARKDOWN.test(relativePath) ? '?plain=1' : ''
+    // GitHub ignores a line anchor on a rendered document unless the plain source view is asked for.
+    const plainQuery = GITHUB_RENDERED_DOCUMENT.test(relativePath) ? '?plain=1' : ''
     return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}${plainQuery}#L${line}${rangeSuffix}`
   }
   if (remote.provider === 'gitlab') {

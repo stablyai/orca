@@ -23,12 +23,12 @@ export function noticeWorkerMoved(
 ): void {
   try {
     const db = runtime.getOrchestrationDb()
-    const task = db.getTask(move.taskId)
+    const task = db.tasks.getTask(move.taskId)
     if (!task) {
       return
     }
     const id = `msg_move_${move.taskId}_${move.generation}`
-    if (db.getMessageById(id)) {
+    if (db.inbox.getMessageById(id)) {
       return
     }
     const { fromEnvironmentId, toEnvironmentId, ...mail } = move
@@ -38,7 +38,7 @@ export function noticeWorkerMoved(
         : move.kind === 'resuming'
           ? `It moved from ${move.source} to ${move.target} after ${move.source} stopped responding; Orca resumed it from archived turn ${move.turn}, the newest it could reach (anything after it stayed on ${move.source}, including mail you sent it after that turn: send that again)`
           : `It moved from ${move.source} to ${move.target} at a turn boundary, from archived turn ${move.turn}`
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id,
       from: 'orca',
       to: `run:${task.run_id}`,
@@ -75,12 +75,12 @@ export function noticeResumeGaveUp(
 ): void {
   try {
     const db = runtime.getOrchestrationDb()
-    const task = db.getTask(lost.taskId)
+    const task = db.tasks.getTask(lost.taskId)
     const id = `msg_resume_gave_up_${lost.dispatchId}`
-    if (!task || db.getMessageById(id)) {
+    if (!task || db.inbox.getMessageById(id)) {
       return
     }
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id,
       from: 'orca',
       to: `run:${task.run_id}`,
@@ -104,13 +104,13 @@ export function noticeAwayNotReplaced(
 ): void {
   try {
     const db = runtime.getOrchestrationDb()
-    const task = db.getTask(away.taskId)
+    const task = db.tasks.getTask(away.taskId)
     // Once per silence: a later one of the same host is told again.
     const id = `msg_away_not_replaced_${away.dispatchId}_${away.episode}`
-    if (!task || db.getMessageById(id)) {
+    if (!task || db.inbox.getMessageById(id)) {
       return
     }
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id,
       from: 'orca',
       to: `run:${task.run_id}`,

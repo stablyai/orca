@@ -146,11 +146,11 @@ async function runWorkspaceMove(
     })
     await precheckTarget(runtime, params, place, target, to)
   } catch (error) {
-    db.updateTaskStatus(taskId, 'failed', messageOf(error))
+    db.taskStatus.updateTaskStatus(taskId, 'failed', messageOf(error))
     throw error
   }
   if (params.dryRun) {
-    db.updateTaskStatus(taskId, 'completed', `Checked: ${targetName} can take the workspace.`)
+    db.taskStatus.updateTaskStatus(taskId, 'completed', `Checked: ${targetName} can take the workspace.`)
     return receipt(params, place, { checked: true, taskId })
   }
   const dispatchId = generateId('chatmv')
@@ -226,7 +226,7 @@ async function runWorkspaceMove(
     if (settled.warning) {
       warnings.push(settled.warning)
     }
-    db.updateTaskStatus(
+    db.taskStatus.updateTaskStatus(
       taskId,
       'completed',
       `Moved to ${targetName}: ${restored.path}${restored.branch ? ` on branch ${restored.branch}` : ''}.${warnings.length > 0 ? ` ${warnings.join(' ')}` : ''}`
@@ -249,7 +249,7 @@ async function runWorkspaceMove(
       : ' The workspace stays here; its terminals were closed for the move.'
     const message = `${messageOf(error)}${next}`
     failTaskMove(db, taskId, move.generation, message, null)
-    db.updateTaskStatus(taskId, 'failed', message)
+    db.taskStatus.updateTaskStatus(taskId, 'failed', message)
     throw error instanceof OrchestrationError
       ? new OrchestrationError(error.code, message, error.data)
       : new Error(message)

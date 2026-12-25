@@ -20,7 +20,7 @@ export function requireMoveCallerCoordinates(
   from: string | undefined
 ): void {
   const { taskId } = describeSource(ctx.runtime, dispatchId)
-  const runId = ctx.runtime.getOrchestrationDb().getTask(taskId)?.run_id
+  const runId = ctx.runtime.getOrchestrationDb().tasks.getTask(taskId)?.run_id
   if (!runId) {
     throw new OrchestrationError('task_not_found', `Task ${taskId} was not found.`)
   }

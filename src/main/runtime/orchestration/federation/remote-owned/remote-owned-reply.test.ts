@@ -30,7 +30,7 @@ it("sends a reply to a paired server's worker's mail to its Dispatch there", asy
     .spyOn(runtime, 'callOrchestrationWorkerServer')
     .mockResolvedValue({ message: { id: 'msg_there' } })
   runtime.setOrchestrationDb(db)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_lead',
     coordinatorPaneKey: PANE
@@ -51,7 +51,7 @@ it("sends a reply to a paired server's worker's mail to its Dispatch there", asy
     peerRunId: 'run_peer'
   })
   // As imported from the server's queue: from its worker's terminal there, which may since be gone.
-  db.insertMessage({
+  db.messages.insertMessage({
     id: 'msg_from_worker',
     from: 'term_far',
     to: `run:${run.id}`,
@@ -83,5 +83,5 @@ it("sends a reply to a paired server's worker's mail to its Dispatch there", asy
       }
     ]
   ])
-  expect(db.getUnreadMessages(`run:${run.id}`)).toEqual([])
+  expect(db.inbox.getUnreadMessages(`run:${run.id}`)).toEqual([])
 })

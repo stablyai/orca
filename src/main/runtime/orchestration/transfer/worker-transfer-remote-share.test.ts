@@ -91,7 +91,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
   const home = new OrchestrationDb(':memory:')
   const server = new OrchestrationDb(':memory:')
   open.push(home, server)
-  const runId = home.createRun({
+  const runId = home.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
@@ -115,7 +115,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   })
-  server.createTask({ id: 'task_remote000001', spec: 'work', runId: peerRun.run_id })
+  server.tasks.createTask({ id: 'task_remote000001', spec: 'work', runId: peerRun.run_id })
   const worker = createRootDispatch(server, 'task_remote000001', 'term_worker').id
   recordRemoteStart(home, {
     conversationId: link.conversation_id,
@@ -124,7 +124,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
     requestKey: 'key',
     peerRunId: peerRun.run_id
   })
-  home.createTask({ id: 'task_review000001', spec: 'review', runId })
+  home.tasks.createTask({ id: 'task_review000001', spec: 'review', runId })
   const reviewer = createRootDispatch(home, 'task_review000001', 'term_reviewer').id
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server's transfer steps read only these members.

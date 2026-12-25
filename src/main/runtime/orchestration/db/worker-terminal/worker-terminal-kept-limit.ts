@@ -9,16 +9,16 @@ export const KEPT_OPEN_FINISHED_WORKER_LIMIT = 10
 /** Requests release of each host's kept-open finished workers past its most recent `limit`, by when each
  *  finished or was last kept; an agent in a turn counts but stays open. */
 export function claimWorkerTerminalsOverKeptLimit(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   inTurn: (resource: WorkerTerminalResourceRow) => boolean = () => false,
   limit = KEPT_OPEN_FINISHED_WORKER_LIMIT
 ): number {
-  if (this.workerAutoReleaseEnabled?.() === false) {
+  if (db.workerAutoReleaseEnabled?.() === false) {
     return 0
   }
   // julianday: updated_at mixes ISO and SQLite spellings, which sort wrong as text.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table yields its row type.
-  const kept = this.db
+  const kept = db.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
         WHERE ${COORDINATOR_KEPT_SQL} AND ${OWNER_RELEASABLE_SQL}
@@ -29,7 +29,7 @@ export function claimWorkerTerminalsOverKeptLimit(
             WHERE a.dispatch_id = worker_terminal_resources.owner_dispatch_id), 0)) DESC, id`
     )
     .all() as WorkerTerminalResourceRow[]
-  const claim = this.db.prepare(
+  const claim = db.db.prepare(
     `UPDATE worker_terminal_resources
         SET release_state = 'requested', retained_reason = NULL, auto_release_at = NULL,
             release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now')

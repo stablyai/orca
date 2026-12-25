@@ -48,7 +48,7 @@ export function remoteSubject(
 
 /** Plain mail from a worker a paired server owns, by its sender's Dispatch. */
 function remoteWorkerMail(db: OrchestrationDb, id: string): RemoteSubject | undefined {
-  const original = db.getMessageById(id)
+  const original = db.inbox.getMessageById(id)
   if (!original) {
     return undefined
   }

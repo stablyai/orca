@@ -253,9 +253,9 @@ export function moveCallerForTask(
   fallback: string
 ): string {
   const db = runtime.getOrchestrationDb()
-  const task = db.getTask(taskId)
+  const task = db.tasks.getTask(taskId)
   return (
-    (task ? db.getRun(task.run_id)?.coordinator_handle : null) ??
+    (task ? db.runs.getRun(task.run_id)?.coordinator_handle : null) ??
     task?.created_by_terminal_handle ??
     fallback
   )

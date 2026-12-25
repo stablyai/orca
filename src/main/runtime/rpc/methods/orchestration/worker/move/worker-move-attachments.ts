@@ -92,7 +92,7 @@ async function carryAttachment(
     const receipt = await startAttachedWorker(
       {
         from: moved.caller,
-        ...(taskId ? { task: taskId, run: db.getTask(taskId)?.run_id } : {}),
+        ...(taskId ? { task: taskId, run: db.tasks.getTask(taskId)?.run_id } : {}),
         retryOf: dispatchId,
         with: moved.to,
         role
@@ -109,7 +109,7 @@ async function carryAttachment(
 
 function taskOf(db: OrchestrationDb, dispatchId: string): string | undefined {
   return (
-    getRemoteDispatch(db, dispatchId)?.task_id ?? db.getDispatchContextById(dispatchId)?.task_id
+    getRemoteDispatch(db, dispatchId)?.task_id ?? db.dispatches.getDispatchContextById(dispatchId)?.task_id
   )
 }
 
@@ -124,12 +124,12 @@ function dispatchIdOf(receipt: unknown): string | undefined {
 
 function tellRun(ctx: AttachedWorkerCaller, moved: MovedWorker, lines: string[]): void {
   const db = ctx.runtime.getOrchestrationDb()
-  const task = db.getTask(moved.taskId)
+  const task = db.tasks.getTask(moved.taskId)
   const id = `msg_move_attach_${moved.taskId}_${moved.generation}`
-  if (!task || db.getMessageById(id)) {
+  if (!task || db.inbox.getMessageById(id)) {
     return
   }
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     id,
     from: 'orca',
     to: `run:${task.run_id}`,

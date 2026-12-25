@@ -37,7 +37,9 @@ export class WorkerTerminalAutoReleaseScheduler {
     if (options?.sweepKeptLimit) {
       this.queueKeptLimitSweep()
     }
-    const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
+    const next = this.runtime
+      .getOrchestrationDb()
+      .terminalAutoRelease.nextWorkerTerminalAutoReleaseAtMs()
     if (this.timer && this.timerDeadlineMs === next) {
       return
     }
@@ -65,7 +67,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const claimed = this.runtime
         .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
+        .terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
           this.runtime.isWorkerAgentInTurn(resource)
         )
       if (claimed > 0) {
@@ -78,7 +80,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const federated = this.runtime
         .getOrchestrationDb()
-        .claimDueFederatedHomeAutoReleases(Date.now())
+        .federatedAutoReleases.claimDueFederatedHomeAutoReleases(Date.now())
       await Promise.all(
         federated.map((dispatchId) =>
           releaseFederatedWorkerAtHomeDeadline(this.runtime, dispatchId).catch(
@@ -112,7 +114,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const claimed = this.runtime
         .getExistingOrchestrationDb()
-        ?.claimWorkerTerminalsOverKeptLimit((resource) =>
+        ?.terminalAutoRelease.claimWorkerTerminalsOverKeptLimit((resource) =>
           this.runtime.isWorkerAgentInTurn(resource)
         )
       if (claimed) {

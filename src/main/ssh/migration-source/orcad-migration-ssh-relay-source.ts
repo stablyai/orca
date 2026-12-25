@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND } from '../../../shared/orcad-migration/orcad-migration-source-kind'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { collectOrcadMigrationSourceCatalog } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
@@ -48,7 +49,8 @@ export function sshRelayMigrationCutoverPort(
 export function createSshRelayMigrationSource(
   deps: SshRelayCutoverDeps & {
     store: OrcadMigrationPreflightStore &
-      Pick<Store, 'getSshRemotePtyLeases' | 'markSshRemotePtyLease'>
+      Pick<Store, 'getSshRemotePtyLeases'> &
+      StorePartsPick<{ sshLeases: 'markSshRemotePtyLease' }>
     target: SshTarget
     /** Every relay endpoint on the host's account; without it exit can never be proven. */
     censusHost?: CensusHostRelayTerminals | null

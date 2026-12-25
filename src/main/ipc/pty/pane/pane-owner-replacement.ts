@@ -1,3 +1,4 @@
+import type { OptionalStorePartsPick } from '../../../persistence/loading-store/store-parts'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -69,7 +70,7 @@ export function swapReplacedPaneBinding(
 /** Clears a stopped id's binding and keeps the pane; false when another owner took the pane.
  *  A store that saves no bindings has none to clear. */
 export async function retireReplacedPaneBinding(
-  store: Partial<Pick<Store, 'retirePtyBinding'>> | null | undefined,
+  store: OptionalStorePartsPick<{ ptyBindings: 'retirePtyBinding' }> | null | undefined,
   replaced: ReplacedPaneOwner & {
     pane: NonNullable<ReplacedPaneOwner['pane']>
     /** Also fence on the saved incarnation, for an id the host reported absent rather than stopped. */
@@ -78,7 +79,7 @@ export async function retireReplacedPaneBinding(
 ): Promise<boolean> {
   const { hostId, ...pane } = replaced.pane
   return (
-    (await store?.retirePtyBinding?.(
+    (await store?.parts?.ptyBindings?.retirePtyBinding?.(
       { ...pane, ptyId: replaced.ptyId },
       hostId,
       replaced.absenceFence

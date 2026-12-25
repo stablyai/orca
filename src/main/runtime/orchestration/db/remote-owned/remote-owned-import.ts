@@ -239,7 +239,7 @@ function importWorkerState(
     return undefined
   }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'failed',
@@ -247,7 +247,7 @@ function importWorkerState(
       correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'succeeded',

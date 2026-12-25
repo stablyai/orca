@@ -17,8 +17,8 @@ export function awaitHomeAnswer(
   dispatchId: string
 ): Promise<HomeAnswer> | null {
   const db = runtime.getOrchestrationDb()
-  const taskId = db.getDispatchContextById(dispatchId)?.task_id
-  const runId = taskId ? db.getTask(taskId)?.run_id : undefined
+  const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id
+  const runId = taskId ? db.tasks.getTask(taskId)?.run_id : undefined
   if (!runId || !db.peerRuns.getPeerRun(runId)) {
     return null
   }

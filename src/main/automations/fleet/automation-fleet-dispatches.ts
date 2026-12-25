@@ -10,7 +10,7 @@ import { isAutomationFleetSessionId } from './automation-fleet-caller'
  */
 export function isFleetRunDispatch(db: OrchestrationDb, dispatchId: string): boolean {
   const record = getRemoteDispatch(db, dispatchId)
-  const run = record ? db.getRun(record.run_id) : undefined
+  const run = record ? db.runs.getRun(record.run_id) : undefined
   const session = run ? currentRunCoordinatorOrcaSessionId(run) : null
   return session !== null && isAutomationFleetSessionId(session)
 }

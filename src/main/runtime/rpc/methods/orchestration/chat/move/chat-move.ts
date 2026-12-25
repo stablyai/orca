@@ -197,7 +197,7 @@ async function runChatMove(
     await settle(true).catch((error: unknown) => {
       console.warn('[chat-move] the source did not record the finished move', error)
     })
-    db.updateTaskStatus(
+    db.taskStatus.updateTaskStatus(
       taskId,
       'completed',
       `Moved to ${target?.name ?? MOVE_TO_HERE}: chat ${restored.sessionId} on branch ${restored.branch}.`
@@ -223,7 +223,7 @@ async function runChatMove(
         console.warn('[chat-move] the source did not take the failed move back', settleError)
       })
     }
-    db.updateTaskStatus(taskId, 'failed', message)
+    db.taskStatus.updateTaskStatus(taskId, 'failed', message)
     throw failure
   }
 }
@@ -273,9 +273,9 @@ async function carrierTask(
 ): Promise<string> {
   const db = runtime.getOrchestrationDb()
   const runId = await chatMoveRunId(
-    (id) => db.getRun(id) !== undefined,
+    (id) => db.runs.getRun(id) !== undefined,
     () =>
-      db.createRun({
+      db.runs.createRun({
         objective: CHAT_MOVE_RUN_OBJECTIVE,
         coordinatorHandle: null,
         coordinatorPaneKey: null
@@ -283,7 +283,7 @@ async function carrierTask(
   )
   const what = params.source.kind === 'chat' ? 'chat' : 'terminal chat'
   const to = target?.name ?? 'this computer'
-  return db.createTask({
+  return db.tasks.createTask({
     runId,
     spec: `Move a ${what} to ${to}.`,
     taskTitle: `Move ${what} to ${to}`

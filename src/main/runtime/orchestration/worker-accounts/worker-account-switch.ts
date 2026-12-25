@@ -70,7 +70,7 @@ async function switchOnce(
   peerRun: { run_id: string; peer_fingerprint: string }
 ): Promise<{ state: WorkerAccountSwitchState }> {
   const db = runtime.getOrchestrationDb()
-  const dispatch = db.getDispatchContextById(params.dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
   if (dispatch?.run_id !== peerRun.run_id) {
     throw new OrchestrationError(
       'invalid_argument',

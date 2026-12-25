@@ -21,20 +21,20 @@ export async function whyTurnCannotMove(
   basis: readonly string[] | null,
   targetOs: string | null
 ): Promise<string | null> {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const worktreePath = worker?.worktree_id
     ? splitWorktreeIdForFilesystem(worker.worktree_id)?.worktreePath
     : undefined
   if (!worker || !worktreePath) {
     return 'it runs in no git worktree, so there is no branch to carry'
   }
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   if (resource && isStructuredWorkerHandle(resource.terminal_handle)) {
     await captureStructuredWorkerResumeSession(db, resource)
   } else {
     captureReportedWorkerResumeSession(runtime, db, dispatchId)
   }
-  const session = readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatchId))
+  const session = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId))
   if (!session) {
     return 'its agent has not named a conversation Orca can carry (its status hooks never reported one)'
   }

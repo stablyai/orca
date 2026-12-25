@@ -12,13 +12,13 @@ afterEach(() => db.close())
 
 function setup() {
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'work',
     coordinatorHandle: 'coord',
     coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
   })
-  const task = db.createTask({ runId: run.id, spec: 'move me' })
-  const dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'move me' })
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: 'term_worker',
     creator: { kind: 'system' },
@@ -125,7 +125,7 @@ describe('a move asked for during a turn', () => {
       dispatchId: dispatch.id,
       reason: 'no room on the target.'
     })
-    expect(db.getUnreadMessages(`run:${run.id}`, ['status'])).toHaveLength(1)
+    expect(db.inbox.getUnreadMessages(`run:${run.id}`, ['status'])).toHaveLength(1)
   })
 
   it('cannot be cancelled or replaced once it runs, and waits again when the turn had not ended', async () => {

@@ -80,7 +80,10 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: write,
+      parts: {
+        sessionSnapshots: { setWorkspaceSession: write },
+        ptyBindings: { persistPtyBinding: () => true }
+      },
       applyLayoutCommand: async (
         command: LayoutCommand,
         hostIds: readonly string[] = [],
@@ -107,7 +110,6 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         return change.value
       },
       getSettings: () => ({}),
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
@@ -241,6 +243,9 @@ export async function setupTerminals(
   }
   // The desktop focuses `worktreeId` in the sidebar.
   const focus = (worktreeId: string) =>
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
+    store.parts.sessionSnapshots.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      activeWorktreeId: worktreeId
+    })
   return { runtime, store, terminals, showInWindow, openEditor, focus }
 }

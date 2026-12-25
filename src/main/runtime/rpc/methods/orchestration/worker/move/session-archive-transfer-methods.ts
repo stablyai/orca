@@ -53,8 +53,8 @@ async function mayRead(
   const { owner, runId } = peerOwner(ctx)
   const db = ctx.runtime.getOrchestrationDb()
   const ranHere =
-    db.getTask(ref.taskId)?.run_id === runId &&
-    db.getDispatchContextById(ref.dispatchId)?.task_id === ref.taskId
+    db.tasks.getTask(ref.taskId)?.run_id === runId &&
+    db.dispatches.getDispatchContextById(ref.dispatchId)?.task_id === ref.taskId
   // Otherwise only a turn this caller brought here itself, by that turn's own mark.
   return ranHere || (turn !== null && turnImportedBy(userData(), { ...ref, turn }, owner))
 }
@@ -62,7 +62,7 @@ async function mayRead(
 /** Writes may bring in a Task this host never ran; one of another Run here is refused. */
 function writer(ctx: RpcContext, ref: ArchiveTurnRef): string {
   const { owner, runId } = peerOwner(ctx)
-  const task = ctx.runtime.getOrchestrationDb().getTask(ref.taskId)
+  const task = ctx.runtime.getOrchestrationDb().tasks.getTask(ref.taskId)
   if (task && task.run_id !== runId) {
     throw new OrchestrationError(
       'permission_denied',

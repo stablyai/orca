@@ -220,7 +220,7 @@ export function pipelineSighting(
     event: 'pipeline_finished',
     read: () => {
       // An outer rollback may have undone the finish the observer saw.
-      if (db().getCoordinatorRun(run.id)?.status !== run.status) {
+      if (db().coordinatorRuns.getCoordinatorRun(run.id)?.status !== run.status) {
         return null
       }
       return {

@@ -31,9 +31,9 @@ export async function carrierTask(
 ): Promise<string> {
   const db = runtime.getOrchestrationDb()
   const runId = await chatMoveRunId(
-    (id) => db.getRun(id) !== undefined,
+    (id) => db.runs.getRun(id) !== undefined,
     () =>
-      db.createRun({
+      db.runs.createRun({
         objective: WORKSPACE_MOVE_RUN_OBJECTIVE,
         coordinatorHandle: null,
         coordinatorPaneKey: null
@@ -41,7 +41,7 @@ export async function carrierTask(
     'workspace-move-run.json'
   )
   const verb = params.dryRun ? 'Check moving' : 'Move'
-  return db.createTask({
+  return db.tasks.createTask({
     runId,
     spec: `${verb} a workspace to ${targetName}.`,
     taskTitle: `${verb} workspace to ${targetName}`
