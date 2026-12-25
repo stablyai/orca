@@ -348,6 +348,21 @@ it.each(['catalog', 'items'] as const)('keeps a departed owner’s item on %s er
   }
 })
 
+it('retries a departed owner’s item once the failed member read clears', () => {
+  const key = 'group:read-recovery'
+  seed(key, 'old', ownerA)
+  publishBots([members[1]], catalogAnswer)
+  const panel = mountGroup(key, [members[1]], members[1], 'failed')
+  panel.rerender('failed')
+  expect(panel.result.current.coldDeferredReason).toBe('read_failed')
+  panel.rerender('loading')
+  expect(panel.result.current.coldPhase).toBe('cold_pending')
+  panel.rerender('ready')
+  expect(panel.result.current.openBot).toBe(members[1])
+  expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerB })
+  panel.unmount()
+})
+
 it('restores under a current member when the saved owner left, while preferring active owners and rejecting removed ones', () => {
   const onlyB = [members[1]]
   publishBots(onlyB, catalogAnswer)

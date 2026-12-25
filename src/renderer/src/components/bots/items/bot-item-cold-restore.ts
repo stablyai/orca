@@ -205,6 +205,20 @@ export function useGroupOpenItemOwner(
       settleColdRestore(result)
     }
   }, [missingCold, result, settleColdRestore])
+  const { retryColdRestore } = walk
+  const deferred = coldPhase === 'cold_deferred' && walk.coldDeferredReason === 'read_failed'
+  const failedHostRead =
+    deferred &&
+    ownerKey !== null &&
+    !groupMemberKeys(group).includes(ownerKey) &&
+    reads.some((read) => read.bot.hostId === walkOwner?.hostId && read.state === 'failed')
+  const sawFailedHostRead = useRef(false)
+  useEffect(() => {
+    if (deferred && sawFailedHostRead.current && !failedHostRead) {
+      retryColdRestore()
+    }
+    sawFailedHostRead.current = failedHostRead
+  }, [deferred, failedHostRead, retryColdRestore])
   // A live host can still have an offline member report until its reader catches up.
   useColdRestoreReconnect(offlineRow ? null : (walkOwner?.hostId ?? null), walk)
   return { owner, listed, openBot }
