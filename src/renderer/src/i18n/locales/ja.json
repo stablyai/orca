@@ -40,6 +40,27 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "サイドバーのセクション",
+      "hide": "このセクションを非表示",
+      "customize": "サイドバーをカスタマイズ",
+      "open": "サイドバーの設定",
+      "intro": {
+        "title": "サイドバーを自分好みに",
+        "body": "使うセクションだけを表示できます: プロジェクト、Bots、または新しいスレッド表示。",
+        "notNow": "後で",
+        "preview": "試してみる",
+        "previewTitle": "表示するセクションを選択",
+        "previewBody": "切り替えるとすぐにサイドバーに反映されます。変更を元に戻すには「戻る」を選んでください。",
+        "failed": "サイドバーの設定を保存できませんでした。もう一度お試しください。",
+        "laterTitle": "サイドバーは変更されていません",
+        "laterDescription": "セクションは「設定 › 外観」からいつでも表示・非表示を切り替えられます。",
+        "keptTitle": "サイドバーのセクションを保存しました",
+        "keptDescription": "「設定 › 外観」からいつでも変更できます。"
+      },
+      "description": "少なくとも 1 つのセクションを表示したままにしてください。",
+      "botsUnavailable": "Bots はオフになっています。"
+    },
     "pages": {
       "groups": {
         "agents": "Agent",
