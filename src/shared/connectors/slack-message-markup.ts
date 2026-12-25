@@ -13,13 +13,27 @@ export type SlackMarkupSegment =
 export type SlackPeople = ReadonlyMap<string, string>
 
 // A token holds no `<` or `>`; Slack escapes those inside it.
-const TOKEN_OR_CODE = /<([^<>]+)>|```[\s\S]+?```|`[^`\n]+`/g
-// A block whose opening fence has its own line ends at a fence that ends a line, not at one inside it.
+const LABELLED_TOKEN = '<[^<>|]+\\|[^<>]*>'
+/** Code up to its closing backticks, which a token's label never holds. */
+function codeOf(character: string): string {
+  return `(?:${LABELLED_TOKEN}|(?!${LABELLED_TOKEN})${character})+?`
+}
+const TOKEN_OR_CODE = new RegExp(
+  [
+    '<([^<>]+)>',
+    `(?<!\`)(\`{4,})(?!\`)${codeOf('[^]')}\\2(?!\`)`,
+    `\`\`\`${codeOf('[^]')}\`\`\``,
+    `\`\`${codeOf('[^`\\n]')}\`\``,
+    `\`${codeOf('[^`\\n]')}\``
+  ].join('|'),
+  'g'
+)
+// A block fenced on its own lines ends at a fence with its own line, not at one inside it.
 const TOKEN_OR_FENCED_CODE = new RegExp(
-  `^\`\`\`[\\w+#.-]*\\n[^]*?\`\`\`(?=[ \\t]*$)|${TOKEN_OR_CODE.source}`,
+  `\`\`\`(?<=^[ \\t]*\`\`\`)[\\w+#.-]*(?=\\n)[^]*?\\n[ \\t]*\`\`\`(?=[ \\t]*$)|${TOKEN_OR_CODE.source}`,
   'gm'
 )
-const LINE_END_FENCE = /```[ \t]*$/gm
+const OWN_LINE_FENCE = /^[ \t]*```[ \t]*$/gm
 const TOKEN = /<([^<>]+)>/g
 const SAFE_LINK = /^(?:https?:\/\/|mailto:)/i
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
@@ -36,6 +50,16 @@ function decodeEntities(text: string): string {
 
 function encodeEntities(text: string): string {
   return text.replace(/[&<>]/g, (char) => (char === '<' ? '&lt;' : char === '>' ? '&gt;' : '&amp;'))
+}
+
+// Slack's escapes, and the backticks and backslashes hidden from markdown as entities.
+const CODE_ESCAPE = /&(?:lt|gt|amp|#(96|92));/g
+
+/** One pass, so a typed `&#96;` (sent as `&amp;#96;`) stays as typed. */
+function decodeCodeEscapes(text: string): string {
+  return text.replace(CODE_ESCAPE, (entity, charCode?: string) =>
+    charCode ? String.fromCharCode(Number(charCode)) : decodeEntities(entity)
+  )
 }
 
 function oneLine(text: string): string {
@@ -89,16 +113,17 @@ export function slackTokenSegment(
     : { kind: 'plain', text: raw }
 }
 
+/** A label's backticks stay entities, so they cannot close the code around them. */
 function codeText(code: string): string {
   return code.replace(TOKEN, (raw, body: string) =>
-    encodeEntities(slackTokenSegment(raw, body).text)
+    encodeEntities(slackTokenSegment(raw, body).text).replaceAll('`', '&#96;')
   )
 }
 
 /** A Slack message split at its `<…>` tokens and its code, in order. */
 export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
   const segments: SlackMarkupSegment[] = []
-  const lastFence = [...text.matchAll(LINE_END_FENCE)].at(-1)?.index ?? 0
+  const lastFence = [...text.matchAll(OWN_LINE_FENCE)].at(-1)?.index ?? 0
   let last = 0
   while (last < text.length) {
     // Past the last such fence, each opening one would search the whole rest in vain.
@@ -131,18 +156,39 @@ function linkMarkdown(url: string, text: string): string {
   return `[${escapeMarkdown(text)}](<${destination}>)`
 }
 
+const MULTILINE_BLOCK = /^```(?!`)[^]*\n/
+const FENCED_ON_OWN_LINES = /^```[\w+#.-]*\n(?:[^]*\n)?[ \t]*```$/
+const LIST_OR_HEADING_MARKER = /^(?:[-*]+|\+|#{1,6}|\d{1,9}[.)])(?=\s|$)/
+
 /** Slack glues a block's fences to its first and last lines, where markdown reads the first line as
- *  a language and misses the closing fence. A block already fenced on its own lines keeps its language. */
-function codeMarkdown(code: string): string {
-  if (!code.startsWith('```')) {
+ *  a language and misses the closing fence. Gives them their own lines, at the `indent` of the line
+ *  the block starts, so it stays in its list item. */
+function blockMarkdown(code: string, indent: string): string {
+  if (FENCED_ON_OWN_LINES.test(code)) {
     return code
   }
-  const body = code.slice(3, -3)
-  const ownLines = /^([\w+#.-]*\n(?:[^]*\n)?)[ \t]*$/.exec(body)
-  // Labels can put backticks side by side in the body, which must not close the block.
-  const longestRun = (body.match(/`{3,}/g) ?? []).reduce((max, run) => Math.max(max, run.length), 2)
-  const fence = '`'.repeat(longestRun + 1)
-  return `\n${fence}${ownLines ? ownLines[1] : `\n${body}\n`}${fence}\n`
+  const body = code
+    .slice(3, -3)
+    .replace(/^\n/, '')
+    .replace(/\n[ \t]*$/, '')
+    .split('\n')
+    .map((line) => (line.startsWith(indent) ? line : indent + line))
+  return `\`\`\`\n${body.join('\n')}\n${indent}\`\`\``
+}
+
+/** Words on a block's closing line get a line of their own, where they start no list or heading; an
+ *  indented line below the block is no code. */
+function textAfterBlock(text: string, indent: string): string {
+  if (/^[ \t]*\n/.test(text)) {
+    return indent ? text : text.replace(/^([ \t]*\n)(?: {4}| {0,3}\t)[ \t]*/, '$1')
+  }
+  const words = text
+    .replace(/^[ \t]+/, '')
+    .replace(
+      LIST_OR_HEADING_MARKER,
+      (marker) => `${marker.slice(0, -1)}&#${marker.charCodeAt(marker.length - 1)};`
+    )
+  return `\n${indent}${words}`
 }
 
 /** A Slack message as plain words for a title or a quoted line: a mention as `@Name`, a channel as
@@ -150,9 +196,11 @@ function codeMarkdown(code: string): string {
 export function slackMarkupPlainText(text: string): string {
   return slackMarkupSegments(text)
     .map((segment) =>
-      segment.kind === 'text' || segment.kind === 'code'
+      segment.kind === 'text'
         ? decodeEntities(segment.text)
-        : segment.text
+        : segment.kind === 'code'
+          ? decodeCodeEscapes(segment.text)
+          : segment.text
     )
     .join('')
 }
@@ -225,19 +273,51 @@ function escapeStrayCodeSyntax(text: string): string {
 
 type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] }
 
-// Slack's escapes, and those `escapeStrayCodeSyntax` writes in text that markdown then reads as code.
-const DRAWN_CODE_ESCAPE = /&(?:lt|gt|amp|#(96|92));/g
-
 /** Draws the escapes in a Slack message's code as the characters typed. Runs on its parsed drawn form:
  *  decoded any earlier, a message could get out of its code and write HTML. */
 export function showSlackCodeEscapes(node: MarkdownNode): void {
   if ((node.type === 'code' || node.type === 'inlineCode') && node.value) {
-    // One pass, so a typed `&#96;` (sent as `&amp;#96;`) stays as typed.
-    node.value = node.value.replace(DRAWN_CODE_ESCAPE, (entity, charCode?: string) =>
-      charCode ? String.fromCharCode(Number(charCode)) : decodeEntities(entity)
-    )
+    node.value = decodeCodeEscapes(node.value)
   }
   node.children?.forEach(showSlackCodeEscapes)
+}
+
+function segmentMarkdown(segment: SlackMarkupSegment): string {
+  return segment.kind === 'text'
+    ? escapeStrayCodeSyntax(breakTypedMarker(segment.text))
+    : segment.kind === 'code'
+      ? breakTypedMarker(segment.text)
+      : segment.kind === 'link'
+        ? linkMarkdown(segment.url, segment.text)
+        : segment.kind === 'mention'
+          ? `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
+          : escapeMarkdown(segment.text)
+}
+
+function segmentsMarkdown(segments: readonly SlackMarkupSegment[]): string {
+  const pieces: string[] = []
+  let line = ''
+  const add = (piece: string): void => {
+    pieces.push(piece)
+    const lineStart = piece.lastIndexOf('\n') + 1
+    line = lineStart ? piece.slice(lineStart) : line + piece
+  }
+  // Null unless a block has just ended.
+  let blockIndent: string | null = null
+  for (const segment of segments) {
+    let { text } = segment
+    if (blockIndent !== null) {
+      if (segment.kind === 'text') {
+        text = textAfterBlock(text, blockIndent)
+      } else {
+        add(`\n${blockIndent}`)
+      }
+    }
+    const isBlock = segment.kind === 'code' && MULTILINE_BLOCK.test(text) && !line.trim()
+    blockIndent = isBlock ? line : null
+    add(segmentMarkdown({ ...segment, text: isBlock ? blockMarkdown(text, line) : text }))
+  }
+  return pieces.join('')
 }
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
@@ -253,22 +333,13 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
     return null
   }
   const readable = segments.map((segment) =>
-    segment.kind === 'text' || segment.kind === 'code'
-      ? decodeEntities(segment.text)
-      : segment.kind === 'link' && segment.text !== segment.url
-        ? `${segment.text} (${segment.url})`
-        : segment.text
-  )
-  const markdown = segments.map((segment) =>
     segment.kind === 'text'
-      ? escapeStrayCodeSyntax(breakTypedMarker(segment.text))
+      ? decodeEntities(segment.text)
       : segment.kind === 'code'
-        ? breakTypedMarker(codeMarkdown(segment.text))
-        : segment.kind === 'link'
-          ? linkMarkdown(segment.url, segment.text)
-          : segment.kind === 'mention'
-            ? `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
-            : escapeMarkdown(segment.text)
+        ? decodeCodeEscapes(segment.text)
+        : segment.kind === 'link' && segment.text !== segment.url
+          ? `${segment.text} (${segment.url})`
+          : segment.text
   )
-  return { text: readable.join(''), markdown: markdown.join('') }
+  return { text: readable.join(''), markdown: segmentsMarkdown(segments) }
 }
