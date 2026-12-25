@@ -158,6 +158,7 @@ export function createTerminalPanePasteExecution(
     )
     const activeElementAtDispatch = document.activeElement
     void pasteTerminalClipboard({
+      terminal: pane.terminal,
       readClipboardContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),

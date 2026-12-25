@@ -3,6 +3,7 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
+import { settleMacClipboard } from './clipboard-mac-settle'
 import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
@@ -146,6 +147,7 @@ export function registerClipboardHandlers(
 
   ipc.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
+    await settleMacClipboard('text')
     return assertClipboardTextWithinLimitWithYield(
       await readClipboardPlainText({
         ...clipboardFormatSnapshot(),
@@ -178,6 +180,7 @@ export function registerClipboardHandlers(
     async (event): Promise<ClipboardImageThumbnail | null> => {
       assertTrustedClipboardSender(event)
       try {
+        await settleMacClipboard('links', 'image')
         return buildClipboardImageThumbnail(
           await readClipboardNativeImage(clipboardFormatSnapshot())
         )
@@ -189,6 +192,7 @@ export function registerClipboardHandlers(
   )
   ipc.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
+    await settleMacClipboard('links')
     return (await readClipboardImageSource(clipboardFormatSnapshot())) !== null
   })
   // Give image-aware terminal tools a saved image path, or null when no image exists.

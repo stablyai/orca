@@ -18,6 +18,7 @@ import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
+import { sendTypingBehindPaste } from '../../input/paste/terminal-typing-behind-paste'
 import { isCodexPaneStale } from './codex-pane-stale'
 import {
   installTerminalSelectionFitGuard,
@@ -222,11 +223,24 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // Rescale before deferral so the report uses the geometry xterm measured the click on.
       const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
-      if (session.deps.deferPtyInput) {
-        session.deps.deferPtyInput(session.pane.id, data, forward)
+      const deliver = (): void => {
+        if (session.deps.deferPtyInput) {
+          session.deps.deferPtyInput(session.pane.id, data, forward)
+          return
+        }
+        forward(data)
+      }
+      if (!wasUserInput || isXtermMouseReport(data)) {
+        deliver()
         return
       }
-      forward(data)
+      const typedForPtyId = session.transport.getPtyId()
+      sendTypingBehindPaste(session.pane.terminal, data, () => {
+        // A shell that replaced this one must not receive half a line.
+        if (session.transport.getPtyId() === typedForPtyId) {
+          deliver()
+        }
+      })
     }
   )
   session.imeCompositionRouteDisposable = installTerminalImeCompositionRoute({

@@ -1,5 +1,6 @@
 import { clipboard } from 'electron'
 import { clipboardFormatSnapshot } from './clipboard-formats'
+import { settleMacClipboard } from './clipboard-mac-settle'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardImageSource } from './clipboard-image-source'
@@ -18,6 +19,9 @@ export async function readClipboardPasteContent(
   /** Text-only senders (dashboard popouts) never get file, HTML or image access. */
   textOnly = false
 ): Promise<ClipboardPasteContent> {
+  await (textOnly
+    ? settleMacClipboard('text')
+    : settleMacClipboard('text', 'links', ...(options.linkHtml ? (['html'] as const) : [])))
   const reader = clipboardFormatSnapshot()
   const text = await assertClipboardTextWithinLimitWithYield(
     await readClipboardPlainText({ ...reader, readText: () => clipboard.readText() }),

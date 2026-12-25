@@ -109,6 +109,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     transport
   )
   const result = await pasteTerminalClipboard({
+    terminal: pane.terminal,
     readClipboardContent: window.api.ui.readClipboardPasteContent,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
     copiedFiles: createTerminalClipboardCopiedFiles({
@@ -134,7 +135,11 @@ export const pasteTerminalPaneMenuClipboard = async (
       executeTerminalPaneMenuPasteText(context, pane, source, text, options),
     onTextPasteError: () => onPasteError(formatTerminalPasteExecutionError('payload-too-large')),
     onImagePasteError: (error) => onPasteError(formatClipboardImagePasteError(error))
-  })
+  }).catch(() => null)
+  if (!result) {
+    onPasteError(formatTerminalPasteExecutionError(undefined))
+    return
+  }
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)
     return

@@ -1,3 +1,4 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { IDisposable } from '@xterm/xterm'
 import { TERMINAL_KITTY_SHIFT_ENTER_INPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -21,9 +22,11 @@ import {
 import { createTerminalImeDeferredChordSender } from '../ime/terminal-ime-deferred-chord'
 import {
   sendCapturedTerminalInput,
+  isCapturedPaneMounted,
   requestCapturedTerminalReconfirmation,
   type TerminalCapturedInputBinding
 } from '../paste/terminal-captured-input-dispatch'
+import { sendTypingBehindPaste } from '../paste/terminal-typing-behind-paste'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -248,20 +251,15 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       getActivePaneKittyCmdArrowEncoding: () =>
         resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane())
     })
-  const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
+  const createCapturedInputSender = (pane: ManagedPane, data: string) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
     const capturedPtyId = capturedTransport?.getPtyId() ?? null
     const capturedBinding = panePtyBindingsRef.current.get(pane.id) as
       | (IDisposable & TerminalCapturedInputBinding)
       | undefined
-    return (overrideData = data) => {
-      const currentManager = managerRef.current
+    const send = (overrideData: string): void => {
       const sent = sendCapturedTerminalInput({
-        targetPaneMounted:
-          currentManager
-            ?.getPanes()
-            .some((candidate) => candidate.id === pane.id && candidate.leafId === pane.leafId) ===
-          true,
+        targetPaneMounted: isCapturedPaneMounted(managerRef.current, pane),
         currentTransport: paneTransportsRef.current.get(pane.id),
         capturedTransport,
         capturedPtyId,
@@ -282,6 +280,8 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
         }
       }
     }
+    return (overrideData = data) =>
+      sendTypingBehindPaste(pane.terminal, overrideData, () => send(overrideData))
   }
   return {
     optionKeyLocations,

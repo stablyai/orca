@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import Foundation
 
@@ -98,6 +99,90 @@ func readStableSnapshot() -> KeyboardLayoutSnapshot? {
     layoutSourceId: capturedLayoutSourceId,
     keyCharacters: keyCharacters
   )
+}
+
+// A slow or dead clipboard owner blocks its reader for up to two minutes, so Orca has the data
+// delivered here first; the pasteboard server keeps it, and Orca's own read then returns at once.
+enum SettleExit: Int32 {
+  case ready = 0
+  case replaced = 3
+  case ownerTimedOut = 4
+}
+
+func settlePasteboard(_ parts: Set<String>) -> SettleExit {
+  FileHandle.standardOutput.write(Data([0x72]))
+  let board = NSPasteboard.general
+  // Under pasteboard privacy this process would raise its own prompt; leave the read to Orca.
+  if board.responds(to: NSSelectorFromString("accessBehavior")),
+     (board.value(forKey: "accessBehavior") as? Int) != 2 {
+    return .ready
+  }
+  let started = Date()
+  let generation = board.changeCount
+  exitWhenReplaced()
+  var ownerTimedOut = false
+  func resolve(_ types: [String]) -> Bool {
+    var found = false
+    for item in board.pasteboardItems ?? [] {
+      for type in types where item.types.contains(NSPasteboard.PasteboardType(type)) {
+        let asked = Date()
+        if item.data(forType: NSPasteboard.PasteboardType(type)) != nil {
+          found = true
+        } else if Date().timeIntervalSince(asked) > 60 {
+          // AppKit gave up on the owner, and would wait as long again for the next reader.
+          ownerTimedOut = true
+        }
+      }
+    }
+    return found
+  }
+  var hasText = false
+  if parts.contains("text") {
+    let asked = Date()
+    hasText = !(board.string(forType: .string) ?? "").isEmpty
+    ownerTimedOut = !hasText && Date().timeIntervalSince(asked) > 60
+  }
+  if !ownerTimedOut, parts.contains("links") || (parts.contains("text") && !hasText) {
+    _ = resolve(["public.url", "public.url-name", "public.file-url", "NSFilenamesPboardType"])
+  }
+  // Orca reads this one only when the copy holds nothing else to paste.
+  if !ownerTimedOut, parts.contains("text"), !hasText,
+     board.availableType(from: [.fileURL, .png, .tiff]) == nil {
+    _ = resolve(["public.plain-text"])
+  }
+  if !ownerTimedOut, parts.contains("html") {
+    _ = resolve(["public.html"]) || resolve(["public.rtf"])
+  }
+  if !ownerTimedOut, parts.contains("image") {
+    _ = resolve(["public.png"]) || resolve(["public.tiff"])
+  }
+  if ownerTimedOut {
+    return .ownerTimedOut
+  }
+  // A quick copy just after Cmd+V is what Orca would have read anyway.
+  return board.changeCount != generation && Date().timeIntervalSince(started) > 1 ? .replaced : .ready
+}
+
+/// The blocked read keeps waiting for the old owner, so a separate Carbon client watches for a newer copy.
+func exitWhenReplaced() {
+  Thread.detachNewThread {
+    var client: Pasteboard?
+    guard PasteboardCreate(kPasteboardClipboard as CFString, &client) == noErr, let client else {
+      return
+    }
+    Thread.sleep(forTimeInterval: 0.05)
+    _ = PasteboardSynchronize(client)
+    while true {
+      Thread.sleep(forTimeInterval: 0.1)
+      if PasteboardSynchronize(client).contains(.modified) {
+        exit(SettleExit.replaced.rawValue)
+      }
+    }
+  }
+}
+
+if CommandLine.arguments.dropFirst().first == "settle-pasteboard" {
+  exit(settlePasteboard(Set(CommandLine.arguments.dropFirst(2))).rawValue)
 }
 
 for _ in 0..<2 {

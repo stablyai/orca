@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Terminal } from '@xterm/xterm'
+import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
+import { sendTypingBehindPaste, writePasteAheadOfHeldTyping } from './terminal-typing-behind-paste'
+
+beforeEach(() => vi.stubGlobal('navigator', { userAgent: 'Macintosh', platform: 'MacIntel' }))
+afterEach(() => vi.unstubAllGlobals())
+
+function slowClipboardTerminal() {
+  const terminal = {} as Terminal
+  const pty: string[] = []
+  const type = (data: string): void =>
+    sendTypingBehindPaste(terminal, data, () => void pty.push(data))
+  const paste = () => {
+    let deliver!: (text: string) => void
+    const read = new Promise<string>((resolve) => {
+      deliver = resolve
+    })
+    const done = pasteTerminalClipboard({
+      terminal,
+      readClipboardContent: async () => ({
+        text: await read,
+        filePaths: [],
+        linkHtml: '',
+        hasImage: null
+      }),
+      saveClipboardImageAsTempFile: async () => null,
+      pasteText: (text) => {
+        // xterm reports a paste through the same data event as typing.
+        writePasteAheadOfHeldTyping(terminal, () => type(text))
+        return true
+      }
+    })
+    return { deliver, done }
+  }
+  return { pty, type, paste }
+}
+
+it('writes slow pastes and later typing in the order they were entered', async () => {
+  const { pty, type, paste } = slowClipboardTerminal()
+  type('a')
+  const first = paste()
+  type('b')
+  const second = paste()
+  type('\r')
+  second.deliver('SECOND')
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(pty).toEqual(['a'])
+  first.deliver('FIRST')
+  await Promise.all([first.done, second.done])
+  type('c')
+  expect(pty).toEqual(['a', 'FIRST', 'b', 'SECOND', '\r', 'c'])
+})
+
+it('lets Ctrl+C through at once and drops the paste it abandoned', async () => {
+  const { pty, type, paste } = slowClipboardTerminal()
+  const abandoned = paste()
+  type('b')
+  type('\x03')
+  type('c')
+  abandoned.deliver('LATE')
+  await abandoned.done
+  expect(pty).toEqual(['\x03', 'c'])
+})

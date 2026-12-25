@@ -5,6 +5,7 @@ import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platfor
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { pasteTerminalText } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
+import { writePasteAheadOfHeldTyping } from './terminal-typing-behind-paste'
 import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import type {
   TerminalPasteExecutionResult,
@@ -88,7 +89,9 @@ export async function pasteTextIntoTerminalPane({
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
   return executeTerminalPastePlan(plan, {
     pasteText: (pasteText, pasteOptions) =>
-      pasteTerminalText(pane.terminal, pasteText, pasteOptions),
+      writePasteAheadOfHeldTyping(pane.terminal, () =>
+        pasteTerminalText(pane.terminal, pasteText, pasteOptions)
+      ),
     writePty:
       ptyId !== null && !isHolding()
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)

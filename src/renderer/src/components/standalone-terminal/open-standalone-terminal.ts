@@ -8,6 +8,7 @@ import { subscribeTranslationScope, translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/terminal-option-shortcut-policy'
+import { sendTypingBehindPaste } from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
 import { subscribeToTerminalUserInput } from '@/components/terminal-pane/input/terminal-user-input-signal'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
@@ -89,7 +90,12 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
     if (!args.answersQueries && (userInputDisposable ? !signaledUserInput : replayDepth > 0)) {
       return
     }
-    void args.sendInput(data)
+    const send = (): void => void args.sendInput(data)
+    if (signaledUserInput) {
+      sendTypingBehindPaste(terminal, data, send)
+    } else {
+      send()
+    }
   })
 
   // Why a live getter: kitty state can change between keydown and commit.

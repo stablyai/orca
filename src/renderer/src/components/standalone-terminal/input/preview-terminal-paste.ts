@@ -3,6 +3,11 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { executeTerminalPastePlan } from '@/components/terminal-pane/input/paste/terminal-paste-executor'
 import { planTerminalPasteWithYield } from '@/components/terminal-pane/input/paste/terminal-paste-coordinator'
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
+import {
+  beginTerminalPaste,
+  writePasteAheadOfHeldTyping,
+  type TerminalPasteTurn
+} from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/input/paste/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
@@ -22,7 +27,11 @@ export function createPreviewClipboardPaster(deps: {
   getTerminalInput: () => DashboardCardTerminalInput | null
   isDisposed: () => boolean
 }): (activeElementAtDispatch: Element | null, source: PreviewTerminalPasteSource) => Promise<void> {
-  return async (activeElementAtDispatch, source) => {
+  const pasteInTurn = async (
+    activeElementAtDispatch: Element | null,
+    source: PreviewTerminalPasteSource,
+    turn: TerminalPasteTurn
+  ): Promise<void> => {
     let text: string
     try {
       text = await window.api.ui.readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
@@ -30,7 +39,7 @@ export function createPreviewClipboardPaster(deps: {
       return
     }
     const pasteTerminal = deps.getTerminal()
-    if (!pasteTerminal || !text) {
+    if (!(await turn.ready()) || !pasteTerminal || !text) {
       return
     }
     const targetIsCurrent = (): boolean =>
@@ -62,7 +71,10 @@ export function createPreviewClipboardPaster(deps: {
       terminalBracketedPasteMode: pasteTerminal.modes.bracketedPasteMode
     })
     await executeTerminalPastePlan(plan, {
-      pasteText: (text, options) => pasteTerminalText(pasteTerminal, text, options),
+      pasteText: (text, options) =>
+        writePasteAheadOfHeldTyping(pasteTerminal, () =>
+          pasteTerminalText(pasteTerminal, text, options)
+        ),
       writePty: (data) => {
         // Chunked pastes skip xterm's onData; they still hold atlas rebuilds like typing.
         noteTerminalWebglAtlasTyping()
@@ -72,5 +84,17 @@ export function createPreviewClipboardPaster(deps: {
       // Why: if focus changes mid-bracketed paste, the closing marker must still reach the live PTY.
       canContinue: () => true
     })
+  }
+  return async (activeElementAtDispatch, source) => {
+    const terminal = deps.getTerminal()
+    if (!terminal) {
+      return
+    }
+    const turn = beginTerminalPaste(terminal)
+    try {
+      await pasteInTurn(activeElementAtDispatch, source, turn)
+    } finally {
+      turn.end()
+    }
   }
 }
