@@ -1,6 +1,10 @@
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import {
+  CHAT_TREE_CAPS,
+  type BotChatTreeChat,
+  type BotChatTreeWorker
+} from '../chat-tree/bot-chat-tree'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
@@ -155,7 +159,7 @@ export function createWorkspaceOriginChatResolver(
       }
     }
     const owner = workspace.botOwner
-    if (owner?.how === 'created' && !owner.released && owner.originChatSessionId) {
+    if (owner?.originChatSessionId && !owner.released) {
       const resolved = chatIdBySession.get(owner.originChatSessionId)
       if (resolved !== undefined) {
         return resolved

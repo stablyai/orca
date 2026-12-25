@@ -14,11 +14,7 @@ import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
-export {
-  buildRelativeImportCandidates,
-  isRelativeSpecifier,
-  joinWorktreePath
-} from './import-candidate-paths'
+export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
 export type ImportSpecifierAtCursor = {
   specifier: string

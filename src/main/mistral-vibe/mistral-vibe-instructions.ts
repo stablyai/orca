@@ -4,7 +4,7 @@ import {
   removeTreeKeepingLinkTargets,
   type AcpInstructionsDelivery
 } from '../acp/launch/acp-instructions'
-import { createSkillLink } from '../bots/bot-own-skills-dir-link'
+import { createSkillLink } from '../bots/skills/bot-own-skills-dir-link'
 
 async function writeInstructionsFolder(
   directory: string,

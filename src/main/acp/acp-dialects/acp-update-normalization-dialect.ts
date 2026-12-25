@@ -13,6 +13,8 @@ export type AcpUpdateNormalization = {
   messageRowId?(messageId: string): string
   /** The update is the agent program's own notice, so it opens no turn. */
   opensNoTurn?(update: SessionUpdate): boolean
+  /** Empty reasoning fields can accompany each answer delta without starting a new message. */
+  isPlaceholderThought?(update: SessionUpdate): boolean
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** An update's text content continues the call's output instead of replacing it. */
