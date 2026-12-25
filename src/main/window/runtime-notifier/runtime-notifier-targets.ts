@@ -62,15 +62,10 @@ export function createRuntimeNotifierTargets(
   /** The workspace's window, and for its sleep the tab windows whose terminals stop with it. */
   const sendWorkspaceSleep = (notice: WorkspaceSleepNotice): boolean => {
     const ws = runtime.resolveWorkspaceIdentity(notice.worktreeId)
-    // A project move pauses and wakes through the workspace's own window alone.
-    if (notice.phase !== 'failed' && !notice.projectMovePauseId) {
-      for (const { kind, windowKey, window } of fullAppWindows()) {
-        if (
-          kind === 'tab' &&
-          runtime.windowOwnership.groups.shareOf(windowKey, ws).kind !== 'none'
-        ) {
-          sendToWindow(window, 'ui:workspaceSleep', notice)
-        }
+    if (notice.phase !== 'failed') {
+      const [, ...tabWindows] = runtime.windowOwnership.groups.windowsDrawing(ws)
+      for (const windowKey of tabWindows) {
+        sendToWindow(resolveLiveWindow(windowKey), 'ui:workspaceSleep', notice)
       }
     }
     return sendToWorkspaceOwner(ws, 'ui:workspaceSleep', notice)

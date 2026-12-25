@@ -18,7 +18,7 @@ import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
 } from './structured-mailbox-pointer-host-contract'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')

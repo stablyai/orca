@@ -1,6 +1,6 @@
 import type { Bot } from '../../shared/bot-types'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
-import { botTidyUp, tidyUpChangeCount } from '../../shared/bots/bot-tidy-up'
+import type { BotMemoryHistoryRow } from '../../shared/bots/soul-memory/bot-memory-history'
+import { botTidyUp, tidyUpChangeCount } from '../../shared/bots/soul-memory/bot-tidy-up'
 import type { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 import { tidyUpFailureIsQuiet, tidyUpFailureLimitReached } from './bot-memory-tidy-up-failures'
 import type { tidyUpFormat } from './bot-memory-tidy-up-format'

@@ -5,9 +5,9 @@ import {
   createSameHostBotIndexCache,
   type SameHostBotIndex
 } from '../../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
-import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
 import type { PhoneBot } from './host-bots-operations'
-import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
