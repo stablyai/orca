@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isAbsentTrustPath, isDirectTrustPath } from './agent-trust-path-absence'
 import { resolve } from 'node:path'
@@ -57,7 +57,9 @@ export function removeOrcaCreatedAntigravityTrust(
       break
     }
     try {
-      writeFileAtomically(resolveCanonicalPluginWritePath(settingsPath), updated, {
+      const settingsTarget = resolveCanonicalPluginWritePath(settingsPath)
+      writeFileAtomically(settingsTarget, updated, {
+        mode: statSync(settingsTarget).mode & 0o777,
         beforeRename: () => {
           try {
             if (
