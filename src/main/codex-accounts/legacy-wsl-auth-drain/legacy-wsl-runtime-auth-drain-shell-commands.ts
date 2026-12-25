@@ -21,10 +21,11 @@ const COMMIT_SESSION_LINKS_COMMAND = `bash -c ${quotePosixShell(`while IFS= read
   fi
 done < "$1"`)} bash`
 
+// `mv -n`, here and for the source: `[ ! -e ]` is also true when the stat failed.
 export const RECOVER_DESTINATION_AUTH_COMMAND = `bash -c ${quotePosixShell(`IFS= read -r -d '' target_auth < "$1" || exit 1
 case "$target_auth" in /*) ;; *) exit 1 ;; esac
 if [ ! -e "$target_auth" ] && [ ! -L "$target_auth" ]; then
-  mv -- "$2" "$target_auth" || exit 1
+  mv -n -- "$2" "$target_auth" && [ ! -e "$2" ] || exit 1
   chmod 600 "$target_auth" || exit 1
   rm -- "$1" || exit 1
 elif [ -f "$target_auth" ] && [ ! -L "$target_auth" ] && [ "$target_auth" -ef "$2" ]; then
