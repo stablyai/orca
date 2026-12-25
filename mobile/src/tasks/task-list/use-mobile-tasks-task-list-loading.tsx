@@ -14,9 +14,11 @@ import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { useTaskListCache } from './use-task-list-cache'
 import {
+  activeGitHubListRepoKey,
+  buildTaskListIdentity,
   matchesRemovedTask,
   planPostMutationListRefresh,
-  type TaskListIdentity
+  type TaskListRefreshTarget
 } from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 
@@ -47,10 +49,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     selectedRepoIds,
     effectiveRepoIds,
     setError,
-    setGithubPages,
-    setGithubRepoSources,
-    setGithubSourceErrors,
-    setGithubSourceFallbacks,
     setGithubCountedTotalPages,
     setItems,
     setLoading,
@@ -70,6 +68,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
   const {
     begin,
+    beginInFlight,
     shown,
     settle,
     clearShown,
@@ -165,6 +164,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
             } else {
               begin(params, provider)
             }
+            const hosted = provider === 'github'
+            const inFlightSource = hosted
+              ? beginInFlight(params, savedRepoKey, activeListRef.current?.repos)
+              : null
             try {
               if (provider !== 'github' || githubMode !== 'items') {
                 resetGitHubItemsState()
@@ -172,7 +175,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               // Linear needs repos only for workspace creation, not issue reads.
               const repoListRequest = repoListEnsureLoaded()
               void repoListRequest.catch(() => {})
-              const hosted = provider === 'github'
               const hostedRepos = hosted ? await repoListRequest : []
               if (!isCurrent()) {
                 return
@@ -182,31 +184,30 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 savedRepoKey ? savedRepoKey.split('\n') : []
               )
               const repos = listTaskSourceRepos(hostedRepos, resolvedRepoIds)
+              inFlightSource?.setRepos(repos)
               // Project rows match against repos without listing work items; a hosted filter with no repos has nothing to read.
               if (!params || (hosted && repos.length === 0)) {
                 setItems([])
                 resetGitHubItemsState()
                 return
               }
-              const snapshot = await readTaskList(
-                queryClient,
-                { hostId, client: requestClient },
-                params,
-                (signal) =>
-                  readTaskListRows(
-                    {
-                      ...model,
-                      client: requestClient,
-                      repos,
-                      ...(wakeWslDistro ? { wakeWslDistro } : {})
-                    },
-                    signal
-                  )
-              )
+              const readRows = (signal: AbortSignal) =>
+                readTaskListRows(
+                  {
+                    ...model,
+                    client: requestClient,
+                    repos,
+                    ...(wakeWslDistro ? { wakeWslDistro } : {})
+                  },
+                  signal
+                )
+              const snapshot = await (inFlightSource
+                ? inFlightSource.read(requestClient, repos, isCurrent, readRows)
+                : readTaskList(queryClient, { hostId, client: requestClient }, params, readRows))
               if (!isCurrent()) {
                 return
               }
-              shown(provider, params, hosted ? repos : undefined)
+              shown(provider, params, hosted ? repos : undefined, snapshot, keepPages)
               const { github, items: read } = snapshot
               setItems((current) =>
                 github && keepPages
@@ -219,12 +220,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                     ? read.filter((item) => !matchesRemovedTask(item, options.left!))
                     : read
               )
-              setError(snapshot.notice ?? '')
               if (snapshot.github) {
-                setGithubRepoSources((current) => ({ ...current, ...snapshot.github.sources }))
-                setGithubSourceErrors(snapshot.github.sourceErrors)
-                setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
-                setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
                 setGithubPagesShifted(keepPages)
                 setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
                 if (resolvedRepoIds.size > 0) {
@@ -259,6 +255,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                     : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
               )
             } finally {
+              inFlightSource?.clear()
               if (activeWakeRef.current?.generation === generation) {
                 activeWakeRef.current = null
               }
@@ -288,9 +285,12 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       linearFilter,
       linearOrderBy,
       begin,
+      beginInFlight,
       cancelRead,
       queryClient,
       rememberPageCount,
+      setError,
+      setGithubCountedTotalPages,
       settle,
       shown,
       repoListEnsureLoaded,
@@ -306,25 +306,23 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       tasksSupported
     ]
   )
+  const knownRepos = model.repos ?? model.serverRepoList ?? []
+  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
   const activeListRef = useRef<
-    | (TaskListIdentity & {
+    | (TaskListRefreshTarget & {
         loadTasks: typeof loadTasks
-        items: TaskItem[]
         params: ReturnType<typeof taskListParams>
       })
     | null
   >(null)
   useLayoutEffect(() => {
     activeListRef.current = {
+      ...buildTaskListIdentity(model, savedRepoKey, activeRepoKey),
       loadTasks,
-      provider,
-      githubKind,
-      githubMode,
-      listsGitHub,
-      appliedQuery,
-      savedRepoKey,
       items: model.items,
-      params: taskListParams(model, savedRepoKey)
+      params: taskListParams(model, savedRepoKey),
+      repos: knownRepos,
+      githubRepoSources: model.githubRepoSources
     }
     return () => {
       activeListRef.current = null
@@ -332,18 +330,16 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   })
   const captureTaskListRefresh = useCallback((): ((
     left?: TaskItem,
-    provider?: TaskProvider
+    provider?: TaskProvider,
+    mutatedItem?: TaskItem
   ) => void) => {
     const generation = client?.getGeneration?.()
-    const captured: TaskListIdentity = {
-      listsGitHub,
-      provider,
-      githubKind,
-      githubMode,
-      appliedQuery,
-      savedRepoKey
-    }
-    return (left, mutatedProvider) => {
+    const captured = buildTaskListIdentity(
+      { listsGitHub, provider, githubKind, githubMode, appliedQuery },
+      savedRepoKey,
+      activeRepoKey
+    )
+    return (left, mutatedProvider, mutatedItem) => {
       const sameConnection =
         clientRef.current === client && client?.getGeneration?.() === generation
       invalidateTaskStreams?.({
@@ -362,7 +358,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
         shownNow: isListShown(activeList.params),
         isLoading: unsettledLoadRef.current !== 0,
         left,
-        mutatedProvider
+        mutatedProvider,
+        mutatedItem
       })
       if (plan.kind === 'reload') {
         void activeList.loadTasks({ ...plan, joinStreams: true })
@@ -371,6 +368,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       }
     }
   }, [
+    activeRepoKey,
     appliedQuery,
     client,
     clientRef,

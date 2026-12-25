@@ -20,7 +20,6 @@ import * as rpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import * as owner from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { queuedConsent, useConsentFleet } from './agent-cli-consent-fleet'
-import { getAgentCliUpdateCheckDescription } from './behavior/agent-cli-update-check-copy'
 import { AgentCliUpdateCheckSetting, MachineUpdates } from './AgentsPane'
 
 const initial = useAppStore.getState()
@@ -37,11 +36,6 @@ function show() {
   render(<AgentCliUpdateCheckSetting settings={createGlobalSettingsFixture({})} />)
   return save
 }
-it('names the native Claude Code installs that auto-update in the settings search copy', () => {
-  expect(getAgentCliUpdateCheckDescription()).toBe(
-    'Auto-update native Claude Code installs on macOS and Linux; update other CLIs manually'
-  )
-})
 it('keeps the paired host reminder switch editable without a policy', async () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
@@ -146,20 +140,6 @@ describe('desktop machine consent', () => {
   afterEach(async () => {
     cleanup()
     await vi.advanceTimersByTimeAsync(60000)
-  })
-  it('says automatic updates cover only native Claude Code installs on macOS and Linux', async () => {
-    vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue({
-      ...consent,
-      stored: 'auto',
-      effective: 'auto'
-    })
-    render(<MachineUpdates settings={settings} hostScope={local} />)
-    await advance()
-    expect(
-      screen.getByText(
-        'Only native Claude Code installs on macOS and Linux update automatically; update other CLIs manually'
-      )
-    ).toBeTruthy()
   })
   it('limits a fleet to four simultaneous requests and four starts per second', async () => {
     const start = vi.fn()

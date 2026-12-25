@@ -13,5 +13,6 @@ export const sharedBotHostsApi = {
   sendAgain: (args) => ipcRenderer.invoke('sharedBotHosts:sendAgain', args),
   accept: (args) => ipcRenderer.invoke('sharedBotHosts:accept', args),
   decline: (args) => ipcRenderer.invoke('sharedBotHosts:decline', args),
+  dialHeldNow: (args) => ipcRenderer.invoke('sharedBotHosts:dialHeldNow', args),
   setSidebarOrder: (args) => ipcRenderer.invoke('sharedBotHosts:setSidebarOrder', args)
 } satisfies PreloadApi['sharedBotHosts']

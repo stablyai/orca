@@ -260,7 +260,6 @@ const ROW_ACTIONS_STUB: NameMatchRowActions = {
   duplicate: () => undefined,
   requestDelete: () => undefined,
   dragStart: () => undefined,
-  canOpenInOrcaBrowser: () => false,
   deleteShortcutLabel: '⌘⌫',
   connectionId: null,
   runtimeDownloadContext: null
@@ -280,7 +279,7 @@ describe('combined search row presentation and accessibility', () => {
         rowActions={ROW_ACTIONS_STUB}
         toNode={() => null}
         workspaceId={null}
-        onMenuClosed={() => undefined}
+        onFocusLost={() => undefined}
       />
     )
     const rowEl = container.firstElementChild
@@ -305,7 +304,7 @@ describe('combined search row presentation and accessibility', () => {
         rowActions={ROW_ACTIONS_STUB}
         toNode={() => null}
         workspaceId={null}
-        onMenuClosed={() => undefined}
+        onFocusLost={() => undefined}
       />
     )
     const shortLabel = container.firstElementChild?.children[0]
@@ -326,7 +325,7 @@ describe('combined search row presentation and accessibility', () => {
         rowActions={ROW_ACTIONS_STUB}
         toNode={() => null}
         workspaceId={null}
-        onMenuClosed={() => undefined}
+        onFocusLost={() => undefined}
       />
     )
     const rowEl = container.firstElementChild
@@ -359,7 +358,7 @@ describe('combined search row presentation and accessibility', () => {
         rowActions={ROW_ACTIONS_STUB}
         toNode={() => null}
         workspaceId={null}
-        onMenuClosed={() => undefined}
+        onFocusLost={() => undefined}
       />
     )
     const expandedOption = container.querySelector('[role="option"]')
@@ -378,7 +377,7 @@ describe('combined search row presentation and accessibility', () => {
         rowActions={ROW_ACTIONS_STUB}
         toNode={() => null}
         workspaceId={null}
-        onMenuClosed={() => undefined}
+        onFocusLost={() => undefined}
       />
     )
     const collapsedOption = container.querySelector('[role="option"]')
@@ -415,7 +414,7 @@ describe('combined search row presentation and accessibility', () => {
           rowActions={ROW_ACTIONS_STUB}
           toNode={() => null}
           workspaceId={null}
-          onMenuClosed={() => undefined}
+          onFocusLost={() => undefined}
         />
         <CombinedSearchRowView
           row={{ type: 'file', fileResult: fileB, collapsed: false }}
@@ -426,7 +425,7 @@ describe('combined search row presentation and accessibility', () => {
           rowActions={ROW_ACTIONS_STUB}
           toNode={() => null}
           workspaceId={null}
-          onMenuClosed={() => undefined}
+          onFocusLost={() => undefined}
         />
         <CombinedSearchRowView
           row={{ type: 'file', fileResult: rootFile, collapsed: true }}
@@ -437,7 +436,7 @@ describe('combined search row presentation and accessibility', () => {
           rowActions={ROW_ACTIONS_STUB}
           toNode={() => null}
           workspaceId={null}
-          onMenuClosed={() => undefined}
+          onFocusLost={() => undefined}
         />
       </>
     )
@@ -479,7 +478,7 @@ describe('combined search row presentation and accessibility', () => {
             rowActions={ROW_ACTIONS_STUB}
             toNode={() => null}
             workspaceId={null}
-            onMenuClosed={() => undefined}
+            onFocusLost={() => undefined}
           />
         ))}
       </>

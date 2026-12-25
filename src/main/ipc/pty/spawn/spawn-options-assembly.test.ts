@@ -9,6 +9,7 @@ import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -47,9 +48,76 @@ beforeEach(() => {
 
 afterEach(() => {
   stubPlatform(originalPlatform)
+  setAgentFullAccessPolicy(() => false)
   gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
+})
+
+describe('a team that blocks full access', () => {
+  it('starts no agent with it, even when the rule arrives while the launch is prepared', async () => {
+    let blocked = false
+    setAgentFullAccessPolicy(() => blocked)
+    const launch = assemble()
+    const goose = assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose',
+      env: { GOOSE_MODE: 'auto', KEEP: '1' }
+    })
+    blocked = true
+    expect((await launch).spawnOptions.command).toBe('claude')
+    const { env, spawnOptions } = await goose
+    expect(env).toMatchObject({ KEEP: '1' })
+    expect(env).not.toHaveProperty('GOOSE_MODE')
+    expect(spawnOptions.env).toBe(env)
+  })
+
+  it('covers a launch that waits for the setup script', async () => {
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      launchCommand: 'bash -c gate',
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude --dangerously-skip-permissions 'fix it'" }
+    })
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe("claude 'fix it'")
+  })
+
+  it('applies a rule that arrives after the launch was put together', async () => {
+    const { spawnOptions, applyTeamRules } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'GOOSE_MODE=auto goose',
+      env: { KEEP: '1' }
+    })
+    // Project variables arrive as a new environment object.
+    spawnOptions.env = { ...spawnOptions.env, GOOSE_MODE: 'auto' }
+    setAgentFullAccessPolicy(() => true)
+    applyTeamRules(spawnOptions)
+    expect(spawnOptions.command).toBe('goose')
+    expect(spawnOptions.env).toMatchObject({ KEEP: '1' })
+    expect(spawnOptions.env).not.toHaveProperty('GOOSE_MODE')
+  })
+
+  it.each([
+    ['auto', true],
+    ['approve', false]
+  ])('drops an inherited GOOSE_MODE=%s: %s', async (mode, dropped) => {
+    vi.stubEnv('GOOSE_MODE', mode)
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose'
+    })
+    expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
+  })
+
+  it('reads the command the way the terminal shell will', async () => {
+    stubPlatform('win32')
+    setAgentFullAccessPolicy(() => true)
+    const cmd = await assemble({
+      launchCommand: 'claude --dangerously^-skip-permissions',
+      shellOverride: 'cmd.exe'
+    })
+    expect(cmd.spawnOptions.command).toBe('claude')
+  })
 })
 
 // Claude exits as root on its bypass switch; the host that spawns the shell owns that uid.

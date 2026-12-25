@@ -147,25 +147,25 @@ describe('worker_terminal_resources indexed lookup performance contract', () => 
     seedFixture(db, targetLeaf)
     const remintedPane = `tab-reminted:${targetLeaf}`
 
-    // 1. Production prefix lookup uses range search on idx_worker_terminal_resources_incarnation_updated.
+    // 1. Production prefix lookup uses range search on idx_worker_terminal_resources_incarnation_current.
     const prefixCall = captureWorkerTerminalSelectPlans(db, () =>
       db.listWorkerTerminalResourcesByIncarnationPrefix('structured:')
     )
     expect(prefixCall.result.map((row) => row.id)).toEqual(['wtr_s2', 'wtr_s1'])
     expect(prefixCall.queries).toHaveLength(1)
     expect(prefixCall.queries[0]!.plan).toContain(
-      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_updated (process_incarnation>? AND process_incarnation<?)'
+      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_current (process_incarnation>? AND process_incarnation<?)'
     )
     expect(prefixCall.queries[0]!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
 
-    // 1b. Exact handle and incarnation lookups satisfy ORDER BY updated_at DESC without TEMP B-TREE sorts.
+    // 1b. Exact handle and incarnation lookups read the current row off the index, without TEMP B-TREE sorts.
     const byHandleCall = captureWorkerTerminalSelectPlans(db, () =>
       db.getWorkerTerminalResourceByHandle('structworker_1')
     )
     expect(byHandleCall.result?.id).toBe('wtr_s1')
     expect(byHandleCall.queries).toHaveLength(1)
     expect(byHandleCall.queries[0]!.plan).toContain(
-      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_handle_updated (terminal_handle=?)'
+      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_handle_current (terminal_handle=?)'
     )
     expect(byHandleCall.queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
 
@@ -175,7 +175,7 @@ describe('worker_terminal_resources indexed lookup performance contract', () => 
     expect(byIncarnationCall.result?.id).toBe('wtr_s1')
     expect(byIncarnationCall.queries).toHaveLength(1)
     expect(byIncarnationCall.queries[0]!.plan).toContain(
-      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_updated (process_incarnation=?)'
+      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_current (process_incarnation=?)'
     )
     expect(byIncarnationCall.queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(
       false
@@ -252,7 +252,7 @@ describe('worker_terminal_resources indexed lookup performance contract', () => 
     )
     expect(d7feCall.result.map((row) => row.id)).toEqual(['wtr_d7fe'])
     expect(d7feCall.queries[0]!.plan).toContain(
-      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_updated (process_incarnation>? AND process_incarnation<?)'
+      'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_incarnation_current (process_incarnation>? AND process_incarnation<?)'
     )
     expect(d7feCall.queries[0]!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
 

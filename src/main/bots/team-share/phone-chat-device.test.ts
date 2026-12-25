@@ -14,7 +14,7 @@ import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { mintBotShareOffer } from '../../runtime/rpc/server/pairing/bot-share-offer'
@@ -23,9 +23,11 @@ import {
   botSharePrincipalOf
 } from '../../runtime/rpc/server/pairing/device-principal'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
-import { acceptBotShare } from '../bot-team-share-deliveries'
+import { acceptBotShare } from '../sharing/bot-team-share-deliveries'
 import { O, OTHER, rig, settleTeammateRig, SHARED, TEAMMATE } from './teammate-tabs.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 withTeamSharingOn()
 afterEach(settleTeammateRig)
@@ -198,7 +200,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
 
   // The host started again, from what it saved.
   const { server, store, connect } = startHost(runtime, userDataPath)
-  server['teammatePhones'].extend({ sessionId: 'rtf_phone', until: Infinity })
+  server['teammateDevices'].phones.extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []
     for (const { name } of ALL_RPC_METHODS) {

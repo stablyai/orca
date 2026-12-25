@@ -98,6 +98,12 @@ export async function createProfileStateStoreForStartup(
       )
       .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
   }
+  if (options.userDataPath !== undefined) {
+    const { userDataPath, profileId } = options
+    await import('../../../settings-file/settings-file-startup')
+      .then(({ startSettingsFile }) => startSettingsFile(result.store, userDataPath, profileId))
+      .catch((error: unknown) => console.error('[settings-file] startup failed:', error))
+  }
   return result
 }
 

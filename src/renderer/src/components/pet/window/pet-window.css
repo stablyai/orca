@@ -1,0 +1,13 @@
+/* Standalone: the app stylesheet would cost more than the rest of this page. */
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+img,
+canvas {
+  display: block;
+}

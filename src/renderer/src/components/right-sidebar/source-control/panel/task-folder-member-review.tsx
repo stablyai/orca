@@ -13,13 +13,24 @@ import { useTaskFolderStatus } from './use-task-folder-status'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-const MemberReview = createContext<{
+export type MemberProof = {
+  selectedPaths?: string[]
+  needsRefresh?: boolean
+  refreshed?: boolean
+  token: string | undefined
+  refresh: () => Promise<string>
+}
+
+type MemberReviewActions = {
   memberRootPath: string
   onStatusChange?: () => void
-  commit: (message: string) => Promise<{ success: true }>
-  push: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
+  capture?: () => MemberProof
+  scheduleStatus?: (cleanHead: string | null) => void
+  commit: (message: string, run?: MemberProof) => Promise<{ success: true }>
+  push: (options: Parameters<typeof pushTaskFolderMember>[3], run?: MemberProof) => Promise<void>
   refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
-} | null>(null)
+}
+const MemberReview = createContext<MemberReviewActions | null>(null)
 
 export const useTaskFolderMemberReview = () => useContext(MemberReview)
 
@@ -94,6 +105,7 @@ function RoutedMemberReview({
     stale,
     failure,
     loadStatus,
+    scheduleStatus,
     refreshStatus,
     refreshing,
     invalidateStatus,
@@ -102,75 +114,95 @@ function RoutedMemberReview({
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
+  const needsRefresh = useRef(false)
+  const committedHead = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
+      needsRefresh.current = false
     }
   }, [snapshot, expected, isCurrentSnapshot])
-  const value = useMemo(
-    () => ({
+  const value = useMemo<MemberReviewActions>(() => {
+    const refresh = async (): Promise<string> => {
+      const next = await getTaskFolderStatus(
+        route,
+        {
+          workspaceRoot: task.taskFolderRoot ?? task.path,
+          members: [member],
+          memberRootPath: member.checkoutPath
+        },
+        true
+      )
+      const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
+      if (!current?.statusToken || current.error) {
+        throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
+      }
+      return current.statusToken
+    }
+    const token = (run?: MemberProof) =>
+      run ? run.token : failure || stale ? undefined : proof.current.token
+    return {
       memberRootPath: member.checkoutPath,
       onStatusChange: isAnchor ? onStatusChange : undefined,
-      commit: (message) => {
+      scheduleStatus: (cleanHead) => {
+        // The commit already reloaded verification before the ordinary status arrived.
+        const committed = committedHead.current
+        committedHead.current = undefined
+        if (!committed || !cleanHead?.startsWith(committed)) {
+          // Older hosts only return aggregate snapshots, so refresh those on an explicit write.
+          needsRefresh.current = true
+          invalidateStatus()
+          scheduleStatus()
+        }
+      },
+      capture: () => ({ token: token(), refresh, needsRefresh: needsRefresh.current }),
+      commit: (message, run) => {
         invalidateStatus()
         return commitTaskFolderMember(route, {
           memberRootPath: member.checkoutPath,
           message,
-          expectedStatus: failure || stale ? undefined : proof.current.token,
-          stageAllIfIndexEmpty: false
+          expectedStatus: token(run),
+          stageAllIfIndexEmpty: !!run?.selectedPaths,
+          selectedPaths: run?.selectedPaths
         })
           .then((result) => {
             invalidateStatus()
+            committedHead.current = result.commitHash
             proof.current.token = result.statusToken
+            if (run) {
+              run.token = result.statusToken
+            }
             return { success: true as const }
           })
           .finally(loadStatus)
       },
-      push: async (options) => {
-        await pushTaskFolderMember(
-          route,
-          member.checkoutPath,
-          failure || stale ? undefined : proof.current.token,
-          options
-        ).finally(loadStatus)
+      push: async (options, run) => {
+        await pushTaskFolderMember(route, member.checkoutPath, token(run), options).finally(
+          loadStatus
+        )
       },
       refreshAndPush: async (options) => {
         invalidateStatus()
-        const next = await getTaskFolderStatus(
-          route,
-          {
-            workspaceRoot: task.taskFolderRoot ?? task.path,
-            members: [member],
-            memberRootPath: member.checkoutPath
-          },
-          true
+        const statusToken = await refresh()
+        proof.current.token = statusToken
+        await pushTaskFolderMember(route, member.checkoutPath, statusToken, options).finally(
+          loadStatus
         )
-        const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
-        if (!current?.statusToken || current.error) {
-          throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
-        }
-        proof.current.token = current.statusToken
-        await pushTaskFolderMember(
-          route,
-          member.checkoutPath,
-          current.statusToken,
-          options
-        ).finally(loadStatus)
       }
-    }),
-    [
-      member,
-      route,
-      task.taskFolderRoot,
-      task.path,
-      failure,
-      stale,
-      loadStatus,
-      invalidateStatus,
-      onStatusChange,
-      isAnchor
-    ]
-  )
+    }
+  }, [
+    member,
+    route,
+    task.taskFolderRoot,
+    task.path,
+    failure,
+    stale,
+    loadStatus,
+    scheduleStatus,
+    invalidateStatus,
+    onStatusChange,
+    isAnchor
+  ])
   const verificationError =
     failure?.kind === 'failed'
       ? failure.reason

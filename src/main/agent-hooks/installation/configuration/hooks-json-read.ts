@@ -7,10 +7,7 @@ import type {
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type { HooksConfig } from './hook-config-schema'
 import { readCrashNulFilledHookConfigBackup } from './crash-nul-filled-hook-config-backup'
-
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type HooksJsonSnapshot = {
   /** null when the file does not exist or could not be read. */
@@ -25,7 +22,7 @@ export function parseHooksJson(raw: string): Pick<HooksJsonSnapshot, 'config' | 
   const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
   try {
     const parsed = JSON.parse(content)
-    return { config: isPlainObject(parsed) ? parsed : null, unparsable: false }
+    return { config: isPlainRecord(parsed) ? parsed : null, unparsable: false }
   } catch {
     return { config: null, unparsable: true }
   }

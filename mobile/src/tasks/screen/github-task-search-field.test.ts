@@ -33,4 +33,7 @@ it("drops the tab's own words from a search and keeps every other filter", () =>
   expect(
     withoutTabQualifiers('is:pull-request type:"Bug" is:open type:issue label:bug "is:open" crash')
   ).toBe('type:"Bug" label:bug "is:open" crash')
+  expect(withoutTabQualifiers('is:open (is:draft OR is:open OR is:merged)')).toBe(
+    '(is:draft OR is:open OR is:merged)'
+  )
 })

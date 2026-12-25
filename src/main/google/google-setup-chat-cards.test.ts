@@ -3,11 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import {
-  googleSetupWaitingCard,
-  recoverGoogleSetupCards,
-  writeGoogleSetupCards
-} from './google-setup-chat-cards'
+import { googleSetupWaitingCard } from '../../shared/google/google-setup-waiting-card'
+import { recoverGoogleSetupCards, writeGoogleSetupCards } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))

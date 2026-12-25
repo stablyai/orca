@@ -1,7 +1,7 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
 import {
   addBillableTokens,
   NO_TOKENS,
@@ -181,7 +181,7 @@ export async function resolveAutomationRunUsage(
   return {
     status: 'known',
     provider: 'claude',
-    model: session.model,
+    model: session.model && withoutFastLabel(session.model),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cacheReadTokens,

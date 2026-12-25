@@ -1,12 +1,13 @@
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type { ProjectSectionEntry } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import { fullyHiddenProjectGroupIds } from '../../../../src/shared/project/catalog/hidden-projects'
 import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 import { withRepoSectionDisplayLabels } from '../../../../src/shared/sidebar-list/sections/project-section-order'
 import { getFolderBoundGroupingRoots } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import type { ProjectSectionCatalog } from '../workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-section-catalog'
 import type {
   Section,
   SectionRepo,
@@ -87,7 +88,7 @@ export function bindGroupFolderRows(
 // The desktop sidebar's group tree, as sections in list order; without groups, its plain project list.
 export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
-  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder'>
+  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
   /** Whether search or the project filter has narrowed the list. */
   narrowed: boolean
@@ -122,6 +123,7 @@ export function planProjectGroupTree<S extends object>(args: {
         ])
       ),
       hideEmptyGroups: args.narrowed,
+      hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
       projectOrderBy: args.catalog.projectOrderBy,
       repoOrder: args.catalog.repoOrder
     },

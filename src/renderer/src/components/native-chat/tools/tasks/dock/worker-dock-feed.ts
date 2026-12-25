@@ -11,6 +11,7 @@ import {
   WorkerDockSnapshot,
   type WorkerDockEntry
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 import { currentOnOlderHosts } from './worker-dock-older-host-roster'
 import {
   formatOrcaSessionAddress,
@@ -75,7 +76,12 @@ class WorkerDockFeed {
       clearTimeout(this.aging)
     }
     const rows = new Map(this.state.rows)
-    for (const row of snapshot?.rows ?? []) {
+    for (const sent of snapshot?.rows ?? []) {
+      // A paired host names panes by its own keys; this client files their status under its mirrors.
+      const row =
+        sent.paneKey !== undefined && this.target.kind === 'environment'
+          ? { ...sent, paneKey: toClientPaneKey(sent.paneKey) }
+          : sent
       const previous = rows.get(row.id)
       rows.set(
         row.id,

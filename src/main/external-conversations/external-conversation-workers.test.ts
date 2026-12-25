@@ -452,7 +452,7 @@ describe('desktop conversation workers status counts', () => {
       decoder.observe(message)
       const evidence = decoder.drain((tick += 10))
       if (evidence.length > 0) {
-        server.ingestStructuredChildWork(subject, evidence, provider)
+        server.structuredChildWork.ingest(subject, evidence, provider)
       }
     }
 
@@ -582,7 +582,9 @@ describe('desktop conversation workers status counts', () => {
     )
 
     // None of the excluded tasks count
-    expect(countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))).toBe(0)
+    expect(
+      countClaudeBackgroundTasks(server.structuredChildWork.recordsForPane(link.paneKey))
+    ).toBe(0)
 
     // Start a real background command, a background subagent, and a nested grandchild under the subagent
     feed({
@@ -629,7 +631,9 @@ describe('desktop conversation workers status counts', () => {
                 return new Map([
                   [
                     link.sessionId,
-                    countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))
+                    countClaudeBackgroundTasks(
+                      server.structuredChildWork.recordsForPane(link.paneKey)
+                    )
                   ]
                 ])
               }

@@ -7,8 +7,8 @@ import {
   EphemeralVmRuntimeStoreSchema,
   type EphemeralVmRuntimeRecord
 } from './ephemeral-vm-runtimes'
+import { isFileMissing } from '../../errors/errno-code'
 
-const isEnoent = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'ENOENT'
 const readUtf8 = (p: string, max: number) =>
   readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
@@ -20,7 +20,7 @@ async function readRuntimesAsync(
     readUtf8(path, max)
       .then(parse)
       .catch((e: unknown): T[] => {
-        if (!isEnoent(e)) {
+        if (!isFileMissing(e)) {
           cacheable = false
         }
         return []
@@ -30,7 +30,7 @@ async function readRuntimesAsync(
       mainStore.getEphemeralVmRuntimeStorePath(userDataPath),
       mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
     ).catch((e: unknown) => {
-      if (isEnoent(e)) {
+      if (isFileMissing(e)) {
         return null
       }
       throw e
@@ -60,6 +60,15 @@ async function readRuntimesAsync(
       (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
     )
   }
+}
+
+/** Capture owners before a destructive request. Another process may have changed the store. */
+export async function listWorkspaceVmRuntimes(
+  userDataPath: string,
+  workspaceId: string
+): Promise<EphemeralVmRuntimeRecord[]> {
+  const { runtimes } = await readRuntimesAsync(userDataPath)
+  return runtimes.filter((runtime) => runtime.workspaceId === workspaceId)
 }
 
 type CacheEntry = {

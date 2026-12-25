@@ -84,9 +84,13 @@ async function createRig() {
     [OTHER_BOT_CHAT, 'Review Home']
   ])
 
+  const deletedChats = new Set<string>()
   const buildRecords = () =>
     new Map(
-      [HOME, SIBLING, THREAD, OTHER_BOT_CHAT].map((sessionId) => {
+      [HOME, SIBLING, THREAD, OTHER_BOT_CHAT].flatMap((sessionId) => {
+        if (deletedChats.has(sessionId)) {
+          return []
+        }
         const workspaceId = folderWorkspaceKey(
           sessionId === OTHER_BOT_CHAT ? otherBot.folderWorkspaceId : bot.folderWorkspaceId
         )
@@ -96,7 +100,7 @@ async function createRig() {
           ...(title ? { conversationName: title } : {}),
           location: { workspaceId }
         })
-        return [sessionId, { record, view: agentSessionConversationView(record) }]
+        return [[sessionId, { record, view: agentSessionConversationView(record) }] as const]
       })
     )
 
@@ -280,6 +284,7 @@ async function createRig() {
     },
     wakes,
     skippedThrough,
+    deletedChats,
     failSkips: () => {
       skipFails = true
     },
@@ -604,6 +609,84 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     await rig.restart()
     expect(rig.items.owedMail(0).mails).toEqual([])
     expect(await rig.readNotes(HOME)).toHaveLength(1)
+  })
+})
+
+describe("sendBotItemMail for the owner's answer to another chat's question", () => {
+  function askFrom(rig: Awaited<ReturnType<typeof createRig>>, actor: typeof SIBLING_ACTOR) {
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Handed-over task',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR
+    )
+    rig.items.set(
+      uid,
+      { status: 'needs_you', ask: { questions: [{ prompt: 'Ship it?', options: [] }] } },
+      actor
+    )
+    rig.items.markMailSent(
+      rig.items.owedMail(0).mails.flatMap(({ changes }) => changes.map(({ event }) => event.id))
+    )
+    return uid
+  }
+
+  async function deliver(rig: Awaited<ReturnType<typeof createRig>>) {
+    rig.wakes.length = 0
+    const { mails } = rig.items.owedMail(0)
+    for (const owed of mails) {
+      expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+    }
+    return mails
+  }
+
+  const woken = (sessionId: string) => [{ to: `orca_session_id:${sessionId}`, type: 'status' }]
+
+  it('wakes only the chat that asked, and a resend after a crash reaches no other chat', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+
+    const [owed] = await deliver(rig)
+    expect(rig.wakes).toEqual(woken(SIBLING))
+    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${SIBLING}`)
+    expect(sent.body).toContain('answered your question')
+
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+    await deliver(rig)
+    expect(rig.wakes).toEqual([])
+  })
+
+  it("goes to the item's chat once the asking chat is gone, and for a comment that answers nothing", async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Looking', OWNER_ACTOR, [], undefined, undefined, undefined, true)
+    const [plain] = await deliver(rig)
+    expect(rig.wakes).toEqual(woken(HOME))
+    rig.items.markMailSent(plain!.changes.map(({ event }) => event.id))
+
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    await deliver(rig)
+    expect(rig.wakes).toEqual(woken(HOME))
+  })
+
+  it('goes to the chat the item was reassigned to after the question', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    const target = { kind: 'bot', botId: BOT_ID, name: null, chatId: THREAD } as const
+    rig.items.reassign(uid, target, THREAD_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    await deliver(rig)
+    expect(rig.wakes).toEqual(woken(THREAD))
   })
 })
 

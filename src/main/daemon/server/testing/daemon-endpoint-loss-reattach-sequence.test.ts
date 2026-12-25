@@ -15,7 +15,7 @@ import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state
 import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
 import { executePtySpawn } from '../../../ipc/pty/spawn/spawn-execute'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { installPtySnapshotIpcHandlers } from '../../../ipc/pty/ipc/snapshot'
 import { PtyPendingDataDrainQueue } from '../../../ipc/pty/delivery/pty-pending-data-drain-queue'
 import { noopPtyIpcSurface, setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
@@ -379,7 +379,7 @@ describe.skipIf(process.platform === 'win32')(
       ).toBe(postOutput)
     })
 
-    it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-buffer-capture.ts) after a socket drop', async () => {
+    it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-terminal-buffers.ts) after a socket drop', async () => {
       const receivedChunks: PublishedChunk[] = []
       let writeUnavailableCount = 0
       bindAdapterOutput(receivedChunks, () => {

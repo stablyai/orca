@@ -210,6 +210,14 @@ describe('bare filename links in `ls -F` output', () => {
     }
   })
 
+  it('keeps ls -F column marks beside a filename that starts with two dots', () => {
+    expect(readLinks('..notes.md  run*  deploy@')).toEqual([
+      '..notes.md:-:- 0-10',
+      'run:-:- 12-15',
+      'deploy:-:- 18-24'
+    ])
+  })
+
   it('keeps marked extensionless $ names in ls -F output as host-checked guesses', () => {
     const { links, guesses } = extractTerminalFileLinkReadings('$tool*  $50*')
     expect(links).toEqual([])
