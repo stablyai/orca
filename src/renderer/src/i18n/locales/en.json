@@ -25630,7 +25630,8 @@
         "noModel": "Voice calls need a speech model. Choose one in Settings > Voice.",
         "chatNotReady": "A voice call can start once this chat can take messages.",
         "endCall": "End voice call",
-        "paused": "Paused"
+        "paused": "Paused",
+        "unspoken": "Couldn't speak the reply."
       },
       "readAloud": {
         "play": "Read aloud",

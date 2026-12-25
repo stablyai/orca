@@ -8,8 +8,8 @@ export type ReplySpeechState = { key: string | null; status: ReplySpeechStatus }
 
 const IDLE: ReplySpeechState = { key: null, status: 'idle' }
 
-/** How a reading ended: read to its end, stopped by the user, or cut off by another reply starting. */
-export type ReplySpeechEnd = 'finished' | 'stopped' | 'replaced'
+/** How a reading ended: read to its end, never heard, stopped by the user, or cut off by another reply. */
+export type ReplySpeechEnd = 'finished' | 'failed' | 'stopped' | 'replaced'
 
 type Session = {
   key: string
@@ -18,6 +18,9 @@ type Session = {
   index: number
   voice: SpeechSynthesisVoice | null
   rate: number
+  /** Whether any sentence started, or one errored: errors and no start mean nothing was heard. */
+  started: boolean
+  errored: boolean
   finish: (how: ReplySpeechEnd) => void
 }
 
@@ -28,6 +31,17 @@ let run = 0
 // Chromium can drop an utterance nothing references, and then never fires its end event.
 let current: SpeechSynthesisUtterance | null = null
 const listeners = new Set<() => void>()
+// A sentence that hasn't started by now isn't going to.
+const START_TIMEOUT_MS = 8000
+// Once started, how often to check that the engine is still speaking.
+const ALIVE_CHECK_MS = 1000
+let startTimer: ReturnType<typeof setTimeout> | undefined
+let aliveCheck: ReturnType<typeof setInterval> | undefined
+
+function stopWatching(): void {
+  clearTimeout(startTimer)
+  clearInterval(aliveCheck)
+}
 
 function engine(): SpeechSynthesis | null {
   return typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -43,6 +57,7 @@ function setState(next: ReplySpeechState): void {
 }
 
 function endSession(how: ReplySpeechEnd): void {
+  stopWatching()
   const ended = session
   session = null
   current = null
@@ -51,9 +66,10 @@ function endSession(how: ReplySpeechEnd): void {
 }
 
 function speakFrom(index: number): void {
+  stopWatching()
   const synth = engine()
   if (!session || !synth || index >= session.chunks.length) {
-    endSession('finished')
+    endSession(session?.errored && !session.started ? 'failed' : 'finished')
     return
   }
   session.index = index
@@ -64,13 +80,42 @@ function speakFrom(index: number): void {
     utterance.lang = session.voice.lang
   }
   utterance.rate = session.rate
-  // A failed piece is skipped rather than ending the reply.
-  utterance.onend = utterance.onerror = () => {
-    if (mine === run && state.status === 'speaking') {
+  const live = (): boolean => mine === run && state.status === 'speaking'
+  const next = (): void => {
+    if (live()) {
       speakFrom(index + 1)
     }
   }
+  utterance.onstart = () => {
+    if (!live() || !session) {
+      return
+    }
+    session.started = true
+    clearTimeout(startTimer)
+    // The engine can finish without reporting it; two quiet checks tell that from a gap.
+    let quiet = 0
+    aliveCheck = setInterval(() => {
+      quiet = synth.speaking || synth.pending ? 0 : quiet + 1
+      if (quiet >= 2) {
+        next()
+      }
+    }, ALIVE_CHECK_MS)
+  }
+  utterance.onend = next
+  // A failed piece is skipped rather than ending the reply.
+  utterance.onerror = () => {
+    if (live() && session) {
+      session.errored = true
+      next()
+    }
+  }
   current = utterance
+  startTimer = setTimeout(() => {
+    if (live()) {
+      synth.cancel()
+      endSession('failed')
+    }
+  }, START_TIMEOUT_MS)
   synth.speak(current)
 }
 
@@ -99,7 +144,7 @@ export function playReplySpeech(
     synth.cancel()
   }
   return new Promise((finish) => {
-    session = { key, chunks, index: 0, voice, rate, finish }
+    session = { key, chunks, index: 0, voice, rate, started: false, errored: false, finish }
     setState({ key, status: 'speaking' })
     speakFrom(0)
   })
@@ -114,6 +159,7 @@ export function pauseReplySpeech(): void {
     return
   }
   current = null
+  stopWatching()
   setState({ key: session.key, status: 'paused' })
   engine()?.cancel()
 }

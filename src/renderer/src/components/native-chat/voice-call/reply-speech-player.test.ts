@@ -9,7 +9,12 @@ import {
   stopReplySpeech
 } from './reply-speech-player'
 
-type FakeUtterance = { text: string; onend: (() => void) | null; onerror: (() => void) | null }
+type FakeUtterance = {
+  text: string
+  onstart?: () => void
+  onend: (() => void) | null
+  onerror: (() => void) | null
+}
 let queue: FakeUtterance[] = []
 const spoken: string[] = []
 
@@ -115,4 +120,25 @@ it('stops only the named reply, and a paused reply can be stopped', async () => 
   await Promise.resolve()
   expect(readReplySpeech()).toEqual({ key: null, status: 'idle' })
   expect(done).toHaveBeenCalledOnce()
+})
+
+it('gives up on a voice that never starts, and lets a started one run long', async () => {
+  vi.useFakeTimers()
+  const engine = window.speechSynthesis as unknown as { speaking: boolean }
+  let how = 'speaking'
+  void playReplySpeech('a', 'One sentence.', null, 1).then((end) => (how = end))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(how).toBe('failed')
+
+  how = 'speaking'
+  void playReplySpeech('b', 'One sentence.', null, 1).then((end) => (how = end))
+  engine.speaking = true
+  queue.at(-1)!.onstart?.()
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(how).toBe('speaking')
+  // Finished without an end event.
+  engine.speaking = false
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(how).toBe('finished')
+  vi.useRealTimers()
 })

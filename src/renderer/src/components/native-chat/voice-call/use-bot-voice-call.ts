@@ -7,6 +7,8 @@ import {
   useState,
   type RefObject
 } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
@@ -259,6 +261,11 @@ export function useBotVoiceCall({
         setMuted(true)
         setPhase('listening')
       } else {
+        if (how === 'failed') {
+          toast.error(
+            translate('components.native-chat.voiceCall.unspoken', "Couldn't speak the reply.")
+          )
+        }
         listenAgainFromEffect()
       }
     })
