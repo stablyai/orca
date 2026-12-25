@@ -4,19 +4,19 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
-import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
+import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 import { botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 
-/** Orchestration's own answer: a structured worker's party carries its handle; a lost one throws. */
-function isStructuredWorkerSession(
+/** A session whose party can't be read is not proven a chat. */
+function mayBeStructuredWorker(
   sessionId: OrcaSessionId,
   db: SessionPartyReader,
   store: AgentSessionRecordReader
 ): boolean {
   try {
-    return resolveOrcaSessionParty(sessionId, db, store).terminalHandle !== null
+    return isStructuredWorkerSession(sessionId, db, store)
   } catch {
     return true
   }
@@ -31,6 +31,6 @@ export function isBotOwnChat(
   return (
     isOrcaSessionId(record.sessionId) &&
     botChatRecordRow(record, (id) => id, new Map()) !== null &&
-    !isStructuredWorkerSession(record.sessionId, db, store)
+    !mayBeStructuredWorker(record.sessionId, db, store)
   )
 }
