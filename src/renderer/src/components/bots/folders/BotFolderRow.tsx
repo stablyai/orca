@@ -209,8 +209,8 @@ export function BotFolderRow({
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
-  // Open or folded, so its controls keep their place as it folds.
-  const attention = useFolderAttention(asking, permissions)
+  // Open or folded, so its controls keep their place as it folds. One call feeds both the row
+  // badges and the row-end label (WC-1).
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   const { count: needsYou, waiting } = useFolderAttention(asking, permissions)
@@ -284,11 +284,11 @@ export function BotFolderRow({
                 </>
               }
               badge={
-                attention.count ? (
+                needsYou ? (
                   <BotFolderNeedsYou
                     name={folder.name}
-                    count={attention.count}
-                    onPress={() => onReview(attention.waiting())}
+                    count={needsYou}
+                    onPress={() => onReview(waiting())}
                   />
                 ) : null
               }

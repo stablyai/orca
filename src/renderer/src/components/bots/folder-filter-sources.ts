@@ -47,11 +47,33 @@ export function subscribeFilterSources(
   const stops = Array.from(homeKeys, (homeKey) =>
     statuses.projection.subscribe(`keys\0${homeKey}`, listener)
   )
-  for (const feed of feeds.values()) {
+  // A host feed carries every home on its host; wake only when this feed's home (now or before)
+  // owns a session in the change — the same filter as subscribeHomeFeed (WC-2).
+  for (const [homeKey, feed] of feeds) {
+    const tracked = new Set<string>()
+    const refresh = (): void => {
+      tracked.clear()
+      for (const summary of feed.getSnapshot().values()) {
+        if (summary.workspaceId === homeKey) {
+          tracked.add(summary.sessionId)
+        }
+      }
+    }
+    refresh()
     stops.push(feed.activate())
     stops.push(
-      feed.subscribe(() => {
-        listener()
+      feed.subscribe((change) => {
+        const relevant =
+          change === null ||
+          Array.from(change).some(
+            (sessionId) =>
+              tracked.has(sessionId) ||
+              feed.getSnapshot().get(sessionId)?.workspaceId === homeKey
+          )
+        if (relevant) {
+          refresh()
+          listener()
+        }
       })
     )
   }
