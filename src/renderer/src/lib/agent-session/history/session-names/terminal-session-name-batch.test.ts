@@ -279,6 +279,13 @@ describe('a named tab whose session is swapped', () => {
     expect(tabName()).toBe('Beta')
     expect(savedName('first')).toBe('Auth work')
     expect(savedName('second')).toBe('Beta')
+
+    // Another client's rename still names the session now running.
+    now += 31_000
+    showName('From phone')
+    settle()
+    expect(savedName('first')).toBe('From phone')
+    expect(savedName('second')).toBe('Beta')
   })
 
   it.each([false, true])(
@@ -321,16 +328,6 @@ describe('a named tab whose session is swapped', () => {
     settle()
     expect(savedName('first')).toBe('Login')
     expect(savedName('second')).toBeNull()
-  })
-
-  it('still saves a rename another client makes after the switch', () => {
-    runSession('second')
-    settle()
-    now += 31_000
-    showName('From phone')
-    settle()
-    expect(savedName('second')).toBe('From phone')
-    expect(savedName('first')).toBe('Auth work')
   })
 
   it('does not copy the name when the tab closes right after the switch', () => {
