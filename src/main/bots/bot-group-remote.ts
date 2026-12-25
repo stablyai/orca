@@ -17,7 +17,7 @@ import {
   requirePeerMailServer
 } from '../runtime/orchestration/federation/peer-mail/peer-mail-delivery'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
-import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { remoteQuestionSummary } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../runtime/orchestration/federation/remote-owned/remote-server-unreachable'

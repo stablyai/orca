@@ -30,7 +30,7 @@ import type {
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
-import { botItemMailEvents } from '../../../../shared/bots/bot-item-note-runs'
+import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(

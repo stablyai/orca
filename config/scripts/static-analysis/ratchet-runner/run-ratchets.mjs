@@ -61,6 +61,7 @@ export const BUN_PREFERRED_RATCHETS = new Set([
   ...MAIN_BLOCKING_RATCHETS,
   path.basename(MAIN_BLOCKING_RUNNER),
   'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-runtime-electron-ratchet.mjs',
   'check-legacy-relay-fence-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-layout-writer-ratchets.mjs'

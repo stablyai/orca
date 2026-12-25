@@ -4964,9 +4964,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Nicht mehr anzeigen",
-        "titleOne": "macOS hat gerade eine Dateiabfrage angezeigt",
+        "fileAccessTitle": "macOS hat nach Dateizugriff gefragt",
         "titleMany": "macOS hat {{count}} Dateiabfragen angezeigt",
-        "subtitle": "Mit „Festplattenvollzugriff“ entfallen diese Abfragen.",
+        "subtitle": "Festplattenvollzugriff kann diese Abfragen reduzieren.",
         "enable": "Festplattenvollzugriff aktivieren",
         "close": "Schließen"
       },
@@ -16053,6 +16053,7 @@
           "forceUpdate": "Update erzwingen",
           "chip": "WSL",
           "notStartedAsWslHost": "Ein SSH-Host hat diesen Server gestartet, daher können keine Projekte hierher verschoben werden. Starte ihn als WSL-Host neu, um das zu beheben.",
+          "distroIdUnproven": "Dieser Server wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher können keine Projekte hierher verschoben werden. Starte ihn neu, um das zu beheben.",
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
@@ -29432,6 +29433,7 @@
       "automationsPendingMany": "{{n}} Automatisierungen sind auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
       "reset": "Der Verschiebevorgang wurde gestoppt und alles wurde wiederhergestellt. Die Projekte funktionieren auf diesem Computer wie zuvor; pausierte Terminals starten beim Öffnen wieder.",
       "resetReason": "Grund für den Abbruch: {{detail}}",
+      "resetHostNotProven": "Der Orca-Server in {{distro}} konnte nicht bestätigen, dass er in dieser Distribution läuft. Beende Orca und öffne es erneut, und verbinde dann den Host {{distro}} in den Einstellungen. Wenn dort „Als WSL-Host neu starten“ angeboten wird, wähle es. Versuche es dann erneut.",
       "waiting": "Der Verschiebevorgang hat den {{distro}}-Host möglicherweise erreicht, aber der Host antwortet nicht. Diese Projekte bleiben hier schreibgeschützt, bis der Host wieder antwortet. Den Host in den Einstellungen verbinden, dann diesen Dialog erneut öffnen und einen Verschiebevorgang starten: Orca schließt zuerst den bisherigen Vorgang ab oder macht ihn rückgängig.",
       "reloading": "Wird neu geladen…",
       "reload": "Jetzt neu laden",
@@ -29480,13 +29482,16 @@
       "unknownTerminalService": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, ob noch eine andere Version seines Terminaldienstes läuft. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Ihren Computer neu.",
       "scopeChanged": "Ein Projekt wurde während der Vorbereitung des Verschiebevorgangs geändert, daher wurde nichts verschoben. Die Projekte prüfen und erneut versuchen.",
       "cancelled": "Verschieben abgebrochen. Es wurde nichts verschoben.",
+      "cancelledAfterPause": "Verschieben abgebrochen. Es wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder.",
       "finishedEarlierMove": "Orca hat zunächst einen früheren Verschiebevorgang nach {{distro}} abgeschlossen. Das Fenster neu laden und dann diesen Verschiebevorgang erneut starten.",
       "hostLaunchUnproven": "Der Orca-Server in {{distro}} läuft mit dieser Orca-Version, kann diese Projekte aber nicht übernehmen, daher hilft ein Update nicht. Er wurde möglicherweise außerhalb der WSL-Hosts gestartet, etwa von einem SSH-Host. Entferne den Host {{distro}} in den Einstellungen und füge ihn dann erneut hinzu.",
       "hostNotWslLaunched": "Der Orca-Server in {{distro}} wurde nicht als WSL-Host gestartet (meist hat ihn ein SSH-Host für diese Distribution gestartet), daher kann er diese Projekte nicht übernehmen. Ein Update hilft nicht. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
+      "hostDistroIdUnproven": "Der Orca-Server in {{distro}} wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher kann er diese Projekte nicht übernehmen. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
       "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
       "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
-      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
+      "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Erneut versuchen. Wenn das weiterhin passiert, schließen Sie zuerst dieses Fenster."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -35150,7 +35155,6 @@
       "add": "Bots oder Gruppenchats hinzufügen",
       "delete": "Ordner löschen",
       "keep": "„{{name}}“ löschen? Bots und Gruppenchats kehren auf die oberste Ebene zurück. Alle Unterhaltungen bleiben erhalten.",
-      "destination": "Verschieben nach",
       "moveInto": "Ausgewählte Einträge in „{{name}}“ verschieben.",
       "moveCount": "Auswahl in einen neuen Ordner verschieben ({{count}}).",
       "explain": "Halte zusammengehörige Bots und Gruppenchats in der Seitenleiste zusammen.",
@@ -35170,7 +35174,6 @@
       "imageError": "Dieses Bild konnte nicht geladen werden. Versuche es mit einer anderen Datei.",
       "formats": "PNG, JPEG oder WebP, bis zu 10 MB",
       "local": "Dieser Computer",
-      "find": "Bots und Gruppenchats suchen",
       "noMore": "Keine weiteren Bots oder Gruppenchats verfügbar.",
       "move": "In Ordner verschieben",
       "up": "Nach oben verschieben",

@@ -159,4 +159,39 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('does not treat a stored worktree parent as a folder', () => {
+    // Recheck listing holds only C; B (parent A) and A exist only in stored lineage.
+    const raw = {
+      getBots: () => [],
+      getAllWorkspaceLineage: () => ({
+        'worktree:wt-b': {
+          childWorkspaceKey: 'worktree:wt-b',
+          parentWorkspaceKey: 'worktree:wt-a',
+          capturedAt: 1
+        },
+        'worktree:wt-c': {
+          childWorkspaceKey: 'worktree:wt-c',
+          parentWorkspaceKey: 'worktree:wt-b',
+          capturedAt: 1
+        }
+      }),
+      getAllWorktreeLineage: () => ({
+        'wt-b': { parentWorktreeId: 'wt-a' },
+        'wt-c': { parentWorktreeId: 'wt-b' }
+      }),
+      getAllCrossStoreWorkspaceLineage: () => ({}),
+      getWorktreeMeta: () => undefined
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by buildFolderMembership.
+    const store = raw as unknown as RuntimeStore
+    const c: RuntimeWorktreePsSummary = {
+      ...summary('wt-c', 'f-1'),
+      workspaceLineage: undefined,
+      parentWorktreeId: 'wt-b'
+    }
+    const membership = buildFolderMembership(store, [c])
+    expect(membership.siblingsOf(c)).toEqual([])
+    expect(membership.localFolderKeyOf(c)).toBeNull()
+  })
 })
