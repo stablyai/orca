@@ -4,7 +4,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import {
+  ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE,
+  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { buildSidebarHostOptions } from '../../../sidebar/worktree-list/controls/sidebar-host-options'
 import { TooltipProvider } from '../../../ui/tooltip'
@@ -140,6 +143,24 @@ describe('a WSL host row with projects still opened from Windows', () => {
             candidateVersion: '2.0.0',
             code: ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
             reason: 'not a WSL host',
+            forceable: false
+          }
+        }
+      },
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\a'
+    ],
+    [
+      'its server lacks the distro’s id',
+      {
+        status: {
+          environmentId: 'wsl:ubuntu',
+          distro: 'Ubuntu',
+          state: 'ready',
+          detail: null,
+          deferredUpdate: {
+            candidateVersion: '2.0.0',
+            code: ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE,
+            reason: 'no id',
             forceable: false
           }
         }

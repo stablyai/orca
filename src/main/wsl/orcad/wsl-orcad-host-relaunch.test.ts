@@ -3,6 +3,7 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import type { ServeReadiness } from '../../server/serve-readiness'
+import type { WslOrcadLaunchFacts } from './wsl-orcad-active-probe'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { WslOrcadIncumbent } from './wsl-orcad-incumbent'
 import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
@@ -42,7 +43,7 @@ vi.mock('../../managed-server/lifecycle/orcad-rollback-terminal-barrier', () => 
 }))
 vi.mock('../../managed-server/lifecycle/orcad-managed-wake', () => ({ wakeStoppedManagedOrcad }))
 
-const { relaunchAsWslHost } = await import('./wsl-orcad-host-relaunch')
+const { relaunchUnlessMoveReady } = await import('./wsl-orcad-host-relaunch')
 
 const IDLE: OrcadTerminalCensus = {
   liveSessions: 0,
@@ -55,7 +56,14 @@ const IDLE: OrcadTerminalCensus = {
 
 let environment = 0
 
-function relaunch(census: OrcadTerminalCensus, recounted: OrcadTerminalCensus = census) {
+const DISTRO_ID = '11111111-2222-3333-4444-555555555555'
+
+function relaunch(
+  census: OrcadTerminalCensus,
+  recounted: OrcadTerminalCensus = census,
+  launch: WslOrcadLaunchFacts = { mode: 'other', distroGuid: null },
+  distroId: string | null = DISTRO_ID
+) {
   const incumbent: WslOrcadIncumbent = {
     census,
     readiness: null,
@@ -64,7 +72,7 @@ function relaunch(census: OrcadTerminalCensus, recounted: OrcadTerminalCensus = 
   }
   // Restarts are remembered per environment for the session; keep cases independent.
   environment += 1
-  return relaunchAsWslHost({
+  return relaunchUnlessMoveReady({
     environmentId: `wsl-${environment}`,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stubbed incumbent read and stop never touch the context.
     context: {} as OrcadRemoteContext<WslOrcadHostTarget>,
@@ -74,15 +82,18 @@ function relaunch(census: OrcadTerminalCensus, recounted: OrcadTerminalCensus = 
     paired: null,
     moveRunning: false,
     readIncumbent: async () => incumbent,
+    launch,
+    connectDistroId: null,
+    rereadDistroId: async () => distroId,
     reprobe: async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relaunch only passes readiness through.
       readiness: {} as ServeReadiness,
-      launch: 'wsl-host' as const
+      launch: { mode: 'wsl-host' as const, distroGuid: DISTRO_ID }
     })
   })
 }
 
-describe('relaunchAsWslHost', () => {
+describe('relaunchUnlessMoveReady', () => {
   beforeEach(() => {
     stopIncumbent.mockReset()
     wakeStoppedManagedOrcad.mockReset()
@@ -126,6 +137,29 @@ describe('relaunchAsWslHost', () => {
     })
     expect(stopIncumbent).not.toHaveBeenCalled()
     expect(wakeStoppedManagedOrcad).not.toHaveBeenCalled()
+  })
+
+  describe('when a WSL host started the server without the distro’s id', () => {
+    const noId: WslOrcadLaunchFacts = { mode: 'wsl-host', distroGuid: null }
+
+    it('restarts it when nothing runs on it', async () => {
+      expect(await relaunch(IDLE, IDLE, noId)).toMatchObject({ ready: true, deferredUpdate: null })
+      expect(stopIncumbent).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps it serving, with the restart offered, while a terminal runs', async () => {
+      const busy = { ...IDLE, liveSessions: 1 }
+      expect(await relaunch(busy, busy, noId)).toMatchObject({
+        ready: true,
+        deferredUpdate: { code: 'orcad_distro_id_unproven', forceable: false }
+      })
+      expect(stopIncumbent).not.toHaveBeenCalled()
+    })
+
+    it('leaves it alone while Windows does not say the id', async () => {
+      expect(await relaunch(IDLE, IDLE, noId, null)).toBeNull()
+      expect(stopIncumbent).not.toHaveBeenCalled()
+    })
   })
 
   // The restart's wake met an interrupted activation whose relaunch the slot guard refused for

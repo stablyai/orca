@@ -125,3 +125,18 @@ describe("a planned move's terminal gate", () => {
     ])
   })
 })
+
+it('refuses before anything pauses when the host’s server cannot prove its distro', async () => {
+  const deps = relaunchedDeps()
+  const connectHost = async (distro: string) => {
+    const host = await deps.connectHost(distro)
+    return host && { ...host, serverState: 'restart-offered' as const }
+  }
+  expect(
+    await prepareWslMove({ ...deps, connectHost }, { distro: 'Ubuntu' }, 'move-1', new Date(0))
+  ).toMatchObject({
+    outcome: 'refused',
+    code: 'wsl_move_host_update_required',
+    detail: 'host-distro-id-unproven'
+  })
+})
