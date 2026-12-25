@@ -2220,6 +2220,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mettre en évidence les caractères ambigus",
+      "ambiguousCharactersDescription": "Encadrer les lettres qui ressemblent à des caractères ASCII courants, comme le i sans point turc. Le Markdown n'est jamais encadré.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambigu",
+      "ambiguousCharactersKeywordConfusable": "confusion",
+      "ambiguousCharactersKeywordHighlight": "surligner",
       "settingsFile": {
         "edit": "Modifier le fichier",
         "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
@@ -4344,6 +4350,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez `copilot login` à cet endroit.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l'API d'utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n'ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l'utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l'actualiser.",
+          "copilotCachedGhMissing": "Affichage de l'utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l'actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l'utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n'a pas pu actualiser l'utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l'utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l'actualiser.",
           "grokRefreshCancelled": "L'actualisation de l'utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "Délai d'attente dépassé pour la requête d'utilisation de Grok",
@@ -24453,7 +24464,9 @@
         "comments": "{{count}} commentaires",
         "unavailable": "Aperçu indisponible.",
         "retry": "Réessayer",
-        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer."
+        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer.",
+        "bareReferencesStopped": "Orca ne liera plus les numéros comme #123",
+        "stopLinkingBareReferences": "Ne plus afficher cet aperçu pour les numéros comme #123"
       },
       "webPeek": {
         "unavailable": "Aucun aperçu pour cette page."
@@ -26044,7 +26057,12 @@
         "backgroundCompactionCopy": "Prépare des résumés du contexte pendant que l’agent travaille dans Codex, Claude, Pi et OpenCode 2.3.1 ou version ultérieure. Ces résumés sont décomptés de votre quota même si le chat se termine avant la compaction du contexte.",
         "backgroundCompactionSearchCompact": "compacter",
         "backgroundCompactionSearchBackground": "arrière-plan",
-        "backgroundCompactionSearchContext": "contexte"
+        "backgroundCompactionSearchContext": "contexte",
+        "bareGitHubReferencesTitle": "Lier #123 à GitHub dans le chat",
+        "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
+        "bareGitHubReferencesSearchNumber": "numéro d'issue",
+        "bareGitHubReferencesSearchAutolink": "lien automatique",
+        "bareGitHubReferencesSearchPreview": "aperçu"
       },
       "voice": {
         "dictationLanguage": {
@@ -30990,11 +31008,12 @@
       "unknownTerminalService": "Rien n'a été déplacé, car Orca ne peut pas déterminer si une autre version de son service de terminaux est encore en cours d'exécution. Réessayez dans une minute. Si le problème persiste, redémarrez votre ordinateur.",
       "scopeChanged": "Un projet a changé pendant la préparation du déplacement : rien n'a donc été déplacé. Vérifiez les projets et réessayez.",
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
+      "earlierMoveWaitsForText": "Ce déplacement n'a pas démarré. Orca termine encore un déplacement précédent vers {{distro}}, qui attend les modifications non enregistrées des fichiers ci-dessous. Enregistrez ou annulez ces modifications, puis réessayez. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications. Redémarrer Orca termine aussi le déplacement précédent, mais peut supprimer ces modifications.",
       "cancelledAfterPause": "Déplacement annulé. Rien n'a été déplacé. Les terminaux en pause redémarrent quand vous les ouvrez.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",
       "mappedDriveUnverifiable": "Orca n'a pas pu vérifier une lettre de lecteur sur laquelle certains projets sont enregistrés. Assurez-vous que le lecteur est connecté, puis réessayez.",
       "nothingMovable": "Aucun de ces projets ne peut encore être déplacé vers l'hôte {{distro}}. Chacun indique pourquoi.",
-      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées de ces fichiers. Enregistrez-les ou fermez-les, puis réessayez :",
+      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées des fichiers ci-dessous. Enregistrez ou annulez ces modifications, puis réessayez. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications. Redémarrer Orca permet aussi de relancer le déplacement, mais peut supprimer ces modifications.",
       "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
       "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre."
     },
@@ -31171,6 +31190,23 @@
       "title": "Finalisation du déplacement du projet…",
       "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
       "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
+    },
+    "leftOut": {
+      "remove": "Retirer de cet ordinateur",
+      "nowOnHost": "Son dossier est maintenant un projet sur l’hôte {{distro}}.",
+      "removeFolderConfirm": "Cela retire seulement {{name}} d’Orca sur cet ordinateur. Ses fichiers restent où ils sont, et le script d’archivage de son groupe ne s’exécute pas.",
+      "adding": "Ajout…",
+      "openChats_one": "{{count}} chat ouvert dans ce projet sera fermé.",
+      "openChats_other": "{{count}} chats ouverts dans ce projet seront fermés.",
+      "openTerminals_one": "{{count}} terminal ouvert dans ce projet sera fermé.",
+      "openTerminals_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
+      "addConfirm": "Cela ouvre le même dossier comme nouveau projet sur l’hôte {{distro}} et démarre {{distro}} s’il est arrêté. Ses chats, son historique et ses automatisations restent sur cet ordinateur et ne suivent pas. La copie ici reste jusqu’à ce que vous la retiriez, mais ne peut plus être déplacée vers l’hôte.",
+      "addFolderConfirm": "Cela ouvre le même dossier comme nouveau projet de dossier sur l’hôte {{distro}}, hors de son groupe ici, et démarre {{distro}} s’il est arrêté. Ses chats, son historique et ses automatisations restent sur cet ordinateur et ne suivent pas. La copie ici reste jusqu’à ce que vous la retiriez.",
+      "removeFailed": "Impossible de retirer {{name}} d’Orca",
+      "removeLeavesHistory": "Rien ne change sur l’hôte {{distro}}. Les onglets et l’historique de terminal de cette copie sont retirés d’Orca, et ses chats n’apparaissent plus sous un projet. Ses automatisations restent listées mais ne s’exécutent plus. Rien de tout cela ne va sur l’hôte.",
+      "nowInHostProject": "Sur l’hôte {{distro}}, son dossier s’ouvre dans le projet situé à {{path}}.",
+      "openTerminals_many": "{{count}} terminaux ouverts dans ce projet seront fermés.",
+      "openChats_many": "{{count}} chats ouverts dans ce projet seront fermés."
     }
   },
   "automations": {
@@ -31419,7 +31455,11 @@
         "rerunPermissionDenied": "Vous n'avez pas l'autorisation de relancer les vérifications sur ce dépôt. Vérifiez les scopes de votre token GitHub.",
         "rerunTargetNotFound": "Ressource GitHub à relancer introuvable — elle a peut-être expiré ou été supprimée.",
         "rerunRejected": "Impossible de relancer les vérifications — {{detail}}",
-        "rerunFailed": "Échec de la relance des vérifications : {{detail}}"
+        "rerunFailed": "Échec de la relance des vérifications : {{detail}}",
+        "reviewBodyRequired": "Rédigez un commentaire pour envoyer cette review.",
+        "reviewHeadChanged": "Actualisez la pull request et examinez son dernier commit avant d'envoyer.",
+        "reviewOwnPullRequest": "GitHub ne vous permet pas d'approuver votre propre pull request ni d'y demander des modifications.",
+        "reviewPendingElsewhere": "Vous avez une review en cours sur GitHub pour cette pull request. Envoyez-la ou abandonnez-la d'abord sur GitHub."
       },
       "gitlab": {
         "projectUnresolved": "Impossible de déterminer le projet GitLab pour ce dépôt",
