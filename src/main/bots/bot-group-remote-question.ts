@@ -79,15 +79,13 @@ function remoteQuestionBody(
 }
 
 /** The room history a remote member may be sent: what was there when it joined, and posts made
- *  where it could be asked (with the members' follow-ups to them). */
+ *  where it could be asked (with the members' follow-ups to them), later remote answers included. */
 export function remoteVisibleHistory(
   history: readonly BotGroupMessage[],
   member: Pick<BotGroupRemoteMember, 'joinedAfter'>
 ): BotGroupMessage[] {
   const asked = new Set(
-    history.flatMap((message) =>
-      message.author.kind === 'owner' && message.remoteAsks !== undefined ? [message.sequence] : []
-    )
+    history.flatMap((message) => (message.remoteAsks !== undefined ? [message.sequence] : []))
   )
   return history.filter(
     (message) =>

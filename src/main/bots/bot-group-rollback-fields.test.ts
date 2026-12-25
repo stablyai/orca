@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
+import {
+  botGroupContext,
+  botGroupRemoteKey,
+  type BotGroup,
+  type BotGroupMessage
+} from '../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
+import {
+  collectRemoteAnswers,
+  remoteRoomMailArrived,
+  settleStoredRoomMail
+} from './bot-group-remote-answers'
+import { remoteVisibleHistory } from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { assertNotBotGroupHomeFolderWorkspace } from './bot-group-home-migration'
 import { BotGroupStore } from './bot-group-store'
@@ -73,12 +83,12 @@ function room(question = 'q-1') {
     return message
   }
   /** What the relay leaves here: the bot's answer, threaded on the question's id. */
-  const arrive = (requestId: string, answer: string) =>
+  const arrive = (requestId: string, answer: string, id = `msg_${requestId}`) =>
     orchestration.insertPeerMailMessage({
       conversationId: conversation.conversation_id,
       remoteParty: 'orca_session_id:atlas',
       message: {
-        id: `msg_${requestId}`,
+        id,
         from: 'Atlas on Build Box',
         to: botGroupRoomMailAddress(group.id),
         subject: 'Re: question',
@@ -143,6 +153,102 @@ describe('a remote answer arriving', () => {
     remoteRoomMailArrived(groups, group.id)
     expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
+  })
+
+  it('posts each later answer once, below what was written since, also after a restart', () => {
+    const { db, orchestration, groups, group, ask, arrive, unread, reply } = room()
+    const answers = () =>
+      groups.store
+        .messages(group.id)
+        .map(({ id, remoteAsks }) => [id, remoteAsks?.[0].reply])
+        .slice(1)
+    arrive('q-1', 'On it.')
+    arrive('q-1', 'Halfway.', 'later-1')
+    remoteRoomMailArrived(groups, group.id)
+    remoteRoomMailArrived(groups, group.id)
+    ask('post-2', 'q-2')
+    // The member has left and the app restarted before the result came.
+    groups.store.put({ ...group, remoteMembers: undefined })
+    arrive('q-1', 'Green on main.', 'later-2')
+    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
+    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
+    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'On it.' })
+    expect(answers()).toEqual([
+      ['remote:later-1', { kind: 'answer', text: 'Halfway.' }],
+      ['post-2', undefined],
+      ['remote:later-2', { kind: 'answer', text: 'Green on main.' }]
+    ])
+    expect(unread()).toEqual([])
+    expect(groups.store.remoteAskMessage('q-1')?.id).toBe('post-1')
+  })
+
+  it('keeps a later answer for its arrival when a page read places the first one', () => {
+    const { groups, group, arrive, unread } = room()
+    arrive('q-1', 'On it.')
+    arrive('q-1', 'Green on main.', 'later')
+    collectRemoteAnswers(groups, groups.store.messages(group.id))
+    expect(unread().map(({ id }) => id)).toEqual(['later'])
+    remoteRoomMailArrived(groups, group.id)
+    expect(groups.store.messages(group.id).map(({ id }) => id)).toEqual(['post-1', 'remote:later'])
+  })
+
+  it('does not bring back later answers an earlier build marked read', () => {
+    const { groups, group, orchestration, arrive } = room()
+    arrive('q-1', 'On it.')
+    arrive('q-1', 'Lost.', 'lost')
+    orchestration.markAsRead(['msg_q-1', 'lost'], { kind: 'orca' })
+    collectRemoteAnswers(groups, groups.store.messages(group.id))
+    settleStoredRoomMail(groups)
+    remoteRoomMailArrived(groups, group.id)
+    expect(groups.store.messages(group.id).map(({ id }) => id)).toEqual(['post-1'])
+  })
+
+  it('posts waiting later answers to several questions in arrival order, without old marks', () => {
+    const { groups, group, ask, arrive } = room()
+    ask('post-2', 'q-2')
+    arrive('q-1', 'One.')
+    arrive('q-2', 'Two.')
+    remoteRoomMailArrived(groups, group.id)
+    const post = groups.store.message('post-1')!
+    const marked = { ...post.remoteAsks![0], stopped: true as const, error: 'Timed out' }
+    groups.store.update({ ...post, remoteAsks: [marked] })
+    arrive('q-1', 'One b.', 'a')
+    arrive('q-2', 'Two b.', 'b')
+    arrive('q-1', 'One c.', 'c')
+    remoteRoomMailArrived(groups, group.id)
+    const lines = groups.store.messages(group.id).slice(2)
+    expect(lines.map(({ id }) => id)).toEqual(['remote:a', 'remote:b', 'remote:c'])
+    expect(lines[0].remoteAsks![0]).not.toHaveProperty('stopped')
+    expect(lines[0].remoteAsks![0]).not.toHaveProperty('error')
+  })
+
+  it('shows the others a later answer to an old question, and its author what came before it', () => {
+    const { groups, group, ask, arrive } = room()
+    arrive('q-1', 'On it.')
+    remoteRoomMailArrived(groups, group.id)
+    for (let index = 2; index <= 42; index += 1) {
+      const id = `post-${index}`
+      ask(id, `q-${index}`)
+      groups.store.update({ ...groups.store.message(id)!, text: `Note ${index}.`, remoteAsks: [] })
+    }
+    arrive('q-1', 'Green on main.', 'later')
+    remoteRoomMailArrived(groups, group.id)
+    const history = remoteVisibleHistory(groups.store.messages(group.id), ATLAS)
+    const contextOf = (botId: string) =>
+      botGroupContext(history, new Map(), { remoteKey: botGroupRemoteKey({ ...ATLAS, botId }) })
+    expect(contextOf('bot-1')).toContain('Green on main.')
+    expect(contextOf(ATLAS.botId)).toContain('Note 42.')
+  })
+
+  it('gives a member an answer that arrived while its room was being read', () => {
+    const { groups, group, arrive } = room()
+    const read = groups.store.messages(group.id)
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(collectRemoteAnswers(groups, read)[0].remoteAsks![0].reply).toEqual({
+      kind: 'answer',
+      text: 'Green on main.'
+    })
   })
 
   it('indexes questions asked before the index existed, past damaged posts', () => {
