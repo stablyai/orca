@@ -49,6 +49,10 @@ export async function applyOpenCodeRootModelOverlay(options: {
     return options.command
   }
   options.launchEnv.OPENCODE_CONFIG_CONTENT = configContent
+  // A resumed session is reattached as is; only a new one waits for its model in the catalog.
+  if (!rewrite.resumesSession) {
+    options.launchEnv.ORCA_OPENCODE_LAUNCH_MODEL = rewrite.model
+  }
   const deletion = options.envToDelete.indexOf('OPENCODE_CONFIG_CONTENT')
   if (deletion !== -1) {
     options.envToDelete.splice(deletion, 1)

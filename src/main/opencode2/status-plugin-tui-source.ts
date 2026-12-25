@@ -1,4 +1,5 @@
 import { getTuiStatusDeliverySource } from '../opencode/status-hooks/plugin-source/status-plugin-delivery-source'
+import { getOpenCode2LaunchModelSource } from './status-plugin-launch-model-source'
 
 // Report from each TUI’s own PTY and current session data so ownership and reconnects self-correct.
 export function getOpenCode2TuiSource(): string[] {
@@ -281,6 +282,7 @@ async function setupOpenCode2Tui(ctx) {
         void enqueueLifecycle(() => post("SessionStart", route ? { sessionID: route } : {}));
       }
     }
+    await waitForLaunchModel(ctx.data.location?.model);
     return async () => {
       try {
         disposed = true;
@@ -300,5 +302,5 @@ async function setupOpenCode2Tui(ctx) {
 
 `
     .split('\n')
-    .concat(getTuiStatusDeliverySource())
+    .concat(getTuiStatusDeliverySource(), getOpenCode2LaunchModelSource())
 }
