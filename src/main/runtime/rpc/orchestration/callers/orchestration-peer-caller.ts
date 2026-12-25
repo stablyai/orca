@@ -1,6 +1,10 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcMethod, RpcRequest, RpcStreamingMethod } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
+import {
+  isReplayOnlyRequest,
+  retryNotReplayable
+} from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isGeneratedId } from '../../../orchestration/db/generated-id'
 import { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
@@ -50,12 +54,26 @@ export function admitOrchestrationPeerCall(
       NO_EFFECTS
     )
   }
-  const caller = peerCoordinatorCaller(
-    runtime
+  let row
+  if (request.method === 'orchestration.workerStart' && isReplayOnlyRequest(request)) {
+    // Replaying a receipt must not recreate a Run after a reset.
+    const db = runtime.getExistingOrchestrationDbForReceipts()
+    row = db?.getPeerRunForConversation(peerRun.data.conversationId)
+    if (
+      !row ||
+      row.peer_fingerprint !== fingerprint ||
+      row.home_run_id !== peerRun.data.runId ||
+      row.state !== 'open' ||
+      !db?.getRunRaw(row.run_id)
+    ) {
+      throw retryNotReplayable(request.orchestrationRequestId, 'receipt_absent')
+    }
+  } else {
+    row = runtime
       .getOrchestrationDb()
-      .admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data }),
-    peerRun.data.coordinatorApprovalsEnabled === true
-  )
+      .admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data })
+  }
+  const caller = peerCoordinatorCaller(row, peerRun.data.coordinatorApprovalsEnabled === true)
   // Terminal attestation and pane keys name callers on the host that has them, never this one.
   const peerRequest = { ...request, orchestrationCompatibilityEvidence: undefined }
   const params: unknown = request.params

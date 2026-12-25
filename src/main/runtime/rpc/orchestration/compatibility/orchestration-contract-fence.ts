@@ -14,10 +14,10 @@ export function orchestrationMigrationFence(
   meta: RpcEnvelopeMeta
 ): RpcResponse | undefined {
   let reason: OrchestrationMigrationReason | undefined
-  // Before the read and legacy routes: replay-only is admitted for its one producer, nothing else.
+  // Admit only the calls whose existing receipt can be replayed.
   if (isReplayOnlyRequest(request)) {
     reason =
-      isKeyedWorkerDone(request) || isKeyedAgentSend(request)
+      isKeyedWorkerDone(request) || isKeyedAgentSend(request) || isForwardedWorkerStart(request)
         ? undefined
         : 'client_contract_unsupported'
   } else if (!isOrchestrationMutation(request.method, request.params)) {
@@ -38,6 +38,21 @@ export function orchestrationMigrationFence(
     'orchestration_migration_required',
     'This orchestration mutation uses an obsolete contract. No effects were applied.',
     orchestrationMigrationData(reason)
+  )
+}
+
+function isForwardedWorkerStart(request: RpcRequest): boolean {
+  const params = request.params
+  return (
+    request.method === 'orchestration.workerStart' &&
+    !!request.orchestrationPeerRun &&
+    typeof request.orchestrationRequestId === 'string' &&
+    request.orchestrationRequestId.length > 0 &&
+    typeof params === 'object' &&
+    params !== null &&
+    !('on' in params) &&
+    'adoptTaskId' in params &&
+    typeof params.adoptTaskId === 'string'
   )
 }
 
