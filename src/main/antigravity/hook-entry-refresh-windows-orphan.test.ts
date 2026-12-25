@@ -60,7 +60,11 @@ vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () =>
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
 
-import { ANTIGRAVITY_EVENTS, type AntigravityEvent } from './hook-events'
+import {
+  ANTIGRAVITY_EVENTS,
+  ANTIGRAVITY_REPAIRED_EVENTS,
+  type AntigravityEvent
+} from './hook-events'
 import { AntigravityHookService } from './hook-service'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
@@ -82,7 +86,13 @@ const getBundle = (raw: string): Record<string, unknown> => {
   return parsed['orca-status']
 }
 
-const listEventCommands = (bundle: Record<string, unknown>, event: AntigravityEvent): string[] => {
+const listEventCommands = (
+  bundle: Record<string, unknown>,
+  target: AntigravityEvent | AntigravityEvent['eventName']
+): string[] => {
+  const event = ANTIGRAVITY_REPAIRED_EVENTS.find(
+    ({ eventName }) => eventName === (typeof target === 'string' ? target : target.eventName)
+  )!
   const definitions = bundle[event.eventName]
   if (!Array.isArray(definitions)) {
     return []
@@ -175,26 +185,26 @@ describe('Antigravity Windows startup refresh and upgrade', () => {
       const hooksAfterRefresh = readFileSync(configPath(), 'utf8')
       const refreshedBundle = getBundle(hooksAfterRefresh)
       const expectedByEvent = Object.fromEntries(
-        ANTIGRAVITY_EVENTS.map((ev) => [ev.eventName, expectedCommand(ev)])
+        ANTIGRAVITY_REPAIRED_EVENTS.map((ev) => [ev.eventName, expectedCommand(ev)])
       )
-      expect(listEventCommands(refreshedBundle, ANTIGRAVITY_EVENTS[0])).toEqual([
+      expect(listEventCommands(refreshedBundle, 'PreInvocation')).toEqual([
         expectedByEvent.PreInvocation
       ])
-      expect(listEventCommands(refreshedBundle, ANTIGRAVITY_EVENTS[1])).toEqual([
+      expect(listEventCommands(refreshedBundle, 'PostInvocation')).toEqual([
         expectedByEvent.PostInvocation
       ])
-      expect(listEventCommands(refreshedBundle, ANTIGRAVITY_EVENTS[2])).toEqual([
+      expect(listEventCommands(refreshedBundle, 'Stop')).toEqual([
         'echo user-stop',
         expectedByEvent.Stop,
         expectedByEvent.Stop
       ])
-      expect(listEventCommands(refreshedBundle, ANTIGRAVITY_EVENTS[3])).toEqual([
+      expect(listEventCommands(refreshedBundle, 'PreToolUse')).toEqual([
         userEditedPreTool,
         expectedByEvent.PreToolUse,
         expectedByEvent.PreToolUse,
         expectedByEvent.PreToolUse
       ])
-      expect(listEventCommands(refreshedBundle, ANTIGRAVITY_EVENTS[4])).toEqual([
+      expect(listEventCommands(refreshedBundle, 'PostToolUse')).toEqual([
         expectedByEvent.PostToolUse
       ])
 
@@ -204,19 +214,20 @@ describe('Antigravity Windows startup refresh and upgrade', () => {
       expect(existsSync(`${configPath()}.bak`)).toBe(false)
       expect(readFileSync(configPath(), 'utf8')).toBe(hooksAfterRefresh)
 
-      // Install deduplicates mixed duplicates to one owned command per event (counting commands, not definitions).
+      // Install drops the retired PostInvocation hook and deduplicates mixed duplicates to one owned command per event (counting commands, not definitions).
       expect((await service.install()).state).toBe('installed')
       const installedBundle = getBundle(readFileSync(configPath(), 'utf8'))
+      expect(installedBundle).not.toHaveProperty('PostInvocation')
       for (const ev of ANTIGRAVITY_EVENTS) {
         const commands = listEventCommands(installedBundle, ev)
         const owned = commands.filter((c) => c !== userEditedPreTool && c !== 'echo user-stop')
         expect(owned, ev.eventName).toEqual([expectedByEvent[ev.eventName]])
       }
-      expect(listEventCommands(installedBundle, ANTIGRAVITY_EVENTS[2])).toEqual([
+      expect(listEventCommands(installedBundle, 'Stop')).toEqual([
         'echo user-stop',
         expectedByEvent.Stop
       ])
-      expect(listEventCommands(installedBundle, ANTIGRAVITY_EVENTS[3])).toEqual([
+      expect(listEventCommands(installedBundle, 'PreToolUse')).toEqual([
         userEditedPreTool,
         expectedByEvent.PreToolUse
       ])

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { larkPeopleFound } from '../../shared/bots/bot-people-found'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
@@ -268,6 +269,36 @@ describe('listLarkCandidatePeople', () => {
       })
       expect(listAppStates).not.toHaveBeenCalled()
       expect(messagePass).not.toHaveBeenCalled()
+    } finally {
+      store.close()
+    }
+  })
+
+  it('tells groups with the same name apart by Chat ID, even when the query finds only one', async () => {
+    const first = 'oc_aaaaaaaaaaaaaaaaaaaaaaaaaa111111'
+    const second = 'oc_aaaaaaaaaaaaaaaaaaaaaaaaaa222222'
+    const { host, store } = makeHost({
+      listChats: async () => ({
+        items: [
+          { chatId: first, name: 'Launch' },
+          { chatId: second, name: 'Launch ' },
+          { chatId: 'oc_ops', name: 'Ops' }
+        ],
+        hasMore: false
+      }),
+      listChatMembers: async () => ({ items: [], hasMore: false })
+    })
+    const namesFor = async (query: string) =>
+      larkPeopleFound(
+        await listLarkCandidatePeople(host, APP_ID, OWN_APPS, query, 1_000)
+      ).members.map(({ id, name }) => [id, name])
+    try {
+      expect(await namesFor('')).toEqual([
+        [first, 'Launch (oc_…111111)'],
+        [second, 'Launch (oc_…222222)'],
+        ['oc_ops', 'Ops']
+      ])
+      expect(await namesFor(second)).toEqual([[second, 'Launch (oc_…222222)']])
     } finally {
       store.close()
     }

@@ -1,3 +1,4 @@
+import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/journal-tool-output-cap'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { estimateStructuredAgentSessionItemBytes } from './structured-agent-session-event-sink-estimate'
@@ -30,12 +31,20 @@ export function createStructuredAgentSessionResolvedAppend(
     publish: boolean,
     onOutcome?: (outcome: JournalStepOutcome) => void
   ) => {
+    // Only the SQL writer needs space for retained text. This can give the request its own transaction.
+    const retained =
+      resolution.kind === 'codex-kept-tool' &&
+      resolution.body.kind === 'tool-call' &&
+      (!resolution.body.output ||
+        resolution.body.exitCode != null ||
+        resolution.body.state === 'failed') &&
+      !resolution.body.mcpApp
     const admission = queue.submit({
       bytes: reservedBytes,
       steps: (bound) => [
         {
           kind: 'resolved-item',
-          reservedBytes,
+          reservedBytes: reservedBytes + (retained ? 6 * JOURNAL_TOOL_OUTPUT_CAP_BYTES : 0),
           resolution,
           options: structuredAgentSessionJournalAppendOptions(bound.fence, options)
         }

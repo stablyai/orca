@@ -50,6 +50,19 @@ export type AgentSessionConversationOutline = {
   omittedEntries: number
 }
 
+/** The rail's one rule for loaded and older rows: only what a person wrote, never an agent's mail,
+ *  Orca's own turn or an automation's run. */
+export function isPersonWrittenNativeChatMessage(
+  message: Pick<NativeChatMessage, 'role' | 'orcaNotice' | 'from' | 'automationRun'>
+): boolean {
+  return (
+    message.role === 'user' &&
+    message.orcaNotice === undefined &&
+    message.from === undefined &&
+    message.automationRun === undefined
+  )
+}
+
 export type NativeChatUserMessagePreview = { text: string; imageCount: number }
 
 const previews = new WeakMap<readonly NativeChatBlock[], NativeChatUserMessagePreview>()
@@ -189,17 +202,12 @@ export function projectAgentSessionConversationOutline(
     if (
       sequence === undefined ||
       stopped.has(message.id) ||
-      message.role !== 'user' ||
-      message.orcaNotice !== undefined ||
-      message.from !== undefined ||
+      !isPersonWrittenNativeChatMessage(message) ||
       !nativeChatRowRendersContent(message.blocks)
     ) {
       continue
     }
-    // An automation's run ticks by its automation's name, as its row reads.
-    const preview = message.automationRun
-      ? { text: message.automationRun.automation.name, imageCount: 0 }
-      : (facts?.userPreview(message) ?? nativeChatUserMessagePreview(message))
+    const preview = facts?.userPreview(message) ?? nativeChatUserMessagePreview(message)
     const turnKey = turnKeys[index]
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({

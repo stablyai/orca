@@ -5,14 +5,18 @@ import {
 import { EmulatorError } from './emulator-errors'
 import { runSimctl } from './simctl-command'
 
-export async function installSimulatorApp(udid: string, appPath: string): Promise<void> {
+export async function installSimulatorApp(
+  udid: string,
+  appPath: string,
+  timeoutMs = SIMULATOR_INSTALL_TIMEOUT_MS
+): Promise<void> {
   if (!/\.app\/*$/i.test(appPath)) {
     throw new EmulatorError(
       'emulator_unsupported',
       'An iOS simulator installs only a .app bundle built for the simulator.'
     )
   }
-  await runSimctl(['install', udid, appPath], SIMULATOR_INSTALL_TIMEOUT_MS)
+  await runSimctl(['install', udid, appPath], timeoutMs)
 }
 
 export async function launchSimulatorApp(
