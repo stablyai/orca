@@ -41,7 +41,7 @@ import { defineMethod } from '../core'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { RpcDispatcher } from '../dispatcher'
-import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../methods/rpc-method-registry'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from '../methods/structured-sessions/catalog/structured-agent-session-options-read'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from '../methods/structured-sessions/conversation/structured-agent-session-prompt-response'
 import { BOT_METHODS } from '../methods/bots'
@@ -54,6 +54,8 @@ import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { BOT_ITEMS_METHODS } from '../methods/bots-items'
 import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
 import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const SHARED = { id: 'bot-shared', folderWorkspaceId: 'home-shared' }
 const OTHER = { id: 'bot-other', folderWorkspaceId: 'home-other' }
@@ -768,7 +770,7 @@ describe('the share guard', () => {
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
-    const shared = botShareMethodNames().filter(
+    const shared = botShareMethodNames(ALL_RPC_METHODS).filter(
       (name) => !/^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./.test(name)
     )
     expect(shared.sort()).toEqual(

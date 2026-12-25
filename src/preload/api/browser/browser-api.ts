@@ -29,10 +29,6 @@ import type {
   BrowserUserAgentMode
 } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type {
-  BrowserClientPageMetadataParams,
-  BrowserClientPageMetadataPublishOutcome
-} from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import type {
   BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
@@ -159,11 +155,6 @@ export type BrowserApi = {
     state: BrowserViewportScrollState
   }) => void
   setAnnotationViewportBridge: (args: BrowserSetAnnotationViewportBridgeArgs) => Promise<boolean>
-  /** Uses the owning runtime's host lease. */
-  publishClientPageMetadata: (args: {
-    environmentId: string
-    params: BrowserClientPageMetadataParams
-  }) => Promise<BrowserClientPageMetadataPublishOutcome>
   onGuestLoadFailed: (
     callback: (args: { browserPageId: string; loadError: BrowserLoadError }) => void
   ) => () => void
