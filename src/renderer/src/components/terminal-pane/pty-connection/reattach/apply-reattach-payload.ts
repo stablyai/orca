@@ -19,10 +19,12 @@ import {
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
+import { createPlaceholderImageReplay } from './placeholder-image-restore'
 import { mainStartsPane } from '../spawn/main-starts-pane'
 import {
   fitReattachedPaneToGrid,
   noteReattachAltFrameSkip,
+  resizePaneForReplay,
   readColdRestoreDestinationRows
 } from './reattach-grid-fit'
 
@@ -35,7 +37,11 @@ export function createReattachPayloadHandlers(
 ): {
   applyReattachPayload: () => Promise<void>
   fitAfterReattachRestore: () => Promise<void>
+  restoreImagesAfterPresent: () => Promise<void>
 } {
+  const { writeReplayText, writeEscapeTail, restoreImagesAfterPresent } =
+    createPlaceholderImageReplay(session, ctx)
+
   const applyReattachPayload = async (): Promise<void> => {
     if (!ctx.isCurrentReattachPayload()) {
       return
@@ -58,17 +64,8 @@ export function createReattachPayloadHandlers(
         ctx.connectResult.snapshotCols,
         ctx.connectResult.snapshotRows
       )
-      if (
-        snapshotDimensions &&
-        (session.pane.terminal.cols !== snapshotDimensions.cols ||
-          session.pane.terminal.rows !== snapshotDimensions.rows)
-      ) {
-        session.suppressStructuralReplayPtyResize = true
-        try {
-          session.pane.terminal.resize(snapshotDimensions.cols, snapshotDimensions.rows)
-        } finally {
-          session.suppressStructuralReplayPtyResize = false
-        }
+      if (snapshotDimensions) {
+        resizePaneForReplay(session, snapshotDimensions.cols, snapshotDimensions.rows)
       }
       session.writeReplayData(
         `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[3J\x1b[H`
@@ -94,13 +91,16 @@ export function createReattachPayloadHandlers(
         Boolean(ctx.connectResult.coldRestore) ||
         (!session.shouldPreserveAgentReattachModes() &&
           !(ctx.connectResult.isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen))
-      session.writeReplayData(
+      const pendingReplayText = writeReplayText([
         `${groundDaemonSnapshot ? RESET_GRAPHIC_RENDITION : ''}${
           daemonAltFrameSkippable
             ? snapshotPrefixAnsi + snapshotFrameRestoreAnsi
             : daemonSnapshotReplay
         }`
-      )
+      ])
+      if (pendingReplayText && !(await pendingReplayText)) {
+        return
+      }
       session.writeReplayEpilogue(
         session.chooseReattachReplayReset(
           daemonSnapshotReplay,
@@ -111,10 +111,10 @@ export function createReattachPayloadHandlers(
       )
       if (ctx.connectResult.pendingEscapeTailAnsi) {
         // Why last: re-arm the dangling mid-escape after the reset (whose ESC would abort it) so the live continuation completes it (#7329).
-        session.writeReplayData(ctx.connectResult.pendingEscapeTailAnsi)
+        writeEscapeTail(ctx.connectResult.pendingEscapeTailAnsi)
       }
       // The initial attach backlog can contain bytes already painted by this snapshot.
-      session.setRestoredSnapshotBaseline(
+      session.restoredSnapshot.set(
         ctx.ptyId,
         { seq: ctx.connectResult.snapshotSeq },
         restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
@@ -144,32 +144,27 @@ export function createReattachPayloadHandlers(
         session.rememberReattachPayloadAgentSignal(modelData, modelSnapshot.lastTitle)
         const modelCols = modelSnapshot.cols
         const modelRows = modelSnapshot.rows
-        if (
-          hasPositiveTerminalDimensions(modelCols, modelRows) &&
-          (session.pane.terminal.cols !== modelCols || session.pane.terminal.rows !== modelRows)
-        ) {
+        if (hasPositiveTerminalDimensions(modelCols, modelRows)) {
           // Why: replay at the snapshot's own dimensions (see the daemon-snapshot branch, #7279).
-          session.suppressStructuralReplayPtyResize = true
-          try {
-            session.pane.terminal.resize(modelCols, modelRows)
-          } finally {
-            session.suppressStructuralReplayPtyResize = false
-          }
+          resizePaneForReplay(session, modelCols, modelRows)
         }
         session.applySnapshotKittyKeyboardModes(modelData, {
           kittyKeyboardFlags: modelSnapshot.kittyKeyboardFlags,
           snapshotSeq: modelSnapshot.seq
         })
         // Share alt-screen rebuild with model snapshots; nesting replay coordinators here would deadlock.
-        for (const replayChunk of buildMainModelSnapshotReplayWrites(modelSnapshot, {
-          skipAltFrame: noteReattachAltFrameSkip(
-            ctx,
-            shouldSkipAltFrameForWidthMismatch(modelCols, readProposedTerminalCols(session.pane)),
-            modelCols
-          ),
-          paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-        })) {
-          session.writeReplayData(replayChunk)
+        const pendingReplayText = writeReplayText(
+          buildMainModelSnapshotReplayWrites(modelSnapshot, {
+            skipAltFrame: noteReattachAltFrameSkip(
+              ctx,
+              shouldSkipAltFrameForWidthMismatch(modelCols, readProposedTerminalCols(session.pane)),
+              modelCols
+            ),
+            paneOnAlternateScreen: session.isPaneOnAlternateScreen()
+          })
+        )
+        if (pendingReplayText && !(await pendingReplayText)) {
+          return
         }
         session.writeReplayEpilogue(
           session.chooseReattachReplayReset(
@@ -184,10 +179,10 @@ export function createReattachPayloadHandlers(
         writeTerminalColorState(session.pane.terminal, modelSnapshot.colorState)
         if (modelSnapshot.pendingEscapeTailAnsi) {
           // Why last: re-arm the dangling mid-escape after the reset so the live continuation completes it (#7329).
-          session.writeReplayData(modelSnapshot.pendingEscapeTailAnsi)
+          writeEscapeTail(modelSnapshot.pendingEscapeTailAnsi)
         }
         // Why: main sampled its delivery backlog with the snapshot; the baseline drops/slices deferred and live chunks the snapshot already covers.
-        session.setRestoredSnapshotBaseline(
+        session.restoredSnapshot.set(
           ctx.ptyId,
           modelSnapshot,
           restoredSnapshotPaintsPrintableContent(modelSnapshot)
@@ -212,9 +207,12 @@ export function createReattachPayloadHandlers(
         )
         // Replay Kitty pushes with set semantics to avoid stack growth; fresh mirrors stay unproven for negotiations predating replay.
         session.kittyKeyboardModes.adoptSnapshot(ctx.connectResult.replay, undefined)
-        session.writeReplayData(
+        const pendingReplayText = writeReplayText([
           `${ctx.connectResult.coldRestore ? RESET_GRAPHIC_RENDITION : ''}${ctx.connectResult.replay}`
-        )
+        ])
+        if (pendingReplayText && !(await pendingReplayText)) {
+          return
+        }
         session.writeReplayEpilogue(
           session.chooseReattachReplayReset(
             ctx.connectResult.replay,
@@ -316,5 +314,5 @@ export function createReattachPayloadHandlers(
 
   const fitAfterReattachRestore = (): Promise<void> => fitReattachedPaneToGrid(session, ctx)
 
-  return { applyReattachPayload, fitAfterReattachRestore }
+  return { applyReattachPayload, fitAfterReattachRestore, restoreImagesAfterPresent }
 }

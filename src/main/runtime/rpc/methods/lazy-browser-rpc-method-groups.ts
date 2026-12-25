@@ -1,6 +1,6 @@
 import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 
-export const LAZY_BROWSER_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
+export const LAZY_BROWSER_RPC_METHOD_GROUPS = [
   prefixRpcMethodGroup(
     ['browser.', 'desktopBrowserBridge.'],
     async () => {
@@ -52,4 +52,4 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       ]
     }
   )
-]
+] as const satisfies readonly LazyRpcMethodGroup[]

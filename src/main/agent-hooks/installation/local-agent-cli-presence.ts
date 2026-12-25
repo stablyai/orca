@@ -192,9 +192,9 @@ export async function hydrateAgentCliShellPath(
   }
 }
 
-async function resolveSearchPath(
-  options: DetectOptions,
-  platform: NodeJS.Platform
+export async function resolveSearchPath(
+  options: Pick<DetectOptions, 'pathEnv'> = {},
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   if (options.pathEnv !== undefined) {
     return options.pathEnv

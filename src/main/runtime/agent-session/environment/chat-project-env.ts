@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { actsForOwner } from '../../../../shared/bots/bot-acts-for'
+import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
 import { lastOrchestrationDbRecovery } from '../../orchestration/db/orchestration-db-file'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import {
@@ -162,7 +162,7 @@ async function mayReceiveProjectEnv(
     }
   }
   if (db) {
-    const stamp = db.getBotConversationActsFor(root)
+    const stamp = db.botConversationActsFor.getBotConversationActsFor(root)
     if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
       return false
     }

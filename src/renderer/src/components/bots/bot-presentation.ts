@@ -7,8 +7,8 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { BOT_AVATAR_TOO_BUSY } from '../../../../shared/bots/bot-avatar-square'
-import { refusedForOlderHostPurposeLimit } from '../../../../shared/bots/bot-proposal'
+import { BOT_AVATAR_TOO_BUSY } from '../../../../shared/bots/avatars/bot-avatar-square'
+import { refusedForOlderHostPurposeLimit } from '../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import {
   agentSessionRefusalFailure,
@@ -22,6 +22,7 @@ import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -68,7 +69,7 @@ export function botFailureMessage(error: unknown): string | null {
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
-  const text = botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  const text = botFailureMessage(error) ?? errorMessage(error)
   return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
