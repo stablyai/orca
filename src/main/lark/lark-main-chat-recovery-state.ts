@@ -1,8 +1,60 @@
-// Pure state-record helpers and isolated per-chat/per-app lookup budget for main-chat recovery.
-import { resolveLarkGroupThread } from './lark-group-reply-mode'
-import { larkConversationExternalId } from './lark-message-text'
+// Pure state-record helpers, eligibility checks, and lookup budget for main-chat recovery.
+import type { Bot } from '../../shared/bot-types'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
+import type { LarkAppCredential } from './lark-credential-store'
+import { effectiveLarkGroupReplyMode, resolveLarkGroupThread } from './lark-group-reply-mode'
+import { isLarkAddressedToOther, larkConversationExternalId } from './lark-message-text'
 import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
+
+export const isMainChatRecord = (t: Pick<LarkThreadRecord, 'replyMode' | 'threadId'>): boolean =>
+  effectiveLarkGroupReplyMode(t.replyMode, t.threadId) === 'main_chat'
+
+export const hasExactParentBinding = (
+  stateStore: LarkStateStore,
+  appId: string,
+  parentId?: string
+): boolean =>
+  Boolean(
+    parentId &&
+    (stateStore.findThread(appId, { replyMessageId: parentId }) ||
+      stateStore.findThread(appId, { threadId: parentId }))
+  )
+
+export function canRecoverMainChatParent(
+  bot: Pick<Bot, 'paused' | 'members'> | null | undefined,
+  app: Pick<LarkAppCredential, 'appId' | 'botId' | 'botOpenId' | 'ownerOpenId'>,
+  event: LarkInboundMessageEvent,
+  mentionedBot: boolean,
+  getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
+): boolean {
+  if (
+    !bot ||
+    bot.paused ||
+    (!mentionedBot && isLarkAddressedToOther(event.mentions, app.botOpenId))
+  ) {
+    return false
+  }
+  if (event.senderType !== 'user') {
+    if (!mentionedBot) {
+      return false
+    }
+    if (event.writtenFor) {
+      if (getApp?.(event.writtenFor.appId)?.botId === app.botId) {
+        return false
+      }
+      return (
+        localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.writtenFor.openId) !==
+          null || localGroupAllowed(bot, 'lark', app.appId, event.chatId)
+      )
+    }
+    return localSenderRole(bot, 'lark', app.appId, null, event.senderOpenId) !== null
+  }
+  return (
+    localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId) !== null ||
+    (mentionedBot && localGroupAllowed(bot, 'lark', app.appId, event.chatId))
+  )
+}
 
 export type LarkThreadPendingPreview = {
   readonly cardMessageId?: string
@@ -167,5 +219,76 @@ export function registerChatOpening(
       openingsMap.delete(chatKey)
     }
     resolve()
+  }
+}
+
+export function planGroupRecovery(params: {
+  stateStore: LarkStateStore
+  bot: Pick<Bot, 'paused' | 'members'> | null | undefined
+  app: Pick<LarkAppCredential, 'appId' | 'botId' | 'botOpenId' | 'ownerOpenId'>
+  event: LarkInboundMessageEvent
+  mentionedBot: boolean
+  pending: (id?: string) => string | undefined
+  existingNow?: string
+  hasResolver: boolean
+  activeOpenings?: ReadonlySet<Promise<void>>
+  hasAsking: boolean
+  getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
+}): {
+  eligible: boolean
+  resolveBotAsker: boolean
+  waitForOpenings?: readonly Promise<void>[]
+  needsRecoveryNow: boolean
+  trackOpening: boolean
+  hasMainChatInGroup: () => boolean
+} {
+  const {
+    stateStore,
+    bot,
+    app,
+    event,
+    mentionedBot,
+    pending,
+    existingNow,
+    hasResolver,
+    activeOpenings,
+    hasAsking,
+    getApp
+  } = params
+  const { appId, threadId } = event
+  const unboundOpening =
+    !threadId && !existingNow && !pending(event.parentId) && !pending(event.rootId)
+  // Root-only matches must not suppress parent recovery when parentId itself is unrecorded.
+  const parentUnboundNow = Boolean(
+    !threadId &&
+    event.parentId &&
+    !hasExactParentBinding(stateStore, appId, event.parentId) &&
+    !pending(event.parentId)
+  )
+  const eligible = canRecoverMainChatParent(bot, app, event, mentionedBot, getApp)
+  const hasMainChatInGroup = (): boolean =>
+    stateStore
+      .listThreadsForApp(appId)
+      .some((t) => t.chatId === event.chatId && isMainChatRecord(t))
+  const hasOpening = Boolean(activeOpenings && activeOpenings.size > 0)
+  const canLookup = Boolean(hasResolver && hasMainChatInGroup())
+  const resolveBotAsker = Boolean(
+    event.senderType !== 'user' &&
+    hasAsking &&
+    mentionedBot &&
+    parentUnboundNow &&
+    bot &&
+    !bot.paused &&
+    (hasOpening || canLookup)
+  )
+  const mayRecover = eligible || resolveBotAsker
+  return {
+    eligible,
+    resolveBotAsker,
+    waitForOpenings:
+      parentUnboundNow && mayRecover && hasOpening ? [...activeOpenings!] : undefined,
+    needsRecoveryNow: Boolean(parentUnboundNow && mayRecover && canLookup),
+    trackOpening: Boolean(unboundOpening && mentionedBot && eligible),
+    hasMainChatInGroup
   }
 }

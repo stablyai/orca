@@ -119,7 +119,8 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true)
       }
     }
-    await runLarkGroupInOrder(this.deps, this.topicQueues, app, event, runSerializedByKey, run)
+    const { deps, topicQueues: queues } = this
+    await runLarkGroupInOrder(deps, queues, app, event, runSerializedByKey, run, asking)
   }
 
   private inTopicOrder(event: LarkInboundMessageEvent, run: () => Promise<void>): Promise<void> {

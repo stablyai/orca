@@ -1,21 +1,23 @@
 // Cross-restart main-chat preview checkpoints, pre-flush parentId recovery, and router thread context.
 import type { Bot } from '../../shared/bot-types'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
 import type { LarkAppCredential } from './lark-credential-store'
-import { effectiveLarkGroupReplyMode, findGroupThreadForEvent } from './lark-group-reply-mode'
+import { findGroupThreadForEvent } from './lark-group-reply-mode'
 import { awaitWithinTimeout } from './lark-http-response'
 import {
   applyThreadHandledRecord,
   buildLarkThreadContext,
+  canRecoverMainChatParent,
   createParentLookupBudget,
+  hasExactParentBinding,
+  isMainChatRecord,
+  planGroupRecovery,
   registerChatOpening,
   setThreadPendingPreviewRecord,
   type LarkThreadPendingPreview
 } from './lark-main-chat-recovery-state'
-import { isLarkAddressedToOther } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
+import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 export {
@@ -31,20 +33,6 @@ const MAX_NON_OWN_PARENTS = 500
 const chatRecoveryGates = new WeakMap<Map<string, Promise<void>>, Map<string, Promise<void>>>()
 const chatOpenings = new WeakMap<Map<string, Promise<void>>, Map<string, Set<Promise<void>>>>()
 
-const isMainChatRecord = (t: Pick<LarkThreadRecord, 'replyMode' | 'threadId'>): boolean =>
-  effectiveLarkGroupReplyMode(t.replyMode, t.threadId) === 'main_chat'
-
-const hasExactParentBinding = (
-  stateStore: LarkStateStore,
-  appId: string,
-  parentId?: string
-): boolean =>
-  Boolean(
-    parentId &&
-    (stateStore.findThread(appId, { replyMessageId: parentId }) ||
-      stateStore.findThread(appId, { threadId: parentId }))
-  )
-
 function mapFor<V>(
   weak: WeakMap<Map<string, Promise<void>>, Map<string, V>>,
   queues: Map<string, Promise<void>>
@@ -57,33 +45,11 @@ function mapFor<V>(
   return inner
 }
 
-function canRecoverMainChatParent(
-  bot: Pick<Bot, 'paused' | 'members'> | null | undefined,
-  app: Pick<LarkAppCredential, 'appId' | 'botOpenId' | 'ownerOpenId'>,
-  event: LarkInboundMessageEvent,
-  mentionedBot: boolean
-): boolean {
-  if (
-    !bot ||
-    bot.paused ||
-    (!mentionedBot && isLarkAddressedToOther(event.mentions, app.botOpenId))
-  ) {
-    return false
-  }
-  const owner = event.senderType === 'user' ? app.ownerOpenId : null
-  if (localSenderRole(bot, 'lark', app.appId, owner, event.senderOpenId) !== null) {
-    return event.senderType === 'user' || mentionedBot
-  }
-  return (
-    event.senderType === 'user' &&
-    mentionedBot &&
-    localGroupAllowed(bot, 'lark', app.appId, event.chatId)
-  )
-}
-
 async function waitForGroupParent(
   deps: {
     stateStore: LarkStateStore
+    getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
+    getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
     resolveMainChatParent?: (
       app: LarkAppCredential,
       event: LarkInboundMessageEvent
@@ -91,18 +57,36 @@ async function waitForGroupParent(
   },
   app: LarkAppCredential,
   event: LarkInboundMessageEvent,
-  eligible: boolean,
-  pending: (id?: string) => string | undefined,
-  hasMainChatInGroup: () => boolean,
-  waitForOpenings?: readonly Promise<void>[]
+  options: {
+    eligible: boolean
+    mentionedBot: boolean
+    asking?: Promise<LarkInboundMessageEvent>
+    pending: (id?: string) => string | undefined
+    hasMainChatInGroup: () => boolean
+    waitForOpenings?: readonly Promise<void>[]
+  }
 ): Promise<void> {
+  const { mentionedBot, asking, pending, hasMainChatInGroup, waitForOpenings } = options
+  let eligible = options.eligible
+  if (event.senderType !== 'user' && asking) {
+    const resolved = await asking.catch(() => event)
+    eligible = canRecoverMainChatParent(
+      deps.getBot?.(app.botId),
+      app,
+      resolved,
+      mentionedBot,
+      deps.getApp
+    )
+  }
+  if (!eligible) {
+    return
+  }
   if (waitForOpenings && !hasExactParentBinding(deps.stateStore, event.appId, event.parentId)) {
     await awaitWithinTimeout(Promise.allSettled(waitForOpenings), PARENT_LOOKUP_TIMEOUT_MS).catch(
       () => undefined
     )
   }
   if (
-    eligible &&
     event.parentId &&
     deps.resolveMainChatParent &&
     !hasExactParentBinding(deps.stateStore, event.appId, event.parentId) &&
@@ -117,6 +101,7 @@ async function waitForGroupParent(
 export async function runLarkGroupInOrder(
   deps: {
     stateStore: LarkStateStore
+    getApp?: (appId: string) => Pick<LarkAppCredential, 'botId'> | null
     getBot?: (botId: string) => Pick<Bot, 'paused' | 'members'> | null
     resolveMainChatParent?: (
       app: LarkAppCredential,
@@ -131,7 +116,8 @@ export async function runLarkGroupInOrder(
     key: string,
     work: (release?: () => void) => Promise<void>
   ) => Promise<void>,
-  run: (onQueued?: () => void) => Promise<void>
+  run: (onQueued?: () => void) => Promise<void>,
+  asking?: Promise<LarkInboundMessageEvent>
 ): Promise<void> {
   const { appId, threadId } = event
   const pending = (id?: string) => (id && topicQueues.has(`${appId}:${id}`) ? id : undefined)
@@ -142,34 +128,23 @@ export async function runLarkGroupInOrder(
   const existingNow = !threadId
     ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
     : undefined
-  const unboundOpening =
-    !threadId && !existingNow && !pending(event.parentId) && !pending(event.rootId)
-  // Root-only matches must not suppress parent recovery when parentId itself is unrecorded.
-  const parentUnboundNow = Boolean(
-    !threadId &&
-    event.parentId &&
-    !hasExactParentBinding(deps.stateStore, appId, event.parentId) &&
-    !pending(event.parentId)
-  )
-  const eligible = canRecoverMainChatParent(deps.getBot?.(app.botId), app, event, mentionedBot)
   const openingsMap = !threadId ? mapFor(chatOpenings, topicQueues) : undefined
-  const activeOpenings = openingsMap?.get(chatKey)
   // Snapshot older openings before registering this opening so waits stay strictly acyclic.
-  const waitForOpenings =
-    parentUnboundNow && eligible && activeOpenings && activeOpenings.size > 0
-      ? [...activeOpenings]
-      : undefined
-  const hasMainChatInGroup = (): boolean =>
-    deps.stateStore
-      .listThreadsForApp(appId)
-      .some((t) => t.chatId === event.chatId && isMainChatRecord(t))
-  const needsRecoveryNow = Boolean(
-    parentUnboundNow && deps.resolveMainChatParent && eligible && hasMainChatInGroup()
-  )
+  const plan = planGroupRecovery({
+    stateStore: deps.stateStore,
+    bot: deps.getBot?.(app.botId),
+    app,
+    event,
+    mentionedBot,
+    pending,
+    existingNow,
+    hasResolver: Boolean(deps.resolveMainChatParent),
+    activeOpenings: openingsMap?.get(chatKey),
+    hasAsking: Boolean(asking),
+    getApp: deps.getApp
+  })
   const finishOpening =
-    openingsMap && unboundOpening && mentionedBot && eligible
-      ? registerChatOpening(openingsMap, chatKey)
-      : undefined
+    openingsMap && plan.trackOpening ? registerChatOpening(openingsMap, chatKey) : undefined
 
   const enqueue = (): Promise<void> => {
     const existing = !threadId
@@ -191,7 +166,7 @@ export async function runLarkGroupInOrder(
 
   const gates = !threadId ? mapFor(chatRecoveryGates, topicQueues) : undefined
   const prevGate = gates?.get(chatKey)
-  if (!gates || (!needsRecoveryNow && !waitForOpenings && !prevGate)) {
+  if (!gates || (!plan.needsRecoveryNow && !plan.waitForOpenings && !prevGate)) {
     try {
       return await enqueue()
     } finally {
@@ -205,15 +180,14 @@ export async function runLarkGroupInOrder(
   try {
     try {
       await prevGate
-      await waitForGroupParent(
-        deps,
-        app,
-        event,
-        eligible,
+      await waitForGroupParent(deps, app, event, {
+        eligible: plan.eligible,
+        mentionedBot,
+        asking: plan.resolveBotAsker ? asking : undefined,
         pending,
-        hasMainChatInGroup,
-        waitForOpenings
-      )
+        hasMainChatInGroup: plan.hasMainChatInGroup,
+        waitForOpenings: plan.waitForOpenings
+      })
       work = enqueue()
     } finally {
       if (gates.get(chatKey) === myGate) {
