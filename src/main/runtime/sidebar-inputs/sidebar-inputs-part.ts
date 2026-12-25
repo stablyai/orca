@@ -19,7 +19,9 @@ export class SidebarInputsPart implements SidebarInputs {
 
   readonly ownershipRows = new PairedServerRowsProducer({
     // Ownership needs a paired project's rows even with window-owned sidebars, where nothing polls.
-    fallbackDemand: ORCA_SIDEBAR_INPUTS_IS_MAIN ? () => this.showsPairedServerRows() : null,
+    fallbackDemand: ORCA_SIDEBAR_INPUTS_IS_MAIN
+      ? () => showsPairedServerRows(this.sidebarInputsFeed, this.deps)
+      : null,
     hostLabelOverrides: () => getHostDisplayLabelOverrides(this.deps.host.store?.getSettings?.())
   })
 
@@ -36,7 +38,7 @@ export class SidebarInputsPart implements SidebarInputs {
 
   readonly sidebarInputsFeed = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new SidebarInputsFeed(
-        () => this.feedDomains(),
+        () => feedDomains(this, this.deps),
         (event) => this.deps.events.emitClientEvent(event)
       )
     : null
@@ -48,29 +50,37 @@ export class SidebarInputsPart implements SidebarInputs {
       : null
     this.workspaceRows = ORCA_SIDEBAR_INPUTS_IS_MAIN ? createWorkspaceRows(deps) : null
   }
+}
 
-  private showsPairedServerRows(): boolean {
-    const { authoritativeWindowId } = this.deps.window
-    return (
-      this.sidebarInputsFeed?.subscribed === true ||
-      (authoritativeWindowId !== null &&
-        authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        this.deps.host.store?.getUI?.().sidebarOpen !== false)
-    )
-  }
+// Outside the class, so a build with the switch off drops them.
 
-  private feedDomains(): ReturnType<typeof sidebarInputsFeedDomains> {
-    return sidebarInputsFeedDomains({
-      facts: requireSwitchedOn(this.sidebarFacts),
-      pairedServerRows: requireSwitchedOn(this.pairedServerRows),
-      workspaceLifecycle: requireSwitchedOn(this.deps.workspaces.workspaceLifecycle),
-      workspaceRows: requireSwitchedOn(this.workspaceRows),
-      repoIcons: this.repoIconDataUrls,
-      store: () => this.deps.host.store,
-      onClientEvent: (listener, options) => this.deps.events.clientEvents.on(listener, options),
-      onInstallationIdLoaded: (id) => this.deps.host.setOwnStoreInstallationId(id)
-    })
-  }
+function showsPairedServerRows(
+  feed: SidebarInputsFeed | null,
+  { window, host }: SidebarInputsDeps
+): boolean {
+  const { authoritativeWindowId } = window
+  return (
+    feed?.subscribed === true ||
+    (authoritativeWindowId !== null &&
+      authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      host.store?.getUI?.().sidebarOpen !== false)
+  )
+}
+
+function feedDomains(
+  { sidebarFacts, pairedServerRows, workspaceRows, repoIconDataUrls }: SidebarInputsPart,
+  { host, events, workspaces }: SidebarInputsDeps
+): ReturnType<typeof sidebarInputsFeedDomains> {
+  return sidebarInputsFeedDomains({
+    facts: requireSwitchedOn(sidebarFacts),
+    pairedServerRows: requireSwitchedOn(pairedServerRows),
+    workspaceLifecycle: requireSwitchedOn(workspaces.workspaceLifecycle),
+    workspaceRows: requireSwitchedOn(workspaceRows),
+    repoIcons: repoIconDataUrls,
+    store: () => host.store,
+    onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
+    onInstallationIdLoaded: (id) => host.setOwnStoreInstallationId(id)
+  })
 }
 
 function createSidebarFacts(
