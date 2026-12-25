@@ -211,12 +211,6 @@ export function BotToolEditor({
   return (
     <form
       className={cn('flex min-h-0 min-w-0 flex-col gap-4', heading && 'flex-1')}
-      onBlur={(event) => {
-        // Reading as a button is pressed could move it out from under the click.
-        if (unread && !event.relatedTarget?.matches('button, #bot-tool-source')) {
-          readSource(source)
-        }
-      }}
       onSubmit={(event) => {
         event.preventDefault()
         if (!canSubmit) {
@@ -328,6 +322,12 @@ export function BotToolEditor({
             <div
               id="bot-tool-details"
               ref={detailsRef}
+              onFocus={(event) => {
+                // Reading as a button is pressed could move it out from under the click.
+                if (unread && !event.target.matches('button')) {
+                  readSource(source)
+                }
+              }}
               onClickCapture={() => {
                 // The clicked button then edits the details just read.
                 if (unread) {
