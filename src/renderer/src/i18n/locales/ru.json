@@ -24915,6 +24915,7 @@
         "openTerminal": "Ответить в терминале",
         "recommended": "Рекомендуется",
         "stepOf": "{{value0}} из {{value1}}",
+        "nextQuestion": "Следующий вопрос",
         "back": "Назад",
         "skipAndSubmit": "Пропустить и отправить",
         "needsAnswer": "Нужен ваш ответ",

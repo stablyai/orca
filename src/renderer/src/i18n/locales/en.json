@@ -24096,6 +24096,7 @@
         "openTerminal": "Answer in terminal",
         "recommended": "Recommended",
         "stepOf": "{{value0}} of {{value1}}",
+        "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
         "needsAnswer": "Needs your answer",

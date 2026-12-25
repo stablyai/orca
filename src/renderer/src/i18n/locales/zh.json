@@ -22663,6 +22663,7 @@
         "openTerminal": "在终端中回答",
         "recommended": "推荐",
         "stepOf": "第 {{value0}} 个，共 {{value1}} 个",
+        "nextQuestion": "下一个问题",
         "back": "返回",
         "skipAndSubmit": "跳过并提交",
         "needsAnswer": "需要你的回答",

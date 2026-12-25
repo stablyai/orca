@@ -23042,6 +23042,7 @@
         "openTerminal": "Responder en la terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
+        "nextQuestion": "Siguiente pregunta",
         "back": "Atrás",
         "skipAndSubmit": "Omitir y enviar",
         "needsAnswer": "Necesita tu respuesta",

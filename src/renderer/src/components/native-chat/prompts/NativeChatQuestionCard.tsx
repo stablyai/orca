@@ -170,7 +170,6 @@ export function NativeChatQuestionCard({
   const skipAndSubmit = confirmLabel === 'submit' && !currentAnswered && total > 1 && canSkipSteps
   const outlinedConfirm =
     skipAndSubmit || nothingToSend || (requiresEveryAnswer && !currentAnswered)
-  const currentTypedAnswerChosen = typedAnswerChosen(index)
 
   const submitAll = (sel: number[][], oth: string[]): void => {
     if (latchRef.current || blockedRef.current) {
@@ -287,7 +286,7 @@ export function NativeChatQuestionCard({
       compact={typedOnly}
       inline={inlineAnswerSubmit}
       value={otherText[index] ?? ''}
-      chosen={currentTypedAnswerChosen}
+      chosen={typedAnswerChosen(index)}
       disabled={isSubmitting}
       takesFocus={q.options.length === 0}
       placeholder={answerPlaceholder}
@@ -363,6 +362,7 @@ export function NativeChatQuestionCard({
                 question={renderNativeChatQuestion(q.question, look?.renderQuestion)}
                 disabled={isSubmitting}
                 cancelDisabled={isCancelling}
+                onNext={() => goTo(index + 1)}
                 onCollapse={collapse}
                 onCancel={cancel}
               />
