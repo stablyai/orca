@@ -132,7 +132,7 @@ it('opens recovered text in its own workspace, in the active one when that is go
   expect(recovered()).toEqual({ other: 'here::/other', gone: 'here::/main' })
 
   useAppStore.setState({
-    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
+    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', false)]])
   })
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ server: 'there::/srv' })
@@ -141,7 +141,7 @@ it('opens recovered text in its own workspace, in the active one when that is go
 
 const connect = () =>
   useAppStore.setState({
-    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
+    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', false)]])
   })
 const noServerRows = {
   worktreesByRepo: {
@@ -381,7 +381,7 @@ it('leaves the text to the window that took the workspace, and once it is back o
   ownedBy({ [workspaceIdentityOf(SERVER, ws)]: 'win-2' })
   readSaved([draft('read meanwhile', 'server')])
   useAppStore.setState({
-    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
+    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', false)]])
   })
   await settle()
   expect(created).toEqual([])

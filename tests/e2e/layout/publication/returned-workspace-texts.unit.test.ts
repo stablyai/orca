@@ -37,6 +37,7 @@ import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 
 const ENV = 'env-returned'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -45,6 +46,7 @@ const FILE = '/away/a.txt'
 const FOLDER = 'folder:notes'
 const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
+  recoveredCopies: [] as string[],
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
   ): { close: () => void; resync: () => void } => ({ close() {}, resync() {} })
@@ -59,6 +61,21 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
   callRuntimeRpc: async () => ({ ok: true, result: {} })
+}))
+
+vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
+  createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
+    mocks.recoveredCopies.push(path)
+    const relativePath = 'a (recovered).txt'
+    return {
+      filePath: `${path}/${relativePath}`,
+      relativePath,
+      worktreeId,
+      language: 'plaintext',
+      isUntitled: true,
+      mode: 'edit'
+    }
+  }
 }))
 
 let profileDir: string
@@ -281,6 +298,7 @@ beforeEach(async () => {
     }
   }
   patches.length = 0
+  mocks.recoveredCopies.length = 0
   vi.stubGlobal('window', {
     api: {
       worktrees: {},
@@ -585,4 +603,40 @@ it('forgets the text of a second window that stayed open over Disconnect once it
     draftsRemove: [pureClientDraftTabKey(AWAY, FILE)]
   })
   expect(allKeptTexts()).toEqual([])
+})
+
+/** At a start no tab of this window shows the texts yet, so they wait beside them. */
+async function startAgain(): Promise<void> {
+  const own = saved.openFilesByWorktree?.[AWAY] ?? []
+  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY] ?? []
+  useAppStore.setState({
+    openFiles: [],
+    editorDrafts: {},
+    unifiedTabsByWorktree: {},
+    groupsByWorktree: {},
+    activeWorktreeId: HERE,
+    activeWorkspaceExecutionHostId: HOST,
+    workspaceSessionReady: true,
+    strandedEditorDrafts: { [AWAY]: unsavedDraftFiles([...own, ...kept]) }
+  })
+  recoverStrandedEditorDrafts()
+  await connectAgain()
+}
+
+it('opens a text set aside at a start once, in the tab the first frame brings', async () => {
+  discardShownTexts()
+  await vi.waitFor(() => expect(allKeptTexts()).toEqual([]))
+  await closeSecondWindowOverDisconnect()
+  await startAgain()
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
+  expect(mocks.recoveredCopies).toEqual([])
+})
+
+it("recovers the text of a closed second window beside this one's own at a start", async () => {
+  await closeSecondWindowOverDisconnect()
+  await startAgain()
+  await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(1))
+  expect(shownTexts().tabs).toContainEqual([FILE, 'typed'])
 })
