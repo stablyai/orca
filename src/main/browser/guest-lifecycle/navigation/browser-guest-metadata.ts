@@ -162,6 +162,11 @@ export function installBrowserGuestMetadata({
     }
     loading = true
     publish('start')
+    // Loading was already announced, before the guest had named where it is going.
+    const browserPageId = resolveOwner()
+    if (browserPageId) {
+      notifyBrowserGuestMetadataObservers(browserPageId)
+    }
   }
   const onStartLoading = (): void => {
     if (guest.isLoadingMainFrame() && !isChromiumInternalErrorUrl(guest.getURL())) {
