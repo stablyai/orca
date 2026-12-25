@@ -14,4 +14,10 @@ describe('classifyPullRequestUpdateError', () => {
       detail: stderr
     })
   })
+
+  it('still reads a timeout that gh itself reports', () => {
+    expect(classifyPullRequestUpdateError('Post https://api.github.com: timeout').type).toBe(
+      'network_error'
+    )
+  })
 })
