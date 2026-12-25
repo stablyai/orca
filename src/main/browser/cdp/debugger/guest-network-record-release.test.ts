@@ -18,7 +18,10 @@ function openPage() {
     sent,
     connected: true,
     devToolsOpen: false,
-    devToolsWebContents: null as object | null,
+    docked: false,
+    get devToolsWebContents(): object | null {
+      return page.docked ? {} : null
+    },
     debugger: Object.assign(new EventEmitter(), { isAttached: () => true, sendCommand }),
     isDestroyed: () => false,
     isDevToolsOpened: () => page.devToolsOpen,
@@ -58,9 +61,9 @@ it('never resets network state that a client or DevTools set', async () => {
   other.devToolsOpen = true
   expect(await page.poll()).toEqual([])
   other.devToolsOpen = false
-  other.devToolsWebContents = {}
+  other.docked = true
   expect(await page.poll()).toEqual([])
-  other.devToolsWebContents = null
+  other.docked = false
   other.send('Network.setExtraHTTPHeaders')
   other.connected = false
   expect(await other.poll()).toEqual([])
