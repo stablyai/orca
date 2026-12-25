@@ -564,3 +564,56 @@ it('restores a saved colon level when the same family resumes on a hyphen level'
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(low)
 })
+
+it('recognizes a saved bare gateway family moved under a unique grouped selector without replacing the session', () => {
+  const cursor = '{"v":1,"auth":"agy-login","model":"gw/model-x","mcp":[]}'
+  const groupedModels = makeDualModels('gw/model-x:high', [
+    ['gw/model-x:medium', 'Model X (Medium)'],
+    ['gw/model-x:high', 'Model X (High)'],
+    ['gw/other-model', 'Other Model']
+  ])
+  const choices: [string, string][] = [
+    ['model-x-slug', 'Model X'],
+    ['gw/other-model', 'Other Model']
+  ]
+  const onGrouped = {
+    models: groupedModels,
+    configOptions: makeDualCfg('model-x-slug', choices, 'high', ['medium', 'high'])
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, onGrouped)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, onGrouped)).toBe('gw/model-x:high')
+
+  const onOther = {
+    models: groupedModels,
+    configOptions: makeDualCfg('gw/other-model', choices, 'high', ['medium', 'high'])
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, onOther)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, onOther)).toBe('model-x-slug')
+
+  const onStaleBare = {
+    models: groupedModels,
+    configOptions: makeDualCfg('gw/model-x', choices, 'high', ['medium', 'high'])
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, onStaleBare)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, onStaleBare)).toBe('model-x-slug')
+
+  // A family split across two selectors is not uniquely covered and still forces replacement.
+  const split = {
+    models: makeDualModels('gw/model-x:high', [
+      ['gw/model-x:medium', 'Model X (Medium)'],
+      ['gw/model-x:high', 'Model X (High)'],
+      ['gw/model-x:max', 'Model X Max (Max)']
+    ]),
+    configOptions: makeDualCfg(
+      'model-x-slug',
+      [
+        ['model-x-slug', 'Model X'],
+        ['model-x-max', 'Model X Max']
+      ],
+      'high',
+      ['medium', 'high']
+    )
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, split)).toBe(true)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, split)).toBeUndefined()
+})

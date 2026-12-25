@@ -394,4 +394,110 @@ describe('Antigravity backend-changed model restoration', () => {
       detail: { text: 'Gemini 3 Flash (low)', audience: 'log' }
     })
   })
+
+  it('restores a bare gateway family or concrete variant through its unique grouped selector on replacement', async () => {
+    const groupedResponse = (splitFamily = false) => ({
+      models: {
+        currentModelId: 'gw/other-model',
+        availableModels: [
+          { modelId: 'gw/other-model', name: 'Other Model' },
+          { modelId: 'gw/model-x:medium', name: 'Model X (Medium)' },
+          { modelId: 'gw/model-x:high', name: 'Model X (High)' },
+          ...(splitFamily ? [{ modelId: 'gw/model-x:max', name: 'Model X Max (Max)' }] : [])
+        ]
+      },
+      configOptions: [
+        {
+          id: 'model',
+          category: 'model',
+          name: 'Model',
+          type: 'select' as const,
+          currentValue: 'gw/other-model',
+          options: [
+            { value: 'gw/other-model', name: 'Other Model' },
+            { value: 'model-x-slug', name: 'Model X' },
+            ...(splitFamily ? [{ value: 'model-x-max', name: 'Model X Max' }] : [])
+          ]
+        },
+        {
+          id: 'thought_level',
+          category: 'thought_level',
+          name: 'Thought Level',
+          type: 'select' as const,
+          currentValue: 'high',
+          options: [
+            { value: 'medium', name: 'Medium' },
+            { value: 'high', name: 'High' }
+          ]
+        }
+      ]
+    })
+
+    const barePinned = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x","mcp":[]}',
+      intendedOptions: { model: 'gw/model-x' },
+      response: groupedResponse()
+    })
+    expect(barePinned.writes).toEqual([['model', 'model-x-slug']])
+    expect(barePinned.opened.reportedOptions).toMatchObject({
+      model: 'model-x-slug',
+      effort: 'high'
+    })
+    expect(barePinned.opened.link?.handle.resumeCursor).toBe(
+      '{"v":1,"auth":"gemini-api-key","model":"gw/model-x:high","mcp":[]}'
+    )
+
+    const bareWithEffort = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x","mcp":[]}',
+      intendedOptions: { model: 'gw/model-x', effort: 'medium' },
+      response: groupedResponse()
+    })
+    expect(bareWithEffort.writes).toEqual([
+      ['model', 'model-x-slug'],
+      ['thought_level', 'medium']
+    ])
+    expect(bareWithEffort.opened.link?.handle.resumeCursor).toBe(
+      '{"v":1,"auth":"gemini-api-key","model":"gw/model-x:medium","mcp":[]}'
+    )
+
+    const bareKeepingLastEffort = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x:medium","mcp":[]}',
+      intendedOptions: { model: 'gw/model-x' },
+      response: groupedResponse()
+    })
+    expect(bareKeepingLastEffort.writes).toEqual([
+      ['model', 'model-x-slug'],
+      ['thought_level', 'medium']
+    ])
+    expect(bareKeepingLastEffort.opened.link?.handle.resumeCursor).toBe(
+      '{"v":1,"auth":"gemini-api-key","model":"gw/model-x:medium","mcp":[]}'
+    )
+
+    const concreteUnpinned = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x:medium","mcp":[]}',
+      response: groupedResponse()
+    })
+    expect(concreteUnpinned.writes).toEqual([
+      ['model', 'model-x-slug'],
+      ['thought_level', 'medium']
+    ])
+    expect(concreteUnpinned.opened.link?.handle.resumeCursor).toBe(
+      '{"v":1,"auth":"gemini-api-key","model":"gw/model-x:medium","mcp":[]}'
+    )
+
+    const splitFailure = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x","mcp":[]}',
+      intendedOptions: { model: 'gw/model-x' },
+      response: groupedResponse(true)
+    }).catch((error: unknown) => error)
+    expect(splitFailure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(splitFailure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(splitFailure.fact).toEqual({
+      kind: 'modelUnavailable',
+      detail: { text: 'gw/model-x', audience: 'log' },
+      modelConfirmedGone: true
+    })
+  })
 })

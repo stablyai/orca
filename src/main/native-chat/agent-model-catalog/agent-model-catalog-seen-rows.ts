@@ -29,6 +29,35 @@ function listedUnderNewSpelling(
   )
 }
 
+/** A bare single-model row is superseded once the listing represents that same label with a unique
+ *  grouped selector carrying effort levels (#81469). */
+function listedAsGroupedModel(
+  row: AgentSessionModelOption,
+  listed: readonly AgentSessionModelOption[]
+): boolean {
+  if (row.efforts.length > 0 || !row.label) {
+    return false
+  }
+  let match: AgentSessionModelOption | undefined
+  for (const model of listed) {
+    if (model.label !== row.label) {
+      continue
+    }
+    if (match !== undefined) {
+      return false
+    }
+    match = model
+  }
+  return match !== undefined && match.efforts.length > 0
+}
+
+function supersededRow(
+  row: AgentSessionModelOption,
+  listed: readonly AgentSessionModelOption[]
+): boolean {
+  return listedUnderNewSpelling(row, listed) || listedAsGroupedModel(row, listed)
+}
+
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds
  *  to it; after a shorter probe the next read lists again in 5 minutes. */
 export function seenAgentModelRows(
@@ -52,8 +81,7 @@ export function seenAgentModelRows(
   return {
     models: [
       ...seen.filter(
-        (row) =>
-          !listed.some((model) => model.id === row.id) && !listedUnderNewSpelling(row, listed)
+        (row) => !listed.some((model) => model.id === row.id) && !supersededRow(row, listed)
       ),
       ...listed
     ],
@@ -77,7 +105,9 @@ export function withSeenRows(
   if (!entry || !seen) {
     return entry
   }
-  const missing = seen.models.filter((row) => !entry.models.some((model) => model.id === row.id))
+  const missing = seen.models.filter(
+    (row) => !entry.models.some((model) => model.id === row.id) && !supersededRow(row, entry.models)
+  )
   return {
     ...entry,
     models: [...entry.models, ...missing.map((row) => ({ ...row, isDefault: false }))],

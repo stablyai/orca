@@ -180,6 +180,43 @@ describe('Antigravity grouped selector cold resume', () => {
     expect(colon.writes).toEqual([])
     expect(colon.result.resumeCursor).toBe(cursorFor('gemini-helium:high'))
   })
+
+  it('cold-resumes a saved bare gateway family through its unique grouped selector and upgrades the cursor', async () => {
+    const choices: [string, string][] = [
+      ['model-x-slug', 'Model X'],
+      ['gw/other-model', 'Other Model']
+    ]
+    const efforts = ['medium', 'high']
+    const models = {
+      currentModelId: 'gw/model-x:high',
+      availableModels: [
+        { modelId: 'gw/model-x:medium', name: 'Model X (Medium)' },
+        { modelId: 'gw/model-x:high', name: 'Model X (High)' },
+        { modelId: 'gw/other-model', name: 'Other Model' }
+      ]
+    }
+    const alreadyActive = await resumeWith(makeConfig('model-x-slug', 'high', choices, efforts), {
+      saved: 'gw/model-x',
+      models
+    })
+    expect(alreadyActive.writes).toEqual([])
+    expect(alreadyActive.result.resumeCursor).toBe(cursorFor('gw/model-x:high'))
+
+    const switched = await resumeWith(makeConfig('gw/other-model', 'high', choices, efforts), {
+      saved: 'gw/model-x',
+      models,
+      onWrite: (value) => makeConfig(value, 'high', choices, efforts)
+    })
+    expect(switched.writes).toEqual(['model=model-x-slug'])
+    expect(switched.result.resumeCursor).toBe(cursorFor('gw/model-x:high'))
+
+    await expect(
+      resumeWith(makeConfig('gw/other-model', 'high', choices, efforts), {
+        saved: 'gw/model-x',
+        models
+      })
+    ).rejects.toThrow('antigravity did not restore the saved model model-x-slug')
+  })
 })
 
 describe('mid-session ACP resumeCursor sync', () => {

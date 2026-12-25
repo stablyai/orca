@@ -83,6 +83,82 @@ it('a shorter probe drops a remembered row only once it lists that model under i
   expect(ids()).toEqual(after.map((model) => model.id))
 })
 
+it('drops a remembered bare model row once a live or shorter listing replaces it with a unique grouped selector', () => {
+  const bareUnobserved = {
+    id: 'gw/model-x',
+    label: 'Model X',
+    isDefault: false,
+    efforts: [],
+    effortsKnown: false as const
+  }
+  const bareObserved = {
+    id: 'gw/model-x',
+    label: 'Model X',
+    isDefault: false,
+    efforts: []
+  }
+  const grouped = {
+    id: 'model-x-slug',
+    label: 'Model X',
+    isDefault: false,
+    efforts: [
+      { value: 'medium', label: 'Medium' },
+      { value: 'high', label: 'High' }
+    ]
+  }
+  const otherA = { id: 'gw/other-a', label: 'Other A', isDefault: false, efforts: [] }
+  const otherB = { id: 'gw/other-b', label: 'Other B', isDefault: false, efforts: [] }
+
+  // Live listings always merge into seen; dropping the superseded bare row keeps seen from growing.
+  const liveCatalog = catalog()
+  liveCatalog.write([bareUnobserved, otherA, otherB], 'live')
+  liveCatalog.write([grouped, otherA, otherB], 'live')
+  expect(liveCatalog.ids()).toEqual(['model-x-slug', 'gw/other-a', 'gw/other-b'])
+
+  // A shorter probe drops only the superseded bare row and preserves omitted rows and 5-minute relist.
+  const shortCatalog = catalog()
+  shortCatalog.write([bareObserved, otherA, otherB], 'discovery')
+  shortCatalog.clock.now += MINUTE
+  shortCatalog.write([grouped, otherA], 'discovery')
+  const probed = shortCatalog.clock.now
+  expect(shortCatalog.ids()).toEqual(['model-x-slug', 'gw/other-a', 'gw/other-b'])
+  shortCatalog.clock.now = probed + 5 * MINUTE - 1
+  expect(shortCatalog.store.shouldRefresh('fp')).toBe(false)
+  shortCatalog.clock.now = probed + 5 * MINUTE
+  expect(shortCatalog.store.shouldRefresh('fp')).toBe(true)
+
+  // Self-heals when an older pre-upgrade chat re-reports the bare row before a fresh probe runs.
+  const healingCatalog = catalog()
+  healingCatalog.write([grouped, otherA], 'discovery')
+  healingCatalog.write([bareUnobserved, otherA], 'live')
+  healingCatalog.write([grouped, otherA], 'discovery')
+  expect(healingCatalog.ids()).toEqual(['model-x-slug', 'gw/other-a'])
+
+  // Non-grouped or ambiguous same-label rows do not drop the remembered bare row.
+  const guardedCatalog = catalog()
+  guardedCatalog.write([bareObserved, otherA, otherB], 'discovery')
+  guardedCatalog.write(
+    [{ id: 'gw/model-x-alt', label: 'Model X', isDefault: false, efforts: [] }, otherA],
+    'discovery'
+  )
+  expect(guardedCatalog.ids()).toEqual(expect.arrayContaining(['gw/model-x', 'gw/model-x-alt']))
+  guardedCatalog.write(
+    [
+      grouped,
+      {
+        id: 'model-x-slug-2',
+        label: 'Model X',
+        isDefault: false,
+        efforts: [{ value: 'high', label: 'High' }]
+      }
+    ],
+    'discovery'
+  )
+  expect(guardedCatalog.ids()).toEqual(
+    expect.arrayContaining(['gw/model-x', 'model-x-slug', 'model-x-slug-2'])
+  )
+})
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')

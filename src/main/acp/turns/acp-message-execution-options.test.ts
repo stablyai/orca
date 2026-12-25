@@ -180,8 +180,10 @@ function groupedGatewayHarness(splitFamily = false) {
     },
     'new'
   )
+  const writes: string[] = []
   const connection = {
     setConfigOption: async (id: string, value: string) => {
+      writes.push(`${id}=${value}`)
       if (id === 'thought_level') {
         return { configOptions: configForLevel(value) }
       }
@@ -200,10 +202,10 @@ function groupedGatewayHarness(splitFamily = false) {
   const optionSession = { spec, options, connection }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
   const session = { spec, options } as AcpStructuredSession
-  const send = (effort?: string) =>
+  const send = (effort?: string, model = 'gw/model-x') =>
     applyAcpMessageOptions(
       session,
-      { model: 'gw/model-x', effort },
+      { model, ...(effort !== undefined ? { effort } : {}) },
       (key, value) =>
         applyAcpSessionOption(
           optionSession,
@@ -212,7 +214,7 @@ function groupedGatewayHarness(splitFamily = false) {
         ),
       () => true
     )
-  return { options, send }
+  return { options, writes, send }
 }
 
 it.each([
@@ -222,6 +224,18 @@ it.each([
   const { options, send } = groupedGatewayHarness()
   await send(effort)
   expect(options.concreteModelId()).toBe(expectedModel)
+})
+
+it('sends a saved Antigravity concrete gateway variant through its unique grouped selector', async () => {
+  const { options, writes, send } = groupedGatewayHarness()
+  await send(undefined, 'gw/model-x:medium')
+  expect(writes).toEqual(['model=model-x-gateway', 'thought_level=medium'])
+  expect(options.concreteModelId()).toBe('gw/model-x:medium')
+
+  writes.length = 0
+  await send('high', 'gw/model-x:medium')
+  expect(writes).toEqual(['thought_level=high'])
+  expect(options.concreteModelId()).toBe('gw/model-x:high')
 })
 
 it.each([

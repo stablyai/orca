@@ -258,7 +258,14 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+  if (!model || session.options.appliedInput.get('model') === model) {
+    return options
+  }
+  const grouped = session.options.groupedSelection(model, rest.effort)
+  if (grouped) {
+    return { ...rest, ...grouped }
+  }
+  if (!unlistedChatModel) {
     return options
   }
   const { models } = session.options.read()
@@ -266,7 +273,7 @@ function withListedModel(
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel?.(model, models)
+  const named = unlistedChatModel(model, models)
   if (named) {
     return {
       ...rest,

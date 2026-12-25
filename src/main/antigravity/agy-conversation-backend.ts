@@ -9,7 +9,10 @@ import type {
 } from '../acp/launch/acp-launch-contract'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
 import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
-import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
+import {
+  groupedFamilySelector,
+  groupedSelectorVariants
+} from '../acp/options/acp-option-write-resolution'
 import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
@@ -104,7 +107,8 @@ function readSessionModels(response: SessionResponse) {
       current,
       concrete: current,
       count: available.length,
-      has: (id: string) => available.some((row) => row.modelId === id)
+      has: (id: string) => available.some((row) => row.modelId === id),
+      groupedSelector: (): string | null => null
     }
   }
 
@@ -135,8 +139,17 @@ function readSessionModels(response: SessionResponse) {
     }
     return false
   }
+  const families = ANTIGRAVITY_ACP_DIALECT.modelVariantFamilies
+  const groupedSelector = (id: string) =>
+    models && families && !selectors.has(id)
+      ? groupedFamilySelector(families, id, option, models)
+      : null
   const has = (id: string) => {
     if (selectors.has(id) || verified.has(id)) {
+      return true
+    }
+    if (groupedSelector(id) !== null) {
+      verified.add(id)
       return true
     }
     if (!available.some((row) => row.modelId === id) || !matchesVariant(id)) {
@@ -145,7 +158,7 @@ function readSessionModels(response: SessionResponse) {
     verified.add(id)
     return true
   }
-  return { current, concrete, count: choices.length, has }
+  return { current, concrete, count: choices.length, has, groupedSelector }
 }
 
 // Movement, restore and recording share the start response, never live option updates.
@@ -287,7 +300,11 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     if (!model) {
       return undefined
     }
-    const { has, current, concrete } = sessionModels(response)
-    return has(model) ? (model === current ? (concrete ?? model) : model) : undefined
+    const { has, current, concrete, groupedSelector } = sessionModels(response)
+    if (!has(model)) {
+      return undefined
+    }
+    const target = groupedSelector(model) ?? model
+    return target === current ? (concrete ?? target) : target
   }
 }
