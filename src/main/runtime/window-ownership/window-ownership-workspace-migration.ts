@@ -160,6 +160,15 @@ export function runRemapWindowItems(
     changedWorkspaces
   )
 
+  for (const [ws, groups] of staleGroups) {
+    const applied = state.appliedGroups.get(ws)
+    for (const groupId of groups.keys()) {
+      applied?.delete(groupId)
+    }
+    if (applied?.size === 0) {
+      state.appliedGroups.delete(ws)
+    }
+  }
   const groupsChanged = remapIdentityMapEntries(
     state.appliedGroups,
     identityOldToNew,

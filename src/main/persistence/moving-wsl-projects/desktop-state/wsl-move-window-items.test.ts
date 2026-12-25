@@ -5,12 +5,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   projectIdentityOf,
   workspaceIdentityOf,
-  type WindowClaim
+  type WindowClaim,
+  type WindowWorkspaceRef
 } from '../../../../shared/window-ownership/window-claims'
-import { WSL_MOVE_CUTOVER_PHASES } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  WSL_MOVE_CUTOVER_PHASES,
+  type WslMoveCutoverPhase
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
+import { createNoopWindowOwnershipPorts } from '../../../runtime/window-ownership/window-ownership-validation'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { withWslMovedWindowItems, wslMovedWindowItems } from './wsl-move-window-items'
@@ -28,21 +33,27 @@ let userDataPath: string
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-windows-'))
-  writeWslMoveCutover(
-    userDataPath,
-    wslMoveCutoverFixture('move-1', 'prepared', { driveFolders: DRIVE_FOLDERS })
-  )
+  recordMove(['prepared'])
 })
 afterEach(() => rmSync(userDataPath, { recursive: true, force: true }))
 
-function commitMove(): void {
-  const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-  for (const phase of WSL_MOVE_CUTOVER_PHASES.slice(1, committed + 1)) {
+function recordMove(phases: readonly WslMoveCutoverPhase[]): void {
+  for (const phase of phases) {
     writeWslMoveCutover(
       userDataPath,
-      wslMoveCutoverFixture('move-1', phase, { driveFolders: DRIVE_FOLDERS })
+      wslMoveCutoverFixture(
+        'move-1',
+        phase,
+        { driveFolders: DRIVE_FOLDERS },
+        { folderWorkspaceIds: ['notes'] }
+      )
     )
   }
+}
+
+function commitMove(): void {
+  const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
+  recordMove(WSL_MOVE_CUTOVER_PHASES.slice(1, committed + 1))
 }
 
 const saved = (windowKey: string, kind: 'workspace' | 'project' | 'tab', claim: WindowClaim) => ({
@@ -104,7 +115,13 @@ const APP_ROW = { id: LOCAL_APP, repoId: 'repo-1', hostId: 'local' } as Worktree
 async function openWindows(records: readonly (typeof WINDOWS)[number][]) {
   const layouts = new Map<string, WorkspaceLayout>()
   const setWindowPayload = vi.fn()
+  const serverWorkspaces: WindowWorkspaceRef[] = []
   const ownership = new WindowOwnershipService({
+    windows: {
+      ...createNoopWindowOwnershipPorts().windows,
+      isLive: () => true,
+      isReady: () => true
+    },
     persistence: { setWindowPayload, clearWindowPayload: () => {} },
     layout: {
       publishOwnerChange: () => {},
@@ -112,7 +129,10 @@ async function openWindows(records: readonly (typeof WINDOWS)[number][]) {
       hasLayoutPartition: () => true
     },
     catalog: {
-      getMembershipInput: () => ({ rows: [APP_ROW] }),
+      getMembershipInput: () => ({
+        rows: [APP_ROW],
+        listServerWorkspaces: () => serverWorkspaces
+      }),
       getRestoreCatalogSnapshot: () => ({
         registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
         existingFolderWorkspaces: new Set()
@@ -129,7 +149,7 @@ async function openWindows(records: readonly (typeof WINDOWS)[number][]) {
       windowKey: entry.windowKey,
       claims: entry.claims
     }))
-  return { ownership, layouts, setWindowPayload, claims }
+  return { ownership, layouts, setWindowPayload, claims, serverWorkspaces }
 }
 
 it('leaves each window what it held, on the new host, and saves it', async () => {
@@ -234,6 +254,71 @@ it("leaves a workspace with its window when another window's whole project moves
   expect(ownership.ownerOf(workspaceIdentityOf(HOST, HOST_APP))).toBe('win-on-host')
 })
 
+it.each([
+  ['the older window first', false],
+  ['the project window first', true]
+])(
+  'keeps a workspace with the window that has its project on the host, %s',
+  async (_order, last) => {
+    const project = saved('win-on-host', 'project', {
+      kind: 'project',
+      hostId: HOST,
+      repoId: 'repo-1'
+    })
+    const older = [WINDOWS[0], WINDOWS[2]]
+    const windows = last ? [project, ...older] : [...older, project]
+
+    const running = await openWindows(windows)
+    commitMove()
+    running.ownership.remapItems(wslMovedWindowItems(userDataPath))
+    const restarted = await openWindows(withWslMovedWindowItems(windows, userDataPath))
+
+    for (const { ownership, claims, serverWorkspaces } of [running, restarted]) {
+      expect(claims()).toEqual(
+        expect.arrayContaining(
+          windows.map(({ windowKey, payload }) => ({ windowKey, claims: payload.claims }))
+        )
+      )
+      serverWorkspaces.push({ hostId: HOST, workspaceKey: HOST_APP })
+      await ownership.reconcileMembershipNow()
+      const app = workspaceIdentityOf(HOST, HOST_APP)
+      expect(ownership.ownerOf(app)).toBe('win-on-host')
+      expect(ownership.groups.ownerOfGroup(app, 'group-notes')).toBe('win-on-host')
+    }
+  }
+)
+
+it('keeps a whole project in its window before and after the host lists it, also after a restart', async () => {
+  const project = [WINDOWS[1]]
+  const running = await openWindows(project)
+  const app = workspaceIdentityOf(HOST, HOST_APP)
+  commitMove()
+  running.ownership.remapItems(wslMovedWindowItems(userDataPath))
+  await running.ownership.reconcileMembershipNow()
+  expect(running.ownership.ownerOf(app)).toBe('win-project')
+
+  const restarted = await openWindows(withWslMovedWindowItems(project, userDataPath))
+  for (const { ownership, serverWorkspaces } of [running, restarted]) {
+    serverWorkspaces.push(
+      { hostId: HOST, workspaceKey: HOST_APP },
+      { hostId: HOST, workspaceKey: 'repo-2::/home/dev/repo-2' }
+    )
+    await ownership.reconcileMembershipNow()
+    expect(ownership.ownerOf(app)).toBe('win-project')
+    expect(ownership.ownerOf(workspaceIdentityOf(HOST, 'repo-2::/home/dev/repo-2'))).toBe('main')
+  }
+})
+
+it('reopens a pulled-out tab whose workspace the host lists late', async () => {
+  commitMove()
+  const { ownership, claims } = await openWindows(
+    withWslMovedWindowItems([WINDOWS[2]], userDataPath)
+  )
+  ownership.groups.noteLayoutCommitted()
+  await ownership.waitForOwnershipSettled()
+  expect(claims()).toHaveLength(1)
+})
+
 it('moves the tabs another window does not have, and closes the window of one it does', async () => {
   const group = (windowKey: string, hostId: typeof HOST | 'local', groupId: string) =>
     saved(windowKey, 'tab', {
@@ -262,4 +347,20 @@ it('moves the tabs another window does not have, and closes the window of one it
   ownership.groups.noteLayoutCommitted()
   await ownership.waitForOwnershipSettled()
   expect(claims().map(({ windowKey }) => windowKey)).toEqual(['win-moving-tab', 'win-tab'])
+})
+
+it('takes a folder workspace of the move to its host, and nothing another host has', () => {
+  commitMove()
+  const { workspace } = wslMovedWindowItems(userDataPath)
+
+  expect(workspace({ hostId: 'local', workspaceKey: 'folder:notes' })).toEqual({
+    hostId: HOST,
+    workspaceKey: 'folder:notes'
+  })
+  for (const stays of [
+    { hostId: 'local', workspaceKey: 'folder:other' },
+    { hostId: 'ssh:box', workspaceKey: LOCAL_APP }
+  ] as const) {
+    expect(workspace(stays)).toBe(stays)
+  }
 })

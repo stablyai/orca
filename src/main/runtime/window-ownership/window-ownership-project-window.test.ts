@@ -11,6 +11,13 @@ import {
 import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_REMOTE_CLIENT_CAPABILITY
+} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
 import { notifyWorkspaceOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
@@ -48,6 +55,26 @@ function row(id: string, repoId = REPO_A, overrides: Partial<Worktree> = {}): Wo
     lastActivityAt: 0,
     hostId: HOST,
     ...overrides
+  }
+}
+
+function verifiedServerStatus(environmentId: string): RuntimeHostStatusSnapshot {
+  return {
+    environmentId,
+    pairingRevision: 1,
+    sequence: 1,
+    checkedAt: 1,
+    verification: 'verified',
+    transport: 'ready',
+    status: {
+      runtimeId: `rt-${environmentId}`,
+      rendererGraphEpoch: 0,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      capabilities: [LAYOUT_INTENTS_RUNTIME_CAPABILITY, LAYOUT_REMOTE_CLIENT_CAPABILITY]
+    }
   }
 }
 
@@ -122,6 +149,7 @@ function makeHarness(
   const service = new WindowOwnershipService(ports, options)
   return {
     service,
+    windows: ports.windows,
     rows,
     lineageById,
     live,
@@ -412,6 +440,44 @@ describe('WindowOwnershipService project-window invariants', () => {
     await runtime.windowOwnership.reconcileMembershipNow()
     expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
     await runtime.windowOwnership.release(projWin)
+  })
+
+  it('gives a server project window the workspaces the server lists, now and later', async () => {
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
+    runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    const upstream: RemoteLayoutUpstreamCallbacks[] = []
+    const status = verifiedServerStatus('box')
+    runtime.remoteServerLayouts.attachTransport({
+      getInitialStatuses: () => [status],
+      getStatus: () => status,
+      onStatusChanged: () => () => {},
+      subscribeLayout: async (_environmentId, callbacks) => {
+        upstream.push(callbacks)
+        return { close: () => {} }
+      },
+      applyLayout: async () => null
+    })
+    const send = (result: unknown): void =>
+      upstream[0].onResponse({ id: 'layout', ok: true, result, _meta: { runtimeId: 'rt-box' } })
+    const entry = (key: string) => ({
+      key,
+      layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
+    })
+    const owner = (key: string) =>
+      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+    send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
+
+    const claimed = await runtime.windowOwnership.claim(
+      { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    const windowKey = claimed.ok ? claimed.windowKey : claimed.code
+    expect(owner(WS_1)).toBe(windowKey)
+
+    send({ type: 'workspace', seq: 2, ...entry(WS_2) })
+    await vi.waitFor(() => expect(owner(WS_2)).toBe(windowKey))
+    expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
   })
 
   it('post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {

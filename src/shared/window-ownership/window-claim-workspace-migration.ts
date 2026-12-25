@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
+import { splitWorktreeId } from '../worktree/id'
 import {
   claimItemIdentity,
   type ClaimItemIdentity,
@@ -56,13 +57,13 @@ function remapWindowClaim(claim: WindowClaim, remap: WindowItemRemap): WindowCla
   return next === ref ? claim : { ...claim, hostId: next.hostId, workspaceKey: next.workspaceKey }
 }
 
-/** Which window gets each item: one that names it already goes before one whose claim would move there. */
+/** Which window gets each item: one that names it or its project there already goes before one whose claim would move there. */
 export function remappedItemHolders(
   windows: readonly WindowClaims[],
   remap: WindowItemRemap
 ): ReadonlyMap<ClaimItemIdentity, string> {
   const holders = new Map<ClaimItemIdentity, string>()
-  const arriving: [ClaimItemIdentity, string][] = []
+  const arriving: [WindowClaim, string][] = []
   for (const { windowKey, claims } of windows) {
     for (const claim of claims) {
       const remapped = remapWindowClaim(claim, remap)
@@ -71,18 +72,33 @@ export function remappedItemHolders(
           ? { kind: 'workspace', hostId: remapped.hostId, workspaceKey: remapped.homeWorkspaceKey }
           : remapped
       if (remapped !== claim) {
-        arriving.push([claimItemIdentity(item), windowKey])
+        arriving.push([item, windowKey])
       } else if (!holders.has(claimItemIdentity(item))) {
         holders.set(claimItemIdentity(item), windowKey)
       }
     }
   }
-  for (const [id, windowKey] of arriving) {
+  const settled = new Map(holders)
+  for (const [item, windowKey] of arriving) {
+    const id = claimItemIdentity(item)
     if (!holders.has(id)) {
-      holders.set(id, windowKey)
+      holders.set(id, settledProjectHolder(settled, item) ?? windowKey)
     }
   }
   return holders
+}
+
+function settledProjectHolder(
+  settled: ReadonlyMap<ClaimItemIdentity, string>,
+  item: WindowClaim
+): string | undefined {
+  if (item.kind !== 'workspace' && item.kind !== 'group') {
+    return undefined
+  }
+  const repoId = splitWorktreeId(item.workspaceKey)?.repoId
+  return repoId === undefined
+    ? undefined
+    : settled.get(claimItemIdentity({ kind: 'project', hostId: item.hostId, repoId }))
 }
 
 type RemappedWindowClaims = {
