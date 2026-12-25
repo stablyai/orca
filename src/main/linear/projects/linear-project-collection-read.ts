@@ -4,7 +4,6 @@ import type {
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import {
   getClients,
   isAuthError,
@@ -54,9 +53,7 @@ export async function readCollection<T>(
             signal?.throwIfAborted()
             return await load(entry, yieldSlot)
           } catch (error) {
-            if (isAuthError(error)) {
-              await clearToken(entry.workspace.id)
-            } else {
+            if (!isAuthError(error)) {
               console.warn('[linear] project/view read failed:', error)
             }
             if (shouldFailWholeRequest(workspaceId)) {

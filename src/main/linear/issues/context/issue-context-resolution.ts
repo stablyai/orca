@@ -2,7 +2,6 @@ import type { LinearSearchResult } from '../../../../shared/linear/agent-result-
 import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
 import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
 import { acquire, release } from '../../requests/linear-request-concurrency'
-import { clearToken } from '../../accounts/linear-token-store'
 import {
   getClients,
   getPublicFileUrlClient,
@@ -170,7 +169,6 @@ async function throwIfExplicitWorkspaceHasConnectedAlternatives(
 }
 
 export async function withLinearRead<T>(
-  entry: LinearClientForWorkspace,
   read: () => Promise<T>,
   selection?: (string & {}) | 'all',
   signal?: AbortSignal
@@ -182,7 +180,6 @@ export async function withLinearRead<T>(
     return await read()
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw linearError('linear_auth_expired', 'Linear authentication expired.', {
         nextSteps: ['Reconnect Linear from Orca settings.']
       })
@@ -199,7 +196,6 @@ async function readIssueWorkspace(
   signal?: AbortSignal
 ): Promise<ResolvedIssue | null> {
   const response = await withLinearRead(
-    entry,
     async () => {
       const client = getPublicFileUrlClient(entry, signal)
       const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
@@ -257,17 +253,13 @@ async function readSearchWorkspace(
   limit: number,
   workspaceId?: (string & {}) | 'all'
 ): Promise<WorkspaceSearchResult> {
-  const response = await withLinearRead(
-    entry,
-    async () => {
-      const raw = await entry.client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
-        SEARCH_QUERY,
-        { term: query, first: limit }
-      )
-      return raw.data?.searchIssues
-    },
-    workspaceId
-  )
+  const response = await withLinearRead(async () => {
+    const raw = await entry.client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
+      SEARCH_QUERY,
+      { term: query, first: limit }
+    )
+    return raw.data?.searchIssues
+  }, workspaceId)
   return {
     issues: (response?.nodes ?? []).map((issue) => ({
       ...pickSearchIssue(mapIssue(issue)),

@@ -9,7 +9,6 @@ import type {
 } from '../../../shared/linear/workspace-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {
   fetchAllTeamLabels,
@@ -33,7 +32,6 @@ export async function listTeams(
         return await fetchAllTeamsForWorkspace(entry)
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
           }
@@ -63,11 +61,6 @@ export async function listTeamsOrThrow(
       await acquire(signal)
       try {
         return await fetchAllTeamsForWorkspace(entry, signal)
-      } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
-        throw error
       } finally {
         release()
       }
@@ -90,9 +83,6 @@ export async function listTeamsForAgent(
       try {
         return { teams: await fetchAllTeamsForWorkspace(entry), error: null }
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
         return {
           teams: [],
           error: {
@@ -132,11 +122,7 @@ async function readTeamResource<T>(
     signal?.throwIfAborted()
     return await fetchAll(team, signal)
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-      throw error
-    }
-    if (!fallbackWarning) {
+    if (isAuthError(error) || !fallbackWarning) {
       throw error
     }
     console.warn(`[linear] ${fallbackWarning} failed:`, error)
@@ -209,11 +195,6 @@ export async function getViewerForWorkspaceOrThrow(
       displayName: viewer.displayName,
       avatarUrl: viewer.avatarUrl ?? undefined
     }
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-    }
-    throw error
   } finally {
     release()
   }

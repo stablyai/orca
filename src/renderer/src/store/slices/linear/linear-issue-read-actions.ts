@@ -6,11 +6,8 @@ import {
   isCurrentLinearRuntimeContext,
   type LinearReadScope
 } from './linear-slice-scope'
-import {
-  readLinearAccountStatus,
-  removeLinearAccountWorkspaces
-} from './linear-slice-status-actions'
-import { isFresh, linearReadAccountRejections } from './linear-cache'
+import { readLinearAccountStatus } from './linear-slice-status-actions'
+import { isFresh, linearIssueReadOutdatesStatus } from './linear-cache'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -84,20 +81,9 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
       if (scope.explicitSource || !canPublishLinearScopeCache(scope, get().settings)) {
         return
       }
-      const rejected = linearReadAccountRejections(
-        data,
-        error,
-        workspaceId,
-        get().linearStatus,
-        scope.settings
-      )
-      if (rejected === null) {
-        return
+      if (linearIssueReadOutdatesStatus(data, error, workspaceId, get().linearStatus)) {
+        void readLinearAccountStatus(set, get, scope)
       }
-      if (rejected.length) {
-        removeLinearAccountWorkspaces(set, get, scope, rejected)
-      }
-      void readLinearAccountStatus(set, get, scope)
     }
   })
   requests.set(requestKey, read)

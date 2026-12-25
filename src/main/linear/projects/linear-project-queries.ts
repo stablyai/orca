@@ -10,7 +10,6 @@ import type {
 } from '../../../shared/linear/workspace-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {
   CREATE_PROJECT_MUTATION,
@@ -133,11 +132,6 @@ export async function listProjectsByExactName(
           after = nextCursor
         }
         return matches
-      } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
-        throw error
       } finally {
         release()
       }
@@ -177,11 +171,6 @@ export async function getProject(
         return result.data?.project
           ? mapProjectDetailForWorkspace(entry, result.data.project)
           : null
-      } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
-        throw error
       } finally {
         release()
       }
@@ -214,7 +203,6 @@ export async function createProject(
     return { ok: true, project: mapProjectDetailForWorkspace(entry, project) }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     const message = errorMessage(error)

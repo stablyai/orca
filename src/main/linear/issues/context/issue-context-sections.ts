@@ -129,7 +129,7 @@ async function readComments(resolved: ResolvedIssue): Promise<{
 }> {
   const entry = await getRequiredEntry(resolved.workspace.id)
   const response = await readConnectionPages(LINEAR_COMMENTS_CAP, async (page) => {
-    return await withLinearRead(entry, async () => {
+    return await withLinearRead(async () => {
       const client = getPublicFileUrlClient(entry)
       const raw = await client.client.rawRequest<RawCommentsResponse, Record<string, unknown>>(
         COMMENTS_QUERY,
@@ -165,7 +165,7 @@ async function readAttachments(
 ): Promise<{ items: LinearIssueAttachment[]; meta: LinearCollectionMeta }> {
   const entry = await getRequiredEntry(resolved.workspace.id)
   const response = await readConnectionPages(LINEAR_ATTACHMENTS_CAP, async (page) => {
-    return await withLinearRead(entry, async () => {
+    return await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawAttachmentsResponse,
         Record<string, unknown>
@@ -192,7 +192,7 @@ async function readActivity(
 ): Promise<{ items: LinearIssueActivityEntry[]; meta: LinearCollectionMeta }> {
   const entry = await getRequiredEntry(resolved.workspace.id)
   const response = await readConnectionPages(LINEAR_ACTIVITY_CAP, async (page) => {
-    return await withLinearRead(entry, async () => {
+    return await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawActivityResponse,
         Record<string, unknown>

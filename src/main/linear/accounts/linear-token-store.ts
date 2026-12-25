@@ -24,9 +24,14 @@ import {
 } from './linear-workspace-registry'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
-import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
+import {
+  clearWorkspaceLogin,
+  readWorkspaceLogin,
+  setWorkspaceLoginError
+} from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
 import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
@@ -54,14 +59,24 @@ export async function loadToken(
 
 // How Orca calls Linear for a workspace: its API key, else the login Connect Linear saved.
 // A login also carries how to swap in a fresh token when Linear refuses the one it holds.
-export type LinearCredential =
+// onAuthResult keeps whether Linear accepts it, since a refusal never deletes the saved credential.
+export type LinearCredential = { onAuthResult: (accepted: boolean) => Promise<void> } & (
   | { apiKey: string }
   | { accessToken: string; reauthorize: () => Promise<string | null> }
+)
 
 export async function loadCredential(workspaceId: string): Promise<LinearCredential | null> {
   const apiKey = await loadToken({ force: true, workspaceId })
   if (apiKey) {
-    return { apiKey }
+    return {
+      apiKey,
+      onAuthResult: (accepted) =>
+        workspaceTokenFileCache.setError(
+          workspaceId,
+          (saved) => saved === apiKey,
+          accepted ? undefined : LINEAR_AUTHENTICATION_ERROR
+        )
+    }
   }
   const login = await readWorkspaceLogin(workspaceId)
   if (!login) {
@@ -82,12 +97,21 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
       return `Bearer ${next}`
     }
     if (outcome === 'offline') {
-      // Null would surface Linear's 401, and callers clear the saved login on that.
+      // Null would surface Linear's 401 and mark a login that may still be good as refused.
       throw new Error('Linear token refresh temporarily unavailable. Please try again.')
     }
     return null
   }
-  return { accessToken: login.accessToken, reauthorize }
+  return {
+    accessToken: login.accessToken,
+    reauthorize,
+    onAuthResult: (accepted) =>
+      setWorkspaceLoginError(
+        workspaceId,
+        current,
+        accepted ? undefined : LINEAR_AUTHENTICATION_ERROR
+      )
+  }
 }
 
 export async function getWorkspaceTokenProtection(

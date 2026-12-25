@@ -5,7 +5,6 @@ import {
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getRequiredEntry } from './context/issue-context-resolution'
 import { readLinearIssueDetail } from './linear-issue-detail'
@@ -82,7 +81,6 @@ async function readIssueWithSignal(
     } catch (error) {
       signal.throwIfAborted()
       if (isAuthError(error)) {
-        await clearToken(entry.workspace.id)
         if (shouldThrowAuthError(workspaceId)) {
           throw new Error(LINEAR_AUTHENTICATION_ERROR)
         }
@@ -106,18 +104,14 @@ export async function getIssueByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearIssueByUuidResponse,
-        LinearRawVariables
-      >(ISSUE_BY_UUID_QUERY, { id })
-      const issue = result.data?.issue ?? null
-      return issue ? mapRawIssueWriteRecord(issue) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearIssueByUuidResponse,
+      LinearRawVariables
+    >(ISSUE_BY_UUID_QUERY, { id })
+    const issue = result.data?.issue ?? null
+    return issue ? mapRawIssueWriteRecord(issue) : null
+  }, signal)
 }
 
 export async function getCommentByUuidForAgent(
@@ -133,18 +127,14 @@ export async function getCommentByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearCommentByUuidResponse,
-        LinearRawVariables
-      >(COMMENT_BY_UUID_QUERY, { id })
-      const comment = result.data?.comment
-      return comment ? mapRawCommentWriteRecord(comment) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearCommentByUuidResponse,
+      LinearRawVariables
+    >(COMMENT_BY_UUID_QUERY, { id })
+    const comment = result.data?.comment
+    return comment ? mapRawCommentWriteRecord(comment) : null
+  }, signal)
 }
 
 export async function getAttachmentByUuidForAgent(
@@ -157,18 +147,14 @@ export async function getAttachmentByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearAttachmentByUuidResponse,
-        LinearRawVariables
-      >(ATTACHMENT_BY_UUID_QUERY, { id })
-      const attachment = result.data?.attachment
-      return attachment ? mapRawAttachmentWriteRecord(attachment) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearAttachmentByUuidResponse,
+      LinearRawVariables
+    >(ATTACHMENT_BY_UUID_QUERY, { id })
+    const attachment = result.data?.attachment
+    return attachment ? mapRawAttachmentWriteRecord(attachment) : null
+  }, signal)
 }
 
 export async function getIssueCommentThreadRoot(
@@ -205,9 +191,7 @@ export async function searchIssues(
         const nodes = result.data?.searchIssues?.nodes ?? []
         return nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        } else {
+        if (!isAuthError(error)) {
           console.warn('[linear] searchIssues failed:', error)
         }
         throw error

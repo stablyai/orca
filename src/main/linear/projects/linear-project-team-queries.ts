@@ -1,8 +1,7 @@
 import type { LinearProjectSummary } from '../../../shared/linear/project-types'
 import type { LinearConcreteWorkspaceId } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { getClients } from '../accounts/linear-account-client'
 import { PROJECT_TEAMS_QUERY } from './linear-project-graphql'
 import type {
   LinearRawVariables,
@@ -69,11 +68,6 @@ export async function listProjectTeams(
           after = nextCursor
         }
         return teams
-      } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
-        throw error
       } finally {
         release()
       }

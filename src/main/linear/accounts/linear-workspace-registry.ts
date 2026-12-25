@@ -41,10 +41,10 @@ export function resetCredentialCaches(): void {
 }
 
 export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
-  return (
-    (await workspaceTokenFileCache.error(workspaceId)) ??
-    (await workspaceLoginFileCache.error(workspaceId))
-  )
+  // An API key is always used first, so a login behind it cannot be what failed.
+  return (await workspaceTokenFileCache.has(workspaceId))
+    ? workspaceTokenFileCache.error(workspaceId)
+    : workspaceLoginFileCache.error(workspaceId)
 }
 
 export function resetWorkspaceFileCacheToEmpty(): void {

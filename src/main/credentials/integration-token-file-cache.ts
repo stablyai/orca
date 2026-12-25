@@ -91,6 +91,19 @@ export function createIntegrationTokenFileCache(args: {
         async () => (await stateFor(id)).error
       )
     },
+    /** `owns` drops a late verdict on a credential that was replaced since. */
+    async setError(
+      id: string,
+      owns: (token: string) => boolean,
+      error: string | undefined
+    ): Promise<void> {
+      return inCredentialFileOrder(`${args.filePath(id)}.mutation`, async () => {
+        const state = await stateFor(id)
+        if (state.error !== error && state.token !== undefined && owns(state.token)) {
+          state.error = error
+        }
+      })
+    },
     forget(id: string): void {
       readingEntries.get(id)?.invalidate()
       entries.delete(id)

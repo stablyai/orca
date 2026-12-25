@@ -36,7 +36,7 @@ export type LinearConnectionStatus = {
   workspaces?: LinearWorkspace[]
   activeWorkspaceId?: string | null
   selectedWorkspaceId?: LinearWorkspaceSelection | null
-  // Explain token decrypt failures while retaining saved connection metadata.
+  // Why the saved credential cannot be used: undecryptable, or refused by Linear.
   credentialError?: string
   // Plaintext means some tokens are unsealed; absent from older hosts means unknown, never sealed.
   credentialProtection?: SecretAtRestProtection | null

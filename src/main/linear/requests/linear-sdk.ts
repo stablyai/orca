@@ -36,8 +36,10 @@ export function loadLinearSdk(): LinearSdkModule {
 }
 
 // reauthorize: a login whose token Linear refused gets one new Authorization value, or null.
+// onAuthResult: whether Linear accepted the credential in the end.
 export type LinearClientCreateOptions = LinearClientOptions & {
   reauthorize?: () => Promise<string | null>
+  onAuthResult?: (accepted: boolean) => Promise<void>
 }
 
 function isAuthFailure(error: unknown): boolean {
@@ -46,6 +48,7 @@ function isAuthFailure(error: unknown): boolean {
 
 export function createLinearClient({
   reauthorize,
+  onAuthResult,
   ...options
 }: LinearClientCreateOptions): LinearClient {
   const client = new LinearClient(options)
@@ -66,6 +69,19 @@ export function createLinearClient({
           }
         }
       : run
+  const withAuthResult = async <T>(run: () => Promise<T>): Promise<T> => {
+    let result: T
+    try {
+      result = await run()
+    } catch (error) {
+      if (isAuthFailure(error)) {
+        await onAuthResult?.(false)
+      }
+      throw error
+    }
+    await onAuthResult?.(true)
+    return result
+  }
   const request = client.client.request.bind(client.client)
   const rawRequest = client.client.rawRequest.bind(client.client)
   client.client.request = <Data, Variables extends Record<string, unknown>>(
@@ -73,20 +89,24 @@ export function createLinearClient({
     variables?: Variables,
     headers?: RequestInit['headers']
   ): Promise<Data> =>
-    recoverLinearQuery(
-      query,
-      withLogin(() => request<Data, Variables>(query, variables, headers)),
-      requestOptions
+    withAuthResult(() =>
+      recoverLinearQuery(
+        query,
+        withLogin(() => request<Data, Variables>(query, variables, headers)),
+        requestOptions
+      )
     )
   client.client.rawRequest = <Data, Variables extends Record<string, unknown>>(
     query: string,
     variables?: Variables,
     headers?: RequestInit['headers']
   ) =>
-    recoverLinearQuery(
-      query,
-      withLogin(() => rawRequest<Data, Variables>(query, variables, headers)),
-      requestOptions
+    withAuthResult(() =>
+      recoverLinearQuery(
+        query,
+        withLogin(() => rawRequest<Data, Variables>(query, variables, headers)),
+        requestOptions
+      )
     )
   return client
 }

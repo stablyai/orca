@@ -1,10 +1,5 @@
 import type { LinearIssueData } from './linear-issue-read'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import {
-  rowLessSourceTarget,
-  type RowLessSource
-} from '@/runtime/hosts/selection/default-creation-host'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type {
@@ -62,42 +57,24 @@ export function looksLikeAuthError(error: unknown): boolean {
   return /authenticat|unauthorized|401/i.test(msg)
 }
 
-export function linearHandlerRejectedWorkspaces(
-  error: unknown,
-  workspaceId: string | null | undefined,
-  source: RowLessSource
-): string[] {
-  if (!workspaceId || workspaceId === 'all' || !looksLikeAuthError(error)) {
-    return []
-  }
-  // Transport authentication can fail before the Linear handler ever runs.
-  return rowLessSourceTarget(source).kind === 'local' ||
-    (error instanceof RuntimeRpcCallError && error.code === 'runtime_error')
-    ? [workspaceId]
-    : []
-}
-
-export function linearReadAccountRejections(
+/** Whether an issue read shows that the saved account status may be out of date. */
+export function linearIssueReadOutdatesStatus(
   data: LinearIssueData | undefined,
   error: unknown,
   workspaceId: string | null | undefined,
-  status: LinearConnectionStatus,
-  source: RowLessSource
-): readonly string[] | null {
+  status: LinearConnectionStatus
+): boolean {
   const failures =
     error === undefined && data && !Array.isArray(data) && 'errors' in data
       ? data.errors
       : undefined
-  const rejected = failures
-    ? failures.filter((failure) => failure.type === 'auth').map((failure) => failure.workspaceId)
-    : linearHandlerRejectedWorkspaces(error, workspaceId, source)
   const failure = error ?? failures?.[0]?.message
-  return rejected.length ||
+  return (
+    failures?.some(({ type }) => type === 'auth') === true ||
     isIntegrationCredentialDecryptionError(failure) ||
     looksLikeAuthError(failure) ||
     (error === undefined && shouldRefreshStatusAfterRead(workspaceId, status))
-    ? rejected
-    : null
+  )
 }
 
 export function workspaceErrorType(error: unknown): LinearWorkspaceError['type'] {

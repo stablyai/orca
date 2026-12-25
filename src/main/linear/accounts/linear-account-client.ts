@@ -168,8 +168,11 @@ export async function getStatus(): Promise<LinearConnectionStatus> {
     state.workspaces[0] ??
     null
 
+  // A workspace that is not shown must not flag the one that is.
+  const shown =
+    state.selectedWorkspaceId === 'all' || !activeWorkspace ? state.workspaces : [activeWorkspace]
   const credentialError = (
-    await Promise.all(state.workspaces.map((workspace) => getCredentialError(workspace.id)))
+    await Promise.all(shown.map((workspace) => getCredentialError(workspace.id)))
   ).find((message) => message !== undefined)
   let credentialProtection: 'plaintext' | null = null
   for (const workspace of state.workspaces) {
@@ -225,9 +228,6 @@ export async function testConnection(
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(resolvedWorkspaceId)
-    }
     const message = error instanceof Error ? error.message : 'Test failed'
     return { ok: false, error: message }
   }
