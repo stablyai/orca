@@ -127,7 +127,7 @@ function TabBarItemRow({
     liveAgent,
     liveTabLabel,
     isBotChat,
-    ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
+    ownHome && bot ? `${bot.name} · ${t('bots.tabs.homeTitle', 'Home')}` : undefined,
     legacyOwner
   )
   const chatLabel = preWork?.label ?? liveTabLabel

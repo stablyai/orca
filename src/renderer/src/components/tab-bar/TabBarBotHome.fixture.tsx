@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { stubBots } from '../../component-fixtures/fixture-bots'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -153,7 +153,7 @@ const STORE = {
 }
 
 const setup = (): void => {
-  publishBots([bot], { threadReplies: false, webhooks: false })
+  stubBots([bot])
 }
 
 export const homeOnly = defineFixture({
