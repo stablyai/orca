@@ -110,7 +110,7 @@ export function NativeChatContextMenuTargetItems({
       {rewindItemId && rewind ? (
         <NativeChatRewindMenuItem itemId={rewindItemId} rewind={rewind} />
       ) : null}
-      {slackPostedItemId && slackMirror ? (
+      {slackPostedItemId && slackMirror?.link.source === 'slack' ? (
         <DropdownMenuItem onSelect={() => void slackMirror.post(slackPostedItemId, 'delete')}>
           <Trash2 />
           {t('components.native-chat.slackMirror.delete', 'Delete from Slack')}

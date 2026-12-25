@@ -262,6 +262,30 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
       )
     ).rejects.toThrow(/cross-bot/i)
 
+    // Unverified local-cli caller declaring another bot's session must be rejected before adapter call.
+    await expect(
+      BOT_CHATS_CONTINUE_METHOD.handler(
+        { bot: botB.name, chatId: BOT_B_SESSION, callerSessionId: BOT_B_SESSION },
+        makeContext({ caller: LOCAL_CLI_RPC_CALLER })
+      )
+    ).rejects.toThrow(/Unverified callerSessionId/i)
+
+    // Verified local-cli caller declaring a mismatched callerSessionId must be rejected.
+    await expect(
+      BOT_CHATS_CONTINUE_METHOD.handler(
+        { bot: botA.name, chatId: BOT_A_SESSION, callerSessionId: BOT_B_SESSION },
+        makeContext({
+          caller: LOCAL_CLI_RPC_CALLER,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal session orchestrationCaller stub for mismatched caller test.
+          orchestrationCaller: {
+            kind: 'session',
+            sessionId: BOT_A_SESSION,
+            workspaceId: folderWorkspaceKey(botA.folderWorkspaceId)
+          } as never
+        })
+      )
+    ).rejects.toThrow(/does not match/i)
+
     await expect(
       BOT_CHATS_CONTINUE_METHOD.handler(
         { botId: botA.id, chatId: BOT_A_SESSION },

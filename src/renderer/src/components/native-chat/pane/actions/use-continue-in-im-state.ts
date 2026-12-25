@@ -138,15 +138,23 @@ export function useContinueInImState(bot: Bot, sessionId: string) {
   const shouldReadLark = !bot.paused && configuredLarkApps.length > 0
   const larkView = useBotLark(bot.hostId, shouldReadLark)
   const linkSeq = useRef(0)
+  const activeKeyRef = useRef(key)
+
+  useEffect(() => {
+    activeKeyRef.current = key
+  }, [key])
 
   const refreshLink = useCallback(() => {
+    if (activeKeyRef.current !== key) {
+      return
+    }
     const mine = ++linkSeq.current
     void readFolderFromHost(
       bot.folderWorkspaceId,
       runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
     )
       .then((folder) => {
-        if (mine !== linkSeq.current) {
+        if (activeKeyRef.current !== key || mine !== linkSeq.current) {
           return
         }
         const found = findSessionLink(folder, sessionId, bot.id)

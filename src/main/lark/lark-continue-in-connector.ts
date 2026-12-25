@@ -15,6 +15,7 @@ import { buildAnswerCard } from './lark-cards'
 import { resolveConnectedLarkOwner, resolveLarkHost } from './lark-continue-owner'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { makeCard } from './lark-progress-cards'
+import type { LarkRestClient } from './lark-rest-client'
 
 function buildLarkAnchorCard(botName: string, summary: NativeChatSummary) {
   return makeCard(
@@ -22,6 +23,18 @@ function buildLarkAnchorCard(botName: string, summary: NativeChatSummary) {
     { title: { tag: 'plain_text', content: 'Continue from Orca' }, template: 'blue' },
     summary.title
   )
+}
+
+async function recallAnchorOrReport(
+  client: Pick<LarkRestClient, 'deleteMessage'>,
+  rootMessageId: string
+): Promise<{ recalled: true } | { recalled: false; recallError: string }> {
+  try {
+    await client.deleteMessage(rootMessageId)
+    return { recalled: true }
+  } catch (error) {
+    return { recalled: false, recallError: errorMessage(error) }
+  }
 }
 
 export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
@@ -96,11 +109,18 @@ export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
         resolvedChatId = replied.chatId
       }
     } catch (error) {
-      await client.deleteMessage(rootMessageId).catch(() => undefined)
+      const recall = await recallAnchorOrReport(client, rootMessageId)
+      const recallNote = recall.recalled
+        ? ''
+        : ` Anchor card ${rootMessageId} could not be recalled (${recall.recallError}).`
       throw new ContinueInConnectorError(
         'topic_reply_failed',
-        `Sent anchor card to Feishu / Lark DM, but opening the topic thread failed (no link written): ${errorMessage(error)}`,
-        { rootMessageId }
+        `Sent anchor card to Feishu / Lark DM, but opening the topic thread failed (no link written): ${errorMessage(error)}.${recallNote}`,
+        {
+          rootMessageId,
+          anchorRecalled: recall.recalled,
+          ...(recall.recalled ? {} : { recallError: recall.recallError })
+        }
       )
     }
 
@@ -117,7 +137,23 @@ export const larkContinueInConnectorAdapter: ContinueInConnectorAdapter = {
       botId: bot.id,
       direct: true
     })
-    await host.stateStore.flush().catch(() => undefined)
+    try {
+      await host.stateStore.flush({ throwOnError: true })
+    } catch (error) {
+      const recall = await recallAnchorOrReport(client, rootMessageId)
+      const recallNote = recall.recalled
+        ? ''
+        : ` Anchor card ${rootMessageId} could not be recalled (${recall.recallError}).`
+      throw new ContinueInConnectorError(
+        'topic_reply_failed',
+        `Opened the Feishu / Lark topic, but saving its routing failed (no link written): ${errorMessage(error)}.${recallNote}`,
+        {
+          rootMessageId,
+          anchorRecalled: recall.recalled,
+          ...(recall.recalled ? {} : { recallError: recall.recallError })
+        }
+      )
+    }
 
     return {
       source: 'lark',

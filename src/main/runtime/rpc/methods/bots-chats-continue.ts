@@ -14,6 +14,10 @@ import {
   ContinueInConnectorError,
   type ContinueInConnectorResult
 } from '../../../local-connectors/continue-in-connector'
+import {
+  enqueueCapturedSessionTurnReply,
+  watchSessionTurnCompletion
+} from '../../../local-connectors/continue-in-connector-capture'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
@@ -79,6 +83,72 @@ function assertLocalCallerAllowed(context: RpcContext): void {
   }
 }
 
+function resolveAuthorizedBotAndCaller(
+  params: { botId?: string; bot?: string; callerSessionId?: string },
+  context: RpcContext
+) {
+  const { runtime } = context
+  const verifiedCaller = sessionCallerOf(context.orchestrationCaller)
+  if (context.orchestrationCaller !== undefined && !verifiedCaller) {
+    throw new InvalidArgumentError(
+      'Only the local owner or a verified bot chat session can continue a chat in IM.'
+    )
+  }
+  const isLocalCli = context.caller?.kind === 'local-cli'
+  if (isLocalCli) {
+    if (!verifiedCaller && params.callerSessionId !== undefined) {
+      throw new InvalidArgumentError(
+        'Unverified callerSessionId is not accepted for local CLI continue.'
+      )
+    }
+    if (
+      verifiedCaller &&
+      params.callerSessionId !== undefined &&
+      params.callerSessionId !== verifiedCaller.sessionId
+    ) {
+      throw new InvalidArgumentError(
+        'Declared callerSessionId does not match the verified caller session.'
+      )
+    }
+  }
+  const effectiveCallerSessionId = isLocalCli
+    ? verifiedCaller?.sessionId
+    : (verifiedCaller?.sessionId ?? params.callerSessionId)
+  const resolved = params.bot
+    ? {
+        bot: botNamed(runtime, params.bot),
+        caller: effectiveCallerSessionId,
+        callerBot: effectiveCallerSessionId
+          ? botOfSession(runtime.bots, effectiveCallerSessionId)
+          : null
+      }
+    : namedOrCallerBot(
+        {
+          ...(params.botId ? { botId: params.botId } : {}),
+          ...(effectiveCallerSessionId ? { callerSessionId: effectiveCallerSessionId } : {})
+        },
+        context
+      )
+  const { bot, caller, callerBot } = resolved
+  if (caller && runtime.lookAround?.botOfLook(caller)) {
+    throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+  }
+  const botHomeWorkspace = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (isLocalCli && verifiedCaller) {
+    if (verifiedCaller.workspaceId !== botHomeWorkspace) {
+      throw new InvalidArgumentError(
+        `Caller session does not belong to ${bot.name}; cross-bot continue is not allowed.`
+      )
+    }
+    if (callerBot && callerBot.id !== bot.id) {
+      throw new InvalidArgumentError(
+        `Caller session belongs to ${callerBot.name}, not ${bot.name}; cross-bot continue is not allowed.`
+      )
+    }
+  }
+  return { bot, caller }
+}
+
 export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
   name: 'bots.chats.continueInConnector',
   ...notShared('workspace'),
@@ -88,42 +158,7 @@ export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
     assertLocalCallerAllowed(context)
     runtime.bots.assertEnabled()
 
-    const verifiedCaller = sessionCallerOf(context.orchestrationCaller)
-    const effectiveCallerSessionId = verifiedCaller?.sessionId ?? params.callerSessionId
-    const resolved = params.bot
-      ? {
-          bot: botNamed(runtime, params.bot),
-          caller: effectiveCallerSessionId,
-          callerBot: effectiveCallerSessionId
-            ? botOfSession(runtime.bots, effectiveCallerSessionId)
-            : null
-        }
-      : namedOrCallerBot(
-          {
-            ...(params.botId ? { botId: params.botId } : {}),
-            ...(effectiveCallerSessionId ? { callerSessionId: effectiveCallerSessionId } : {})
-          },
-          context
-        )
-    const { bot, caller, callerBot } = resolved
-
-    if (caller && runtime.lookAround?.botOfLook(caller)) {
-      throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
-    }
-
-    const botHomeWorkspace = folderWorkspaceKey(bot.folderWorkspaceId)
-    if (context.caller?.kind === 'local-cli') {
-      if (verifiedCaller && verifiedCaller.workspaceId !== botHomeWorkspace) {
-        throw new InvalidArgumentError(
-          `Caller session does not belong to ${bot.name}; cross-bot continue is not allowed.`
-        )
-      }
-      if (callerBot && callerBot.id !== bot.id) {
-        throw new InvalidArgumentError(
-          `Caller session belongs to ${callerBot.name}, not ${bot.name}; cross-bot continue is not allowed.`
-        )
-      }
-    }
+    const { bot, caller } = resolveAuthorizedBotAndCaller(params, context)
 
     const rawChat = params.chatId?.trim() || caller
     if (!rawChat) {
@@ -180,6 +215,8 @@ export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
           getOrchestrationDb: () => runtime.getOrchestrationDb(),
           readJournal: async (id) =>
             (await getStructuredAgentSessionHost()?.journalReads(id)) ?? null,
+          watchTurnCompletion: watchSessionTurnCompletion,
+          enqueueCapturedTurnReply: enqueueCapturedSessionTurnReply,
           notifyConversationLinked: () =>
             runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['threads'] })
         },
