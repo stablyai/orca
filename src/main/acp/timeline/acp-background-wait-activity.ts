@@ -30,6 +30,7 @@ function startsModelStep(update: SessionUpdate, dialect: AcpDialect): boolean {
 }
 
 export class AcpBackgroundWaitActivity {
+  private activeTurn?: string
   private modelStepEndedTurn?: string
   private published?: AgentSessionTurnBackgroundWaitActivity
   private retryActive = false
@@ -140,12 +141,14 @@ export class AcpBackgroundWaitActivity {
   }
 
   onActiveTurn(turn: string | undefined): void {
-    if (this.modelStepEndedTurn !== turn) {
+    if (this.activeTurn !== turn) {
       this.reset()
+      this.activeTurn = turn
     }
   }
 
   reset(): void {
+    this.activeTurn = undefined
     this.modelStepEndedTurn = undefined
     this.published = undefined
     this.retryActive = false

@@ -103,7 +103,7 @@ export type NativeChatActiveTurnLabel =
   /** The agent is compacting its context: the line is drawn as the compaction row, running. */
   | { source: 'compacting' }
 
-/** Label priority: Stop, provider retry, live provider activity, reasoning, passive background wait, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, provider retry, live provider activity, passive background wait, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
   retry = null,
@@ -136,11 +136,11 @@ export function describeNativeChatActiveTurnLabel({
   if (!hasWait && text) {
     return { source: 'activity', text }
   }
-  if (thinking) {
-    return { source: 'status', key: 'thinking' }
-  }
   if (hasWait) {
     return { source: 'backgroundWait', backgroundWait }
+  }
+  if (thinking) {
+    return { source: 'status', key: 'thinking' }
   }
   return waitingFor
     ? { source: 'waiting', agentName: waitingFor, ...(delivering ? { delivering: true } : {}) }

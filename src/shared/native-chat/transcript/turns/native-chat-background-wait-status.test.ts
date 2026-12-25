@@ -34,7 +34,7 @@ describe('native-chat-background-wait-status', () => {
     )
   })
 
-  it('orders stopping, retry, compacting, and thinking above passive backgroundWait, and backgroundWait above generic waiting/working', () => {
+  it('orders stopping, retry, and compacting above passive backgroundWait, and backgroundWait above stale thinking or generic waiting/working', () => {
     const backgroundWait = { backgroundTasks: 1, subagents: 2, commandsOnly: true }
 
     expect(
@@ -46,13 +46,15 @@ describe('native-chat-background-wait-status', () => {
       })
     ).toEqual({ source: 'backgroundWait', backgroundWait })
 
+    // A thought chunk preceding usage_update can leave `thinking: true` after the model step ends;
+    // protocol backgroundWait clears immediately on a new thought chunk, so it outranks stale thinking.
     expect(
       describeNativeChatActiveTurnLabel({
         thinking: true,
         activityText: 'Waiting on 2 subagents and 1 command',
         backgroundWait
       })
-    ).toEqual({ source: 'status', key: 'thinking' })
+    ).toEqual({ source: 'backgroundWait', backgroundWait })
 
     expect(
       describeNativeChatActiveTurnLabel({

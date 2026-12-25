@@ -649,4 +649,126 @@ describe('AcpBackgroundWaitActivity', () => {
     })
     slot.dispose()
   })
+
+  it('preserves retry ownership when an empty text chunk re-enters start() for the same turn', async () => {
+    const activities: (AgentSessionTurnActivity | null)[] = []
+    const setActivity = (activity: AgentSessionTurnActivity | null): void => {
+      activities.push(activity)
+    }
+    let refuseWrites = false
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: () =>
+          refuseWrites ? { accepted: false, reason: 'backpressure' } : { accepted: true },
+        setActivity
+      },
+      sessionId: SESSION_ID,
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-3',
+      providerSessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      now: () => 700
+    })
+
+    const captured: {
+      publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
+    } = {}
+
+    const slot = new AcpSessionLaneSlot()
+    slot.open({
+      setActivity,
+      launch: {
+        args: [],
+        env: {},
+        sessionStoreArgs: [],
+        spec: {
+          observeTurnRetries: ({ publish }) => {
+            captured.publishRetry = publish
+            return {
+              progress: () => publish(null),
+              dispose: () => {}
+            }
+          }
+        }
+      },
+      lane,
+      providerSessionId: SESSION_ID,
+      attaching: false,
+      onReplayOverflow: () => {},
+      now: () => 700
+    })
+
+    lane.apply(lane.translator.openPrompt('msg-7', 700).events)
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Dispatched worker.' }
+        }),
+        705
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        ANTIGRAVITY_CHILD_UPDATE_METHOD,
+        {
+          type: 'status',
+          rootSessionId: SESSION_ID,
+          childSessionId: 'sub-7',
+          label: 'Worker',
+          state: 'working',
+          started: true
+        },
+        710
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+        715
+      )
+    )
+    await Promise.resolve()
+
+    // Under backpressure, a thought chunk unsets modelStepEndedTurn and queues a passive clear.
+    refuseWrites = true
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_thought_chunk',
+          content: { type: 'text', text: 'Resuming…' }
+        }),
+        720
+      )
+    )
+    // Retry takes ownership, then an empty text chunk re-enters start() without triggering progress.
+    captured.publishRetry?.({ text: 'Retrying…' })
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '' }
+        }),
+        725
+      )
+    )
+    slot.observeUpdate({
+      sessionId: SESSION_ID,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '' } }
+    })
+
+    // Draining the backlog must still suppress the queued passive clear and preserve retry.
+    refuseWrites = false
+    lane.retry()
+    expect(activities.at(-1)?.text).toBe('Retrying…')
+    slot.dispose()
+  })
 })
