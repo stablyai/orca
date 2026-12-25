@@ -19,6 +19,7 @@ import { wslMoveSessionGlobalsPatch } from '../terminal-state/wsl-move-session-r
 const UNC = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\u\\p'
 const HOST = 'repo-1::/home/u/p'
 const scope: WslMoveRewriteScope = {
+  isShownWorktree: () => true,
   inScope: (owner) => getRepoIdFromWorktreeId(owner.replace(/^worktree:/, '')) === 'repo-1',
   repoInScope: (repoId) => repoId === 'repo-1',
   worktreeId: (id) => (id === UNC ? HOST : id),

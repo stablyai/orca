@@ -68,6 +68,7 @@ vi.mock('../main-process-state', () => ({
       runtime: {
         getConnectorCloud: () => fixture.connector,
         onBotShareHostKeyReady: () => () => {},
+        flushBrowserMetadataChanges: () => {},
         flushPaneGrids: () => null,
         saveReattachedPaintLedger: () => null,
         stopRestoredMailRedrive: () => {},
