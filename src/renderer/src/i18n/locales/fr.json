@@ -35433,6 +35433,7 @@
         "step2Title": "Ajouter à Discord",
         "step2Desc": "Installez l’application Orca sur un serveur ou partagez une invitation à usage unique avec un administrateur du serveur.",
         "existingServers": "Déjà installé sur",
+        "newServers": "Nouveaux depuis votre invitation",
         "addToServer": "Ajouter",
         "step2InviteHint": "Installe uniquement l’application Orca et n’associe aucun compte Discord. Approuvez vous-même l’installation ou envoyez cette invitation à usage unique à un administrateur du serveur.",
         "preparingLink": "Préparation du lien d’invitation…",
