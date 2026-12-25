@@ -11,7 +11,6 @@ import { insertUnifiedTabAfterAnchor } from '../../workspace/tabs/unified-tab-an
 import { useAppStore } from '@/store/index'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import {
-  agentCliConfirmedDetected,
   declinedTerminalCanOpen,
   openDeclinedStructuredLaunchTerminal
 } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
@@ -72,11 +71,9 @@ export async function openTerminalForDeclinedChat(
       args.plan.agent,
       worktreeId,
       executionHostId,
-      args.declinedOpensCallerSurface
+      args.declinedOpensCallerSurface,
+      args.plan.declinedFallbackRequiresConfirmedCli
     ) ||
-    (args.plan.declinedFallbackRequiresDetectedCli === true &&
-      !args.declinedOpensCallerSurface &&
-      !agentCliConfirmedDetected(args.plan.agent, worktreeId, executionHostId)) ||
     settlement.kind !== 'failed' ||
     !(settlement.error instanceof StructuredAgentSessionCreateRefusalError) ||
     settlement.error.code !== 'structured_agent_session_unsupported'

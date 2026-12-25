@@ -46,10 +46,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed,
-  isContinuationAgentPickable,
-  isContinuationStartable,
-  resolveContinuationSelectionSurface,
-  resolvePickSurface
+  isContinuationAgentPickable
 } from './agent-session-continuation-selection'
 
 type AgentSessionContinuationDialogProps = {
@@ -175,21 +172,13 @@ export function AgentSessionContinuationDialog({
   const selectedAgent =
     currentPick?.agent ??
     chooseInitialContinuationAgent({
-      availableAgents: pickable,
+      // Chat-only agents need an explicit pick; the saved surface could not start them.
+      availableAgents: pickable.filter((agent) => offered.includes(agent)),
       automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
-      defaultAgent: agentPreferences.defaultTuiAgent,
-      isStartable: (agent) =>
-        isContinuationStartable(observation.selectionFor(agent, undefined), agent, detectedIds)
+      defaultAgent: agentPreferences.defaultTuiAgent
     })
-  const selectionSurface = resolveContinuationSelectionSurface({
-    agent: selectedAgent,
-    detectedIds,
-    rows,
-    explicitlyPicked: currentPick !== null,
-    pickedSurface: currentPick?.surface
-  })
-  const selection = observation.selectionFor(selectedAgent, selectionSurface)
+  const selection = observation.selectionFor(selectedAgent, currentPick?.surface)
 
   useEffect(() => {
     if (!starting) {
@@ -334,7 +323,11 @@ export function AgentSessionContinuationDialog({
               setPick({
                 request,
                 agent,
-                surface: resolvePickSurface(agent, detectedIds, rows, surface, draft?.surface),
+                // Re-selecting the picked agent reports no surface, so its earlier one stays.
+                surface:
+                  draft?.surface ??
+                  surface ??
+                  (currentPick?.agent === agent ? currentPick.surface : undefined),
                 draft,
                 entry
               })

@@ -69,7 +69,7 @@ async function ensureAgentAvailable(
   worktreeId: string,
   route: AgentLaunchRoute,
   signal?: AbortSignal
-): Promise<{ available: boolean; detected: readonly TuiAgent[] | null }> {
+): Promise<boolean> {
   const state = useAppStore.getState()
   const label = getAgentLabel(agent)
   // The dialog's rule: a paired server's own disabled list, this computer's until it states one.
@@ -83,7 +83,7 @@ async function ensureAgentAvailable(
         { agent: label }
       )
     )
-    return { available: false, detected: null }
+    return false
   }
 
   let choices: { detected: readonly TuiAgent[] | null; offered: readonly TuiAgent[] }
@@ -95,7 +95,7 @@ async function ensureAgentAvailable(
     )
   } catch (error) {
     if (error instanceof AgentLaunchChoiceCancelled) {
-      return { available: false, detected: null }
+      return false
     }
     console.error('Agent detection failed for session continuation', error)
     choices = { detected: [], offered: [] }
@@ -113,7 +113,7 @@ async function ensureAgentAvailable(
           'chat'
         )
   ) {
-    return { available: true, detected: choices.detected }
+    return true
   }
 
   toast.error(
@@ -123,7 +123,7 @@ async function ensureAgentAvailable(
       { agent: label }
     )
   )
-  return { available: false, detected: choices.detected }
+  return false
 }
 
 function resolveContinuationPromptDelivery(
@@ -205,29 +205,20 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route),
+    declinedFallbackRequiresConfirmedCli: true
   })
   // A dialog closed while detection ran must not start the session the user just left.
-  const ensured = await ensureAgentAvailable(agent, worktreeId, plan.route, signal)
-  if (!ensured.available || signal?.aborted) {
+  if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
     return false
   }
-  // Preference-derived chat with no detected CLI yet may fall back only once the CLI is confirmed.
-  const launchPlan =
-    plan.route === 'structured-native-chat' &&
-    plan.requestedSurface !== 'chat' &&
-    !ensured.detected?.includes(agent)
-      ? adoptAgentSessionLaunchVerdict({ ...plan, declinedFallbackRequiresDetectedCli: true })
-      : plan
   const state = useAppStore.getState()
   const executionHostId =
-    launchPlan.executionHostId ??
-    getResolvedExecutionHostIdForWorktree(state, worktreeId) ??
-    undefined
+    plan.executionHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
-  const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: launchPlan })
+  const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: plan })
   if (!result || 'refused' in result) {
     return false
   }
