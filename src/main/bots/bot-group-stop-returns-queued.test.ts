@@ -37,11 +37,9 @@ afterEach(async () => {
 
 it('a Stop returns the queued card of a stopped turn and shows its room turn as not started', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   const db = new OrchestrationDb(join(dir, 'o.db'))
-  onTestFinished(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
+  onTestFinished(() => db.close())
   const bot = {
     id: 'bot-0',
     name: 'Scout',
