@@ -31,6 +31,13 @@ export function wslMovedRepoOfLocalWorktree(
   if (!projects?.length) {
     return null
   }
+  const repoId = localWindowsWorktreeRepoId(workspaceKey)
+  return repoId === null
+    ? null
+    : (projects.find(({ kind, id }) => kind === 'repo' && id === repoId) ?? null)
+}
+
+export function localWindowsWorktreeRepoId(workspaceKey: string): string | null {
   const scope = parseWorkspaceKey(workspaceKey)
   if (scope?.type === 'folder') {
     return null
@@ -38,9 +45,7 @@ export function wslMovedRepoOfLocalWorktree(
   const parsed = splitWorktreeIdForFilesystem(
     scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
   )
-  return parsed && isWindowsAbsolutePathLike(parsed.worktreePath)
-    ? (projects.find(({ kind, id }) => kind === 'repo' && id === parsed.repoId) ?? null)
-    : null
+  return parsed && isWindowsAbsolutePathLike(parsed.worktreePath) ? parsed.repoId : null
 }
 
 /** Names one move of a project, so hiding its sidebar entry does not hide a later move elsewhere. */
