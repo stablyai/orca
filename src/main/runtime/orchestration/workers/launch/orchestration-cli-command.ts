@@ -1,6 +1,10 @@
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  getConnectionExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import { isWslUncPath, toLinuxPath } from '../../../../../shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
@@ -162,14 +166,15 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     getProjectRuntime: (
       pty: RuntimePtyWorktreeRecord
     ) => ProjectExecutionRuntimeResolution | undefined
-    getWorkspacePath: (workspaceId: string) => string | undefined
+    getWorkspacePath: (workspaceId: string, hostId: ExecutionHostId) => string | undefined
     orchestrationDb?: OrchestrationDb | null
   }
 ): OrchestrationCliTarget {
   // A structured session runs in this process: it is told what the structured mail lane types.
   if (isStructuredWorkerHandle(handle) || parseOrcaSessionAddress(handle)) {
     const { agent, location } = resolveStructuredSession(handle, source.orchestrationDb)
-    const worktreePath = location && source.getWorkspacePath(location.workspaceId)
+    const worktreePath =
+      location && source.getWorkspacePath(location.workspaceId, location.executionHostId)
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
@@ -206,7 +211,10 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     runsOnLocalWindows &&
     (cliCommand === 'orca-dev' ? resolveTerminalOrchestrationCliCommand(terminal) : cliCommand) ===
       'orca'
-  const worktreePath = source.getWorkspacePath(pty.worktreeId)
+  const worktreePath = source.getWorkspacePath(
+    pty.worktreeId,
+    getConnectionExecutionHostId(pty.connectionId)
+  )
   return {
     cliCommand,
     runsOnNativeWindows,

@@ -21,13 +21,30 @@ import {
 } from '../../orchestration/addressing/orchestration-fleet-agent-status-snapshot'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
-import {
-  createWorkspacePathOf,
-  storeBackedBranchSwitchSources
-} from '../../integrations/git/runtime-branch-switch-host'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+
+/** The folder a terminal in this workspace starts in: a Task Folder's root, not the checkout its id spells. */
+function workspaceStartPath(
+  store: RuntimeStore | null,
+  workspaceId: string,
+  hostId: ExecutionHostId
+): string | undefined {
+  const scope = parseWorkspaceKey(physicalWorkspaceOf(workspaceId))
+  if (scope?.type === 'folder') {
+    return store?.getFolderWorkspace?.(scope.folderWorkspaceId)?.folderPath
+  }
+  const worktreeId = scope?.worktreeId ?? workspaceId
+  const meta = store?.peekWorktreeMetaForHost
+    ? store.peekWorktreeMetaForHost(worktreeId, hostId)
+    : store?.getWorktreeMeta(worktreeId)
+  return meta?.taskFolderRoot ?? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+}
 
 export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithTerminalScreenGuards {
   protected readonly orchestrationCallerVerifier = new OrchestrationCallerVerifier({
@@ -283,10 +300,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
         this.store
           ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
           : undefined,
-      getWorkspacePath: (workspaceId) =>
-        createWorkspacePathOf(storeBackedBranchSwitchSources(() => this.store))(
-          physicalWorkspaceOf(workspaceId)
-        ),
+      getWorkspacePath: (workspaceId, hostId) =>
+        workspaceStartPath(this.store, workspaceId, hostId),
       orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
     })
   }

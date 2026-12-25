@@ -54,7 +54,7 @@ export function storeBackedBranchSwitchSources(
 }
 
 /** Resolve workspace directories without a catalog scan, reading folder workspaces once if needed. */
-export function createWorkspacePathOf(
+function createWorkspacePathOf(
   sources: Pick<BranchSwitchHostSources<ConnectedPty>, 'folderWorkspacePaths'>
 ): WorkspacePathOf {
   let folders: ReadonlyMap<string, string> | null = null
