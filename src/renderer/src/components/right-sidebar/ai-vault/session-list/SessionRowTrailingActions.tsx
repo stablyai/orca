@@ -23,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 
 // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
 const HOVER_ACTION_GROUP_BASE = 'flex items-center gap-1 transition-[max-width,margin,opacity]'
@@ -45,6 +46,7 @@ export function SessionRowTrailingActions({
   resumeLabel,
   worktreeInfo,
   onToggleDetails,
+  originalPaneTarget,
   onJumpToOriginalPane,
   showJumpToWorktree,
   onJumpToWorktree,
@@ -72,6 +74,7 @@ export function SessionRowTrailingActions({
   resumeLabel: string
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   onToggleDetails: () => void
+  originalPaneTarget?: AiVaultOriginalPaneTarget | null
   onJumpToOriginalPane?: () => void
   showJumpToWorktree: boolean
   onJumpToWorktree?: () => void
@@ -278,6 +281,8 @@ export function SessionRowTrailingActions({
           </Tooltip>
           <DropdownMenuContent align="end">
             <SessionActionMenuItems
+              session={session}
+              originalPaneTarget={originalPaneTarget}
               resumeDisabled={resumeDisabled}
               resumeHidden={resumeHidden}
               resumeLabel={resumeLabel}
