@@ -93,6 +93,8 @@ export type WorktreeCreationRequest = {
   linkedPR?: number
   pushTarget?: GitPushTarget
   agent: TuiAgent | null
+  /** The staging row can disappear before launch, so it cannot own chat input. */
+  showChatWhilePreparing?: boolean
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
   /** The surface the user picked for `agent`; absent for a default launch. */

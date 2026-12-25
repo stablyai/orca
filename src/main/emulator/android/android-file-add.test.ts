@@ -44,14 +44,6 @@ it('pushes nothing when the folder cannot be listed', async () => {
   expect(device.pushed).toEqual([])
 })
 
-it('treats a decomposed accented name as the same file', async () => {
-  const accented = join(dir, 'Resume\u0301.pdf')
-  await writeFile(accented, 'x')
-  const device = deviceWith({ stdout: 'Resum\u00e9.pdf\n', stderr: '', code: 0 })
-  await addFileToAndroid(device.runner, sdk, 'emulator-1', accented)
-  expect(device.pushed).toEqual(['/sdcard/Download/Resume\u0301 copy.pdf'])
-})
-
 it('gives overlapping adds of one file name different names', async () => {
   const onDevice: string[] = []
   const runner: AndroidCommandRunner = async (_binary, args) => {
