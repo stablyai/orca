@@ -1,4 +1,4 @@
-// A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
+// A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop.
 
 import { withoutHiddenBrowserTabs } from '../../../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
 import { isHiddenHostedBrowserTab } from '../../../../../shared/browser/client-hosting/browser-tab-visibility'

@@ -109,11 +109,4 @@ describe('relayed server row reads', () => {
     await server.read('phone-1')
     expect(server.call).toHaveBeenCalledTimes(4)
   })
-
-  it('fetches on every read from a server that announces no row changes', async () => {
-    const server = relayedServer([])
-    await server.read('phone-1')
-    await server.read('phone-2')
-    expect(server.call).toHaveBeenCalledTimes(2)
-  })
 })

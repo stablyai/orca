@@ -13,7 +13,7 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { TerminalLeafMoveRequest } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import type { PaneCwdEntry } from '../split/resolve-split-cwd'
-import { detachTerminalLayoutLeaf } from './terminal-layout-leaf-detach'
+import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
 import { moveLeafThroughLayoutOwner } from './terminal-pane-detach-layout-owner'
 import {
   isWebTerminalSurfaceTabId,

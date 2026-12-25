@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Platform } from 'react-native'
+import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
@@ -9,6 +12,12 @@ type MobileSessionFileActionsScope = Pick<
   MobileSessionTerminalInputModel,
   | 'hostId'
   | 'worktreeId'
+  | 'sessionTabs'
+  | 'tabSwitchSeqRef'
+  | 'switchSessionTab'
+  | 'requestLeaveSession'
+  | 'dictationLeaveHold'
+  | 'getDirtyMarkdownDrafts'
   | 'routeWorktreeName'
   | 'client'
   | 'sessionTabsRef'
@@ -54,6 +63,47 @@ export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope
     handleTerminalTap,
     handleTerminalInput
   } = scope
+  // A file opened as a workspace tab has no preview route to pop.
+  const [chatFile, setChatFile] = useState<{
+    fileId: string
+    chatId: string
+    retrySequence?: number
+  } | null>(null)
+  const chat = chatFile && scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
+  const onFile = chatFile && chatFile.fileId === activeSessionTab?.id
+  // A failed refresh can leave the optimistic chat visible until the next snapshot.
+  const keepReturn =
+    chatFile?.retrySequence === undefined
+      ? onFile
+      : chatFile.retrySequence === scope.tabSwitchSeqRef.current &&
+        scope.sessionTabs.some((tab) => tab.id === chatFile.fileId)
+  if (chatFile && (!chat || !keepReturn)) {
+    setChatFile(null)
+  }
+  // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
+  const handleBack = () => {
+    if (chat && onFile) {
+      setChatFile(null)
+      scope.switchSessionTab(chat, {
+        fallbackTabId: chatFile.fileId,
+        onActivationFailed: () => {
+          // Retry once, even when the next snapshot has to wait for reconnect.
+          if (chatFile.retrySequence === undefined) {
+            setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
+          }
+        }
+      })
+    } else {
+      scope.requestLeaveSession()
+    }
+    return true
+  }
+  const guardExit =
+    Platform.OS !== 'web' ||
+    scope.dictationLeaveHold.holdsLeave ||
+    scope.getDirtyMarkdownDrafts().length > 0
+  useBackClaim(guardExit || (chat && onFile) ? handleBack : null, 'screen-guard')
+
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
     hostId,
@@ -67,7 +117,12 @@ export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope
     getSessionTabs: () => sessionTabsRef.current,
     getActiveSessionTabId: () => activeSessionTabIdRef.current,
     getActiveSessionTabType: () => activeSessionTabTypeRef.current,
-    switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
+    switchSessionTab: (tab, fromChatId) => {
+      switchSessionTabRef.current?.(tab)
+      if (fromChatId) {
+        setChatFile({ fileId: tab.id, chatId: fromChatId })
+      }
+    },
     scheduleDelayedAction,
     reportChatTapFailure: nativeChatSendError.show,
     getSendCompletionGeneration,

@@ -71,7 +71,10 @@ export async function noteBotGroupMemberReply(
       return
     }
     try {
-      if (retry && groups.db.readBotGroupRecord(intent.groupId) === 'unreadable') {
+      if (
+        retry &&
+        groups.db.botGroups.records.readBotGroupRecord(intent.groupId) === 'unreadable'
+      ) {
         return
       }
       await settleReply(groups, intent, retry, isCurrent)
@@ -147,7 +150,7 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       if (
         unplaced.get(groups)?.has(turnKey(candidate.sessionId, candidate.turnId)) ||
         groups.pendingHomes.has(candidate.groupId) ||
-        groups.db.readBotGroupRecord(candidate.groupId) === 'unreadable'
+        groups.db.botGroups.records.readBotGroupRecord(candidate.groupId) === 'unreadable'
       ) {
         continue
       }

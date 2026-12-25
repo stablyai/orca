@@ -9,8 +9,8 @@ import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -125,7 +125,7 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (await mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
+    if (await mustPreserveMissingOrTorn(!isFileMissing(error), false)) {
       return survived()
     }
   }

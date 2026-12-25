@@ -173,6 +173,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why the user's last try failed, or the pairing was refused, once the pane stops retrying. */
+  failure?: string
   /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
   waitReason?: 'no-pty'
   phase:
@@ -269,7 +271,7 @@ export type PtyTransport = {
   isConnected: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  retryRecovery?: (askedByUser?: boolean) => boolean
   /** A held pane's Retry; null when none is armed. */
   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
@@ -277,8 +279,8 @@ export type PtyTransport = {
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
    */
   reopenAfterHostReturned?: () => boolean
-  /** The pane was shown: wake a terminal its host slept, as a key typed into it does. */
-  wakeForUse?: () => void
+  /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
+  wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
