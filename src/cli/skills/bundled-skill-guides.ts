@@ -343,7 +343,7 @@ const ORCA_CLI_MARKDOWN = [
   "- Send only to shells, dev servers, REPLs and your own pane. Never type to another agent, and never answer its permission or trust menu: tell the user it is waiting. Accepted input is not a started turn, so never send again because nothing happened.",
   "- To wait for an agent use `--for tui-idle`, always with `--timeout-ms`.",
   "- `close --worktree <selector> --all` also removes saved tabs and resume records; when sessions should resume later, the user can put the workspace to Sleep instead. If Orca cannot confirm the stop, do not report it as stopped or try another host.",
-  "- `terminal switch` changes what the user sees, so run it only when asked. It is a request: with `navigated: false`, or no answer, do not say the screen changed.",
+  "- `terminal switch` changes what the user sees, so run it only when asked. It is a request: with `navigated: false`, or no answer, do not say the screen changed. With `--environment <name> --here`, only this machine's window shows the paired terminal. Check `result.focus.revealedHere` for confirmation.",
   "- In `terminal split`, `--direction vertical` puts panes side by side and `horizontal` stacks them.",
   "",
   "<!-- host-capability: artifact-publishing -->",

@@ -9,7 +9,6 @@ import {
 } from '../hosts/omitted-host-scope-selectors'
 import type {
   RuntimeTerminalClose,
-  RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalVisualLayout,
   RuntimeTerminalVisualLayoutNode,
@@ -280,13 +279,6 @@ export function formatTerminalCreate(result: { terminal: RuntimeTerminalCreate }
 
 export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): string {
   return `Split pane ${result.split.handle} in tab ${result.split.tabId}`
-}
-
-export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
-  if (result.focus.navigated === false) {
-    return `Focus request for terminal ${result.focus.handle} was not confirmed.`
-  }
-  return `Requested focus for terminal ${result.focus.handle}.`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */
