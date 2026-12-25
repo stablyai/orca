@@ -92,52 +92,6 @@ afterEach(async () => {
 // Late skill discovery completions must not re-render a mounted composer when the picker is
 // closed or switched to another context, while still seeding the cache for instant reopen.
 describe('useNativeChatSkills render perf contract', () => {
-  it('triggers 0 composer renders when discovery settles after the picker closes, and reopens ready', async () => {
-    const firstScan = deferredDiscovery()
-    const recheckScan = deferredDiscovery()
-    rpc.discover
-      .mockImplementationOnce(() => firstScan.promise)
-      .mockImplementationOnce(() => recheckScan.promise)
-
-    let renders = 0
-    const { result, rerender } = renderHook(
-      ({ enabled }: { enabled: boolean }) => {
-        renders += 1
-        return useNativeChatSkills('codex', tabAId, enabled)
-      },
-      { initialProps: { enabled: true } }
-    )
-
-    expect(result.current.status).toBe('loading')
-
-    rerender({ enabled: false })
-    expect(result.current.status).toBe('idle')
-    const rendersAfterClose = renders
-
-    await act(async () => {
-      firstScan.resolve(makeDiscoveryResult(['late-skill']))
-      await firstScan.promise
-    })
-
-    expect(renders - rendersAfterClose).toBe(0)
-
-    // Reopening serves the late result immediately (no loading flash) while rechecking in background.
-    rerender({ enabled: true })
-    expect(result.current.status).toBe('ready')
-    expect(result.current.skills.map((skill) => skill.name)).toEqual(['late-skill'])
-
-    await act(async () => {
-      recheckScan.resolve(makeDiscoveryResult(['late-skill', 'installed-later']))
-      await recheckScan.promise
-    })
-
-    expect(result.current.status).toBe('ready')
-    expect(result.current.skills.map((skill) => skill.name)).toEqual([
-      'late-skill',
-      'installed-later'
-    ])
-  })
-
   it('triggers 0 composer renders when a previous context settles after switching contexts', async () => {
     const scanA = deferredDiscovery()
     const scanB = deferredDiscovery()

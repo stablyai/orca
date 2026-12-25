@@ -280,6 +280,11 @@ function newHostFailureText(failed: WslMoveNewHostFailure, distro: string, t: Tr
         "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
         { distro }
       )
+    case 'window-not-saved':
+      return t(
+        'wslMove.orchestrator.distroReplacedWindowNotSaved',
+        'Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.'
+      )
     case 'move-running':
       return t(
         'wslMove.orchestrator.distroReplacedMoveRunning',
