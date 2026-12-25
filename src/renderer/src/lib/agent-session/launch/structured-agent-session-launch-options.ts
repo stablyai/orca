@@ -90,7 +90,8 @@ export function holdStructuredAgentSessionLaunchOption(
   id: string,
   encoded: string,
   /** The picker's list, under which a model pick keeps only the held values the model offers. */
-  picker?: StructuredAgentSessionOptionState
+  picker?: StructuredAgentSessionOptionState,
+  sessionOnly?: boolean
 ): Promise<SelectionOutcome> | null {
   const state = getStructuredLaunchStateBySessionId(sessionId)
   if (!state || state.cancelled || state.callers.outcome === 'published') {
@@ -111,7 +112,7 @@ export function holdStructuredAgentSessionLaunchOption(
   const operation = selectionController(state).issue(
     id,
     encoded,
-    model,
+    sessionOnly ? null : model,
     undefined,
     undefined,
     pick?.adoptModelAsLaunchDefault === false ? false : undefined

@@ -7,6 +7,7 @@ import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
+import { STANDARD_SERVICE_TIER } from '../reconciliation/structured-agent-session-effective-tier'
 import { unlistedModelLabel } from './model-id-label'
 
 export function structuredModelEfforts(
@@ -55,6 +56,21 @@ export function isFastServiceTier(
   return tier.label.toLowerCase() === 'fast' || tier.value.toLowerCase() === 'fast'
 }
 
+export function listedOptionDefault(
+  option: CatalogOption,
+  fastMode?: string | boolean
+): string | undefined {
+  const { kind } = option
+  if (kind.type === 'boolean') {
+    return String(kind.defaultValue)
+  }
+  if (option.id === 'serviceTier' && fastMode !== undefined) {
+    const fast = fastMode === true || fastMode === 'true'
+    return (fast && kind.choices.find(isFastServiceTier)?.value) || STANDARD_SERVICE_TIER
+  }
+  return kind.defaultIsCliDefault ? kind.defaultValue : undefined
+}
+
 /** Standard plus the tiers the model lists, valued by tier id; one choice in place of Fast. */
 export function serviceTierOption(
   tiers: readonly AgentSessionOptionChoice[],
@@ -67,8 +83,8 @@ export function serviceTierOption(
     category: 'mode',
     kind: {
       type: 'select',
-      choices: [{ value: 'default', label: 'Standard' }, ...tiers],
-      defaultValue: fast?.value ?? 'default',
+      choices: [{ value: STANDARD_SERVICE_TIER, label: 'Standard' }, ...tiers],
+      defaultValue: fast?.value ?? STANDARD_SERVICE_TIER,
       ...(fast ? { defaultIsCliDefault: true as const } : {})
     },
     apply: {}

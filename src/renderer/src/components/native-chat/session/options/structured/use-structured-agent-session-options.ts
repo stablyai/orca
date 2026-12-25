@@ -10,7 +10,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
-import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  SessionOptionsSurface,
+  SessionOptionWriteOptions
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
   structuredAgentSessionOptionSnapshot
@@ -135,8 +138,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       isCurrentContext,
       ...(!transportEnabled || fence === null
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (id: string, encoded: string, view: typeof optionState, sessionOnly?: boolean) =>
+              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, sessionOnly)
           }
         : {}),
       flush: () => {
@@ -162,8 +165,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   useNativeChatPaneLifetimeEffect(useCallback(() => () => writer.detach(), [writer]))
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
-    async (id: string, value: string | boolean) => {
-      await setStructuredOption(id, value)
+    async (id: string, value: string | boolean, write?: SessionOptionWriteOptions) => {
+      await setStructuredOption(id, value, write)
       return {
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(

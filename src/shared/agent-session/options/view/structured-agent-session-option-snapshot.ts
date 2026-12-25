@@ -114,12 +114,6 @@ function valuesUnderControls(
     : { ...values, serviceTier: { value: effective, source: 'default' } }
 }
 
-export function structuredAgentSessionDrawnValues(
-  state: StructuredAgentSessionOptionState
-): Readonly<Record<string, TrackedNativeChatSessionOption>> {
-  return drawnModelControls(state)?.values ?? state.record.values
-}
-
 /** Current draft/catalog observations extend display authority without changing accepted input. */
 export function structuredAgentSessionDisplayCatalog(
   state: StructuredAgentSessionOptionState

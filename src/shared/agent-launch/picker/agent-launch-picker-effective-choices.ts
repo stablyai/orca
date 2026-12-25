@@ -1,3 +1,4 @@
+import { codexChatSpeed } from '../../native-chat/input/session-options/codex-chat-speed'
 import { textActionPickerEffectiveChoices } from './agent-launch-picker-text-action'
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { terminalAgentChoices, type AgentDedicatedChoices } from '../choices/agent-launch-choices'
@@ -7,6 +8,14 @@ import {
 } from '../choices/agent-choice-reconciliation'
 import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
+
+export function agentPickerLiveSpeed(draft: AgentPickerDraft) {
+  return draft.liveSpeed?.model === draft.choices.model &&
+    draft.acceptedEdits?.choices.model === undefined &&
+    draft.choices.options?.serviceTier === undefined
+    ? draft.liveSpeed
+    : undefined
+}
 
 export function agentPickerEffectiveChoices(
   entry: AgentPickerEntry,
@@ -55,6 +64,24 @@ export function agentPickerEffectiveChoices(
     if (resolved.options) {
       delete resolved.options[key]
     }
+  }
+  // Apply remembered speed to Chat only. The same draft can also open a terminal.
+  if (
+    draft.surface === 'chat' &&
+    draft.choices.model &&
+    entry.inheritsChatSpeed &&
+    !entry.keptSetup &&
+    !draft.liveSpeed &&
+    !draft.literalKeys?.some((key) => key === 'serviceTier' || key === 'fastMode') &&
+    !codexChatSpeed(resolved.options)
+  ) {
+    const speed = codexChatSpeed(entry.structured.options)
+    if (speed) {
+      resolved.options = { ...resolved.options, ...speed }
+    }
+  }
+  if (agentPickerLiveSpeed(draft)) {
+    delete resolved.options?.serviceTier
   }
   return resolved
 }
