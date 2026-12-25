@@ -2,6 +2,7 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import * as openImage from './native-chat-visual-open-image'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 
@@ -55,7 +56,7 @@ function visualBaseCss(fitFrame: boolean): string {
   return `html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5${scrollbars}body{margin:0}code,pre,kbd,samp{font-family:var(--font-mono)}`
 }
 
-const BASE_CSS = visualBaseCss(true)
+const BASE_CSS = visualBaseCss(true) + openImage.NATIVE_CHAT_VISUAL_IMAGE_ZOOM_CSS
 
 export const nativeChatVisualGuestTheme = (
   theme: NativeChatVisualTheme
@@ -116,6 +117,7 @@ document.addEventListener('click', function (event) {
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
+${openImage.nativeChatVisualOpenImageScript()}
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
@@ -245,48 +247,50 @@ ${args.html}`
 export type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | openImage.NativeChatVisualOpenImageMessage
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
   | { kind: 'reader-scroll'; input: 'press' }
+
+type ChannelMessage = Record<string, unknown> & { type: unknown }
+const isChannelMessage = (data: unknown, channel: string): data is ChannelMessage =>
+  typeof data === 'object' &&
+  data !== null &&
+  'channel' in data &&
+  data.channel === channel &&
+  'type' in data
 
 /** A message from a visual's shell, validated; null for anything else. */
 export function readNativeChatVisualFrameMessage(
   data: unknown,
   channel: string
 ): NativeChatVisualFrameMessage | null {
-  if (typeof data !== 'object' || data === null) {
-    return null
-  }
-  if (!('channel' in data) || data.channel !== channel || !('type' in data)) {
+  if (!isChannelMessage(data, channel)) {
     return null
   }
   if (data.type === NATIVE_CHAT_VISUAL_SIZE_TYPE) {
-    const height = 'height' in data ? data.height : undefined
-    return typeof height === 'number' && Number.isFinite(height) && height > 0
-      ? { kind: 'size', height }
+    return typeof data.height === 'number' && Number.isFinite(data.height) && data.height > 0
+      ? { kind: 'size', height: data.height }
       : null
   }
   if (data.type === NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE) {
-    const input = 'input' in data ? data.input : undefined
-    if (input === 'touch' || input === 'press') {
-      return { kind: 'reader-scroll', input }
+    if (data.input === 'touch' || data.input === 'press') {
+      return { kind: 'reader-scroll', input: data.input }
     }
-    const deltaY = 'deltaY' in data ? data.deltaY : undefined
-    return input === 'wheel' &&
-      typeof deltaY === 'number' &&
-      Number.isFinite(deltaY) &&
-      deltaY !== 0
-      ? { kind: 'reader-scroll', input, deltaY }
+    return data.input === 'wheel' &&
+      typeof data.deltaY === 'number' &&
+      Number.isFinite(data.deltaY) &&
+      data.deltaY !== 0
+      ? { kind: 'reader-scroll', input: 'wheel', deltaY: data.deltaY }
       : null
   }
   if (data.type === NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE) {
-    const url = 'url' in data ? data.url : undefined
-    if (typeof url !== 'string' || url.length > MAX_LINK_LENGTH) {
+    if (typeof data.url !== 'string' || data.url.length > MAX_LINK_LENGTH) {
       return null
     }
     try {
-      const parsed = new URL(url)
+      const parsed = new URL(data.url)
       return parsed.protocol === 'http:' || parsed.protocol === 'https:'
         ? { kind: 'open-link', url: parsed.href }
         : null
@@ -294,43 +298,38 @@ export function readNativeChatVisualFrameMessage(
       return null
     }
   }
-  return null
+  return openImage.readNativeChatVisualOpenImageMessage(data, channel)
 }
 
 /** The ping id a visual's shell answered on `channel`, or null for anything else. */
 export function readNativeChatVisualPong(data: unknown, channel: string): number | null {
-  if (typeof data !== 'object' || data === null || !('channel' in data) || !('type' in data)) {
+  if (!isChannelMessage(data, channel) || data.type !== NATIVE_CHAT_VISUAL_PONG_TYPE) {
     return null
   }
-  if (data.channel !== channel || data.type !== NATIVE_CHAT_VISUAL_PONG_TYPE) {
-    return null
-  }
-  const id = 'id' in data ? data.id : undefined
-  return typeof id === 'number' && Number.isSafeInteger(id) ? id : null
+  return typeof data.id === 'number' && Number.isSafeInteger(data.id) ? data.id : null
 }
 
-export function clampNativeChatVisualHeight(height: number): number {
-  return Math.min(
+export const clampNativeChatVisualHeight = (height: number): number =>
+  Math.min(
     NATIVE_CHAT_VISUAL_MAX_HEIGHT,
     Math.max(NATIVE_CHAT_VISUAL_MIN_HEIGHT, Math.round(height))
   )
-}
 
-export function nativeChatVisualPingMessage(
+export const nativeChatVisualPingMessage = (
   id: number,
   channel: string
-): { type: string; channel: string; id: number } {
-  return { type: NATIVE_CHAT_VISUAL_PING_TYPE, channel, id }
-}
+): { type: string; channel: string; id: number } => ({
+  type: NATIVE_CHAT_VISUAL_PING_TYPE,
+  channel,
+  id
+})
 
-export function nativeChatVisualThemeMessage(
+export const nativeChatVisualThemeMessage = (
   theme: NativeChatVisualTheme,
   channel: string
-): { type: string; channel: string; css: string; colorScheme: 'light' | 'dark' } {
-  return {
-    type: NATIVE_CHAT_VISUAL_THEME_TYPE,
-    channel,
-    css: nativeChatVisualThemeCss(theme),
-    colorScheme: theme.colorScheme
-  }
-}
+): { type: string; channel: string; css: string; colorScheme: 'light' | 'dark' } => ({
+  type: NATIVE_CHAT_VISUAL_THEME_TYPE,
+  channel,
+  css: nativeChatVisualThemeCss(theme),
+  colorScheme: theme.colorScheme
+})
