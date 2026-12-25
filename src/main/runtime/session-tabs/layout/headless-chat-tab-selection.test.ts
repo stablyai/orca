@@ -157,6 +157,26 @@ it('drops a pending terminal pick when the host showed another tab meanwhile', a
   expect(saved).toBe(made.tab.parentTabId)
 })
 
+it('keeps a chat closed while a terminal pick waits out of the published tabs', async () => {
+  const host = await headlessHost()
+  await host.pick(`agent-session:${host.a}`)
+  const publish = vi.spyOn(host.r.runtime, 'storeMobileSessionSnapshot')
+  // The wait after the activation has read the tab list.
+  vi.spyOn(host.r.runtime, 'settleWorktreeTerminalSleep').mockImplementationOnce(async () => {
+    await host.r.call('owner-desk', 'session.tabs.close', {
+      worktree: host.worktree,
+      tabId: `agent-session:${host.b}`,
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+    publish.mockClear()
+  })
+  await host.pick(host.terminalRow)
+  const rows = publish.mock.calls.flatMap(([, next]) => next.tabs.map((tab) => tab.id))
+  expect(rows).toContain(host.terminalRow)
+  expect(rows).not.toContain(`agent-session:${host.b}`)
+})
+
 it("saves the owner's pick in a teammate's Home beside an open desktop window", async () => {
   const r = await rig({ firstOpen: true })
   publishHeadlessRuntimeGraph(r.runtime)

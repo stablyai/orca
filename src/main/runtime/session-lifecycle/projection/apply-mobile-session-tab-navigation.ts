@@ -245,14 +245,16 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
 
   protected activateHeadlessMobileSessionTerminalTab(
     worktreeId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot,
     activeTab: RuntimeMobileSessionTerminalTab,
     ticket: number
   ): void {
     const snapshots = this.mobileSessionTabsByWorktree
-    // `snapshot` predates the waits; only the stored one tells what the host shows now.
-    const shown = snapshots.get(worktreeId)?.activeTabId ?? null
-    if (!snapshots.hostPicks.stands(worktreeId, ticket, shown, activeTab.id)) {
+    // Read after the caller's waits: tabs may have opened, closed or been shown meanwhile.
+    const snapshot = snapshots.get(worktreeId)
+    if (
+      !snapshot?.tabs.some((candidate) => candidate.id === activeTab.id) ||
+      !snapshots.hostPicks.stands(worktreeId, ticket, snapshot.activeTabId, activeTab.id)
+    ) {
       return
     }
     const tabs = snapshot.tabs.map((candidate) => ({
@@ -268,9 +270,6 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     const selected = selectMobileSessionTab(
       {
         ...snapshot,
-        activeGroupId:
-          tabGroups.find((group) => group.tabOrder.includes(activeTab.parentTabId))?.id ??
-          snapshot.activeGroupId,
         publicationEpoch: `headless:${Date.now().toString(36)}`,
         snapshotVersion: snapshot.snapshotVersion + 1,
         tabGroups,
