@@ -169,13 +169,12 @@ it('rings once, quoting the last silent post, when a turn ends with no words', a
   })
   await run(async ({ journal, end, drain }) => {
     // A crash after Telegram took the notice, before the journal heard.
-    const { sent } = journal
     journal.sent = async () => {
       throw new Error('crashed')
     }
     await end('quiet')
     await drain()
-    journal.sent = sent
+    expect(await journal.readOwed(telegramReplyAccount(BOT_ID), null, 50)).toHaveLength(1)
   })
   await run(async () => {})
   expect(posts()).toEqual([
