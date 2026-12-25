@@ -39,7 +39,13 @@ export class AcpAgentTurnQuiet {
     this.timer = setTimeout(
       () => {
         this.timer = null
-        const events = this.lane.translator.endAgentTurn(at)
+        const events = this.lane.translator
+          .endAgentTurn(at)
+          .map((event) =>
+            event.type === 'turn.end' && event.outcome === 'success'
+              ? { ...event, endInferred: true as const }
+              : event
+          )
         this.lane.apply(events)
         if (events.length > 0) {
           this.lane.agentTurnEnded?.()
