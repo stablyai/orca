@@ -45,6 +45,23 @@ export function clearManagedAgentHookOutcomes(
   }
 }
 
+const lastRemovals = new Map<AgentHookInstallStatus['agent'], AgentHookInstallStatus>()
+
+export function recordAgentHookRemovals(
+  statuses: AgentHookInstallStatus[]
+): AgentHookInstallStatus[] {
+  statuses.forEach((status) => lastRemovals.set(status.agent, status))
+  return statuses
+}
+
+/** Whether the last removal failed and this read fails too; a read that works forgets that removal. */
+export function removalStillFailed(live: AgentHookInstallStatus): boolean {
+  if (live.state !== 'error') {
+    lastRemovals.delete(live.agent)
+  }
+  return lastRemovals.get(live.agent)?.state === 'error'
+}
+
 /** Merge live disk hook status with settings and startup skip outcomes so `skipped` stays observable. */
 export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],

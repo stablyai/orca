@@ -20,6 +20,7 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import { useLeftoverAgentHooks } from './use-leftover-agent-hooks'
 
 export function AgentStatusHooksSetting({
   settings,
@@ -32,8 +33,14 @@ export function AgentStatusHooksSetting({
   const enabled = settings.agentStatusHooksEnabled !== false
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
   const perAgent = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
-  const listed = enabled && perAgent
   const [open, setOpen] = useState(false)
+  const record = settings.agentHookAdmission
+  // Off because Chat was picked (autoOff) is not a switch-off, so it never shows leftovers.
+  const switchedOff =
+    !enabled && record?.version === 3 && record.phase === 'settled' && !record.autoOff
+  const leftovers = useLeftoverAgentHooks(perAgent && switchedOff, setOpen)
+  const shown = enabled || leftovers.agents.length > 0
+  const listed = shown && perAgent
   const title = getAgentStatusHooksTitle(t)
   return (
     <>
@@ -61,35 +68,36 @@ export function AgentStatusHooksSetting({
           )
         }
         description={getAgentStatusHooksDescription(t)}
-        checked={enabled}
+        checked={shown}
         onChange={() => {
           // Turning the switch back on starts with the list closed.
           setOpen(false)
           void (perAgent
-            ? setAllAgentHooks(!enabled)
+            ? setAllAgentHooks(!shown)
             : updateSettings({ agentStatusHooksEnabled: !enabled }))
         }}
         ariaLabel={title}
       />
-      {listed && open ? <DetectedAgentHookRows settings={settings} /> : null}
+      {listed && open ? <DetectedAgentHookRows settings={settings} leftovers={leftovers} /> : null}
     </>
   )
 }
 
+type Leftovers = ReturnType<typeof useLeftoverAgentHooks>
+
 const NATIVE_INVENTORY = localAgentInventoryContextKey(undefined, true)
 
 // Reads the inventory only while open; rows mount once it is known so they never shift.
-function DetectedAgentHookRows({
-  settings
-}: {
+function DetectedAgentHookRows(props: {
   settings: GlobalSettings
+  leftovers: Leftovers
 }): React.JSX.Element | null {
   // These hooks belong to this computer, even while the current project runs in WSL.
   const detectedIds = useAppStoreEntry('localDetectedAgentIdsByContext', NATIVE_INVENTORY) ?? null
   const missing = detectedIds === null
   // Also runs on open: a known list is reused, and one whose detection failed is tried again.
   useEffect(() => void appStoreActions.ensureAllDetectedAgents(undefined, true), [missing])
-  return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
+  return detectedIds ? <AgentHookRows {...props} detectedIds={detectedIds} /> : null
 }
 
 type HooksOnDisk = {
@@ -98,12 +106,22 @@ type HooksOnDisk = {
   settle: (change: () => Promise<void>) => Promise<void>
 }
 
-/** Reads every row's hooks on disk while the list is open, and again whenever they may have changed. */
-function useHooksOnDisk(ids: string): HooksOnDisk {
+/**
+ * Reads every row's hooks on disk while the list is open, and again whenever they may have changed.
+ * While hooks are saved off, `known` is what the switch already read, so nothing is read here.
+ */
+function useHooksOnDisk(
+  ids: string,
+  known: Leftovers['present'],
+  refreshKnown: Leftovers['refresh']
+): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
   const refresh = useRef<(() => void) | null>(null)
   const reading = useRef<Promise<boolean> | null>(null)
   useEffect(() => {
+    if (known) {
+      return
+    }
     let live = true
     let started = 0
     let shown = 0
@@ -137,33 +155,45 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
       window.removeEventListener('focus', read)
       unsubscribe?.()
     }
-  }, [ids])
+  }, [ids, known])
   const settle: HooksOnDisk['settle'] = async (change) => {
+    if (known) {
+      // Turning a row on saves hooks on, and the rows stay in place until this list's first read.
+      setPresent(known)
+    }
     await change()
     // The change event may arrive on either side of this reply, so never count on its read.
+    await refreshKnown.current?.()
     refresh.current?.()
     // A read for a list that changed meanwhile covers nothing, so follow the next one.
     while (reading.current && !(await reading.current)) {
       continue
     }
   }
-  return { present, settle }
+  return { present: known ?? present, settle }
 }
 
 function AgentHookRows({
   settings,
-  detectedIds
+  detectedIds,
+  leftovers
 }: {
   settings: GlobalSettings
   detectedIds: readonly string[]
+  leftovers: Leftovers
 }): React.JSX.Element | null {
   const agents = getAgentCatalog().filter(
     (entry) =>
-      detectedIds.includes(entry.id) &&
-      normalizeAgentHookWriteTarget(entry.id) === entry.id &&
-      isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
+      leftovers.agents.includes(entry.id) ||
+      (detectedIds.includes(entry.id) &&
+        normalizeAgentHookWriteTarget(entry.id) === entry.id &&
+        isTuiAgentEnabled(entry.id, settings.disabledTuiAgents))
   )
-  const { present, settle } = useHooksOnDisk(agents.map((entry) => entry.id).join(' '))
+  const { present, settle } = useHooksOnDisk(
+    agents.map((entry) => entry.id).join(' '),
+    settings.agentStatusHooksEnabled === false ? leftovers.present : null,
+    leftovers.refresh
+  )
   if (!present) {
     return null
   }

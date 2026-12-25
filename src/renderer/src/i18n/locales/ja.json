@@ -13393,7 +13393,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent 状態フック",
-          "a68a642835": "Agent の作業中、待機中、完了を表示します。オフにすると Orca のフックを削除します。"
+          "a68a642835": "CLI フックは、Orca のターミナルで動く CLI Agent にライブステータスと通知を追加します。"
         },
         "agent-workspace-trust-copy": {
           "title": "Agent 用にフォルダーを自動で信頼",

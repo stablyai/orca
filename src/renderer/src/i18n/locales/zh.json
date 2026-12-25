@@ -13447,7 +13447,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "智能体状态钩子",
-          "a68a642835": "显示智能体正在工作、等待或已完成的状态。关闭后会移除 Orca 的钩子。"
+          "a68a642835": "CLI 钩子为 Orca 终端中的 CLI 智能体添加实时状态和通知。"
         },
         "agent-workspace-trust-copy": {
           "title": "启动智能体时自动信任文件夹",

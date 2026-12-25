@@ -68,7 +68,7 @@ function buildStandaloneHooksStatus(
   if (raw === null) {
     return config
       ? standaloneStatus(configPath, 'not_installed', null)
-      : standaloneStatus(configPath, 'error', 'Could not read the Orca Kiro hooks file')
+      : hooksJsonErrorStatus('kiro', configPath, 'Could not read the Orca Kiro hooks file', false)
   }
   return getExistingFileStatus(configPath, config, unparsable)
 }
@@ -133,6 +133,9 @@ export function withKiroStandaloneHooksStatus(
   primary: AgentHookInstallStatus,
   standalone: AgentHookInstallStatus
 ): AgentHookInstallStatus {
+  if (primary.state === 'not_installed' && standalone.state === 'error' && standalone.failureKind) {
+    return standalone
+  }
   const standaloneIncomplete = standalone.state === 'partial' || standalone.state === 'error'
   const state: AgentHookInstallState =
     (primary.state === 'not_installed' && standalone.managedHooksPresent) ||

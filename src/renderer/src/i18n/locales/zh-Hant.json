@@ -14605,7 +14605,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "代理程式狀態鉤子",
-          "a68a642835": "顯示代理程式工作中、等待中與完成的狀態。關閉後會移除 Orca 的鉤子。"
+          "a68a642835": "CLI 鉤子會為 Orca 終端機中的 CLI 代理程式加入即時狀態與通知。"
         },
         "agent-workspace-trust-copy": {
           "title": "啟動代理程式時自動信任資料夾",

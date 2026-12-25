@@ -14526,7 +14526,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Ajan durumu hook'ları",
-          "a68a642835": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak Orca'nın kancalarını kaldırır."
+          "a68a642835": "CLI hook'ları, Orca'nın terminallerindeki CLI ajanlarına canlı durum ve bildirimler ekler."
         },
         "agent-workspace-trust-copy": {
           "title": "Ajanlar için klasörlere otomatik güven",

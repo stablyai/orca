@@ -13593,7 +13593,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de estado del agente",
-          "a68a642835": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo elimina los hooks de Orca."
+          "a68a642835": "Los hooks de CLI añaden estado en vivo y notificaciones a los agentes de CLI en las terminales de Orca."
         },
         "agent-workspace-trust-copy": {
           "title": "Confiar automáticamente en carpetas para los agentes",

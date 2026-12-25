@@ -116,8 +116,8 @@ export function registerSettingsHandlers(
     if (hookResult) {
       const { noteAgentHookSettingsEdit } =
         await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
-      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
+      const setsMaster = typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean'
+      const finish = noteAgentHookSettingsEdit(store, before, result, setsMaster)
       void hookResult.then((statuses) =>
         finish(statuses, (next) => {
           if (!event.sender.isDestroyed()) {
