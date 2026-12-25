@@ -1,4 +1,4 @@
-// CLI and runtime removals of a workspace inside an offline distro refuse before reading its files (E9).
+// CLI and runtime removals of a workspace inside an offline distro refuse before reading its files.
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {

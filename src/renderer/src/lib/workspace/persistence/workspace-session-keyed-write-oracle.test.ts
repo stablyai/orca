@@ -242,7 +242,7 @@ describe('keyed session write oracle parity', () => {
     }
   })
 
-  it('S2: oracle still fails on a missed empty-object local write while ignoring remote-only empty local containers', () => {
+  it('oracle still fails on a missed empty-object local write while ignoring remote-only empty local containers', () => {
     const prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
     process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
     try {

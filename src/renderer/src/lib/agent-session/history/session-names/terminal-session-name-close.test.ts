@@ -8,6 +8,7 @@ import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import type { RpcMethodName } from '../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { CreateTerminalTabCommand } from '../../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
@@ -25,7 +26,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   })
   async function callRuntimeRpc<TResult>(
     target: Parameters<typeof actual.callRuntimeRpc>[0],
-    method: string,
+    method: RpcMethodName,
     params?: unknown,
     options?: Parameters<typeof actual.callRuntimeRpc>[3]
   ): Promise<TResult> {

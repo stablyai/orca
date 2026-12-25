@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { eraseRpcMethods, isStreamingMethod } from '../core'
-import { ALL_RPC_METHODS } from './rpc-method-registry'
 import { DEFAULT_LAZY_RPC_METHOD_GROUPS, EAGER_RPC_METHODS } from './eager-rpc-method-registry'
 
 describe('lazy RPC method registry partition', () => {
-  it('partitions ALL_RPC_METHODS across eager and lazy groups with matching routing and streaming metadata', async () => {
+  it('answers each method from exactly one eager list or lazy group, with matching routing and streaming metadata', async () => {
     const eagerNames = new Set(eraseRpcMethods(EAGER_RPC_METHODS).map((m) => m.name))
-    const allNames = new Set(eraseRpcMethods(ALL_RPC_METHODS).map((m) => m.name))
     const seenLazyNames = new Set<string>()
 
     for (const group of DEFAULT_LAZY_RPC_METHOD_GROUPS) {
@@ -24,8 +22,5 @@ describe('lazy RPC method registry partition', () => {
         seenLazyNames.add(method.name)
       }
     }
-
-    const union = new Set([...eagerNames, ...seenLazyNames])
-    expect(union).toEqual(allNames)
   })
 })

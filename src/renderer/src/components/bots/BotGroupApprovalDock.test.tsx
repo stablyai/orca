@@ -234,8 +234,8 @@ describe('BotGroupApprovalDock async question jump', () => {
     expect(stepText()).toContain('3 of 4')
 
     // Back to the first question: its picked option is still there.
-    act(() => screen.getByRole('button', { name: 'Previous question' }).click())
-    act(() => screen.getByRole('button', { name: 'Previous question' }).click())
+    act(() => screen.getByRole('button', { name: 'Back' }).click())
+    act(() => screen.getByRole('button', { name: 'Back' }).click())
     expect(stepText()).toContain('1 of 4')
     expect(optionRows()[0]!.getAttribute('aria-pressed')).toBe('true')
 

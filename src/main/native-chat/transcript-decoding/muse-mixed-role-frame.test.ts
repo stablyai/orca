@@ -25,6 +25,21 @@ const assistant = (id: string, text: string) =>
     payload_type: 'runtime.session',
     payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
   })
+const toolCall = (id: string, args: unknown) =>
+  JSON.stringify({
+    id,
+    recorded_at: AT,
+    payload_type: 'runtime.session',
+    payload: {
+      kind: 'run',
+      event: {
+        kind: 'assistant_tool_calls_committed',
+        tool_calls: [{ call_id: `c-${id}`, name: 'bash', args: JSON.stringify(args) }]
+      }
+    }
+  })
+const responseBytes = (messages: readonly unknown[]) =>
+  messages.reduce<number>((sum, m) => sum + Buffer.byteLength(JSON.stringify(m), 'utf8') + 1, 2)
 const userRecord = (id: string, text: string) =>
   JSON.stringify({
     id,
@@ -167,11 +182,32 @@ describe('Muse retained frames with mixed-role children', () => {
       expect(result.messages.at(-1)?.id).toBe('big-449')
       expect(result.nextOffset).toBeGreaterThan(0)
       expect(result.limited).toBe(true)
-      const bytes = result.messages.reduce(
-        (sum, message) => sum + Buffer.byteLength(JSON.stringify(message), 'utf8') + 1,
-        2
+      expect(responseBytes(result.messages)).toBeLessThanOrEqual(
+        MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES
       )
-      expect(bytes).toBeLessThanOrEqual(MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES)
     }
+  })
+
+  it.each([
+    { name: 'long tool inputs', count: 450, args: { command: 'x'.repeat(1190) }, omits: false },
+    { name: 'too many children to trim', count: 6000, args: {}, omits: true }
+  ])('worker forward page fits one leading frame with $name', async ({ count, args, omits }) => {
+    const ids = Array.from({ length: count }, (_, index) => `call-${index}`)
+    await writeFile(file, `${frame(...ids.map((id) => toolCall(id, args)))}\n`)
+    const result = await readWorkerTranscript({
+      agent: 'muse',
+      sessionId: 'muse-session',
+      transcriptPath: file,
+      offset: 0,
+      limit: 50
+    })
+    if (!result.ok) {
+      throw new Error(result.reason)
+    }
+    expect(responseBytes(result.messages)).toBeLessThanOrEqual(MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES)
+    const missing = count - result.messages.length
+    expect(missing > 0).toBe(omits)
+    expect(result.messages.map((m) => m.id)).toEqual(ids.slice(missing))
+    expect(result.warnings.some((w) => w.startsWith(`${missing} earlier message(s)`))).toBe(omits)
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
-import { toEditorModelUri } from '@/components/editor/model-lifetime/identity/editor-model-uri'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
 import {
   createJsonSchemaCache,
   fetchJsonSchema,
@@ -31,7 +31,7 @@ vi.mock('@/lib/editor/file-operations/editor-file-operation-owner', () => ({
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readWorktreeFileContent: mocks.read
 }))
-vi.mock('@/components/editor/model-lifetime/identity/editor-model-owner', () => ({
+vi.mock('@/lib/editor/monaco/editor-model-owner', () => ({
   getEditorModelOwnerKey: mocks.owner
 }))
 

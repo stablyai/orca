@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useCallback, useMemo, useState } from 'react'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -566,8 +566,8 @@ describe('BotGroupSessionReader async question announcements and jump', () => {
     await waitFor(() => {
       expect(card()?.textContent).toContain('3 of 4')
     })
-    act(() => card()!.querySelector<HTMLButtonElement>('[data-native-chat-question-step]')!.click())
-    act(() => card()!.querySelector<HTMLButtonElement>('[data-native-chat-question-step]')!.click())
+    act(() => screen.getByRole('button', { name: 'Back' }).click())
+    act(() => screen.getByRole('button', { name: 'Back' }).click())
     expect(card()?.textContent).toContain('1 of 4')
     expect(card()!.querySelector('button[aria-pressed="true"]')?.textContent).toContain('Ship A')
 
