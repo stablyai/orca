@@ -5,7 +5,10 @@ import type { JournalWriterCommand } from './journal-writer-command'
 import { writeStep } from './journal-sql-write-step'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalStepsResult } from './writing/journal-writer-step'
-import { journalDomainLifecycleCommit, type JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
+import {
+  journalDomainLifecycleCommit,
+  type JournalDomainLifecycleCommit
+} from './journal-domain-lifecycle'
 
 export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 

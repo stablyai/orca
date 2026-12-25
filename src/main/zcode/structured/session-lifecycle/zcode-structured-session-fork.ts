@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { AgentConversationCopyError } from '../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -35,11 +36,7 @@ export async function zcodeCopyConversation(
     ...(input.signal ? { signal: input.signal } : {})
   }).catch((error: unknown) => {
     throw new AgentConversationCopyError(
-      error instanceof ZcodeConversationCopyRefusedError
-        ? error.message
-        : error instanceof Error
-          ? error.message
-          : String(error)
+      error instanceof ZcodeConversationCopyRefusedError ? error.message : errorMessage(error)
     )
   })
 }

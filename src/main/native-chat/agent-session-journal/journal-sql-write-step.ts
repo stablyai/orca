@@ -3,25 +3,26 @@
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalStepOutcome, JournalWriterStep } from './writing/journal-writer-step'
+import {
+  journalHistoryResolutionBytes,
+  parseJournalHistoryMutations,
+  type JournalStepOutcome,
+  type JournalWriterStep
+} from './writing/journal-writer-step'
 import { resolveJournalTimelineItem } from './writing/journal-timeline-resolution'
 import { resolveProviderTimelineSettlement } from '../agent-session-timeline/provider-timeline-writer-resolution'
 import { journalLifecycleMutationItemId } from './writing/journal-lifecycle-mutation'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
-import { applyJournalDomainLifecycle } from './journal-domain-lifecycle'
 import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
 import {
+  applyJournalDomainLifecycle,
   claimJournalSettlementFence,
   hasJournalDomainSettlement,
   recordSettlement,
   type JournalDomainLifecycleCommit
 } from './journal-domain-lifecycle'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
-import {
-  journalHistoryResolutionBytes,
-  parseJournalHistoryMutations
-} from './writing/journal-writer-step'
 
 export function writeStep(
   db: Database.Database,

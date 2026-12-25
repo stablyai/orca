@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -58,10 +59,7 @@ export async function dispatchZcodeTurn(
           state: 'rejected' as const,
           ...agentSessionFailureWords(
             agentSessionFailureFact('providerRejected', {
-              detail: providerDiagnostic(
-                error instanceof Error ? error.message : String(error),
-                'person'
-              )
+              detail: providerDiagnostic(errorMessage(error), 'person')
             }),
             { surface: 'rejection', agentName: 'ZCode' }
           )

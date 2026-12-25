@@ -1,4 +1,5 @@
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { ZcodeAppServerConnection } from '../../../zcode/app-server/zcode-app-server-connection-types'
 import { ZcodeAppServerRequestError } from '../../../zcode/app-server/zcode-app-server-errors'
@@ -55,10 +56,7 @@ export class ZcodeStructuredTurns {
             this.rejectUnknown(input.clientMessageId, error.message)
             return
           }
-          this.rejectUnknown(
-            input.clientMessageId,
-            error instanceof Error ? error.message : String(error)
-          )
+          this.rejectUnknown(input.clientMessageId, errorMessage(error))
         }
       )
     return { state: 'admitted' }

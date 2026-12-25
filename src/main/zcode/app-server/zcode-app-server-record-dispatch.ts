@@ -1,6 +1,6 @@
 import { classifyJsonRpcPrefix } from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { NdjsonRejectedRecord } from '../../../shared/json-stream/main-process-ndjson-framer'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import {
   isZcodeMethodNotFoundError,
   ZcodeAppServerFrameSizeError,
@@ -75,13 +75,13 @@ export function createZcodeAppServerRecordDispatcher(input: {
     clearTimeout(waiter.timer)
     const error = message.error
     try {
-      waiter.onReply?.(isProviderRecord(error) ? undefined : message.result)
+      waiter.onReply?.(isPlainRecord(error) ? undefined : message.result)
     } catch (replyError) {
       // An throwing ask callback (abort checks) must still settle the removed waiter.
       waiter.reject(replyError instanceof Error ? replyError : new Error(String(replyError)))
       return
     }
-    if (isProviderRecord(error)) {
+    if (isPlainRecord(error)) {
       const detail = typeof error.message === 'string' ? error.message : 'unknown error'
       waiter.reject(
         isZcodeMethodNotFoundError(error)

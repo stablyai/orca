@@ -1,4 +1,5 @@
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
 import type { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import type {
@@ -85,9 +86,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       )
       return await write
     } catch (error) {
-      throw new AgentSessionOptionRejectedError(
-        error instanceof Error ? error.message : String(error)
-      )
+      throw new AgentSessionOptionRejectedError(errorMessage(error))
     }
   }
 

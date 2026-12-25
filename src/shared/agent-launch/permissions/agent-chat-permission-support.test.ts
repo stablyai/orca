@@ -59,7 +59,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(24)
+    expect(agentsWithModes).toHaveLength(25)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

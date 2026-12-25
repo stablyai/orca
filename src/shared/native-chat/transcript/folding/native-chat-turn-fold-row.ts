@@ -13,10 +13,7 @@ import {
 } from '../row-content/native-chat-row-content'
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { nativeChatRowRendersProse } from './native-chat-trailing-run'
-import {
-  isGeneratedImageOperation,
-  isImageOperation
-} from '../images/native-chat-generated-image'
+import { isGeneratedImageOperation, isImageOperation } from '../images/native-chat-generated-image'
 import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import {
   isBackgroundTaskBlock,

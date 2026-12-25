@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -330,7 +331,7 @@ function copyFailure(error: unknown): ZcodeConversationCopyRefusedError {
   if (error instanceof ZcodeConversationCopyRefusedError) {
     return error
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (/running/u.test(message)) {
     return new ZcodeConversationCopyRefusedError('busy', message)
   }
