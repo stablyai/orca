@@ -30,15 +30,23 @@ const MENTION_OFFSET = 0xfff00
 const HIDDEN_MENTION = /[\u{fff21}-\u{fff7e}]/gu
 const CODE_SPAN =
   /(?<!`)(`{3,})(?!`)[\s\S]*?\1|(?<!`)(``?)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\2(?!`)/g
+const CODE_MACRO = /(\{(?:code|noformat)(?::[^{}\n]*)?\})/
+// Outside the private-use range of hidden mentions.
+const CODE_BLOCK = '\u{fff00}'
+const WIKI_BLOCK_LINE = /^(?:[ \t]*\u{fff00}|h[1-6]\. )/mu
 const WIKI_SOURCE = new RegExp(
   [
+    CODE_BLOCK,
     '^[ \\t]*\\{(?:code|noformat|quote|panel|info|tip|note|warning|expand)[:}]',
     '\\{color:',
     '\\{\\{[^{}\\n]+\\}\\}',
     '^(?:h[1-6]|bq)\\. ',
     '^\\*{2,} +\\S',
+    '^(?:#+[*-]|[*-]+#)[#*-]* +\\S',
+    '^- [^\\n]*\\n-{2,} +\\S', // not a `-- Bob` signature
+    '^# [^\\n]*\\n# +\\S',
     '^\\|\\|',
-    '\\[[^[\\]|\\n]+\\|(?:https?:|mailto:|[#^])',
+    '\\[[^[\\]|\\n]+\\|(?:[a-z][a-z\\d+.-]*://|mailto:|[#^])',
     '\\[\\^[^[\\]\\n]+\\.\\d*[a-zA-Z]\\w*\\]', // attachments, not footnotes
     '(?<![\\p{L}\\p{N}!])!(?![\\s[])[^!|\\n]+\\.[a-zA-Z]\\w{1,4}(?:\\|[^!\\n]*)?!(?![\\p{L}\\p{N}])'
   ].join('|'),
@@ -205,8 +213,32 @@ function documentMarkup(node: AdfRecord): string {
     .join('\n\n')
 }
 
-function isWikiSource(text: string): boolean {
-  const prose = text.replace(CODE_SPAN, '')
+/** Each paired {code} or {noformat} block becomes one CODE_BLOCK; an unclosed macro is prose. */
+function collapseCodeBlocks(text: string): string {
+  const parts = text.split(CODE_MACRO)
+  const lastClosers = new Map(
+    ['{code}', '{noformat}'].map((macro) => [macro, parts.lastIndexOf(macro)])
+  )
+  let collapsed = ''
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]
+    const closer = part.startsWith('{code') ? '{code}' : '{noformat}'
+    const isMacro = index % 2 === 1
+    if (isMacro && (lastClosers.get(closer) ?? -1) > index) {
+      index = parts.indexOf(closer, index + 1)
+      collapsed += CODE_BLOCK
+    } else {
+      collapsed += part
+    }
+  }
+  return collapsed
+}
+
+function wikiProse(text: string): string {
+  return collapseCodeBlocks(text.replace(CODE_SPAN, ''))
+}
+
+function isWikiSource(prose: string): boolean {
   return (
     WIKI_SOURCE.test(prose) || (WIKI_TABLE_ROW.test(prose) && !MARKDOWN_TABLE_DELIMITER.test(prose))
   )
@@ -214,12 +246,16 @@ function isWikiSource(text: string): boolean {
 
 /** Whether a stored Server/DC body is Markdown, as Orca used to send it. */
 export function isMarkdownSource(text: string): boolean {
-  return MARKDOWN_SOURCE.test(text) && !isWikiSource(text)
+  return MARKDOWN_SOURCE.test(text) && !isWikiSource(wikiProse(text))
 }
 
 /** Converts Markdown typed in Orca into the wiki markup Server/DC stores; typed wiki markup is kept. */
 export async function markdownToWikiMarkup(text: string): Promise<string> {
-  if (isWikiSource(text) && !MARKDOWN_SOURCE.test(text)) {
+  const prose = wikiProse(text)
+  if (
+    WIKI_BLOCK_LINE.test(prose) ||
+    (isWikiSource(prose) && !MARKDOWN_SOURCE.test(collapseCodeBlocks(text)))
+  ) {
     return text
   }
   const { markdownToAdf } = await import('./markdown-adf')

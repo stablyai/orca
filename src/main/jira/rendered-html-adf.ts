@@ -11,6 +11,7 @@ type BodyTarget = { siteUrl: string; mediaFormat?: JiraMediaFormat }
 const MAX_HTML_LENGTH = 256 * 1024
 const MAX_HTML_ELEMENTS = 3000
 const MAX_HTML_DEPTH = 64
+const MAX_HTML_LINES = 5000
 
 const TEXT_MARKS = new Map([
   ['b', 'strong'],
@@ -23,7 +24,7 @@ const TEXT_MARKS = new Map([
   ['code', 'code']
 ])
 const BLOCK_TAGS = new Set('p h1 h2 h3 h4 h5 h6 ul ol li pre blockquote hr table div'.split(' '))
-const VOID_TAGS = new Set('br hr img input col wbr'.split(' '))
+const VOID_TAGS = new Set('br hr img input col wbr param embed'.split(' '))
 // Jira draws these as icons with no text, also inside prose such as `getBinary(i)`: keep what was typed.
 const EMOTICONS = new Map([
   ['check', '(/)'],
@@ -77,6 +78,20 @@ function absoluteHttpUrl(value: string, siteUrl: string): string | null {
   }
 }
 
+/** `shot 1.png` for `/secure/attachment/5/5_shot+1.png`. */
+function attachmentName(href: string): string | null {
+  const encoded = /\/\d+_([^/?#]+)$/.exec(href)?.[1]
+  if (!encoded) {
+    return null
+  }
+  try {
+    return decodeURIComponent(encoded.replaceAll('+', ' '))
+  } catch {
+    // A name with a bare percent sign is already readable.
+    return encoded
+  }
+}
+
 /** An attachment image as a reference where the reader shows those, else as a link: text reads download nothing. */
 function imageNodes(image: Element, target: BodyTarget, marks: AdfMark[]): AdfRecord[] {
   const source = property(image, 'src')
@@ -97,13 +112,7 @@ function imageNodes(image: Element, target: BodyTarget, marks: AdfMark[]): AdfRe
   // A thumbnail's own name is generated; the link around it leads to the file.
   const link = outerLink ?? { type: 'link', attrs: { href: url } }
   const href = link.attrs?.href ?? url
-  const encoded = /\/\d+_([^/?#]+)$/.exec(href)?.[1] ?? (property(image, 'alt') || 'Image')
-  let text = encoded
-  try {
-    text = decodeURIComponent(encoded.replaceAll('+', ' '))
-  } catch {
-    // A name with a bare percent sign is already readable.
-  }
+  const text = attachmentName(href) ?? (property(image, 'alt') || 'Image')
   return attachmentId && target.mediaFormat
     ? [{ type: 'mediaInline', attrs: { id: attachmentId, alt: text, href } }]
     : [{ type: 'text', text, marks: [...marks.filter((mark) => mark !== link), link] }]
@@ -122,6 +131,14 @@ function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = [
     }
     if (node.tagName === 'img') {
       return imageNodes(node, target, marks)
+    }
+    if (node.tagName === 'object' || node.tagName === 'embed') {
+      const source = property(node, node.tagName === 'object' ? 'data' : 'src')
+      const href = absoluteHttpUrl(source, target.siteUrl)
+      if (href) {
+        const link = { type: 'link', attrs: { href } }
+        return [{ type: 'text', text: attachmentName(href) ?? href, marks: [link] }]
+      }
     }
     if (node.tagName === 'a') {
       const address = property(node, 'href')
@@ -267,6 +284,12 @@ function blockNodes(nodes: HtmlNode[], target: BodyTarget): AdfRecord[] {
 function isWithinHtmlLimits(html: string): boolean {
   if (html.length > MAX_HTML_LENGTH) {
     return false
+  }
+  let lines = 0
+  for (let at = html.indexOf('\n'); at !== -1; at = html.indexOf('\n', at + 1)) {
+    if (++lines > MAX_HTML_LINES) {
+      return false
+    }
   }
   const open: string[] = []
   let elements = 0

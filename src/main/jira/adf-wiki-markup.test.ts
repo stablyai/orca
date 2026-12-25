@@ -76,14 +76,23 @@ it.each([
   '* one\n** nested',
   'bq. quoted *text*',
   '{info:title=Note}\n# Step\n{info}',
-  '|a|*b*|\n|c|d|'
+  '|a|*b*|\n|c|d|',
+  'h3. Root cause\n{code:bash}\n# rebuild\npnpm build\n{code}\nFixed in [PR 12](https://x.y/12)',
+  '{code:python}\n# load\ncfg = f"**{name}**"\n{code}',
+  '{noformat}\n```\na\n```\n{noformat}',
+  '# One\n#* nested\n# Two',
+  '- a\n-- b',
+  '[Share|file://srv/a.docx]',
+  'Text {code}int a;{code} end',
+  '# One\n# Two'
 ])('sends wiki markup typed by the user unchanged: %s', async (wiki) => {
   expect(await markdownToWikiMarkup(wiki)).toBe(wiki)
 })
 
 it.each([
   ['## Use `{{x}}`\n`` ` !a.png! ``', 'h2. Use {{\\{\\{x&#125;&#125;}}\n\n{{` \\!a.png!}}'],
-  ['## Why[^1]\n\n| a | b |\n|:-|-:|\n| c | d |', 'h2. Why\\[\\^1\\]\n\n||a||b||\n|c|d|']
+  ['## Why[^1]\n\n| a | b |\n|:-|-:|\n| c | d |', 'h2. Why\\[\\^1\\]\n\n||a||b||\n|c|d|'],
+  ['```\n{code}\na\n{code}\n```', '{noformat}\n{code}\na\n{code}\n{noformat}']
 ])('still converts Markdown that only resembles wiki markup: %s', async (markdown, wiki) => {
   expect(await markdownToWikiMarkup(markdown)).toBe(wiki)
 })

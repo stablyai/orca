@@ -29,7 +29,9 @@ int a = 1;
 ||Mode||Works||
 |sync|(/)|
 |async| |
-[Share|file://srv/a.docx] [tel:123]`
+[Share|file://srv/a.docx] [tel:123]
+Check the video.
+!demo 1.mp4!`
 const HTML = `<h3><a name="Steps"></a>Steps</h3>
 <ol>
 	<li>Call <tt>getBinary(i)</tt> or read<img class="emoticon" src="/jira/images/icons/emoticons/information.png" height="16" width="16" align="absmiddle" alt="" border="0"/></li>
@@ -61,7 +63,9 @@ const HTML = `<h3><a name="Steps"></a>Steps</h3>
 </tr>
 </tbody></table>
 </div>
-<p><a href="file://srv/a.docx" class="external-link" rel="nofollow">Share</a> <a href="tel:123" class="external-link" rel="nofollow">tel:123</a></p>`
+<p><a href="file://srv/a.docx" class="external-link" rel="nofollow">Share</a> <a href="tel:123" class="external-link" rel="nofollow">tel:123</a></p>
+<p>Check the video.<br/>
+<div class="embeddedObject"><object data="/jira/secure/attachment/9/9_demo+1.mp4"><param name="autoplay" value="false"/><embed src="/jira/secure/attachment/9/9_demo+1.mp4"/></object></div></p>`
 const MARKDOWN = `### Steps
 
 1. Call \`getBinary(i)\` or read(i)
@@ -78,7 +82,11 @@ int a = 1;
 | sync | (/) |
 | async | |
 
-Share (file://srv/a.docx) tel:123`
+Share (file://srv/a.docx) tel:123
+
+Check the video.
+
+[demo 1.mp4](https://jira.example.com/jira/secure/attachment/9/9_demo+1.mp4)`
 
 it('shows a Jira Server description and comment as Jira renders them', async () => {
   jiraRequest.mockImplementation(async (_client: unknown, path: string) =>
@@ -115,6 +123,7 @@ it.each([
   ['Jira sends no HTML', 'plain *text*', undefined],
   ['the HTML nests too deeply', 'plain *text*', '<b>'.repeat(20_000)],
   ['the HTML has too many elements', 'plain *text*', '<p>a</p>'.repeat(20_000)],
+  ['the HTML has too many lines', 'plain *text*', `<pre>${'a\n'.repeat(6000)}</pre>`],
   ['Orca stored it as Markdown', '**Fixed**\n# Step', '<p>**Fixed**</p><ol><li>Step</li></ol>']
 ])('keeps the stored text when %s', async (_reason, description, html) => {
   jiraRequest.mockResolvedValue({
