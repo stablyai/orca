@@ -215,7 +215,8 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv
+          argv,
+          storeEnvironment !== null
         )
         return client
       },
@@ -249,6 +250,7 @@ export async function runCliMain(
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
         typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
+      terminalWholeTab: parsed.flags.get('tab') === true,
       remoteServerSelected:
         !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||

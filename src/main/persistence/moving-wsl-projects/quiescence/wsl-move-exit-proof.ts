@@ -8,21 +8,52 @@ import {
   isAtOrUnder,
   isLinuxSpelled
 } from '../manifest-scope/wsl-move-comparable-path'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
+import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type WslMoveExitProof =
   | { verdict: 'exited' }
-  | { verdict: 'live'; sessionIds: string[] }
-  | { verdict: 'unverifiable'; reason: string }
+  | { verdict: 'live'; sessionIds: string[]; terminalNames: string[] }
+  | {
+      verdict: 'unverifiable'
+      reason: string
+      pauseReason: Extract<WslMovePauseReason, `exit_${string}`>
+      /** The terminals in the way that have a tab to name. */
+      terminalNames?: string[]
+      otherDaemon?: WslMoveOtherDaemon
+    }
+
+/** Folders a terminal was last known in; `complete` is false when a saved record can't be read. */
+export type WslMoveSavedFolders = { folders: readonly string[]; complete: boolean }
+
+type KnownFolders = WslMoveSavedFolders & { from: 'reported' | 'saved' }
 
 type CensusSession = Pick<SessionInfo, 'sessionId' | 'isAlive' | 'cwd' | 'wslDistro'>
+
+/** An in-process terminal: `cwd` is where it started, and nothing reports a later move. */
+export type WslMoveFallbackSession = {
+  id: string
+  cwd: string
+  worktreeId?: string
+  wslDistro?: string | null
+}
 
 export type WslMoveExitProofSources = {
   /** Null unless every daemon generation answered. */
   listSessions: () => Promise<readonly CensusSession[] | null>
   /** Degraded-mode PTYs absent from daemon censuses. */
-  countFallbackSessions: () => number
+  listFallbackSessions: () => Promise<readonly WslMoveFallbackSession[]>
+  /** A running daemon the listing above leaves out, so its terminals are unseen. */
+  findUnlistedDaemon: () => Promise<WslMoveOtherDaemon | null>
+  /** Asked only for a shell that has not reported its folder. */
+  savedFolders: (sessionId: string) => Promise<WslMoveSavedFolders>
+  /** A `folder:<id>` key names no path of its own. */
+  folderPath: (workspaceKey: string) => string | null
+  terminalName: (sessionId: string) => string | null
   isScopeFenced: () => boolean
 }
 
@@ -42,89 +73,198 @@ export async function proveWslMoveTerminalsExited(
   sources: WslMoveExitProofSources,
   scope: WslMoveExitProofScope
 ): Promise<WslMoveExitProof> {
-  let sessions: readonly CensusSession[] | null
-  let fallbackSessions: number
+  const unproven = (reason: string): WslMoveExitProof => ({
+    verdict: 'unverifiable',
+    reason,
+    pauseReason: 'exit_unverifiable'
+  })
   try {
     if (!sources.isScopeFenced()) {
-      return { verdict: 'unverifiable', reason: 'new terminals are not fenced for the move' }
+      return unproven('new terminals are not fenced for the move')
     }
-    sessions = await sources.listSessions()
-    fallbackSessions = sources.countFallbackSessions()
-    if (!sources.isScopeFenced()) {
-      return { verdict: 'unverifiable', reason: 'the move fence lifted during the census' }
-    }
+    const proof = await proveFromCensus(sources, scope)
+    return sources.isScopeFenced() ? proof : unproven('the move fence lifted during the census')
   } catch (error) {
+    return unproven(errorMessage(error))
+  }
+}
+
+async function proveFromCensus(
+  sources: WslMoveExitProofSources,
+  scope: WslMoveExitProofScope
+): Promise<WslMoveExitProof> {
+  const sessions = await sources.listSessions()
+  if (sessions === null) {
+    // Never list or retry here: a crashed daemon's shells outlive it, and its replacement lists none.
     return {
       verdict: 'unverifiable',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: 'a daemon generation did not answer',
+      pauseReason: 'exit_daemon_silent'
     }
   }
-  if (sessions === null) {
-    return { verdict: 'unverifiable', reason: 'a daemon generation did not answer' }
-  }
-  if (fallbackSessions > 0) {
-    return { verdict: 'unverifiable', reason: 'terminals are running outside the daemon' }
-  }
-  const scopeKeys = new Set([...scope.workspaceKeys].map((key) => comparableKey(key, scope)))
-  const roots = [...scope.workspaceKeys].flatMap((key) => {
-    const path = keyPath(key)
-    const root = path === null ? null : comparableWslPath(path, scope.distro, scope.mappedDrives)
-    return root === null ? [] : [root]
-  })
-  const live: string[] = []
-  const unattributed: string[] = []
-  for (const session of sessions) {
-    if (!session.isAlive) {
-      continue
-    }
-    const attribution = attributeSession(session, scope, scopeKeys, roots)
-    if (attribution === 'in-scope') {
-      live.push(session.sessionId)
-    } else if (attribution === 'unknown') {
-      unattributed.push(session.sessionId)
-    }
-  }
+  const fallback = await sources.listFallbackSessions()
+  const area = moveArea(scope, sources.folderPath)
+  const daemonTerminals = await Promise.all(
+    sessions
+      .filter((session) => session.isAlive)
+      .map(async ({ sessionId, cwd, wslDistro }) => ({
+        sessionId,
+        attribution: attributeTerminal(
+          { sessionId, ownerId: parsePtySessionId(sessionId).worktreeId, wslDistro },
+          cwd
+            ? { folders: [cwd], complete: true, from: 'reported' }
+            : { ...(await sources.savedFolders(sessionId)), from: 'saved' },
+          scope,
+          area,
+          sources.folderPath
+        )
+      }))
+  )
+  const fallbackTerminals = fallback.map(({ id, cwd, worktreeId, wslDistro }) => ({
+    sessionId: id,
+    attribution: attributeTerminal(
+      { sessionId: id, ownerId: fallbackOwnerId(id, worktreeId), wslDistro },
+      { folders: cwd ? [cwd] : [], complete: true, from: 'reported' },
+      scope,
+      area,
+      sources.folderPath
+    )
+  }))
+  const idsOf = (terminals: typeof daemonTerminals, attribution: Attribution): string[] =>
+    terminals.flatMap((each) => (each.attribution === attribution ? [each.sessionId] : []))
+  const namesOf = (ids: readonly string[]): string[] => [
+    ...new Set(ids.flatMap((id) => sources.terminalName(id) ?? []))
+  ]
+  const live = idsOf([...daemonTerminals, ...fallbackTerminals], 'in-scope')
   if (live.length > 0) {
-    return { verdict: 'live', sessionIds: live }
+    return { verdict: 'live', sessionIds: live, terminalNames: namesOf(live) }
   }
-  return unattributed.length > 0
+  const unknown = idsOf(daemonTerminals, 'unknown')
+  if (unknown.length > 0) {
+    return {
+      verdict: 'unverifiable',
+      reason: `live terminals with no known workspace: ${unknown.join(', ')}`,
+      pauseReason: 'exit_unknown_terminal',
+      terminalNames: namesOf(unknown)
+    }
+  }
+  const outside = idsOf(fallbackTerminals, 'unknown')
+  if (outside.length > 0) {
+    return {
+      verdict: 'unverifiable',
+      reason: `terminals outside the daemon with no known workspace: ${outside.join(', ')}`,
+      pauseReason: 'exit_outside_daemon',
+      terminalNames: namesOf(outside)
+    }
+  }
+  const otherDaemon = await sources.findUnlistedDaemon()
+  return otherDaemon
     ? {
         verdict: 'unverifiable',
-        reason: `live terminals with no known workspace: ${unattributed.join(', ')}`
+        reason: `a daemon outside the census may hold terminals: ${otherDaemon}`,
+        pauseReason: 'exit_other_daemon',
+        otherDaemon
       }
     : { verdict: 'exited' }
 }
 
-function attributeSession(
-  session: CensusSession,
+type MovedRoot = { path: string; folderWorkspace: boolean }
+type MoveArea = { scopeKeys: ReadonlySet<string>; roots: readonly MovedRoot[] }
+
+function moveArea(
   scope: WslMoveExitProofScope,
-  scopeKeys: ReadonlySet<string>,
-  roots: readonly string[]
-): Attribution {
-  if (scope.sessionIds.has(session.sessionId)) {
-    return 'in-scope'
+  folderPath: WslMoveExitProofSources['folderPath']
+): MoveArea {
+  const keys = [...scope.workspaceKeys]
+  return {
+    scopeKeys: new Set(keys.map((key) => comparableKey(key, scope))),
+    roots: keys.flatMap((key) => {
+      const projectPath = keyPath(key)
+      const path = projectPath ?? folderPath(key)
+      if (path === null) {
+        throw new Error('a workspace in the move has no known folder')
+      }
+      const root = comparableWslPath(path, scope.distro, scope.mappedDrives)
+      return root === null ? [] : [{ path: root, folderWorkspace: projectPath === null }]
+    })
   }
-  const { worktreeId } = parsePtySessionId(session.sessionId)
-  if (worktreeId !== null) {
-    if (scopeKeys.has(comparableKey(worktreeId, scope))) {
-      return 'in-scope'
-    }
-    // Another workspace's shell can still have changed into a moved folder.
-    return attributeByCwd(session, scope, roots) === 'in-scope' ? 'in-scope' : 'elsewhere'
-  }
-  return attributeByCwd(session, scope, roots)
 }
 
-// Without workspace identity, cwd is the only attribution evidence.
+/** The project a terminal belongs to; a floating or setup terminal's workspace is not one. */
+function fallbackOwnerId(id: string, worktreeId: string | undefined): string | null {
+  return (
+    (worktreeId ? parsePtySessionId(`${worktreeId}@@`).worktreeId : null) ??
+    parsePtySessionId(id).worktreeId
+  )
+}
+
+function attributeTerminal(
+  terminal: { sessionId: string; ownerId: string | null; wslDistro?: string | null },
+  known: KnownFolders,
+  scope: WslMoveExitProofScope,
+  { scopeKeys, roots }: MoveArea,
+  folderPath: WslMoveExitProofSources['folderPath']
+): Attribution {
+  const { sessionId, ownerId, wslDistro } = terminal
+  if (
+    scope.sessionIds.has(sessionId) ||
+    (ownerId !== null && scopeKeys.has(comparableKey(ownerId, scope)))
+  ) {
+    return 'in-scope'
+  }
+  const ownRoot = ownerId === null ? null : ownerRoot(ownerId, scope, folderPath)
+  const attributions = known.folders.map((cwd) =>
+    attributeByCwd({ cwd, wslDistro }, scope, movedRootsFor(cwd, ownRoot, known.from, scope, roots))
+  )
+  // Another workspace's shell can still be in a moved folder.
+  if (attributions.includes('in-scope')) {
+    return 'in-scope'
+  }
+  if (ownerId !== null) {
+    return 'elsewhere'
+  }
+  return known.complete && attributions.length > 0 && !attributions.includes('unknown')
+    ? 'elsewhere'
+    : 'unknown'
+}
+
+function ownerRoot(
+  ownerId: string,
+  { distro, mappedDrives }: WslMoveExitProofScope,
+  folderPath: WslMoveExitProofSources['folderPath']
+): string | null {
+  const path = splitWorktreeIdForFilesystem(ownerId)?.worktreePath ?? folderPath(ownerId)
+  return path === null ? null : comparableWslPath(path, distro, mappedDrives)
+}
+
+/**
+ * A terminal still in its own project, which isn't moving, stays open even when that project sits
+ * inside a moved folder. One that reports a folder inside a moved repository always counts.
+ */
+function movedRootsFor(
+  cwd: string,
+  ownRoot: string | null,
+  from: KnownFolders['from'],
+  { distro, mappedDrives }: WslMoveExitProofScope,
+  roots: readonly MovedRoot[]
+): string[] {
+  const path = comparableWslPath(cwd, distro, mappedDrives)
+  const inOwnProject = path !== null && ownRoot !== null && isAtOrUnder(path, ownRoot)
+  return roots
+    .filter(
+      (root) =>
+        !inOwnProject ||
+        !isAtOrUnder(ownRoot, root.path) ||
+        (from === 'reported' && !root.folderWorkspace)
+    )
+    .map((root) => root.path)
+}
+
 function attributeByCwd(
-  session: CensusSession,
+  { cwd, wslDistro }: { cwd: string; wslDistro?: string | null },
   { distro, mappedDrives }: Pick<WslMoveExitProofScope, 'distro' | 'mappedDrives'>,
   roots: readonly string[]
 ): Attribution {
-  const { cwd, wslDistro } = session
-  if (!cwd) {
-    return 'unknown'
-  }
   const inDistro = typeof wslDistro === 'string' && sameDistro(wslDistro, distro)
   const path = comparableWslPath(cwd, distro, mappedDrives)
   const underRoot = path !== null && roots.some((root) => isAtOrUnder(path, root))

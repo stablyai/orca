@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { clearTrustIfPrimaryCheckoutGone } from '../removal/worktree-removal-agent-trust-cleanup'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -20,6 +21,7 @@ import {
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
   assertCompanionMembersCleanForRemoval,
@@ -40,6 +42,7 @@ import {
 export { assertCompanionMembersCleanForRemoval }
 
 type WorktreeMetaStore = {
+  getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
   getWorktreeMetaForHost?: (
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -109,6 +112,14 @@ export async function cleanupStoredWorktreeCompanions(
         taskFolderMembers: remaining
       })
     }
+  }).catch(async (error: unknown) => {
+    // Companion cleanup can fail after the primary checkout is gone, before the metadata purge.
+    const sameOwner = () => {
+      const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
+      return !owner || owner === hostId
+    }
+    await clearTrustIfPrimaryCheckoutGone(worktreeId, anchorCheckoutPath, sameOwner)
+    throw error
   })
 }
 
@@ -179,12 +190,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
 
-          if (member.gitdirPath) {
-            if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
-              throw new Error(
-                `Checkout identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
-              )
-            }
+          if (
+            member.gitdirPath &&
+            (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath))
+          ) {
+            throw new Error(
+              `Checkout identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
+            )
           }
           if (!liveStat || !companionMarkerInodeMatches(member.gitMarkerInode, liveStat.ino)) {
             throw new Error(
@@ -195,10 +207,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
           await assertCompanionSubmodulesSafe(member, args)
-          const removeArgs = args.force
-            ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
-            : ['worktree', 'remove', '--', member.checkoutPath]
-          await runTaskFolderGit(member.sourcePath, removeArgs)
+          await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           throw new Error('Missing companion checkout')

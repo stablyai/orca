@@ -69,7 +69,7 @@ vi.mock('../../../google/google-connect-slot', () => ({
     }
   })
 }))
-vi.mock('../../../bots/bot-of-caller', () => ({
+vi.mock('../../../bots/access/bot-of-caller', () => ({
   BOT_TOKEN_ENDED: 'ended',
   botOfToken: (_runtime: unknown, token?: string) =>
     token ? { kind: 'bot', bot: BOT } : { kind: 'owner' }
@@ -80,6 +80,7 @@ vi.mock('../../../bots/bot-session-tabs', () => ({
 }))
 vi.mock('../../../google/google-card-reach', () => ({ noWindowAnswersGoogleCards: () => false }))
 vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
+  const waiting = await import('../../../../shared/google/google-setup-waiting-card')
   const real = await importOriginal<typeof ChatCards>()
   return {
     ...real,
@@ -92,7 +93,7 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
     rewriteGoogleSetupWaitingCard: (
       ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
     ) => {
-      const card = real.googleSetupWaitingCard(run)
+      const card = waiting.googleSetupWaitingCard(run)
       state.rewritten.push(card?.card ?? 'none')
     }
   }

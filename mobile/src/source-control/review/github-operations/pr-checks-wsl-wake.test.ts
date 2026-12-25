@@ -1,4 +1,4 @@
-// Only an action's checks read may start the host's stopped WSL distro (E9); a timer or prefetch never does.
+// Only an action's checks read may start the host's stopped WSL distro; a timer or prefetch never does.
 import { expect, it } from 'vitest'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'

@@ -92,5 +92,10 @@ export async function manualUpdateResult(
     endedOnItsOwn: result.stoppedBecause === null
   }).catch(() => '')
   // First, where every client's failure view starts: an updater's own output can run long.
-  return { ok: false, output: [reason, ran].filter(Boolean).join('\n\n'), command }
+  return {
+    ok: false,
+    output: [reason, ran].filter(Boolean).join('\n\n'),
+    command,
+    ...(latest ? { latestVersion: latest } : {})
+  }
 }

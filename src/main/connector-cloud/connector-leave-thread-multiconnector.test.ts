@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE } from '../../shared/connector-cloud-features'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { leaveThreadRefusal } from '../bots/bot-leave-thread-authority'
+import { leaveThreadRefusal } from '../bots/connectors/bot-leave-thread-authority'
 import {
   askedInThread,
   leaveEligibleBatch
@@ -13,10 +13,10 @@ import {
 import {
   installedLeaveLines,
   installLeaveLines,
-  leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { leaveLineReplyId } from '../external-conversations/external-conversation-leave-line-rows'
 import { installExternalConversations } from '../external-conversations/external-conversations-install'
 import {
   getStructuredAgentSessionHost,
