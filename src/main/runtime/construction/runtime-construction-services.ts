@@ -55,6 +55,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract servesWithoutWindow: () => boolean
   protected abstract isPtyKnownExited(ptyId: string): boolean
   protected abstract onPtyStopSettled(ptyId: string, stopped: boolean): void
+  protected abstract onAgentStatusRowChanged(paneKey: string): void
 
   abstract getPtyLivenessVerdict(
     ...args: Calls.GetPtyLivenessVerdictArgs
