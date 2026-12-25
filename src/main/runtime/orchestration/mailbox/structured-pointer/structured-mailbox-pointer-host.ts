@@ -5,7 +5,6 @@ import {
   beginMailStart,
   chatTakesRestoredMail,
   mailStartBlock,
-  StructuredMailNoRunningAgentError,
   wakeStructuredMailQueue
 } from './restored-mail-admission'
 import type {

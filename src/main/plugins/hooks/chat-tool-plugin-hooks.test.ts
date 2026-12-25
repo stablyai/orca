@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 import { createChatToolPluginHooks } from './chat-tool-plugin-hooks'
 import { setPluginHookRunner } from './plugin-hook-dispatch'
 
