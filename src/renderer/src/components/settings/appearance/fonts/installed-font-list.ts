@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // One font list backs every font picker, so its availability is shared too.
 let installedFontsUnavailable = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function setInstalledFontsUnavailable(unavailable: boolean): void {
   // Browsers never expose installed fonts to the web client, so there is no failure to report.
@@ -13,14 +14,7 @@ export function setInstalledFontsUnavailable(unavailable: boolean): void {
     return
   }
   installedFontsUnavailable = next
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  listeners.notify()
 }
 
 function getInstalledFontsUnavailable(): boolean {
@@ -28,7 +22,7 @@ function getInstalledFontsUnavailable(): boolean {
 }
 
 export function useInstalledFontsUnavailable(): boolean {
-  return useSyncExternalStore(subscribe, getInstalledFontsUnavailable)
+  return useSyncExternalStore(listeners.subscribe, getInstalledFontsUnavailable)
 }
 
 // Chromium enumerates Windows fonts in-process; main's PowerShell fallback can be blocked by policy.

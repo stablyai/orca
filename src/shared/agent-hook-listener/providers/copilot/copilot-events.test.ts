@@ -51,3 +51,36 @@ it('keeps the failure verdict when Copilot ends the session after a non-recovera
   expect(sessionEnd?.payload.state).toBe('done')
   expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('failure')
 })
+
+it('keeps interrupted when Copilot ends the session after a cancelled turn', () => {
+  const state = createHookListenerState()
+  const stopped = copilotHook(state, { hook_event_name: 'Stop' })!
+  admitLegacyAgentStatus(
+    state,
+    'main-status-update',
+    { ...stopped, payload: { ...stopped.payload, interrupted: true } },
+    { kind: 'current-producer', servingReadiness: { servingReady: true } }
+  )
+
+  const sessionEnd = copilotHook(state, { hook_event_name: 'SessionEnd', reason: 'user_exit' })
+
+  expect(sessionEnd?.payload.state).toBe('done')
+  expect(sessionEnd?.payload.interrupted).toBe(true)
+  expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('cancellation')
+})
+
+it('replaces prior tool output when ErrorOccurred carries an object error payload', () => {
+  const state = createHookListenerState()
+  copilotHook(state, {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'bash',
+    tool_result: { textResultForLlm: 'tests passed' }
+  })
+
+  const failed = copilotHook(state, errorOccurred(false))!.payload
+
+  expect(failed.state).toBe('done')
+  expect(agentMainAgentVerdict(failed)).toBe('failure')
+  expect(failed.lastAssistantMessage).toBe('Model request failed')
+  expect(failed.lastAssistantMessageIsToolOutput).toBe(true)
+})

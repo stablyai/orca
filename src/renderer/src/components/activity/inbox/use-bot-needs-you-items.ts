@@ -15,7 +15,10 @@ import {
   type BotHostRead,
   type BotHostReadState
 } from '@/components/bots/use-bot-host-read'
-import { useBotHostReadState } from '@/components/bots/use-bot-host-read-state'
+import {
+  useBotHostReadPending,
+  useBotHostReadState
+} from '@/components/bots/use-bot-host-read-state'
 import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead
@@ -105,7 +108,8 @@ export function useBotNeedsYouItems(
   retry: () => void
 } {
   const read = useBotHostRead(needsYouItemsRead, bot, undefined, NEEDS_YOU_ITEMS_KINDS, rereadHeld)
-  return { read, ...useBotHostReadState(needsYouItemsRead, bot) }
+  const pending = useBotHostReadPending(needsYouItemsRead, bot)
+  return { read, ...useBotHostReadState(needsYouItemsRead, bot), pending }
 }
 
 /** Whether `read` is the bot's Needs you list as of now, without subscribing. */
@@ -117,6 +121,11 @@ export function isBotNeedsYouItemsReadCurrent(bot: BotRef, read: BotNeedsYouItem
     !needsYouItemsRead.pending(key) &&
     !needsYouItemsRead.refreshFailed(key)
   )
+}
+
+export function currentBotNeedsYouItems(bot: BotRef): BotNeedsYouItemsRead | null {
+  const read = needsYouItemsRead.snapshot(botRefKey(bot))
+  return read && isBotNeedsYouItemsReadCurrent(bot, read) ? read : null
 }
 
 /** The bot's Needs you items as Activity last read them, without subscribing; null until read. */

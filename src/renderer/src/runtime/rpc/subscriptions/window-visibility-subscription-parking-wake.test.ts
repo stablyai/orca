@@ -209,4 +209,53 @@ describe('window visibility subscription parking wake', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('starts a held host that a reveal still had queued, now and as a wake', async () => {
+    // Every other host stays queued behind the held one, so a lost queue shows as well.
+    const hosts = Array.from({ length: 8 }, () => {
+      const contexts: { background?: boolean; wakeHiddenSinceMs?: number }[] = []
+      const host = { live: 0, contexts }
+      const spec: WindowVisibilitySubscriptionSpec = {
+        subscribe: async (_isCurrent, { background, wakeHiddenSinceMs }) => {
+          contexts.push({ background, wakeHiddenSinceMs })
+          host.live += 1
+          return { unsubscribe: () => (host.live -= 1) }
+        }
+      }
+      return { host, spec }
+    })
+    const live = (): number[] => hosts.map(({ host }) => host.live)
+    const parking = installWindowVisibilitySubscriptionParking(
+      hosts.map(({ spec }) => spec),
+      { visibilityResumeStaggerMs: 100 }
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    setVisible(false)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(live()).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(50)
+    setVisible(false)
+    const hiddenAtMs = Date.now()
+    parking.wakeWhileHidden([4], 10_000)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(live()).toEqual([1, 0, 0, 0, 1, 0, 0, 0])
+    expect(hosts[4]!.host.contexts.at(-1)).toEqual({
+      background: true,
+      wakeHiddenSinceMs: hiddenAtMs
+    })
+    // The hosts it jumped keep their turns until the park.
+    await vi.advanceTimersByTimeAsync(250)
+    expect(live()).toEqual([1, 1, 1, 1, 1, 0, 0, 0])
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(live()).toEqual([0, 0, 0, 0, 1, 0, 0, 0])
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(live()).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    parking()
+    expect(live()).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

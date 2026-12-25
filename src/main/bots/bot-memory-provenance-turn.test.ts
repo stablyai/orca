@@ -25,6 +25,15 @@ describe('where memories came from', () => {
     expect(notes).toEqual(['s1: Memory updated · 1 added'])
   })
 
+  it('a resumed chat credits only sources since its last settled memory scan', async () => {
+    const { conversation, read, write } = bot('')
+    await conversation('s1').ended(said('old request', asker('Bob')))
+    const resumed = conversation('s1', false)
+    write('- deploy on Friday\n')
+    await resumed.ended(said('remember the date', asker('Dana')), edits('- deploy on Friday'))
+    expect(sources(read())).toEqual([['deploy on Friday', DANA]])
+  })
+
   it('queued turns that end together share their outside sources, so none is lost', async () => {
     const { conversation, read, write } = bot('')
     const chat = conversation('s1')

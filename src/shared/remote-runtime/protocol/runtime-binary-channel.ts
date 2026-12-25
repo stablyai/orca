@@ -14,9 +14,6 @@ import {
  */
 export const RUNTIME_BINARY_CHANNELS_CAPABILITY = 'rpc.binary-channels.v1' as const
 
-/** The request field naming a subscription's channel; requests without it use the socket itself. */
-export const RUNTIME_BINARY_CHANNEL_REQUEST_FIELD = 'binaryChannel' as const
-
 // Clear of the leading bytes of compressed (0x7a), terminal (0x74), screencast (0x62) and download
 // copy (0x64) frames.
 const BINARY_CHANNEL_KIND = 0x6d

@@ -1,6 +1,6 @@
 // @orca-isolated-worker -- vi.mock replaces the environment store the launch module imports.
 // #49559: launch connects opted-in WSL hosts whose distro already runs, and never boots one.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
@@ -8,9 +8,11 @@ import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { connectWslHostsAtLaunch, type WslHostLaunchPort } from './wsl-host-launch-connect'
+import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import {
   WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError,
   WslOrcadNotInstalledError
 } from '../orcad/wsl-orcad-connection-errors'
 
@@ -298,5 +300,149 @@ describe('connecting WSL hosts at launch', () => {
     await connectWslHostsAtLaunch(h.port)
     expect(h.published).toEqual([{ state: 'connecting' }, { state: 'closed' }])
     expect(h.deferred.size).toBe(0)
+  })
+
+  describe('after a connect that failed while the distro runs', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    /** Fails the first `failures` connects the way the connector does: Failed, then a rejection. */
+    function flaky(failures: number, error: Error): Harness {
+      let left = failures
+      return harness([record()], RUNNING, {
+        connect: async (_distro, h) => {
+          if (left > 0) {
+            left -= 1
+            h.setState(ID, 'failed')
+            throw error
+          }
+        }
+      })
+    }
+
+    it('keeps trying without booting or installing until it connects, then stops', async () => {
+      const h = flaky(6, new Error('bridge closed'))
+      await connectWslHostsAtLaunch(h.port)
+      expect(h.statuses.get(ID)?.state).toBe('failed')
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.statuses.get(ID)?.state).toBe('ready')
+      expect(h.connects.map((connect) => connect.options)).toEqual([
+        NO_BOOT,
+        ...Array.from({ length: 6 }, () => ({ ...NO_BOOT, background: true }))
+      ])
+      // The spinner shows for the first try only, so the failure reason stays readable.
+      expect(h.published).toEqual([{ state: 'connecting' }, { state: 'ready', census: null }])
+    })
+
+    it('waits for the running edge once a retry finds the distro stopped', async () => {
+      let calls = 0
+      const h = harness([record()], RUNNING, {
+        connect: async () => {
+          calls += 1
+          throw calls === 1 ? new Error('bridge closed') : new WslDistroNotRunningError(UBUNTU)
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.connects).toHaveLength(2)
+      expect([...h.deferred.keys()]).toEqual([KEY])
+    })
+
+    it('leaves a stop published between tries alone and waits for the running edge', async () => {
+      const h = flaky(6, new Error('bridge closed'))
+      await connectWslHostsAtLaunch(h.port)
+      h.setState(ID, 'distro-stopped')
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.connects).toHaveLength(1)
+      expect(h.statuses.get(ID)?.state).toBe('distro-stopped')
+      expect([...h.deferred.keys()]).toEqual([KEY])
+    })
+
+    it('leaves the failure of a connect the user started meanwhile on screen', async () => {
+      const h = flaky(6, new Error('bridge closed'))
+      await connectWslHostsAtLaunch(h.port)
+      h.setState(ID, 'connecting')
+      h.setState(ID, 'failed')
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.connects).toHaveLength(1)
+    })
+
+    it('keeps the failure of a connect the user started while the distro was stopped', async () => {
+      const h = harness([record()], STOPPED)
+      await connectWslHostsAtLaunch(h.port)
+      const edge = h.deferred.get(KEY)
+      h.setState(ID, 'connecting')
+      expect(h.cancelled).toEqual([KEY])
+      h.setState(ID, 'failed')
+      await edge?.()
+      expect(h.connects).toHaveLength(0)
+    })
+
+    it('recovers after WSL did not answer whether the distro runs', async () => {
+      let calls = 0
+      const h = harness([record()], RUNNING, {
+        connect: async (_distro, self) => {
+          calls += 1
+          if (calls === 1) {
+            self.setState(ID, 'unverifiable')
+            throw new WslDistroUnverifiableConnectError(UBUNTU)
+          }
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      await h.deferred.get(KEY)?.()
+      expect(h.connects).toHaveLength(1)
+      h.setState(ID, 'failed')
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(h.connects).toHaveLength(2)
+      expect(h.statuses.get(ID)?.state).toBe('ready')
+    })
+
+    it.each([
+      ['orcad_update_terminals_running', 2],
+      ['orcad_activation_policy_refused', 1]
+    ])(
+      'after a connect that failed with the deferral %s, connects %i time(s)',
+      async (code, connects) => {
+        let calls = 0
+        const h = harness([record()], RUNNING, {
+          connect: async (_distro, self) => {
+            calls += 1
+            if (calls === 1) {
+              self.statuses.set(ID, {
+                environmentId: ID,
+                distro: UBUNTU,
+                state: 'failed',
+                detail: null,
+                deferredUpdate: { candidateVersion: '2', code, reason: 'y', forceable: true }
+              })
+              throw new Error('deferred')
+            }
+          }
+        })
+        await connectWslHostsAtLaunch(h.port)
+        await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+        expect(h.connects).toHaveLength(connects)
+      }
+    )
+
+    it('stops at the first retry only the user can clear', async () => {
+      let calls = 0
+      const h = harness([record()], RUNNING, {
+        connect: async () => {
+          calls += 1
+          throw calls === 1
+            ? new Error('bridge closed')
+            : new OrcadHostUnsupportedError('glibc too old')
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.connects).toHaveLength(2)
+    })
   })
 })

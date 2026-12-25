@@ -7,6 +7,7 @@ import {
   getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
@@ -93,7 +94,13 @@ async function codexAccountHomes(repoPath: string) {
 /** A running Codex pane after a manual switch from A to B; its spawns run the real preflight. */
 async function runningCodexPane(
   shareHistoryAcrossAccounts: boolean,
-  agent: 'codex' | null = 'codex'
+  agent: 'codex' | null = 'codex',
+  options?: {
+    hookOnly?: boolean
+    plainShellTab?: boolean
+    hookAgent?: 'codex' | 'claude'
+    endedHookRow?: boolean
+  }
 ) {
   const repoPath = join(dataDir, 'repo')
   await mkdir(repoPath)
@@ -112,6 +119,29 @@ async function runningCodexPane(
     automaticAccountSwitching: false,
     codexShareHistoryAcrossAccounts: shareHistoryAcrossAccounts
   }
+  const hookRows = new Map<string, AgentStatusIpcPayload[]>()
+  if (options?.hookOnly || options?.endedHookRow) {
+    const hookAgent = options.hookAgent ?? 'codex'
+    hookRows.set(PANE_KEY, [
+      {
+        paneKey: PANE_KEY,
+        tabId: TAB_ID,
+        worktreeId,
+        connectionId: null,
+        receivedAt: 10,
+        stateStartedAt: 10,
+        agentType: hookAgent,
+        state: 'done',
+        prompt: '',
+        providerSessionOnly: true,
+        providerSession:
+          hookAgent === 'codex'
+            ? { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
+            : { key: 'session_id', id: THREAD_ID }
+      }
+    ])
+  }
+  const tabLaunchAgent = options?.plainShellTab ? undefined : (agent ?? undefined)
   let session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
@@ -125,7 +155,7 @@ async function runningCodexPane(
           color: null,
           sortOrder: 0,
           createdAt: 1,
-          ...(agent ? { launchAgent: agent } : {})
+          ...(tabLaunchAgent ? { launchAgent: tabLaunchAgent } : {})
         }
       ]
     },
@@ -137,22 +167,23 @@ async function runningCodexPane(
         ptyIdsByLeafId: { [LEAF_ID]: OLD_PTY }
       }
     },
-    sleepingAgentSessionsByPaneKey: agent
-      ? {
-          [PANE_KEY]: {
-            worktreeId,
-            tabId: TAB_ID,
-            paneKey: PANE_KEY,
-            agent,
-            origin: 'live',
-            prompt: '',
-            state: 'done',
-            capturedAt: 1,
-            updatedAt: 1,
-            providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
+    sleepingAgentSessionsByPaneKey:
+      agent && !options?.hookOnly
+        ? {
+            [PANE_KEY]: {
+              worktreeId,
+              tabId: TAB_ID,
+              paneKey: PANE_KEY,
+              agent,
+              origin: 'live',
+              prompt: '',
+              state: 'done',
+              capturedAt: 1,
+              updatedAt: 1,
+              providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
+            }
           }
-        }
-      : {}
+        : {}
   }
   const bindPane = (ptyId: string | null): void => {
     const layout = session.terminalLayoutsByTabId[TAB_ID]!
@@ -208,11 +239,53 @@ async function runningCodexPane(
   const killed: string[] = []
   const exited = new Set<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a pane start reaches.
-  const runtime = new LayoutCommandRunProbe(store as never)
+  const runtime = new LayoutCommandRunProbe(store as never, undefined, {
+    getAgentProviderSessionRowsForPane: (paneKey) => hookRows.get(paneKey) ?? [],
+    getPaneAgentIdentity: (paneKey, saved) => {
+      const row = hookRows.get(paneKey)?.[0]
+      if (row) {
+        return {
+          status: { ...row, state: 'done' as const },
+          ended: options?.endedHookRow === true
+        }
+      }
+      if (!saved) {
+        return null
+      }
+      return {
+        status: {
+          paneKey,
+          tabId: saved.tabId,
+          worktreeId: saved.worktreeId,
+          connectionId: saved.connectionId ?? null,
+          receivedAt: saved.updatedAt,
+          stateStartedAt: saved.updatedAt,
+          providerSession: saved.providerSession,
+          state: saved.state,
+          prompt: saved.prompt,
+          agentType: saved.agent
+        },
+        ended: false
+      }
+    },
+    reconcileAgentStatusForEndedProcess: (paneKeys, sleep) => {
+      // Mirrors agentHookServer.reconcileEndedProcessForPaneKeys: non-reversible stops drop live hook rows.
+      if (sleep) {
+        return
+      }
+      for (const paneKey of paneKeys) {
+        hookRows.delete(paneKey)
+      }
+    }
+  })
   runtime.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
   /** The killed Codex's exit, which reaches main after its kill returned; -1 certifies no death. */
   const exitOld = async (exitCode = 0): Promise<void> => {
     exited.add(OLD_PTY)
+    // Mirrors bind-listeners.ts: clearProviderPtyState clears agentHookServer state for the exiting PTY's pane before onPtyExit.
+    if (exitCode >= 0) {
+      hookRows.delete(PANE_KEY)
+    }
     await runtime.onPtyExit(OLD_PTY, exitCode)
   }
   runtime.setPtyController({
@@ -390,5 +463,76 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(runtime.commandRun(restartCommand)?.stopBeforeWrite?.([OLD_PTY])).toBe(true)
 
     expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'resumes a hook-only Codex thread on the selected account even after the killed PTY clears hook rows',
+    async () => {
+      const codexPane = await runningCodexPane(true, 'codex', {
+        hookOnly: true,
+        plainShellTab: true
+      })
+
+      await codexPane.restart()
+
+      expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
+      expect(codexPane.spawned.command).toContain(THREAD_ID)
+    }
+  )
+
+  it('resumes a hook-only Claude session even when the killed PTY clears hook rows before replacement starts', async () => {
+    const claudePane = await runningCodexPane(true, null, {
+      hookOnly: true,
+      plainShellTab: true,
+      hookAgent: 'claude'
+    })
+    claudePane.spawnLaunches.codex = false
+
+    expect(
+      claudePane.runtime.commandRun(claudePane.restartCommand)?.stopBeforeWrite?.([OLD_PTY])
+    ).toBe(true)
+    claudePane.bindPane(null)
+    await claudePane.exitOld()
+    await claudePane.runtime.startPane(claudePane.restartCommand, claudePane.pane)
+
+    expect(claudePane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('relaunches Codex on the selected account in a plain shell tab with no hook or saved session', async () => {
+    const shellCodexPane = await runningCodexPane(true, null, { plainShellTab: true })
+    const restartWithAgent: WindowLayoutCommand = {
+      ...shellCodexPane.restartCommand,
+      launchAgent: 'codex'
+    }
+
+    expect(shellCodexPane.runtime.commandRun(restartWithAgent)?.stopBeforeWrite?.([OLD_PTY])).toBe(
+      true
+    )
+    shellCodexPane.bindPane(null)
+    await shellCodexPane.runtime.startPane(restartWithAgent, shellCodexPane.pane)
+
+    expect(shellCodexPane.spawned.codexHome).toBe(shellCodexPane.homeB)
+    expect(shellCodexPane.spawned.command).toMatch(/\bcodex\b/)
+  })
+
+  it('does not capture pre-kill hook rows or resurrect a saved record or fallbackLaunchAgent when the agent had already ended by user', async () => {
+    const endedPane = await runningCodexPane(true, 'codex', {
+      plainShellTab: true,
+      endedHookRow: true
+    })
+    const restartWithAgent: WindowLayoutCommand = {
+      ...endedPane.restartCommand,
+      launchAgent: 'codex'
+    }
+
+    expect(endedPane.runtime.commandRun(restartWithAgent)?.stopBeforeWrite?.([OLD_PTY])).toBe(true)
+    endedPane.bindPane(null)
+    // Exit wipes live hook rows before replacement starts; pre-kill refusal must still hold even with a saved record.
+    await endedPane.exitOld()
+    await expect(endedPane.runtime.startPane(restartWithAgent, endedPane.pane)).resolves.toEqual(
+      expect.objectContaining({ id: 'pty-new' })
+    )
+
+    expect(endedPane.spawned.command).toBeUndefined()
   })
 })

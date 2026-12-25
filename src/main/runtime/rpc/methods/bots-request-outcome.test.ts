@@ -66,7 +66,14 @@ describe('bots.request.outcome', () => {
   })
 
   it('refuses an agent over a paired device', () => {
-    expect(() => readAs({ kind: 'paired-device', deviceId: 'desktop_b', agent: true })).toThrow()
+    const agent = { kind: 'paired-device', deviceId: 'desktop_b', agent: true } as const
+    expect(() => readAs(agent)).toThrow('Bot requests are read in Orca.')
+    expect(() =>
+      BOT_REQUEST_OUTCOME_METHOD.handler(
+        { messageId: 'msg_1', onClient: true },
+        contextFor(dbFor(null), agent)
+      )
+    ).toThrow('Bot requests are read in Orca.')
   })
 
   it('reads a recorded outcome after the request mail is gone', () => {

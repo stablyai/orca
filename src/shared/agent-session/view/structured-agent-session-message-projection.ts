@@ -191,11 +191,14 @@ export function projectStructuredAgentSessionMessageRows(
   // Avoid placement work on every stream commit when no stopped sends exist.
   const placement =
     stoppedBeforeStart.size > 0 ? placeStoppedSends(items, submissions, stoppedBeforeStart) : null
-  const { shown: inPlace, resent } = structuredAgentSessionRejectedShownInPlace(
-    submissions,
-    structuredAgentSessionCommandItemIds(items),
-    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
-  )
+  const { shown: inPlace, resent } =
+    rejected.size === 0 && stoppedBeforeStart.size === 0
+      ? { shown: new Set<string>(), resent: new Set<string>() }
+      : structuredAgentSessionRejectedShownInPlace(
+          submissions,
+          structuredAgentSessionCommandItemIds(items),
+          items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+        )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
@@ -206,7 +209,9 @@ export function projectStructuredAgentSessionMessageRows(
       visibleItems.push(item)
     }
   }
-  const journalled = new Set(visibleItems.map((item) => item.itemId))
+  const journalled = new Set(
+    optimistic.length > 0 ? visibleItems.map((item) => item.itemId) : undefined
+  )
   const submissionsByItemId = new Map(
     submissions.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),

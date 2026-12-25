@@ -210,13 +210,6 @@ export function AddRemoteHostDialog({
     setConfigFilledAlias(host.alias)
     setSshView('form')
     recordFeatureInteraction('ssh')
-    toast.success(
-      t(
-        'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
-        'Filled from {{value0}}. Review and Save.',
-        { value0: host.alias }
-      )
-    )
   }
 
   const addAllConfigHostsToOrca = async () => {

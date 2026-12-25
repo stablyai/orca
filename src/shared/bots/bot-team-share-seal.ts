@@ -131,6 +131,35 @@ export function openBotTeamShareOffer(
   }
 }
 
+// What opens a computer to a phone signed in to its account: the pairing code its QR shows. The phone
+// also checks that the code's key is the listed computer's.
+const ComputerCode = lazyZodSchema(() =>
+  z.object({ v: z.literal(1), requestId: Id, pairingUrl: z.string().min(1) })
+)
+export type ComputerCode = z.infer<typeof ComputerCode>
+
+/** The code sealed to the key the phone made for this one request. */
+export function sealComputerCode(
+  primitives: SealPrimitives,
+  args: { sealKey: string; code: ComputerCode }
+): string {
+  return sealTo(primitives, args.sealKey, json(args.code))
+}
+
+/** The pairing code, or null unless this key opens it and it answers `requestId`. */
+export function openComputerCode(
+  primitives: SealPrimitives,
+  args: { sealSecretKey: Uint8Array; sealed: string; requestId: string }
+): string | null {
+  try {
+    const plaintext = openWith(primitives, args.sealSecretKey, args.sealed)
+    const code = plaintext ? ComputerCode.safeParse(parsed(plaintext)).data : undefined
+    return code?.requestId === args.requestId ? code.pairingUrl : null
+  } catch {
+    return null
+  }
+}
+
 // The signature names the host it was sealed to, so one host can't re-seal a message to another.
 const heldTranscript = (primitives: SealPrimitives, hostKey: string, body: Uint8Array) =>
   sha256(concat(primitives.publicKeyFromBase64(hostKey), body))

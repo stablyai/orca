@@ -7,6 +7,7 @@ function viewport(): { full: PanZoomViewport; zoom: () => number; set: (zoom: nu
   let zoom = 1
   const full: PanZoomViewport = {
     canvas: null,
+    viewport: null,
     setCanvas: () => {},
     canvasHandlers: {
       onPointerUp: () => {

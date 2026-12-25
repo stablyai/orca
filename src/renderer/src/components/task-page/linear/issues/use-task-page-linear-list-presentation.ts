@@ -97,10 +97,6 @@ export function useTaskPageLinearListPresentation(model: TaskPageLinearListProje
   return nextModel
 }
 
-export type TaskPageLinearListPresentationModel = ReturnType<
-  typeof useTaskPageLinearListPresentation
->
-
 export type LinearIssueListRow =
   | {
       type: 'section'

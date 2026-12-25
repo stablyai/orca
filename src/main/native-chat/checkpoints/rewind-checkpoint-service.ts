@@ -180,6 +180,7 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
     signal?: AbortSignal
   }): Promise<AgentSessionRewindCheckpointAvailability> {
     if (this.storage.isClosed || input.signal?.aborted) {
@@ -196,6 +197,9 @@ export class RewindCheckpointService {
     }
     if (row.status !== 'ready') {
       return { canRestoreFiles: false, reason: unavailableReasonForCheckpointStatus(row.status) }
+    }
+    if (input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false) {
+      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
     }
     if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId, input.signal)) {
       return { canRestoreFiles: false, reason: 'workspace-busy' }
@@ -222,6 +226,7 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
   }): Promise<AgentSessionRewindReason | null> {
     const availability = await this.checkRewindCheckpoint(input)
     return availability.canRestoreFiles
@@ -258,6 +263,7 @@ export class RewindCheckpointService {
     operationId: string
     workspaceId?: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
   }): Promise<RewindFileRestoreOutcome> {
     if (this.storage.isClosed) {
       return { ok: false, reason: 'checkpoint-unavailable' }
@@ -265,7 +271,11 @@ export class RewindCheckpointService {
     const row = await this.storage
       .read({ kind: 'lookup', sessionId: input.sessionId, itemId: input.itemId })
       .catch(() => null)
-    if (!row || row.status !== 'ready') {
+    if (
+      !row ||
+      row.status !== 'ready' ||
+      input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false
+    ) {
       return { ok: false, reason: 'checkpoint-unavailable' }
     }
     return this.workspaceLocks.runRestore(

@@ -118,21 +118,44 @@ export function projectBranchRefs(
   limit: number,
   remoteOnly = false
 ): BaseRefSearchResult[] {
-  const results: BaseRefSearchResult[] = []
-  const project = createBranchRefProjection(remotes, query, remoteOnly)
+  const page: BaseRefSearchResult[] = []
+  const collect = createBranchRefPageCollector(page, remotes, query, limit, remoteOnly)
   for (const ref of refs) {
-    const result = project(ref)
-    if (result) {
-      results.push(result)
-    }
-    if (results.length >= limit) {
+    if (collect(ref)) {
       break
     }
   }
-  return results
+  return page
 }
 
-export function createBranchRefProjection(
+/** Branches named exactly `query` lead the page: an old one must not fall past the limit. */
+export function createBranchRefPageCollector(
+  page: BaseRefSearchResult[],
+  remotes: string[],
+  query: string,
+  limit: number,
+  remoteOnly = false
+): (ref: BranchRef) => boolean {
+  const project = createBranchRefProjection(remotes, query, remoteOnly)
+  const name = query.trim().toLowerCase()
+  const nameSuffix = `/${name}`
+  let exactCount = 0
+  return (ref) => {
+    const mayFit =
+      page.length < limit || ref.searchName === name || ref.searchName.endsWith(nameSuffix)
+    const row = mayFit ? project(ref) : null
+    if (row && [ref.searchName, row.localBranchName.toLowerCase()].includes(name)) {
+      page.splice(exactCount, 0, row)
+      page.splice(limit)
+      exactCount += 1
+    } else if (row && page.length < limit) {
+      page.push(row)
+    }
+    return name === '' && page.length >= limit
+  }
+}
+
+function createBranchRefProjection(
   remotes: string[],
   query: string,
   remoteOnly = false

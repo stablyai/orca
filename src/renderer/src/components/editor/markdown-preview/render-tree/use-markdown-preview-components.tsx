@@ -11,6 +11,7 @@ import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import {
   getMarkdownDocLinkAnchor,
+  getMarkdownDocumentIndex,
   parseMarkdownDocLinkHref,
   resolveMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
@@ -41,6 +42,9 @@ import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-gi
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
 import { useTranslate } from '@/i18n/use-translate'
+
+// A fresh listing updates wiki links without reparsing the entire Markdown body.
+export const MarkdownPreviewDocIndexContext = React.createContext(getMarkdownDocumentIndex([]))
 
 function hasMermaidCodeClass(value: unknown): boolean {
   return typeof value === 'string' && /language-mermaid/.test(value)
@@ -200,7 +204,6 @@ export function useMarkdownPreviewComponents({
   ) => void | Promise<void>
 }): { components: Components; previewImageContext: MarkdownPreviewImageContextValue } {
   const {
-    markdownDocumentIndex,
     activateMarkdownLink,
     isMac,
     imageRuntimeContext,
@@ -278,10 +281,11 @@ export function useMarkdownPreviewComponents({
 
     return {
       ...annotatedBlockComponents,
-      a: ({ href, children, className, ...props }) => {
+      a: function MarkdownPreviewAnchor({ href, children, className, ...props }) {
         const docLinkTarget = parseMarkdownDocLinkHref(href)
         if (docLinkTarget !== null) {
-          const resolution = resolveMarkdownDocLink(docLinkTarget, markdownDocumentIndex)
+          const index = React.use(MarkdownPreviewDocIndexContext)
+          const resolution = resolveMarkdownDocLink(docLinkTarget, index)
           const title =
             resolution.status === 'ambiguous'
               ? t(
@@ -369,7 +373,6 @@ export function useMarkdownPreviewComponents({
     activateMarkdownLink,
     expandMermaidDiagram,
     isMac,
-    markdownDocumentIndex,
     onOpenDocument,
     openFile,
     openMarkdownPreview,

@@ -1,4 +1,4 @@
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // agy spells a tool's arguments with capitalised keys — `{"Path": …, "Edits": [{"Target",
 // "Replacement"}]}` — while every Orca row reads the spellings the other agents send. Aliasing
@@ -64,13 +64,13 @@ function aliasKeys(
 
 function aliasEdits(value: unknown): unknown {
   return Array.isArray(value)
-    ? value.map((entry) => (isRecord(entry) ? aliasKeys(entry, EDIT_ENTRY_ALIASES) : entry))
+    ? value.map((entry) => (isPlainRecord(entry) ? aliasKeys(entry, EDIT_ENTRY_ALIASES) : entry))
     : value
 }
 
 /** agy's tool input with its capitalised spellings mapped to the ones Orca's rows read. */
 export function aliasAntigravityToolInputKeys(input: unknown): unknown {
-  if (!isRecord(input)) {
+  if (!isPlainRecord(input)) {
     return input
   }
   return aliasKeys(input, Object.hasOwn(input, 'Replacement') ? EDIT_KEY_ALIASES : KEY_ALIASES)

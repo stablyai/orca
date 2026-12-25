@@ -26,6 +26,7 @@ const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 function makePromptSeam() {
   const listeners = new Set<ConversationWatchListener>()
   let nextAnswerOutcome: Delivery | null = null
+  let openAsync: { itemId: string; text: string; header?: string } | null = null
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
@@ -39,6 +40,7 @@ function makePromptSeam() {
       nextAnswerOutcome = null
       return outcome
     },
+    openAsyncQuestion: async () => openAsync,
     cancel: async () => ({ outcome: 'accepted' as const })
   } as unknown as ExternalConversationSeam
 
@@ -47,6 +49,9 @@ function makePromptSeam() {
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
+    },
+    setOpenAsync: (q: { itemId: string; text: string; header?: string } | null) => {
+      openAsync = q
     }
   }
 }
@@ -144,6 +149,33 @@ describe('Lark prompt lifecycle', () => {
 
     return { server, service, stateStore, fake }
   }
+
+  it('shows the words of a question only Orca can answer as they were written, one option per line', async () => {
+    const { server, fake } = await createHarness()
+    fake.emit({
+      kind: 'prompt',
+      conversation: {
+        source: 'lark',
+        externalId: larkConversationExternalId(APP_SCOUT, 'oc_dm_two_questions')
+      },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm',
+      prompt: {
+        promptId: 'prompt_two_questions',
+        kind: 'unsupported',
+        text: '1. Which branch?\nmain\n- old_one\n\n2. Which *checks*?\n**Lint**\n<at id=all></at>\n[plan](/Users/ada/plan.md)',
+        raisedBy: 'conversation'
+      }
+    })
+    await vi.waitFor(() => expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1))
+
+    // Lark renders an unescaped "1." or "-" as a list and joins the lines under it.
+    const card = JSON.parse(server.ops.find((op) => op.kind === 'send')!.content!)
+    expect(card.body.elements[0].content).toBe(
+      '1\\. Which branch?\nmain\n\\- old\\_one\n\n2\\. Which \\*checks\\*?\n\\*\\*Lint\\*\\*\n@all\nplan'
+    )
+    expect(card.body.elements[1].content).toBe('Answer in Orca to continue.')
+  })
 
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
     const { server, stateStore, fake } = await createHarness()
@@ -295,7 +327,7 @@ describe('Lark prompt lifecycle', () => {
     expect(approvalCard.body?.elements?.some((el: { tag?: string }) => el.tag === 'button')).toBe(
       false
     )
-    expect(approvalPatch.content).toContain('✓ Allow in Orca')
+    expect(approvalPatch.content).toContain('✓ **Allow** · Answered in Orca')
     expect(
       service.router.promptCards.find(`${APP_SCOUT}:${approvalOp.messageId}`) !== undefined
     ).toBe(false)
@@ -391,8 +423,8 @@ describe('Lark prompt lifecycle', () => {
       service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
     ).toBe(false)
 
-    // 4) Stale click on an already-retired card returns existing toast + grey buttonless replacement card.
-    const staleAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+    // 4) Stale click on a card already settled in this run returns toast only (never rewrites card).
+    const settledAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_ada' },
       action: {
         tag: 'button',
@@ -400,14 +432,27 @@ describe('Lark prompt lifecycle', () => {
       },
       context: { open_message_id: secondOp.messageId, open_chat_id: 'oc_dm_retire' }
     })
+    expect(settledAck.ackData).toEqual({
+      toast: { type: 'info', content: 'This prompt is no longer pending.' }
+    })
+
+    // 4b) Pre-restart stale click on an unknown card returns toast + grey buttonless replacement card.
+    const staleAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_ada' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'prompt_pre_restart', optionId: 'allow' }
+      },
+      context: { open_message_id: 'om_pre_restart_unknown', open_chat_id: 'oc_dm_retire' }
+    })
     expect(staleAck.ackData).toMatchObject({
-      toast: { type: 'info', content: 'This prompt has already been resolved.' },
+      toast: { type: 'info', content: 'This prompt is no longer pending.' },
       card: {
         type: 'raw',
         data: {
           header: { template: 'grey' },
           body: {
-            elements: [{ tag: 'markdown', content: 'This prompt has already been resolved.' }]
+            elements: [{ tag: 'markdown', content: 'This prompt is no longer pending.' }]
           }
         }
       }
@@ -494,7 +539,7 @@ describe('Lark prompt lifecycle', () => {
     release()
     await vi.waitFor(() => expect(cardOp('Race')).toBeDefined())
     await vi.waitFor(() => expect(patches(cardOp('Race')!.messageId)).toHaveLength(1))
-    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ Allow in Orca')
+    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ **Allow**')
 
     fake.emit({ ...base, kind: 'prompt', prompt: prompt('prompt_stale', 'Stale') })
     await vi.waitFor(() => expect(cardOp('Stale')).toBeDefined())
@@ -514,7 +559,7 @@ describe('Lark prompt lifecycle', () => {
       card: { data: { header: { template: 'grey' } } }
     })
     expect((await tap()).ackData).toMatchObject({
-      toast: { content: 'This prompt has already been resolved.' }
+      toast: { content: 'This prompt is no longer pending.' }
     })
     expect(answer).toHaveBeenCalledTimes(1)
   })
@@ -548,6 +593,105 @@ describe('Lark prompt lifecycle', () => {
       expect(
         server.ops.filter((op) => op.kind === 'send' && op.content?.includes('Approve Retry'))
       ).toHaveLength(1)
+    )
+  })
+
+  it('keeps settled Lark cards intact on double tap, handles pre-restart open taps, and labels typed answers', async () => {
+    const { server, fake } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_m1_m2')
+    const base = {
+      conversation: { source: 'lark' as const, externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm'
+    }
+
+    // Double tap on an approval settles once; tap 2 gets toast only (no card rewrite).
+    const approval: ConnectorPrompt = {
+      promptId: 'prompt_dbl_1',
+      kind: 'approval',
+      tool: 'Bash',
+      summary: '`echo hi`',
+      options: [{ id: 'allow', label: 'Allow' }],
+      raisedBy: 'conversation'
+    }
+    fake.emit({ ...base, kind: 'prompt', prompt: approval })
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Approve Bash'))).toBe(true)
+    )
+    const approvalOp = server.ops.find((op) => op.content?.includes('Approve Bash'))!
+    const tap1 = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_ada' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'prompt_dbl_1', optionId: 'allow', externalId }
+      },
+      context: { open_message_id: approvalOp.messageId, open_chat_id: 'oc_dm_m1_m2' }
+    })
+    expect(tap1.ackData).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
+    const tap2 = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_ada' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'prompt_dbl_1', optionId: 'allow', externalId }
+      },
+      context: { open_message_id: approvalOp.messageId, open_chat_id: 'oc_dm_m1_m2' }
+    })
+    expect(tap2.ackData).toEqual({
+      toast: { type: 'info', content: 'This prompt is no longer pending.' }
+    })
+
+    // Pre-restart tap on an open async question removes buttons, keeps question text, instructs reply.
+    fake.setOpenAsync({ itemId: 'ask_pre_1', header: 'Color', text: 'Pick a color?' })
+    const preTap = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_ada' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'ask_pre_1', optionId: '1', externalId }
+      },
+      context: { open_message_id: 'om_pre_restart_open', open_chat_id: 'oc_dm_m1_m2' }
+    })
+    expect(preTap.ackData).toMatchObject({
+      toast: { type: 'info', content: 'Reply in this chat to answer.' },
+      card: {
+        type: 'raw',
+        data: {
+          header: { template: 'grey', title: { content: 'Color' } },
+          body: {
+            elements: [
+              { tag: 'markdown', content: 'Pick a color?' },
+              { tag: 'markdown', content: 'Reply in this chat to answer.' }
+            ]
+          }
+        }
+      }
+    })
+
+    // Typed answer closes the card as "✓ Answered here".
+    const q: ConnectorPrompt = {
+      promptId: 'ask_typed_1',
+      kind: 'question',
+      header: 'Fruit',
+      question: 'Pick a fruit?',
+      options: [{ id: '1', label: 'Apple' }],
+      byReply: true,
+      outlivesTurn: true,
+      raisedBy: 'conversation'
+    }
+    fake.emit({ ...base, kind: 'prompt', prompt: q })
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Pick a fruit?'))).toBe(true)
+    )
+    const qOp = server.ops.find((op) => op.content?.includes('Pick a fruit?'))!
+    fake.emit({ ...base, kind: 'prompt', prompt: q, closed: true, answeredHere: true })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'patch' &&
+            op.messageId === qOp.messageId &&
+            op.content?.includes('✓ Answered here')
+        )
+      ).toBe(true)
     )
   })
 })

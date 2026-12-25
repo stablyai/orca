@@ -28,7 +28,7 @@ import { STATUS_METHODS } from '../../../runtime/rpc/methods/host-management/sta
 import { PAIRING_METHODS } from '../../../runtime/rpc/methods/pairing/pairing'
 import { ticks } from '../../../runtime/rpc/testing/one-link-burst-streams.test-fixtures'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
 import {
   rig,
   settleTeammateRig,
@@ -152,19 +152,25 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
       const connected = Response.parse(
         await handlers.get('runtimeEnvironments:connect')!(at.event, { selector: environmentId })
       )
-      // Connect opens the shared control link asynchronously; wait for its onReady and ready-probe
-      // requests to settle so getStatus snapshots remoteControl deterministically under load.
-      await vi.waitFor(() =>
-        expect(getRemoteRuntimeSharedControlDiagnostics(environmentId)).toMatchObject({
-          state: 'ready',
-          pendingRequestCount: 0
-        })
-      )
-      const status = Response.parse(
-        await handlers.get('runtimeEnvironments:getStatus')!(at.event, {
-          selector: environmentId,
-          force: true
-        })
+      // The async account declaration can start between observing an idle link and taking its snapshot.
+      const idle = z.object({ state: z.literal('ready'), pendingRequestCount: z.literal(0) })
+      const idleStatus = z.object({ remoteControl: idle })
+      const status = await vi.waitUntil(
+        async () => {
+          if (!idle.safeParse(getRemoteRuntimeSharedControlDiagnostics(environmentId)).success) {
+            return undefined
+          }
+          const snapshot = Response.parse(
+            await handlers.get('runtimeEnvironments:getStatus')!(at.event, {
+              selector: environmentId,
+              force: true
+            })
+          )
+          return !snapshot.ok || idleStatus.safeParse(snapshot.result).success
+            ? snapshot
+            : undefined
+        },
+        { timeout: 10_000 }
       )
       const called = Response.parse(
         await handlers.get('runtimeEnvironments:call')!(at.event, {
@@ -204,7 +210,7 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
     const r = await rig()
     setTeammateViewHost({
       runtime: r.runtime,
-      dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     })
     const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
     const viewWindow = hostWindow()
@@ -260,8 +266,7 @@ it('reads git.diff on a regular folder workspace over a paired server connection
     runtime: opened.runtime,
     userDataPath: serverDataPath,
     enableWebSocket: true,
-    wsPort: 0,
-    methods: ALL_RPC_METHODS
+    wsPort: 0
   })
   let environmentId = ''
   try {

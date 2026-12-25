@@ -1,3 +1,4 @@
+import { decodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
 import type { ProviderAccountStatusBarVisibilitySource } from '../../providers/accounts/provider-account-services'
 import {
   focusedFullWindow,
@@ -9,9 +10,16 @@ import {
 import { appWindowList } from './app-window-list-coordinator'
 import type { WindowListUIStore } from './window-list-metadata'
 
-/** Only main, project, and bot windows render the status bar; workspace and tab windows omit it. */
-export function windowSupportsStatusBar(kind: AppWindowKind): boolean {
-  return kind === 'main' || kind === 'project' || kind === 'bot'
+/** Main, project, and sidebar windows currently holding a bot claim render the status bar. */
+export function windowSupportsStatusBar(kind: AppWindowKind, payload?: unknown): boolean {
+  if (kind === 'main' || kind === 'project') {
+    return true
+  }
+  if (kind !== 'bot' && kind !== 'workspace') {
+    return false
+  }
+  const decoded = decodeWindowOwnershipPayload(payload)
+  return decoded ? decoded.claims.some((claim) => claim.kind === 'bot') : kind === 'bot'
 }
 
 /** Focused full window's effective status bar visibility for the native Appearance menu checkbox. */
@@ -28,8 +36,10 @@ export function isFocusedWindowStatusBarVisible(
 export function isAnyWindowStatusBarVisible(
   mainStatusBarVisible: boolean,
   deps?: {
-    fullWindows?: () => readonly AppWindowEntry[]
-    windowUIStore?: Pick<WindowListUIStore, 'get'>
+    fullWindows?: () => readonly (Pick<AppWindowEntry, 'windowKey' | 'kind'> & {
+      readonly window: Pick<AppWindowEntry['window'], 'isDestroyed'>
+    })[]
+    windowUIStore?: Pick<WindowListUIStore, 'get' | 'getPayload'>
   }
 ): boolean {
   const getWindows = deps?.fullWindows ?? fullAppWindows
@@ -39,7 +49,7 @@ export function isAnyWindowStatusBarVisible(
     return mainStatusBarVisible
   }
   for (const entry of liveFull) {
-    if (!windowSupportsStatusBar(entry.kind)) {
+    if (!windowSupportsStatusBar(entry.kind, windowUIStore.getPayload?.(entry.windowKey))) {
       continue
     }
     if (entry.kind === 'main') {
@@ -57,14 +67,14 @@ export function isAnyWindowStatusBarVisible(
 
 /** Desktop source keeping provider usage polling active while any open full window shows the status bar. */
 export function createDesktopStatusBarVisibilitySource(
-  windowUIStore: Pick<WindowListUIStore, 'get' | 'onChanged'> = appWindowList.ui
+  windowUIStore: Pick<WindowListUIStore, 'get' | 'getPayload' | 'onChanged'> = appWindowList.ui
 ): ProviderAccountStatusBarVisibilitySource {
   return {
     isAnyVisible: (mainStatusBarVisible) =>
       isAnyWindowStatusBarVisible(mainStatusBarVisible, { windowUIStore }),
     onChanged: (listener) => {
       const unsubscribeWindows = onAppWindowsChanged((event) => {
-        if (windowSupportsStatusBar(event.entry.kind)) {
+        if (event.entry.kind !== 'tab') {
           listener()
         }
       })

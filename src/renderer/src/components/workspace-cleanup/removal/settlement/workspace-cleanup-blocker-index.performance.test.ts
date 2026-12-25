@@ -79,10 +79,10 @@ describe('workspace cleanup blocker indexing performance contract', () => {
     expect(largeShallow.result.failures).toHaveLength(750)
     expect(smallDeep.result.failures).toHaveLength(75)
 
-    // 2 normalizations per candidate (1 lookup + 1 index insert), independent of prior failures.
-    expect(smallShallow.normalizeCalls).toBe(150)
-    expect(largeShallow.normalizeCalls).toBe(1_500)
-    expect(smallDeep.normalizeCalls).toBe(150)
+    // 3 normalizations per candidate (sort key, lookup and index insert), independent of prior failures.
+    expect(smallShallow.normalizeCalls).toBe(225)
+    expect(largeShallow.normalizeCalls).toBe(2_250)
+    expect(smallDeep.normalizeCalls).toBe(225)
 
     // Per candidate: 1 lookup key + (depth + 1) strict ancestor keys = depth + 2.
     expect(smallShallow.hostKeyCalls).toBe(450)

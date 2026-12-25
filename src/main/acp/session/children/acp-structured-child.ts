@@ -1,6 +1,9 @@
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
+import type {
+  StructuredAgentSessionProviderOpenInput,
+  StructuredAgentSessionProviderOpenResult
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAutoPermissionOmitted } from '../../launch/acp-launch-permission-modes'
 import { acpRunningPermission } from '../../options/acp-live-permission-mode'
@@ -45,7 +48,10 @@ export type AcpStructuredChild = Pick<
   unbindReadingControl?: () => void
   open: (
     signal: AbortSignal,
-    options?: { allowAutoFallback?: boolean }
+    options?: Pick<
+      StructuredAgentSessionProviderOpenInput,
+      'allowAutoFallback' | 'onStartingMcpServers'
+    >
   ) => Promise<StructuredAgentSessionProviderOpenResult>
   autoUnavailableByPolicy?: boolean
   resumed?: boolean

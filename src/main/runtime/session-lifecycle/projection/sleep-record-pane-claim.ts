@@ -1,3 +1,4 @@
+import type { PaneResumeStartup } from './pane-owned-resume'
 import {
   isPaneSleepRecord,
   type AgentProviderSessionMetadata,
@@ -105,4 +106,33 @@ export async function markResumedRecordLive(
       }
     }
   })
+}
+
+export function trackPaneResume(
+  startup: PaneResumeStartup | Record<string, never> | undefined,
+  onResume?: (terminal: RuntimeTerminalCreate) => void
+) {
+  const resume = startup && 'resumeClaim' in startup ? startup : null
+  const claim = resume?.resumeClaim
+  if (!claim && onResume) {
+    // An automatic restart must never fall through to a shell or a fresh agent.
+    throw new Error('reboot_resume_unavailable')
+  }
+  let sessionId: string | null = null
+  function onPtyCreated(ptyId: string, result: RuntimeTerminalCreate): void {
+    if (isSavedResumeRefused(result, startup)) {
+      claim?.settleFailure(false)
+      return
+    }
+    claim?.bind(ptyId)
+    sessionId = resume?.resumeProviderSession.id ?? null
+    if (
+      !result.isReattach &&
+      result.agentSessionDisposition !== 'adopted' &&
+      !result.agentResumeRefused
+    ) {
+      onResume?.(result)
+    }
+  }
+  return { claim, onPtyCreated: claim ? onPtyCreated : undefined, sessionId: () => sessionId }
 }

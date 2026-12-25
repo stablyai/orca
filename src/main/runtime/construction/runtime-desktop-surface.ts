@@ -29,13 +29,17 @@ export type RuntimeDesktopSurface = {
   /** Show a native notification. Returns false when the host cannot, so callers can say so.
    *  `sound` is the one chosen in Settings; a host that can play it mutes the banner's OS tone. */
   showNotification(input: {
+    id?: string
     title: string
     body: string
     sound?: DesktopNotificationSound
-    /** The chat a click opens, as on phones; other targets only bring Orca forward. */
+    /** What a click opens, as on phones: a chat, or with `botId` that bot's item or home. */
     worktreeId?: string
     paneKey?: string
+    botId?: string
   }): boolean
+  /** Takes down a bot item's banners; on macOS also those from before a restart, only `ids` when given. */
+  removeNotifications?(paneKey: string, ids?: readonly string[]): void
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */
@@ -64,6 +68,9 @@ export type RuntimeDesktopSurface = {
   rendererIdOfWindow?(windowId: number): number | null
   /** Whether the window holding this renderer is shown; absent on Node hosts, which have no resource view. */
   isResourceViewVisible?(rendererId: number): boolean
+  /** Browser guest compositor density; offscreen hosts default to 1. */
+  browserGuestDeviceScaleFactor?(guestId: number): number
+  watchBrowserGuestDeviceScaleFactor?(guestId: number, listener: () => void): () => void
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
   /** A GET on the page's own browser session, so the icon leaves by the page's route; null without a live guest here. */

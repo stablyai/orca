@@ -86,18 +86,28 @@ export function botGroupSavedTurnNoReplyKind(
 const EMPTY_ITEMS: AgentJournalRenderItem[] = []
 
 /** Only the latest post is still working while the shared turn runs. `openerKeepsTurn`: the turn
- *  is the opener's, so this post shows none of its own once it stops working. */
+ *  stays with the opener. Keep one working status even if the opener is outside the page. */
 export function readBotGroupDisplayTurn(saved: BotGroupTurn, read?: BotGroupLiveReader) {
   if (saved.frozenItems || !read) {
     return {
       turn: saved,
       journalItems: saved.frozenItems ?? EMPTY_ITEMS,
-      openerKeepsTurn: saved.openerKeepsTurn === true
+      openerKeepsTurn: saved.openerKeepsTurn === true,
+      workingElsewhere: false
     }
   }
   const { operationId, workerDispatchIds } = saved
   const stretch = read.stretch?.(operationId, workerDispatchIds)
   const journalItems = stretch?.items ?? read(operationId, workerDispatchIds)
+  if (stretch?.carryingOn) {
+    const turn: BotGroupTurn = {
+      ...saved,
+      reply: undefined,
+      outcome: undefined,
+      durationMs: undefined
+    }
+    return { turn, journalItems, openerKeepsTurn: false, workingElsewhere: false }
+  }
   const turn =
     stretch?.continuedBy && saved.reply === undefined
       ? { ...saved, continuedBy: stretch.continuedBy, reply: null }
@@ -105,6 +115,7 @@ export function readBotGroupDisplayTurn(saved: BotGroupTurn, read?: BotGroupLive
   return {
     turn,
     journalItems,
-    openerKeepsTurn: saved.openerKeepsTurn === true || stretch?.openerKeepsTurn === true
+    openerKeepsTurn: saved.openerKeepsTurn === true || stretch?.openerKeepsTurn === true,
+    workingElsewhere: stretch?.workingElsewhere === true
   }
 }

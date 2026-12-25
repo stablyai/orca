@@ -7,7 +7,7 @@ import type {
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  isPlainObject,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
@@ -39,6 +39,8 @@ import {
   type DroidHooksFile
 } from './droid-hook-config-files'
 import { droidFactoryDir } from './droid-factory-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
@@ -112,11 +114,20 @@ type DroidConfigFiles = {
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const settingsPath = join(droidFactoryDir(), 'settings.json')
-  const { raw: settingsRaw, config: settings } = readHooksJsonWithRaw(settingsPath)
+  const { raw: settingsRaw, config: settings, unparsable } = readHooksJsonWithRaw(settingsPath)
+  const hooksFile = readDroidHooksFile(droidFactoryDir())
   if (!settings) {
-    return droidHookError(settingsPath, 'Could not parse Factory settings.json')
+    const detail = 'Could not parse Factory settings.json'
+    const managedHooksPresent =
+      !isCrashBlankedFileContent(hooksFile.raw) &&
+      hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
+    return {
+      ...hooksJsonErrorStatus('droid', settingsPath, detail, unparsable),
+      managedHooksPresent,
+      ...(managedHooksPresent ? { additionalConfigPaths: [hooksFile.path] } : {})
+    }
   }
-  return { hooksFile: readDroidHooksFile(droidFactoryDir()), settingsPath, settings, settingsRaw }
+  return { hooksFile, settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {
@@ -179,7 +190,7 @@ function buildStatus(
 ): AgentHookInstallStatus {
   // Droid's merge: each hooks-file key replaces the same settings.json key.
   const effective: DroidHookEvents = {
-    ...(isPlainObject(settings.hooks) ? settings.hooks : {}),
+    ...(isPlainRecord(settings.hooks) ? settings.hooks : {}),
     ...hooksFile.events
   }
   const eventNames = DROID_EVENTS.map((event) => event.eventName)
@@ -310,7 +321,7 @@ export class DroidHookService {
         return buildStatus(next, command, 'droid-hook.sh')
       }
     } catch (err) {
-      return droidHookError(remoteSettingsPath, err instanceof Error ? err.message : String(err))
+      return droidHookError(remoteSettingsPath, errorMessage(err))
     }
   }
 

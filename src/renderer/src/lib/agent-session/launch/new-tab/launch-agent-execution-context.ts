@@ -1,7 +1,6 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { launchHostIsRemote } from '../../../../../../shared/agent-launch/startup/agent-launch-remote'
-import '@/lib/workspace/ownership/connection-context'
 import {
   getConnectionIdFromState,
   getConnectionIdForWorktreeCopy
@@ -16,6 +15,7 @@ import {
 } from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
@@ -97,12 +97,13 @@ export function agentTabLaunchStore(
   store: ReturnType<typeof useAppStore.getState>,
   args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId'>
 ): ReturnType<typeof useAppStore.getState> {
-  return args.workspaceExecutionHostId
-    ? {
-        ...store,
+  const hostId = args.workspaceExecutionHostId
+  return hostId &&
+    (store.activeWorktreeId !== args.worktreeId || store.activeWorkspaceExecutionHostId !== hostId)
+    ? createDraftOverlay(store, {
         activeWorktreeId: args.worktreeId,
-        activeWorkspaceExecutionHostId: args.workspaceExecutionHostId
-      }
+        activeWorkspaceExecutionHostId: hostId
+      })
     : store
 }
 

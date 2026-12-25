@@ -18,7 +18,11 @@ import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { QueuedMessageAdmissionUnavailableError } from '../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import { assertGroupQueuedMessageAllowed, isGroupTurnReadFailure } from './bot-group-stopped-turn'
+import {
+  assertGroupQueuedMessageAllowed,
+  isGroupTurnReadFailure,
+  settleWithdrawnGroupTurns
+} from './bot-group-stopped-turn'
 import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
@@ -293,6 +297,8 @@ export class BotGroupRuntime {
 
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
+  settleWithdrawnTurns = (sessionId: string, operationIds: readonly string[]) =>
+    settleWithdrawnGroupTurns(this, sessionId, operationIds)
   peerScope = (
     sessionId: string,
     targetBotId: string,
