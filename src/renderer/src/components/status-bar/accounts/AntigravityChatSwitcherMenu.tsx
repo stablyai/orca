@@ -34,6 +34,7 @@ import type {
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { resumePausedAccount } from './resume-paused-account'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
 // Chats run on the host itself, never in a WSL distro.
@@ -195,6 +196,7 @@ export function AntigravityChatSwitcherMenu({
                 detail={detail}
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
+                onResume={() => resumePausedAccount(owner, 'antigravity', account.id)}
                 disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
