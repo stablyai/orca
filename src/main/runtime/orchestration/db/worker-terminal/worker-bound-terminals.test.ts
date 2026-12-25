@@ -141,11 +141,11 @@ describe('terminals bound to a worker', () => {
     const worker = startWorker(botChat, 'running')
     runningSetups.add(worker.setup.terminalHandle)
     // It shows no closes-soon countdown while it runs, since the worker's close leaves it open.
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
     const { runtime, closed } = host(worker)
     await closeStoppedWorkerTerminals(runtime, db, worker.dispatchId)
     expect(closed).toEqual([worker.tab.terminalHandle])
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
 
     // Finishing later does not close it with a worker that is gone.
     runningSetups.clear()
@@ -176,8 +176,14 @@ describe('terminals bound to a worker', () => {
       }
     })
 
+    // With auto-close off the worker is still told apart from a terminal that only closes with it.
+    db.workerAutoReleaseEnabled = () => false
+    expect(paneAutoCloseState(db, setupTerminals, worker.agentPaneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
+    db.workerAutoReleaseEnabled = undefined
+
     keepPaneOpen(db, worker.setup.paneKey)
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
     expect(paneAutoCloseState(db, setupTerminals, worker.agentPaneKey)).toEqual({
       kept: false,
       closesAt: null

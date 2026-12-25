@@ -232,8 +232,3 @@ export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
   probeDeadlineMs = PROBE_DEADLINE_MS
 }
-
-/** Test-only: a shorter probe deadline, so a test can wait it out. */
-export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
-  probeDeadlineMs = ms
-}
