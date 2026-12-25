@@ -132,12 +132,14 @@ export function registerWorktreeForgetHandlers(
         const forgottenMembers = repo
           ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
           : undefined
+        const unstampedOrphanForget = !args.hostId && !repo && !ownerHost?.id
         // Resolve omitted hosts too, or orphan cleanup purges the local partition and leaves remote state.
         removeWorktreeMetadataAndTransientState(
           { store, runtime },
           args.worktreeId,
           ownerHost?.id,
-          args.snapshotPruneBatchId
+          args.snapshotPruneBatchId,
+          unstampedOrphanForget ? { unstampedOrphanOnly: true } : undefined
         )
         if (
           repo &&
@@ -157,7 +159,7 @@ export function registerWorktreeForgetHandlers(
           preservedBranchCleanupByScope.delete(
             preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: ownerHost.id })
           )
-        } else {
+        } else if (!unstampedOrphanForget) {
           for (const [key, target] of preservedBranchCleanupByScope) {
             if (target.worktreeId === args.worktreeId) {
               preservedBranchCleanupByScope.delete(key)

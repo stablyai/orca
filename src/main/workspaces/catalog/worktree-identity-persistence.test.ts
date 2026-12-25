@@ -92,6 +92,72 @@ describe('host-qualified worktree metadata', () => {
     expect(persisted.worktreeIdentityAliases ?? {}).toEqual({})
   })
 
+  it('removes only an unstamped bare row while preserving host-stamped aliases and newly stamped bare rows', () => {
+    const remoteHostId = 'ssh:build-box' as const
+    const seed = createStoreWithRepo()
+    seed.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: remoteHostId }), {
+      displayName: 'Remote feature'
+    })
+    seed.flush()
+    const persisted = readDataFile()
+    persisted.worktreeMeta = {
+      ...persisted.worktreeMeta,
+      [worktreeId]: { displayName: 'Bare orphan' }
+    }
+    writeDataFile(persisted)
+
+    const store = createStore()
+    let preserved = false
+    expect(
+      store.removeUnhostedWorktreeMeta(worktreeId, {
+        preserveHostQualifiedAliases: true,
+        onPreserved: () => {
+          preserved = true
+        }
+      })
+    ).toBe(true)
+    expect(preserved).toBe(true)
+    expect(store.getWorktreeMeta(worktreeId)).toBeUndefined()
+    expect(store.getWorktreeMetaForHost(worktreeId, remoteHostId)?.displayName).toBe(
+      'Remote feature'
+    )
+    store.flush()
+    const afterBareRemoval = readDataFile()
+    expect(afterBareRemoval.worktreeMeta?.[worktreeId]).toBeUndefined()
+    expect(
+      afterBareRemoval.worktreeIdentityAliases?.[
+        composeWorktreeHostIdentity(remoteHostId, worktreeId)
+      ]
+    ).toHaveLength(1)
+
+    const stampedSeed = readDataFile()
+    stampedSeed.worktreeMeta = {
+      ...stampedSeed.worktreeMeta,
+      [worktreeId]: { displayName: 'Newly stamped', hostId: remoteHostId }
+    }
+    writeDataFile(stampedSeed)
+
+    const stampedStore = createStore()
+    let stampedPreserved = false
+    expect(
+      stampedStore.removeUnhostedWorktreeMeta(worktreeId, {
+        preserveHostQualifiedAliases: true,
+        onPreserved: () => {
+          stampedPreserved = true
+        }
+      })
+    ).toBe(false)
+    expect(stampedPreserved).toBe(true)
+    expect(stampedStore.getWorktreeMetaForHost(worktreeId, remoteHostId)?.displayName).toBe(
+      'Remote feature'
+    )
+    stampedStore.flush()
+    expect(readDataFile().worktreeMeta?.[worktreeId]).toMatchObject({
+      displayName: 'Newly stamped',
+      hostId: remoteHostId
+    })
+  })
+
   it('repairs a missing canonical instance id while re-adopting an SSH target', () => {
     const oldHostId = 'ssh:old-target' as const
     const newHostId = 'ssh:new-target' as const
