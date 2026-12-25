@@ -25,7 +25,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useFolderAttention, type BotAskCounts, type FolderReview } from './bot-folder-attention'
+import { useFolderAttention, type BotAskPanes, type FolderReview } from './bot-folder-attention'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
@@ -126,7 +126,7 @@ function PinnedNeedsYou({
   onReview
 }: {
   members: Entry[]
-  permissions: BotAskCounts
+  permissions: BotAskPanes
   onReview: (review: FolderReview, pinned?: boolean) => void
 }) {
   const t = useTranslate()
@@ -182,7 +182,7 @@ export function BotFolderRow({
   showFilterHint = true
 }: {
   row: FolderRow<Entry>
-  permissions: BotAskCounts
+  permissions: BotAskPanes
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean

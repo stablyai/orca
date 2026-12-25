@@ -198,6 +198,9 @@ export function useBotSessionFeedState(
   return useSyncExternalStore(subscribe, getSnapshot, () => null)
 }
 
+export const botHomeFeedKey = (hostId: BotRef['hostId'], homeKey: string): string =>
+  JSON.stringify([hostId, homeKey])
+
 /** Live home activity flags for every bot in `homes` whose home is owned by another window. */
 export function useUnownedBotHomeFeedActivityFlags(
   homes: readonly { home: FolderWorkspace; bot: BotRef | null }[],
@@ -283,7 +286,8 @@ export function useUnownedBotHomeFeedActivityFlags(
     }
     const next = new Map<string, HomeFeedActivity>()
     const sessionIds = new Set<string>()
-    for (const { feed, homeKeys } of feedsByHost.values()) {
+    for (const [hostId, bucket] of feedsByHost) {
+      const { feed, homeKeys } = bucket
       const byHome = new Map(
         [...homeKeys].map((key) => [key, new Map<string, AgentSessionStatusSummary>()])
       )
@@ -295,7 +299,10 @@ export function useUnownedBotHomeFeedActivityFlags(
         }
       }
       for (const [homeKey, summaries] of byHome) {
-        next.set(homeKey, homeFeedActivity(botHomeFeedAgentStatusEntries(summaries, homeKey)))
+        next.set(
+          botHomeFeedKey(hostId, homeKey),
+          homeFeedActivity(botHomeFeedAgentStatusEntries(summaries, homeKey))
+        )
       }
     }
     const prev = cacheRef.current

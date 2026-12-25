@@ -3,16 +3,16 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
-import { mascotAvatar } from '../../../../shared/bot-avatar'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { defineFixture } from '../../component-fixtures/component-fixture'
-import { stubBots } from '../../component-fixtures/fixture-bots'
-import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { BotGroup } from '#shared/bots/bot-group'
+import { makeTestBot } from '#shared/bots/bot.test-fixture'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { stubBots } from '@/component-fixtures/fixture-bots'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { chat } from './bot-sidebar-entry-fixture'
 import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
 import { saveBotPins } from './bot-pins'
@@ -183,6 +183,7 @@ function scene({
         results: {
           'bots.list': { bots, needsYou: asks, needsYouAt: at },
           'bots.groups.list': { groups },
+          'bots.chats.own': { chats: {}, othersWork: {} },
           'bots.chatTree': {
             chats: [
               chat('home', 'Home Chat', 'home', {}, { tab: true, lastActiveAt: NOW }),

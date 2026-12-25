@@ -16,7 +16,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './avatars/BotAvatar'
-import { useFolderAttention, type BotAskCounts } from './bot-folder-attention'
+import { useFolderAttention, type BotAskPanes } from './bot-folder-attention'
 import { BotNeedsYouBadge } from './BotNeedsYouBadge'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
@@ -43,7 +43,7 @@ const createBotGroupStatusSelector = () =>
   )
 
 // Only bots have counts of their own; a group's rooms are read live.
-const NO_ASKS: BotAskCounts = new Map()
+const NO_ASKS: BotAskPanes = new Map()
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({

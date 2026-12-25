@@ -1,3 +1,4 @@
+import { useBotHostDown } from '@/lib/bot-host-views'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -5,24 +6,21 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
+import type { Bot } from '#shared/bot-types'
+import { botChatFoldKey } from '#shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
   type BotLineLive
-} from '../../../../shared/bots/bot-sidebar-chat-groups'
-import {
-  buildBotSidebarTree,
-  type BotSidebarChatView
-} from '../../../../shared/bots/bot-sidebar-tree'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/bots/bot-sidebar-chat-groups'
+import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/bot-sidebar-tree'
+import type { Worktree } from '#shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot } from './BotChatOriginIcon'
 import { BotWorkerPaging } from './BotWorkerPaging'
 import { useBotChatPress } from './BotChatRowControls'
-import { useBotOthersWorkScope } from '@/lib/bot-own-work'
-import type { BotOthersWorkScope } from '../../../../shared/bots/bot-others-work'
+import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
+import type { BotOthersWorkScope } from '#shared/bots/bot-others-work'
 import { useBotChatAsks } from './use-bot-chat-asks'
 import { BotNeedsYouBadge } from './BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
@@ -230,7 +228,8 @@ export function BotSidebarChats({
     lineageChildrenByParentIdentity
   )
 
-  const others = useBotOthersWorkScope(bot)
+  const others = useConfirmedBotOthersWorkScope(bot)
+  const down = useBotHostDown(bot.hostId)
   const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
   const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
@@ -245,7 +244,7 @@ export function BotSidebarChats({
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
       workerLines={workerLines}
-      others={others}
+      others={down ? null : others}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
@@ -315,7 +314,7 @@ function BotSidebarChat({
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
   workerLines: BotWorkerLines
-  others: BotOthersWorkScope
+  others: BotOthersWorkScope | null
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
   onOpen: () => void

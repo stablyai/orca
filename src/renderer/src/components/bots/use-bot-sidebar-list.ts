@@ -10,7 +10,7 @@ import {
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderLayoutHere, withoutFoldersElsewhere } from './bot-folder-partial-view'
-import type { BotAskCounts } from './bot-folder-attention'
+import type { BotAskPanes } from './bot-folder-attention'
 import { arrangeFolders } from './bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { arrangePins, canPin, useBotPins } from './bot-pins'
@@ -78,7 +78,7 @@ export function useBotSidebarList(
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
-  const permissions = new Map<string, number>()
+  const permissions = new Map<string, readonly (string | null)[]>()
   const asleepIds = new Set<string>()
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
@@ -88,7 +88,7 @@ export function useBotSidebarList(
     factById.set(key, fact)
     const home = getFolderWorkspaceHostIdentity(fact.home)
     const asks = homeWorkersByHostIdentity.get(home)?.asks
-    if (asks) {
+    if (asks?.length) {
       permissions.set(botRefKey(fact.bot), asks)
     }
     if (!hideSleeping) {
@@ -166,7 +166,7 @@ export function useBotSidebarList(
     canPin: foldersEnabled && canPin(),
     manual,
     facts,
-    permissions: useShallow((asks: BotAskCounts) => asks)(permissions),
+    permissions: useShallow((asks: BotAskPanes) => asks)(permissions),
     savedIds
   }
 }

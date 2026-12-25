@@ -27,9 +27,9 @@ import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownershi
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 type Room = { group: BotGroup; threadId?: string; members: BotGroup['members'] }
-/** How many live asks each bot has, by `botRefKey`; a bot with none is left out. */
-export type BotAskCounts = ReadonlyMap<string, number>
-export type FolderReview = { bots: Bot[]; permissions: BotAskCounts; rooms: Room[] }
+/** Waiting panes for each bot, by `botRefKey`; a bot with none is left out. */
+export type BotAskPanes = ReadonlyMap<string, readonly (string | null)[]>
+export type FolderReview = { bots: Bot[]; permissions: BotAskPanes; rooms: Room[] }
 
 function folderAttention(
   owners: (Bot | BotGroup)[],
@@ -54,7 +54,7 @@ function folderAttention(
   const counts = new Map<Bot | Room, number>()
   let total = 0
   let notify: (() => void) | undefined
-  let permissions: BotAskCounts = new Map()
+  let permissions: BotAskPanes = new Map()
   function update(item: Bot | Room, count: number) {
     const before = counts.get(item) ?? 0
     if (before !== count) {
@@ -64,12 +64,12 @@ function folderAttention(
     }
   }
 
-  function botCount(key: string, bot: Bot, asks: BotAskCounts): number {
+  function botCount(key: string, bot: Bot, asks: BotAskPanes): number {
     return botAttentionCount(
       readPublishedBotNeedsYou(key),
       readBotItemsNeedingOwner(bot),
       readBotPairedServerAsk(bot),
-      asks.get(key) ?? 0
+      asks.get(key)?.length ?? 0
     )
   }
 
@@ -85,14 +85,14 @@ function folderAttention(
     }
   }
 
-  function syncPermissions(next: BotAskCounts) {
+  function syncPermissions(next: BotAskPanes) {
     const previous = permissions
     permissions = next
     if (!notify) {
       return
     }
     for (const key of bots.keys()) {
-      if (previous.get(key) !== next.get(key)) {
+      if (previous.get(key)?.length !== next.get(key)?.length) {
         refreshBot(key)
       }
     }
@@ -129,7 +129,7 @@ function folderAttention(
   return {
     subscribe,
     /** Counted directly until subscribed, so a row's first paint already has its badge. */
-    read: (asks: BotAskCounts) =>
+    read: (asks: BotAskPanes) =>
       notify
         ? total
         : [...bots].reduce((sum, [key, bot]) => sum + botCount(key, bot, asks), 0) +
@@ -146,7 +146,7 @@ function folderAttention(
 /** `indexed`: for the Pinned union, which can span many bots and hosts. */
 export function useFolderAttention(
   members: readonly Entry[],
-  permissions: BotAskCounts,
+  permissions: BotAskPanes,
   indexed = false
 ) {
   const view = useAppStateView()

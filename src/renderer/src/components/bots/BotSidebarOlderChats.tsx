@@ -7,8 +7,8 @@ import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotSidebarChatView } from '../../../../shared/bots/bot-sidebar-tree'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { BotSidebarChatView } from '#shared/bots/bot-sidebar-tree'
+import type { Worktree } from '#shared/worktree/types'
 
 /** An older chat's row with nothing under it: no fold, no workspace lines, its time at the edge. */
 export function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatView<Worktree> {

@@ -37,7 +37,7 @@ import {
   botPreviewSignal,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
+import { botHomeFeedKey, useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import { createWaitingPanesSelector, NO_WAITING_PANES } from './bot-waiting-panes'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
@@ -63,8 +63,8 @@ export type BotHomeWorkersEntry = {
   workers: readonly Worktree[]
   /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
-  /** How many of its chats, runs and workers wait on the reader. */
-  asks: number
+  /** Waiting pane keys. A title-only permission has no known pane. */
+  asks: readonly (string | null)[]
 }
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
@@ -124,27 +124,29 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
   )
   return useMemo(() => {
     // A permission title can ask even without a waiting pane.
-    const asksOf = (id: string, moved?: readonly string[]): number => {
+    const collectAsks = (asks: (string | null)[], id: string, moved?: readonly string[]) => {
       const local = waitingPanes.get(id)
       if (!local && !moved?.length) {
-        return 1
+        asks.push(null)
+        return
       }
       const panes = local && moved?.length ? new Set([...local, ...moved]) : (local ?? moved!)
-      let count = 0
       for (const pane of panes) {
         if (!others.has(pane)) {
-          count++
+          asks.push(pane)
         }
       }
-      return count
     }
-    return homes.map(({ home }, index) => {
+    return homes.map(({ home, bot }, index) => {
       const homeKey = folderWorkspaceKey(home.id)
       const localStatus = own.get(homeKey) ?? 'inactive'
-      const flags = feedFlags.get(homeKey)
+      const flags = bot ? feedFlags.get(botHomeFeedKey(bot.hostId, homeKey)) : undefined
       const ownStatus = flags ? rankWorktreeStatus(localStatus, flags) : localStatus
       const workers = statusWorkersByHome[index]!
-      let asks = ownStatus === 'permission' ? asksOf(homeKey, flags?.waiting) : 0
+      const asks: (string | null)[] = []
+      if (ownStatus === 'permission') {
+        collectAsks(asks, homeKey, flags?.waiting)
+      }
       // Two hosts can list the same worker ID.
       let counted: Set<string> | undefined
       const workerStates: WorktreeStatus[] = []
@@ -156,7 +158,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
             counted = new Set()
           }
           counted.add(id)
-          asks += asksOf(id)
+          collectAsks(asks, id)
         }
       }
       return { own: ownStatus, workers, workerStatuses: workerStates, asks }

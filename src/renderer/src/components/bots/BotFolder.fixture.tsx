@@ -202,7 +202,7 @@ const asking = (open: boolean) =>
                 home: makeFolderWorkspace({ id: `home-${bot.id}` })
               }))
             }}
-            permissions={new Map(askingBots.map((bot) => [botRefKey(bot), 1]))}
+            permissions={new Map(askingBots.map((bot) => [botRefKey(bot), [null]]))}
             onReview={noop}
             dragging={false}
             filtered={false}
